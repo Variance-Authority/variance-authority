@@ -20,7 +20,7 @@ mod patch;
 #[path = "select_record.rs"]
 mod record;
 #[path = "select_source.rs"]
-mod source;
+pub(super) mod source;
 
 pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
     let (mut execution, mut diff, mut since, mut format, mut suite) = (None, None, None, None, None);
@@ -79,7 +79,7 @@ pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str))
     }
     let (changes, readings) = read_patch(root.to_str()?, files)?;
     super::follow_ups::source_readied(&crate::published_index::source_index(root)?, waiting)?;
-    let tree = source::refresh(root, no_git, crate::resolve::Tsconfig::Auto)?;
+    let tree = source::refresh(root, no_git, crate::resolve::Tsconfig::Auto, None)?;
     let declared = tree.declared_readers(changes.iter().map(|change| change.file.as_str()));
     let selected = journey_select::select_lines(at, record.whole().ok()?, &changes, &tree, &declared).ok()?;
     if !selected.unread.is_empty() {

@@ -26,24 +26,49 @@ fn the_operators_diff_settings_do_not_reword_the_change_since_a_record() {
     reads_alike("select-recorded", |root| recorded_diff(root, "HEAD"));
 }
 
-#[cfg(unix)]
-#[test]
-fn staging_the_daemons_literal_paths_writes_the_full_worktree_tree() {
-    let root = repository("worktree-paths", &[("edited.ts", b"before\n"), ("deleted.ts", b"old\n"), ("staged.ts", b"before\n")]);
-    write(&root, "staged.ts", b"staged\n");
-    git(&root, &["add", "--", "staged.ts"]);
-    write(&root, "edited.ts", b"edited\n");
-    std::fs::remove_file(root.join("deleted.ts")).unwrap();
-    write(&root, ":(glob)**.ts", b"literal name\n");
-    let paths = ["edited.ts", "deleted.ts", ":(glob)**.ts"].map(str::to_owned);
-    let narrower = Worktree::snapshot(&root, Some(&paths)).unwrap();
-    let whole = Worktree::take(&root).unwrap();
-    assert_eq!(narrower.tree, whole.tree);
-}
-
 #[test]
 fn a_shared_git_view_reports_configured_external_clean_programs() {
     let root = repository("worktree-filter", &[("src.ts", b"before\n")]);
     git(&root, &["config", "filter.fixture.clean", "fixture-clean"]);
-    assert!(crate::git_inputs::worktree_view(root.to_str().unwrap()).unwrap().2);
+    let (_, _, drivers) = crate::git_inputs::worktree_view(root.to_str().unwrap()).unwrap();
+    assert!(drivers.iter().any(|driver| driver == "fixture"));
+    let stage = || Worktree::snapshot(&root, tempfile::tempdir().unwrap(), Some(&drivers));
+    assert!(stage().is_some(), "an unused driver does not prevent staging");
+    write(&root, ".gitattributes", b"src.ts filter=fixture
+");
+    write(&root, "src.ts", b"edited
+");
+    assert!(stage().is_none(), "a path that needs a disabled driver cannot be published");
+}
+
+#[test]
+fn the_prepared_source_graph_reads_staged_imports_after_a_later_edit() {
+    let root = repository("prepared-graph", &[("src.ts", b"export {};\n"), ("first.ts", b"export {};\n"), ("late.ts", b"export {};\n")]);
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path().to_owned();
+    write(&root, "src.ts", b"import './first.js';\n");
+    let staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
+    write(&root, "src.ts", b"import './late.js';\n");
+    prepared_graph::publish(&root, &root.join("missing-index.bin"), &directory, &staged.tree, None).unwrap();
+    let index = directory.join(prepared_graph::NAME);
+    let chain = OpenedChain::read(index.to_str().unwrap()).unwrap().unwrap();
+    let mocking = Mocking::at(root.to_str().unwrap(), Tsconfig::Auto, super::super::super::source::code_extensions());
+    let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking), "").unwrap();
+    let importers = tree.importers(vec!["first.ts".to_owned(), "late.ts".to_owned()]);
+    assert_eq!(importers, vec![1, 0]);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_prepared_source_graph_does_not_read_through_a_staged_link() {
+    let root = repository("prepared-link", &[("src.ts", b"export {};\n"), ("first.ts", b"export {};\n")]);
+    let prepare = |link: &str| {
+        std::os::unix::fs::symlink("first.ts", root.join(link)).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let directory = scratch.path().to_owned();
+        let staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
+        prepared_graph::publish(&root, &root.join("missing-index.bin"), &directory, &staged.tree, None)
+    };
+    assert!(prepare("unreadable-link").is_some());
+    assert!(prepare("source-link.ts").is_none());
 }

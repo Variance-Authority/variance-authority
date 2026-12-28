@@ -3610,6 +3610,7 @@
         "ListedScope": "interface",
         "ParseCache": "interface",
         "Parsed": "interface",
+        "PreparedWorktree": "interface",
         "SOURCE_INDEX_PIECE": "const",
         "SOURCE_INDEX_VERSION": "const",
         "ScopeCount": "interface",
@@ -3644,6 +3645,7 @@
         "memoryParseCache": "function",
         "openSourceTree": "function",
         "placeSourceIndex": "function",
+        "prepareWorktree": "function",
         "processAlive": "function",
         "readSourceRecords": "function",
         "readySourceIndex": "function",
@@ -3658,8 +3660,7 @@
         "watchQuestions": "function",
         "watchTree": "function",
         "watchmanMoved": "function",
-        "watchmanSettled": "function",
-        "worktreeInputs": "function"
+        "watchmanSettled": "function"
       },
       "./checkout-path": {
         "CheckoutListing": "type",

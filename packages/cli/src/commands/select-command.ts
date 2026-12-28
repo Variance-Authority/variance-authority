@@ -36,6 +36,7 @@
  * that cannot be compared is named and changes no other answer.
  */
 
+import type { Relations } from '@variance-authority/core/relate';
 import type { Stand, StandQuestion } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
@@ -299,10 +300,10 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const unmeasured = unmeasuredOf(declared);
   const ignore = declared?.ignore;
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
-  // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
+  // Its objects and private graph stay open through the reads that use them.
   const snapshot = handed || commit === undefined ? undefined : selectionSnapshot(here);
   if (snapshot !== undefined && 'unwritten' in snapshot) return said({ ...recorded, ground: { kind: 'no-diff', from: commit!.slice(0, 12), unwritten: snapshot.unwritten } });
-  const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined } | undefined> => {
+  const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined; readonly graph?: Relations } | undefined> => {
     try {
       const diff = handed
         ? await handedChange(request)
@@ -310,8 +311,11 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           ? await diffSince(request.since ?? base, [], undefined, { cwd: here })
           : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
       if (diff === undefined) return undefined;
-      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, here);
-      return { diff, groups: await withFallbackChange(groups, here, request.since), ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot) }) };
+      const placedGroups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, here);
+      const groups = await withFallbackChange(placedGroups, here, request.since);
+      const graph = snapshot?.graph === undefined || request.noGit || request.relations !== undefined ? undefined
+        : await relationsFor(here, ['.'], [], [], false, groups.flatMap((group) => group.changed), snapshot.graph).catch(() => undefined);
+      return { diff, groups, ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot) }), ...(graph === undefined ? {} : { graph }) };
     } finally {
       snapshot?.close();
     }
@@ -339,12 +343,12 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   }
   // Read the index to part the mainline's change from this one, or for a stand still open to narrowing.
   const readIndex = !job || changes.past !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
-  const stale = request.relations === undefined && readIndex ? await indexRefusal() : undefined;
+  const stale = request.relations === undefined && changes.graph === undefined && readIndex ? await indexRefusal() : undefined;
   const hits = unreadHits(groups, installs, stale);
   // A lockfile whose reach is not known stays among the changed files no test was selected for.
   const manifests = groups.flatMap((group) => (uncomparedOf(hits.get(group)) === undefined ? compared(installs.get(group.stand))?.manifests ?? [] : []));
   const unread = suiteHit(groups, hits);
-  const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
+  const graph = () => request.relations ?? changes.graph ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
   // An install or `before` file only the mainline moved widens nothing here; only a current graph can part the two changes.
   const ownedGraph = changes.past !== undefined && stale === undefined ? await graph() : undefined;
   const owned = ownedGraph === undefined ? undefined : await ownChange(here, suite, ignore, ownedGraph, changes.past!, { ...changes, job });

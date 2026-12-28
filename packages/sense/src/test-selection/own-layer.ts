@@ -239,7 +239,7 @@ export function workingTree(repository: string): string | undefined {
  * at all. Git's lines are joined by `; ` so a note holds them on one line.
  */
 export type Snapshot =
-  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string }
+  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string; readonly graph?: string }
   | { readonly unwritten: string };
 
 /**
@@ -287,11 +287,12 @@ export function snapshotTree(repository: string): Snapshot {
   }
 }
 
-/** A selection's scratch tree, using the running daemon's path evidence when available. */
+/** A selection's scratch tree, using the running daemon's staged tree when available. */
 export function selectionSnapshot(repository: string): Snapshot {
   const kept = native()?.daemonSnapshot?.(repository);
   if (kept == null) return snapshotTree(repository);
-  return { tree: kept.tree, env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: kept.alternates }, close: () => kept.close() };
+  return { tree: kept.tree, env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: kept.alternates }, close: () => kept.close(),
+    ...(typeof kept.graph === 'string' ? { graph: kept.graph } : {}) };
 }
 
 /** What git printed as it failed, on one line, or the failure's own message. */

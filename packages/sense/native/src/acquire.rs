@@ -5,6 +5,7 @@ use std::io::{ErrorKind, Read as _};
 use std::path::Path;
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gix_hash::ObjectId;
 
@@ -74,15 +75,43 @@ pub(crate) struct TreeObjects {
     store: std::sync::OnceLock<Option<Arc<Objects>>>,
     /// What a checkout may rewrite, asked once a store is open.
     rewrites: std::sync::OnceLock<Arc<Rewrites>>,
+    /// A staged tree cannot quietly get source bytes from a later worktree.
+    missing_staged: Option<Arc<AtomicBool>>,
 }
 
 impl Default for TreeObjects {
     fn default() -> Self {
-        TreeObjects { read: Mutex::new(0), crossover: STORE_CROSSOVER, store: std::sync::OnceLock::new(), rewrites: std::sync::OnceLock::new() }
+        TreeObjects { read: Mutex::new(0), crossover: STORE_CROSSOVER, store: std::sync::OnceLock::new(), rewrites: std::sync::OnceLock::new(), missing_staged: None }
     }
 }
 
 impl TreeObjects {
+    pub(crate) fn staged(objects: Objects, missing: Arc<AtomicBool>) -> Self {
+        Self { crossover: 0, store: Some(Arc::new(objects)).into(), missing_staged: Some(missing), ..Self::default() }
+    }
+
+    pub(crate) fn staging(&self) -> Option<&Arc<AtomicBool>> {
+        self.missing_staged.as_ref()
+    }
+
+    pub(crate) fn staged_text(&self, root: &Path, file: &str, oid: Option<&Oid>) -> Option<Option<String>> {
+        self.staging()?;
+        let source = oid.and_then(|oid| self.held(root)?.with(|reader| {
+            String::from_utf8(reader.blob(&ObjectId::from_bytes_or_panic(oid))?.to_vec()).ok()
+        }));
+        if source.is_none() && (oid.is_some() || root.join(file).exists()) {
+            self.unstaged(file);
+        }
+        Some(source)
+    }
+
+    fn unstaged(&self, file: &str) -> Option<Named> {
+        let missing = self.missing_staged.as_ref()?;
+        missing.store(true, Ordering::Relaxed);
+        let read = Read { unknown: Some(format!("the staged tree did not supply {file}")), ..Read::default() };
+        Some(((read, String::new(), Outcome::Failed), false))
+    }
+
     /// A store no count reaches: every file the disk holds comes off it.
     pub(crate) fn disk() -> Self {
         TreeObjects { crossover: usize::MAX, ..TreeObjects::default() }
@@ -142,11 +171,12 @@ pub(crate) fn read_git(
         .zip(&oids)
         .map(|(file, oid)| {
             crate::stages::summed(crate::stages::Sum::Read, || match oid {
-                Some(oid) => read_blob(at, file, oid, &objects, largest, wanted, symbols),
-                None => open_and_parse(at, file, None, largest, wanted, symbols),
+                Some(oid) => read_blob(at, file, oid, &objects, largest, wanted, symbols, || store.unstaged(file)),
+                None => store.unstaged(file).unwrap_or_else(|| open_and_parse(at, file, None, largest, wanted, symbols)),
             })
         })
         .collect::<Vec<Named>>();
+    if store.missing_staged.is_some() { return read.into_iter().unzip(); }
     // A blob checkout would rewrite is not the file: the disk holds it as
     // checked out, and one it does not hold is declined after (`absent`). A
     // blob declined for its size is asked too, so the rewrite is named before
@@ -174,6 +204,7 @@ fn read_blob(
     largest: u64,
     digests: bool,
     symbols: bool,
+    unstaged: impl Fn() -> Option<Named>,
 ) -> Named {
     // One decode answers the size and the bytes: asking the header first walks
     // the delta chain twice, and on a store of hundreds of packs that walk is
@@ -188,7 +219,7 @@ fn read_blob(
         })
     });
     let source = match blob {
-        None => return open_and_parse(root, file, Some(oid), largest, digests, symbols),
+        None => return unstaged().unwrap_or_else(|| open_and_parse(root, file, Some(oid), largest, digests, symbols)),
         Some(Err(size)) => {
             let unknown = Some(too_large(file, size, largest));
             return ((Read { unknown, ..Read::default() }, String::new(), Outcome::Declined), false);
@@ -197,7 +228,7 @@ fn read_blob(
     };
     match source {
         Some(source) => (parsed(file, source, digests, symbols), true),
-        None => open_and_parse(root, file, Some(oid), largest, digests, symbols),
+        None => unstaged().unwrap_or_else(|| open_and_parse(root, file, Some(oid), largest, digests, symbols)),
     }
 }
 

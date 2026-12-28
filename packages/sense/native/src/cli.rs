@@ -35,6 +35,7 @@ mod follow_ups;
 mod discover;
 #[path = "select_cli.rs"]
 mod select;
+pub(crate) use select::source::PreparedWorktree;
 
 /// Coordinate index publication before falling through to the other CLI commands.
 pub fn index_answer(args: &[OsString], waiting: impl FnMut(&str), out: impl FnOnce(&str)) -> Option<(i32, String)> {

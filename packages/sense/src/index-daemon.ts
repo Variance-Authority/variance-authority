@@ -74,16 +74,19 @@ export function isWorktreeQuestion(question: string): boolean {
   return native()?.isWorktreeQuestion?.(question) === true;
 }
 
-/** What Git read to determine the worktree comparison scope. */
-export interface WorktreeInputs {
+/** The host's staged tree, held until the selector finishes comparing it. */
+export interface PreparedWorktree {
   readonly marker: string;
-  readonly externalClean: boolean;
-  stable(): boolean;
+  readonly store: string;
+  readonly graph: boolean;
+  readonly tree: string;
+  usedBy(index: string, questions: string[]): boolean;
+  close(): void;
 }
 
-/** Record the Git view the daemon is about to query. */
-export async function worktreeInputs(root: string): Promise<WorktreeInputs | undefined> {
-  return await native()?.worktreeInputs?.(root) ?? undefined;
+/** Capture the checkout for the pending comparison requests. */
+export async function prepareWorktree(root: string, index: string, previous: string | undefined): Promise<PreparedWorktree | undefined> {
+  return await native()?.prepareWorktree?.(root, index, previous) ?? undefined;
 }
 
 /**

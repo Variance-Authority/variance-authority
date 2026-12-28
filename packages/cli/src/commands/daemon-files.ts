@@ -4,7 +4,7 @@
 
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { daemonPlaces, daemonRuns, holdFile, isWorktreeQuestion, type HeldFile } from '@variance-authority/sense/source-index';
+import { daemonPlaces, daemonRuns, holdFile, isWorktreeQuestion, type HeldFile, type PreparedWorktree } from '@variance-authority/sense/source-index';
 
 /** This process's hold on a checkout. */
 export interface Claim {
@@ -67,14 +67,14 @@ export function answer(index: string, question: string, updated: boolean): void 
 }
 
 /** Reply in the inode the caller created. A cancellation unlinks it even if the answer is still being written. */
-export function worktreeAnswer(index: string, question: string, found: { readonly marker: string; readonly paths: readonly string[] } | undefined): void {
+export function worktreeAnswer(index: string, question: string, found: Pick<PreparedWorktree, 'marker' | 'store' | 'tree' | 'graph'> | undefined): void {
   if (!isWorktreeQuestion(question) || constants.O_NOFOLLOW === undefined) return;
   const path = join(daemonPlaces(index).questions, question);
   try {
     const fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const file = fstatSync(fd);
-      if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, JSON.stringify(found ?? null));
+      if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, JSON.stringify(found === undefined ? null : { marker: found.marker, store: found.store, tree: found.tree, graph: found.graph }));
     } finally {
       closeSync(fd);
     }

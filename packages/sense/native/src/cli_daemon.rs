@@ -8,18 +8,23 @@
 // compass: variance-authority.reach.source-index
 
 use std::fs::{self, File, TryLockError};
-use std::io::ErrorKind;
-use std::path::{Component, Path};
+use std::io::{ErrorKind, Read};
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::Deserialize;
 
 const WORKTREE_PREFIX: &str = "worktree-";
+pub(crate) const STORE_PREFIX: &str = "prepared-worktree-";
 
 /// Worktree questions use a live Git comparison rather than the ordering of source events.
 pub(crate) fn is_worktree_question(question: &str) -> bool {
-    question.strip_prefix(WORKTREE_PREFIX).is_some_and(|id| id.len() == 6 && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    temporary(WORKTREE_PREFIX, question)
+}
+
+pub(crate) fn temporary(prefix: &str, name: &str) -> bool {
+    name.strip_prefix(prefix).is_some_and(|id| id.len() == 6 && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
 }
 
 /// A question is answered from what is published rather than kept longer than this.
@@ -91,25 +96,47 @@ pub(crate) fn caught_up(index: &Path) -> Option<Result<(), String>> {
 
 /// Whether a daemon keeps the index at `index` now. Asked shared and let go at once, so questions never refuse each other.
 fn alive(index: &str) -> bool {
-    File::open(runs(index)).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
+    locked(&PathBuf::from(runs(index)))
+}
+
+fn locked(path: &Path) -> bool {
+    File::open(path).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
+}
+
+pub(crate) fn using_worktree(index: &str, question: &str) -> bool {
+    if !is_worktree_question(question) { return false; }
+    let path = PathBuf::from(questions(index)).join(question);
+    if locked(&path) { return true; }
+    // A client killed before it could unlink its question no longer holds the lease.
+    let _ = fs::remove_file(path);
+    false
 }
 
 /// The worktree fast path shares the mailbox only when the cache is outside
 /// the checkout. The default cache can be inside other tools' source watches.
-pub(crate) fn keeps_worktree(root: &Path, index: &Path) -> bool {
-    cfg!(unix)
-        && index.to_str().is_some_and(alive)
-        && index.parent().and_then(|path| path.canonicalize().ok()).zip(root.canonicalize().ok())
-            .is_some_and(|(cache, root)| !cache.starts_with(root))
+pub(crate) fn worktree_mailbox(root: &Path, index: &Path) -> Option<PathBuf> {
+    let cache = index.parent()?.canonicalize().ok()?;
+    let key = cache.join(index.file_name()?);
+    (!cache.starts_with(root.canonicalize().ok()?) && owned(&cache) && alive(key.to_str()?)).then_some(key)
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn owned(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // The operator and runner share a user. An ancestor another user can replace does not bind this cache.
+    let uid = unsafe { libc::geteuid() };
+    path.ancestors().all(|dir| fs::metadata(dir).is_ok_and(|at| {
+        at.is_dir() && (at.uid() == uid || at.uid() == 0) && (at.mode() & 0o022 == 0 || at.mode() & 0o1000 != 0)
+    }))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn owned(_path: &Path) -> bool { false }
+
 /// The Git view a process could use for a worktree comparison.
-#[napi_derive::napi]
-pub struct WorktreeInputs {
-    #[napi(readonly)]
-    pub marker: String,
-    #[napi(readonly)]
-    pub external_clean: bool,
+pub(crate) struct WorktreeInputs {
+    pub(crate) marker: String,
+    pub(crate) clean_drivers: Vec<String>,
     inputs: crate::git_inputs::Looks,
 }
 
@@ -118,7 +145,8 @@ impl WorktreeInputs {
         if ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"].into_iter().any(|name| std::env::var_os(name).is_some()) {
             return None;
         }
-        let (paths, settings, external_clean) = crate::git_inputs::worktree_view(root)?;
+        let (mut paths, settings, clean_drivers) = crate::git_inputs::worktree_view(root)?;
+        paths.push(Path::new(root).join("variance.config.json"));
         let inputs = crate::git_inputs::looks(&paths);
         let version = crate::git::git(root, &["--version"], None)?;
         // Diagnostics and the command for SSH remotes do not change Git's local view.
@@ -127,14 +155,10 @@ impl WorktreeInputs {
             !name.starts_with(b"GIT_TRACE") && name != b"GIT_SSH_COMMAND"
         }));
         let marker = crate::help_store::graph_digest(&serde_json::to_vec(&(&inputs, settings, version, env)).ok()?);
-        Some(Self { marker, external_clean, inputs })
+        Some(Self { marker, clean_drivers, inputs })
     }
-}
 
-#[napi_derive::napi]
-impl WorktreeInputs {
-    #[napi]
-    pub fn stable(&self) -> bool {
+    pub(crate) fn stable(&self) -> bool {
         crate::git_inputs::stand(&self.inputs, |_| false)
     }
 }
@@ -142,24 +166,36 @@ impl WorktreeInputs {
 #[derive(Deserialize)]
 struct WorktreeReply {
     marker: String,
-    paths: Vec<String>,
+    store: String,
+    graph: bool,
+    tree: String,
 }
 
-/// The host's Git comparison in response to a new question, never a cached
-/// empty list. Drop unlinks the question on timeout or on successful reading.
-pub(crate) fn worktree_paths(index: &Path, witness: &WorktreeInputs) -> Option<Vec<String>> {
-    let index = index.to_str()?;
-    let request = tempfile::Builder::new().prefix(WORKTREE_PREFIX).tempfile_in(questions(index)).ok()?;
-    let until = Instant::now() + Duration::from_secs(3);
-    while Instant::now() < until && alive(index) {
-        // The daemon may still be writing. Parse only a complete JSON value.
-        let bytes = fs::read(request.path()).ok()?;
-        if let Ok(answer) = serde_json::from_slice::<Option<WorktreeReply>>(&bytes) {
-            let WorktreeReply { marker, paths } = answer?;
-            if marker != witness.marker { return None; }
-            return paths.iter().all(|path| {
-                !path.is_empty() && !path.contains('\0') && Path::new(path).components().all(|part| matches!(part, Component::Normal(_)))
-            }).then_some(paths);
+/// Read the reply through the file the caller created and keep that question
+/// alive as the lease on the staged objects until the comparison is done.
+pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(String, PathBuf, bool, tempfile::NamedTempFile)> {
+    let parent = index.parent()?;
+    let key = index.to_str()?;
+    let asked = PathBuf::from(questions(key));
+    owned(&asked.canonicalize().ok()?).then_some(())?;
+    let mut request = tempfile::Builder::new().prefix(WORKTREE_PREFIX).tempfile_in(asked).ok()?;
+    request.as_file().try_lock().ok()?;
+    let until = Instant::now() + PATIENCE;
+    while Instant::now() < until && alive(key) {
+        use std::io::Seek;
+        let file = request.as_file_mut();
+        let mut bytes = Vec::new();
+        file.rewind().ok()?;
+        file.take(1024).read_to_end(&mut bytes).ok()?;
+        if let Ok(answer) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+            let WorktreeReply { marker, store, graph, tree } = serde_json::from_value(answer).ok()?;
+            if marker != witness.marker || !temporary(STORE_PREFIX, &store) || !matches!(tree.len(), 40 | 64)
+                || !tree.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
+            let store = parent.join(store);
+            if store.symlink_metadata().ok()?.is_dir() && store.join("objects").symlink_metadata().ok()?.is_dir() {
+                return Some((tree, store, graph, request));
+            }
+            return None;
         }
         thread::sleep(Duration::from_millis(5));
     }

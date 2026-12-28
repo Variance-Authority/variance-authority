@@ -42,6 +42,31 @@ pub(super) fn read(checkout: &Checkout) -> Option<Listed> {
     Some(Listed { index: None, blobs })
 }
 
+/// The stage-zero files of a completed temporary index. A symlink's entry
+/// names the link's text, so a resolver that reaches it must ask elsewhere.
+pub(crate) fn staged(index: &std::path::Path) -> Option<super::Snapshot> {
+    use gix_index::entry::{Flags, Stage};
+    let index = gix_index::File::at(index, gix_hash::Kind::Sha1, true, Default::default()).ok()?;
+    if index.is_sparse() { return None; }
+    let mut entries: Vec<(String, super::Oid)> = Vec::with_capacity(index.entries().len());
+    let mut unhashed = Vec::new();
+    for entry in index.entries() {
+        if entry.stage() != Stage::Unconflicted || entry.flags.intersects(Flags::ASSUME_VALID | Flags::SKIP_WORKTREE | Flags::INTENT_TO_ADD) {
+            return None;
+        }
+        let path = std::str::from_utf8(entry.path(&index)).ok()?.to_owned();
+        match entry.mode {
+            Mode::FILE | Mode::FILE_EXECUTABLE => entries.push((path, entry.id.as_bytes().try_into().ok()?)),
+            Mode::SYMLINK => unhashed.push(path),
+            _ => return None,
+        }
+    }
+    entries.sort_unstable_by(|(left, _), (right, _)| crate::order::code_unit(left, right));
+    let (paths, oids): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
+    let regular = vec![true; paths.len()];
+    Some(super::Snapshot { paths, oids, regular, unhashed })
+}
+
 #[cfg(all(test, unix))]
 #[path = "git_inventory_tests.rs"]
 mod tests;

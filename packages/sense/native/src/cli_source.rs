@@ -33,6 +33,24 @@ pub(super) fn refresh(
     no_git: bool,
     layers: Option<(&Layers, Option<Vec<String>>)>,
 ) -> Option<napi::Result<Updated>> {
+    refresh_from(tree, root, index, tsconfig, no_git, |options| {
+        if let Some((layers, stores)) = layers {
+            options.stores = stores.filter(|_| tree.disk.is_none());
+            let name = Path::new(index).file_name().and_then(|name| name.to_str()).unwrap_or("source-index.bin");
+            let others = layers.indexes_beside(Path::new(root), name);
+            options.others = (!others.is_empty()).then_some(others);
+        }
+    })
+}
+
+pub(super) fn refresh_from(
+    tree: &GitTree,
+    root: &str,
+    index: &str,
+    tsconfig: &Tsconfig,
+    no_git: bool,
+    discover: impl FnOnce(&mut UpdateOptions),
+) -> Option<napi::Result<Updated>> {
     let (named, option) = match tsconfig {
         Tsconfig::Auto => ("auto".to_owned(), None),
         Tsconfig::Off => ("off".to_owned(), Some(napi::Either::B(false))),
@@ -65,13 +83,5 @@ pub(super) fn refresh(
         others: None,
         published: None,
     };
-    Some(tree.update_index_with_reuse(options, |options| {
-        // The stores are the ones its listing opened, at the paths it settled; a checkout git does not list reads none.
-        if let Some((layers, stores)) = layers {
-            options.stores = stores.filter(|_| tree.disk.is_none());
-            let name = Path::new(index).file_name().and_then(|name| name.to_str()).unwrap_or("source-index.bin");
-            let others = layers.indexes_beside(Path::new(root), name);
-            options.others = (!others.is_empty()).then_some(others);
-        }
-    }))
+    Some(tree.update_index_with_reuse(options, discover))
 }

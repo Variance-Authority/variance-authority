@@ -301,13 +301,16 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 On macOS, start `variance daemon` in an authorized native terminal in the
 checkout. Give the daemon and the sandboxed runner the same
 `VARIANCE_AUTHORITY_CACHE` absolute path outside the source watch roots. A
-configured `cacheRoot` takes precedence. Record and select with that same
+configured `cacheRoot` takes precedence and must also be outside the
+source watch roots. Record and select with that same
 cache so the runner finds the suite's record.
 
-The runner requests a fresh Git comparison from the daemon before selecting
-tests. It stages the reported paths in a temporary Git index when both
-processes agree on Git's inputs. A missing or mismatched answer uses the
-complete checkout comparison. The daemon uses the native terminal's access
+The runner requests a fresh Git tree from the daemon before selecting tests.
+The daemon stages it in a temporary Git index and keeps the objects until the
+runner finishes comparing them. The runner uses that tree when both processes
+agree on Git's inputs. When Git's stored bytes match the source, the runner
+also reads the source index derived from that staged tree. A missing or
+mismatched answer uses a local checkout comparison. The daemon uses the native terminal's access
 to Git's file monitor where one is configured. Test workers receive the
 runner's existing selection through the usual runner integration.
 

@@ -116,6 +116,10 @@ impl Objects {
         Objects::at(format, &root.join(objects), replaced(root)?)
     }
 
+    pub(crate) fn prepared(root: &Path, objects: &Path) -> Option<Self> {
+        Self::at("sha1", objects, replaced(root)?)
+    }
+
     fn at(format: &str, objects: &Path, replaced: bool) -> Option<Objects> {
         if format != "sha1" || replaced {
             return None;

@@ -104,10 +104,10 @@ pub fn is_worktree_question(question: String) -> bool {
     crate::cli::daemon::is_worktree_question(&question)
 }
 
-/// Record Git's inputs before answering a worktree question.
-#[napi(ts_return_type = "Promise<WorktreeInputs | null>")]
-pub fn worktree_inputs(root: String) -> AsyncTask<OffThread<Option<crate::cli::daemon::WorktreeInputs>>> {
-    off_thread_on_libuv(move || Ok(crate::cli::daemon::WorktreeInputs::capture(&root)))
+/// Capture the working tree for the mailbox consumers on this checkout.
+#[napi(ts_return_type = "Promise<PreparedWorktree | null>")]
+pub fn prepare_worktree(root: String, index: String, previous: Option<String>) -> AsyncTask<OffThread<Option<crate::cli::PreparedWorktree>>> {
+    off_thread_on_libuv(move || Ok(crate::cli::PreparedWorktree::take(Path::new(&root), Path::new(&index), previous.as_deref())))
 }
 
 /// Whether the index at `index` is read from any of `paths`, relative to `root`; true when nobody can say which moved.

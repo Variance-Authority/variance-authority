@@ -156,8 +156,9 @@ export async function sourceGraphFor(
   before: readonly string[] = [],
   noGit = false,
   changed: readonly string[] = [],
+  index?: string,
 ): Promise<SourceGraph> {
-  const read = await publishedWithin(root, dirs, before, noGit);
+  const read = await publishedWithin(root, dirs, before, noGit, index);
   const records = await withChangedMatches(read.path, read.records, changed);
 
   // The mocks are read unasked, as every reader of the checkout's graph reads
@@ -192,11 +193,13 @@ async function publishedWithin(
   dirs: readonly string[],
   before: readonly string[],
   noGit: boolean,
+  index?: string,
 ) {
   let published;
   try {
     published = await publishedSources(root, {
-      ci: isCI,
+      ci: index !== undefined || isCI,
+      ...(index === undefined ? {} : { index }),
       step: noGit ? 'variance index --no-git' : 'variance index',
       announce: (line) => process.stderr.write(`variance: ${line}\n`),
       ...(noGit ? { packs: false } : {}),

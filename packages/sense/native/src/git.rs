@@ -495,3 +495,4 @@ mod tests;
 
 #[path = "git_inventory.rs"]
 mod inventory;
+pub(crate) use inventory::staged;

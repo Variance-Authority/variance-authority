@@ -414,7 +414,7 @@ pub fn local_entries(root: String, file: String, asked: Vec<Obligation>, since: 
 
 fn refreshed(root: &Path, no_git: bool) -> Option<RuntimeTree> {
     let config = root_config(root)?;
-    source::refresh(root, no_git, tsconfig(root, config.as_ref())?)
+    source::refresh(root, no_git, tsconfig(root, config.as_ref())?, None)
 }
 
 /// The passes of the local record at `file` that a run may not carry: each entered a region

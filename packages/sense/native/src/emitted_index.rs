@@ -35,11 +35,12 @@ pub(crate) struct Blobs {
     objects: Arc<crate::git_store::Objects>,
     /// What checkout may do to a blob: a file it may rewrite is the disk's.
     rewrites: Arc<crate::git_store::Rewrites>,
+    missing_staged: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Blobs {
     pub(crate) fn of(objects: Arc<crate::git_store::Objects>, rewrites: Arc<crate::git_store::Rewrites>) -> Self {
-        Blobs { objects, rewrites }
+        Blobs { objects, rewrites, missing_staged: None }
     }
 
     /// The bytes of `file`, relative to `root`, from the blob `oid` names, read
@@ -47,11 +48,17 @@ impl Blobs {
     /// disk to answer. A file an attributes source may rewrite is the disk's
     /// without asking git, which costs a process per file.
     fn bytes(&self, root: &Path, file: &str, oid: &crate::git::Oid) -> Option<Vec<u8>> {
-        if !self.rewrites.keeps(root, file) {
+        if self.missing_staged.is_none() && !self.rewrites.keeps(root, file) {
             return None;
         }
         let read = self.objects.with(|reader| crate::git_store::committed_by(reader, None, &ObjectId::from_bytes_or_panic(oid), u64::MAX));
-        match read { crate::git_store::Committed::Blob(bytes) => Some(bytes), _ => None }
+        match read {
+            crate::git_store::Committed::Blob(bytes) => Some(bytes),
+            _ => {
+                if let Some(missing) = &self.missing_staged { missing.store(true, std::sync::atomic::Ordering::Relaxed); }
+                None
+            }
+        }
     }
 }
 
@@ -168,7 +175,12 @@ impl Emitted {
             return match listing.known_or_unlisted(rest) {
                 (Some(known), _) => Indexed::Known(known, None),
                 (None, Some(spelled)) if !listing.unhashed(&spelled) => Indexed::Known(Known::Absent, Some(spelled)),
-                (None, _) => Indexed::Disk,
+                (None, _) => {
+                    if let Some(missing) = self.blobs.as_ref().and_then(|blobs| blobs.missing_staged.as_ref()) {
+                        missing.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    Indexed::Disk
+                }
             };
         };
         // Only a workspace's install links its members: every importer's walk
@@ -315,7 +327,9 @@ impl Emitted {
     /// `root`, each file it hashed read from `store`'s blob where checkout
     /// writes it as committed.
     pub(crate) fn walked(root: &Path, listing: Arc<Listing>, store: &crate::acquire::TreeObjects) -> Self {
-        let blobs = store.held(root).zip(store.rewrites(root)).map(|(objects, rewrites)| Arc::new(Blobs::of(objects, Arc::clone(rewrites))));
+        let blobs = store.held(root).zip(store.rewrites(root)).map(|(objects, rewrites)| {
+            Arc::new(Blobs { objects, rewrites: Arc::clone(rewrites), missing_staged: store.staging().cloned() })
+        });
         Self::listed(root, Some(listing)).with_blobs(blobs)
     }
 
@@ -338,6 +352,12 @@ impl Emitted {
     pub(super) fn bytes(&self, path: &Path) -> std::io::Result<Vec<u8>> {
         if let Some(bytes) = self.blob(path) {
             return Ok(bytes);
+        }
+        if let Some((root, listing)) = &self.listed {
+            if path.strip_prefix(root).ok().is_some_and(|relative| listing.blob(relative).is_some())
+                && self.blobs.as_ref().is_some_and(|blobs| blobs.missing_staged.is_some()) {
+                return Err(std::io::ErrorKind::NotFound.into());
+            }
         }
         match &self.left_out {
             Some(left_out) => left_out.bytes(path),

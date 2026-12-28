@@ -2884,6 +2884,9 @@
   "packages/sense/src/typescript-use.ts docblock": [
     12
   ],
+  "packages/sense/src/working-tree-changes.ts docblock": [
+    14
+  ],
   "packages/server/src/answers.ts docblock": [
     22,
     12,

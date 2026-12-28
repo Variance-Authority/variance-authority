@@ -124,17 +124,3 @@ async function write(root: string, file: string, contents: string): Promise<void
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, contents, 'utf8');
 }
-
-it.skipIf(process.platform === 'win32')('declines staging evidence when Git ran an external clean program', async () => {
-  const root = await repository('all');
-  await git(root, ['config', 'core.fsmonitor', 'false']);
-  await git(root, ['config', 'filter.fixture.clean', 'sed s/two/one/g']);
-  await write(root, '.gitattributes', 'note.txt filter=fixture\n');
-  await write(root, 'note.txt', 'one\n');
-  await git(root, ['add', '--', '.gitattributes', 'note.txt']);
-  await git(root, ['commit', '--quiet', '-m', 'configure fixture filter']);
-  await write(root, 'note.txt', 'two\n');
-  const trace = join(root, '.git', 'status.jsonl');
-  expect(await workingTreeChanges(root, '', { signal: AbortSignal.timeout(5_000), trace })).toBeUndefined();
-  expect(await readFile(trace, 'utf8')).toContain('"event":"child_start"');
-});

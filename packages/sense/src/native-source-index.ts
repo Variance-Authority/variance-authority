@@ -7,7 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { FileEdge } from '@variance-authority/core/relate';
-import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved, WorktreeInputs } from './index-daemon.js';
+import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved, PreparedWorktree } from './index-daemon.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -17,16 +17,16 @@ export interface GlobImport extends FileEdge {
 }
 
 export interface NativeSourceIndexes {
-  /** Stage a tree from a running daemon's path evidence. Close its object store after reading the tree. */
-  daemonSnapshot?(root: string): { readonly tree: string; readonly alternates: string; close(): void } | null;
+  /** Borrow a running daemon's staged tree. Close the lease after reading the tree. */
+  daemonSnapshot?(root: string): { readonly tree: string; readonly alternates: string; readonly graph?: string | null; close(): void } | null;
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
   snapshotLine(at: string, compared: boolean, why: string | undefined): string;
   /** Whether a mailbox name requests a fresh Git comparison. */
   isWorktreeQuestion?(question: string): boolean;
-  /** The Git view a daemon worktree reply is based on. */
-  worktreeInputs?(root: string): Promise<WorktreeInputs | null>;
+  /** Capture the working tree for the mailbox consumers. */
+  prepareWorktree?(root: string, index: string, previous: string | undefined): Promise<PreparedWorktree | null>;
   /** Where that daemon keeps its files. */
   daemonPlaces(index: string): DaemonPlaces;
   /** Hold what questions find that daemon by, waiting out a question that looks at it. */

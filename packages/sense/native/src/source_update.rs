@@ -210,8 +210,12 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     // tree, read from every `.rs` file) is the same each round.
     let read_by_world = Neighbours::default();
     let parsing = neighbours(&o.root, tree.at, tree.oids, o.largest_file, o.readers, &kept, tree.from_blob, tree.store, &read_by_world);
-    let texting = texting(&o.root);
-    let world = World::new(Some(tree.world.0), Some(tree.world.1)).reading(&parsing, &texting);
+    let live_text = texting(&o.root);
+    let text = |file: &str| {
+        let oid = tree.at.get(file).map(|row| &tree.oids[*row as usize]);
+        tree.store.staged_text(root, file, oid).unwrap_or_else(|| live_text(file))
+    };
+    let world = World::new(Some(tree.world.0), Some(tree.world.1)).reading(&parsing, &text);
     opening.end();
     let walking = crate::stages::start("walk", &crate::stages::WALK);
     loop {

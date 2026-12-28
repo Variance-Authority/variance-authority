@@ -192,3 +192,10 @@ which then says which question would have seen the test.
    failure with its reason, and every reader asks whether it is empty. The
    author asks it when a change adds a callback, a field or a flag beside one
    that already reports the same event. #3177.
+33. **Does a fresh reply name the inputs both consumers can actually read?**
+   The daemon returned the paths Git status had seen, and the selector staged
+   those paths later. An edit that landed between the two steps changed no Git
+   metadata and two tests were skipped where one should run. A separate refresh
+   also listed the same checkout for the source graph. The fidelity reviewer
+   asks what fixes the comparison and its graph to the same observation, and
+   which replay puts an edit between the reads. #3186.

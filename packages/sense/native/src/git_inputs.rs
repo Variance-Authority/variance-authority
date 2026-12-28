@@ -30,7 +30,7 @@ pub(crate) struct Places {
     /// it read, `None` for a key named with no value.
     settings: Vec<(String, Option<String>)>,
     config_digest: String,
-    external_clean: bool,
+    clean_drivers: Vec<String>,
     pub(crate) home: Option<PathBuf>,
     pub(crate) config: Option<PathBuf>,
 }
@@ -57,7 +57,7 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
     let mut fields = config_bytes.split(|byte| *byte == 0);
     let mut configs = Vec::new();
     let mut settings: Vec<(String, Option<String>)> = Vec::new();
-    let mut external_clean = false;
+    let mut clean_drivers = Vec::new();
     while let (Some(origin), Some(entry)) = (fields.next(), fields.next()) {
         if let Some(file) = String::from_utf8_lossy(origin).strip_prefix("file:") {
             configs.push(Path::new(root).join(file));
@@ -66,8 +66,10 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
         // true, prints no newline, where one set to nothing, which it reads as false, prints an empty value.
         let entry = String::from_utf8_lossy(entry);
         let (key, value) = entry.split_once('\n').map_or((&*entry, None), |(key, value)| (key, Some(value)));
-        if key.starts_with("filter.") && (key.ends_with(".clean") || key.ends_with(".process")) {
-            external_clean = true;
+        if let Some(key) = key.strip_prefix("filter.") {
+            if let Some(driver) = key.strip_suffix(".clean").or_else(|| key.strip_suffix(".process")) {
+                clean_drivers.push(driver.to_owned());
+            }
         }
         if reads_attributes(key) {
             settings.retain(|(set, _)| set != key);
@@ -75,6 +77,8 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
         }
     }
     settings.sort();
+    clean_drivers.sort();
+    clean_drivers.dedup();
     // Exits 1 when neither is set.
     let named = named.unwrap_or_default().split(|byte| *byte == 0).filter_map(|entry| {
         let entry = String::from_utf8_lossy(entry);
@@ -84,7 +88,7 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".config")));
     let config_digest = crate::help_store::graph_digest(&config_bytes);
-    Some(Places { dir, common, head, configs, named, home, config, settings, config_digest, external_clean })
+    Some(Places { dir, common, head, configs, named, home, config, settings, config_digest, clean_drivers })
 }
 
 /// Git's directories, and the files whose change moves what git lists: HEAD
@@ -98,11 +102,11 @@ pub(crate) fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
 }
 
 /// The inputs and effective configuration a live worktree comparison uses.
-pub(crate) fn worktree_view(root: &str) -> Option<(Vec<PathBuf>, String, bool)> {
+pub(crate) fn worktree_view(root: &str) -> Option<(Vec<PathBuf>, String, Vec<String>)> {
     let places = places(root, true)?;
     let config = places.config_digest.clone();
-    let external_clean = places.external_clean;
-    Some((files(places), config, external_clean))
+    let drivers = places.clean_drivers.clone();
+    Some((files(places), config, drivers))
 }
 
 /// The checkout's own git directory and the files of [`inputs`], before a branch's first commit too, where the

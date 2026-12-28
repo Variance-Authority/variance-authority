@@ -3,11 +3,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { workingTreeChanges } from '@variance-authority/sense/checkout';
-import { daemonPlaces, indexReads, isWorktreeQuestion, sourceIndexPath, worktreeInputs } from '@variance-authority/sense/source-index';
+import { daemonPlaces, indexReads, isWorktreeQuestion, prepareWorktree, sourceIndexPath, type PreparedWorktree } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, type Step } from './daemon.js';
 import { answer, claim, worktreeAnswer } from './daemon-files.js';
@@ -32,11 +28,17 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let stopping = false;
   let updates = 0;
   const worktrees = new Set<string>();
-  const cacheFromRoot = relative(realpathSync(root), realpathSync(dirname(index)));
-  const externalCache = cacheFromRoot === '..' || cacheFromRoot.startsWith(`..${sep}`) || isAbsolute(cacheFromRoot);
-  const worktreeAbort = new AbortController();
+  const prepared = new Map<PreparedWorktree, string[]>();
   let readingWorktree = false;
-  let gitView: Awaited<ReturnType<typeof worktreeInputs>>;
+  let latestGraph: PreparedWorktree | undefined;
+
+  const releaseFinished = (): void => {
+    for (const [capture, asked] of prepared) {
+      if (capture.usedBy(index, asked) || capture === latestGraph) continue;
+      prepared.delete(capture);
+      capture.close();
+    }
+  };
 
   const readWorktrees = async (): Promise<void> => {
     readingWorktree = true;
@@ -44,14 +46,14 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       while (worktrees.size > 0 && !stopping) {
         const batch = [...worktrees];
         worktrees.clear();
-        // The mailbox event says when to ask Git. It vouches for no source paths.
-        const before = gitView?.stable() === true ? gitView : await worktreeInputs(root);
-        gitView = before;
-        const signal = AbortSignal.any([worktreeAbort.signal, AbortSignal.timeout(1_500)]);
-        const found = before === undefined ? undefined : await stagingPaths(root, index, signal, before.externalClean);
-        const answer = found === undefined || !before?.stable()
-          ? undefined : { marker: before.marker, paths: [...found.gone, ...found.changed] };
-        if (!stopping) for (const question of batch) worktreeAnswer(index, question, answer);
+        const capture = await prepareWorktree(root, index, latestGraph?.store).catch(() => undefined);
+        if (stopping) {
+          capture?.close();
+          return;
+        }
+        if (capture !== undefined) prepared.set(capture, batch);
+        if (capture?.graph === true) latestGraph = capture;
+        for (const question of batch) worktreeAnswer(index, question, capture);
       }
     } finally {
       readingWorktree = false;
@@ -63,7 +65,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); });
       return;
     }
-    if (!externalCache || git.partial) { worktreeAnswer(index, question, undefined); return; }
+    if (git.partial) { worktreeAnswer(index, question, undefined); return; }
     worktrees.add(question);
     if (!readingWorktree) void readWorktrees();
   };
@@ -122,6 +124,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       return stop();
     }
     tree.beat(kept === 'again');
+    releaseFinished();
     // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
     lookNow();
   }, 1_000);
@@ -130,7 +133,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   await new Promise<void>((resolve) => { stop = resolve; for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()); });
   stopping = true;
-  worktreeAbort.abort();
+  for (const capture of prepared.keys()) capture.close();
   tree.close();
   clearTimeout(soon);
   clearInterval(beat);
@@ -138,20 +141,6 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   child?.kill();
   claimed.release();
   return EXIT_CLEAN;
-}
-
-/** When clean programs are configured, accept only a status that ran none. */
-async function stagingPaths(root: string, index: string, signal: AbortSignal, externalClean: boolean) {
-  if (!externalClean) return await workingTreeChanges(root, '', { signal });
-  let directory: string | undefined;
-  try {
-    directory = await mkdtemp(join(dirname(index), '.worktree-status-'));
-    return await workingTreeChanges(root, '', { signal, trace: join(directory, 'git.jsonl') });
-  } catch {
-    return undefined;
-  } finally {
-    if (directory !== undefined) await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-  }
 }
 
 /** `variance index --wait` as a process of its own. */
