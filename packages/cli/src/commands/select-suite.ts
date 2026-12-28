@@ -51,8 +51,8 @@ export interface SuiteRequest {
   readonly record?: string;
   /** The change, handed in as a patch file; `-` is stdin. */
   readonly diff?: string;
-  /** A complete patch supplied by the writer of an agent-owned checkout. */
-  readonly agentDiff?: string;
+  /** Require the daemon to verify a patch supplied by the checkout writer. */
+  readonly verifyDiff?: 'agent';
   /**
    * The change, handed in as patch text by a caller in this process, read as
    * `diff` is: a question about one file asks the selection of that file's

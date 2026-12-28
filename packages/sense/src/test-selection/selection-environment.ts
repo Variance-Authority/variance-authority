@@ -65,7 +65,8 @@ interface Selector {
   selectSuite: ((request: {
     readonly root: string;
     readonly since?: string;
-    readonly agentDiff?: string;
+    readonly diff?: string;
+    readonly verifyDiff?: 'agent';
     readonly suite?: string;
     readonly atDistance?: { readonly from: number; readonly to: number; readonly by?: 'environment' };
     /** Absent from a cli older than placing a shard's waves as one. */
@@ -158,7 +159,7 @@ export function selectionFrom(
     return selectSuite({
       root: request.root,
       ...(since === '' ? {} : { since }),
-      ...(agentDiff === undefined ? {} : { agentDiff }),
+      ...(agentDiff === undefined ? {} : { diff: agentDiff, verifyDiff: 'agent' }),
       ...(request.suite === undefined ? {} : { suite: request.suite }),
       ...(leg === undefined ? {} : { atDistance: { ...leg, by: 'environment' } }),
       ...(leg === undefined || span === undefined ? {} : { placeAtDistance: span }),

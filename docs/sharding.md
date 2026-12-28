@@ -473,8 +473,10 @@ started by [`runNodeTest`](node-test.md):
 Inside each of the last three groups the longest goes first, and a file the
 record has no time for counts as the median of the others. The slow files far
 from the change therefore start in the middle of the run, and the short ones
-left for the end keep the workers finishing together. Every run is ordered this
-way, whether it runs a selection or the whole suite.
+left for the end keep the workers finishing together. A sandboxed run that
+selects from an agent-supplied patch starts previously failed files first
+when the runner remembers them, then starts the rest longest first using
+recorded durations.
 
 The change is what differs from the commit the times were recorded at. Once a
 run on your branch has recorded newer times, it is what differs from where the

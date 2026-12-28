@@ -40,8 +40,17 @@ export async function agentDiffFor(root: string, file: string, base: string | un
       const after = await stat(index, { bigint: true }).catch(() => undefined);
       return after !== undefined && before.ino === after.ino && before.size === after.size && before.ctimeNs === after.ctimeNs;
     };
+    const whilePublished = async <T>(read: Promise<T>): Promise<T | undefined> => {
+      try {
+        const answer = await read;
+        return await stillPublished() ? answer : undefined;
+      } catch (error) {
+        if (await stillPublished()) throw error;
+        return undefined;
+      }
+    };
     return await stillPublished() && await headOf(root) === base
-      ? { patch: evidence.patch, paths, relations, stillPublished } : undefined;
+      ? { patch: evidence.patch, paths, relations, whilePublished } : undefined;
   } catch {
     return undefined;
   }

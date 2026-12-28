@@ -28,6 +28,7 @@ function agentPaths(patch: string): ReadonlySet<string> | undefined {
     const header = section.split(/\r?\n/u, 1)[0]!;
     // Each section names the same path on both sides, with Git's standard prefixes.
     if (!/^("?)a\/(.+)\1 \1b\/\2\1$/u.test(header)) return undefined;
+    if (/^(?:rename|copy) (?:from|to) /mu.test(section)) return undefined;
     const [path] = gitPaths(header);
     const changed = changedLines(`diff --git ${section}`);
     if (path === undefined || changed.size !== 1 || !changed.has(path)) return undefined;

@@ -88,12 +88,12 @@ describe('the selection the environment asks for', () => {
       const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
       await mkdir(cli, { recursive: true });
       await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
-      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify({ patch: request.agentDiff, base: request.since })] }; } selectSuite.acceptsAgentDiff = true;');
+      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify({ patch: request.diff, base: request.since, verify: request.verifyDiff })] }; } selectSuite.acceptsAgentDiff = true;');
       const patch = resolve(tmpdir(), 'complete-edit.patch');
       const base = 'a'.repeat(40);
       const ask = selectionFrom({ VARIANCE_AUTHORITY_SINCE: base, VARIANCE_AUTHORITY_DIFF: patch }, { root }, () => {})!;
 
-      expect((await ask()).notes).toEqual([JSON.stringify({ patch, base })]);
+      expect((await ask()).notes).toEqual([JSON.stringify({ patch, base, verify: 'agent' })]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

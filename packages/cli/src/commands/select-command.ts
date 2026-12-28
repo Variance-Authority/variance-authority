@@ -136,6 +136,13 @@ function deprecated(format: SelectFormat): string {
  * drops the files in `skip` inside its runner.
  */
 export async function selectSuite(request: SuiteRequest): Promise<SuiteReading> {
+  if (request.verifyDiff === 'agent') {
+    const handoff = request.reading ?? request.hand ?? request.ranAt;
+    if (request.diff === undefined || request.change !== undefined || request.execution !== undefined || handoff !== undefined) {
+      throw new OperatorError('use an agent patch file with the runner’s own recording');
+    }
+    request = { ...request, grain: 'file' };
+  }
   if (request.budget !== undefined) {
     const handoff = request.reading ?? request.hand;
     if (handoff !== undefined && request.ranAt !== undefined) {
@@ -191,7 +198,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const fall = async (given: SelectInput, held?: Held, record?: string, failed: readonly string[] = []) => {
     const input = withFailures(given, failed);
     const reading = suiteOf(input, leg);
-    if (reading.declined === undefined || request.agentDiff !== undefined) return { input, reading };
+    if (reading.declined === undefined || request.verifyDiff === 'agent') return { input, reading };
     // No import reaches a job, so its doubts are not the imports' to answer: it runs.
     if (await isJobSuite((await topLevel(request.root)) ?? request.root, request.suite)) {
       const job: SelectInput = { ...input, job: true };
@@ -257,13 +264,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const from = commit ?? request.since;
   const top = await topLevel(request.root);
   const here = top ?? request.root;
-  const agent = request.agentDiff === undefined ? undefined : await agentDiffFor(here, request.agentDiff, request.since, commit);
-  if (request.agentDiff !== undefined && agent === undefined) {
+  const agent = request.verifyDiff !== 'agent' || request.diff === undefined ? undefined : await agentDiffFor(here, request.diff, request.since, commit);
+  if (request.verifyDiff === 'agent' && agent === undefined) {
     const reason = 'the agent patch or the daemon source index could not be verified';
     return said({ at, ground: { kind: 'no-diff', from: from ?? 'HEAD', evidenceRefusal: reason } });
   }
   const suppliedRelations = agent?.relations ?? request.relations;
-  const handed = agent !== undefined || isHanded(request);
+  const handed = isHanded(request);
   if (from === undefined && !handed) {
     // `recordedCommit` answers `undefined` for two different files: one that
     // names no commit, and one this build cannot read at all. Those are an
@@ -320,7 +327,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined } | undefined> => {
     try {
       const diff = handed
-        ? agent?.patch ?? await handedChange(request)
+        ? await handedChange(agent === undefined ? request : { change: agent.patch })
         : snapshot === undefined
           ? await diffSince(request.since ?? base, [], undefined, { cwd: here })
           : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
@@ -372,12 +379,9 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // What the suite rests on before reach, moved by a group's own diff or install, runs every test of that group.
   const what = (group: Group) =>
     group.stand !== undefined ? `the diff from ${group.stand.commit.slice(0, 12)}` : stands.length === 0 ? 'this diff' : `the diff from the journal's commit ${commit!.slice(0, 12)}`;
-  const rests = await Promise.all(groups.map((group) => restingOf(here, suite, [...group.changed, ...beyondFiles(group)], declared?.ignore, what(group))))
-    .catch((error: unknown) => {
-      if (agent === undefined) throw error;
-      return undefined;
-    });
-  if (rests === undefined || (agent !== undefined && !await agent.stillPublished())) {
+  const restingRead = Promise.all(groups.map((group) => restingOf(here, suite, [...group.changed, ...beyondFiles(group)], declared?.ignore, what(group))));
+  const rests = await (agent?.whilePublished(restingRead) ?? restingRead);
+  if (rests === undefined) {
     const evidenceRefusal = 'the daemon source index could not be read consistently during selection';
     return said({ ...recorded, ground: { kind: 'no-diff', from: base, evidenceRefusal } });
   }
@@ -468,6 +472,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const answer = await said(withEdits({ ...rested, ground }, moved, groups[0]!.changed), relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
-  if (request.grain !== 'case' || agent !== undefined || ground.kind !== 'read' || stands.length > 0) return answer;
+  if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;
   return await withCases(answer, at, ground.narrowing, owned?.change.lines ?? changedLines(diff));
 }

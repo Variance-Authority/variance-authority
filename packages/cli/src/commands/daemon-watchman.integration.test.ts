@@ -8,7 +8,10 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { readAgentDiff } from '@variance-authority/sense/source-index';
+import { landRun } from '@variance-authority/sense/landing';
+import { readAgentDiff, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { selectSuite } from './select-command.js';
+import { recordOfRun } from './select-evidence.fixture.js';
 import { agentDiffFor } from './select-agent-diff.js';
 
 const bin = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
@@ -101,6 +104,8 @@ it.skipIf(process.platform === 'win32')('requires the daemon to publish the curr
     return result.stdout.trim();
   };
   write('price.ts', 'export const price = 1;\n');
+  write('price.test.ts', 'import "./price.js";\n');
+  write('other.test.ts', 'export {};\n');
   git('add', '.');
   git('commit', '-qm', 'one');
   const head = git('rev-parse', 'HEAD');
@@ -110,15 +115,37 @@ it.skipIf(process.platform === 'win32')('requires the daemon to publish the curr
   const ambiguous = join(sockets, 'ambiguous.patch');
   writeFileSync(ambiguous, 'diff --git a/d b/x.ts b/q.ts\nrename from d b/x.ts\nrename to q.ts\n');
   expect(await readAgentDiff(root, ambiguous, head)).toBeUndefined();
+  writeFileSync(ambiguous, 'diff --git a/price.ts b/price.ts\nsimilarity index 100%\ncopy from price.ts\ncopy to another.ts\n');
+  expect(await readAgentDiff(root, ambiguous, head)).toBeUndefined();
+  const record = join(sockets, 'coverage.bin');
+  await landRun(record, recordOfRun(root, head, [
+    { test: { file: 'other.test.ts', complete: true, preconditions: [] }, entered: {} },
+    { test: { file: 'price.test.ts', complete: true, preconditions: [] }, entered: { 'price.ts': [] } },
+  ]), root);
+  const request = { root, record, since: head, diff: patch, verifyDiff: 'agent', grain: 'case' } as const;
+  const select = () => selectSuite(request);
+  await expect(selectSuite({ ...request, reading: record })).rejects.toThrow('use an agent patch file');
+  await expect(selectSuite({ ...request, execution: record })).rejects.toThrow('use an agent patch file');
+  await expect(selectSuite({ ...request, ranAt: head })).rejects.toThrow('use an agent patch file');
   const read = () => agentDiffFor(root, patch, head, head);
   expect(await read()).toBeUndefined();
+  expect(await select()).toMatchObject({ skip: new Set(), declined: expect.stringContaining('could not be verified') });
   await started();
   expect(said).toContain('Watchman says what moved');
+  expect(await read()).toMatchObject({ paths: ['price.ts'] });
   // The fake Watchman has yet to report the new content.
   writeFileSync(join(root, 'price.ts'), 'export const price = 2;\n');
   expect(await read()).toBeUndefined();
   write('price.ts', 'export const price = 2;\n');
-  expect(await read()).toMatchObject({ paths: ['price.ts'] });
+  const selected = await select();
+  expect(selected).toMatchObject({ skip: new Set(['other.test.ts']) });
+  expect(selected).not.toHaveProperty('cases');
+  const held = await read();
+  expect(held?.paths).toEqual(['price.ts']);
+  const missing = new Error('the before tree could not be opened');
+  await expect(held!.whilePublished(Promise.reject(missing))).rejects.toBe(missing);
+  rmSync(sourceIndexPath(root));
+  await expect(held!.whilePublished(Promise.reject(missing))).resolves.toBeUndefined();
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('leaves a Watchman told to ignore a folder alone, since it would not name an edit there', async () => {
