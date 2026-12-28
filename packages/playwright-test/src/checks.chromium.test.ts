@@ -69,7 +69,7 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright case whose declared check did no
   it('names the check, the case, where it is declared and that it passed', async () => {
     const read = await reading({ DROP_TITLE: '1' });
     expect(read).toContain('expected check create-event/submitted-title did not execute in case create-event > submits the form');
-    expect(read).toContain(`${spec}:42`);
+    expect(read).toContain(`${spec}:43`);
     expect(read).toMatch(/submits the form.*passed/);
   }, 120_000);
 
