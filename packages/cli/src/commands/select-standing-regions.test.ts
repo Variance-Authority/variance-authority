@@ -162,7 +162,7 @@ describe('what changed after a test last ran is read region by region', () => {
   // committed as `committed`, `near` alone runs there, and the tree then holds `tree`.
   it.each([
     ['runs a test whose edit, committed after it ran over it, is taken back', 'n + 2', 'n + 1', 'test/near.test.ts\n'],
-    ['skips a test whose edit was committed as it ran over it', 'n + 2', 'n + 2', 'test/far.test.ts\ntest/near.test.ts\n'],
+    ['runs a test once more when another ran at the commit of its edit first', 'n + 2', 'n + 2', 'test/near.test.ts\n'],
     ['runs a test whose edit changed again before it was committed', 'n + 3', 'n + 3', 'test/near.test.ts\n'],
   ])('%s', async (_, committed, tree, skipped) => {
     const { repo } = await ranOverAnEdit(committed);
@@ -173,13 +173,13 @@ describe('what changed after a test last ran is read region by region', () => {
     expect(said.out).toBe(skipped);
   });
 
-  it('skips a test whose own text is back in the tree without being committed', async () => {
+  it('runs both tests when the text one ran over is back and another was committed', async () => {
     const { repo } = await ranOverAnEdit('n + 2', 'n * 3');
     writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
 
     const said = await repo.select();
 
-    expect(said.out).toBe('test/far.test.ts\n');
+    expect(said.out).toBe('');
   });
 
   it.each([

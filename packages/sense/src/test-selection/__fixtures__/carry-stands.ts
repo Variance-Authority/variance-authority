@@ -86,11 +86,12 @@ export async function ranOverAnEdit(ask: Ask): Promise<void> {
  * A full recording, a run of both tests over an uncommitted edit inside the
  * first effect, a commit of that edit, and a run of B alone there.
  *
- * A last ran over the text the second commit holds, so its pass answers for
- * the tree as committed. The edit taken back is the text of A's run at the
- * first commit, which answers for that tree. B never entered the first effect
+ * B's run at the second commit lays another text of the file, so the record
+ * keeps no whole run of A there and A runs once more for the tree as committed.
+ * The edit taken back is the text of A's run at the first commit, which
+ * answers for that tree. B never entered the first effect
  * and ran at the second commit, so neither tree selects it. An edit to the
- * second effect is B's alone.
+ * second effect on top of the commit is B's, and A still owes its run.
  */
 export async function ranOverThenCommittedThenTakenBack(ask: Ask): Promise<void> {
   await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
@@ -101,9 +102,9 @@ export async function ranOverThenCommittedThenTakenBack(ask: Ask): Promise<void>
     await commit(walk, edited, 'the edit both ran over');
     await runTests(walk, [B]);
 
-    check(walk, 'the edit as it was committed', await ask(walk, edited), []);
+    check(walk, 'the edit as it was committed', await ask(walk, edited), [A]);
     check(walk, 'the edit taken back', await ask(walk, before), []);
-    check(walk, 'an edit in the second effect', await ask(walk, touching(edited, 'second')), [B]);
+    check(walk, 'an edit in the second effect', await ask(walk, touching(edited, 'second')), [A, B]);
   });
 }
 
