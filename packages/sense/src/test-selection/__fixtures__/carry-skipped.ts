@@ -29,7 +29,6 @@ export async function everyTestSkippedThenRunElsewhere(ask: Ask, scope: (walk: W
       walk.coverageFile,
       { version: 3, instrumentation: INSTRUMENTATION_ID, commit: walk.head, tests, modules: [] },
       walk.root,
-      walk.cacheRoot,
       await freshCases(Promise.resolve(none), { tests, commit: walk.head }, true),
     );
     check(walk, 'the skipped run is the last, with no case', await scope(walk), []);

@@ -43,7 +43,7 @@ afterEach(async () => {
 /** A run at `commit` that finished `test/total.test.ts`, ran `ROUNDS` and measured nothing. */
 async function casesAlone(own: string, worktree: string, commit: string, by: string): Promise<void> {
   const run = { tests: [{ file: 'test/total.test.ts', complete: true }], commit };
-  await landRun(own, { version: 3, instrumentation: 'fixture', commit, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, undefined, {
+  await landRun(own, { version: 3, instrumentation: 'fixture', commit, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, {
     fresh: encodeAsSetExecutionIndex({ tests: [ROUNDS], modules: [] }),
     run,
     eyes: { watched: [ROUNDS.id], journals: [{ case: ROUNDS.id, attempt: 1, journal: journal(by) }] },
@@ -52,7 +52,7 @@ async function casesAlone(own: string, worktree: string, commit: string, by: str
 
 /** A run at `commit` that measured `file` and ran `test`, so the record holds an index later cases are laid over. */
 async function measured(own: string, worktree: string, commit: string, file: string, test: { readonly id: string; readonly file: string; readonly name: string }): Promise<void> {
-  await landRun(own, ranAlone(commit, file), worktree, undefined, {
+  await landRun(own, ranAlone(commit, file), worktree, {
     fresh: encodeAsSetExecutionIndex({ tests: [test], modules: [] }),
     run: { tests: [{ file, complete: true }], commit },
     eyes: { watched: [test.id], journals: [{ case: test.id, attempt: 1, journal: journal('measured') }] },
@@ -157,7 +157,7 @@ describe('the cases a checkout landed without coverage', () => {
     await git(worktree, 'commit', '--quiet', '--allow-empty', '-m', 'after');
     const after = await git(worktree, 'rev-parse', 'HEAD');
     const partial = { tests: [{ file: 'test/total.test.ts', complete: false }], commit: after };
-    await landRun(own, { ...ranAlone(after, 'test/total.test.ts'), tests: [{ ...partial.tests[0]!, preconditions: [] }] }, worktree, undefined, {
+    await landRun(own, { ...ranAlone(after, 'test/total.test.ts'), tests: [{ ...partial.tests[0]!, preconditions: [] }] }, worktree, {
       fresh: encodeAsSetExecutionIndex({ tests: [PARTIAL], modules: [] }),
       run: partial,
       eyes: { watched: [PARTIAL.id], journals: [{ case: PARTIAL.id, attempt: 1, journal: journal('partial') }] },
@@ -226,7 +226,7 @@ describe('the cases of a test file a checkout ran, after a move to a newer mainl
     const alone = await git(worktree, 'rev-parse', 'HEAD');
     const run = { tests: [{ file: FILE, complete: true }], commit: alone };
     const { index, eyes } = sections(PART.ran, 'alone');
-    await landRun(own, { version: 3, instrumentation: 'fixture', commit: alone, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, undefined, { fresh: index, run, eyes });
+    await landRun(own, { version: 3, instrumentation: 'fixture', commit: alone, tests: [{ ...run.tests[0]!, preconditions: [] }], modules: [] }, worktree, { fresh: index, run, eyes });
     expect(await readOwnLayer(own)).toMatchObject({ ran: [{ commit: whole, files: [FILE] }], cased: [{ commit: alone, files: [FILE] }] });
     await movedTo(home, worktree, second);
 

@@ -85,7 +85,7 @@ async function recordedOver(ends: Readonly<Record<string, string>>): Promise<str
       version: 3, instrumentation: INSTRUMENTATION_ID, commit,
       tests: [{ file: 'one.test.ts', complete, preconditions: [{ name: 'one.test.ts', digest: digestString('') }] }],
       modules: [{ file: 'one.ts', sourceDigest, instrumented: true, blocks: rows.map((row) => ({ ...row, testFiles: ['one.test.ts'] })) }],
-    }, root, join(root, '.git', 'va'), {
+    }, root, {
       fresh: encodeAsSetExecutionIndex({
         tests: ran.map((name) => ({ id: `one.test.ts > ${name}`, file: 'one.test.ts', name, stopped: false })),
         modules: [{ file: 'one.ts', blocks: rows.map(({ kind, name, path, startLine, endLine, source }) => ({ kind, name, path, startLine: startLine!, endLine: endLine!, source, crossings: ran.map((_, test) => ({ test, distance: 0 })) })) }],

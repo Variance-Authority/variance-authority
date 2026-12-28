@@ -110,7 +110,7 @@ describe('a worktree at the commit its mainline published', () => {
       tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }],
       modules: [probedModule(['test/total.test.ts'])],
     };
-    await landRun(own, ran, worktree, undefined, keptDiscounts(head));
+    await landRun(own, ran, worktree, keptDiscounts(head));
 
     const runs = await readCommitRuns(own);
     expect(runs).toMatchObject({

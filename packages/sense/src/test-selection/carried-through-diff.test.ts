@@ -168,14 +168,14 @@ async function landBoth(base: string, dirty: string, options: { readonly lacks?:
     const coverageFile = testCoverageFile(root, { cacheRoot });
     const whole = (file: string) => ({ file, complete: true });
 
-    await landRun(coverageFile, recording(base, [ONE, TWO], commit), root, cacheRoot, {
+    await landRun(coverageFile, recording(base, [ONE, TWO], commit), root, {
       fresh: casesOf(base, [ONE, TWO], options.lacks),
       run: { tests: [whole(ONE), whole(TWO)], commit },
     });
     await writeFile(resolve(root, FILE), dirty, 'utf8');
     await git('commit', '--quiet', '--all', '--message', 'the local leg');
     const leg = await git('rev-parse', 'HEAD');
-    await landRun(coverageFile, recording(dirty, [THREE], leg), root, cacheRoot, {
+    await landRun(coverageFile, recording(dirty, [THREE], leg), root, {
       fresh: casesOf(dirty, [THREE]),
       run: { tests: [whole(THREE)], commit: leg },
     });

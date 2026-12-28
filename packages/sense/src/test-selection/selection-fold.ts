@@ -206,7 +206,7 @@ export function foldRun(
         ran,
       );
       const held = await heldToLeftOut(coverageFile, current, cases, leftOut);
-      await landRun(coverageFile, held.current, root, undefined, held.cases, undefined, landing);
+      await landRun(coverageFile, held.current, root, held.cases, undefined, landing);
       markCheckout(repositoryRoot(root));
     });
     // A run that placed no module says so once the snapshot saying every file

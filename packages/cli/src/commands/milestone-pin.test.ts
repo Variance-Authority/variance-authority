@@ -244,7 +244,7 @@ describe('the milestone under a checkout', () => {
     });
     await git(worktree, 'fetch', '--quiet', 'origin');
     await git(worktree, 'checkout', '--quiet', '--detach', next);
-    await landRun(own, ranAlone(next, 'test/total.test.ts'), worktree, undefined, {
+    await landRun(own, ranAlone(next, 'test/total.test.ts'), worktree, {
       fresh: encodeAsSetExecutionIndex({ tests: [ROUNDS], modules: [] }),
       run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: next },
       eyes: { watched: [ROUNDS.id], journals: [{ case: ROUNDS.id, attempt: 1, journal: journal('here') }] },

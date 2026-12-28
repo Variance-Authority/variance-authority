@@ -130,7 +130,7 @@ async function recorded({
   await landRun(coverageFile, {
     version: 3, instrumentation: 'fixture-instrumentation', commit, storyRun: CYCLE,
     tests: finished, modules: modules.map(({ file, text, blocks }) => coverageModule(file, text, blocks)),
-  }, root, undefined, { fresh: encodeAsSetExecutionIndex(index), run: { tests: finished, commit } });
+  }, root, { fresh: encodeAsSetExecutionIndex(index), run: { tests: finished, commit } });
   await updateSourceIndex(root);
   const rerunNearWithoutStory = async (complete: boolean, keepCases = true) => {
     await writeFile(join(root, NEAR), 'import { total } from "./total";\nvoid total({ fee: 0 });\n');
@@ -141,7 +141,7 @@ async function recorded({
     await landRun(coverageFile, {
       version: 3, instrumentation: 'fixture-instrumentation', commit: next,
       tests: [near], modules: [coverageModule(TOTAL, source, blocks)],
-    }, root, undefined, keepCases ? {
+    }, root, keepCases ? {
       fresh: encodeAsSetExecutionIndex({ tests: [tests[0]!], modules: [{ file: TOTAL, blocks }] }),
       run: { tests: [near], commit: next },
     } : undefined);

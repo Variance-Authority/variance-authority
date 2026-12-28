@@ -59,6 +59,16 @@ impl<'r> Disk<'r> {
     }
 }
 
+/// Which of `files` no longer holds the text its digest in `digests` names, or does not read: the
+/// rule `select` holds a local pass to, for the readers in TypeScript.
+/// bound: the files of one local record
+#[napi(catch_unwind)]
+#[allow(clippy::needless_pass_by_value)]
+pub fn gone_texts(root: String, files: Vec<String>, digests: Vec<String>) -> Vec<bool> {
+    let held = Disk::read(Path::new(&root), files.iter().map(String::as_str).collect());
+    files.iter().zip(&digests).map(|(file, digest)| !held.as_ref().is_some_and(|disk| disk.holds(file, digest))).collect()
+}
+
 fn absent(error: &std::io::Error) -> bool {
     matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
 }

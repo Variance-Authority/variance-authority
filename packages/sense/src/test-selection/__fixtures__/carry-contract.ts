@@ -283,7 +283,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   try {
     const run = { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) };
     const laid = await heldToLeftOut(walk.coverageFile, run, { fresh, run: { tests: files.map((file) => ({ file, complete })), commit: head } }, options.leftOut);
-    await landRun(walk.coverageFile, laid.current, walk.root, walk.cacheRoot, laid.cases);
+    await landRun(walk.coverageFile, laid.current, walk.root, laid.cases);
   } finally {
     await writeFile(resolve(walk.root, SUBJECT), walk.text, 'utf8');
   }
@@ -309,7 +309,7 @@ export async function runElsewhere(walk: Walk): Promise<void> {
       instrumented: true,
       blocks: blocks.map((block) => ({ ...block, testFiles: [ELSEWHERE_TEST] })),
     }],
-  }, walk.root, walk.cacheRoot, {
+  }, walk.root, {
     fresh: encodeSetExecutionIndex({
       tests: [{ id: caseOf(ELSEWHERE_TEST), file: ELSEWHERE_TEST, name: 'runs' }],
       modules: [{

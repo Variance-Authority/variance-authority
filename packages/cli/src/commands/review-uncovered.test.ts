@@ -112,7 +112,7 @@ describe('a review that fails on a changed function no case ran', () => {
       ...listed,
       tests: tests.map((test) => ({ ...test, preconditions: [] })),
       modules: [probedModule(tests.map((test) => test.file))],
-    }, root, undefined, {
+    }, root, {
       fresh: encodeAsSetExecutionIndex({ tests: loaded.tests, modules: [{ file: 'src/total.ts', blocks: loaded.blocks }] }),
       run: { tests, ...listed },
     });

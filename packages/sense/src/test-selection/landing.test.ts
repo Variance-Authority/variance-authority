@@ -34,7 +34,7 @@ const recordIn = (at: Checkout): string => testCoverageFile(at.root, { cacheRoot
 /** Put `text` on disk and land a run over it, `change` applied to the run. */
 async function ranOver(at: Checkout, text: string, change = (run: TestCoverage) => run): Promise<string> {
   await writeFile(resolve(at.root, FILE), text, 'utf8');
-  await landRun(recordIn(at), change(recording(text, at.commit)), at.root, at.cacheRoot);
+  await landRun(recordIn(at), change(recording(text, at.commit)), at.root);
   return recordIn(at);
 }
 
@@ -98,7 +98,7 @@ describe('which record a run is written to', () => {
 
   it('writes a run over an edit put back while it went to the local record, though git calls the tree clean', async () => {
     await checkout(async (at) => {
-      await landRun(recordIn(at), recording(FIRST_EDITED, at.commit), at.root, at.cacheRoot);
+      await landRun(recordIn(at), recording(FIRST_EDITED, at.commit), at.root);
 
       expect(existsSync(recordIn(at))).toBe(false);
       expect(await testsIn(localRecordOf(recordIn(at)))).toEqual(TESTS);
@@ -111,7 +111,7 @@ describe('which record a run is written to', () => {
       // The file was put back by something that left its times older than the run.
       const started = vi.spyOn(process, 'uptime').mockReturnValue(0);
       try {
-        await landRun(recordIn(at), recording(FIRST_EDITED, at.commit), at.root, at.cacheRoot);
+        await landRun(recordIn(at), recording(FIRST_EDITED, at.commit), at.root);
       } finally {
         started.mockRestore();
       }
@@ -151,7 +151,7 @@ describe('which record a run is written to', () => {
       await at.git('add', '--all');
       await at.git('commit', '--quiet', '--message', 'another module');
 
-      await landRun(recordIn(at), ran, at.root, at.cacheRoot);
+      await landRun(recordIn(at), ran, at.root);
 
       expect(await landedIn(at)).toEqual({ commits: [], local: TESTS });
       expect(entries(at).held).toEqual([]);

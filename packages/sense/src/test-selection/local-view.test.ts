@@ -14,9 +14,9 @@ const [FIRST, SECOND] = TESTS as [string, string];
 /** The runs a reader is given after a run at the commit and one over an edit, `change` applied to the second. */
 async function runsRead(at: Checkout, change: (run: TestCoverage) => TestCoverage) {
   const record = testCoverageFile(at.root, { cacheRoot: at.cacheRoot });
-  await landRun(record, recording(COMMITTED, at.commit), at.root, at.cacheRoot);
+  await landRun(record, recording(COMMITTED, at.commit), at.root);
   await writeFile(resolve(at.root, FILE), FIRST_EDITED, 'utf8');
-  await landRun(record, change(recording(FIRST_EDITED, at.commit)), at.root, at.cacheRoot);
+  await landRun(record, change(recording(FIRST_EDITED, at.commit)), at.root);
   const runs = await readCommitRuns(await readableRecord(record, at.root));
   return (runs?.standing ?? []).map(({ files, partly, texts }) => ({ files, partly, edited: Object.keys(texts ?? {}) }));
 }
@@ -47,7 +47,7 @@ describe('the runs a reader is given where a run over an edit is laid over the c
         await runsRead(at, (run) => run);
         await refreshViews(at.root);
         const made = await readCommitRuns(recordRead(at.root).file);
-        await landRun(record, recording(FIRST_EDITED, at.commit), at.root, at.cacheRoot);
+        await landRun(record, recording(FIRST_EDITED, at.commit), at.root);
 
         expect(made?.standing.map(({ files, texts }) => ({ files, edited: Object.keys(texts ?? {}) }))).toEqual([{ files: TESTS, edited: [FILE] }]);
         expect(recordRead(at.root).file).toBe(record);

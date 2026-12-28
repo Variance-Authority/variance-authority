@@ -14,8 +14,7 @@
 
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { textDigests } from '../text-digests.js';
+import { native } from '../addon.js';
 import { caseSectionsAt, casesRecordedOver, withCaseSections } from './case-record.js';
 import { landCases, recordedTexts } from './case-landing.js';
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
@@ -114,9 +113,9 @@ function overGoneTexts(ran: TestCoverage, root: string): ReadonlySet<string> {
     ...ran.tests.flatMap(({ file, preconditions }) => preconditions.filter(({ name }) => name === file).map(({ digest }) => [file, digest] as const)),
     ...ran.modules.map(({ file, sourceDigest }) => [file, sourceDigest] as const),
   ]);
-  const present = [...read.keys()].filter((file) => existsSync(resolve(root, file)));
-  const digests = textDigests(present.map((file) => resolve(root, file)));
-  const same = new Set(present.filter((file) => digests.get(resolve(root, file)) === read.get(file)));
+  const files = [...read.keys()];
+  const gone = native()?.goneTexts?.(root, files, [...read.values()]) ?? files.map(() => true);
+  const same = new Set(files.filter((_, at) => !gone[at]));
   return new Set([
     ...ran.tests.flatMap(({ file }) => (read.has(file) && !same.has(file) ? [file] : [])),
     ...ran.modules.flatMap((module) => (same.has(module.file) ? [] : module.blocks.flatMap((block) => block.testFiles))),

@@ -102,7 +102,7 @@ export async function ranHere(own: string, worktree: string, mainline: string, {
   const tests = [{ file: FILE, complete: finished }];
   const { index, eyes } = sections(ran, by);
   // A run that names no case kept none.
-  await landRun(own, { version: 3, instrumentation: 'fixture', commit, tests: [{ ...tests[0]!, preconditions: [] }], modules: [moduleBy(ran)] }, worktree, undefined,
+  await landRun(own, { version: 3, instrumentation: 'fixture', commit, tests: [{ ...tests[0]!, preconditions: [] }], modules: [moduleBy(ran)] }, worktree,
     named ? { fresh: index, run: { tests, commit }, eyes } : undefined);
   return commit;
 }

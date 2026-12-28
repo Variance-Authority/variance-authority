@@ -148,7 +148,7 @@ async function landBoth(base: string, dirty: string): Promise<Landed> {
     const whole = (file: string) => ({ file, complete: true });
 
     // The mainline's record, made over the committed text.
-    await landRun(coverageFile, recording(base, [ONE, TWO], commit), root, cacheRoot, {
+    await landRun(coverageFile, recording(base, [ONE, TWO], commit), root, {
       fresh: casesOf(base, [ONE, TWO]),
       run: { tests: [whole(ONE), whole(TWO)], commit },
     });
@@ -156,7 +156,7 @@ async function landBoth(base: string, dirty: string): Promise<Landed> {
     await writeFile(resolve(root, FILE), dirty, 'utf8');
     await git('commit', '--quiet', '--all', '--message', 'the local leg');
     const leg = await git('rev-parse', 'HEAD');
-    await landRun(coverageFile, recording(dirty, [THREE], leg), root, cacheRoot, {
+    await landRun(coverageFile, recording(dirty, [THREE], leg), root, {
       fresh: casesOf(dirty, [THREE]),
       run: { tests: [whole(THREE)], commit: leg },
     });

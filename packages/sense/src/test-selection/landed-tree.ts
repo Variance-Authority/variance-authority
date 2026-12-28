@@ -174,3 +174,10 @@ async function emptiedSince(directory: string, since: number): Promise<boolean> 
     return !isMissing(error) || dirname(directory) === directory || emptiedSince(dirname(directory), since);
   }
 }
+
+/** The checkout a run lands in, and what its record leaves behind. */
+export interface LandedOn {
+  readonly tree?: LandedTree;
+  /** Tests that leave the record. */
+  readonly drop?: readonly string[];
+}

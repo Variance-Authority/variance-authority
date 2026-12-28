@@ -268,7 +268,7 @@ describe('a review of what a change did, after the run that recorded it', () => 
       commit: first,
       tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }],
       modules: [probedModule(['test/total.test.ts'])],
-    }, root, undefined, { fresh: encodeAsSetExecutionIndex(cases), run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first } });
+    }, root, { fresh: encodeAsSetExecutionIndex(cases), run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first } });
     git(root, ['stash', 'pop', '--quiet']);
 
     const answer = await review(parse(['--root', root]));

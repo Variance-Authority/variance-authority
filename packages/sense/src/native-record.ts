@@ -128,6 +128,8 @@ export interface NativeRecords {
    */
   regionDigests?(text: string, regions: number[]): (string | null)[];
   passAnswers?(kinds: string[]): boolean;
+  /** Which of `files` no longer holds the text its digest names, under `root`. */
+  goneTexts?(root: string, files: string[], digests: string[]): boolean[];
   localEntries?(root: string, file: string, asked: string[], since: string[], noGit: boolean): { held: string[]; failed: string[] } | null;
   /**
    * The passes of the local record at `file` that a run may not carry: each entered a region the disk no

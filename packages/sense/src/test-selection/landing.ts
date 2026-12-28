@@ -16,12 +16,12 @@ import type { FreshCases } from './case-landing.js';
 import { casesRecordedOver, withCaseSections } from './case-record.js';
 import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
 import { viewFiles } from './local-view-read.js';
-import { heldCommitRuns, laidProbes, landChecks, landOn, writeCommitRuns, type CommitRuns } from './commit-runs.js';
+import { heldCommitRuns, laidProbes, landChecks, laidOnto, landOn, writeCommitRuns, type CommitRuns } from './commit-runs.js';
 import { foreignProbes, layRecord, recordBytes } from './format-layer.js';
 import { encodeTestCoverage, type RunCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import { readByInstall } from './kept-install.js';
-import { atCommitAlone, landedTree, type LandedTree } from './landed-tree.js';
+import { atCommitAlone, landedTree, type LandedOn, type LandedTree } from './landed-tree.js';
 import { writeCoverageBytes } from './record-bytes.js';
 import { recordDigest } from './record-digest.js';
 
@@ -35,7 +35,6 @@ export async function landRun(
   coverageFile: string,
   current: RunCoverage,
   root: string,
-  cacheRoot?: string,
   cases?: FreshCases,
   checks?: Uint8Array,
   landing?: Promise<LandedTree | undefined>,
@@ -55,7 +54,7 @@ export async function landRun(
   await landChecks(coverageFile, checks);
   if (!(await readableUnder(local, current.instrumentation))) await dropLocalRecord(local);
   const drop = movedEntries(local, current, root);
-  await landOn(local, current, root, cases, undefined, { ...(tree === undefined ? {} : { tree }), drop, local: true });
+  await landLocal(local, current, root, cases, { ...(tree === undefined ? {} : { tree }), drop });
 }
 
 /**
@@ -145,4 +144,22 @@ function without(runs: CommitRuns, tests: ReadonlySet<string>): CommitRuns {
   const kept = <Entry extends { readonly files: readonly string[] }>(entry: Entry): Entry => ({ ...entry, files: entry.files.filter((file) => !tests.has(file)) });
   const standing = runs.standing?.map(kept).filter((entry) => entry.files.length > 0);
   return { ...runs, landings: runs.landings.map(kept), ...(standing === undefined ? {} : { standing }) };
+}
+
+/**
+ * Lay `current`, a run that rests on an edit, over the local record at `local`,
+ * which no ledger names. Its runs file is removed before the record is replaced
+ * and names the record it describes, so an interrupted write is refused.
+ */
+export async function landLocal(
+  local: string,
+  current: RunCoverage,
+  root: string,
+  cases?: FreshCases,
+  on: LandedOn = {},
+): Promise<void> {
+  const laid = await laidOnto(local, current, root, cases, undefined, on);
+  await rm(commitRunsFile(local), { force: true });
+  await writeCoverageBytes(local, laid.bytes);
+  await writeCommitRuns(commitRunsFile(local), { ...laid.runs, snapshot: recordDigest(laid.bytes) });
 }

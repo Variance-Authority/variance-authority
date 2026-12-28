@@ -196,7 +196,7 @@ function landThrough(text: string, edits: readonly { readonly moved: string; rea
   return inRepository(text, edits.at(-1)!.moved, async ({ root, cacheRoot, git }) => {
     const first = await git('rev-parse', 'HEAD');
     const coverageFile = testCoverageFile(root, { cacheRoot });
-    await landRun(coverageFile, recording(FILE, text, [ONE, TWO], first), root, cacheRoot, {
+    await landRun(coverageFile, recording(FILE, text, [ONE, TWO], first), root, {
       fresh: casesOf(FILE, text, [ONE, TWO]),
       run: { tests: [whole(ONE), whole(TWO)], commit: first },
     });
@@ -206,7 +206,7 @@ function landThrough(text: string, edits: readonly { readonly moved: string; rea
       const commit = await git('rev-parse', 'HEAD');
       const over = recorded === FILE ? moved : OTHER_TEXT;
       const run = recording(recorded, over, [THREE], commit);
-      await landRun(coverageFile, keeps ? run : { ...run, tests: run.tests.map((test) => ({ ...test, complete: false })) }, root, cacheRoot, keeps
+      await landRun(coverageFile, keeps ? run : { ...run, tests: run.tests.map((test) => ({ ...test, complete: false })) }, root, keeps
         ? { fresh: casesOf(recorded, over, [THREE]), run: { tests: [whole(THREE)], commit } }
         : undefined);
     }
@@ -223,7 +223,7 @@ function repinOver(text: string, moved: string): Promise<Landed> {
   return inRepository(text, moved, async ({ root, cacheRoot, git }) => {
     const first = await git('rev-parse', 'HEAD');
     const coverageFile = testCoverageFile(root, { cacheRoot });
-    await landRun(coverageFile, recording(OTHER, OTHER_TEXT, [THREE], first), root, cacheRoot, {
+    await landRun(coverageFile, recording(OTHER, OTHER_TEXT, [THREE], first), root, {
       fresh: casesOf(OTHER, OTHER_TEXT, [THREE]),
       run: { tests: [whole(THREE)], commit: first },
     });
@@ -231,7 +231,7 @@ function repinOver(text: string, moved: string): Promise<Landed> {
     await git('commit', '--quiet', '--allow-empty', '--message', 'the milestone');
     const next = await git('rev-parse', 'HEAD');
     const milestone = testCoverageFile(root, { cacheRoot: resolve(cacheRoot, 'milestone') });
-    await landRun(milestone, recording(FILE, text, [ONE, TWO], next), root, resolve(cacheRoot, 'milestone'), {
+    await landRun(milestone, recording(FILE, text, [ONE, TWO], next), root, {
       fresh: casesOf(FILE, text, [ONE, TWO]),
       run: { tests: [whole(ONE), whole(TWO)], commit: next },
     });
@@ -256,7 +256,7 @@ function repinOverEdit(): Promise<Landed> {
     await git('commit', '--quiet', '--allow-empty', '--message', 'the milestone');
     const next = await git('rev-parse', 'HEAD');
     const milestone = testCoverageFile(root, { cacheRoot: resolve(cacheRoot, 'milestone') });
-    await landRun(milestone, recording(FILE, TEXT, [ONE, TWO], next), root, resolve(cacheRoot, 'milestone'), {
+    await landRun(milestone, recording(FILE, TEXT, [ONE, TWO], next), root, {
       fresh: casesOf(FILE, TEXT, [ONE, TWO]),
       run: { tests: [whole(ONE), whole(TWO)], commit: next },
     });
@@ -264,7 +264,7 @@ function repinOverEdit(): Promise<Landed> {
     await git('commit', '--quiet', '--all', '--message', 'the edit');
     const later = await git('rev-parse', 'HEAD');
     const coverageFile = testCoverageFile(root, { cacheRoot });
-    await landRun(coverageFile, recording(FILE, EDITED, [ONE], later), root, cacheRoot, {
+    await landRun(coverageFile, recording(FILE, EDITED, [ONE], later), root, {
       fresh: casesOf(FILE, EDITED, [ONE]),
       run: { tests: [whole(ONE)], commit: later },
     });
@@ -332,7 +332,7 @@ describe('a case index carried over a module whose text moved on disk', () => {
     const landed = await inRepository(TEXT, TEXT, async ({ root, cacheRoot, git }) => {
       const first = await git('rev-parse', 'HEAD');
       const coverageFile = testCoverageFile(root, { cacheRoot });
-      await landRun(coverageFile, recording(OTHER, OTHER_TEXT, [ONE], first), root, cacheRoot);
+      await landRun(coverageFile, recording(OTHER, OTHER_TEXT, [ONE], first), root);
       const unavailable = 'f'.repeat(first.length);
       await expect(git('cat-file', '-e', `${unavailable}^{commit}`)).rejects.toThrow();
       await writeOwnLayer(coverageFile, { pinned: { mainline: 'main', commit: first }, ran: [{ commit: unavailable, carriedFrom: [unavailable], files: [ONE] }] });
@@ -341,7 +341,7 @@ describe('a case index carried over a module whose text moved on disk', () => {
       const next = await git('rev-parse', 'HEAD');
       const milestoneCache = resolve(cacheRoot, 'milestone');
       const coverage = testCoverageFile(root, { cacheRoot: milestoneCache });
-      await landRun(coverage, recording(FILE, TEXT, [ONE, TWO], next), root, milestoneCache, {
+      await landRun(coverage, recording(FILE, TEXT, [ONE, TWO], next), root, {
         fresh: casesOf(FILE, TEXT, [ONE, TWO]), run: { tests: [whole(ONE), whole(TWO)], commit: next },
       });
       const repinned = await repinOwnLayer(coverageFile, { mainline: 'main', commit: next, fetched: '', suite: 'default', coverage }, root);

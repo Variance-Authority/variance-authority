@@ -62,8 +62,8 @@ it('refuses `--cases last` after a second run at one commit ran a test file agai
   const execution = join(await realpath(await mkdtemp(join(tmpdir(), 'variance-cases-last-records-'))), 'coverage.bin');
   process.chdir(root);
 
-  await landRun(execution, run(first, ['near.test.ts']), root, undefined, cases(first, true));
-  await landRun(execution, run(first, ['near.test.ts']), root, undefined, cases(first, false));
+  await landRun(execution, run(first, ['near.test.ts']), root, cases(first, true));
+  await landRun(execution, run(first, ['near.test.ts']), root, cases(first, false));
 
   const refused = covering(parseCoveringArgs(readFlags(
     ['--file', 'src/probed.ts', '--cases', 'last', '--execution', execution],

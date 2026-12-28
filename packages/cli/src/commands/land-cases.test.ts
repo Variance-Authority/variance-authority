@@ -395,13 +395,13 @@ describe('cases laid over a record that holds no case index', () => {
     const record = await indexless(dir);
     const run = { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first };
 
-    await landRun(record, finishing(first, ['test/total.test.ts']), dir, undefined, { fresh: caseOf('test/total.test.ts'), run });
+    await landRun(record, finishing(first, ['test/total.test.ts']), dir, { fresh: caseOf('test/total.test.ts'), run });
 
     expect(caseSectionsAt(record).index).toBeUndefined();
     await expect(recordedExecutionFile(dir, 'unit')).rejects.toMatchObject({ kind: 'unrecorded' });
 
     const both = ['test/other.test.ts', 'test/total.test.ts'];
-    await landRun(record, finishing(first, both), dir, undefined, {
+    await landRun(record, finishing(first, both), dir, {
       fresh: caseOf('test/total.test.ts'),
       run: { tests: both.map((file) => ({ file, complete: true })), commit: first },
     });
@@ -414,7 +414,7 @@ describe('cases laid over a record that holds no case index', () => {
     const record = await indexless(dir);
     const before = await readFile(record);
 
-    await landRun(record, { ...finishing(first, ['test/total.test.ts']), modules: [] }, dir, undefined, {
+    await landRun(record, { ...finishing(first, ['test/total.test.ts']), modules: [] }, dir, {
       fresh: caseOf('test/total.test.ts'),
       run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first },
     });

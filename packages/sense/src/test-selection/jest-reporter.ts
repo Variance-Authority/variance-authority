@@ -296,7 +296,7 @@ class JestCoverageReporter {
       // and not asked by a shard that is a part of one whole run.
       await prepareRecord(lock, root, laidProbes(current), { alone: this.#alone });
       const laid = await heldToLeftOut(coverageFile, current, cases, leftOut);
-      await landRun(coverageFile, laid.current, root, undefined, laid.cases);
+      await landRun(coverageFile, laid.current, root, laid.cases);
       markCheckout(repositoryRoot(root));
     });
     // A run that finished test files and placed no module at all failed before
