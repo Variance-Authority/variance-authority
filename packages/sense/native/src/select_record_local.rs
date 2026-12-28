@@ -269,7 +269,14 @@ fn answered<'c>(mut held: Vec<&'c str>, checkout: &Checkout) -> Option<Vec<&'c s
     let mut asking: HashSet<_> =
         checkout.tree.declared_readers(changed.iter().map(String::as_str)).into_iter().map(str::to_owned).collect();
     if !added.is_empty() {
-        let index = crate::published_index::source_index(checkout.root)?;
+        let ordinary;
+        let index = match checkout.now.graph() {
+            Some(index) => index,
+            None => {
+                ordinary = crate::published_index::source_index(checkout.root)?;
+                &ordinary
+            }
+        };
         let added: Vec<_> = added.into_iter().collect();
         let code = super::super::super::source::code_extensions().into_iter().collect();
         asking.extend(crate::glob_importers::importing(index.to_str()?, &added, &code).ok()??.into_iter().map(|one| one.file));

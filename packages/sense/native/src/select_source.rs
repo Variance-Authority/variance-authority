@@ -98,9 +98,9 @@ impl Worktree {
     fn from_daemon(root: &Path, index: &Path) -> Option<Self> {
         let index = crate::cli::daemon::worktree_mailbox(root, index)?;
         let before = crate::cli::daemon::WorktreeInputs::capture(root.to_str()?)?;
-        let (tree, store, graph, request) = crate::cli::daemon::worktree_reply(&index, &before)?;
+        let (tree, store, request) = crate::cli::daemon::worktree_reply(&index, &before)?;
         let borrowing = borrowed(&store.path().join("objects"))?;
-        let graph = graph.then(|| store.path().join(prepared_graph::NAME));
+        let graph = Some(store.path().join(prepared_graph::NAME));
         before.stable().then_some(Self { root: root.to_owned(), borrowing, tree, graph, _hold: StoreHold::Daemon { _request: request, _store: store } })
     }
 
@@ -253,11 +253,11 @@ impl PreparedWorktree {
         let worktree = Worktree::snapshot(root, scratch, Some(&inputs.clean_drivers))?;
         let prior = previous.filter(|name| daemon::temporary(daemon::STORE_PREFIX, name))
             .and_then(|name| index.parent().map(|cache| cache.join(name).join(prepared_graph::NAME)));
-        let graph = prepared_graph::publish(root, &index, &directory, &worktree.tree, prior.as_deref()).is_some();
+        prepared_graph::publish(root, &index, &directory, &worktree.tree, prior.as_deref())?;
         inputs.stable().then_some(())?;
         let StoreHold::Local { _scratch: directory } = worktree._hold else { return None };
         let owner = crate::worktree_lease::PreparedStore::keep(directory)?;
-        Some(Self { marker: inputs.marker, store, graph, tree: worktree.tree, owner: Some(owner) })
+        Some(Self { marker: inputs.marker, store, graph: true, tree: worktree.tree, owner: Some(owner) })
     }
 }
 

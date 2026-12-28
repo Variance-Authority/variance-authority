@@ -114,9 +114,10 @@ pub(crate) fn using_worktree(index: &str, question: &str) -> bool {
 /// The worktree fast path shares the mailbox only when the cache is outside
 /// the checkout. The default cache can be inside other tools' source watches.
 pub(crate) fn worktree_mailbox(root: &Path, index: &Path) -> Option<PathBuf> {
+    let root = root.canonicalize().ok()?;
     let cache = index.parent()?.canonicalize().ok()?;
     let key = cache.join(index.file_name()?);
-    (!cache.starts_with(root.canonicalize().ok()?) && owned(&cache) && alive(key.to_str()?)).then_some(key)
+    (!cache.starts_with(&root) && !crate::git_inputs::partial(&root) && owned(&cache) && alive(key.to_str()?)).then_some(key)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -172,7 +173,7 @@ struct WorktreeReply {
 
 /// Read the reply through the file the caller created and keep that question
 /// alive as the lease on the staged objects until the comparison is done.
-pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(String, crate::worktree_lease::BorrowedStore, bool, tempfile::NamedTempFile)> {
+pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(String, crate::worktree_lease::BorrowedStore, tempfile::NamedTempFile)> {
     let parent = index.parent()?;
     let key = index.to_str()?;
     let asked = PathBuf::from(worktrees(key));
@@ -188,11 +189,11 @@ pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(
         file.take(1024).read_to_end(&mut bytes).ok()?;
         if let Ok(answer) = serde_json::from_slice::<serde_json::Value>(&bytes) {
             let WorktreeReply { marker, store, graph, tree } = serde_json::from_value(answer).ok()?;
-            if marker != witness.marker || !temporary(STORE_PREFIX, &store) || !matches!(tree.len(), 40 | 64)
+            if !graph || marker != witness.marker || !temporary(STORE_PREFIX, &store) || !matches!(tree.len(), 40 | 64)
                 || !tree.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
             let store = parent.join(store);
             if store.symlink_metadata().ok()?.is_dir() && store.join("objects").symlink_metadata().ok()?.is_dir() {
-                return Some((tree, crate::worktree_lease::BorrowedStore::open(store)?, graph, request));
+                return Some((tree, crate::worktree_lease::BorrowedStore::open(store)?, request));
             }
             return None;
         }
