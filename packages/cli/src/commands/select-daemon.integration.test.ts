@@ -16,18 +16,19 @@ const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance:
 const native = fileURLToPath(new URL(bin.variance, manifest));
 const node = [process.execPath, fileURLToPath(new URL('../../dist/bin.js', import.meta.url))] as const;
 
-it.skipIf(process.platform === 'win32').each([['native', [native]], ['Node', node]] as const)(
-  '%s selection stages only the fresh paths the daemon returns from outside the checkout', async (_, program) => {
+it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['native with a different Git view', [native], true]] as const)(
+  '%s selection stages only the fresh paths the daemon returns from outside the checkout', async (profile, program, differentGit) => {
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'variance-select-daemon-')));
     const root = join(temp, 'checkout');
     const cache = join(temp, 'cache');
     const trace = join(temp, 'git.jsonl');
     const env = { ...process.env, CI: 'false', VARIANCE_AUTHORITY_CACHE: cache, WATCHMAN_SOCK: join(temp, 'no-watchman') };
     const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-    const select = (traced: boolean) => spawnSync(program[0], [...program.slice(1), 'select', '--suite', 'unit', '--format', 'json'], {
+    const select = (traced: boolean, complete = false) => spawnSync(program[0], [...program.slice(1), 'select', '--suite', 'unit', '--format', 'json'], {
       cwd: root,
       encoding: 'utf8',
-      env: traced ? { ...env, GIT_TRACE2_EVENT: trace } : env,
+      env: { ...env, GIT_SSH_COMMAND: 'false', ...(traced ? { GIT_TRACE2_EVENT: trace } : {}),
+        ...(complete ? { GIT_INDEX_FILE: join(root, '.git/index') } : {}) },
       timeout: 30_000,
     });
     const put = (path: string, text: string): void => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
@@ -35,6 +36,18 @@ it.skipIf(process.platform === 'win32').each([['native', [native]], ['Node', nod
     const file = 'src/widget.ts';
     const tests = ['test/first.test.ts', 'test/second.test.ts'];
     let stop = async (): Promise<void> => {};
+    const start = async (daemonEnv: NodeJS.ProcessEnv, ready: string) => {
+      const daemon = spawn(native, ['daemon'], { cwd: root, env: daemonEnv });
+      let log = '';
+      for (const stream of [daemon.stdout, daemon.stderr]) stream.setEncoding('utf8').on('data', (text: string) => { log += text; });
+      stop = async () => {
+        if (daemon.exitCode !== null || daemon.signalCode !== null) return;
+        const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
+        daemon.kill();
+        await ended;
+      };
+      await vi.waitFor(() => expect(log).toContain(ready), { timeout: 30_000 });
+    };
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
     try {
       put('variance.config.json', JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
@@ -58,26 +71,49 @@ it.skipIf(process.platform === 'win32').each([['native', [native]], ['Node', nod
           ],
         }],
       });
-      const daemon = spawn(native, ['daemon'], { cwd: root, env });
-      let log = '';
-      for (const stream of [daemon.stdout, daemon.stderr]) stream.setEncoding('utf8').on('data', (text: string) => { log += text; });
-      stop = async () => {
-        if (daemon.exitCode !== null || daemon.signalCode !== null) return;
-        const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
-        daemon.kill();
-        await ended;
-      };
-      await vi.waitFor(() => expect(log).toContain('update 1: done'), { timeout: 30_000 });
+      const daemonConfig = join(temp, 'daemon-git-config');
+      const excludes = join(temp, 'excludes');
+      if (differentGit) {
+        writeFileSync(excludes, 'src/new.ts\n');
+        writeFileSync(daemonConfig, `[core]\n excludesFile = ${excludes}\n`);
+      }
+      await start(differentGit ? { ...env, GIT_CONFIG_GLOBAL: daemonConfig } : env, 'update 1: done');
 
       put(file, source.replace('return 1;', 'return 9;'));
+      if (differentGit) put('src/new.ts', 'export const added = 1;\n');
       const accelerated = select(true);
       expect(accelerated.status, accelerated.stderr).toBe(0);
       expect(JSON.parse(accelerated.stdout)).toMatchObject({ ground: 'read', skip: [tests[1]] });
       const events = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { event: string; argv?: string[] });
       const adds = events.flatMap(({ event, argv }) => event === 'start' && argv?.includes('add') ? [argv] : []);
-      expect(adds).toEqual([expect.arrayContaining(['add', '--pathspec-from-file', '--pathspec-file-nul'])]);
+      expect(adds).toEqual([expect.arrayContaining(differentGit ? ['add', '-A'] : ['add', '--pathspec-from-file', '--pathspec-file-nul'])]);
+      if (differentGit) expect(adds[0]).not.toContain('--pathspec-file-nul');
       await stop();
       expect(select(false).stdout).toBe(accelerated.stdout);
+
+      if (profile !== 'native') return;
+      await start(env, 'Keeping the index');
+      const sameAsComplete = (): void => {
+        const viaDaemon = select(false);
+        const complete = select(false, true);
+        expect(viaDaemon.status, viaDaemon.stderr).toBe(0);
+        expect(complete.status, complete.stderr).toBe(0);
+        expect(viaDaemon.stdout).toBe(complete.stdout);
+      };
+      put(file, source);
+      rmSync(trace);
+      const clean = select(true);
+      expect(clean.status, clean.stderr).toBe(0);
+      expect(readFileSync(trace, 'utf8')).not.toContain('"add","-A"');
+      put('test/new.test.ts', "import '../src/widget.js';\n");
+      sameAsComplete();
+      rmSync(join(root, file));
+      sameAsComplete();
+      git('switch', '-qc', 'replace-dependency');
+      put('src/replacement.ts', source);
+      git('add', '-A');
+      git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'replace dependency');
+      sameAsComplete();
     } finally {
       await stop();
       vi.unstubAllEnvs();

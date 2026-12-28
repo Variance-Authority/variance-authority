@@ -6,7 +6,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, sep } from 'node:path';
 import { workingTreeChanges } from '@variance-authority/sense/checkout';
-import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, indexReads, sourceIndexPath, worktreeInputs } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, type Step } from './daemon.js';
 import { answer, claim, worktreeAnswer, worktreeQuestion } from './daemon-files.js';
@@ -33,9 +33,9 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const worktrees = new Set<string>();
   const cacheFromRoot = relative(realpathSync(root), realpathSync(dirname(index)));
   const externalCache = cacheFromRoot === '..' || cacheFromRoot.startsWith(`..${sep}`) || isAbsolute(cacheFromRoot);
-  const ownGit = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'].every((name) => process.env[name] === undefined);
   const worktreeAbort = new AbortController();
   let readingWorktree = false;
+  let gitView: Awaited<ReturnType<typeof worktreeInputs>>;
 
   const readWorktrees = async (): Promise<void> => {
     readingWorktree = true;
@@ -44,10 +44,13 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
         const batch = [...worktrees];
         worktrees.clear();
         // The mailbox event says when to ask Git. It vouches for no source paths.
+        const before = gitView?.stable() === true ? gitView : await worktreeInputs(root);
+        gitView = before;
         const signal = AbortSignal.any([worktreeAbort.signal, AbortSignal.timeout(1_500)]);
-        const found = await workingTreeChanges(root, '', { signal });
-        const paths = found === undefined ? undefined : [...found.gone, ...found.changed];
-        if (!stopping) for (const question of batch) worktreeAnswer(index, question, paths);
+        const found = before === undefined ? undefined : await workingTreeChanges(root, '', { signal });
+        const answer = found === undefined || !before?.stable()
+          ? undefined : { marker: before.marker, paths: [...found.gone, ...found.changed] };
+        if (!stopping) for (const question of batch) worktreeAnswer(index, question, answer);
       }
     } finally {
       readingWorktree = false;
@@ -59,7 +62,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); });
       return;
     }
-    if (!externalCache || !ownGit || git.partial) { worktreeAnswer(index, question, undefined); return; }
+    if (!externalCache || git.partial) { worktreeAnswer(index, question, undefined); return; }
     worktrees.add(question);
     if (!readingWorktree) void readWorktrees();
   };

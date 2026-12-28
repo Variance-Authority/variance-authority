@@ -72,14 +72,14 @@ export function worktreeQuestion(question: string): boolean {
 }
 
 /** Reply in the inode the caller created. A cancellation unlinks it even if the answer is still being written. */
-export function worktreeAnswer(index: string, question: string, paths: readonly string[] | undefined): void {
+export function worktreeAnswer(index: string, question: string, found: { readonly marker: string; readonly paths: readonly string[] } | undefined): void {
   if (!worktreeQuestion(question) || constants.O_NOFOLLOW === undefined) return;
   const path = join(daemonPlaces(index).questions, question);
   try {
     const fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const file = fstatSync(fd);
-      if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, JSON.stringify(paths ?? null));
+      if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, JSON.stringify(found ?? null));
     } finally {
       closeSync(fd);
     }

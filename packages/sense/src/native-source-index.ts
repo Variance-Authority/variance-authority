@@ -7,7 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { FileEdge } from '@variance-authority/core/relate';
-import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved } from './index-daemon.js';
+import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved, WorktreeInputs } from './index-daemon.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -23,6 +23,8 @@ export interface NativeSourceIndexes {
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
   snapshotLine(at: string, compared: boolean, why: string | undefined): string;
+  /** The Git view a daemon worktree reply is based on. */
+  worktreeInputs?(root: string): Promise<WorktreeInputs | null>;
   /** Where that daemon keeps its files. */
   daemonPlaces(index: string): DaemonPlaces;
   /** Hold what questions find that daemon by, waiting out a question that looks at it. */

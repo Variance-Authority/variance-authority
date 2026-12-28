@@ -139,7 +139,8 @@ impl Heard {
             }
             // Watched again before anything is told, so what moves meanwhile is in the update or heard.
             let said = if lost { self.watch().unwrap_or_else(Some) } else { None };
-            let unsure = !asked.is_empty() && self.root.as_deref().is_some_and(|root| self.blind.is_some() || !self.in_order(root));
+            let waits_for_source = asked.iter().any(|question| !crate::cli::daemon::is_worktree_question(question));
+            let unsure = waits_for_source && self.root.as_deref().is_some_and(|root| self.blind.is_some() || !self.in_order(root));
             let files = (!lost && !unsure && files.len() <= NAMED).then(|| files.into_iter().collect::<Vec<_>>());
             if files.as_ref().is_none_or(|files| !files.is_empty()) || !asked.is_empty() || said.is_some() {
                 tell(Told { files, asked, said });

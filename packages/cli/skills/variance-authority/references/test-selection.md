@@ -305,9 +305,11 @@ configured `cacheRoot` takes precedence. Record and select with that same
 cache so the runner finds the suite's record.
 
 The runner requests a fresh Git comparison from the daemon before selecting
-tests. It stages the reported paths in a temporary Git index and uses the
-complete checkout comparison if the daemon cannot answer. Test workers receive
-the runner's existing selection and need no connection of their own.
+tests. It stages the reported paths in a temporary Git index when both
+processes agree on Git's inputs. A missing or mismatched answer uses the
+complete checkout comparison. The daemon uses the native terminal's access
+to Git's file monitor where one is configured. Test workers receive the
+runner's existing selection through the usual runner integration.
 
 ## Use the repository's own entry point if it has one
 

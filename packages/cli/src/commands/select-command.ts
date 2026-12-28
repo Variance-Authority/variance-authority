@@ -300,7 +300,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const ignore = declared?.ignore;
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
-  const snapshot = handed || commit === undefined ? undefined : snapshotTree(here);
+  const snapshot = handed || commit === undefined ? undefined : snapshotTree(here, true);
   if (snapshot !== undefined && 'unwritten' in snapshot) return said({ ...recorded, ground: { kind: 'no-diff', from: commit!.slice(0, 12), unwritten: snapshot.unwritten } });
   const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined } | undefined> => {
     try {

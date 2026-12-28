@@ -76,11 +76,11 @@ impl Worktree {
 
     fn from_daemon(root: &Path, index: &Path) -> Option<Self> {
         crate::cli::daemon::keeps_worktree(root, index).then_some(())?;
-        let (_, git) = crate::git_inputs::inputs(root.to_str()?)?;
-        let before = crate::git_inputs::looks(&git);
-        let paths = crate::cli::daemon::worktree_paths(index)?;
+        let before = crate::cli::daemon::WorktreeInputs::capture(root.to_str()?)?;
+        let paths = crate::cli::daemon::worktree_paths(index, &before)?;
+        if !before.stable() { return None; }
         let snapshot = Self::snapshot(root, Some(&paths))?;
-        crate::git_inputs::stand(&before, |_| false).then_some(snapshot)
+        before.stable().then_some(snapshot)
     }
 
     fn snapshot(root: &Path, paths: Option<&[String]>) -> Option<Self> {

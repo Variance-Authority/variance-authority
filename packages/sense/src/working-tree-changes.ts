@@ -26,23 +26,13 @@ export interface WorkingTreeChanges {
 }
 
 /**
- * The paths under `root` that differ from `HEAD` in the working tree or the
- * index, untracked ones git does not ignore included, spelled from `root`.
- * `undefined` when git cannot answer.
+ * Paths under `root` that differ from HEAD in the working tree or index,
+ * untracked ones included. Git's porcelain paths start at the checkout root,
+ * so `prefix` is removed. An incomplete reading returns `undefined`.
  *
- * `prefix` is where `root` sits below the top of its checkout, as
- * `rev-parse --show-prefix` spells it. Porcelain status names every path from
- * that top wherever it runs, so each one is cut to `root`, and one beside
- * `root` is dropped: a rename across `root` is a deletion or an addition on
- * `root`'s side.
- *
- * Nothing is passed for `core.fsmonitor` or `core.untrackedCache`. Both are
- * the repository's to configure and both are what make this call cheap on a
- * large checkout; an override here would quietly cost a user who turned them on
- * the whole saving, and turning them on from here would start a daemon nobody
- * asked for. What is chosen here is the shape of the question, in
- * [`untrackedQuestion`](#untrackedquestion). A staging caller asks for
- * individual paths without renames or index writes, and supplies a deadline.
+ * Git's monitor and untracked cache use the operator's settings. A staging
+ * caller supplies a deadline and asks for individual paths without renames
+ * or optional index writes.
  */
 export async function workingTreeChanges(root: string, prefix: string, staging?: { readonly signal: AbortSignal }): Promise<WorkingTreeChanges | undefined> {
   const args = staging === undefined
@@ -50,7 +40,9 @@ export async function workingTreeChanges(root: string, prefix: string, staging?:
     : ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=none', '--untracked-files=all'];
   let status: string;
   try {
-    ({ stdout: status } = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT, signal: staging?.signal }));
+    const said = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT, signal: staging?.signal });
+    if (staging !== undefined && said.stderr !== '') return undefined;
+    status = said.stdout;
   } catch {
     return undefined;
   }

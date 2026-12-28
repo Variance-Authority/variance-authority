@@ -69,6 +69,17 @@ export async function gitState(root: string): Promise<GitState | undefined> {
   return await native()?.gitState(root) ?? undefined;
 }
 
+/** What Git read to determine the worktree comparison scope. */
+export interface WorktreeInputs {
+  readonly marker: string;
+  stable(): boolean;
+}
+
+/** Record the Git view the daemon is about to query. */
+export async function worktreeInputs(root: string): Promise<WorktreeInputs | undefined> {
+  return await native()?.worktreeInputs?.(root) ?? undefined;
+}
+
 /**
  * Whether the index at `index` is read from any of `paths`, relative to `root`:
  * the checkout's own files, the installed packages, and what decides which files

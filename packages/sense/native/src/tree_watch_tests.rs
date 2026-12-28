@@ -118,3 +118,26 @@ fn events_the_system_lost_count_everything_as_moved_and_set_the_watch_anew() {
 fn the_limit_of_watches_is_named_by_its_setting() {
     assert!(super::reason(&notify::Error::new(notify::ErrorKind::MaxFilesWatch)).contains("fs.inotify.max_user_watches"));
 }
+
+#[test]
+fn worktree_questions_need_no_source_event_ordering() {
+    let at = fixture("elsewhere");
+    let (sender, queue) = channel();
+    let mut heard = Heard {
+        root: Some(at.root.canonicalize().unwrap()),
+        questions: at.questions.canonicalize().unwrap(),
+        sender: channel().0,
+        watcher: None,
+        blind: Some("no checkout watch".to_owned()),
+    };
+    let question = "worktree-123abc";
+    let created = notify::Event::new(notify::EventKind::Create(notify::event::CreateKind::File))
+        .add_path(heard.questions.join(question));
+    sender.send(Wake::Event(Ok(created))).unwrap();
+    drop(sender);
+    let all = std::cell::RefCell::new(Vec::new());
+    heard.listen(&queue, |told| all.borrow_mut().push(told));
+    assert_eq!(all.into_inner(), vec![Told {
+        files: Some(Vec::new()), asked: vec![question.to_owned()], said: None,
+    }]);
+}

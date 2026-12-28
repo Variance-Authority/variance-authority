@@ -13,6 +13,15 @@ use std::path::{Component, Path};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use serde::Deserialize;
+
+const WORKTREE_PREFIX: &str = "worktree-";
+
+/// Worktree questions use a live Git comparison rather than the ordering of source events.
+pub(crate) fn is_worktree_question(question: &str) -> bool {
+    question.starts_with(WORKTREE_PREFIX)
+}
+
 /// A question is answered from what is published rather than kept longer than this.
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -89,23 +98,63 @@ fn alive(index: &str) -> bool {
 /// the checkout. The default cache can be inside other tools' source watches.
 pub(crate) fn keeps_worktree(root: &Path, index: &Path) -> bool {
     cfg!(unix)
-        && ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"].into_iter().all(|name| std::env::var_os(name).is_none())
         && index.to_str().is_some_and(alive)
         && index.parent().and_then(|path| path.canonicalize().ok()).zip(root.canonicalize().ok())
             .is_some_and(|(cache, root)| !cache.starts_with(root))
 }
 
+/// The Git view a process could use for a worktree comparison.
+#[napi_derive::napi]
+pub struct WorktreeInputs {
+    #[napi(readonly)]
+    pub marker: String,
+    inputs: crate::git_inputs::Looks,
+}
+
+impl WorktreeInputs {
+    pub(crate) fn capture(root: &str) -> Option<Self> {
+        if ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"].into_iter().any(|name| std::env::var_os(name).is_some()) {
+            return None;
+        }
+        let (_, paths) = crate::git_inputs::inputs(root)?;
+        let inputs = crate::git_inputs::looks(&paths);
+        let version = crate::git::git(root, &["--version"], None)?;
+        // Diagnostics and the command for SSH remotes do not change Git's local view.
+        let env = crate::publication_inputs::env_digest(std::env::vars_os().filter(|(name, _)| {
+            let name = name.as_encoded_bytes();
+            !name.starts_with(b"GIT_TRACE") && name != b"GIT_SSH_COMMAND"
+        }));
+        let marker = crate::help_store::graph_digest(&serde_json::to_vec(&(&inputs, version, env)).ok()?);
+        Some(Self { marker, inputs })
+    }
+}
+
+#[napi_derive::napi]
+impl WorktreeInputs {
+    #[napi]
+    pub fn stable(&self) -> bool {
+        crate::git_inputs::stand(&self.inputs, |_| false)
+    }
+}
+
+#[derive(Deserialize)]
+struct WorktreeReply {
+    marker: String,
+    paths: Vec<String>,
+}
+
 /// The host's Git comparison in response to a new question, never a cached
 /// empty list. Drop unlinks the question on timeout or on successful reading.
-pub(crate) fn worktree_paths(index: &Path) -> Option<Vec<String>> {
+pub(crate) fn worktree_paths(index: &Path, witness: &WorktreeInputs) -> Option<Vec<String>> {
     let index = index.to_str()?;
-    let request = tempfile::Builder::new().prefix("worktree-").tempfile_in(questions(index)).ok()?;
+    let request = tempfile::Builder::new().prefix(WORKTREE_PREFIX).tempfile_in(questions(index)).ok()?;
     let until = Instant::now() + Duration::from_secs(3);
     while Instant::now() < until && alive(index) {
         // The daemon may still be writing. Parse only a complete JSON value.
         let bytes = fs::read(request.path()).ok()?;
-        if let Ok(answer) = serde_json::from_slice::<Option<Vec<String>>>(&bytes) {
-            let paths = answer?;
+        if let Ok(answer) = serde_json::from_slice::<Option<WorktreeReply>>(&bytes) {
+            let WorktreeReply { marker, paths } = answer?;
+            if marker != witness.marker { return None; }
             return paths.iter().all(|path| {
                 !path.is_empty() && !path.contains('\0') && Path::new(path).components().all(|part| matches!(part, Component::Normal(_)))
             }).then_some(paths);

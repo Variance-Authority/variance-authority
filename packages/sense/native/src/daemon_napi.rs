@@ -98,6 +98,12 @@ pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
     })
 }
 
+/// Record Git's inputs before answering a worktree question.
+#[napi(ts_return_type = "Promise<WorktreeInputs | null>")]
+pub fn worktree_inputs(root: String) -> AsyncTask<OffThread<Option<crate::cli::daemon::WorktreeInputs>>> {
+    off_thread_on_libuv(move || Ok(crate::cli::daemon::WorktreeInputs::capture(&root)))
+}
+
 /// Whether the index at `index` is read from any of `paths`, relative to `root`; true when nobody can say which moved.
 ///
 /// bound: the paths heard between two looks of `variance daemon`, a thousand at most each time it is told
