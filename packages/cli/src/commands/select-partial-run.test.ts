@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
+import * as capture from '@variance-authority/sense/record-location';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { selectOutput } from './select-command.js';
 import { indexOutput } from './index-command.js';
@@ -83,6 +84,50 @@ describe('selecting after a partial run over an edit', () => {
     expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
   });
 
+  it.each([false, true])('replaces an unreadable daemon graph and comparison together (local failure %s)', async (unwritten) => {
+    const stage = capture.snapshotTree;
+    const closed = vi.fn();
+    const borrow = vi.spyOn(capture, 'selectionSnapshot').mockImplementation((root) => {
+      const now = stage(root);
+      if ('unwritten' in now) throw new Error(now.unwritten);
+      return { ...now, graph: join(root, 'missing-private.bin'), close: () => { closed(); now.close(); } };
+    });
+    const retry = vi.spyOn(capture, 'snapshotTree').mockImplementation((root) => {
+      expect(closed).toHaveBeenCalledOnce();
+      return unwritten ? { unwritten: 'fixture local Git could not write a tree' } : stage(root);
+    });
+    try {
+      const answer = await afterPartialRun(SOURCE.replace("return 'a';", "return 'A';"), ['module', 'widget'], { format: 'json' });
+      const json = JSON.parse(answer.out);
+      expect(json.ground).toBe(unwritten ? 'no-diff' : 'read');
+      expect(retry).toHaveBeenCalledOnce();
+      expect(closed).toHaveBeenCalledOnce();
+    } finally {
+      borrow.mockRestore();
+      retry.mockRestore();
+    }
+  });
+
+  it('keeps the capture leased through the local pass check', async () => {
+    const closed = vi.fn();
+    const localEntries = vi.fn(() => {
+      expect(closed).not.toHaveBeenCalled();
+      return { held: ['test/beta.test.ts'], failed: [] };
+    });
+    const borrow = vi.spyOn(capture, 'selectionSnapshot').mockImplementation((root) => {
+      const now = capture.snapshotTree(root);
+      if ('unwritten' in now) throw new Error(now.unwritten);
+      return { ...now, graph: sourceIndexPath(root), localEntries, close: () => { closed(); now.close(); } };
+    });
+    try {
+      await afterPartialRun(SOURCE.replace("return 'b';", "return 'B';"), ['module', 'other']);
+      expect(localEntries).toHaveBeenCalledOnce();
+      expect(closed).toHaveBeenCalledOnce();
+    } finally {
+      borrow.mockRestore();
+    }
+  });
+
   it('skips a test that declared a file as a precondition, once an edit it ran over is undone', async () => {
     const { root, head } = checkout({ 'setup.ts': 'export {};\n' });
     const setup = join(root, 'setup.ts');
@@ -92,7 +137,7 @@ describe('selecting after a partial run over an edit', () => {
       const [widget] = recorded.modules;
       const side = { ...widget!, file: 'src/side.ts', sourceDigest: digestString(SIDE), blocks: [{ ...widget!.blocks[0]!, digest: digestString('side'), name: 'side.ts', endLine: 1, testFiles: ['test/gamma.test.ts'] }] };
       const preconditions = [{ name: 'setup.ts', digest: digestString(readFileSync(setup, 'utf8')) }];
-      await landRun(testCoverageFile(root), {
+      await landRun(capture.testCoverageFile(root), {
         ...recorded,
         tests: recorded.tests.filter((test) => ran.includes(test.file)).map((test) => (test.file === 'test/gamma.test.ts' ? { ...test, preconditions } : test)),
         modules: ran.length === 1 ? [side] : [side, widget!],
@@ -118,15 +163,15 @@ describe('selecting after a partial run over an edit', () => {
 async function afterPartialRun(
   edited: string,
   moved: readonly string[],
-  { undo = false, rerun = false, patch }: { undo?: boolean; rerun?: boolean; patch?: string } = {},
+  { undo = false, rerun = false, patch, format = 'plain' }: { undo?: boolean; rerun?: boolean; patch?: string; format?: 'plain' | 'json' } = {},
 ) {
   const { root, head } = checkout();
-  await landRun(testCoverageFile(root), snapshot(head), root);
+  await landRun(capture.testCoverageFile(root), snapshot(head), root);
 
   writeFileSync(join(root, 'src/widget.ts'), edited);
   const recorded = snapshot(head);
   const [module] = recorded.modules;
-  await landRun(testCoverageFile(root), {
+  await landRun(capture.testCoverageFile(root), {
     ...recorded,
     tests: recorded.tests.filter((test) => test.file === 'test/beta.test.ts'),
     modules: [{
@@ -142,7 +187,7 @@ async function afterPartialRun(
   if (undo) writeFileSync(join(root, 'src/widget.ts'), SOURCE);
   if (rerun) {
     const again = snapshot(head);
-    await landRun(testCoverageFile(root), {
+    await landRun(capture.testCoverageFile(root), {
       ...again,
       tests: again.tests.filter((test) => test.file === 'test/beta.test.ts'),
       modules: again.modules.map((recordedModule) => ({
@@ -157,7 +202,7 @@ async function afterPartialRun(
   process.chdir(root);
 
   await indexOutput({ cwd: root });
-  if (patch === undefined) return selectOutput({ cwd: root, format: 'plain' });
+  if (patch === undefined) return selectOutput({ cwd: root, format });
   const handed = join(mkdtempSync(join(tmpdir(), 'va-partial-patch-')), 'change.patch');
   writeFileSync(handed, patch);
   return selectOutput({ cwd: root, format: 'plain', diff: handed });

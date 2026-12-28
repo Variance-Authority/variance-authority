@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, ut
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { daemonCaughtUp, daemonPlaces, daemonRuns } from './index-daemon.js';
+import { daemonCaughtUp, daemonPlaces, daemonRuns, prepareWorktree, watchWorktreeQuestions } from './index-daemon.js';
 
 let folder: string;
 let index: string;
@@ -89,4 +89,10 @@ it('does not count a question as answered when the cache was made anew under it'
   renameSync(questions, join(folder, 'before'));
   renameSync(anew, questions);
   expect(await asked).toBe(false);
+});
+
+it('does not make or watch a capture mailbox inside the source checkout', async () => {
+  expect(await watchWorktreeQuestions(folder, index, () => { throw new Error('unexpected capture request'); })).toBeUndefined();
+  expect(await prepareWorktree(folder, index, undefined)).toBeUndefined();
+  expect(existsSync(daemonPlaces(index).worktrees)).toBe(false);
 });

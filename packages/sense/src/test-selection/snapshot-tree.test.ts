@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { snapshotTree, workingTree } from './own-layer.js';
+import { describe, expect, it, vi } from 'vitest';
+import * as addon from '../addon.js';
+import { selectionSnapshot, snapshotTree, workingTree } from './own-layer.js';
 
 /**
  * The tree of the working state is written through a copy of the index, so
@@ -150,5 +151,26 @@ describe('the tree of the working state', () => {
     expect(snapshot).toHaveProperty('tree');
     if ('close' in snapshot) snapshot.close();
     expect(workingTree(root)).toBeUndefined();
+  });
+});
+
+it('keeps the borrowed tree, graph and local-pass reader together until closed', () => {
+  const kept = {
+    tree: 'captured-tree',
+    graph: '/cache/captured/sources.bin',
+    alternates: '/cache/captured/objects',
+    localEntries: vi.fn().mockReturnValue({ held: ['one.test.ts'], failed: [] }),
+    close: vi.fn(),
+  };
+  const existing = addon.native()!;
+  vi.spyOn(addon, 'native').withImplementation(() => ({ ...existing, daemonSnapshot: () => kept }), () => {
+    const snapshot = selectionSnapshot('/checkout');
+    if ('unwritten' in snapshot) throw new Error(snapshot.unwritten);
+    expect(snapshot).toMatchObject({ tree: kept.tree, graph: kept.graph, env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: kept.alternates } });
+    expect(snapshot.localEntries?.('local-record', [], ['HEAD'], false)).toEqual({ held: ['one.test.ts'], failed: [] });
+    expect(kept.localEntries.mock.contexts[0]).toBe(kept);
+    expect(kept.close).not.toHaveBeenCalled();
+    snapshot.close();
+    expect(kept.close).toHaveBeenCalledOnce();
   });
 });

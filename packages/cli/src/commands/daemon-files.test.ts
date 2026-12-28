@@ -39,6 +39,11 @@ it('can keep the source index with no usable capture mailbox', () => {
   }
 });
 
+it('can poll a missing capture mailbox without hiding a missing source mailbox', () => {
+  expect(questionsAt(index, 'worktrees')).toEqual([]);
+  expect(() => questionsAt(index)).toThrow();
+});
+
 it('writes its files again after the cache is deleted', () => {
   const held = claim(index, cache)!;
   for (const name of readdirSync(cache)) rmSync(join(cache, name), { recursive: true });
@@ -112,6 +117,7 @@ it.skipIf(process.platform === 'win32')('answers the original worktree question 
     writeFileSync(target, '');
     symlinkSync(target, file);
     worktreeAnswer(index, question, prepared);
+    worktreeAnswer(index, '../unrelated', prepared);
     expect(readFileSync(target, 'utf8')).toBe('');
   } finally {
     held.release();

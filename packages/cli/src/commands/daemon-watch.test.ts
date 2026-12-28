@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TreeTold, TreeWatch, WatchmanMoved } from '@variance-authority/sense/source-index';
-import { hearTree } from './daemon-watch.js';
+import { hearTree, type Watcher } from './daemon-watch.js';
 
 type Tell = (told: TreeTold) => void;
 const WATCH: TreeWatch = { again: () => undefined, close: () => undefined };
@@ -13,34 +13,41 @@ let questions: Tell;
 let worktreeQuestions: Tell;
 let own: { set(watch: TreeWatch): void; fail(why: Error): void };
 let settled: WatchmanMoved | undefined;
+let openingFailure: Error | undefined;
+let captureOpen: () => Promise<TreeWatch>;
+let sourceWatch: TreeWatch;
 
 vi.mock('@variance-authority/sense/source-index', async (actual) => ({
   ...await actual<object>(),
   watchmanMoved: async () => ({ clock: 'c:1', files: [] }),
   watchmanSettled: async () => settled,
-  watchQuestions: async (_index: string, tell: Tell) => { questions = tell; return WATCH; },
-  watchWorktreeQuestions: async (_root: string, _index: string, tell: Tell) => { worktreeQuestions = tell; return WATCH; },
+  watchQuestions: async (_index: string, tell: Tell) => { questions = tell; if (openingFailure !== undefined) throw openingFailure; return sourceWatch; },
+  watchWorktreeQuestions: async (_root: string, _index: string, tell: Tell) => { worktreeQuestions = tell; return captureOpen(); },
   watchTree: () => new Promise<TreeWatch>((set, fail) => { own = { set, fail }; }),
 }));
 
 let folder: string;
 beforeEach(() => {
   settled = undefined;
+  openingFailure = undefined;
+  captureOpen = async () => WATCH;
+  sourceWatch = WATCH;
   folder = mkdtempSync(join(tmpdir(), 'daemon-watch-'));
   mkdirSync(join(folder, 'index.asked'));
   mkdirSync(join(folder, 'index.worktrees'));
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
-const heard = async (partial = false): Promise<string[]> => {
+const start = async (partial = false): Promise<{ told: string[]; watch: Watcher }> => {
   const told: string[] = [];
-  await hearTree(folder, join(folder, 'index'), { partial }, {
+  const watch = await hearTree(folder, join(folder, 'index'), { partial }, {
     moved: (files) => { told.push(files === undefined ? 'all moved' : files.join()); },
     asked: (question) => { told.push(question); },
     capture: (question) => { told.push(`capture ${question}`); },
   }, () => undefined);
-  return told;
+  return { told, watch };
 };
+const heard = async (partial = false): Promise<string[]> => (await start(partial)).told;
 const ask = async (told: string[], question: string): Promise<void> => {
   questions({ files: [], asked: [question] });
   await vi.waitFor(() => expect(told).toContain(question));
@@ -87,4 +94,51 @@ it('takes everything as moved before each question where its own watch could not
   own.fail(new Error('no watch'));
   await ask(told, 'later');
   expect(told.slice(2)).toEqual(['all moved', 'later']);
+});
+
+it('takes existing requests from both mailboxes and recovers a missed capture without refreshing source', async () => {
+  settled = { clock: 'c:1', files: [] };
+  writeFileSync(join(folder, 'index.asked', 'source'), '');
+  writeFileSync(join(folder, 'index.worktrees', 'Abc123'), '');
+  const { told, watch } = await start();
+  try {
+    await vi.waitFor(() => expect(told).toEqual(['capture Abc123', 'source']));
+    writeFileSync(join(folder, 'index.worktrees', 'Def456'), '');
+    watch.beat(false);
+    watch.beat(false);
+    await vi.waitFor(() => expect(told).toEqual(['capture Abc123', 'source', 'capture Def456']));
+    writeFileSync(join(folder, 'index.asked', 'missed source'), '');
+    watch.beat(false);
+    watch.beat(false);
+    await vi.waitFor(() => expect(told.slice(3)).toEqual(['all moved', 'missed source']));
+  } finally {
+    watch.close();
+  }
+});
+
+it('closes a reopened capture watch even when shutdown comes before it is ready', async () => {
+  const close = vi.fn();
+  const { watch } = await start();
+  let ready!: (watch: TreeWatch) => void;
+  captureOpen = () => new Promise((resolve) => { ready = resolve; });
+  watch.beat(true);
+  watch.close();
+  ready({ ...WATCH, close });
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+
+it('closes the capture watcher when opening the source question watcher fails', async () => {
+  const close = vi.fn();
+  openingFailure = new Error('source mailbox is unavailable');
+  captureOpen = async () => ({ ...WATCH, close });
+  await expect(start()).rejects.toThrow('source mailbox is unavailable');
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+
+it('closes the source watcher if opening the capture watcher rejects', async () => {
+  const close = vi.fn();
+  sourceWatch = { ...WATCH, close };
+  captureOpen = async () => { throw new Error('capture check failed'); };
+  await expect(start()).rejects.toThrow('capture check failed');
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
