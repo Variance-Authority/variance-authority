@@ -62,7 +62,7 @@ function readingRecord({ sharded, ...request }: RunRequest, landing: () => strin
 
 /** What `@variance-authority/cli` is asked for; its own types stay on its side of the cycle. */
 interface Selector {
-  selectSuite(request: {
+  selectSuite: ((request: {
     readonly root: string;
     readonly since?: string;
     readonly agentDiff?: string;
@@ -80,7 +80,7 @@ interface Selector {
     readonly collected?: readonly string[];
     /** The reading the run's plan made, by path, cut here instead of read from git again (#2828). */
     readonly reading?: string;
-  }): Promise<SuiteSelection>;
+  }) => Promise<SuiteSelection>) & { readonly acceptsAgentDiff?: true };
   /** Absent from a cli older than placement by time. */
   suiteTimes?(request: { readonly root: string; readonly suite?: string; readonly beneath?: boolean; readonly fetch?: 'never' }): Promise<SuiteTimes>;
   /** Absent from a cli older than ordering by distance. */
@@ -152,6 +152,9 @@ export function selectionFrom(
   }
   return async (collected) => {
     const { selectSuite } = await selector(request.from ?? request.root);
+    if (agentDiff !== undefined && selectSuite.acceptsAgentDiff !== true) {
+      return { whole: new Set<string>(), skip: new Set<string>(), declined: 'the installed CLI does not support agent patches', notes: [] };
+    }
     return selectSuite({
       root: request.root,
       ...(since === '' ? {} : { since }),

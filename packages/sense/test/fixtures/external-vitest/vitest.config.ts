@@ -23,7 +23,7 @@ export default withTestSelection(
     test: {
       include: ['test/*.case.ts'],
       environment: 'node',
-      sequence: { sequencer: ConsumersFirst },
+      ...(process.argv.includes('--no-isolate') ? { sequence: { sequencer: ConsumersFirst } } : {}),
       setupFiles: ['test/setup.ts'],
     },
   }),

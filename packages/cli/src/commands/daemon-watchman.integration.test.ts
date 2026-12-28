@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { readAgentDiff } from '@variance-authority/sense/source-index';
 import { agentDiffFor } from './select-agent-diff.js';
 
 const bin = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
@@ -106,6 +107,9 @@ it.skipIf(process.platform === 'win32')('requires the daemon to publish the curr
   const patch = join(sockets, 'change.patch');
   writeFileSync(patch, 'diff --git a/price.ts b/price.ts\n');
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(realpathSync(sockets), 'cache'));
+  const ambiguous = join(sockets, 'ambiguous.patch');
+  writeFileSync(ambiguous, 'diff --git a/d b/x.ts b/q.ts\nrename from d b/x.ts\nrename to q.ts\n');
+  expect(await readAgentDiff(root, ambiguous, head)).toBeUndefined();
   const read = () => agentDiffFor(root, patch, head, head);
   expect(await read()).toBeUndefined();
   await started();

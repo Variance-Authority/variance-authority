@@ -106,6 +106,13 @@ export async function blobs(ids: readonly string[], root: string, env?: Readonly
   return texts;
 }
 
+/** Git's blob names for the given absolute paths in order, using raw bytes when asked. */
+export async function workingBlobNames(root: string, files: readonly string[], raw = false): Promise<readonly string[]> {
+  if (files.length === 0) return [];
+  const stdout = await run('git', ['hash-object', '--stdin-paths', ...(raw ? ['--no-filters'] : [])], root, `${files.join('\n')}\n`);
+  return stdout.toString('utf8').trim().split('\n');
+}
+
 /**
  * The working-tree text of each entry whose file, under `root`, hashes to its
  * after-blob name. A file that does not read is left out before git is asked,
@@ -123,10 +130,9 @@ async function worktree(entries: readonly PatchEntry[], root: string): Promise<R
   const found = read.flat();
   const texts = new Map<string, string>();
   if (found.length === 0) return texts;
-  let hashes: string[];
+  let hashes: readonly string[];
   try {
-    const stdout = await run('git', ['hash-object', '--stdin-paths'], root, `${found.map((one) => one.file).join('\n')}\n`);
-    hashes = stdout.toString('utf8').trim().split('\n');
+    hashes = await workingBlobNames(root, found.map((one) => one.file));
   } catch {
     return texts;
   }

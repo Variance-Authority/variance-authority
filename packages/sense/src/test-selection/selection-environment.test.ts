@@ -88,12 +88,27 @@ describe('the selection the environment asks for', () => {
       const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
       await mkdir(cli, { recursive: true });
       await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
-      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify({ patch: request.agentDiff, base: request.since })] }; }');
+      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify({ patch: request.agentDiff, base: request.since })] }; } selectSuite.acceptsAgentDiff = true;');
       const patch = resolve(tmpdir(), 'complete-edit.patch');
       const base = 'a'.repeat(40);
       const ask = selectionFrom({ VARIANCE_AUTHORITY_SINCE: base, VARIANCE_AUTHORITY_DIFF: patch }, { root }, () => {})!;
 
       expect((await ask()).notes).toEqual([JSON.stringify({ patch, base })]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('runs every file when an older cli cannot select from an agent patch', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-selection-older-cli-'));
+    try {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), 'export function selectSuite() { throw new Error("old selection scanned git"); }');
+      const ask = selectionFrom({ VARIANCE_AUTHORITY_SINCE: 'a'.repeat(40), VARIANCE_AUTHORITY_DIFF: '/patch' }, { root }, () => {})!;
+
+      expect(await ask()).toMatchObject({ skip: new Set(), declined: expect.stringContaining('CLI') });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

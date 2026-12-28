@@ -146,6 +146,9 @@ export async function selectSuite(request: SuiteRequest): Promise<SuiteReading> 
   return await readSuite(request);
 }
 
+// Runner seams can resolve an older CLI that ignores an agent patch.
+selectSuite.acceptsAgentDiff = true as const;
+
 /** Read the change and its queue decision, or use the ones the planner handed on. */
 async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { isTestCoverageFile, recordedCommit } = await import('@variance-authority/sense/coverage');
@@ -369,7 +372,15 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // What the suite rests on before reach, moved by a group's own diff or install, runs every test of that group.
   const what = (group: Group) =>
     group.stand !== undefined ? `the diff from ${group.stand.commit.slice(0, 12)}` : stands.length === 0 ? 'this diff' : `the diff from the journal's commit ${commit!.slice(0, 12)}`;
-  const rests = await Promise.all(groups.map((group) => restingOf(here, suite, [...group.changed, ...beyondFiles(group)], declared?.ignore, what(group))));
+  const rests = await Promise.all(groups.map((group) => restingOf(here, suite, [...group.changed, ...beyondFiles(group)], declared?.ignore, what(group))))
+    .catch((error: unknown) => {
+      if (agent === undefined) throw error;
+      return undefined;
+    });
+  if (rests === undefined || (agent !== undefined && !await agent.stillPublished())) {
+    const evidenceRefusal = 'the daemon source index could not be read consistently during selection';
+    return said({ ...recorded, ground: { kind: 'no-diff', from: base, evidenceRefusal } });
+  }
   groups.forEach((group, index) => {
     const whole = rests[index]!.whole;
     if (whole !== undefined) hits.set(group, { kind: 'before', says: whole.says, rests: whole.rests });
