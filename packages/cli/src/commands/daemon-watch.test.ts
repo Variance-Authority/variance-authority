@@ -50,6 +50,13 @@ it('answers from the index while Watchman says nothing moved', async () => {
   expect(told).toEqual(['first', 'second']);
 });
 
+it('passes a worktree question once without asking the source watcher to settle', async () => {
+  const told = await heard();
+  await ask(told, 'worktree-Abc123');
+  await ask(told, 'worktree-Abc123');
+  expect(told).toEqual(['worktree-Abc123']);
+});
+
 it('takes everything as moved before each question of one folder of a repository, where no watch reaches all it reads', async () => {
   settled = { clock: 'c:1', files: [] };
   const told = await heard(true);

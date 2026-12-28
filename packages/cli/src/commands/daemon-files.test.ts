@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { daemonPlaces } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { answer, claim, questionsAt } from './daemon-files.js';
+import { answer, claim, questionsAt, worktreeAnswer } from './daemon-files.js';
 
 let cache: string;
 let index: string;
@@ -81,4 +81,27 @@ it('stops on a file it cannot read or write, rather than taking it for one that 
   expect(() => held.keep()).toThrow();
   expect(() => answer(index, 'a', false)).toThrow();
   held.release();
+});
+
+it.skipIf(process.platform === 'win32')('answers the original worktree question once without following a link or recreating a cancelled question', () => {
+  const held = claim(index, cache)!;
+  const question = 'worktree-Abc123';
+  const file = join(questions, question);
+  const target = join(cache, 'unrelated');
+  const prepared = { marker: 'same-git-view', store: 'prepared-worktree-Xyz456', tree: 'captured-tree', graph: true };
+  try {
+    writeFileSync(file, '');
+    worktreeAnswer(index, question, prepared);
+    worktreeAnswer(index, question, undefined);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(prepared);
+    rmSync(file);
+    worktreeAnswer(index, question, prepared);
+    expect(existsSync(file)).toBe(false);
+    writeFileSync(target, '');
+    symlinkSync(target, file);
+    worktreeAnswer(index, question, prepared);
+    expect(readFileSync(target, 'utf8')).toBe('');
+  } finally {
+    held.release();
+  }
 });
