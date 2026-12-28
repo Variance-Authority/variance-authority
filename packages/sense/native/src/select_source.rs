@@ -41,7 +41,8 @@ pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
 
 pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig, prepared: Option<&Path>) -> Option<RuntimeTree> {
     let owned;
-    let index = match prepared.filter(|_| !no_git) {
+    let prepared = prepared.filter(|_| !no_git);
+    let index = match prepared {
         Some(index) => index.to_str()?,
         None => {
             owned = crate::published_index::source_index(root)?;
@@ -54,10 +55,17 @@ pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig, prepared: O
         }
     };
     let chain = OpenedChain::read(index).ok()??;
-    let root = root.to_str()?;
-    let mocking = Mocking::at(root, tsconfig.clone(), super::super::source::code_extensions());
+    let code = super::super::source::code_extensions();
+    let (mocking, missing) = match prepared.filter(|_| source_tree::has_mocks(chain.layers())) {
+        Some(prepared) => {
+            let (mocking, missing) = prepared_graph::mocking(root, prepared, tsconfig, code)?;
+            (mocking, Some(missing))
+        }
+        None => (Mocking::at(root.to_str()?, tsconfig, code), None),
+    };
     let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking), "").ok()?;
-    let cuts = source_tree::mock_cuts(chain.layers(), root, tsconfig);
+    let cuts = source_tree::mock_cuts(chain.layers(), &mocking);
+    if missing.is_some_and(|missing| missing.load(std::sync::atomic::Ordering::Relaxed)) { return None; }
     Some(RuntimeTree::new(tree, &cuts))
 }
 

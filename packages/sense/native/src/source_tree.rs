@@ -49,8 +49,13 @@ impl Mocking {
     /// A test's loads beside its mocks, resolved from the checkout at `root`.
     pub(crate) fn at(root: &str, tsconfig: crate::resolve::Tsconfig, code: Vec<String>) -> Self {
         let checkout = crate::resolve::checkout_root(std::path::Path::new(root));
-        let resolvers = Resolvers::over(tsconfig, None, crate::emitted::Emitted::listed(&checkout, None));
-        Mocking { root: checkout, resolvers, code: code.into_iter().collect() }
+        let view = crate::emitted::Emitted::listed(&checkout, None);
+        Self::over(checkout, tsconfig, code, view)
+    }
+
+    pub(crate) fn over(root: PathBuf, tsconfig: crate::resolve::Tsconfig, code: Vec<String>, view: crate::emitted::Emitted) -> Self {
+        let resolvers = Resolvers::over(tsconfig, None, view);
+        Mocking { root, resolvers, code: code.into_iter().collect() }
     }
 }
 
@@ -59,7 +64,11 @@ static TEST_LIKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\.(test|spec|stories)\.[cm]?[jt]sx?$|(^|/)(setup|setupTests|test-setup|vitest\.setup|jest\.setup)\.[cm]?[jt]sx?$|(^|/)\.storybook/").expect("a valid pattern")
 });
 
-pub(crate) fn mock_cuts(layers: &[Layer], root: &str, tsconfig: crate::resolve::Tsconfig) -> Vec<(String, Vec<String>)> {
+pub(crate) fn has_mocks(layers: &[Layer]) -> bool {
+    layers.iter().any(|layer| layer.parses.mock_minus.len() != 0 || layer.parses.mock_plus.len() != 0)
+}
+
+pub(crate) fn mock_cuts(layers: &[Layer], mocking: &Mocking) -> Vec<(String, Vec<String>)> {
     let folded = fold(layers);
     let tests = test_crossings(layers, &folded);
     let mut pending = Vec::new();
@@ -70,7 +79,6 @@ pub(crate) fn mock_cuts(layers: &[Layer], root: &str, tsconfig: crate::resolve::
         if !specifiers.is_empty() { pending.push((test.file, specifiers)); }
     }
     if pending.is_empty() { return Vec::new() }
-    let mocking = Mocking::at(root, tsconfig, Vec::new());
     let known = excluded_paths(&folded);
     let mut cuts: Vec<_> = pending.into_par_iter().filter_map(|(file, specifiers)| {
         let from = mocking.root.join(file);

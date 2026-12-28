@@ -70,6 +70,7 @@ pub(crate) fn runtime_tree(root: &Path) -> Option<RuntimeTree> {
     let tree = published_tree(&root, &index, &published)?;
     let config = root_config(&root)?;
     let tsconfig = tsconfig(&root, config.as_ref())?;
-    let cuts = crate::source_tree::mock_cuts(chain.layers(), root.to_str()?, tsconfig);
+    let mocking = crate::source_tree::Mocking::at(root.to_str()?, tsconfig, Vec::new());
+    let cuts = crate::source_tree::mock_cuts(chain.layers(), &mocking);
     Some(RuntimeTree::new(tree, &cuts))
 }

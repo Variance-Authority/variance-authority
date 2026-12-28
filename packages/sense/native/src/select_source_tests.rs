@@ -102,3 +102,21 @@ fn the_prepared_source_graph_resolves_staged_workspace_names() {
     prepared_graph::publish(&root, &from, &moved, &second.tree, None).unwrap();
     assert_eq!(count(&moved), vec![1], "an edit after staging cannot remove the captured workspace edge");
 }
+
+#[test]
+fn the_prepared_source_graph_resolves_mock_loads_from_the_capture() {
+    let root = repository("prepared-mock", &[
+        ("src.ts", b"export {};\n"),
+        ("other.ts", b"export const real = 1;\n"),
+        ("src.test.ts", b"import { vi } from 'vitest';\nimport './src.js';\nvi.mock('./src.js', async () => ({ ...await vi.importActual('./other.js') }));\n"),
+    ]);
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path().to_owned();
+    let staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
+    prepared_graph::publish(&root, &root.join("missing-index.bin"), &directory, &staged.tree, None).unwrap();
+    let graph = directory.join(prepared_graph::NAME);
+    let reached = || refresh(&root, false, Tsconfig::Auto, Some(&graph)).unwrap().reach(std::iter::once("other.ts")).holds("src.test.ts");
+    assert!(reached());
+    std::fs::remove_file(root.join("other.ts")).unwrap();
+    assert!(reached(), "a live deletion must not erase a staged mock load");
+}

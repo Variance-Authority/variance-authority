@@ -17,12 +17,7 @@ pub(super) fn publish(root: &Path, reuse: &Path, directory: &Path, tree: &str, p
     if real.contains(['\n', '\r']) { return None; }
     std::fs::create_dir_all(objects.join("info")).ok()?;
     std::fs::write(objects.join("info/alternates"), format!("{real}\n")).ok()?;
-    let objects = crate::git_store::Objects::prepared(root, &objects)?;
-    if !crate::git_store::Rewrites::stage_keeps(root, &snapshot, &objects) { return None; }
-    let seeds = crate::seed::seeds_of(root_text, &[".".to_owned()], &snapshot);
-    let mut tree = crate::git_tree::tree_from_snapshot(snapshot, seeds);
-    let missing = Arc::new(AtomicBool::new(false));
-    tree.store = crate::acquire::TreeObjects::staged(objects, Arc::clone(&missing));
+    let (tree, missing) = staged(root, &objects, snapshot, true)?;
     let config_file = "variance.config.json";
     let config_oid = tree.at.get(config_file).map(|row| &tree.oids[*row as usize]);
     let config: Option<serde_json::Value> = tree.store.staged_text(root, config_file, config_oid)?
@@ -41,6 +36,30 @@ pub(super) fn publish(root: &Path, reuse: &Path, directory: &Path, tree: &str, p
         options.stores = crate::checkout_layers::parse_stores_of(root_text.to_owned());
     })?.ok()?;
     (update.refused.is_none() && update.files != 0 && !missing.load(Ordering::Relaxed)).then_some(())
+}
+
+/// Reopen the captured inputs when a test adds or cuts a mock edge.
+pub(super) fn mocking(root: &Path, index: &Path, tsconfig: crate::resolve::Tsconfig, code: Vec<String>) -> Option<(crate::source_tree::Mocking, Arc<AtomicBool>)> {
+    let directory = index.parent()?;
+    let snapshot = crate::git::staged(&directory.join("index"))?;
+    let (tree, missing) = staged(root, &directory.join("objects"), snapshot, false)?;
+    let checkout = crate::resolve::checkout_root(root);
+    let view = crate::emitted::Emitted::walked(&checkout, tree.listing(), &tree.store);
+    Some((crate::source_tree::Mocking::over(checkout, tsconfig, code, view), missing))
+}
+
+fn staged(root: &Path, objects: &Path, snapshot: crate::git::Snapshot, publish: bool) -> Option<(crate::git_tree::GitTree, Arc<AtomicBool>)> {
+    let objects = crate::git_store::Objects::prepared(root, objects)?;
+    let seeds = if publish {
+        if !crate::git_store::Rewrites::stage_keeps(root, &snapshot, &objects) { return None; }
+        crate::seed::seeds_of(root.to_str()?, &[".".to_owned()], &snapshot)
+    } else {
+        Vec::new()
+    };
+    let mut tree = crate::git_tree::tree_from_snapshot(snapshot, seeds);
+    let missing = Arc::new(AtomicBool::new(false));
+    tree.store = crate::acquire::TreeObjects::staged(objects, Arc::clone(&missing));
+    Some((tree, missing))
 }
 
 /// The prior capture stays leased while this one is made. Its manifest and
