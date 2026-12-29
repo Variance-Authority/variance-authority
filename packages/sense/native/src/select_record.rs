@@ -185,7 +185,10 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         None => held.file.clone(),
     };
     let places = &held.layers;
-    follow_ups::source_readied(&places.top.join("source-index.bin"), waiting)?;
+    let index = places.top.join("source-index.bin");
+    if follow_ups::source_readied(&index, waiting).is_none() {
+        return Some(unmeasured::unindexed(&index));
+    }
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let torn = |why: String| unmeasured(root, &request, &held, at, Missing::diff(format!("the record at {at} could not be read: {why}"), None));
@@ -251,7 +254,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
     ignored.dedup();
     let names: Vec<String> = since.iter().flat_map(|one| &one.files).chain(&files).map(|file| file.change.file.clone()).collect();
-    let tree = &source::read(root, request.no_git, held.tsconfig.clone(), now.as_ref(), &names)?;
+    let Some(tree) = &source::read(root, request.no_git, held.tsconfig.clone(), now.as_ref(), &names) else { return Some(unmeasured::unindexed(&index)) };
     // What only the mainline's install reaches is not the checkout's change.
     let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
     let installed = install::installed(root, commit, handed.then_some(install::PATCH), tree, &mut files, &mut since);
@@ -340,9 +343,12 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         declines: held.declines,
     };
 
-    let mut all = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files, &here)?;
+    let damaged = || torn("it names tests or regions it does not hold".to_owned());
+    let Some(mut all) = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files, &here) else { return damaged() };
     for one in &since {
-        one.charge(&mut all, &held, (&coverage, &dictionary), &known, &proven)?;
+        if one.charge(&mut all, &held, (&coverage, &dictionary), &known, &proven).is_none() {
+            return damaged();
+        }
     }
     let lost = || since.iter().zip(&stood).filter(|(one, hit)| one.lost.is_some() && hit.is_none());
     lost().for_each(|(one, _)| one.imported(&mut all.state, (&coverage, &dictionary), tree, held.job));
@@ -362,7 +368,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     stands::doubted(&mut all.state, coverage.test_path.len() as u32, &since, doubts);
     let own = match &own {
         Some((own, ignored)) => {
-            let mut mine = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files, ignored)?;
+            let Some(mut mine) = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files, ignored) else { return damaged() };
             lost().for_each(|(one, _)| one.imported(&mut mine.state, (&coverage, &dictionary), tree, held.job));
             Some(render::Mine { own, state: mine.state })
         },

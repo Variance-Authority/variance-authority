@@ -17,6 +17,15 @@ pub(super) fn unparsed() -> Answered {
     Err(UNPARSED.to_owned())
 }
 
+/// Without the index nothing says what imports a changed file, and it could be neither read nor rebuilt.
+pub(super) fn unindexed(index: &std::path::Path) -> Answered {
+    Err(format!(
+        "the source index at {} could be neither read nor brought up to date, so nothing says which tests import a changed file. \
+         Delete it and run `variance index` to build it again.",
+        index.display()
+    ))
+}
+
 /// Reading from another base would select for a change nobody asked about.
 pub(super) fn unsince(since: &str) -> Answered {
     Err(format!(
@@ -66,8 +75,12 @@ pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at
         },
     };
     let names: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
-    let tree = source::refresh(root, request.no_git, held.tsconfig.clone(), &names)?;
-    let install = install::since(root, base.as_deref(), &tree, &mut files)?;
+    let Some(tree) = source::refresh(root, request.no_git, held.tsconfig.clone(), &names) else {
+        return Some(unindexed(&crate::published_index::source_index(root)?));
+    };
+    let Some(install) = install::since(root, base.as_deref(), &tree, &mut files) else {
+        return Some(request.since.map_or_else(|| baseless(&missing.from), unsince));
+    };
     let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
