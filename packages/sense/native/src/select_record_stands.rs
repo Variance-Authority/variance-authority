@@ -10,7 +10,6 @@ use super::lines::in_record;
 use super::standing::Stand;
 use super::{imports, mainline_fork, patch, regions, rowless, source, source::Worktree, Snapshot};
 use crate::cli::root_config;
-use crate::commit_text::absent;
 use crate::import_choice::many;
 use crate::order::code_unit;
 use crate::record_coverage::{Coverage, Text};
@@ -23,7 +22,7 @@ pub(super) struct Since<'p> {
     pub(super) lost: Option<Lost>,
 }
 
-/// What stands in for the change since a stand whose commit git no longer holds: its tests are
+/// What stands in for the change since a stand no commit answers for: its tests are
 /// chosen by the imports of what this checkout changed.
 pub(super) struct Lost {
     /// The commit this checkout's change is since and how it is named, or none where the journal's change is read.
@@ -44,11 +43,11 @@ pub(super) fn own_change(root: &Path, since: Option<&str>) -> Option<(Vec<String
     }
 }
 
-/// What changed since each stand, those whose commit is lost first, or none where git cannot say. A file that did not move between
+/// What changed since each stand, those no commit answers for first, or none where git cannot say. A file that did not move between
 /// the stand and the record's `commit` keeps the reading `full` gives it.
 pub(super) fn since<'p>(root: &Path, stands: Vec<Stand>, commit: &str, now: &Worktree, full: &[patch::File<'p>]) -> Option<Vec<Since<'p>>> {
     let text = root.to_str()?;
-    let (gone, stands): (Vec<_>, Vec<_>) = stands.into_iter().partition(|stand| absent(text, &stand.commit).is_some());
+    let (gone, stands): (Vec<_>, Vec<_>) = stands.into_iter().partition(|stand| stand.unread.is_some());
     let own = if gone.is_empty() { None } else { own_change(root, None) };
     let base = own.as_ref().and_then(|(_, base)| Some((mainline_fork::said(text, &["merge-base", base, "HEAD"])?, base.clone())));
     let lost = gone.into_iter().map(|stand| {

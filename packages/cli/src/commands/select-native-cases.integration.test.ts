@@ -34,6 +34,8 @@ interface Case {
   readonly args?: readonly string[];
   readonly from?: string;
   readonly stood?: boolean | 'lost';
+  /** What the runs record says of the runs of `b` and `a`, beside the files each finished. */
+  readonly runs?: { readonly b?: object; readonly a?: object; readonly files?: readonly string[] };
   /** What the later of the two commits added. */
   readonly late?: Readonly<Record<string, string>>;
   /** `src/a.ts` holds a branch in `first` that no test entered. */
@@ -87,6 +89,15 @@ const cases: Readonly<Record<string, Case>> = {
   'a leg asks for a test that last ran at a lost commit': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], args: leg('0-1'), stood: 'lost', alone: true },
   'the tests last ran at two commits and `before` moved': { edit: { 'src/a.ts': two.replace('return 1;', 'return 9;') }, skip: [], suite: { before: ['src/a.ts'] }, stood: true },
   'the mainline moved past a lost commit a test last ran at': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], mainline: theirs, stood: 'lost' },
+  'a test last ran over edits at the earlier commit': { edit: body, skip: [b], stood: true, runs: { b: { dirtyTexts: { 'src/b.ts': 'x' } } } },
+  'a test that last ran over edits imports what is edited': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], stood: true, runs: { b: { dirtyTexts: { 'src/b.ts': 'x' } } } },
+  'a test last ran over edits at the commit the record names': { edit: body, skip: [b], stood: true, runs: { a: { dirtyTexts: { 'src/a.ts': 'x' } } } },
+  'every test last ran over edits': { edit: body, skip: [b], stood: true, runs: { a: { dirtyTexts: { 'src/a.ts': 'x' } }, b: { dirtyTexts: { 'src/b.ts': null } } } },
+  'a run names only the texts it measured': { edit: body, skip: [b], stood: true, runs: { a: { dirtyTexts: undefined, texts: {} } } },
+  'a run says nothing of its texts': { edit: body, skip: [b], stood: true, runs: { a: { dirtyTexts: undefined }, b: { dirtyTexts: undefined } } },
+  'a run kept the install it had': { edit: body, skip: [b], stood: true, runs: { a: { installed: { 'yarn.lock': 'x' } }, b: { installed: { 'yarn.lock': 'x' } } } },
+  'a case ran alone over edits': { edit: body, skip: [b], stood: true, runs: { a: { partly: [b], dirtyTexts: { 'src/b.ts': 'x' } } } },
+  'an older build listed the landed tests alone': { edit: body, skip: [b], stood: true, runs: { files: [a, b] } },
   'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
   'the record was cut under the probes of an earlier build': { edit: body, skip: [b], probes: 'sense:instrument/presence-v5' },
   'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
@@ -134,7 +145,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
@@ -162,7 +173,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     });
     if (kinds in (base ?? {})) { mkdirSync(join(root, dirname(copy))); writeFileSync(join(root, copy), 'export {};\n'); }
     const ran = (files: readonly string[]) => ({ files, dirtyTexts: {} });
-    if (stood !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: stood === 'lost' ? `${'0'.repeat(39)}1` : earlier, ...ran([b]) }], landings: [ran([a])] }));
+    if (stood !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: stood === 'lost' ? `${'0'.repeat(39)}1` : earlier, ...ran([b]), ...runs?.b }], landings: [{ ...ran([a]), ...runs?.a }], files: runs?.files }));
     if (mainline !== undefined) {
       for (const [file, text] of Object.entries(mainline)) writeFileSync(join(root, file), text);
       git('add', '--', ...Object.keys(mainline));

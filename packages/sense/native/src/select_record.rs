@@ -195,7 +195,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if crate::git_inputs::partial(root) {
         return None;
     }
-    let held = snapshot(root, request.suite, request.located)?;
+    let held = snapshot(root, request.suite, request.execution.or(request.located))?;
     let file = match request.execution.or(request.located) {
         Some(path) => crate::conditions::normalize(&root.join(path)),
         None => held.file.clone(),
