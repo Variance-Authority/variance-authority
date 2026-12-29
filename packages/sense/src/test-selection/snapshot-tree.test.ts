@@ -35,11 +35,28 @@ describe('the tree of the working state', () => {
       git('init', '-q', 'sub');
       git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'base');
       expect(await workingTreeChanges(root, '', ['sub'])).toBeUndefined();
+      git('add', 'sub');
+      git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'track sub', '--', 'sub');
+      git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'move');
+      expect(await workingTreeChanges(root, '', ['sub/file'])).toBeUndefined();
       writeFileSync(join(root, 'bad�'), '');
       expect(await workingTreeChanges(root, '', ['bad�'])).toBeUndefined();
       const blob = git('rev-parse', 'HEAD:data.json').toString().trim();
       execFileSync('git', ['update-index', '--index-info'], { cwd: root, input: `100644 ${blob} 2\tconflict\n100644 ${blob} 3\tconflict\n` });
       expect(await workingTreeChanges(root, '', ['conflict'])).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves sparse checkouts to Git staging when seeding candidates', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
+    try {
+      execFileSync('git', ['init', '--quiet'], { cwd: root });
+      execFileSync('git', ['sparse-checkout', 'set', '--cone', 'inside'], { cwd: root });
+      mkdirSync(join(root, 'outside'));
+      writeFileSync(join(root, 'outside/new.ts'), 'new');
+      expect(await workingTreeChanges(root, '', null)).toBeUndefined();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

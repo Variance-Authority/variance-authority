@@ -139,6 +139,7 @@ export function questions(): Questions {
 
 /** Decisions about the paths to check and the work each question must wait for. */
 export function tracking(partial: boolean) {
+  const limit = 1_000;
   let candidates: Set<string> | undefined;
   let reconciled = 0;
   let selecting = false;
@@ -164,11 +165,13 @@ export function tracking(partial: boolean) {
       }
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
       const check = !partial && (runner || due || paths === undefined);
-      const names = !check ? undefined : candidates && candidates.size <= 1_000 ? [...candidates] : null;
+      const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
       return { names, followUps, paths: due ? undefined : paths, reply: runner ? question : undefined };
     },
     checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null, at: number, reply?: string) {
-      if (changes && reply !== undefined) replies.set(reply, JSON.stringify(changes));
+      if (changes && reply !== undefined && changes.changed.length + changes.gone.length <= limit) {
+        replies.set(reply, JSON.stringify(changes));
+      }
       candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
     },

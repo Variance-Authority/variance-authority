@@ -10,6 +10,8 @@
 // compass: variance-authority.reach
 
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { native } from './addon.js';
@@ -54,11 +56,24 @@ export interface WorkingTreeChanges {
  */
 export async function workingTreeChanges(root: string, prefix: string, candidates?: readonly string[] | null): Promise<WorkingTreeChanges | undefined> {
   if (candidates?.length === 0) return { changed: [], gone: [] };
+  // Git may return no status for a path inside a gitlink whose commit moved.
+  if (candidates?.some((path) => {
+    for (let end = path.indexOf('/'); end > 0; end = path.indexOf('/', end + 1)) {
+      if (existsSync(join(root, path.slice(0, end), '.git'))) return true;
+    }
+    return false;
+  })) return undefined;
   const args = candidates === undefined
     ? ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))]
     : ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...(candidates ?? [])];
   let status: string;
   try {
+    // A full check seeds every named query, including after Git configuration changes.
+    // Only git add enforces sparse checkout rules for new files outside the cone.
+    if (candidates === null) {
+      const sparse = await run('git', ['config', '--bool', '--default', 'false', 'core.sparseCheckout'], { cwd: root });
+      if (sparse.stdout.trim() !== 'false') return undefined;
+    }
     ({ stdout: status } = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT }));
   } catch {
     return undefined;

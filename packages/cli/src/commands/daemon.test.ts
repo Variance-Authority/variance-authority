@@ -177,3 +177,13 @@ it('keeps each runner’s answer until delivery and leaves failed checks unanswe
   expect(state.answered('changes-a')).toBe(JSON.stringify(changes));
   expect(state.answered('changes-a')).toBeUndefined();
 });
+
+it('rechecks a failed scan on the next runner question and leaves large replies to full staging', () => {
+  const state = tracking(false);
+  state.checked(undefined, null, 1);
+  expect(state.look(undefined, [], 2).names).toBeUndefined();
+  const next = state.look('changes-a', [], 3);
+  expect(next.names).toBeNull();
+  state.checked({ changed: Array.from({ length: 1_001 }, (_, i) => String(i)), gone: [] }, null, 4, next.reply);
+  expect(state.answered('changes-a') === undefined).toBe(true);
+});
