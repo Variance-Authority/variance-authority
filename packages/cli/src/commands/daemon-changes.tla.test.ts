@@ -8,7 +8,7 @@ const named = { [files.a]: 'a', [files.b]: 'b' };
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/DaemonChanges.tla */
 replays('gives a list of what changed only when git read it after the question: $steps', cases, ({ steps }) => {
-  const question = 'changes-q';
+  const question = { kind: 'selection', name: 'q' } as const;
   const seen = moves();
   const tracked = tracking(false);
   const hear = (paths: readonly string[] | undefined): void => {

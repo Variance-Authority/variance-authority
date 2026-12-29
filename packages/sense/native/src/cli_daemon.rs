@@ -27,9 +27,12 @@ pub(crate) fn runs(index: &str) -> String {
     format!("{index}.daemon.runs")
 }
 
-/// The folder questions leave their files in. Every file in it is one.
-pub(crate) fn questions(index: &str) -> String {
-    format!("{index}.asked")
+/// The folder questions of one kind leave their files in. Every file in it is one.
+pub(crate) fn questions(index: &str, kind: Kind) -> String {
+    match kind {
+        Kind::Index => format!("{index}.asked"),
+        Kind::Selection => format!("{index}.asked-changes"),
+    }
 }
 
 /// The line on standard error for a question the daemon could not bring the index up to, for the reason `why`.
@@ -37,10 +40,10 @@ pub(crate) fn said(why: &str) -> String {
     format!("variance: {why}; this answer may miss the latest edits\n")
 }
 
-/// What a question waits for. The daemon reads it from the file's name (`kindOf` in `daemon.ts`), because it hears of
-/// the file as soon as it is made and may read it before anything is written in it.
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
+/// What a question waits for. Each kind has its own folder, because the daemon hears of a file as soon as it is made
+/// and may read it before anything is written in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Kind {
     /// The index and its follow-ups. Answered by the file going away.
     Index,
     /// The changed files, once the index holds them.
@@ -48,10 +51,12 @@ enum Kind {
 }
 
 impl Kind {
-    fn prefix(self) -> &'static str {
+    pub(crate) const ALL: [Kind; 2] = [Kind::Index, Kind::Selection];
+
+    pub(crate) fn name(self) -> &'static str {
         match self {
-            Kind::Index => "",
-            Kind::Selection => "changes-",
+            Kind::Index => "index",
+            Kind::Selection => "selection",
         }
     }
 }
@@ -79,9 +84,9 @@ fn ask(index: &Path, kind: Kind) -> Option<Result<Vec<u8>, String>> {
         return None;
     }
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
-    let asked = format!("{}/{}{}-{}", questions(index), kind.prefix(), std::process::id(), now.as_nanos());
+    let asked = format!("{}/{}-{}", questions(index, kind), std::process::id(), now.as_nanos());
     // A folder of the same name made anew holds none of the questions of the one before.
-    let folder = || fs::metadata(questions(index)).ok().map(|found| found.created().ok());
+    let folder = || fs::metadata(questions(index, kind)).ok().map(|found| found.created().ok());
     let first = folder();
     if let Err(why) = fs::write(&asked, "") {
         return Some(Err(format!("`variance daemon` could not be asked to catch up: {why}")));

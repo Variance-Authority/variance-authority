@@ -4,9 +4,9 @@
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { stageableChanges } from '@variance-authority/sense/checkout';
-import { daemonPlaces, gitIgnoresAll, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, gitIgnoresAll, indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { kindOf, machine, moves, tracking, type Step } from './daemon.js';
+import { machine, moves, tracking, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
 import { hearGit, hearTree, unheard, type Watcher } from './daemon-watch.js';
 
@@ -50,7 +50,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   };
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
-  const give = async (question: string, updated: boolean): Promise<void> => {
+  const give = async (question: Question, updated: boolean): Promise<void> => {
     // Once for what was heard while the answer waited, and once for what was heard while git was asked about that.
     for (let round = 0; round < 2; round += 1) {
       const paths = tracked.heard(question);
@@ -67,10 +67,10 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
   };
 
-  const look = async (question?: string): Promise<void> => {
+  const look = async (question?: Question): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared(heard);
-    const found = question !== undefined && kindOf(question) !== 'index' && !git.partial ? await silent.found(tracked.known()) : [];
+    const found = question?.kind === 'selection' && !git.partial ? await silent.found(tracked.known()) : [];
     if (found?.length !== 0) tracked.moved(found);
     // Nothing waits between these two: what is heard from here on is for the next look, and takes this answer back.
     const told = seen.since();
@@ -83,7 +83,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
   let soon: NodeJS.Timeout | undefined;
-  const lookNow = (question?: string): void => {
+  const lookNow = (question?: Question): void => {
     clearTimeout(soon);
     soon = undefined;
     looks = looks.then(() => look(question)).then(() => {

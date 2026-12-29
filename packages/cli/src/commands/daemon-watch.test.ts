@@ -31,7 +31,7 @@ beforeEach(() => {
   settled = undefined;
   present = true;
   folder = mkdtempSync(join(tmpdir(), 'daemon-watch-'));
-  mkdirSync(join(folder, 'index.asked'));
+  for (const name of ['index.asked', 'index.asked-changes']) mkdirSync(join(folder, name));
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
@@ -39,12 +39,12 @@ const heard = async (partial = false, index = 'index'): Promise<string[]> => {
   const told: string[] = [];
   await hearTree(folder, join(folder, index), { partial }, {
     moved: (files) => { told.push(files === undefined ? 'all moved' : files.join()); },
-    asked: (question) => { told.push(question); },
+    asked: (question) => { told.push(question.name); },
   }, () => undefined);
   return told;
 };
 const ask = async (told: string[], question: string): Promise<void> => {
-  questions({ files: [], asked: [question] });
+  questions({ files: [], asked: [{ kind: 'index', name: question }] });
   await vi.waitFor(() => expect(told).toContain(question));
 };
 

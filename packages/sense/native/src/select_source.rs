@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use crate::change_tree::change_tree;
 use crate::cli::daemon::DaemonChanges;
 use crate::file_stamp::Stamp;
+use crate::git_names::per_command;
 use crate::index_chain::{read_chain, OpenedChain};
 use crate::off_thread::{off_thread_on_libuv, OffThread};
 use napi_derive::napi;
@@ -178,14 +179,14 @@ impl Worktree {
         // Named after `--literal-pathspecs`, so a name git takes nothing for refuses the list, and the whole checkout is added.
         let mut named = |changes: DaemonChanges| -> Result<(), String> {
             let mut names = changes.changed;
-            for chunk in changes.gone.chunks(128) {
+            for chunk in per_command(&changes.gone) {
                 // One `git rm` already took out of the index matches nothing, and git refuses it.
                 let mut args = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
                 args.extend(chunk.iter().map(String::as_str));
                 let held = String::from_utf8(git(&args)?).map_err(|e| e.to_string())?;
                 names.extend(held.split('\0').filter(|name| !name.is_empty()).map(str::to_owned));
             }
-            for chunk in names.chunks(128) {
+            for chunk in per_command(&names) {
                 let mut args = vec!["--literal-pathspecs", "add", "-A", "--"];
                 args.extend(chunk.iter().map(String::as_str));
                 git(&args)?;

@@ -23,6 +23,7 @@ pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
 
 /// As far as the name of `path` tells; `own` is the folder the index is kept in.
 fn by_name(path: &str, own: Option<&Path>) -> Option<bool> {
+    let ruled = crate::git::worktree_moved::ruled(path.as_bytes()).is_some();
     let path = Path::new(path);
     let names: Vec<&str> = path.components().filter_map(|part| if let Component::Normal(name) = part { name.to_str() } else { None }).collect();
     // Git's folder is compared by its files instead.
@@ -34,7 +35,7 @@ fn by_name(path: &str, own: Option<&Path>) -> Option<bool> {
     // follows it all the same. A test runner writes into a dot folder there, such as `.vite`, on every run, so that
     // is no install by its name; a package manager may keep packages in one, and links them from a name without a dot.
     let installed = names.iter().enumerate().any(|(at, name)| *name == "node_modules" && names.get(at + 1).is_none_or(|next| !next.starts_with('.')));
-    (installed || matches!(names.last(), Some(&(".gitignore" | ".gitattributes")))).then_some(true)
+    (installed || ruled).then_some(true)
 }
 
 #[cfg(test)]

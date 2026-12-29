@@ -15,7 +15,8 @@ published index, as before.
 
 - **A question asks to be sure, not to update.** When nothing moved since the
   last update began, it is answered at once. Otherwise it waits for one update.
-- **The question follows the edits.** It is a file beside the index. Without
+- **The question follows the edits.** It is a file beside the index, in the
+  folder of its kind: for the index, or for a test run's changed files. Without
   Watchman it is seen by the watcher that sees the edits. Under Watchman the
   daemon first asks what moved, and Watchman catches up before it answers.
 - **Lost events are told, not guessed.** When the operating system says it

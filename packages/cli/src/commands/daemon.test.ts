@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Question } from '@variance-authority/sense/source-index';
 import { machine, moves, questions, tracking, type Moves, type Step } from './daemon.js';
+
+const asking = (kind: Question['kind']): Record<'a' | 'b' | 'c', Question> => ({ a: { kind, name: 'a' }, b: { kind, name: 'b' }, c: { kind, name: 'c' } });
+const index = asking('index');
+const runner = asking('selection');
 
 /** An update takes a second here, and ends as `outcomes` says: true when none is left. */
 function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; asked(question: string): void }; readonly log: string[]; readonly git: { busy: boolean } } {
@@ -8,7 +13,7 @@ function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; a
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
   const take = ({ answer, next }: Step): void => {
-    for (const question of answer?.questions ?? []) log.push(`${question} ${answer!.updated ? 'answered' : 'failed'}`);
+    for (const question of answer?.questions ?? []) log.push(`${question.name} ${answer!.updated ? 'answered' : 'failed'}`);
     if (next === undefined) return;
     clearTimeout(rest);
     if (next === 'update') {
@@ -16,7 +21,7 @@ function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; a
       setTimeout(() => take(states.ended(outcomes.shift() ?? true, Date.now())), 1_000);
     } else rest = setTimeout(() => take(states.rested(git.busy, Date.now())), next);
   };
-  return { states: { changed: () => take(states.changed(Date.now())), asked: (question) => take(states.asked(question, Date.now())) }, log, git };
+  return { states: { changed: () => take(states.changed(Date.now())), asked: (question) => take(states.asked({ kind: 'index', name: question }, Date.now())) }, log, git };
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -37,11 +42,12 @@ it.each([
 
 it('misses a question that was there at two looks and never heard, once for each time it is left', () => {
   const known = questions();
-  expect(known.missed(['a', 'b'])).toEqual([]);
-  expect([known.first('a'), known.first('a')]).toEqual([true, false]);
-  expect(known.missed(['a', 'b'])).toEqual(['b']);
+  const listed = () => [asking('index').a, asking('selection').a];
+  expect(known.missed(listed())).toEqual([]);
+  expect([known.first(index.a), known.first(index.a)]).toEqual([true, false]);
+  expect(known.missed(listed())).toEqual([runner.a]);
   expect(known.missed([])).toEqual([]);
-  expect(known.first('a')).toBe(true);
+  expect(known.first(index.a)).toBe(true);
 });
 
 it('answers a question at once when nothing moved', () => {
@@ -140,7 +146,7 @@ it('tries a failed update again when somebody asks, and not by itself', async ()
 it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a large batch', () => {
   const state = tracking(false);
   const at = 1_000_000;
-  const ask = (paths: string[] | undefined, time = at) => state.look('changes-a', paths, time).names;
+  const ask = (paths: string[] | undefined, time = at) => state.look(runner.a, paths, time).names;
   const clean = { changed: [], gone: [] };
   expect(ask(undefined)).toBeNull();
   expect(state.known()).toEqual([]);
@@ -154,57 +160,57 @@ it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a l
   expect(ask([], at + 600_001)).toBeNull();
   state.checked(clean, null, at);
   expect(ask(Array.from({ length: 1_001 }, (_, i) => String(i)))).toBeNull();
-  expect(tracking(true).look('changes-a', undefined, at).names).toBeUndefined();
+  expect(tracking(true).look(runner.a, undefined, at).names).toBeUndefined();
 });
 
 it('keeps follow-ups pending for a source question across a concurrent selection', () => {
   const state = tracking(false);
-  state.look('changes-a', [], 1);
+  state.look(runner.a, [], 1);
   expect(state.update()).toBe('--fast-index');
-  expect(state.look('symbol', [], 2).followUps).toBe(true);
-  state.look('changes-b', [], 3);
+  expect(state.look(index.a, [], 2).followUps).toBe(true);
+  state.look(runner.b, [], 3);
   expect(state.update()).toBe('--wait');
-  state.answered('symbol');
+  state.answered(index.a);
   expect(state.update()).toBe('--fast-index');
 });
 
 it('keeps each runner’s answer until delivery and leaves failed checks unanswered', () => {
   const state = tracking(false);
   const changes = { changed: ['edit'], gone: [] };
-  const first = state.look('changes-a', [], 1);
+  const first = state.look(runner.a, [], 1);
   state.checked(changes, null, 2, first.reply);
-  const second = state.look('changes-b', [], 3);
+  const second = state.look(runner.b, [], 3);
   state.checked(undefined, ['edit'], 4, second.reply);
-  expect(state.answered('changes-b')).toBeUndefined();
-  expect(state.answered('changes-a')).toBe(JSON.stringify(changes));
-  expect(state.answered('changes-a')).toBeUndefined();
+  expect(state.answered(runner.b)).toBeUndefined();
+  expect(state.answered(runner.a)).toBe(JSON.stringify(changes));
+  expect(state.answered(runner.a)).toBeUndefined();
 });
 
 it('rechecks a failed scan on the next runner question and leaves large replies to full staging', () => {
   const state = tracking(false);
   state.checked(undefined, null, 1);
   expect(state.look(undefined, [], 2).names).toBeUndefined();
-  const next = state.look('changes-a', [], 3);
+  const next = state.look(runner.a, [], 3);
   expect(next.names).toBeNull();
   state.checked({ changed: Array.from({ length: 1_001 }, (_, i) => String(i)), gone: [] }, null, 4, next.reply);
-  expect(state.answered('changes-a') === undefined).toBe(true);
+  expect(state.answered(runner.a) === undefined).toBe(true);
 });
 
 it('leaves the follow-ups out of its updates only while a runner was the last to ask', () => {
   const state = tracking(false);
   expect(state.update()).toBe('--wait');
-  expect(state.look('symbol-a', [], 1).followUps).toBe(false);
-  state.answered('symbol-a');
+  expect(state.look(index.a, [], 1).followUps).toBe(false);
+  state.answered(index.a);
   expect(state.update()).toBe('--wait');
 
-  state.look('changes-a', [], 2);
-  state.answered('changes-a');
+  state.look(runner.a, [], 2);
+  state.answered(runner.a);
   expect(state.update()).toBe('--fast-index');
   state.look(undefined, ['edit'], 3);
   expect(state.update()).toBe('--fast-index');
 
-  expect(state.look('symbol-b', [], 4).followUps).toBe(true);
-  state.answered('symbol-b');
+  expect(state.look(index.b, [], 4).followUps).toBe(true);
+  state.answered(index.b);
   expect(state.update()).toBe('--wait');
 });
 
@@ -212,50 +218,50 @@ it('declines paths if another edit arrives during the Git check or index update'
   const state = tracking(false);
   const a = { changed: ['a.ts'], gone: [] };
   const b = { changed: ['a.ts', 'b.ts'], gone: [] };
-  const first = state.look('changes-a', undefined, 1_000_000);
+  const first = state.look(runner.a, undefined, 1_000_000);
   state.checked(a, null, 1_000_001, first.reply);
   state.moved(['b.ts']);
-  expect(state.answered('changes-a')).toBeUndefined();
+  expect(state.answered(runner.a)).toBeUndefined();
 
-  const second = state.look('changes-b', ['b.ts'], 1_000_002);
+  const second = state.look(runner.b, ['b.ts'], 1_000_002);
   state.moved(undefined);
   state.checked(b, ['a.ts', 'b.ts'], 1_000_003, second.reply);
-  expect(state.answered('changes-b')).toBeUndefined();
+  expect(state.answered(runner.b)).toBeUndefined();
 
-  const third = state.look('changes-c', ['c.ts'], 1_000_004);
+  const third = state.look(runner.c, ['c.ts'], 1_000_004);
   state.moved(['.git']);
   const all = { changed: ['a.ts', 'b.ts', 'c.ts'], gone: [] };
   state.checked(all, ['a.ts', 'b.ts', 'c.ts'], 1_000_005, third.reply);
-  expect(state.answered('changes-c')).toBe(JSON.stringify(all));
+  expect(state.answered(runner.c)).toBe(JSON.stringify(all));
 });
 
 it('keeps a waiting list while git ignores everything heard since its check', () => {
   const state = tracking(false);
   const changes = { changed: ['a.ts'], gone: [] };
-  const asked = (question: string): void => {
+  const asked = (question: Question): void => {
     state.checked(changes, null, 2, state.look(question, undefined, 1).reply);
   };
 
   // An update writes into a cache that git ignores.
-  asked('changes-a');
-  expect(state.heard('changes-a')).toEqual([]);
+  asked(runner.a);
+  expect(state.heard(runner.a)).toEqual([]);
   state.moved(['cache/parses']);
-  expect(state.heard('changes-a')).toEqual(['cache/parses']);
-  state.ignored('changes-a', ['cache/parses']);
-  expect(state.answered('changes-a')).toBe(JSON.stringify(changes));
+  expect(state.heard(runner.a)).toEqual(['cache/parses']);
+  state.ignored(runner.a, ['cache/parses']);
+  expect(state.answered(runner.a)).toBe(JSON.stringify(changes));
 
   // An edit heard while git is asked about the cache.
-  asked('changes-b');
+  asked(runner.b);
   state.moved(['cache/parses']);
   state.moved(['b.ts']);
-  state.ignored('changes-b', ['cache/parses']);
-  expect(state.answered('changes-b')).toBeUndefined();
+  state.ignored(runner.b, ['cache/parses']);
+  expect(state.answered(runner.b)).toBeUndefined();
 
   // A rule that ignores itself still decides what git lists.
-  asked('changes-c');
+  asked(runner.c);
   state.moved(['.gitignore']);
-  expect(state.heard('changes-c')).toEqual([]);
-  expect(state.answered('changes-c')).toBeUndefined();
+  expect(state.heard(runner.c)).toEqual([]);
+  expect(state.answered(runner.c)).toBeUndefined();
 });
 
 it('has git list again what no watcher told, or told before an update that may have read it too early', () => {

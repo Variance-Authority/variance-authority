@@ -37,6 +37,7 @@ export interface NativeSourceIndexes {
   daemonPlaces(index: string): DaemonPlaces;
   /** Hold what questions find that daemon by, waiting out a question that looks at it. */
   daemonRuns(index: string): { release(): void };
+  ruledFolder(path: string): string | null;
   /** How what git reads in the checkout at `root` looks now; `null` outside a repository (`native/src/git_inputs.rs`). */
   gitState(root: string): Promise<GitState | null>;
   /** Whether the index at `index` is read from any of `paths`, relative to `root`; true without them (`native/src/index_reads.rs`). */
