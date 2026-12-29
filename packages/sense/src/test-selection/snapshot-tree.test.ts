@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as addon from '../addon.js';
-import { workingTreeChanges } from '../working-tree-changes.js';
+import { stageableChanges } from '../working-tree-changes.js';
 import { selectionTree, snapshotTree, workingTree } from './own-layer.js';
 
 /**
@@ -29,37 +29,19 @@ describe('the tree of the working state', () => {
       rmSync(join(root, 'old.ts'));
       mkdirSync(join(root, 'old.ts'));
       writeFileSync(join(root, '[new].ts'), 'new\r\n');
-      const paths = await workingTreeChanges(root, '', ['old.ts', 'data.json', '[new].ts']);
+      const paths = await stageableChanges(root, ['old.ts', 'data.json', '[new].ts']);
       expect(paths).toEqual({ changed: ['[new].ts', 'data.json'], gone: ['old.ts'] });
-      expect(await workingTreeChanges(root, '', [])).toEqual({ changed: [], gone: [] });
+      expect(await stageableChanges(root, [])).toEqual({ changed: [], gone: [] });
       git('init', '-q', 'sub');
       git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'base');
-      expect(await workingTreeChanges(root, '', ['sub'])).toBeUndefined();
+      expect(await stageableChanges(root, ['sub'])).toBeUndefined();
       git('add', 'sub');
       git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'track sub', '--', 'sub');
       git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'move');
-      expect(await workingTreeChanges(root, '', ['sub/file'])).toBeUndefined();
+      expect(await stageableChanges(root, ['sub/file'])).toBeUndefined();
       git('config', 'diff.ignoreSubmodules', 'all');
-      expect((await workingTreeChanges(root, '', null))?.changed).toContain('sub');
-      expect(await workingTreeChanges(root, '', ['sub'])).toEqual({ changed: ['sub'], gone: [] });
-      writeFileSync(join(root, 'bad�'), '');
-      expect(await workingTreeChanges(root, '', ['bad�'])).toBeUndefined();
-      const blob = git('rev-parse', 'HEAD:data.json').toString().trim();
-      execFileSync('git', ['update-index', '--index-info'], { cwd: root, input: `100644 ${blob} 2\tconflict\n100644 ${blob} 3\tconflict\n` });
-      expect(await workingTreeChanges(root, '', ['conflict'])).toBeUndefined();
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it('leaves sparse checkouts to Git staging when seeding candidates', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
-    try {
-      execFileSync('git', ['init', '--quiet'], { cwd: root });
-      execFileSync('git', ['sparse-checkout', 'set', '--cone', 'inside'], { cwd: root });
-      mkdirSync(join(root, 'outside'));
-      writeFileSync(join(root, 'outside/new.ts'), 'new');
-      expect(await workingTreeChanges(root, '', null)).toBeUndefined();
+      expect((await stageableChanges(root, null))?.changed).toContain('sub');
+      expect(await stageableChanges(root, ['sub'])).toEqual({ changed: ['sub'], gone: [] });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -25,3 +25,55 @@ fn the_operators_diff_settings_do_not_reword_the_change_since_a_ref() {
 fn the_operators_diff_settings_do_not_reword_the_change_since_a_record() {
     reads_alike("select-recorded", |root| recorded_diff(root, "HEAD"));
 }
+
+/// Staged by name and staged whole, `root` has one tree. True where the names were enough.
+fn stages_alike(root: &Path, changed: &[&str], gone: &[&str]) -> bool {
+    let owned = |paths: &[&str]| paths.iter().map(|path| (*path).to_owned()).collect();
+    let named = Worktree::staged(root, Some(DaemonChanges { changed: owned(changed), gone: owned(gone) })).unwrap();
+    let whole = Worktree::staged(root, None).unwrap();
+    assert_eq!(named.tree, whole.tree);
+    assert_eq!(named.beside, whole.beside);
+    named.confirmed
+}
+
+#[test]
+fn named_changes_stage_the_tree_of_the_whole_checkout() {
+    let root = repository("select-named", &[("kept.ts", b"1\n"), ("[a].ts", b"1\n"), ("gone.ts", b"1\n"), ("folder", b"1\n"), ("untracked.ts", b"1\n")]);
+    assert!(stages_alike(&root, &[], &[]));
+    write(&root, "[a].ts", b"2\n");
+    write(&root, "new.ts", b"1\n");
+    std::fs::remove_file(root.join("gone.ts")).unwrap();
+    std::fs::remove_file(root.join("folder")).unwrap();
+    write(&root, "folder/inside.ts", b"1\n");
+    // Out of the index and still on disk, where git no longer lists it.
+    git(&root, &["rm", "--quiet", "--cached", "untracked.ts"]);
+    write(&root, ".gitignore", b"untracked.ts\n");
+    let changed = ["[a].ts", "new.ts", "folder/inside.ts", ".gitignore"];
+    assert!(stages_alike(&root, &changed, &["gone.ts", "folder", "untracked.ts"]));
+}
+
+#[test]
+fn named_changes_stage_a_conflict_as_the_whole_checkout_does() {
+    let root = repository("select-conflict", &[("both.ts", b"1\n"), ("ours.ts", b"1\n")]);
+    git(&root, &["branch", "theirs"]);
+    write(&root, "both.ts", b"2\n");
+    std::fs::remove_file(root.join("ours.ts")).unwrap();
+    crate::git_fixture::commit(&root);
+    git(&root, &["checkout", "--quiet", "theirs"]);
+    write(&root, "both.ts", b"3\n");
+    write(&root, "ours.ts", b"3\n");
+    crate::git_fixture::commit(&root);
+    let merged = Command::new("git").current_dir(&root).args(["merge", "--quiet", "@{-1}"]).output().unwrap();
+    assert!(!merged.status.success());
+    assert!(stages_alike(&root, &["both.ts"], &["ours.ts"]));
+}
+
+#[test]
+fn a_name_git_refuses_stages_the_whole_checkout() {
+    let root = repository("select-refused", &[("in/a.ts", b"1\n"), ("out/b.ts", b"1\n")]);
+    write(&root, "in/a.ts", b"2\n");
+    assert!(!stages_alike(&root, &["in/a.ts", "nowhere.ts"], &[]));
+    git(&root, &["sparse-checkout", "set", "--cone", "in"]);
+    write(&root, "out/new.ts", b"1\n");
+    assert!(!stages_alike(&root, &["in/a.ts", "out/new.ts"], &[]));
+}

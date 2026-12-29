@@ -37,11 +37,13 @@ you never need `variance index`: it updates the index once when it starts and
 again after files change, and prints a line such as `update 3: done in 240 ms`
 each time. A question from `variance ask` or from an MCP server in the same
 directory waits until the index covers every change made before the question.
+A test run that selects tests asks it which files changed, instead of looking
+through the checkout, also from a sandbox that can write in the checkout.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
-  Files git ignores cause no update, except those of installed packages, in
-  `node_modules` or in the folder of the checkout a link there leads to. A new
+  Of the files git ignores, only an install causes an update: a package that
+  appears in `node_modules`, leaves it or gets another manifest. A new
   test recording causes none either, so `variance ask orient` may show the calls
   of the recording before it until a file changes. When the system
   drops events, everything counts as changed. A checkout the system cannot

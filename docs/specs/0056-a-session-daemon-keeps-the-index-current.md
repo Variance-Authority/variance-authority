@@ -26,14 +26,10 @@ published index, as before.
   reads before it says what is in the checkout, such as `info/exclude`, are
   compared before every question, because `git add` moves what is indexed and
   writes no source file.
-- **Installed packages count, though git ignores them.** The lexicon holds what
-  they declare. Everything in `node_modules` counts by its path, but
-  the caches there that tools write while they run: `.cache`, `.vite`,
-  `.vite-temp` and `.vitest-cache`. For any other ignored file the lexicon is
-  asked whether something it read has moved, so a package linked from an
-  ignored folder of the checkout counts too. After an update for a test runner,
-  which writes no lexicon, it is not asked: the next ordinary question makes
-  the whole update.
+- **An install counts, and nothing else git ignores.** The lexicon holds what
+  installed packages declare, so a package that appears, goes or gets another
+  manifest in `node_modules` causes an update. A build's output, a tool's cache
+  and a file edited inside an installed package cause none.
 - **A cache outside the checkout** is watched by the same stream on macOS and
   Linux, so a question there still comes after the edits before it. On Windows,
   or on another disk, every question costs an update.
@@ -41,7 +37,9 @@ published index, as before.
   heard.
 - **It covers everything `variance index` publishes.** An update is
   `variance index --wait`: the source index, the code map, the journeys, the
-  dependency lexicon and the questions, all before the question is let go.
+  dependency lexicon and the questions, all before the question is let go. While
+  a test runner was the last to ask, an update is the source index alone, and
+  the next ordinary question makes the rest.
 - **When it cannot be kept, the answer says so.** The daemon died, the update
   failed, or 30 seconds passed: the answer comes from the last published index
   and the reason goes to stderr.
@@ -75,7 +73,7 @@ A file written through a memory map makes no event for either watcher until it i
 closed. So before it answers a test run, the daemon also has git compare the
 times and size of every tracked file, which takes 0.17 s on Kibana, and reads
 what moved unheard. A source question does not pay for this, and can miss such an
-edit until the next run asks.
+edit until the file is closed or a run asks.
 
 When Watchman goes away the daemon says so and carries on with its own.
 Large checkouts are better served by Watchman: on Linux the daemon's watcher

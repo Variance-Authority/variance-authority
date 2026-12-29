@@ -6,9 +6,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { join } from 'node:path';
 import { native, nativeRefusal } from './addon.js';
-import { gitReading } from './git-plain.js';
 import { writtenByRun } from './test-selection/seam-files.js';
 
 /** Where the daemon of the index at `index` keeps its files; native names them, because it asks with them too. */
@@ -92,9 +90,7 @@ export async function indexReads(root: string, index: string, paths: readonly st
 export async function fileStamps(root: string, paths: readonly string[]): Promise<readonly (string | undefined)[]> {
   const addon = native();
   if (addon === undefined) throw new Error(`\`variance daemon\` needs the native addon, which did not load: ${nativeRefusal()}`);
-  // bound: git runs once for each submodule among them
-  return Promise.all((await addon.fileStamps(root, [...paths])).map(async (stamp, at) =>
-    stamp === 'folder' ? gitReading(join(root, paths[at]!), ['rev-parse', 'HEAD']).catch(() => stamp) : stamp ?? undefined));
+  return (await addon.fileStamps(root, [...paths])).map((stamp) => stamp ?? undefined);
 }
 
 /** What Watchman says moved below a checkout. */

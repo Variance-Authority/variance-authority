@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::change_tree::change_tree;
+use crate::cli::daemon::DaemonChanges;
 use crate::index_chain::{read_chain, OpenedChain};
 use crate::off_thread::{off_thread_on_libuv, OffThread};
 use napi_derive::napi;
@@ -121,6 +122,12 @@ impl Worktree {
     }
 
     fn capture(root: &Path, no_git: bool) -> Result<Self, String> {
+        let changes = if no_git { None } else { crate::published_index::source_index(root).and_then(|at| crate::cli::daemon::changes(&at)) };
+        Self::staged(root, changes)
+    }
+
+    /// The tree of `root` with `changes` staged, or everything that differs where no daemon named them.
+    fn staged(root: &Path, changes: Option<DaemonChanges>) -> Result<Self, String> {
         use std::fs::{self, File, FileTimes};
 
         let root_text = root.to_str().ok_or("invalid checkout path")?;
@@ -128,7 +135,6 @@ impl Worktree {
             let bytes = crate::git::answer(root_text, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
             Ok(root.join(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?.trim_end_matches(['\r', '\n'])))
         };
-        let changes = if no_git { None } else { crate::published_index::source_index(root).and_then(|at| crate::cli::daemon::changes(&at)) };
         let real_index = git_path("index")?;
         let real_objects = git_path("objects")?;
         let io = |e: std::io::Error| e.to_string();
@@ -163,21 +169,25 @@ impl Worktree {
             }
             Ok(out.stdout)
         };
-        let confirmed = changes.is_some();
-        if let Some(changes) = changes {
-            for (mode, paths) in [("--force-remove", changes.gone), ("--add", changes.changed)] {
-                for chunk in paths.chunks(128) {
-                    let mut args = vec!["update-index", mode, "--"];
-                    args.extend(chunk.iter().map(String::as_str));
-                    if git(&args).is_err() {
-                        // update-index aborts on an unreadable file. Start clean so
-                        // add --ignore-errors can keep its peers and report the file.
-                        drop(scratch);
-                        return Self::capture(root, true);
-                    }
-                }
+        // Named after `--literal-pathspecs`, so a name git takes nothing for refuses the list, and the whole checkout is added.
+        let mut named = |changes: DaemonChanges| -> Result<(), String> {
+            let mut names = changes.changed;
+            for chunk in changes.gone.chunks(128) {
+                // One `git rm` already took out of the index matches nothing, and git refuses it.
+                let mut args = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
+                args.extend(chunk.iter().map(String::as_str));
+                let held = String::from_utf8(git(&args)?).map_err(|e| e.to_string())?;
+                names.extend(held.split('\0').filter(|name| !name.is_empty()).map(str::to_owned));
             }
-        } else {
+            for chunk in names.chunks(128) {
+                let mut args = vec!["--literal-pathspecs", "add", "-A", "--"];
+                args.extend(chunk.iter().map(String::as_str));
+                git(&args)?;
+            }
+            Ok(())
+        };
+        let confirmed = changes.is_some_and(|changes| named(changes).is_ok());
+        if !confirmed {
             git(&["add", "-A", "--ignore-errors"])?;
         }
         let tree = String::from_utf8(git(&["write-tree"])?).map_err(|e| e.to_string())?.trim().to_owned();

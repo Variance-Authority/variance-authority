@@ -87,33 +87,15 @@ export async function statChanges(root: string): Promise<readonly string[] | und
  * asked for. What is chosen here is the shape of the question, in
  * [`untrackedQuestion`](#untrackedquestion).
  */
-export async function workingTreeChanges(root: string, prefix: string, candidates?: readonly string[] | null): Promise<WorkingTreeChanges | undefined> {
-  if (candidates?.length === 0) return { changed: [], gone: [] };
-  // Git may return no status for a path inside a gitlink whose commit moved.
-  if (candidates?.some((path) => {
-    for (let end = path.indexOf('/'); end > 0; end = path.indexOf('/', end + 1)) {
-      if (existsSync(join(root, path.slice(0, end), '.git'))) return true;
-    }
-    return false;
-  })) return undefined;
-  const submodules = ['--ignore-submodules=none'];
-  const commands = candidates === undefined
-    ? [['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))]]
-    : candidates === null ? [[...EVERY_PATH, ...submodules]] : statusWithin(candidates, submodules);
-  let status = '';
+export async function workingTreeChanges(root: string, prefix: string): Promise<WorkingTreeChanges | undefined> {
+  const args = ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))];
+  let status: string;
   try {
-    // A full check seeds every named query, including after Git configuration changes.
-    // Only git add enforces sparse checkout rules for new files outside the cone.
-    if (candidates === null) {
-      const sparse = await run('git', ['config', '--bool', '--default', 'false', 'core.sparseCheckout'], { cwd: root });
-      if (sparse.stdout.trim() !== 'false') return undefined;
-    }
-    for (const command of commands) status += (await run('git', [...command], { cwd: root, maxBuffer: MAX_OUTPUT })).stdout;
+    ({ stdout: status } = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT }));
   } catch {
     return undefined;
   }
 
-  if (candidates !== undefined && status.includes('\uFFFD')) return undefined;
   const changed: string[] = [];
   const gone: string[] = [];
   const collapsed: string[] = [];
@@ -124,8 +106,6 @@ export async function workingTreeChanges(root: string, prefix: string, candidate
     if (entry.length < 4) continue;
 
     const codes = entry.slice(0, 2);
-
-    if (candidates !== undefined && (codes.includes('U') || codes === 'AA' || codes === 'DD')) return undefined;
 
     // A rename carries its old path as the next field, and that path is gone.
     if (codes.includes('R')) {
@@ -146,8 +126,6 @@ export async function workingTreeChanges(root: string, prefix: string, candidate
     if (!entry.startsWith(prefix, 3)) continue;
     const path = entry.slice(3 + prefix.length);
 
-    // With --untracked-files=all a directory is an embedded repository. A full add can stage its gitlink.
-    if (candidates !== undefined && path.endsWith('/')) return undefined;
     if (codes.includes('D')) gone.push(path);
     // A directory git did not descend: untracked, collapsed by
     // `--untracked-files=normal`, or a repository of its own. It has no blob,
@@ -174,13 +152,48 @@ export async function workingTreeChanges(root: string, prefix: string, candidate
     for (const path of listed.split('\0')) if (path !== '' && !path.endsWith('/')) changed.push(path);
   }
 
-  // A staged deletion followed by a new file at the same name gives both D and ??.
-  // A folder and a file in it may be asked in two commands, which both name the file.
-  if (candidates !== undefined) {
-    const present = new Set(changed);
-    return { changed: [...present], gone: [...new Set(gone)].filter((path) => !present.has(path)) };
-  }
   return { changed, gone };
+}
+
+/**
+ * Which of `names`, or of every path where it is `null`, differ from `HEAD` at
+ * the top of a checkout, each once, so another process can stage exactly these.
+ * `undefined` where git fails, and for a repository inside this one that is no
+ * submodule: a commit in it is no edit here.
+ */
+export async function stageableChanges(root: string, names: readonly string[] | null): Promise<WorkingTreeChanges | undefined> {
+  // Git may return no status for a path inside a gitlink whose commit moved.
+  if (names?.some((path) => insideRepository(root, path))) return undefined;
+  const submodules = ['--ignore-submodules=none'];
+  let status = '';
+  try {
+    for (const command of names === null ? [[...EVERY_PATH, ...submodules]] : statusWithin(names, submodules)) {
+      status += (await run('git', [...command], { cwd: root, maxBuffer: MAX_OUTPUT })).stdout;
+    }
+  } catch {
+    return undefined;
+  }
+
+  // A folder and a file in it may be asked in two commands, which both name the file.
+  const changed = new Set<string>();
+  const gone = new Set<string>();
+  for (const entry of status.split('\0')) {
+    if (entry === '') continue;
+    const codes = entry.slice(0, 2);
+    const path = entry.slice(3);
+    // Every untracked file is listed, so a folder is a repository of its own.
+    if (path.endsWith('/')) return undefined;
+    (codes.includes('D') ? gone : changed).add(path);
+  }
+  // A staged deletion followed by a new file at the same name gives both D and ??.
+  return { changed: [...changed], gone: [...gone].filter((path) => !changed.has(path)) };
+}
+
+function insideRepository(root: string, path: string): boolean {
+  for (let end = path.indexOf('/'); end > 0; end = path.indexOf('/', end + 1)) {
+    if (existsSync(join(root, path.slice(0, end), '.git'))) return true;
+  }
+  return false;
 }
 
 /** What the repository configures about its untracked files, as `git config` reads it. */

@@ -151,6 +151,7 @@ export function tracking(partial: boolean) {
   let candidates: Set<string> | undefined;
   let reconciled = 0;
   let sourceOnly = false;
+  let runnerAskedLast = false;
   // A question owns the status taken at its barrier, even while the index is catching up.
   const replies = new Map<string, string>();
   const ordinary = new Set<string>();
@@ -170,6 +171,7 @@ export function tracking(partial: boolean) {
     look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
       const kind = question === undefined ? undefined : kindOf(question);
       const runner = kind === 'selection' || kind === 'recording';
+      if (question !== undefined) runnerAskedLast = runner;
       if (question !== undefined && kind === 'index') ordinary.add(question);
       const followUps = kind === 'index' && sourceOnly;
       const due = !partial && at - reconciled > 600_000;
@@ -196,8 +198,9 @@ export function tracking(partial: boolean) {
       if (reply !== undefined && kindOf(reply.question) === 'recording') return { answer: { questions: [reply.question], updated: true } };
       return undefined;
     },
+    /** How to update: a runner reads the source index alone, and whoever asks about the code also reads what follows it. */
     update() {
-      sourceOnly = ordinary.size === 0;
+      sourceOnly = runnerAskedLast && ordinary.size === 0;
       return sourceOnly ? '--fast-index' : '--wait';
     },
     answered(question: string) {

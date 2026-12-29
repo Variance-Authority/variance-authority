@@ -3,7 +3,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { workingTreeChanges } from '@variance-authority/sense/checkout';
+import { stageableChanges } from '@variance-authority/sense/checkout';
 import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { kindOf, machine, moves, tracking, type Step } from './daemon.js';
@@ -72,7 +72,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     const told = seen.since();
     const { names, reply, paths, followUps } = tracked.look(question, told && found && [...told, ...found], Date.now());
     relist ||= paths === undefined || found === undefined || found.some((path) => told?.includes(path) !== true);
-    const changes = await silent.before(paths, async () => names === undefined ? undefined : workingTreeChanges(root, '', names));
+    const changes = await silent.before(paths, async () => names === undefined ? undefined : stageableChanges(root, names));
     const answered = tracked.checked(changes, names, Date.now(), reply);
     if (answered !== undefined && !stopping) take(answered);
     if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));

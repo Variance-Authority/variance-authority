@@ -202,13 +202,22 @@ it('returns paths for recording while selection waits for a source update', () =
   expect(state.answered('changes-b')).toBe(JSON.stringify(changes));
 });
 
-it('keeps background updates to the source index and builds follow-ups on demand', () => {
+it('leaves the follow-ups out of its updates only while a runner was the last to ask', () => {
   const state = tracking(false);
-  expect(state.update()).toBe('--fast-index');
-  expect(state.look('symbol', [], 1).followUps).toBe(true);
   expect(state.update()).toBe('--wait');
-  state.answered('symbol');
+  expect(state.look('symbol-a', [], 1).followUps).toBe(false);
+  state.answered('symbol-a');
+  expect(state.update()).toBe('--wait');
+
+  state.look('changes-a', [], 2);
+  state.answered('changes-a');
   expect(state.update()).toBe('--fast-index');
+  state.look(undefined, ['edit'], 3);
+  expect(state.update()).toBe('--fast-index');
+
+  expect(state.look('symbol-b', [], 4).followUps).toBe(true);
+  state.answered('symbol-b');
+  expect(state.update()).toBe('--wait');
 });
 
 it('declines paths if another edit arrives during the Git check or index update', () => {
