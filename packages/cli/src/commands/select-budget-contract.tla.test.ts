@@ -1,11 +1,10 @@
 import { expect } from 'vitest';
 import { replays } from '../../../../tools/tla-replay.js';
 import { kept, type SuiteTimes } from '@variance-authority/sense/suites';
-import type { ExecutionNarrowing, TestDistance } from '@variance-authority/sense/narrowing';
+import type { TestDistance } from '@variance-authority/sense/narrowing';
 import cases from './__fixtures__/select-budget-contract.cases.json' with { type: 'json' };
 import { withinBudget } from './select-budget.js';
-import { suiteOf } from './select-suite.js';
-import type { SelectInput } from './select.js';
+import { suiteOf } from './select-cut.fixture.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/BudgetAdmission.tla */
 
@@ -30,8 +29,7 @@ function selection(edit: Edit) {
     { test: paths.far, bearing: 'transitive', hops: 2, from: SOURCE },
   ];
   const whole = distances.map((distance) => distance.test);
-  const narrowing: ExecutionNarrowing = { whole, entered: whole, unread: [], stale: [], because: [] };
-  const input: SelectInput = { at: '/cache/coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing, distances } };
+  const input = { whole, entered: whole, because: [], distances };
   const changed = edit === 'none' ? [SOURCE] : [paths.edited, SOURCE];
   return { ...suiteOf(input, { from: 0, to: 2, by: 'environment' }), changed };
 }

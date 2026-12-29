@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { FileReading } from '@variance-authority/sense/change';
 import type { Collected, Plan } from './collector.js';
 import { collectorOf, configOf, documentFor, runWith, storeAnswering, whiteBaselineOf } from './run-fixture.js';
-import { formatSelection, selectionNotes, skippableTests } from './select.js';
+import { formatSelection, selectionNotes, type TestSelection } from './select.js';
 
 /**
  * `variance run --since` and `variance select` both read the change through
@@ -60,28 +59,22 @@ describe('`variance run --since` prints how it read each changed file', () => {
 });
 
 describe('`variance select` prints how it read each changed file', () => {
-  const narrowing: ExecutionNarrowing = {
-    whole: ['test/a.test.ts', 'test/b.test.ts'],
-    entered: ['test/a.test.ts'],
+  const unread: TestSelection = {
+    ground: 'no-journal',
+    skip: [],
+    because: '',
+    widened: 'no execution journal at /cache/coverage.bin',
+    notes: [],
+    at: '/cache/coverage.bin',
+    commit: 'c0ffee',
     unread: [],
     stale: [],
-    because: [],
-    readings: READINGS,
   };
-  const selection = skippableTests({ at: '/cache/coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing } });
+  const { widened: _, ...rest } = unread;
+  const selection: TestSelection = { ...rest, ground: 'read', skip: ['test/b.test.ts'], because: 'skipping 1 of 2 recorded whole', readings: READINGS };
 
   it('prints the readings on stderr, after the answer', () => {
     expect(selectionNotes(selection).trimEnd().split('\n').slice(1)).toEqual(PRINTED);
-  });
-
-  it('names every changed file the journal records nothing about on a line of its own, and counts them once', () => {
-    const unread = ['data/a.json', 'data/b.json', 'data/c.json', 'data/d.json'];
-    const readings = unread.map((file) => ({ file, unread: 'nothing' as const }));
-    const notes = selectionNotes(
-      skippableTests({ at: '/cache/coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing: { ...narrowing, unread, readings } } }),
-    ).split('\n');
-    expect(notes.filter((line) => line.startsWith('read data/'))).toHaveLength(4);
-    expect(notes.filter((line) => line.includes('data/a.json'))).toHaveLength(1);
   });
 
   it('keeps them off stdout, and gives them to `--format json` as data', () => {
@@ -90,7 +83,6 @@ describe('`variance select` prints how it read each changed file', () => {
   });
 
   it('prints no reading and no `readings` field when no diff was read', () => {
-    const unread = skippableTests({ at: '/cache/coverage.bin', ground: { kind: 'no-journal' } });
     expect(selectionNotes(unread)).not.toContain('read ');
     expect(JSON.parse(formatSelection(unread, 'json', '/repo'))).not.toHaveProperty('readings');
   });

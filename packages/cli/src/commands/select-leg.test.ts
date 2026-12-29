@@ -3,15 +3,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
-import { atDistance, type ExecutionNarrowing, type TestDistance } from '@variance-authority/sense/narrowing';
+import { atDistance, type TestDistance } from '@variance-authority/sense/narrowing';
 import { kept, placed } from '@variance-authority/sense/suites';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { parseArgs } from '../parse.js';
 import { followUpsLogPath, holdFollowUps, releaseFollowUps } from './index-follow-ups.js';
-import { inLeg, parseAtDistance } from './select-leg.js';
-import { suiteOf } from './select-suite.js';
-import { formatSelection, selectionNotes, skippableTests, type SelectInput } from './select.js';
+import { inLeg, suiteOf, type Narrowed, type Uncut } from './select-cut.fixture.js';
+import { parseAtDistance } from './select-leg.js';
+import { formatSelection, selectionNotes } from './select.js';
 
 /**
  * `variance select --at-distance`: one leg of the selection, as a skip list.
@@ -36,16 +36,13 @@ const DISTANCES: readonly TestDistance[] = [
   { test: GHOST, bearing: 'unexplained' },
 ];
 
-function read(distances: readonly TestDistance[] = DISTANCES, incomplete?: readonly string[]): SelectInput {
-  const narrowing: ExecutionNarrowing = {
+function read(distances: readonly TestDistance[] = DISTANCES, incomplete?: readonly string[]): Narrowed {
+  return {
     whole: WHOLE,
     ...(incomplete === undefined ? {} : { incomplete }),
     entered: [FAR, GHOST, MID, NEAR],
-    unread: [],
-    stale: [],
-    because: [],
+    distances,
   };
-  return { at: '/cache/coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing, distances } };
 }
 
 describe('--at-distance on the command line', () => {
@@ -75,29 +72,9 @@ describe('--at-distance on the command line', () => {
 });
 
 describe('one leg of the selection', () => {
-  it('leaves the selection alone when no leg is asked', () => {
-    const input = read();
-    expect(inLeg(skippableTests(input), input, undefined)).toEqual(skippableTests(input));
-  });
-
-  it('cuts nothing by hops from a graph that could not be brought up to the checkout, whichever leg is asked', () => {
-    const narrowed = read(DISTANCES, [PARTIAL]);
-    const reason = 'the source index at /cache/index could not be updated to the checkout: EACCES';
-    const input: SelectInput = { ...narrowed, ground: { ...narrowed.ground, stale: reason } as SelectInput['ground'] };
-
-    for (const leg of [{ from: 0, to: 1 }, { from: 3, to: Number.MAX_SAFE_INTEGER }]) {
-      const selection = inLeg(skippableTests(input), input, leg);
-      expect(selection.skip).toEqual([IDLE]);
-      expect(selection.left).toEqual([]);
-      expect(selection.notes[0]).toBe(
-        `\`--at-distance ${leg.from}-${leg.to === 1 ? '1' : ''}\` runs every selected test file: the hops are measured on a graph that is not the checkout's, because ${reason}`,
-      );
-    }
-  });
-
   it('skips the tests further out than the leg, and names them as left', () => {
     const input = read();
-    const selection = inLeg(skippableTests(input), input, { from: 0, to: 2 });
+    const selection = inLeg(input, { from: 0, to: 2 });
 
     // The ghost has no measured distance, and runs in the end leg: `3-`, since FAR is past 2.
     expect(selection.skip).toEqual([FAR, GHOST, IDLE]);
@@ -115,7 +92,7 @@ describe('one leg of the selection', () => {
 
   it('skips the tests nearer than an open leg, and runs the unplaced with it', () => {
     const input = read();
-    const selection = inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const selection = inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(selection.skip).toEqual([IDLE, MID, NEAR]);
     expect(selection.left).toEqual([MID, NEAR]);
@@ -125,7 +102,7 @@ describe('one leg of the selection', () => {
   it('runs each selected file in one of `0-2` and `3-`', () => {
     const input = read();
     const runs = (from: number, to: number) => {
-      const { skip } = inLeg(skippableTests(input), input, { from, to });
+      const { skip } = inLeg(input, { from, to });
       return WHOLE.filter((test) => !skip.includes(test));
     };
 
@@ -140,8 +117,8 @@ describe('one leg of the selection', () => {
       { test: FAR, bearing: 'transitive', hops: 2 },
       { test: GHOST, bearing: 'unexplained' },
     ]);
-    const near = inLeg(skippableTests(input), input, { from: 0, to: 2 });
-    const end = inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const near = inLeg(input, { from: 0, to: 2 });
+    const end = inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(near.skip).toEqual([IDLE]);
     expect(end.skip).toEqual(WHOLE);
@@ -167,7 +144,7 @@ describe('one leg of the selection', () => {
       const input = read(distances);
       for (const loop of loops) {
         const ran = loop.flatMap(([from, to]) => {
-          const { skip } = inLeg(skippableTests(input), input, { from, to });
+          const { skip } = inLeg(input, { from, to });
           return WHOLE.filter((test) => !skip.includes(test));
         });
         expect(ran.sort(), `${JSON.stringify(distances)} over ${JSON.stringify(loop)}`).toEqual([FAR, GHOST, MID, NEAR]);
@@ -182,7 +159,7 @@ describe('one leg of the selection', () => {
       { test: FAR, bearing: 'transitive', hops: 2 },
       { test: GHOST, bearing: 'unexplained' },
     ]);
-    const err = selectionNotes(inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER }));
+    const err = selectionNotes(inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER }));
 
     expect(err).toContain(
       '4 selected test files are left for an earlier leg, nearer than 3 hops: the same command with `--at-distance 0-2` runs them',
@@ -199,8 +176,8 @@ describe('one leg of the selection', () => {
       { test: FAR, bearing: 'transitive', hops: 2 },
       { test: GHOST, bearing: 'unexplained' },
     ]);
-    const after: SelectInput = input.ground.kind === 'read' ? { ...input, ground: { ...input.ground, unrunAtHead: [GHOST, MID] } } : input;
-    const end = inLeg(skippableTests(after), after, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const after: Uncut = { ...input, unrunAtHead: [GHOST, MID] };
+    const end = inLeg(after, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(end.skip).toEqual([FAR, IDLE, NEAR]);
     expect(end.left).toEqual([FAR, NEAR]);
@@ -211,30 +188,26 @@ describe('one leg of the selection', () => {
 
   it('leaves the tests standing before HEAD to the leg that starts at 0 hops', () => {
     const input = read();
-    const after: SelectInput = input.ground.kind === 'read' ? { ...input, ground: { ...input.ground, unrunAtHead: [FAR, MID] } } : input;
+    const after: Uncut = { ...input, unrunAtHead: [FAR, MID] };
 
-    expect(inLeg(skippableTests(after), after, { from: 0, to: 2 }).skip).toEqual([FAR, GHOST, IDLE]);
+    expect(inLeg(after, { from: 0, to: 2 }).skip).toEqual([FAR, GHOST, IDLE]);
   });
 
   it('runs an entered test with no distance in the open leg when no hop was measured', () => {
     const input = read([]);
-    const near = inLeg(skippableTests(input), input, { from: 0, to: 2 });
-    const end = inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const near = inLeg(input, { from: 0, to: 2 });
+    const end = inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(near.skip).toEqual(WHOLE);
     expect(end.skip).toEqual([IDLE]);
   });
 
   it('cuts an entered test the record never saw whole, and counts it apart from the whole', () => {
-    const input: SelectInput = {
-      at: '/cache/coverage.bin',
-      ground: {
-        kind: 'read',
-        narrowing: { whole: WHOLE, entered: [FAR, GHOST, MID, NEAR, PARTIAL], unread: [], stale: [], because: [] },
-        distances: [...DISTANCES, { test: PARTIAL, bearing: 'direct', hops: 1 }],
-      },
+    const input: Uncut = {
+      whole: WHOLE, entered: [FAR, GHOST, MID, NEAR, PARTIAL],
+      distances: [...DISTANCES, { test: PARTIAL, bearing: 'direct', hops: 1 }],
     };
-    const end = inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const end = inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(end.skip).toEqual([IDLE, MID, NEAR, PARTIAL]);
     expect(selectionNotes(end)).toContain('skipping 4 test files: 1 of 5 recorded whole covered no changed line, and 3 are outside');
@@ -243,8 +216,8 @@ describe('one leg of the selection', () => {
   it('runs a test the record holds incomplete, with no path to the change, only in the open leg', () => {
     const SKIPPED = 'test/skipped.test.ts';
     const input = read(DISTANCES, [GHOST, SKIPPED]);
-    const near = inLeg(skippableTests(input), input, { from: 0, to: 2 });
-    const end = inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const near = inLeg(input, { from: 0, to: 2 });
+    const end = inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(near.skip).toEqual([FAR, GHOST, IDLE, SKIPPED]);
     expect(near.left).toEqual([FAR, GHOST, SKIPPED]);
@@ -259,26 +232,22 @@ describe('one leg of the selection', () => {
   // entered test with no distance waits for the one that is: GHOST runs in
   // `0-2` while NEAR is the furthest, and moves to `3-` once PARTIAL is placed.
   it('runs an unplaced entered test only in the leg past a placed incomplete test', () => {
-    const reading = (incomplete: readonly string[]): SelectInput => ({
-      at: '/cache/coverage.bin',
-      ground: {
-        kind: 'read',
-        narrowing: { whole: WHOLE, incomplete, entered: [GHOST, NEAR], unread: [], stale: [], because: [] },
-        distances: [
-          { test: NEAR, bearing: 'direct', hops: 1 },
-          { test: GHOST, bearing: 'unexplained' },
-          { test: PARTIAL, bearing: 'transitive', hops: 3 },
-        ],
-      },
+    const reading = (incomplete: readonly string[]): Uncut => ({
+      whole: WHOLE, incomplete, entered: [GHOST, NEAR],
+      distances: [
+        { test: NEAR, bearing: 'direct', hops: 1 },
+        { test: GHOST, bearing: 'unexplained' },
+        { test: PARTIAL, bearing: 'transitive', hops: 3 },
+      ],
     });
     const input = reading([PARTIAL]);
     const alone = reading([]);
-    const near = inLeg(skippableTests(input), input, { from: 0, to: 2 });
-    const end = inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const near = inLeg(input, { from: 0, to: 2 });
+    const end = inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(near.skip).toEqual([FAR, GHOST, IDLE, MID, PARTIAL]);
     expect(end.skip).toEqual([FAR, IDLE, MID, NEAR]);
-    expect(inLeg(skippableTests(alone), alone, { from: 0, to: 2 }).skip).toEqual([FAR, IDLE, MID]);
+    expect(inLeg(alone, { from: 0, to: 2 }).skip).toEqual([FAR, IDLE, MID]);
     // stderr names the leg that runs GHOST from the same reading the cut used.
     expect(selectionNotes(near)).toContain(
       '1 at no measured distance, which runs in the leg that holds 3 hops, the furthest measured',
@@ -289,19 +258,15 @@ describe('one leg of the selection', () => {
   // it could not place. Placed means a hop count, not a row: a closed end leg
   // runs an entered test with no hops, never an incomplete one.
   it('runs an incomplete test with a distance but no hops only in the open leg', () => {
-    const input: SelectInput = {
-      at: '/cache/coverage.bin',
-      ground: {
-        kind: 'read',
-        narrowing: { whole: WHOLE, incomplete: [PARTIAL], entered: [NEAR], unread: [], stale: [], because: [] },
-        distances: [
-          { test: NEAR, bearing: 'direct', hops: 1 },
-          { test: PARTIAL, bearing: 'unexplained' },
-        ],
-      },
+    const input: Uncut = {
+      whole: WHOLE, incomplete: [PARTIAL], entered: [NEAR],
+      distances: [
+        { test: NEAR, bearing: 'direct', hops: 1 },
+        { test: PARTIAL, bearing: 'unexplained' },
+      ],
     };
-    const near = inLeg(skippableTests(input), input, { from: 0, to: 2 });
-    const end = inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const near = inLeg(input, { from: 0, to: 2 });
+    const end = inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(near.skip).toContain(PARTIAL);
     expect(selectionNotes(near)).not.toContain('placed in this leg');
@@ -310,7 +275,7 @@ describe('one leg of the selection', () => {
 
   it('names what the leg left and the leg that runs it, on stderr', () => {
     const input = read();
-    const err = selectionNotes(inLeg(skippableTests(input), input, { from: 0, to: 2 }));
+    const err = selectionNotes(inLeg(input, { from: 0, to: 2 }));
 
     expect(err).toContain('skipping 3 test files: 1 of 5 recorded whole covered no changed line, and 2 are outside `--at-distance 0-2`');
     expect(err).toContain('2 selected test files are left for a later leg');
@@ -319,7 +284,7 @@ describe('one leg of the selection', () => {
 
   it('names the nearer leg when an open leg leaves the near tests', () => {
     const input = read();
-    const err = selectionNotes(inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER }));
+    const err = selectionNotes(inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER }));
 
     expect(err).toContain('2 selected test files are left for an earlier leg, nearer than 3 hops');
     expect(err).toContain('`--at-distance 0-2`');
@@ -332,7 +297,7 @@ describe('one leg of the selection', () => {
       { test: FAR, bearing: 'transitive', hops: 2 },
       { test: GHOST, bearing: 'unexplained' },
     ]);
-    const err = selectionNotes(inLeg(skippableTests(input), input, { from: 1, to: 1 }));
+    const err = selectionNotes(inLeg(input, { from: 1, to: 1 }));
 
     expect(err).toContain('outside `--at-distance 1`;');
     expect(err).toContain('2 selected test files are left for a later leg: the same command with `--at-distance 2-` runs them');
@@ -343,7 +308,7 @@ describe('one leg of the selection', () => {
 
   it('names the variable, not the flag, for a leg a seam read from the environment', () => {
     const input = read([...DISTANCES, { test: PARTIAL, bearing: 'unexplained' }], [PARTIAL]);
-    const err = selectionNotes(inLeg(skippableTests(input), input, { from: 0, to: 1, by: 'environment' }));
+    const err = selectionNotes(inLeg(input, { from: 0, to: 1, by: 'environment' }));
 
     expect(err).toContain('outside `VARIANCE_AUTHORITY_AT_DISTANCE=0-1`;');
     expect(err).toContain(
@@ -355,7 +320,7 @@ describe('one leg of the selection', () => {
 
   it('writes the leg and what it left into json', () => {
     const input = read();
-    const json = JSON.parse(formatSelection(inLeg(skippableTests(input), input, { from: 0, to: 2 }), 'json', '/repo'));
+    const json = JSON.parse(formatSelection(inLeg(input, { from: 0, to: 2 }), 'json', '/repo'));
 
     expect(json.leg).toEqual({ from: 0, to: 2 });
     expect(json.left).toEqual([FAR, GHOST]);
@@ -363,7 +328,7 @@ describe('one leg of the selection', () => {
 
   it('writes how far the change travelled to each test it entered into json, beside the leg', () => {
     const input = read();
-    const json = JSON.parse(formatSelection(inLeg(skippableTests(input), input, { from: 0, to: 2 }), 'json', '/repo'));
+    const json = JSON.parse(formatSelection(inLeg(input, { from: 0, to: 2 }), 'json', '/repo'));
 
     expect(json.distances).toEqual([
       { test: FAR, bearing: 'transitive', hops: 3 },
@@ -375,7 +340,7 @@ describe('one leg of the selection', () => {
 
   it('counts the selection by hops on stderr, so the next leg can be chosen from it', () => {
     const input = read();
-    const err = selectionNotes(inLeg(skippableTests(input), input, { from: 0, to: 2 }));
+    const err = selectionNotes(inLeg(input, { from: 0, to: 2 }));
 
     expect(err).toContain(
       'the change entered 4 test files: 1 at 1 hop, 1 at 2 hops, 1 at 3 hops, ' +
@@ -385,41 +350,26 @@ describe('one leg of the selection', () => {
 
   it('counts the unplaced as running in the open leg when no hop was measured', () => {
     const input = read([]);
-    const err = selectionNotes(inLeg(skippableTests(input), input, { from: 0, to: 2 }));
+    const err = selectionNotes(inLeg(input, { from: 0, to: 2 }));
 
     expect(err).toContain('the change entered 4 test files: 4 at no measured distance, which run in the open leg');
   });
 
   it('counts no distances when the change entered no test', () => {
-    const input: SelectInput = {
-      at: '/cache/coverage.bin',
-      ground: { kind: 'read', narrowing: { whole: WHOLE, entered: [], unread: [], stale: [], because: [] }, distances: [] },
+    const input: Uncut = {
+      whole: WHOLE, entered: [],
+      distances: [],
     };
-    const selection = inLeg(skippableTests(input), input, { from: 0, to: 2 });
+    const selection = inLeg(input, { from: 0, to: 2 });
 
     expect(selection.left).toEqual([]);
     expect(selectionNotes(selection)).not.toContain('the change entered');
   });
 
-  it('writes no leg into json when none was asked', () => {
-    const input = read();
-    const json = JSON.parse(formatSelection(inLeg(skippableTests(input), input, undefined), 'json', '/repo'));
-
-    expect(json).not.toHaveProperty('leg');
-    expect(json).not.toHaveProperty('left');
-    expect(json).not.toHaveProperty('distances');
-  });
-
-  it.each([
-    ['no-journal', { kind: 'no-journal' }],
-    ['no-coverage', { kind: 'no-coverage' }],
-    ['no-diff', { kind: 'no-diff', from: 'origin/main' }],
-    ['no-install', { kind: 'no-install', whole: 'the lockfile at origin/main could not be read' }],
-    ['before', { kind: 'before', whole: 'vitest.setup.ts changed' }],
-  ] as const)('skips nothing in any leg when the ground is %s', (_, ground) => {
-    const input: SelectInput = { at: '/cache/coverage.bin', ground };
+  it.each(['no-journal', 'no-coverage', 'no-diff', 'no-install', 'before'] as const)('skips nothing in any leg when the ground is %s', (ground) => {
+    const input: Uncut = { ground, widened: 'nothing to narrow by' };
     for (const leg of [{ from: 0, to: 2 }, { from: 3, to: Number.MAX_SAFE_INTEGER }]) {
-      const selection = inLeg(skippableTests(input), input, leg);
+      const selection = inLeg(input, leg);
       expect(selection.skip).toEqual([]);
       expect(selection.left).toEqual([]);
       expect(selectionNotes(selection)).toContain('skipping nothing');
@@ -427,11 +377,11 @@ describe('one leg of the selection', () => {
   });
 
   it('skips nothing in any leg when nothing was recorded whole', () => {
-    const input: SelectInput = {
-      at: '/cache/coverage.bin',
-      ground: { kind: 'read', narrowing: { whole: [], entered: [], unread: [], stale: [], because: [] }, distances: [] },
+    const input: Uncut = {
+      whole: [], entered: [],
+      distances: [],
     };
-    const selection = inLeg(skippableTests(input), input, { from: 3, to: Number.MAX_SAFE_INTEGER });
+    const selection = inLeg(input, { from: 3, to: Number.MAX_SAFE_INTEGER });
 
     expect(selection.skip).toEqual([]);
     expect(selection.left).toEqual([]);
@@ -440,7 +390,7 @@ describe('one leg of the selection', () => {
   describe("as the waves of one shard, which read the same record and must not run a file twice", () => {
     const NEW = 'test/new.test.ts';
     const discovered = [...WHOLE, NEW, PARTIAL];
-    const waves = (input: SelectInput) =>
+    const waves = (input: Uncut) =>
       [{ from: 0, to: 2 }, { from: 3, to: Number.MAX_SAFE_INTEGER }].map((leg) => kept(suiteOf(input, { ...leg, partition: true }), discovered));
 
     it('runs a file the record never saw in the leg that starts at 0 hops alone', () => {
@@ -451,7 +401,7 @@ describe('one leg of the selection', () => {
     });
 
     it('runs every file of a reading that could not narrow in the leg that starts at 0 hops alone', () => {
-      const [near, far] = waves({ at: '/cache/coverage.bin', ground: { kind: 'no-journal' } });
+      const [near, far] = waves({ ground: 'no-journal', widened: 'no execution journal at /cache/coverage.bin' });
 
       expect(near).toEqual(discovered);
       expect(far).toEqual([]);
@@ -459,7 +409,7 @@ describe('one leg of the selection', () => {
 
     it('runs no nearer test in a later leg, whatever stands before HEAD', () => {
       const input = read(DISTANCES, [PARTIAL]);
-      const after: SelectInput = input.ground.kind === 'read' ? { ...input, ground: { ...input.ground, unrunAtHead: [GHOST, MID] } } : input;
+      const after: Uncut = { ...input, unrunAtHead: [GHOST, MID] };
       const [near, far] = waves(after);
 
       expect([...near, ...far].sort()).toEqual([...new Set([...near, ...far])].sort());
@@ -484,8 +434,4 @@ describe('one leg of the selection', () => {
     });
   });
 
-  it('refuses a leg over a journey file, which measures no hops', () => {
-    const input: SelectInput = { ...read(), given: true };
-    expect(() => inLeg(skippableTests(input), input, { from: 0, to: 2 })).toThrow(/journey file/);
-  });
 });

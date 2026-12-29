@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { kept, type SuiteTimes } from '@variance-authority/sense/suites';
 import type {
-  ExecutionNarrowing,
   SelectionCause,
   SelectionReason,
   TestDistance,
 } from '@variance-authority/sense/narrowing';
 import { withinBudget } from './select-budget.js';
+import { suiteOf, type Narrowed, type Uncut } from './select-cut.fixture.js';
 import type { Leg } from './select-leg.js';
-import { suiteOf } from './select-suite.js';
-import { withEdits, type SelectInput } from './select.js';
 
 /**
  * `VARIANCE_AUTHORITY_BUDGET`: the edit loop's ceiling of recorded test time.
@@ -46,32 +44,18 @@ const TIMES: SuiteTimes = {
 };
 const home = (file: string) => file.split('/').slice(0, 2).join('/');
 
-function input(): SelectInput {
-  const narrowing: ExecutionNarrowing = {
+function input(): Narrowed {
+  return {
     whole: WHOLE,
     entered: WHOLE.filter((test) => test !== IDLE),
-    unread: [],
-    stale: [],
-    because: [],
+    distances: DISTANCES,
   };
-  return { at: '/cache/coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing, distances: DISTANCES } };
 }
 
 const leg = (from: number, to: number): Leg => ({ from, to, by: 'environment' });
 const runs = (selection: Parameters<typeof kept>[0]) => kept(selection, WHOLE);
 
 describe('the edit loop under a budget', () => {
-  it('prices journal edits alone unless no whole observation can narrow the change', () => {
-    const journal = [EDITED];
-    const moved = [EDITED, OTHER];
-    const read = input();
-    if (read.ground.kind !== 'read') throw new Error('expected a readable journal');
-    const empty = { ...read.ground, narrowing: { ...read.ground.narrowing, whole: [], entered: [] } };
-    expect(withEdits(read, moved, journal).edited).toEqual(journal);
-    expect(withEdits({ ...read, ground: empty }, moved, journal).edited).toEqual(moved);
-    expect(withEdits({ ...read, ground: { kind: 'no-journal' } }, moved, journal).edited).toEqual(moved);
-  });
-
   it('runs only the changed files\' own tests when no distance was asked, as many as fit', () => {
     const cut = withinBudget(suiteOf(input(), leg(0, 1)), TIMES, { seconds: 15, asked: false }, home);
 
@@ -187,7 +171,7 @@ describe('the edit loop under a budget', () => {
   });
 
   it('cuts nothing from a selection that declined to narrow, and says why', () => {
-    const declined: SelectInput = { at: '/cache/coverage.bin', ground: { kind: 'no-journal' } };
+    const declined: Uncut = { ground: 'no-journal', widened: 'no execution journal at /cache/coverage.bin' };
     const whole = suiteOf(declined, leg(0, 1));
     const cut = withinBudget(whole, TIMES, { seconds: 15, asked: false }, home);
 
@@ -197,7 +181,7 @@ describe('the edit loop under a budget', () => {
 
   describe('a suite a local change runs whole, because it moved a `before` entry', () => {
     const SETUP = 'packages/a/vitest.setup.ts';
-    const before: SelectInput = { at: '/cache/coverage.bin', ground: { kind: 'before', whole: `the suite rests on ${SETUP}`, rests: [SETUP] } };
+    const before: Uncut = { ground: 'before', widened: `the suite rests on ${SETUP}`, rests: [SETUP] };
     const local = (changed: readonly string[]) => ({ ...suiteOf(before, leg(0, 2)), changed });
 
     it('runs the test files the change edited, and leaves every other test file of the suite to CI', () => {
@@ -291,10 +275,10 @@ describe('the edit loop under a budget', () => {
     ];
     const second = new Map(tests.map((test) => [test, 1000]));
     const timed: SuiteTimes = { recording: '/cache/coverage.bin', times: second };
-    const reading = (causes: readonly SelectionCause[]): SelectInput => ({
-      at: '/cache/coverage.bin',
-      commit: 'c0ffee',
-      ground: { kind: 'read', narrowing: { whole: tests, entered: tests, unread: [], stale: [], because: causes }, distances },
+    const reading = (causes: readonly SelectionCause[]): Uncut => ({
+      whole: tests, entered: tests,
+      because: causes,
+      distances,
     });
     // The own test enters `f`; `g` and `h` only wider tests enter, and `lonely.ts` has no own test at all.
     const GAPS: readonly SelectionCause[] = [
@@ -375,7 +359,7 @@ describe('the edit loop under a budget', () => {
         { test: LONE, via: [{ kind: 'importer', trail: [LONELY, LONE] }] },
       ];
       const nearer = distances.map((distance) => (distance.test === LONE ? { ...distance, from: CHANGED } : distance));
-      const cut = withinBudget(suiteOf({ ...reading(imported), ground: { ...reading(imported).ground, distances: nearer } } as SelectInput, leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
+      const cut = withinBudget(suiteOf({ ...reading(imported), distances: nearer }, leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
 
       expect(ran(cut)).toEqual([LONE, OWN].sort());
     });
@@ -397,10 +381,10 @@ describe('the edit loop under a budget', () => {
       ];
       const both = [...distances, { test: SECOND, bearing: 'direct', hops: 1, from: CHANGED, enters: [CHANGED] } satisfies TestDistance];
       const priced: SuiteTimes = { recording: '/cache/coverage.bin', times: new Map([...second, [SECOND, 5000]]) };
-      const input: SelectInput = {
-        at: '/cache/coverage.bin',
-        commit: 'c0ffee',
-        ground: { kind: 'read', narrowing: { whole: [...tests, SECOND], entered: [...tests, SECOND], unread: [], stale: [], because: owned }, distances: both },
+      const input: Uncut = {
+        whole: [...tests, SECOND], entered: [...tests, SECOND],
+        because: owned,
+        distances: both,
       };
       const cut = withinBudget(suiteOf(input, leg(0, Number.MAX_SAFE_INTEGER)), priced, { seconds: 2, asked: false }, home);
 
@@ -409,7 +393,7 @@ describe('the edit loop under a budget', () => {
     });
 
     it('says it ran the own tests alone when the selection names no changed regions', () => {
-      const unnamed: SelectInput = { at: '/cache/coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing: { whole: tests, entered: tests, unread: [], stale: [] }, distances } };
+      const unnamed: Uncut = { whole: tests, entered: tests, distances };
       const cut = withinBudget(suiteOf(unnamed, leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
 
       expect(ran(cut)).toEqual([OWN]);
@@ -437,10 +421,10 @@ describe('the edit loop under a budget', () => {
         { test: OWN, via: [region(CHANGED, 'f', 1)] },
         { test: NEAR, via: [region(CHANGED, 'f', 1)] },
       ];
-      const input: SelectInput = {
-        at: '/cache/coverage.bin',
-        commit: 'c0ffee',
-        ground: { kind: 'read', narrowing: { whole: tests, entered: [OWN, NEAR], incomplete: [NEAR], unread: [], stale: [], because: partial }, distances: distances.filter((distance) => distance.test === OWN || distance.test === NEAR) },
+      const input: Uncut = {
+        whole: tests, entered: [OWN, NEAR], incomplete: [NEAR],
+        because: partial,
+        distances: distances.filter((distance) => distance.test === OWN || distance.test === NEAR),
       };
       const cut = withinBudget(suiteOf(input, leg(0, Number.MAX_SAFE_INTEGER)), timed, { seconds: 15, asked: false }, home);
 
@@ -456,7 +440,7 @@ describe('the edit loop under a budget', () => {
   });
 
   it('cuts nothing from a selection imports chose, which holds no hops, and says why', () => {
-    const whole = suiteOf(input(), undefined);
+    const whole = suiteOf(input(), leg(0, Number.MAX_SAFE_INTEGER));
     const fell = { ...whole, reading: { ...whole.reading, fell: { rung: 'importers' as const, from: 'no journal', left: [] } } };
     const cut = withinBudget(fell, TIMES, { seconds: 1, asked: false }, home);
 
@@ -480,13 +464,4 @@ describe('the edit loop under a budget', () => {
     expect(cut.notes[0]).toMatch(/^`VARIANCE_AUTHORITY_BUDGET=15` cuts nothing: /u);
   });
 
-  it('cuts nothing when the hops were measured on a graph that is not the checkout\'s, and says why', () => {
-    const read = input();
-    const stale: SelectInput = { ...read, ground: { ...read.ground, stale: 'the source index could not be brought up to it' } as SelectInput['ground'] };
-    const whole = suiteOf(stale, leg(0, Number.MAX_SAFE_INTEGER));
-    const cut = withinBudget(whole, TIMES, { seconds: 15, asked: false }, home);
-
-    expect(runs(cut)).toEqual(runs(whole));
-    expect(cut.notes[0]).toMatch(/^`VARIANCE_AUTHORITY_BUDGET=15` cuts nothing: /u);
-  });
 });

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { OperatorError } from '../exit.js';
 import { selectOutput } from './select-command.js';
 import { indexOutput } from './index-command.js';
 import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
