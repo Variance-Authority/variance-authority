@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as addon from '../addon.js';
-import { stageableChanges, workingTreeChanges } from '../working-tree-changes.js';
+import { workingTreeChanges } from '../working-tree-changes.js';
 import { selectionTree, snapshotTree, workingTree } from './own-layer.js';
 
 /**
@@ -29,21 +29,22 @@ describe('the tree of the working state', () => {
       rmSync(join(root, 'old.ts'));
       mkdirSync(join(root, 'old.ts'));
       writeFileSync(join(root, '[new].ts'), 'new\r\n');
-      const paths = await stageableChanges(root, ['old.ts', 'data.json', '[new].ts']);
+      const paths = await workingTreeChanges(root, '', { names: ['old.ts', 'data.json', '[new].ts'] });
       expect(paths).toEqual({ changed: ['[new].ts', 'data.json'], gone: ['old.ts'] });
       // A run told by the daemon and one that looks for itself land the same names.
       expect(await workingTreeChanges(root, '')).toEqual(paths);
-      expect(await stageableChanges(root, [])).toEqual({ changed: [], gone: [] });
+      expect(await workingTreeChanges(root, '', { names: [] })).toEqual({ changed: [], gone: [] });
       git('init', '-q', 'sub');
       git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'base');
-      expect(await stageableChanges(root, ['sub'])).toBeUndefined();
+      expect(await workingTreeChanges(root, '', { names: ['sub'] })).toBeUndefined();
+      expect(await workingTreeChanges(root, '', {})).toBeUndefined();
       git('add', 'sub');
       git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'track sub', '--', 'sub');
       git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'move');
-      expect(await stageableChanges(root, ['sub/file'])).toBeUndefined();
+      expect(await workingTreeChanges(root, '', { names: ['sub/file'] })).toBeUndefined();
       git('config', 'diff.ignoreSubmodules', 'all');
-      expect((await stageableChanges(root, null))?.changed).toContain('sub');
-      expect(await stageableChanges(root, ['sub'])).toEqual({ changed: ['sub'], gone: [] });
+      expect((await workingTreeChanges(root, '', {}))?.changed).toContain('sub');
+      expect(await workingTreeChanges(root, '', { names: ['sub'] })).toEqual({ changed: ['sub'], gone: [] });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -58,7 +59,7 @@ describe('the tree of the working state', () => {
       // Not every file system takes the name, so git's index alone holds the file, and the checkout lacks it.
       git(['update-index', '-z', '--index-info'], Buffer.from(`100644 ${blob}\tna\xffme.ts\0`, 'latin1'));
       git(['-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base']);
-      expect(await stageableChanges(root, null)).toBeUndefined();
+      expect(await workingTreeChanges(root, '', {})).toBeUndefined();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
