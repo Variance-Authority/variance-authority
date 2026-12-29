@@ -142,7 +142,6 @@ export function tracking(partial: boolean) {
   const limit = 1_000;
   let candidates: Set<string> | undefined;
   let reconciled = 0;
-  let selecting = false;
   let sourceOnly = false;
   // A question owns the status taken at its barrier, even while the index is catching up.
   const replies = new Map<string, string>();
@@ -150,8 +149,8 @@ export function tracking(partial: boolean) {
 
   return {
     look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
-      const runner = question?.startsWith('changes-') === true;
-      if (question !== undefined) selecting = runner;
+      const pathsOnly = question?.startsWith('paths-') === true;
+      const runner = pathsOnly || question?.startsWith('changes-') === true;
       if (question !== undefined && !runner) ordinary.add(question);
       const followUps = question !== undefined && !runner && sourceOnly;
       const due = !partial && at - reconciled > 600_000;
@@ -168,15 +167,18 @@ export function tracking(partial: boolean) {
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
       return { names, followUps, paths: due ? undefined : paths, reply: runner ? question : undefined };
     },
-    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null, at: number, reply?: string) {
+    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: string): Step | undefined {
       if (changes && reply !== undefined && changes.changed.length + changes.gone.length <= limit) {
         replies.set(reply, JSON.stringify(changes));
       }
-      candidates = changes && new Set([...changes.changed, ...changes.gone]);
+      if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
+      // Recording needs Git's answer even when a source update is still running.
+      if (reply?.startsWith('paths-')) return { answer: { questions: [reply], updated: true } };
+      return undefined;
     },
     update() {
-      sourceOnly = selecting && ordinary.size === 0;
+      sourceOnly = ordinary.size === 0;
       return sourceOnly ? '--fast-index' : '--wait';
     },
     answered(question: string) {

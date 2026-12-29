@@ -16,7 +16,7 @@ import { promisify } from 'node:util';
 
 import { native } from './addon.js';
 
-/** Paths confirmed by the daemon after it has indexed the edits before this question. */
+/** Paths Git confirmed for edits before this question. */
 export async function daemonChanges(root: string): Promise<WorkingTreeChanges | undefined> {
   // A Vitest config imports this module before selection. Keep the resolver out of that import.
   const { sourceIndexPath } = await import('./source-index.js');

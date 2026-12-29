@@ -51,7 +51,16 @@ pub struct DaemonChanges {
 }
 
 pub(crate) fn changes(index: &Path) -> Option<DaemonChanges> {
-    let bytes = ask(index, "changes-")?.ok()?;
+    changed_paths(index, "changes-")
+}
+
+/// The same Git evidence, without waiting for publication of the source index.
+pub(crate) fn paths(index: &Path) -> Option<DaemonChanges> {
+    changed_paths(index, "paths-")
+}
+
+fn changed_paths(index: &Path, prefix: &str) -> Option<DaemonChanges> {
+    let bytes = ask(index, prefix)?.ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 

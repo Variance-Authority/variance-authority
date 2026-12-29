@@ -52,14 +52,15 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
   };
 
-  const look = async (question?: string): Promise<void> => {
+  const look = async (question?: string): Promise<boolean> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared();
     const { names, reply, paths, followUps } = tracked.look(question, seen.since(), Date.now());
-    if (names !== undefined) {
-      tracked.checked(await workingTreeChanges(root, '', names), names, Date.now(), reply);
-    }
+    const changes = names === undefined ? undefined : await workingTreeChanges(root, '', names);
+    const answered = tracked.checked(changes, names, Date.now(), reply);
+    if (answered !== undefined && !stopping) take(answered);
     if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));
+    return answered !== undefined;
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
@@ -67,8 +68,8 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const lookNow = (question?: string): void => {
     clearTimeout(soon);
     soon = undefined;
-    looks = looks.then(() => look(question)).then(() => {
-      if (question !== undefined && !stopping) take(states.asked(question, Date.now()));
+    looks = looks.then(() => look(question)).then((answered) => {
+      if (!answered && question !== undefined && !stopping) take(states.asked(question, Date.now()));
     });
   };
   const tell = (paths: readonly string[] | undefined): void => {

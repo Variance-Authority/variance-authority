@@ -187,3 +187,26 @@ it('rechecks a failed scan on the next runner question and leaves large replies 
   state.checked({ changed: Array.from({ length: 1_001 }, (_, i) => String(i)), gone: [] }, null, 4, next.reply);
   expect(state.answered('changes-a') === undefined).toBe(true);
 });
+
+it('returns paths for recording while selection waits for a source update', () => {
+  const state = tracking(false);
+  const changes = { changed: ['edit'], gone: [] };
+  const landing = state.look('paths-a', ['edit'], 1);
+  expect(landing.names).toBeNull();
+  expect(state.checked(changes, null, 2, landing.reply)).toEqual({ answer: { questions: ['paths-a'], updated: true } });
+  expect(state.answered('paths-a')).toBe(JSON.stringify(changes));
+
+  const selection = state.look('changes-b', [], 3);
+  expect(selection.names).toEqual(['edit']);
+  expect(state.checked(changes, ['edit'], 4, selection.reply)).toBeUndefined();
+  expect(state.answered('changes-b')).toBe(JSON.stringify(changes));
+});
+
+it('keeps background updates to the source index and builds follow-ups on demand', () => {
+  const state = tracking(false);
+  expect(state.update()).toBe('--fast-index');
+  expect(state.look('symbol', [], 1).followUps).toBe(true);
+  expect(state.update()).toBe('--wait');
+  state.answered('symbol');
+  expect(state.update()).toBe('--fast-index');
+});
