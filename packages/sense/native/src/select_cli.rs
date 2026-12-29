@@ -22,7 +22,7 @@ mod record;
 #[path = "select_source.rs"]
 mod source;
 
-pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
+pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
     let (mut execution, mut diff, mut since, mut format, mut suite) = (None, None, None, None, None);
     let mut no_git = false;
     let mut args = args.iter().copied();
@@ -48,7 +48,10 @@ pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str))
     if (execution.is_some() && suite.is_some()) || (diff.is_some() && (execution.is_none() || since.is_some())) {
         return None;
     }
-    let recorded = record::Request { suite, execution, diff, since, format, no_git };
+    // Asked from anywhere in a checkout, it answers for the checkout, and reads the files it is handed where it was asked.
+    let root = from.ancestors().find(|at| at.join(".git").exists()).unwrap_or(from);
+    let (execution, diff) = (execution.map(|at| from.join(at)), diff.map(|at| from.join(at)));
+    let recorded = record::Request { suite, execution: execution.as_deref(), diff: diff.as_deref(), since, format, no_git };
     if let Some(answer) = record::answer(root, recorded, waiting) {
         return Some(answer);
     }
@@ -56,7 +59,7 @@ pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str))
     if suite.is_some() || root_config(root)?.is_some() || !root.join(".git").exists() {
         return None;
     }
-    let execution = root.join(execution?);
+    let execution = execution?;
     if execution.components().any(|component| component == std::path::Component::ParentDir) {
         return None;
     }
@@ -69,7 +72,7 @@ pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str))
     }
     let at = at.to_str()?;
     let patch = match (diff, since) {
-        (Some(path), None) => std::fs::read_to_string(root.join(path)).ok()?,
+        (Some(path), None) => std::fs::read_to_string(path).ok()?,
         (None, Some(since)) => source::diff_since(root, since)?,
         _ => return None,
     };

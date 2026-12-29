@@ -1,0 +1,83 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { digestString } from '@variance-authority/core/format';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { expect, it } from 'vitest';
+import { checkout } from './ask-packages.fixture.js';
+import { commands } from './select-native.fixture.js';
+
+const two = 'export function first() {\n  return 1;\n}\nexport function second() {\n  return 2;\n}\n';
+const body = { 'src/a.ts': two.replace('return 1;', 'return 9;') };
+const [a, b] = ['test/a.test.ts', 'test/b.test.ts'];
+interface Case {
+  readonly edit: Readonly<Record<string, string>>;
+  readonly skip: readonly string[];
+  readonly suite?: Readonly<Record<string, unknown>>;
+  readonly config?: Readonly<Record<string, unknown>>;
+  readonly args?: readonly string[];
+  readonly from?: string;
+  readonly stood?: boolean;
+}
+const cases: Readonly<Record<string, Case>> = {
+  'a function body is edited': { edit: body, skip: [b] },
+  'a test file is edited': { edit: { ...body, [b]: "import '../src/b.js';\nvoid 1;\n" }, skip: [] },
+  'a document is edited beside a module': { edit: { ...body, 'README.md': 'two\n' }, skip: [b] },
+  'a source file is added': { edit: { ...body, 'src/new.ts': 'export const added = 1;\n' }, skip: [b] },
+  'a lockfile is edited': { edit: { ...body, 'yarn.lock': '# two\n' }, skip: [b] },
+  'a manifest is edited': { edit: { ...body, 'package.json': '{"private":true,"dependencies":{"left":"1.0.0"}}' }, skip: [b] },
+  'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
+  'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
+  'the source index is shared': { edit: body, skip: [b], config: { share: { sourceIndex: true } } },
+  'the suite ignores a file': { edit: body, skip: [b], suite: { ignore: ['README.md'] } },
+  'an edited file is one the suite ignores': { edit: { ...body, 'README.md': 'two\n', 'late.txt': 'two\n' }, skip: [b], suite: { ignore: ['*.{md,txt}', '!late.txt'] } },
+  'the suite shares its record': { edit: body, skip: [b], suite: { carry: 'share' } },
+  'the suite is read by symbol': { edit: body, skip: [b], suite: { precision: 'symbol' } },
+  'a leg is asked by distance': { edit: body, skip: [b], args: ['--at-distance', '1'] },
+};
+
+it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
+  const { edit, skip, suite, config, args = [], from, stood } = cases[name]!;
+  const previous = process.cwd();
+  const root = checkout({
+    'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
+    'src/a.ts': two, 'src/b.ts': two, 'README.md': 'one\n', 'yarn.lock': '# one\n', 'late.txt': 'one\n',
+    [a]: "import '../src/a.js';\n", [b]: "import '../src/b.js';\n",
+  });
+  try {
+    const git = (...said: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...said], { encoding: 'utf8', stdio: 'pipe' }).trim();
+    const earlier = git('rev-parse', 'HEAD');
+    if (stood === true) { writeFileSync(join(root, 'late.txt'), 'two\n'); git('commit', '-qam', 'late'); }
+    const commit = git('rev-parse', 'HEAD');
+    const journal = testCoverageFile(root, { suite: 'unit' });
+    mkdirSync(dirname(journal), { recursive: true });
+    await writeTestCoverage(journal, {
+      version: 3, instrumentation: INSTRUMENTATION_ID, commit,
+      tests: [a, b].map((file) => ({ file, complete: true, preconditions: [] })),
+      modules: [['src/a.ts', a], ['src/b.ts', b]].map(([file, test]) => ({
+        file: file!, instrumented: true, sourceDigest: digestString(two), blocks: [
+          { ordinal: 0, kind: 'module', name: file!, path: 'module', startLine: 1, endLine: 6, source: true, digest: digestString(file!), testFiles: [test!] },
+          { ordinal: 1, kind: 'function', name: 'first', path: 'first', startLine: 1, endLine: 3, source: true, digest: digestString('first'), testFiles: [test!] },
+          { ordinal: 2, kind: 'function', name: 'second', path: 'second', startLine: 4, endLine: 6, source: true, digest: digestString('second'), testFiles: [] },
+        ],
+      })),
+    });
+    const ran = (files: readonly string[]) => ({ files, dirtyTexts: {} });
+    if (stood === true) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: earlier, ...ran([b]) }], landings: [ran([a])] }));
+    for (const [file, text] of Object.entries(edit)) writeFileSync(join(root, file), text);
+    const { native, oracle } = commands(root, 'false', from);
+    for (const format of ['json', 'plain']) {
+      const asked = ['select', '--suite', 'unit', '--format', format, ...args];
+      const actual = native(asked);
+      const expected = oracle(asked);
+      expect(expected.status, expected.stderr).toBe(0);
+      if (format === 'json') expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
+      expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

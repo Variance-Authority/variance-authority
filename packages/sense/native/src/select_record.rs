@@ -42,8 +42,8 @@ mod rowless;
 
 pub(super) struct Request<'a> {
     pub(super) suite: Option<&'a str>,
-    pub(super) diff: Option<&'a str>,
-    pub(super) execution: Option<&'a str>,
+    pub(super) diff: Option<&'a Path>,
+    pub(super) execution: Option<&'a Path>,
     pub(super) since: Option<&'a str>,
     pub(super) format: Option<&'a str>,
     pub(super) no_git: bool,
@@ -64,6 +64,8 @@ struct Snapshot {
     job: bool,
     /// The record alone answers: no import and no asset is followed.
     declines: bool,
+    /// The globs whose files are not read, where the suite names any.
+    ignore: Option<Vec<String>>,
 }
 
 fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
@@ -71,11 +73,9 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
     let config = root_config(root)?;
     let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
     let config = config.as_ref();
-    if config.is_some_and(|value| value.pointer("/share/sourceIndex") == Some(&Value::Bool(true))) {
-        return None;
-    }
     let mut before = listed(config.and_then(|config| config.get("before")))?;
     let (mut file_use, mut by_file, mut job, mut declines) = (false, false, false, false);
+    let mut ignore = None;
     let (suite, inside) = match config.and_then(|value| value.get("suites")) {
         None if requested.is_none() => (None, PathBuf::from("coverage.bin")),
         None => return None,
@@ -87,11 +87,13 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
             let name = requested
                 .or_else(|| (suites.len() == 1).then(|| suites.keys().next().map(String::as_str)).flatten())?;
             let suite = suites.get(name)?;
-            if suite.get("ignore").is_some()
-                || suite.get("carry").is_some_and(|carry| carry.as_str() != Some("actions-cache"))
-            {
+            if suite.get("carry").is_some_and(|carry| carry.as_str() != Some("actions-cache")) {
                 return None;
             }
+            ignore = match suite.get("ignore") {
+                None => None,
+                globs => Some(listed(globs)?),
+            };
             match suite.get("precision").and_then(Value::as_str) {
                 None | Some("region-use") => {}
                 Some("file-use") => file_use = true,
@@ -110,10 +112,19 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
     if before.iter().any(|file| Path::new(file).is_absolute()) {
         return None;
     }
-    Some(Snapshot { layers, file, inside, suite, tsconfig, before, file_use, by_file, job, declines })
+    Some(Snapshot { layers, file, inside, suite, tsconfig, before, file_use, by_file, job, declines, ignore })
 }
 
 impl Snapshot {
+    /// Whether the suite says `file` is not read: a glob names it, and no `!` one keeps it.
+    fn ignores(&self, file: &str) -> bool {
+        let named = |kept: bool| {
+            let globs = self.ignore.iter().flatten().filter(move |glob| glob.starts_with('!') == kept);
+            globs.map(|glob| glob.trim_start_matches('!')).any(|glob| fast_glob::glob_match(glob, file))
+        };
+        named(false) && !named(true)
+    }
+
     /// The local record: this checkout's own, whichever layer the commits' record at `file` was
     /// found in, or the one beside a record that was `named`.
     fn local(&self, named: Option<&Path>) -> PathBuf {
@@ -197,7 +208,10 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
         (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),
     };
-    let files = patch::changes(&patch)?;
+    let mut files = patch::changes(&patch)?;
+    let mut ignored: Vec<_> = files.iter().map(|file| file.change.file.clone()).filter(|file| held.ignores(file)).collect();
+    ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
+    files.retain(|file| !held.ignores(&file.change.file));
     // Git's checkout diff is already in code-unit order for ASCII paths. Do
     // not reorder a handed patch, whose order is part of its reading.
     let paths: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
@@ -212,6 +226,10 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         (Some(past), Some(now)) => mainline::own(root, past, commit, now, &files, tree, &held.tsconfig)?,
         _ => None,
     };
+    let own = own.map(|mut own| {
+        own.files.retain(|file| !held.ignores(&file.change.file));
+        own
+    });
     // A branch that moves what its suite rests on runs all of it.
     let own = own.filter(|own| rests(&own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
     let rested = match (rests(&paths, &mut notes), &own) {
@@ -238,7 +256,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         }
     }
     if paths.iter().any(|file| rows.contains_key(file) && language_of(file) != Some(Language::Module))
-        || !tree.declared_readers(paths.iter().copied()).is_empty()
+        || !tree.declared_readers(paths.iter().copied().chain(ignored.iter().map(String::as_str))).is_empty()
     {
         return None;
     }
@@ -311,6 +329,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         stale,
         unread,
         declined: held.declines.then_some(declined),
+        ignored: held.ignore.is_some().then_some(ignored),
         own,
         local: &entries,
     };

@@ -31,6 +31,8 @@ struct Answer<'a> {
     unread: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     declined: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ignored: Option<Vec<String>>,
     stale: Vec<String>,
     readings: Vec<Reading>,
 }
@@ -74,6 +76,8 @@ pub(super) struct Told<'a> {
     pub(super) unread: Vec<String>,
     /// Those the record did not measure, where the suite declines relations.
     pub(super) declined: Option<Vec<String>>,
+    /// Those the suite's `ignore` names, where it has one.
+    pub(super) ignored: Option<Vec<String>>,
     pub(super) own: Option<Mine<'a>>,
     /// What runs over uncommitted edits said, those it holds already left out of the charged tests.
     pub(super) local: &'a LocalEntries,
@@ -97,7 +101,7 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 }
 
 pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(String, String)> {
-    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, declined, own, local } = told;
+    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, declined, ignored, own, local } = told;
     let (mut whole, mut incomplete, entered) = state.finish();
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));
@@ -159,6 +163,10 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         let keep = if declined.len() == 1 { "keeps" } else { "keep" };
         notes.push(format!("the suite declines relations, so {} its record did not measure {keep} no test in the run; a file the suite rests on is declared in its `before`", many(declined.len(), "changed file")));
     }
+    if let Some(ignored) = ignored.as_ref().filter(|files| !files.is_empty()) {
+        let (it, them) = if ignored.len() == 1 { ("it", "it") } else { ("one", "them") };
+        notes.push(format!("the suite ignores {} by its `ignore`, so only a `/// <depends>` on {it} runs a test for {them}, or a `preconditions` entry, which runs every test of its run", many(ignored.len(), "changed file")));
+    }
     if !stale.is_empty() {
         let (module, was, it) = if stale.len() == 1 { ("module", "was", "it") } else { ("modules", "were", "them") };
         notes.push(format!("{} changed {module} {was} recorded from a text the journal's own commit does not hold, so every region of {it} was charged rather than read; the next run that loads {it} records {it} again", stale.len()));
@@ -173,6 +181,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     let mut rest: Vec<_> = changed.iter().filter(|file| !had.contains(*file)).map(|file| (*file).to_owned()).collect();
     rest.sort_unstable_by(|a, b| code_unit(a, b));
     readings.extend(read(&rest, || Unread::Answered));
+    readings.extend(read(ignored.as_deref().unwrap_or_default(), || Unread::Ignored));
 
     let widened = (whole.is_empty() && job).then(|| "the journal holds no whole observation of the job, so the job runs".to_owned());
     let because = if widened.is_some() {
@@ -225,6 +234,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
             journal,
             unread,
             declined,
+            ignored,
             stale,
             readings,
         };
