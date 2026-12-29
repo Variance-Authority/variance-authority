@@ -190,9 +190,10 @@ pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
     moved(watch, json!(["name"]), Some(Value::Array(expression)), SETTLED)
 }
 
-/// What the watch has already seen move since its clock, without waiting for it to see more.
-pub(crate) fn seen(watch: &Watch) -> Option<Since> {
-    moved(watch, json!(["name", "type", "exists", "new"]), None, 0)
+/// A directory can replace a tracked file without Watchman marking its name new.
+/// Keep those names for Git. Sync cookies change .git itself on every question.
+pub(crate) fn seen(watch: &Watch, settle: bool) -> Option<Since> {
+    moved(watch, json!(["name"]), Some(json!(["not", ["name", ".git", "wholename"]])), if settle { SETTLED } else { 0 })
 }
 
 /// What moved below the watch's root since its clock, directories included: a

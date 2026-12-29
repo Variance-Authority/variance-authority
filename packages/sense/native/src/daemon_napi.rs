@@ -204,12 +204,12 @@ mod watched {
         let watch = watch(root, index)?;
         match since {
             None => Some(WatchmanMoved { clock: watch.clock, files: None }),
-            Some(since) => Some(told(watch, since, watchman::seen)),
+            Some(since) => Some(told(watch, since, |watch| watchman::seen(watch, false))),
         }
     }
 
     pub(super) fn settled(root: &str, index: &str, since: String) -> Option<WatchmanMoved> {
-        Some(told(watch(root, index)?, since, watchman::changed))
+        Some(told(watch(root, index)?, since, |watch| watchman::seen(watch, true)))
     }
 
     fn watch(root: &str, index: &str) -> Option<Watch> {
