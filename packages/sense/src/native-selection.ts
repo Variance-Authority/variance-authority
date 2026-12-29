@@ -26,4 +26,6 @@ export interface SelectionAsked {
 export interface NativeSelection {
   /** The selection as JSON and the notes printed beside it, or nothing where the record cannot be read natively. */
   selectRecorded?(asked: SelectionAsked): { answer: string; notes: string } | null;
+  /** An answer given for the hops `0-` as other hops cut it, or nothing where it is no such answer. */
+  recutSelection?(answer: string, atDistance: string, environment?: boolean, partition?: boolean): string | null;
 }

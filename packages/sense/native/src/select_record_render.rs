@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::super::{Read, Reading, Unread};
 use super::imports;
 use super::distance::Distance;
-use super::leg::{Asked, Cutting, Leg};
+use super::leg::{Asked, Counts as Before, Cutting, Leg};
 use super::local::LocalEntries;
 use super::mainline::{Left, Own};
 use super::regions::{Reason, Selected, Selection};
@@ -72,6 +72,11 @@ struct Held<'a> {
     /// The tests that last ran before the commit the record landed at.
     #[serde(rename = "unrunAtHead")]
     unrun: Vec<&'a str>,
+    /// The tests hops placed and no recorded line did, and how many of the first notes are the leg's:
+    /// what `recut` needs to cut another leg from this answer.
+    placed: Vec<&'a str>,
+    #[serde(rename = "legNotes")]
+    leg_notes: usize,
 }
 
 pub(super) fn sorted<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
@@ -270,25 +275,18 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
         )
     };
     let (mut outside, mut distances, mut only) = (None, None, None);
+    let (mut placed, mut leg_notes) = (Vec::new(), 0);
     match &leg {
         Some(asked) if widened.is_none() => {
-            let on = Cutting {
-                tree,
-                entered: &entered,
-                imported: &imported,
-                incomplete: &incomplete,
-                readings: &readings,
-                skipped: skip.len(),
-                whole: whole.len(),
-                to_mainline: tests_left,
-                added: mainline.added.len(),
-            };
-            let cut = asked.cut(&on)?;
+            let before = Before { skipped: skip.len(), whole: whole.len(), to_mainline: tests_left, added: mainline.added.len() };
+            let cut = asked.cut(&Cutting { tree, entered: &entered, imported: &imported, incomplete: &incomplete, readings: &readings })?;
             skip.extend(&cut.left);
             skip.sort_unstable_by(|a, b| code_unit(a, b));
             skip.dedup();
-            because = asked.because(&on, &cut, skip.len());
+            because = asked.leg.because(&before, cut.left.len(), skip.len());
+            leg_notes = cut.notes.len();
             notes.splice(0..0, cut.notes);
+            placed = sorted(cut.placed);
             if asked.leg.later() {
                 let kept: HashSet<_> = skip.iter().copied().collect();
                 let held: HashSet<_> = whole.iter().chain(&incomplete).copied().chain(entered.iter().map(|one| one.test)).collect();
@@ -363,6 +361,8 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
                 unheld: sorted(unheld),
                 job,
                 unrun,
+                placed,
+                leg_notes,
             }),
         };
         structured(format, &answer)??

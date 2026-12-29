@@ -103,73 +103,120 @@ pub(super) struct Cutting<'b, 'a> {
     pub(super) imported: &'b HashSet<&'a str>,
     pub(super) incomplete: &'b [&'a str],
     pub(super) readings: &'b [Reading],
+}
+
+pub(super) struct Cut<'a> {
+    pub(super) left: Vec<&'a str>,
+    pub(super) distances: Vec<Distance>,
+    /// The tests of `distances` that hops placed and no recorded line did.
+    pub(super) placed: Vec<&'a str>,
+    pub(super) notes: Vec<String>,
+}
+
+/// Where a test the selection runs stands from the change.
+#[derive(Clone, Copy)]
+pub(super) enum Place {
+    /// The change entered it, at these hops where they could be counted.
+    Entered(Option<usize>),
+    /// No record saw the change enter it, and the hops it ran to a changed file place it.
+    Hopped(Option<usize>),
+    /// Never seen whole, and nothing it ran leads to a changed file.
+    Unseen,
+}
+
+impl Place {
+    /// The hops of a test that was measured, itself nothing where they could not be counted.
+    fn measured(self) -> Option<Option<usize>> {
+        match self {
+            Self::Entered(hops) | Self::Hopped(hops) => Some(hops),
+            Self::Unseen => None,
+        }
+    }
+}
+
+/// How many tests an uncut selection holds.
+pub(super) struct Counts {
     pub(super) skipped: usize,
     pub(super) whole: usize,
     pub(super) to_mainline: usize,
     pub(super) added: usize,
 }
 
-pub(super) struct Cut<'a> {
-    pub(super) left: Vec<&'a str>,
-    pub(super) distances: Vec<Distance>,
-    pub(super) unmeasured: usize,
-    pub(super) notes: Vec<String>,
-}
-
-/// The tests of `measured` in `leg`. Those at no measured distance run with the furthest that are.
-fn within<'d>(measured: &'d [Distance], leg: Leg) -> HashSet<&'d str> {
-    let furthest = measured.iter().filter_map(|one| one.hops).max();
-    let open = furthest.map_or(leg.to.is_none(), |hops| leg.holds(hops));
-    measured.iter().filter(|one| one.hops.map_or(open, |hops| leg.holds(hops))).map(|one| one.test.as_str()).collect()
-}
-
 impl<'a> Asked<'a> {
     pub(super) fn cut(&self, on: &Cutting<'_, 'a>) -> Option<Cut<'a>> {
-        let leg = self.leg;
         let entering: HashSet<_> = on.entered.iter().map(|one| one.test).collect();
         let partial: Vec<_> = on.incomplete.iter().copied().filter(|test| !entering.contains(test)).collect();
         let asked = entering.iter().chain(&partial).copied().collect();
         let ran = Ran::read(self.coverage, self.text, &asked)?;
-        let (imported, charged): (Vec<_>, Vec<_>) = on.entered.iter().partition(|one| on.imported.contains(one.test));
-        let reading = distance::sorted(charged.into_iter().map(|one| distance::charged(on.tree, &ran, one)).collect());
-        let entered = by_distance(&reading);
         let reaching: Vec<_> = on.readings.iter().filter(|one| reaches(&one.reading)).map(|one| one.file.as_str()).collect();
-        // No record entered a test the imports alone reach, so it is placed like one nobody saw whole.
-        let hopped: Vec<_> = partial
-            .iter()
-            .filter_map(|test| distance::partly(on.tree, &ran, test, &reaching))
-            .chain(imported.into_iter().map(Distance::imported))
-            .collect();
-        let placed: HashSet<String> = hopped.iter().map(|one| one.test.clone()).collect();
-        let measured = distance::sorted(reading.into_iter().chain(hopped).collect());
+        let (mut tests, mut distances, mut placed) = (Vec::new(), Vec::new(), Vec::new());
+        for one in on.entered {
+            // No record entered a test the imports alone reach, so it is placed like one nobody saw whole.
+            let distance = if on.imported.contains(one.test) {
+                placed.push(one.test);
+                let distance = Distance::imported(one);
+                tests.push((one.test, Place::Hopped(distance.hops)));
+                distance
+            } else {
+                let distance = distance::charged(on.tree, &ran, one);
+                tests.push((one.test, Place::Entered(distance.hops)));
+                distance
+            };
+            distances.push(distance);
+        }
+        for test in partial {
+            let Some(distance) = distance::partly(on.tree, &ran, test, &reaching) else {
+                tests.push((test, Place::Unseen));
+                continue;
+            };
+            placed.push(test);
+            tests.push((test, Place::Hopped(distance.hops)));
+            distances.push(distance);
+        }
+        let (left, notes) = self.leg.cut(&tests, &self.unrun);
+        Some(Cut { left, distances: distance::sorted(distances), placed, notes })
+    }
+}
 
-        let here = within(&measured, leg);
+/// The tests in `leg`. Those at no measured distance run with the furthest that are.
+fn within<'a>(tests: &[(&'a str, Place)], leg: Leg) -> HashSet<&'a str> {
+    let measured = || tests.iter().filter_map(|&(test, place)| Some((test, place.measured()?)));
+    let furthest = measured().filter_map(|(_, hops)| hops).max();
+    let open = furthest.map_or(leg.to.is_none(), |hops| leg.holds(hops));
+    measured().filter(|&(_, hops)| hops.map_or(open, |hops| leg.holds(hops))).map(|(test, _)| test).collect()
+}
+
+impl Leg {
+    /// The tests outside this leg, and what is said of them.
+    pub(super) fn cut<'a>(self, tests: &[(&'a str, Place)], unrun: &HashSet<&str>) -> (Vec<&'a str>, Vec<String>) {
+        let leg = self;
+        let here = within(tests, leg);
         let nearer_than = leg.from.checked_sub(1).map(|to| Leg { from: 0, to: Some(to), ..leg });
-        let before = nearer_than.map_or_else(HashSet::new, |near| within(&measured, near));
+        let before = nearer_than.map_or_else(HashSet::new, |near| within(tests, near));
         let (mut cut, mut nearer, mut overdue, mut held) = (Vec::new(), 0, 0, 0);
-        for test in entering.iter().chain(&partial).copied() {
-            let known = entering.contains(test) || placed.contains(test);
-            let (due, elsewhere) = (!leg.partition && before.contains(test) && self.unrun.contains(test), known && !here.contains(test));
+        for &(test, place) in tests {
+            let due = !leg.partition && before.contains(test) && unrun.contains(test);
+            let elsewhere = place.measured().is_some() && !here.contains(test);
             if elsewhere && !due {
                 cut.push(test);
                 nearer += usize::from(before.contains(test));
                 continue;
             }
             overdue += usize::from(elsewhere);
-            held += usize::from(placed.contains(test));
+            held += usize::from(matches!(place, Place::Hopped(_)));
         }
-        let unseen: Vec<_> = partial.iter().copied().filter(|test| leg.to.is_some() && !placed.contains(*test)).collect();
+        let unseen: Vec<_> = tests.iter().filter(|(_, place)| leg.to.is_some() && matches!(place, Place::Unseen)).map(|&(test, _)| test).collect();
         let further = cut.len() - nearer;
 
         let again = |leg: Leg| format!("the same {} with {}", if leg.environment { "run" } else { "command" }, leg.spelled());
         let one = |count: usize, one: &'static str, more: &'static str| if count == 1 { one } else { more };
         let mut notes = Vec::new();
-        notes.extend(entered.map(|(said, unplaced)| {
+        notes.extend(by_distance(tests).map(|(said, unplaced)| {
             if unplaced == 0 {
                 return said;
             }
             let run = one(unplaced, "runs", "run");
-            match measured.iter().filter_map(|one| one.hops).max() {
+            match tests.iter().filter_map(|(_, place)| place.measured()?).max() {
                 Some(hops) => format!("{said}, which {run} in the leg that holds {}, the furthest measured", many(hops, "hop")),
                 None => format!("{said}, which {run} in the open leg"),
             }
@@ -208,20 +255,19 @@ impl<'a> Asked<'a> {
         }
         cut.extend(unseen);
         cut.sort_unstable_by(|a, b| code_unit(a, b));
-        Some(Cut { left: cut, unmeasured: on.skipped - on.to_mainline - on.added, distances: measured, notes })
+        (cut, notes)
     }
 
     /// Why the tests outside the leg are skipped, over `skipped` in all.
-    pub(super) fn because(&self, on: &Cutting<'_, 'a>, cut: &Cut<'a>, skipped: usize) -> String {
+    pub(super) fn because(self, on: &Counts, left: usize, skipped: usize) -> String {
         let to_mainline = if on.to_mainline == 0 { String::new() } else { format!("{} left to the mainline, ", on.to_mainline) };
         format!(
-            "skipping {}: {} of {} recorded whole covered no changed line, {to_mainline}and {} {} outside {}; every other test file runs",
+            "skipping {}: {} of {} recorded whole covered no changed line, {to_mainline}and {left} {} outside {}; every other test file runs",
             many(skipped - on.added, "test file"),
-            cut.unmeasured,
+            on.skipped - on.to_mainline - on.added,
             on.whole,
-            cut.left.len(),
-            if cut.left.len() == 1 { "is" } else { "are" },
-            self.leg.spelled()
+            if left == 1 { "is" } else { "are" },
+            self.spelled()
         )
     }
 }
@@ -236,15 +282,16 @@ fn reaches(read: &Read) -> bool {
 }
 
 /// How many tests the change entered at each distance, and how many of them at none.
-fn by_distance(reading: &[Distance]) -> Option<(String, usize)> {
+fn by_distance(tests: &[(&str, Place)]) -> Option<(String, usize)> {
+    let reading: Vec<_> = tests.iter().filter_map(|&(_, place)| if let Place::Entered(hops) = place { Some(hops) } else { None }).collect();
     if reading.is_empty() {
         return None;
     }
     let mut at: BTreeMap<usize, usize> = BTreeMap::new();
-    for hops in reading.iter().filter_map(|one| one.hops) {
+    for hops in reading.iter().copied().flatten() {
         *at.entry(hops).or_default() += 1;
     }
-    let unplaced = reading.iter().filter(|one| one.hops.is_none()).count();
+    let unplaced = reading.iter().filter(|hops| hops.is_none()).count();
     let mut parts: Vec<_> = at.into_iter().map(|(hops, count)| format!("{count} at {}", many(hops, "hop"))).collect();
     if unplaced > 0 {
         parts.push(format!("{unplaced} at no measured distance"));

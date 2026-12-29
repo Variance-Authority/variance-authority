@@ -13,3 +13,16 @@ export function selectRecorded(asked: SelectionAsked): { readonly answer: string
   if (answer === undefined) throw new Error(`selecting tests requires the Sense native addon: ${nativeRefusal() ?? 'it lacks `selectRecorded`'}`);
   return answer(asked) ?? undefined;
 }
+
+/**
+ * Another leg of an answer `selectRecorded` gave for the hops `0-`, so every shard cuts the one reading the plan
+ * made. Nothing where `answer` is not one.
+ */
+export function recutSelection(
+  answer: string,
+  leg: { readonly atDistance: string; readonly environment?: boolean; readonly partition?: boolean },
+): string | undefined {
+  const recut = native()?.recutSelection;
+  if (recut === undefined) throw new Error(`selecting tests requires the Sense native addon: ${nativeRefusal() ?? 'it lacks `recutSelection`'}`);
+  return recut(answer, leg.atDistance, leg.environment, leg.partition) ?? undefined;
+}

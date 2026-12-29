@@ -8,7 +8,7 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { expect, it } from 'vitest';
 import { checkout } from './ask-packages.fixture.js';
-import { commands } from './select-native.fixture.js';
+import { commands, legs } from './select-native.fixture.js';
 
 const two = 'export function first() {\n  return 1;\n}\nexport function second() {\n  return 2;\n}\n';
 const body = { 'src/a.ts': two.replace('return 1;', 'return 9;') };
@@ -245,6 +245,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     if (nested !== undefined) git('init', '--quiet', nested);
     const { native, oracle } = commands(root, 'false', from);
     if (sealed !== undefined) execFileSync('chmod', ['-R', 'a-w', cache]);
+    legs(root, args);
     for (const format of ['json', 'plain']) {
       const asked = ['select', '--suite', 'unit', '--format', format, ...args];
       const actual = native(asked);

@@ -47,6 +47,8 @@ mod mainline;
 mod standing;
 #[path = "select_record_stands.rs"]
 mod stands;
+#[path = "select_record_recut.rs"]
+mod recut;
 #[path = "select_record_regions.rs"]
 mod regions;
 #[path = "select_record_render.rs"]
@@ -55,6 +57,7 @@ mod render;
 mod rowless;
 
 pub(super) use leg::Leg;
+pub(super) use recut::recut;
 pub(super) use render::NODE;
 
 pub(super) struct Request<'a> {
