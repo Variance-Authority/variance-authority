@@ -186,7 +186,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let Some(mut opened) = FileFrame::open(&file).ok()? else {
-        return (request.execution.is_none() && !held.unnamed).then(|| unmeasured(root, &request, &held, at, Missing::journal(at))).flatten();
+        return (!held.unnamed).then(|| unmeasured(root, &request, &held, at, Missing::journal(at))).flatten();
     };
     if journey::is(&opened) {
         return journey::answer(root, &request, &held, at, opened);
