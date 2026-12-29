@@ -6,7 +6,6 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -215,10 +214,12 @@ it.skipIf(process.platform === 'win32')('a runner waits for no update of files g
   write('out/report.js', 'export {};\n');
   write('out/dep/index.d.ts', 'export declare const tax: number;\nexport declare const levy: number;\n');
   await select();
-  // An update is printed before the answer, and this process may read the pipe after it.
-  await setTimeout(100);
-  expect(updates()).toBe(before);
   expect(await symbol('levy')).toContain('dep');
+  const ended = new Promise((resolve) => { daemon!.once('close', resolve); });
+  daemon!.kill();
+  // The daemon's whole output is read by then: the question's own update, and none for the runner.
+  await ended;
+  expect(updates()).toBe(before + 1);
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('a runner is told of an edit that nobody heard, as of a file written through a memory map', async () => {
