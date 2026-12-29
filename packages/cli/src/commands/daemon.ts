@@ -16,12 +16,18 @@
 
 // compass: variance-authority.reach.source-index
 
-import { ruledFolder, type Question } from '@variance-authority/sense/source-index';
+import type { Question } from '@variance-authority/sense/source-index';
 
 /** How long the checkout is quiet before an update nobody asked for. */
 const PAUSE = 300;
 /** An update nobody asked for is followed by this many times its own length of rest: a tenth of the time at most. */
 const REST = 9;
+
+/** A path that moved, and the folder whose files git lists by the rules in it: undefined for a file without rules, '' for the whole checkout. */
+export interface Moved {
+  readonly path: string;
+  readonly rules: string | undefined;
+}
 
 /** What moved since the last look. */
 export interface Moves {
@@ -165,18 +171,18 @@ export function tracking(partial: boolean) {
   return {
     /** The files known to differ from the commit, or that moved since that was checked. */
     known: (): readonly string[] => [...candidates ?? []],
-    moved(paths: readonly string[] | undefined) {
+    moved(paths: readonly Moved[] | undefined) {
       // The private tree will read live bytes. A pending list cannot certify what moved after its Git check,
       // unless git ignores it: an update writes into a cache that is often inside the checkout.
-      const named = paths?.filter((path) => !gitInternal(path));
+      const named = paths?.filter(({ path }) => !gitInternal(path));
       // bound: the runners that ask at once
       for (const reply of held.values()) {
-        for (const path of named ?? []) reply.heard?.add(path);
+        for (const { path } of named ?? []) reply.heard?.add(path);
         // A rule may ignore its own file, and still decide what git lists.
-        if (named === undefined || named.some((path) => ruledFolder(path) !== undefined) || (reply.heard?.size ?? 0) > limit) reply.heard = undefined;
+        if (named === undefined || named.some(({ rules }) => rules !== undefined) || (reply.heard?.size ?? 0) > limit) reply.heard = undefined;
       }
     },
-    look(question: Question | undefined, paths: readonly string[] | undefined, at: number) {
+    look(question: Question | undefined, paths: readonly Moved[] | undefined, at: number) {
       const kind = question?.kind;
       const runner = kind === 'selection';
       if (question !== undefined) runnerAskedLast = runner;
@@ -185,10 +191,10 @@ export function tracking(partial: boolean) {
       // Git's look at tracked files finds an unheard edit, and never an unheard new file: only a full listing does.
       const due = !partial && at - reconciled > 600_000;
       if (paths === undefined || due) candidates = undefined;
-      else for (const path of paths) {
+      else for (const { path, rules } of paths) {
         if (gitInternal(path)) continue;
         // Ignore and attribute changes affect siblings below the rule, including untracked files.
-        const scope = ruledFolder(path) ?? path;
+        const scope = rules ?? path;
         if (scope === '') candidates = undefined;
         else candidates?.add(scope);
       }
@@ -197,7 +203,7 @@ export function tracking(partial: boolean) {
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
       const reply = runner ? question : undefined;
       if (reply !== undefined) held.set(reply, { heard: new Set() });
-      return { names, followUps, paths: due ? undefined : paths, reply };
+      return { names, followUps, paths: due ? undefined : paths?.map(({ path }) => path), reply };
     },
     checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: Question): void {
       const asked = reply === undefined ? undefined : held.get(reply);

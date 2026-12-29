@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TreeTold, TreeWatch, WatchmanMoved } from '@variance-authority/sense/source-index';
-import { hearTree, unheard } from './daemon-watch.js';
+import { hearGit, hearTree, unheard } from './daemon-watch.js';
 
 type Tell = (told: TreeTold) => void;
 const WATCH: TreeWatch = { again: () => undefined, close: () => undefined };
@@ -132,4 +132,25 @@ it('finds each commit of a submodule, whose folder looks the same after it', asy
 
 it('cannot say what moved where git cannot', async () => {
   expect(await unheard(folder).found([])).toBeUndefined();
+});
+
+it('takes everything as moved once for each time git moved, and never outside a repository', async () => {
+  const told: (readonly string[] | undefined)[] = [];
+  const moved = (paths: readonly string[] | undefined): void => { told.push(paths); };
+  const outside = await hearGit(folder);
+  execFileSync('git', ['init', '-q'], { cwd: folder });
+  await outside.compared(moved);
+  expect(told).toEqual([]);
+
+  const git = await hearGit(folder);
+  await git.compared(moved);
+  expect(told).toEqual([]);
+  writeFileSync(join(folder, 'a.ts'), '');
+  execFileSync('git', ['add', 'a.ts'], { cwd: folder });
+  await git.compared(moved);
+  await git.compared(moved);
+  expect(told).toEqual([undefined]);
+  expect([git.partial, git.busy()]).toEqual([false, false]);
+  writeFileSync(join(folder, '.git/index.lock'), '');
+  expect(git.busy()).toBe(true);
 });

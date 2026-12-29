@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
-use notify::event::{EventKind, RemoveKind};
+use notify::event::{CreateKind, EventKind, ModifyKind, RemoveKind};
 use crate::cli::daemon::Kind;
 use notify::{Config, ErrorKind, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
@@ -126,11 +126,18 @@ impl Heard {
         one || self.questions.iter().all(|(_, folder)| folder.starts_with(root))
     }
 
+    /// Wait until the folders just heard of are watched. Inotify sets their watches after it tells of them and never
+    /// tells of a file written in between; its reply comes after both. Told later, the folder's name covers that file.
+    fn new_folders_watched(&self) -> bool {
+        self.watcher.as_ref().is_some_and(|watcher| watcher.watched_paths().is_ok())
+    }
+
     fn listen(&mut self, wakes: &Receiver<Wake>, tell: impl Fn(Told)) {
         while let Ok(first) = wakes.recv() {
             let mut lost = false;
             let mut files = Some(BTreeSet::new());
             let mut asked = Vec::new();
+            let mut folder = false;
             for wake in std::iter::once(first).chain(wakes.try_iter().take(TAKEN)) {
                 match wake {
                     Wake::Close => return,
@@ -138,11 +145,15 @@ impl Heard {
                     Wake::Event(Ok(event)) if event.need_rescan() => lost = true,
                     Wake::Event(Ok(event)) if matches!(event.kind, EventKind::Access(_)) => {}
                     Wake::Event(Ok(event)) => {
+                        folder |= may_add_folder(event.kind);
                         for path in &event.paths {
                             self.sort(path, event.kind, &mut files, &mut asked);
                         }
                     }
                 }
+            }
+            if folder && !lost {
+                lost = !self.new_folders_watched();
             }
             // Watched again before anything is told, so what moves meanwhile is in the update or heard.
             let said = if lost { self.watch().unwrap_or_else(Some) } else { None };
@@ -176,6 +187,10 @@ impl Heard {
             }
         }
     }
+}
+
+fn may_add_folder(kind: EventKind) -> bool {
+    matches!(kind, EventKind::Create(CreateKind::Folder | CreateKind::Any) | EventKind::Modify(ModifyKind::Name(_)))
 }
 
 fn reason(error: &notify::Error) -> String {

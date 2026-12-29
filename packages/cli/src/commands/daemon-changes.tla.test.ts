@@ -1,6 +1,7 @@
 import { distinct, replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/daemon-changes.cases.json' with { type: 'json' };
 import { moves, tracking } from './daemon.js';
+import { withRules } from './daemon-watch.js';
 
 /** The model's names, as files: `b` is in a folder with an ignore rule of its own. */
 const files = { a: 'a.ts', b: 'folder/b.ts', rule: 'folder/.gitignore' };
@@ -13,7 +14,7 @@ replays('gives a list of what changed only when git read it after the question: 
   const tracked = tracking(false);
   const hear = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);
-    tracked.moved(paths);
+    tracked.moved(withRules(paths));
   };
   let silent: readonly string[] = [];
   let whole = 0;
@@ -26,7 +27,7 @@ replays('gives a list of what changed only when git read it after the question: 
   };
   const look = (asked?: string): void => {
     const told = seen.since();
-    const looked = tracked.look(asked, told && [...told, ...silent], 0);
+    const looked = tracked.look(asked, withRules(told && [...told, ...silent]), 0);
     silent = [];
     if (looked.names === null) whole += 1;
     checking = looked.names === undefined ? undefined : looked;
@@ -48,7 +49,7 @@ replays('gives a list of what changed only when git read it after the question: 
     'heard-b': () => hear([files.b]),
     'heard-rule': () => hear([files.rule]),
     commit: () => hear(undefined),
-    'stat-a': () => { silent = [files.a]; tracked.moved(silent); },
+    'stat-a': () => { silent = [files.a]; tracked.moved(withRules(silent)); },
     look: () => look(),
     asked: () => look(question),
     checked,

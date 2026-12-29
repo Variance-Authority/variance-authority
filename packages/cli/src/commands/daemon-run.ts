@@ -8,7 +8,7 @@ import { daemonPlaces, gitIgnoresAll, indexReads, sourceIndexPath, type Question
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, tracking, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
-import { hearGit, hearTree, unheard, type Watcher } from './daemon-watch.js';
+import { hearGit, hearTree, unheard, withRules, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -32,7 +32,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const silent = unheard(root);
   const heard = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);
-    tracked.moved(paths);
+    tracked.moved(withRules(paths));
   };
 
   const update = async (): Promise<boolean> => {
@@ -71,10 +71,10 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared(heard);
     const found = question?.kind === 'selection' && !git.partial ? await silent.found(tracked.known()) : [];
-    if (found?.length !== 0) tracked.moved(found);
+    if (found?.length !== 0) tracked.moved(withRules(found));
     // Nothing waits between these two: what is heard from here on is for the next look, and takes this answer back.
     const told = seen.since();
-    const { names, reply, paths, followUps } = tracked.look(question, told && found && [...told, ...found], Date.now());
+    const { names, reply, paths, followUps } = tracked.look(question, withRules(told && found && [...told, ...found]), Date.now());
     tracked.unheard(paths && told, found);
     const changes = await silent.before(paths, async () => names === undefined ? undefined : workingTreeChanges(root, '', names === null ? {} : { names }));
     tracked.checked(changes, names, Date.now(), reply);
