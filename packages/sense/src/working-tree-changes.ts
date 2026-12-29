@@ -65,7 +65,7 @@ export async function workingTreeChanges(root: string, prefix: string, candidate
   })) return undefined;
   const args = candidates === undefined
     ? ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))]
-    : ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...(candidates ?? [])];
+    : ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=none', '--untracked-files=all', '--', ...(candidates ?? [])];
   let status: string;
   try {
     // A full check seeds every named query, including after Git configuration changes.

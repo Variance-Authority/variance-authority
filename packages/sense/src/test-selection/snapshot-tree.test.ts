@@ -39,6 +39,9 @@ describe('the tree of the working state', () => {
       git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'track sub', '--', 'sub');
       git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'move');
       expect(await workingTreeChanges(root, '', ['sub/file'])).toBeUndefined();
+      git('config', 'diff.ignoreSubmodules', 'all');
+      expect((await workingTreeChanges(root, '', null))?.changed).toContain('sub');
+      expect(await workingTreeChanges(root, '', ['sub'])).toEqual({ changed: ['sub'], gone: [] });
       writeFileSync(join(root, 'bad�'), '');
       expect(await workingTreeChanges(root, '', ['bad�'])).toBeUndefined();
       const blob = git('rev-parse', 'HEAD:data.json').toString().trim();
