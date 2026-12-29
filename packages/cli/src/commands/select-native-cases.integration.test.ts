@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
@@ -29,6 +29,8 @@ interface Case {
   readonly edit: Readonly<Record<string, string | null>>;
   /** What the commit holds beside, or in place of, the files every case has. */
   readonly base?: Readonly<Record<string, string>>;
+  /** The file the checkout made executable, after its edits. */
+  readonly mode?: string;
   readonly skip: readonly string[];
   readonly suite?: Readonly<Record<string, unknown>>;
   readonly config?: Readonly<Record<string, unknown>>;
@@ -64,6 +66,11 @@ const job = { kind: 'job' };
 const theirs = { 'src/b.ts': two.replace('return 1;', 'return 8;') };
 const cases: Readonly<Record<string, Case>> = {
   'a function body is edited': { edit: body, skip: [b] },
+  'a file is made executable': { edit: {}, mode: 'src/a.ts', skip: [b] },
+  'a file is edited and made executable': { edit: body, mode: 'src/a.ts', skip: [b] },
+  'a binary file is added beside an edit': { edit: { ...body, 'one.bin': '\0one' }, skip: [b] },
+  'a binary file is edited beside an edit': { base: { 'one.bin': '\0one' }, edit: { ...body, 'one.bin': '\0two' }, skip: [b] },
+  'a binary file is removed beside an edit': { base: { 'one.bin': '\0one' }, edit: { ...body, 'one.bin': null }, skip: [b] },
   'a test file is edited': { edit: { ...body, [b]: "import '../src/b.js';\nvoid 1;\n" }, skip: [] },
   'a document is edited beside a module': { edit: { ...body, 'README.md': 'two\n' }, skip: [b] },
   'a source file is added': { edit: { ...body, 'src/new.ts': 'export const added = 1;\n' }, skip: [b] },
@@ -162,7 +169,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn } = cases[name]!;
+  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn } = cases[name]!;
   const previous = process.cwd();
   const cache = process.env['VARIANCE_AUTHORITY_CACHE']!;
   const root = checkout({
@@ -203,6 +210,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     }
     if (sealed === 'older') execFileSync(process.execPath, [fileURLToPath(new URL('../../dist/bin.js', import.meta.url)), 'select', '--suite', 'unit'], { cwd: root, stdio: 'pipe' });
     for (const [file, text] of Object.entries(edit)) if (text === null) rmSync(join(root, file)); else writeFileSync(join(root, file), text);
+    if (mode !== undefined) chmodSync(join(root, mode), 0o755);
     const { native, oracle } = commands(root, 'false', from);
     if (sealed !== undefined) execFileSync('chmod', ['-R', 'a-w', cache]);
     for (const format of ['json', 'plain']) {

@@ -32,3 +32,13 @@ fn a_file_named_with_no_hunk_is_charged_whole_wherever_it_stands() {
     assert_eq!(after.len(), 3);
     assert!(changes("diff --git a/src/a.ts b/src/a.ts\ndiff --git a/src/a.ts b/src/a.ts").is_none());
 }
+
+#[test]
+fn a_change_git_prints_no_line_of_is_charged_whole() {
+    let mode = "diff --git a/src/a.ts b/src/a.ts\nold mode 100644\nnew mode 100755\n";
+    let binary = "diff --git a/one.bin b/one.bin\nindex 1111111..2222222 100644\nBinary files a/one.bin and b/one.bin differ\n";
+    let patch = format!("{mode}{binary}");
+    let files = changes(&patch).unwrap();
+    assert_eq!(files.iter().map(|file| file.change.file.as_str()).collect::<Vec<_>>(), ["src/a.ts", "one.bin"]);
+    assert!(files.iter().all(|file| file.part.as_deref() == Some(&[][..])));
+}
