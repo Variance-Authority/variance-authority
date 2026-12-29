@@ -6,6 +6,7 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -170,7 +171,7 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
     if ('tree' in full) full.close();
   }
   const calls = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { argv?: string[] });
-  expect(calls.filter(({ argv }) => argv?.includes('status') && argv.at(-1) === '--')).toHaveLength(1);
+  expect(calls.filter(({ argv }) => argv?.includes('status') && !argv.includes('--'))).toHaveLength(1);
   write('price.ts', 'export const price = 1;');
   expect((await daemonChanges(root))?.changed).toContain('price.ts');
   expect(await symbol('price')).toContain('price.ts');
@@ -189,6 +190,35 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   } finally {
     if ('tree' in partial) partial.close();
   }
+}, 90_000);
+
+it.skipIf(process.platform === 'win32')('a runner waits for no update of files git ignores, and a question after it still sees what a package linked from them declares', async () => {
+  const { selectionTree } = await import('@variance-authority/sense/record-location');
+  const select = async (): Promise<void> => {
+    const tree = await selectionTree(root, false);
+    if ('tree' in tree) tree.close();
+    expect(tree).toHaveProperty('confirmed', true);
+  };
+  const updates = (): number => said.split('\n').filter((line) => line.startsWith('update ')).length;
+  for (const folder of ['out/dep', 'node_modules']) mkdirSync(join(root, folder), { recursive: true });
+  writeFileSync(join(root, '.gitignore'), 'node_modules\nout\n');
+  writeFileSync(join(root, 'package.json'), '{"name":"shop","private":true,"dependencies":{"dep":"1.0.0"}}');
+  writeFileSync(join(root, 'out/dep/package.json'), '{"name":"dep","version":"1.0.0","types":"index.d.ts"}');
+  writeFileSync(join(root, 'out/dep/index.d.ts'), 'export declare const tax: number;\n');
+  symlinkSync('../out/dep', join(root, 'node_modules/dep'));
+  writeFileSync(join(root, 'price.ts'), "import { tax } from 'dep';\nexport const price = tax;\n");
+  expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
+  expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
+  await started();
+  await select();
+  const before = updates();
+  write('out/report.js', 'export {};\n');
+  write('out/dep/index.d.ts', 'export declare const tax: number;\nexport declare const levy: number;\n');
+  await select();
+  // An update is printed before the answer, and this process may read the pipe after it.
+  await setTimeout(100);
+  expect(updates()).toBe(before);
+  expect(await symbol('levy')).toContain('dep');
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('a runner is told of an edit that nobody heard, as of a file written through a memory map', async () => {

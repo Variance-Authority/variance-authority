@@ -12,11 +12,11 @@ it('leaves out of what the index reads the files a test run writes for itself, a
   const run = { made: new Set<string>(), runDirectory: join(root, '.run-1-a') } as unknown as SelectionRun;
   const shim = seamModuleId(join(root, 'packages/a'), run, 'setup');
   const own = [folder, `${folder}/.gitignore`, shim.slice(root.length + 1)];
-  const reads = (paths: readonly string[]): Promise<boolean[]> => Promise.all(paths.map((path) => indexReads(root, join(root, 'cache/index.bin'), [path])));
+  const reads = (paths: readonly string[]): Promise<boolean[]> => Promise.all(paths.map((path) => indexReads(root, join(root, 'cache/index.bin'), [path], true)));
 
   writeSeamModule(run, shim, '');
   expect(await reads(own)).toEqual([false, false, false]);
-  expect(await indexReads(root, join(root, 'cache/index.bin'), [...own, 'src/a.ts'])).toBe(true);
+  expect(await indexReads(root, join(root, 'cache/index.bin'), [...own, 'src/a.ts'], true)).toBe(true);
 
   writeFileSync(join(root, folder, 'kept.ts'), '');
   expect(await reads([folder, `${folder}/kept.ts`])).toEqual([true, true]);

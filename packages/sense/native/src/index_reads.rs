@@ -5,9 +5,10 @@
 use std::path::{Component, Path};
 
 /// Whether the index at `index` is read from any of `paths`, relative to `root`. Where a name does not say, it is
-/// read from what git does not ignore, and from what its lexicon was, because a package may be linked from a folder
-/// git ignores. What git or the lexicon cannot say counts as read.
-pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
+/// read from what git does not ignore. Its `lexicon`, when that is kept current too, is also read from packages
+/// linked from a folder git ignores. What git or the lexicon cannot say counts as read, and an index that is gone
+/// is read from everything.
+pub(crate) fn any(root: &str, index: &str, paths: &[String], lexicon: bool) -> bool {
     let (at, index) = (Path::new(root), Path::new(index));
     let own = index.parent().and_then(|directory| directory.strip_prefix(at).ok()).filter(|own| !own.as_os_str().is_empty());
     let mut unsure = Vec::new();
@@ -18,7 +19,11 @@ pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
             None => unsure.push(path.clone()),
         }
     }
-    !unsure.is_empty() && (!crate::git::worktree_moved::ignores_all(root, &unsure) || crate::dependency_lexicon::moved(at, index))
+    if unsure.is_empty() {
+        return false;
+    }
+    let of_ignored = || if lexicon { crate::dependency_lexicon::moved(at, index) } else { !index.exists() };
+    !crate::git::worktree_moved::ignores_all(root, &unsure) || of_ignored()
 }
 
 /// As far as the name of `path` tells; `own` is the folder the index is kept in.
@@ -29,13 +34,9 @@ fn by_name(path: &str, own: Option<&Path>) -> Option<bool> {
     if own.is_some_and(|own| path.starts_with(own)) || names.contains(&".git") {
         return Some(false);
     }
-    // Vite writes the configuration it bundled there and takes it off once loaded, at the start of every test run.
-    // Jest and Rstest load theirs without writing a file.
-    if names.windows(2).any(|two| two == ["node_modules", ".vite-temp"]) {
-        return Some(false);
-    }
-    // Tools write their caches there while they run, so it is no install; a package may still be linked from it.
-    if names.windows(2).any(|two| two == ["node_modules", ".cache"]) {
+    // Tools write their caches there while they run, Vite and Vitest at every test run, so it is no install; a
+    // package may still be linked from it.
+    if names.windows(2).any(|two| two[0] == "node_modules" && matches!(two[1], ".cache" | ".vite" | ".vite-temp" | ".vitest-cache")) {
         return None;
     }
     // Git ignores installed packages, and the index holds their declarations and the configuration a `tsconfig.json`
@@ -58,7 +59,9 @@ mod tests {
             (".git/index", Some(false)),
             ("vendor/a/.git/HEAD", Some(false)),
             ("node_modules/.cache/x", None),
-            ("node_modules/.vite-temp/vitest.config.mjs.timestamp-1.mjs", Some(false)),
+            ("node_modules/.vite/deps/a.js", None),
+            ("node_modules/.vite-temp/vitest.config.mjs.timestamp-1.mjs", None),
+            ("node_modules/.vitest-cache/.tmp-1-a", None),
             ("node_modules/.pnpm/a@1/node_modules/a/index.d.ts", Some(true)),
             ("node_modules/.store/a-npm-1/package/index.d.ts", Some(true)),
             ("cache/source-index.bin", Some(false)),
@@ -75,7 +78,23 @@ mod tests {
     #[test]
     fn nothing_moved_and_its_own_files_are_not_read_and_what_nothing_can_say_is() {
         let root = std::env::temp_dir().join(format!("variance-index-reads-{}", std::process::id()));
-        let reads = |paths: &[&str]| any(root.to_str().unwrap(), root.join("cache/index.bin").to_str().unwrap(), &paths.iter().map(|path| (*path).to_owned()).collect::<Vec<_>>());
+        let reads = |paths: &[&str]| any(root.to_str().unwrap(), root.join("cache/index.bin").to_str().unwrap(), &paths.iter().map(|path| (*path).to_owned()).collect::<Vec<_>>(), true);
         assert_eq!([&[][..], &["cache/index.bin"], &["cache/index.bin", "src/a.ts"]].map(reads), [false, false, true]);
+    }
+
+    #[test]
+    fn a_file_git_ignores_is_read_for_the_lexicon_alone_while_the_index_is_there() {
+        let root = std::env::temp_dir().join(format!("variance-index-ignored-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("cache")).unwrap();
+        assert!(std::process::Command::new("git").args(["init", "-q"]).current_dir(&root).status().unwrap().success());
+        std::fs::write(root.join(".gitignore"), "out\n").unwrap();
+        let index = root.join("cache/index.bin");
+        let reads = |path: &str, lexicon| any(root.to_str().unwrap(), index.to_str().unwrap(), &[path.to_owned()], lexicon);
+        let gone = reads("out/a.js", false);
+        std::fs::write(&index, "").unwrap();
+        // This index has no lexicon, and one that cannot say counts as read.
+        let there = [reads("out/a.js", false), reads("out/a.js", true), reads("src/a.ts", false)];
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!((gone, there), (true, [false, true, true]));
     }
 }

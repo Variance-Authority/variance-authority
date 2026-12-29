@@ -20,7 +20,7 @@ import { posix } from 'node:path';
 
 /** How long the checkout is quiet before an update nobody asked for. */
 const PAUSE = 300;
-/** The idle daemon rests this many times the length of its last update. */
+/** An update nobody asked for is followed by this many times its own length of rest: a tenth of the time at most. */
 const REST = 9;
 
 /** What moved since the last look. */
@@ -72,14 +72,11 @@ export function machine(): Machine {
   let running = false;
   let started = 0;
   let restUntil = 0;
-  // A test run can warm the next edit once, even during the idle rest.
-  let prewarm = false;
   // Questions the running update answers, and those that wait for the next one.
   let going: string[] = [];
   let waiting: string[] = [];
 
   const run = (at: number): Step => {
-    if (waiting.length === 0) prewarm = false;
     going = waiting;
     waiting = [];
     dirty = false;
@@ -90,13 +87,12 @@ export function machine(): Machine {
 
   const next = (at: number): Step => {
     if (running) return {};
-    return waiting.length > 0 ? run(at) : { next: Math.max(PAUSE, prewarm ? 0 : restUntil - at) };
+    return waiting.length > 0 ? run(at) : { next: Math.max(PAUSE, restUntil - at) };
   };
 
   return {
     changed: (at) => { dirty = true; return next(at); },
     asked: (question, at) => {
-      if (kindOf(question) === 'selection') prewarm = true;
       if (dirty) {
         waiting.push(question);
         return next(at);
@@ -176,6 +172,8 @@ export function tracking(partial: boolean) {
       const runner = kind === 'selection' || kind === 'recording';
       if (question !== undefined && kind === 'index') ordinary.add(question);
       const followUps = kind === 'index' && sourceOnly;
+      // Updates of the source index alone leave the lexicon behind, until an ordinary question asks for its follow-ups.
+      const lexicon = !sourceOnly;
       const due = !partial && at - reconciled > 600_000;
       if (paths === undefined || due) candidates = undefined;
       else for (const path of paths) {
@@ -188,7 +186,7 @@ export function tracking(partial: boolean) {
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
       const check = !partial && (runner || due || paths === undefined);
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
-      return { names, followUps, paths: due ? undefined : paths, reply: runner && question !== undefined ? { question, revision } : undefined };
+      return { names, followUps, lexicon, paths: due ? undefined : paths, reply: runner && question !== undefined ? { question, revision } : undefined };
     },
     checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: { readonly question: string; readonly revision: number }): Step | undefined {
       if (changes && reply?.revision === revision && changes.changed.length + changes.gone.length <= limit) {

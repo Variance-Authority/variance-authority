@@ -65,11 +65,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     if (found?.length !== 0) tracked.moved(found);
     // Nothing waits between these two: what is heard from here on is for the next look, and takes this answer back.
     const told = seen.since();
-    const { names, reply, paths, followUps } = tracked.look(question, told && found && [...told, ...found], Date.now());
+    const { names, reply, paths, followUps, lexicon } = tracked.look(question, told && found && [...told, ...found], Date.now());
     const changes = await silent.before(paths, async () => names === undefined ? undefined : workingTreeChanges(root, '', names));
     const answered = tracked.checked(changes, names, Date.now(), reply);
     if (answered !== undefined && !stopping) take(answered);
-    if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));
+    if (followUps || await indexReads(root, index, paths, lexicon)) take(states.changed(Date.now()));
     return answered !== undefined;
   };
   // One look at a time and in order, so a question is asked after the edits made before it.

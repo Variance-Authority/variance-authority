@@ -204,25 +204,16 @@ it('returns paths for recording while selection waits for a source update', () =
 
 it('keeps background updates to the source index and builds follow-ups on demand', () => {
   const state = tracking(false);
+  const lexicon = (): boolean => state.look(undefined, [], 1).lexicon;
+  expect(lexicon()).toBe(true);
   expect(state.update()).toBe('--fast-index');
+  expect(lexicon()).toBe(false);
   expect(state.look('symbol', [], 1).followUps).toBe(true);
   expect(state.update()).toBe('--wait');
+  expect(lexicon()).toBe(true);
   state.answered('symbol');
   expect(state.update()).toBe('--fast-index');
-});
-
-it('warms the next edit after selection, then returns to the idle duty cycle', () => {
-  const state = machine();
-  state.changed(0);
-  expect(state.rested(false, 300).next).toBe('update');
-  state.ended(true, 650);
-
-  expect(state.asked('changes-a', 651).answer).toEqual({ questions: ['changes-a'], updated: true });
-  expect(state.changed(652).next).toBe(300);
-  expect(state.rested(false, 952).next).toBe('update');
-  state.ended(true, 1_302);
-
-  expect(state.changed(1_303).next).toBe(3_149);
+  expect(lexicon()).toBe(false);
 });
 
 it('declines paths if another edit arrives during the Git check or index update', () => {
