@@ -65,10 +65,11 @@ the changed paths” when it used the reply. Recording asks again after the run.
 
 The daemon checks the checkout at startup, after lost events or Git index
 changes, and every ten minutes. Between checks it asks Git about paths the
-watcher reported and paths still dirty. A write the watcher misses, such as
-a write through a memory map, can go unseen until the next check. Stop the
-daemon for a local scan if your editor writes this way. Without a reply the
-runner scans locally.
+watcher reported and paths still dirty. Before it answers a test run it also
+has Git compare the times and size of every tracked file, so the run is told of
+a write the watcher missed, such as one through a memory map. `variance ask`
+can miss such a write until the next run asks. Without a reply the runner
+scans locally.
 
 The MCP server is different, because it stays up across your edits. It reuses
 a generation for up to one hour, reads one `variance index` published since,

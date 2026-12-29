@@ -96,7 +96,7 @@ export function machine(): Machine {
   return {
     changed: (at) => { dirty = true; return next(at); },
     asked: (question, at) => {
-      if (asksForSelection(question)) prewarm = true;
+      if (kindOf(question) === 'selection') prewarm = true;
       if (dirty) {
         waiting.push(question);
         return next(at);
@@ -140,14 +140,13 @@ export function questions(): Questions {
   };
 }
 
+/** What a question waits for: the index and its follow-ups, or the changed files for a selection or for a recording. */
+export type Kind = 'index' | 'selection' | 'recording';
 
-/** Whether a run asks which files changed. Anybody else waits for the index. */
-export function asksForChanges(question: string | undefined): boolean {
-  return question?.startsWith('paths-') === true || asksForSelection(question);
-}
-
-function asksForSelection(question: string | undefined): boolean {
-  return question?.startsWith('changes-') === true;
+/** The name carries the kind, because a file is heard as soon as it is made and may be read before anything is written in it. */
+export function kindOf(question: string): Kind {
+  if (question.startsWith('changes-')) return 'selection';
+  return question.startsWith('paths-') ? 'recording' : 'index';
 }
 
 /** Decisions about the paths to check and the work each question must wait for. */
@@ -173,9 +172,10 @@ export function tracking(partial: boolean) {
       }
     },
     look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
-      const runner = asksForChanges(question);
-      if (question !== undefined && !runner) ordinary.add(question);
-      const followUps = question !== undefined && !runner && sourceOnly;
+      const kind = question === undefined ? undefined : kindOf(question);
+      const runner = kind === 'selection' || kind === 'recording';
+      if (question !== undefined && kind === 'index') ordinary.add(question);
+      const followUps = kind === 'index' && sourceOnly;
       const due = !partial && at - reconciled > 600_000;
       if (paths === undefined || due) candidates = undefined;
       else for (const path of paths) {
@@ -197,7 +197,7 @@ export function tracking(partial: boolean) {
       if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
       // Recording needs Git's answer even when a source update is still running.
-      if (reply?.question.startsWith('paths-')) return { answer: { questions: [reply.question], updated: true } };
+      if (reply !== undefined && kindOf(reply.question) === 'recording') return { answer: { questions: [reply.question], updated: true } };
       return undefined;
     },
     update() {

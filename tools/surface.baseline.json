@@ -3634,6 +3634,7 @@
         "daemonRuns": "function",
         "decidesResolution": "function",
         "fetchedSourceIndexPath": "function",
+        "fileStamps": "function",
         "gitDigests": "function",
         "gitState": "function",
         "holdFile": "function",
@@ -3696,6 +3697,7 @@
         "physical": "function",
         "readTexts": "function",
         "recentFixes": "function",
+        "statChanges": "function",
         "untrackedFiles": "function",
         "workingTreeChanges": "function"
       },

@@ -21,6 +21,7 @@ import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
 import type { RunnerProjects } from './left-out.js';
+import { IGNORE_FILE, IGNORE_HEADER, SEAM_FOLDER, SEAM_MODULE } from './seam-files.js';
 import storyRuns from './story-run.cjs';
 
 export interface SelectionRun {
@@ -251,10 +252,6 @@ export function writeSeamModule(run: Pick<SelectionRun, 'made'>, id: string, sou
   }
 }
 
-/** What every module this seam writes is named after, whichever runner wrote it. */
-const SEAM_MODULE = 'test-selection-';
-const IGNORE_FILE = '.gitignore';
-
 /**
  * Where a seam's module for `role` in this run goes: `.variance-authority/` in
  * the configuration's directory, named for the run rather than for the seam.
@@ -264,7 +261,7 @@ const IGNORE_FILE = '.gitignore';
  * The run directory already carries a pid and a uuid; the same stamp names it.
  */
 export function seamModuleId(configRoot: string, run: SelectionRun, role: 'setup' | 'case-runner' | `global-setup-${string}` | `global-inputs-${string}`): string {
-  return resolve(configRoot, '.variance-authority', `${SEAM_MODULE}${role}-${runStamp(run)}.mjs`);
+  return resolve(configRoot, SEAM_FOLDER, `${SEAM_MODULE}${role}-${runStamp(run)}.mjs`);
 }
 
 /**
@@ -284,7 +281,6 @@ export function seamModuleId(configRoot: string, run: SelectionRun, role: 'setup
  * it, so a directory is left as the run found it. The seam knows its own by the
  * first line, which every release writes alike.
  */
-const IGNORE_HEADER = '# Written by @variance-authority/sense for the run in progress.\n';
 const IGNORE = `${IGNORE_HEADER}${IGNORE_FILE}\n${SEAM_MODULE}*\n`;
 
 function writeShim(run: Pick<SelectionRun, 'made'>, id: string, source: string): string {

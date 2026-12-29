@@ -36,6 +36,26 @@ export interface WorkingTreeChanges {
   readonly gone: readonly string[];
 }
 
+/** As many characters of names as one git command line takes here: Windows refuses one past 32,767. */
+const NAMES_PER_COMMAND = 16_000;
+
+/**
+ * The commands that ask git which of `names` differ from `HEAD`, untracked ones
+ * included: it walks those paths alone, never the whole tree. Names go as they
+ * are spelled, never as patterns, and `options` go to each command.
+ */
+export function* statusWithin(names: readonly string[], options: readonly string[] = []): Generator<readonly string[]> {
+  // bound: the names, in command lines of at most NAMES_PER_COMMAND characters
+  for (let first = 0; first < names.length; ) {
+    let last = first;
+    for (let length = 0; last < names.length && (last === first || length + names[last]!.length + 1 <= NAMES_PER_COMMAND); last += 1) length += names[last]!.length + 1;
+    yield [...EVERY_PATH, ...options, '--', ...names.slice(first, last)];
+    first = last;
+  }
+}
+
+const EVERY_PATH = ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'];
+
 /**
  * The tracked files of the checkout at `root` whose size or times are not what git's index holds, read from the disk
  * for every one of them. `undefined` when git cannot answer. A file rewritten with the bytes it had is among them.
@@ -76,10 +96,11 @@ export async function workingTreeChanges(root: string, prefix: string, candidate
     }
     return false;
   })) return undefined;
-  const args = candidates === undefined
-    ? ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))]
-    : ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=none', '--untracked-files=all', '--', ...(candidates ?? [])];
-  let status: string;
+  const submodules = ['--ignore-submodules=none'];
+  const commands = candidates === undefined
+    ? [['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))]]
+    : candidates === null ? [[...EVERY_PATH, ...submodules]] : statusWithin(candidates, submodules);
+  let status = '';
   try {
     // A full check seeds every named query, including after Git configuration changes.
     // Only git add enforces sparse checkout rules for new files outside the cone.
@@ -87,7 +108,7 @@ export async function workingTreeChanges(root: string, prefix: string, candidate
       const sparse = await run('git', ['config', '--bool', '--default', 'false', 'core.sparseCheckout'], { cwd: root });
       if (sparse.stdout.trim() !== 'false') return undefined;
     }
-    ({ stdout: status } = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT }));
+    for (const command of commands) status += (await run('git', [...command], { cwd: root, maxBuffer: MAX_OUTPUT })).stdout;
   } catch {
     return undefined;
   }
@@ -154,9 +175,10 @@ export async function workingTreeChanges(root: string, prefix: string, candidate
   }
 
   // A staged deletion followed by a new file at the same name gives both D and ??.
-  if (candidates !== undefined && gone.length > 0) {
+  // A folder and a file in it may be asked in two commands, which both name the file.
+  if (candidates !== undefined) {
     const present = new Set(changed);
-    return { changed, gone: gone.filter((path) => !present.has(path)) };
+    return { changed: [...present], gone: [...new Set(gone)].filter((path) => !present.has(path)) };
   }
   return { changed, gone };
 }

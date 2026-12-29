@@ -113,6 +113,14 @@ pub fn index_reads(root: String, index: String, paths: Option<Vec<String>>) -> A
     off_thread_on_libuv(move || Ok(paths.is_none_or(|paths| crate::index_reads::any(&root, &index, &paths))))
 }
 
+/// How each of `paths`, relative to `root`, looks on disk, a link as itself; `null` for one that is not there.
+///
+/// bound: the paths that differ from git's index, and those the last answer named
+#[napi(ts_return_type = "Promise<(string | null)[]>")]
+pub fn file_stamps(root: String, paths: Vec<String>) -> AsyncTask<OffThread<Vec<Option<String>>>> {
+    off_thread_on_libuv(move || Ok(crate::file_stamp::looks(Path::new(&root), &paths)))
+}
+
 /// What the system told of a checkout since the last time.
 #[napi(object, object_from_js = false)]
 pub struct TreeTold {

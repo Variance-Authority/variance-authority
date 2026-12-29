@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { daemonPlaces } from '@variance-authority/sense/source-index';
@@ -81,4 +81,18 @@ it('stops on a file it cannot read or write, rather than taking it for one that 
   expect(() => held.keep()).toThrow();
   expect(() => answer(index, 'a', false)).toThrow();
   held.release();
+});
+
+it('takes away a question for the changed paths that it cannot write in, so whoever asked reads them itself', () => {
+  const target = join(cache, 'target');
+  mkdirSync(questions, { recursive: true });
+  writeFileSync(target, '');
+  for (const updated of [true, false]) {
+    writeFileSync(join(questions, 'paths-1-1'), '', { mode: 0o444 });
+    symlinkSync(target, join(questions, 'changes-1-2'));
+    answer(index, 'paths-1-1', updated, 'paths');
+    answer(index, 'changes-1-2', updated, 'paths');
+    expect(questionsAt(index)).toEqual([]);
+  }
+  expect(readFileSync(target, 'utf8')).toBe('');
 });

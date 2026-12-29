@@ -6,7 +6,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { workingTreeChanges } from '@variance-authority/sense/checkout';
 import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { asksForChanges, machine, moves, tracking, type Step } from './daemon.js';
+import { kindOf, machine, moves, tracking, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
 import { hearGit, hearTree, unheard, type Watcher } from './daemon-watch.js';
 
@@ -61,7 +61,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const look = async (question?: string): Promise<boolean> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared(heard);
-    const found = asksForChanges(question) && !git.partial ? await silent.found(tracked.known()) : [];
+    const found = question !== undefined && kindOf(question) !== 'index' && !git.partial ? await silent.found(tracked.known()) : [];
     if (found?.length !== 0) tracked.moved(found);
     // Nothing waits between these two: what is heard from here on is for the next look, and takes this answer back.
     const told = seen.since();

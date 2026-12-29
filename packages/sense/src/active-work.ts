@@ -11,6 +11,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitRead as git } from './git-plain.js';
 import { gitDirectoryNamed } from './git-pointer.js';
+import { statusWithin } from './working-tree-changes.js';
 
 /** The newest modification time of `files`, in milliseconds; undefined when none exists. */
 function newest(files: readonly string[]): number | undefined {
@@ -42,9 +43,6 @@ export function worktreeMoved(path: string, changed: readonly string[] = []): nu
   return newest([join(dir, 'index'), join(dir, 'HEAD'), join(dir, 'logs', 'HEAD'), ...changed.map((file) => join(path, file))]);
 }
 
-/** As many bytes of names as one git command line takes here: Windows refuses one past 32,767 characters. */
-const NAMES_PER_COMMAND = 16_000;
-
 /**
  * The files among `scope`, from the top level, that differ in the worktree at
  * `path` from its HEAD, untracked ones included: git walks those paths alone,
@@ -52,13 +50,8 @@ const NAMES_PER_COMMAND = 16_000;
  */
 export function editsWithin(path: string, scope: readonly string[]): readonly string[] {
   const edits: string[] = [];
-  // bound: the asked files, in command lines of at most NAMES_PER_COMMAND bytes
-  for (let first = 0; first < scope.length; ) {
-    let last = first;
-    for (let bytes = 0; last < scope.length && (last === first || bytes + scope[last]!.length + 1 <= NAMES_PER_COMMAND); last += 1) bytes += scope[last]!.length + 1;
-    const said = git(path, ['--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...scope.slice(first, last)]);
-    edits.push(...said.split('\0').filter((entry) => entry.length > 3).map((entry) => entry.slice(3)));
-    first = last;
+  for (const command of statusWithin(scope)) {
+    edits.push(...git(path, command).split('\0').filter((entry) => entry.length > 3).map((entry) => entry.slice(3)));
   }
   return edits;
 }

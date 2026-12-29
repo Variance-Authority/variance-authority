@@ -19,6 +19,22 @@ pub(crate) fn stamp(path: &Path) -> Option<Stamp> {
     of(&metadata)
 }
 
+/// What `looks` says of a folder, whose own times do not tell what moved inside it.
+const FOLDER: &str = "folder";
+
+/// How each of `paths`, relative to `root`, looks now, a link as itself: text that is equal while the file is.
+pub(crate) fn looks(root: &Path, paths: &[String]) -> Vec<Option<String>> {
+    let look = |path: &String| {
+        let metadata = std::fs::symlink_metadata(root.join(path)).ok()?;
+        if metadata.is_dir() {
+            return Some(FOLDER.to_owned());
+        }
+        let Stamp { size, modified, nanos, changed, inode } = of(&metadata)?;
+        Some(format!("{inode} {size} {modified} {nanos} {changed}"))
+    };
+    paths.iter().map(look).collect()
+}
+
 pub(crate) fn of(metadata: &std::fs::Metadata) -> Option<Stamp> {
     #[cfg(unix)]
     {

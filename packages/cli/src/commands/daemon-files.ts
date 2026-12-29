@@ -5,6 +5,7 @@
 import { closeSync, constants, fstatSync, openSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { daemonPlaces, daemonRuns, holdFile, type HeldFile } from '@variance-authority/sense/source-index';
+import { kindOf } from './daemon.js';
 
 /** This process's hold on a checkout. */
 export interface Claim {
@@ -68,6 +69,10 @@ export function answer(index: string, question: string, updated: boolean, change
       closeSync(fd);
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    // Taken away, a question for the changed paths has no list, and whoever asked reads them itself. Any other question
+    // taken away is an index that is current, so there the error stands.
+    if (kindOf(question) === 'index') throw error;
+    rmSync(path, { recursive: true, force: true });
   }
 }

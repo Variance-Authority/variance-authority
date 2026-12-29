@@ -37,9 +37,31 @@ pub(crate) fn said(why: &str) -> String {
     format!("variance: {why}; this answer may miss the latest edits\n")
 }
 
+/// What a question waits for. The daemon reads it from the file's name (`kindOf` in `daemon.ts`), because it hears of
+/// the file as soon as it is made and may read it before anything is written in it.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    /// The index and its follow-ups. Answered by the file going away.
+    Index,
+    /// The changed files, once the index holds them.
+    Selection,
+    /// The changed files, as soon as Git has checked them.
+    Recording,
+}
+
+impl Kind {
+    fn prefix(self) -> &'static str {
+        match self {
+            Kind::Index => "",
+            Kind::Selection => "changes-",
+            Kind::Recording => "paths-",
+        }
+    }
+}
+
 /// Whether the daemon says the index holds every edit made before this call, or why it does not; `None` at once where none runs.
 pub(crate) fn caught_up(index: &Path) -> Option<Result<(), String>> {
-    ask(index, "").map(|result| result.map(|_| ()))
+    ask(index, Kind::Index).map(|result| result.map(|_| ()))
 }
 
 /// The changes Git confirmed for this question. Only a complete reply can replace a scan.
@@ -51,26 +73,26 @@ pub struct DaemonChanges {
 }
 
 pub(crate) fn changes(index: &Path) -> Option<DaemonChanges> {
-    changed_paths(index, "changes-")
+    changed_paths(index, Kind::Selection)
 }
 
 /// The same Git evidence, without waiting for publication of the source index.
 pub(crate) fn paths(index: &Path) -> Option<DaemonChanges> {
-    changed_paths(index, "paths-")
+    changed_paths(index, Kind::Recording)
 }
 
-fn changed_paths(index: &Path, prefix: &str) -> Option<DaemonChanges> {
-    let bytes = ask(index, prefix)?.ok()?;
+fn changed_paths(index: &Path, kind: Kind) -> Option<DaemonChanges> {
+    let bytes = ask(index, kind)?.ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
-fn ask(index: &Path, prefix: &str) -> Option<Result<Vec<u8>, String>> {
+fn ask(index: &Path, kind: Kind) -> Option<Result<Vec<u8>, String>> {
     let index = index.to_str()?;
     if !alive(index) {
         return None;
     }
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
-    let asked = format!("{}/{prefix}{}-{}", questions(index), std::process::id(), now.as_nanos());
+    let asked = format!("{}/{}{}-{}", questions(index), kind.prefix(), std::process::id(), now.as_nanos());
     // A folder of the same name made anew holds none of the questions of the one before.
     let folder = || fs::metadata(questions(index)).ok().map(|found| found.created().ok());
     let first = folder();
@@ -90,7 +112,7 @@ fn ask(index: &Path, prefix: &str) -> Option<Result<Vec<u8>, String>> {
             Ok(file) if file.len() > 0 => {
                 let answer = fs::read(&asked).ok();
                 let _ = fs::remove_file(&asked);
-                if !prefix.is_empty() && folder() == first {
+                if kind != Kind::Index && folder() == first {
                     return Some(Ok(answer.unwrap_or_default()));
                 }
                 return Some(Err("`variance daemon` could not update the index, and its output says why".to_owned()));

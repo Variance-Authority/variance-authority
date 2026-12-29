@@ -86,6 +86,7 @@ it('takes everything as moved before each question where its own watch could not
 
 it('takes what the index update writes beside the index as no edit where Watchman is absent', async () => {
   present = false;
+  mkdirSync(join(folder, 'cache/index.asked'), { recursive: true });
   const told = await heard(false, 'cache/index');
   questions({ files: ['cache/index', 'cache/index.new'], asked: [] });
   questions({ files: ['cache/index', 'cached.ts', 'src/a.ts'], asked: ['first'] });
@@ -118,6 +119,25 @@ it('finds a file that moved unheard once, and again when it is edited while git 
   expect(await silent.found([])).toEqual([]);
   rmSync(join(folder, 'a.ts'));
   expect(await silent.found([])).toEqual(['a.ts']);
+});
+
+it('finds each commit of a submodule, whose folder looks the same after it', async () => {
+  const git = (at: string, ...args: string[]): void => { execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], { cwd: at }); };
+  const sub = join(folder, 'sub');
+  const commit = (message: string): void => git(sub, 'commit', '-q', '--allow-empty', '-m', message);
+  git(folder, 'init', '-q');
+  git(folder, 'init', '-q', 'sub');
+  commit('base');
+  git(folder, 'add', 'sub');
+  git(folder, 'commit', '-qm', 'base');
+  const silent = unheard(folder);
+  expect(await silent.found([])).toEqual([]);
+  commit('one');
+  expect(await silent.found([])).toEqual(['sub']);
+  expect(await silent.found([])).toEqual([]);
+  git(sub, 'reset', '-q', '--hard', 'HEAD~1');
+  commit('two');
+  expect(await silent.found([])).toEqual(['sub']);
 });
 
 it('cannot say what moved where git cannot', async () => {

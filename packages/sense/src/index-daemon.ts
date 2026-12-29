@@ -6,7 +6,10 @@
 
 // compass: variance-authority.reach.source-index
 
+import { join } from 'node:path';
 import { native, nativeRefusal } from './addon.js';
+import { gitReading } from './git-plain.js';
+import { writtenByRun } from './test-selection/seam-files.js';
 
 /** Where the daemon of the index at `index` keeps its files; native names them, because it asks with them too. */
 export function daemonPlaces(index: string): DaemonPlaces {
@@ -72,10 +75,25 @@ export async function gitState(root: string): Promise<GitState | undefined> {
 /**
  * Whether the index at `index` is read from any of `paths`, relative to `root`:
  * the checkout's own files, the installed packages, and what decides which files
- * git lists. Undefined paths, and what nobody can say, count as read.
+ * git lists. Undefined paths, and what nobody can say, count as read. What a
+ * test run writes for itself is not read, so the run does not wait for it.
  */
 export async function indexReads(root: string, index: string, paths: readonly string[] | undefined): Promise<boolean> {
-  return await native()?.indexReads(root, index, paths && [...paths]) ?? true;
+  return await native()?.indexReads(root, index, paths?.filter((path) => !writtenByRun(root, path))) ?? true;
+}
+
+/**
+ * How each of `paths`, relative to `root`, looks on disk now, a link as itself:
+ * equal while the file is not written, replaced or moved. A folder git names is
+ * a submodule, which looks like the commit it has checked out. Undefined for a
+ * path that is not there.
+ */
+export async function fileStamps(root: string, paths: readonly string[]): Promise<readonly (string | undefined)[]> {
+  const addon = native();
+  if (addon === undefined) throw new Error(`\`variance daemon\` needs the native addon, which did not load: ${nativeRefusal()}`);
+  // bound: git runs once for each submodule among them
+  return Promise.all((await addon.fileStamps(root, [...paths])).map(async (stamp, at) =>
+    stamp === 'folder' ? gitReading(join(root, paths[at]!), ['rev-parse', 'HEAD']).catch(() => stamp) : stamp ?? undefined));
 }
 
 /** What Watchman says moved below a checkout. */

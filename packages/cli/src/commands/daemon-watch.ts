@@ -6,10 +6,9 @@
 
 // compass: variance-authority.reach.source-index
 
-import { lstat } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, relative } from 'node:path';
 import { statChanges } from '@variance-authority/sense/checkout';
-import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { fileStamps, gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
 import { questions } from './daemon.js';
 
@@ -142,19 +141,20 @@ export interface Unheard {
 }
 
 export function unheard(root: string): Unheard {
-  let seen = new Map<string, string>();
-  const stamps = (paths: Iterable<string>): Promise<[string, string][]> => Promise.all([...paths].map(async (path) => {
-    const stat = await lstat(join(root, path), { bigint: true }).catch(() => undefined);
-    return [path, stat === undefined ? 'gone' : [stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].join(' ')];
-  }));
+  // A file that is gone is kept with no stamp, so it is told once.
+  let seen = new Map<string, string | undefined>();
+  const stamps = async (paths: readonly string[]): Promise<(readonly [string, string | undefined])[]> => {
+    const now = await fileStamps(root, paths);
+    return paths.map((path, at) => [path, now[at]] as const);
+  };
   const saw = async (paths: readonly string[]): Promise<void> => {
     for (const [path, stamp] of await stamps(paths)) seen.set(path, stamp);
   };
   const found = async (known: readonly string[]): Promise<readonly string[] | undefined> => {
     const tracked = await statChanges(root);
     if (tracked === undefined) return undefined;
-    const now = await stamps(new Set([...tracked, ...known]));
-    const moved = now.filter(([path, stamp]) => seen.get(path) !== stamp).map(([path]) => path);
+    const now = await stamps([...new Set([...tracked, ...known])]);
+    const moved = now.filter(([path, stamp]) => !seen.has(path) || seen.get(path) !== stamp).map(([path]) => path);
     seen = new Map(now);
     return moved;
   };
