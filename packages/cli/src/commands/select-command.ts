@@ -46,7 +46,7 @@ import { explainedOutput } from './select-explain.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
 import { handedChange, journeyAsked } from './select-handed.js';
 import type { Leg } from './select-leg.js';
-import { entered, readOnce, selectionOnce, type Cutting } from './select-recorded.js';
+import { besideMainline, entered, readOnce, selectionOnce, type Cutting } from './select-recorded.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { selectionOf } from './select-tested-state.js';
 import { testedDecision } from './select-tested.js';
@@ -144,13 +144,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (request.execution !== undefined && found.held && read === undefined) journeyAsked(patch, request);
   const { root, since, ranAt, suite } = request;
   const noGit = request.noGit === true;
-  const once = readOnce({
+  const once = await besideMainline(readOnce({
     root, noGit,
     ...(suite === undefined ? {} : { suite }),
     ...(named === undefined ? { located: found.at } : { execution: named }),
     ...(patch === undefined ? {} : { patch }),
     ...(since === undefined ? {} : { since }),
-  }, cutting, found.source);
+  }, cutting, found.source), found.at, root, suite);
   const ordinary = { ...selectionOnce(once, cutting)!, ...(read === undefined ? {} : { read }) };
   const decision = ranAt === undefined || since === undefined ? undefined
     : await testedDecision({ root, since, ranAt, suite, noGit }, ordinary, selectSuite);

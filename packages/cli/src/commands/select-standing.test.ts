@@ -358,27 +358,18 @@ describe('a test that did not run at the journal commit', () => {
     expect(said.err).toContain(`commit ${gone.slice(0, 12)} is not in this checkout's object store. Fetch it with \`git fetch origin ${gone}\`, or check out every commit: \`fetch-depth: 0\` with \`filter: tree:0\` on \`actions/checkout\``);
   });
 
-  it('refuses a runs record that is not JSON, by the file it read', async () => {
+  it.each([
+    ['is not JSON', (runs: string) => writeFileSync(runs, '{')],
+    ['is there and cannot be read', (runs: string) => { rmSync(runs); mkdirSync(runs); }],
+  ])('chooses by imports beside a runs record that %s, and names the file it read', async (_, spoil) => {
     const { root, file } = await partialRun();
-    writeFileSync(commitRunsFile(file), '{');
+    spoil(commitRunsFile(file));
+    writeFileSync(join(root, 'src/near.ts'), 'export const near = 9;\n');
 
-    const refused = selectOutput({ cwd: root, format: 'plain' });
+    const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    await expect(refused).rejects.toBeInstanceOf(OperatorError);
-    await expect(refused).rejects.toThrow(`the runs record at ${commitRunsFile(file)} is not JSON`);
-    await expect(refused).rejects.toThrow(/tests that should run\.$/);
-  });
-
-  it('refuses a runs record that is there and cannot be read, rather than reading it as absent', async () => {
-    const { root, file } = await partialRun();
-    rmSync(commitRunsFile(file));
-    mkdirSync(commitRunsFile(file));
-
-    const refused = selectOutput({ cwd: root, format: 'plain' });
-
-    await expect(refused).rejects.toBeInstanceOf(OperatorError);
-    await expect(refused).rejects.toThrow(`the runs record at ${commitRunsFile(file)} could not be read`);
-    await expect(refused).rejects.toThrow(/tests that should run\.$/);
+    expect(said.out).toBe('test/far.test.ts\ntest/gone.test.ts\n');
+    expect(said.err).toContain(`the runs record at ${commitRunsFile(file)} could not be read`);
   });
 
   it("runs, from a worktree that has not run, what the primary checkout's runs record says last ran before the journal's commit", async () => {
@@ -395,7 +386,7 @@ describe('a test that did not run at the journal commit', () => {
     expect(said.err).toContain(`1 test file last ran at ${P.slice(0, 12)}, before the journal's commit`);
   });
 
-  it("refuses the primary checkout's unreadable runs record from a worktree without telling it to delete that record", async () => {
+  it("names the primary checkout's unreadable runs record from a worktree without telling it to delete that record", async () => {
     // Spelled as git spells it, so the worktree finds the primary checkout's layer under the key it was written by.
     const { root, file } = await partialRun(realpathSync(mkdtempSync(join(tmpdir(), 'va-select-standing-'))));
     writeFileSync(commitRunsFile(file), '{');
@@ -403,11 +394,11 @@ describe('a test that did not run at the journal commit', () => {
     execFileSync('git', ['worktree', 'add', '--quiet', '--detach', worktree, 'HEAD'], { cwd: root });
     process.chdir(worktree);
 
-    const refused = selectOutput({ cwd: worktree, format: 'plain' });
+    const said = await selectOutput({ cwd: worktree, format: 'plain' });
 
-    await expect(refused).rejects.toThrow(`the runs record at ${commitRunsFile(file)} is not JSON`);
-    await expect(refused).rejects.toThrow("tests that should run. It is another checkout's record, read here because this checkout holds none of its own.");
-    await expect(refused).rejects.not.toThrow(/run the suite|delete it/i);
+    expect(said.out).toBe('test/far.test.ts\ntest/gone.test.ts\ntest/near.test.ts\n');
+    expect(said.err).toContain(`the runs record at ${commitRunsFile(file)} could not be read`);
+    expect(said.err).not.toMatch(/run the suite|delete it/i);
   });
 
   it('says a runs record that is not JSON went unread under `--diff`, and does not refuse', async () => {
@@ -418,7 +409,7 @@ describe('a test that did not run at the journal commit', () => {
 
     const said = await selectOutput({ cwd: root, format: 'plain', diff: patch });
 
-    expect(said.err).toContain(`the runs record at ${commitRunsFile(file)} is not JSON`);
+    expect(said.err).toContain(`the runs record at ${commitRunsFile(file)} could not be read`);
     expect(said.err).toContain("so whether a test file last ran before the journal's commit is not said");
   });
 

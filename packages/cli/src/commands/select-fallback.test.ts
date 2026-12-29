@@ -15,9 +15,6 @@ import { indexOutput } from './index-command.js';
 import { selectOutput, selectSuite } from './select-command.js';
 import type { SuiteRequest } from './select-suite.js';
 
-const place = vi.hoisted(() => ({ isCI: false }));
-vi.mock('ci-info', () => ({ get isCI() { return place.isCI; } }));
-
 /**
  * `variance select` over a checkout of two packages, each a module and the
  * test that imports it, for each reason there is no record to ask: the
@@ -46,7 +43,6 @@ describe('a selection the record cannot narrow', () => {
   });
 
   afterEach(() => {
-    place.isCI = false;
     process.chdir(cwd);
     vi.unstubAllEnvs();
   });
@@ -227,7 +223,7 @@ describe('a selection the record cannot narrow', () => {
     editA(root)();
     execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '-am', 'change'], { cwd: root });
     process.chdir(root);
-    place.isCI = true;
+    vi.stubEnv('CI', 'true');
 
     await expect(selectSuite({ root })).rejects.toThrow(/no merge base with the mainline.*fetch-depth: 0/s);
   });
@@ -361,7 +357,7 @@ describe('a selection the record cannot narrow', () => {
     const { root } = checkout();
     editA(root)();
     process.chdir(root);
-    place.isCI = true;
+    vi.stubEnv('CI', 'true');
 
     expect([...(await selectSuite({ root, since: 'HEAD' })).skip]).toEqual([B]);
   });

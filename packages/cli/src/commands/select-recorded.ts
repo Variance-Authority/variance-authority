@@ -6,6 +6,7 @@ import type { LineRange } from '@variance-authority/sense/change';
 import type { SelectionReason } from '@variance-authority/sense/narrowing';
 import { recutSelection, selectRecorded, type SelectionAsked } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
+import { probesGap, probesNote } from './probes-gap.js';
 import type { Leg } from './select-leg.js';
 import { placingOf, suiteAnswer, type SuiteReading } from './select-suite.js';
 import type { TestSelection } from './select.js';
@@ -56,6 +57,19 @@ export function readOnce(asked: Omit<SelectionAsked, 'atDistance' | 'environment
   if (answered === undefined) throw new OperatorError('the record cannot be read against this change');
   if (answered.answer === undefined) throw new OperatorError(answered.refused);
   return { answer: answered.answer, ...(source === undefined ? {} : { source }) };
+}
+
+/**
+ * `once` with the mainline's record this machine holds named beside the probes
+ * gap, where it is cut under this build's probes and `record` is not.
+ */
+export async function besideMainline(once: ReadOnce, record: string, root: string, suite?: string): Promise<ReadOnce> {
+  if (!once.answer.includes('was cut under the probes')) return once;
+  const gap = await probesGap(record, root, suite);
+  if (gap?.current === undefined) return once;
+  const { current: _, ...alone } = gap;
+  const spelled = (note: string) => JSON.stringify(note.replace(/\.$/, '')).slice(1, -1);
+  return { ...once, answer: once.answer.replaceAll(spelled(probesNote(alone)), () => spelled(probesNote(gap, undefined, '--execution'))) };
 }
 
 /** The selection as sets, cut to the leg asked for, or `undefined` where the reading holds no distance to cut by. */

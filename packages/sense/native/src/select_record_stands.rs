@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::charge::{self, Charged};
 use super::lines::in_record;
-use super::standing::Stand;
+use super::standing::{charged_from, Stand};
 use super::{imports, mainline_fork, patch, regions, rowless, source, source::Worktree, Snapshot};
 use crate::cli::root_config;
 use crate::import_choice::many;
@@ -44,25 +44,24 @@ pub(super) fn own_change(root: &Path, since: Option<&str>) -> Option<(Vec<String
     }
 }
 
-/// What changed since each stand, those no commit answers for first, or none where git cannot say. A file that did not move between
-/// the stand and the record's `commit` keeps the reading `full` gives it.
-pub(super) fn since<'p>(root: &Path, stands: Vec<Stand>, commit: &str, now: &Worktree, full: &[patch::File<'p>]) -> Option<Vec<Since<'p>>> {
+/// What changed since each stand, those no commit answers for first. A file that did not move between the
+/// stand and the record's `commit` keeps the reading `full` gives it. A stand git cannot diff is lost, and
+/// `notes` stops saying that its tests are charged from there.
+pub(super) fn since<'p>(
+    root: &Path,
+    stands: Vec<Stand>,
+    commit: &str,
+    now: &Worktree,
+    full: &[patch::File<'p>],
+    notes: &mut Vec<String>,
+) -> Option<Vec<Since<'p>>> {
     let text = root.to_str()?;
-    let (gone, stands): (Vec<_>, Vec<_>) = stands.into_iter().partition(|stand| stand.unread.is_some());
-    let own = if gone.is_empty() { None } else { own_change(root, None) };
-    let base = own.as_ref().and_then(|(_, base)| Some((mainline_fork::said(text, &["merge-base", base, "HEAD"])?, base.clone())));
-    let lost = gone.into_iter().map(|stand| {
-        let files = match &own {
-            Some((names, _)) => names.iter().map(|name| patch::File::part(name.clone(), Vec::new())).collect(),
-            None => full.iter().map(patch::File::again).collect(),
-        };
-        Some(Since { stand, files, ignored: Vec::new(), lost: Some(Lost { base: base.clone(), why: None }) })
-    });
     let whole: HashMap<_, _> = full.iter().map(|file| (file.change.file.as_str(), file)).collect();
-    let read = |stand: Stand| {
+    let read = |stand: &Stand| {
         let diff = now.diff(&stand.commit, None)?;
         let moved: HashSet<_> = now.names(&stand.commit, Some(commit), false)?.into_iter().collect();
-        let files = patch::changes(&diff)?.iter().map(|file| {
+        let changes = patch::changes(&diff)?;
+        let files = changes.iter().map(|file| {
             let name = file.change.file.as_str();
             let record = whole.get(name).copied();
             match record {
@@ -72,10 +71,31 @@ pub(super) fn since<'p>(root: &Path, stands: Vec<Stand>, commit: &str, now: &Wor
                     patch::File::part(name.to_owned(), in_record(record, &at, &file.ranges()))
                 }
             }
-        }).collect();
-        Some(Since { stand, files, ignored: Vec::new(), lost: None })
+        });
+        Some(files.collect::<Vec<_>>())
     };
-    lost.chain(stands.into_iter().map(read)).collect()
+    let (mut gone, mut held) = (Vec::new(), Vec::new());
+    for stand in stands {
+        if stand.unread.is_some() {
+            gone.push(stand);
+        } else if let Some(files) = read(&stand) {
+            held.push(Since { stand, files, ignored: Vec::new(), lost: None });
+        } else {
+            let charged = charged_from(&stand, &commit[..12]);
+            notes.retain(|note| *note != charged);
+            gone.push(stand);
+        }
+    }
+    let own = if gone.is_empty() { None } else { own_change(root, None) };
+    let base = own.as_ref().and_then(|(_, base)| Some((mainline_fork::said(text, &["merge-base", base, "HEAD"])?, base.clone())));
+    let lost = gone.into_iter().map(|stand| {
+        let files = match &own {
+            Some((names, _)) => names.iter().map(|name| patch::File::part(name.clone(), Vec::new())).collect(),
+            None => full.iter().map(patch::File::again).collect(),
+        };
+        Since { stand, files, ignored: Vec::new(), lost: Some(Lost { base: base.clone(), why: None }) }
+    });
+    Some(lost.chain(held).collect())
 }
 
 impl<'p> Since<'p> {

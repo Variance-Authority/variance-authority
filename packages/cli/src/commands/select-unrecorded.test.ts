@@ -11,8 +11,6 @@ import { unrecordedBy } from './select-fallback.js';
 import { moduleOf } from './select-leg-record.fixture.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 
-const place = vi.hoisted(() => ({ isCI: false }));
-vi.mock('ci-info', () => ({ get isCI() { return place.isCI; } }));
 
 /**
  * A test file the record does not hold, beside those it does: the imports
@@ -48,7 +46,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  place.isCI = false;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -111,7 +108,7 @@ it('answers from the record in CI where no source index was published, building 
     modules: [moduleOf('src/value.ts', SOURCE, 3, [RECORDED], 'value')],
   });
   writeFileSync(join(root, 'src/value.ts'), SOURCE.replace('1', '2'));
-  place.isCI = true;
+  vi.stubEnv('CI', 'true');
 
   const selection = await selectSuite({ root });
 

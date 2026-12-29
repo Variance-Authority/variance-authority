@@ -33,20 +33,21 @@ describe('the base a selection reads its diff from', () => {
     vi.unstubAllEnvs();
   });
 
-  it('reads the diff from `since` for a record that names no commit', async () => {
+  it('chooses by imports for a record that names no commit, over the diff from `since`', async () => {
     const { root } = checkout();
     const { commit: _, ...uncommitted } = snapshot('unused');
     await writeTestCoverage(testCoverageFile(root), uncommitted);
+    mkdirSync(join(root, 'test'), { recursive: true });
+    writeFileSync(join(root, 'test/beta.test.ts'), "import '../src/widget';\n");
     writeFileSync(join(root, 'src/widget.ts'), SOURCE.replace("return 'b';", "return 'c';"));
     process.chdir(root);
     await indexOutput({ cwd: root });
 
-    const { skip } = await selectSuite({ root, since: 'HEAD' });
+    const { skip, reading } = await selectSuite({ root, since: 'HEAD' });
 
-    // No commit means no text to check the line ranges against, so the changed
-    // module is charged whole: both tests that entered it run, and only the one
-    // that entered nothing is skipped.
-    expect([...skip]).toEqual(['test/gamma.test.ts']);
+    // No commit means no text its line ranges belong to, so what it recorded is not read.
+    expect([...skip]).toEqual(['test/alpha.test.ts', 'test/gamma.test.ts']);
+    expect(selectionNotes(reading)).toContain('names no commit');
   });
 
   it('reads the diff from the record\'s commit, not from a later `since`', async () => {

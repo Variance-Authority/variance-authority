@@ -27,7 +27,7 @@ export function journeyAsked(patch: string | undefined, { since, atDistance }: P
     );
   }
   if (/^diff --git /mu.test(patch)) return;
-  const first = patch.trimStart().split('\n')[0]!;
+  const first = patch.split('\n').find((line) => line.trim() !== '') ?? '(empty)';
   throw new OperatorError(/^@@ /mu.test(patch)
     ? `\`--execution\` reads the lines a change moved from the blobs \`git diff\` names on its \`index\` line, and the patch handed in is a plain unified diff, starting \`${first}\`, which names none. Hand in \`git diff\` of the change, committed or in the working tree.`
     : `\`--execution\` selects by changed lines, and the change handed in is a list of paths, starting \`${first}\`. ` +

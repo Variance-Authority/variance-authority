@@ -237,7 +237,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     let Some(mut files) = patch::changes(&patch) else { return Some(unparsed()) };
     let mut since = match &now {
-        Some(now) => stands::since(root, stands, commit, now, &files)?,
+        Some(now) => stands::since(root, stands, commit, now, &files, &mut notes)?,
         None => Vec::new(),
     };
     let cut = |files: &mut Vec<patch::File<'_>>| -> Vec<String> {

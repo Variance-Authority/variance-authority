@@ -59,7 +59,7 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     notes.extend(declared);
     notes.extend(installed.says.iter().cloned());
 
-    let (changes, mut readings) = read(root.to_str()?, &tree, held, files)?;
+    let (changes, readings) = read(root.to_str()?, &tree, held, files)?;
     let readers = tree.declared_readers(changes.iter().map(|change| change.file.as_str()).chain(ignored.iter().map(String::as_str)));
     let mut picked = journey_select::select_lines(at, record.whole().ok()?, &changes, &tree, held.declines, &readers).ok()?;
     picked.unread.retain(|file| !installed.read.contains(file));
@@ -67,7 +67,6 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     for files in [&mut picked.whole, &mut picked.entered, &mut picked.unread, &mut picked.declined] {
         sort(files);
     }
-    readings.retain(|reading| !picked.declined.contains(&reading.file));
     let told = render::Told {
         at,
         commit: None,

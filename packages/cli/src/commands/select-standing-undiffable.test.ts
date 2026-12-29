@@ -1,20 +1,19 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { landRun } from '@variance-authority/sense/landing';
 import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
-import { diffToTree } from './since.js';
 
 // The fixtures have no mainline, which a CI run refuses to do without.
 vi.mock('ci-info', () => ({ isCI: false }));
 
-// Spied, not replaced: one case fails the diff from where a test last ran, and every other diff is git's.
-vi.mock('./since.js', async (original) => {
-  const actual = await original<typeof import('./since.js')>();
-  return { ...actual, diffToTree: vi.fn(actual.diffToTree) };
-});
+/** Leaves the commit and takes the tree it names, so git reads the one and cannot diff the other. */
+function loseTree(repo: ReturnType<typeof checkout>, commit: string): void {
+  const tree = repo.git('rev-parse', `${commit}^{tree}`).trim();
+  rmSync(join(repo.root, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
+}
 
 /**
  * A test placed at an earlier commit is charged what changed from there to the
@@ -32,7 +31,6 @@ describe('a test whose stand git cannot diff against the tree', () => {
   afterEach(() => {
     process.chdir(cwd);
     vi.unstubAllEnvs();
-    vi.mocked(diffToTree).mockReset();
   });
 
   it('leaves the tests that last ran at a commit git cannot diff against the tree to the imports, and names it', async () => {
@@ -42,8 +40,7 @@ describe('a test whose stand git cannot diff against the tree', () => {
     await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
     const C = repo.commit({ 'src/near.ts': sources(2, ['near'])['src/near.ts']! }, 'C');
     await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
-    const actual = await vi.importActual<typeof import('./since.js')>('./since.js');
-    vi.mocked(diffToTree).mockImplementation(async (from, tree, options) => (from === P ? undefined : actual.diffToTree(from, tree, options)));
+    loseTree(repo, P);
 
     const said = await repo.select();
 
@@ -59,8 +56,7 @@ describe('a test whose stand git cannot diff against the tree', () => {
     const C = repo.commit({ 'src/near.ts': sources(2, ['near'])['src/near.ts']! }, 'C');
     await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
     writeFileSync(join(repo.root, 'src/far.ts'), sources(2)['src/far.ts']!);
-    const actual = await vi.importActual<typeof import('./since.js')>('./since.js');
-    vi.mocked(diffToTree).mockImplementation(async (from, tree, options) => (from === P ? undefined : actual.diffToTree(from, tree, options)));
+    loseTree(repo, P);
 
     expect((await repo.select()).out).toBe('test/near.test.ts\n');
   });
@@ -74,8 +70,7 @@ describe('a test whose stand git cannot diff against the tree', () => {
     const C = repo.commit({ 'src/near.ts': sources(2, ['near'])['src/near.ts']! }, 'C');
     await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
     writeFileSync(join(repo.root, 'src/near.ts'), sources(3)['src/near.ts']!);
-    const actual = await vi.importActual<typeof import('./since.js')>('./since.js');
-    vi.mocked(diffToTree).mockImplementation(async (from, tree, options) => (from === P ? undefined : actual.diffToTree(from, tree, options)));
+    loseTree(repo, P);
 
     expect((await repo.select()).out).toBe('test/far.test.ts\n');
   });
@@ -127,8 +122,7 @@ describe('a test whose stand git cannot diff against the tree', () => {
     repo.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
     repo.git('switch', '--quiet', '-c', 'topic');
     writeFileSync(join(repo.root, 'src/far.ts'), edited);
-    const actual = await vi.importActual<typeof import('./since.js')>('./since.js');
-    vi.mocked(diffToTree).mockImplementation(async (from, tree, options) => (from === P ? undefined : actual.diffToTree(from, tree, options)));
+    loseTree(repo, P);
 
     const said = await repo.select();
 

@@ -45,10 +45,9 @@ describe('reading this checkout', () => {
     await expect(refused).rejects.toThrow('Run it in a git checkout');
   });
 
-  it('refuses a snapshot it cannot read, rather than reporting nothing recorded', async () => {
-    // The failure this whole subsystem is written to refuse. Something wrote
-    // this file, and an answer that skipped it would look exactly like a
-    // repository that never recorded anything.
+  it('names a snapshot it cannot read, rather than reporting nothing recorded', async () => {
+    // Something wrote this file, and an answer that did not say so would look
+    // exactly like a repository that never recorded anything.
     const root = mkdtempSync(join(tmpdir(), 'va-select-broken-'));
     const file = testCoverageFile(root);
     mkdirSync(join(file, '..'), { recursive: true });
@@ -56,7 +55,7 @@ describe('reading this checkout', () => {
 
     const refused = selectOutput({ cwd: root, format: 'plain' });
     await expect(refused).rejects.toThrow(
-      /could not be read: .*\. A run that ignored it would look exactly like a run that never had one\./su,
+      /the record at .* could not be read: .*, and git could not read what changed/su,
     );
     await expect(refused).rejects.not.toThrow(/[Dd]elete it|run once|record a new one/);
   });
@@ -69,7 +68,7 @@ describe('reading this checkout', () => {
     await writeTestCoverage(testCoverageFile(root), uncommitted);
 
     const refused = selectOutput({ cwd: root, format: 'plain' });
-    await expect(refused).rejects.toThrow(/names no commit.*`--since <ref>`/su);
+    await expect(refused).rejects.toThrow(/names no commit, and git could not read what changed.*Run it in a git checkout/su);
     await expect(refused).rejects.not.toThrow(/record the suite|run the suite/i);
   });
 

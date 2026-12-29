@@ -209,11 +209,11 @@ describe("a shard handed the reading its run's plan made (#2828)", () => {
 
   it('orders by the distances that reading measured, with no git and no index', async () => {
     const reading = join(dir, 'unit.json');
-    await writeFile(reading, JSON.stringify({ version: 1, input: { ground: { kind: 'read', distances: [
+    await writeFile(reading, JSON.stringify({ version: 4, once: { answer: JSON.stringify({ distances: [
       { test: 'test/near.test.ts', bearing: 'import', hops: 1 },
       { test: 'test/far.test.ts', bearing: 'import', hops: 3 },
       { test: 'test/unmet.test.ts', bearing: 'unexplained' },
-    ] } } }));
+    ] }) } }));
 
     const hops = await changeHops(dir, timed, dir, reading);
 
@@ -225,7 +225,7 @@ describe("a shard handed the reading its run's plan made (#2828)", () => {
     const reading = join(dir, 'mixed.json');
     await writeFile(reading, JSON.stringify({
       version: 3, queue: { reading: {} },
-      input: { ground: { distances: [{ test: 'test/near.test.ts', hops: 1 }] } },
+      once: { answer: JSON.stringify({ distances: [{ test: 'test/near.test.ts', hops: 1 }] }) },
     }));
 
     expect(await changeHops(dir, timed, dir, reading)).toEqual({ unread: `the reading ${reading} was made without \`--at-distance\`, so it measured no distances` });
@@ -233,7 +233,7 @@ describe("a shard handed the reading its run's plan made (#2828)", () => {
 
   it('says why when that reading measured no distances, and reads no git for them', async () => {
     const reading = join(dir, 'unit.json');
-    await writeFile(reading, JSON.stringify({ version: 1, input: { ground: { kind: 'read' } } }));
+    await writeFile(reading, JSON.stringify({ version: 4, once: { answer: '{}' } }));
 
     expect(await changeHops(dir, timed, dir, reading)).toEqual({ unread: `the reading ${reading} was made without \`--at-distance\`, so it measured no distances` });
   });

@@ -27,17 +27,17 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&W
     let published = crate::published_index::source_index(root)?;
     let root = root.to_str()?;
     let confirmed = !no_git && now.map_or_else(|| crate::cli::daemon::changes(&published).is_some(), |tree| tree.confirmed);
-    let private = if confirmed || writable(&published) { None } else { Some(private_index(&published).ok()?) };
-    let index = private.as_ref().map_or(published, |held| held.path().join(INDEX));
-    let index = index.to_str()?;
-    if !confirmed {
-        let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;
-        use super::super::source as index_source;
-        let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, None)?.ok()?;
-        if updated.refused.is_some() || updated.files == 0 {
+    let private = if confirmed || writable(&published) && brought(root, &published, &tsconfig, no_git) {
+        None
+    } else {
+        let own = private_index(&published).ok()?;
+        if !brought(root, &own.path().join(INDEX), &tsconfig, no_git) {
             return None;
         }
-    }
+        Some(own)
+    };
+    let index = private.as_ref().map_or(published, |held| held.path().join(INDEX));
+    let index = index.to_str()?;
     // A recovered prefix can answer browsing questions, but cannot justify skipping a test.
     let chain = OpenedChain::whole(read_chain(index).ok()??).ok()?;
     let mocking = Mocking::at(root, tsconfig.clone(), super::super::source::code_extensions());
@@ -49,14 +49,24 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&W
 
 const INDEX: &str = "source-index.bin";
 
+/// Whether the index at `index` was brought up to the checkout.
+fn brought(root: &str, index: &Path, tsconfig: &Tsconfig, no_git: bool) -> bool {
+    let Some(index) = index.to_str() else { return false };
+    let Some(tree) = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()]) else { return false };
+    match super::super::source::refresh(&tree, root, index, tsconfig, no_git, None) {
+        Some(Ok(updated)) => updated.refused.is_none() && updated.files > 0,
+        _ => false,
+    }
+}
+
 /// Whether an update can be published where the index lies.
 fn writable(index: &Path) -> bool {
     let Some(folder) = index.parent() else { return false };
     std::fs::create_dir_all(folder).is_ok() && tempfile::tempfile_in(folder).is_ok()
 }
 
-/// The index as published, in a folder of this run's own, where a sandbox that
-/// cannot write the cache can bring it up to the checkout. The segments are
+/// The index as published, in a folder of this run's own, where a run that
+/// cannot update it in the cache can bring it up to the checkout. The segments are
 /// linked, so what is written is the edits alone.
 /// bound: one entry per segment of the index
 fn private_index(published: &Path) -> std::io::Result<tempfile::TempDir> {

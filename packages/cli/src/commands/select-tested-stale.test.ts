@@ -33,8 +33,9 @@ describe('`variance select --ran-at` over a source index that could not be updat
 
     const here = await selectOutput({ cwd: queue.dir, format: 'plain', since: queue.base, ranAt: queue.tested });
 
-    // Without `--ran-at` both tests run: the selection skips nothing.
-    expect(here.out).toBe('');
+    const without = await selectOutput({ cwd: queue.dir, format: 'plain', since: queue.base });
+
+    expect(here.out).toBe(without.out);
     expect(here.err).toContain(`\`--ran-at ${queue.tested}\` selects as without it: ${STALE}`);
   });
 });

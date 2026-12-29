@@ -25,15 +25,6 @@ vi.mock('ci-info', () => ({ isCI: false }));
 // What the file system refuses an update is the index writer's; a read-only
 // directory does not refuse root, who runs CI. One case sets this, and the
 // writer answers with it instead of writing.
-const refusal = vi.hoisted(() => ({ reason: undefined as string | undefined }));
-vi.mock('@variance-authority/sense/published', async (original) => {
-  const sense = await original<typeof import('@variance-authority/sense/published')>();
-  return {
-    ...sense,
-    updateSourceIndex: (...args: Parameters<typeof sense.updateSourceIndex>) =>
-      refusal.reason === undefined ? sense.updateSourceIndex(...args) : Promise.resolve({ refused: refusal.reason }),
-  };
-});
 
 /**
  * `variance select --at-distance` over a record written to disk and a graph
@@ -333,24 +324,6 @@ describe('a leg read from a real record and a real graph', () => {
     expect(near.skip).not.toContain(PARTIAL);
   });
 
-  it('runs every selected test in the leg when the index cannot be brought up to the checkout', async () => {
-    const { root, head } = checkout();
-    await writeTestCoverage(testCoverageFile(root), snapshot(head));
-    process.chdir(root);
-    await indexOutput({ cwd: root });
-    writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
-    refusal.reason = 'EACCES: permission denied';
-    try {
-      const near = JSON.parse((await selectOutput({ cwd: root, format: 'json', atDistance: { from: 0, to: 2 } })).out);
-
-      expect(near.skip).toEqual([IDLE]);
-      expect(near.left).toEqual([]);
-      expect(near.notes[0]).toMatch(/^`--at-distance 0-2` runs every selected test file: the hops are measured on a graph that is not the checkout's, because the source index at .* could not be updated to the checkout: /);
-    } finally {
-      refusal.reason = undefined;
-    }
-  });
-
   // 8633dd2a took these out of `0-2` for their browser start-up; placed by hops, they are back.
   it.todo(
     'pays no browser start-up in `0-2` for a file whose every case skipped, while a test a partial run demoted keeps its hops — needs the record to tell a file whose every case skipped from a test a partial run demoted, and `verify:near` timings to say whether the start-up is paid again',
@@ -391,10 +364,11 @@ describe('shards of one run handed the reading `plan` made', () => {
 
     expect(first).toEqual({ skip: [FAR, GHOST, IDLE], declined: undefined, placing: [IDLE] });
     expect(second).toEqual(first);
-    const handed = JSON.parse(readFileSync(hand, 'utf8')) as { input: { ground: { distances: readonly { test: string; hops?: number }[] } } };
+    const handed = JSON.parse(readFileSync(hand, 'utf8')) as { once: { answer: string } };
+    const { distances } = JSON.parse(handed.once.answer) as { distances: readonly { test: string; hops?: number }[] };
     const hops = await changeHops(root, { recording: 'coverage.va', times: new Map(), commit: head }, root, hand);
     if (typeof hops !== 'function') throw new Error(hops.unread);
-    expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => handed.input.ground.distances.find((one) => one.test === test)?.hops ?? NaN));
+    expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => distances.find((one) => one.test === test)?.hops ?? NaN));
   });
 
   // One shard found no record and placed by count while its sibling placed by

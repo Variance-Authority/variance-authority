@@ -115,7 +115,7 @@ fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-fn charged_from(stand: &Stand, at: &str) -> String {
+pub(super) fn charged_from(stand: &Stand, at: &str) -> String {
     let (count, from) = (stand.tests.len(), short(&stand.commit));
     let they = if count == 1 { "it is" } else { "they are" };
     format!(
