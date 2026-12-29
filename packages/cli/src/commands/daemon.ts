@@ -143,6 +143,8 @@ export function tracking(partial: boolean) {
   let reconciled = 0;
   let selecting = false;
   let sourceOnly = false;
+  // A question owns the status taken at its barrier, even while the index is catching up.
+  const replies = new Map<string, string>();
   const ordinary = new Set<string>();
 
   return {
@@ -165,7 +167,8 @@ export function tracking(partial: boolean) {
       const names = !check ? undefined : candidates && candidates.size <= 1_000 ? [...candidates] : null;
       return { names, followUps, paths: due ? undefined : paths, reply: runner ? question : undefined };
     },
-    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null, at: number) {
+    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null, at: number, reply?: string) {
+      if (changes && reply !== undefined) replies.set(reply, JSON.stringify(changes));
       candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
     },
@@ -173,6 +176,11 @@ export function tracking(partial: boolean) {
       sourceOnly = selecting && ordinary.size === 0;
       return sourceOnly ? '--fast-index' : '--wait';
     },
-    answered(question: string) { ordinary.delete(question); },
+    answered(question: string) {
+      ordinary.delete(question);
+      const reply = replies.get(question);
+      replies.delete(question);
+      return reply;
+    },
   };
 }

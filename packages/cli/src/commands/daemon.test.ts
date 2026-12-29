@@ -165,3 +165,15 @@ it('keeps follow-ups pending for a source question across a concurrent selection
   state.answered('symbol');
   expect(state.update()).toBe('--fast-index');
 });
+
+it('keeps each runner’s answer until delivery and leaves failed checks unanswered', () => {
+  const state = tracking(false);
+  const changes = { changed: ['edit'], gone: [] };
+  const first = state.look('changes-a', [], 1);
+  state.checked(changes, null, 2, first.reply);
+  const second = state.look('changes-b', [], 3);
+  state.checked(undefined, ['edit'], 4, second.reply);
+  expect(state.answered('changes-b')).toBeUndefined();
+  expect(state.answered('changes-a')).toBe(JSON.stringify(changes));
+  expect(state.answered('changes-a')).toBeUndefined();
+});

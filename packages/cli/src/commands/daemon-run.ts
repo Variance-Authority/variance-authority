@@ -40,15 +40,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     if (code !== 0) streams.err(said);
     return code === 0;
   };
-  // A question owns the status taken at its barrier, even while the index is catching up.
-  const replies = new Map<string, string>();
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
   const take = ({ answer: done, next }: Step): void => {
     if (done !== undefined) for (const question of done.questions) {
-      answer(index, question, done.updated, replies.get(question));
-      replies.delete(question);
-      tracked.answered(question);
+      answer(index, question, done.updated, tracked.answered(question));
     }
     if (next === undefined || stopping) return;
     clearTimeout(rest);
@@ -61,9 +57,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     await git.compared();
     const { names, reply, paths, followUps } = tracked.look(question, seen.since(), Date.now());
     if (names !== undefined) {
-      const changes = await workingTreeChanges(root, '', names);
-      tracked.checked(changes, names, Date.now());
-      if (changes && reply !== undefined) replies.set(reply, JSON.stringify(changes));
+      tracked.checked(await workingTreeChanges(root, '', names), names, Date.now(), reply);
     }
     if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));
   };
