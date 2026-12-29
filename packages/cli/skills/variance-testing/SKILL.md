@@ -1,6 +1,6 @@
 ---
 name: variance-testing
-description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you test behaviour with TLA+. Not for visual review.
+description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, when measuring performance, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you test behaviour with TLA+. Not for visual review.
 ---
 
 # Testing with Variance Authority
@@ -539,6 +539,10 @@ How the breaks are made and run, and every label of a row:
 
 ## Rules
 
+- **When measuring performance**, always time and report the whole process
+  from start to finish and the part you changed. Either number alone is
+  incomplete. Whenever possible, time each step in the same run. Compare the
+  breakdown and totals to see whether work shifted to another step.
 - **Absent is not empty.** A refusal, an `unmeasured` distance or a `hole` is
   missing information, never *no test*.
 - **Check which code ran.** A recording can include files from different
