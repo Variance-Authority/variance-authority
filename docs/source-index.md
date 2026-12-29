@@ -37,28 +37,34 @@ you never need `variance index`: it updates the index once when it starts and
 again after files change, and prints a line such as `update 3: done in 240 ms`
 each time. A question from `variance ask` or from an MCP server in the same
 directory waits until the index covers every change made before the question.
-A test run that selects tests asks it which files changed, instead of looking
-through the checkout, also from a sandbox that can write in the checkout.
+A test run that selects tests waits the same way. The daemon then tells the run
+which files changed, so the run does not look through the checkout itself.
+
+The daemon can run outside an agent's sandbox while the agent's questions and
+test runs stay inside it. The sandbox has to let them write in the checkout,
+because each one leaves a small file there for the daemon to answer.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
   Of the files git ignores, only an install causes an update: a package that
-  appears in `node_modules`, leaves it or gets another manifest. A new
-  test recording causes none either, so `variance ask orient` may show the calls
-  of the recording before it until a file changes. When the system
+  appears in `node_modules`, leaves it or gets another manifest. A test run that
+  records which code each test ran causes none either, so `variance ask orient`
+  may show the calls of the run before it until a file changes. When the system
   drops events, everything counts as changed. A checkout the system cannot
   watch, such as one with more folders than Linux allows watches, costs an update
   at every question, and the daemon says so; let Watchman watch a checkout that
-  large. An edit behind a link that leaves the checkout
-  is not heard.
+  large. An edit reached through a symbolic link that leaves the
+  checkout is not heard.
 - **Many changes at once.** One update runs at a time, and it covers everything
   that changed before it started. After an update the daemon rests for nine times
   as long as the update took, and it waits while git holds a lock. A question
   skips both.
 - **When it cannot help.** A question stops waiting when the daemon dies, when
   the update fails, or after 30 seconds. It then answers from the last published
-  index and says why on stderr. With no daemon, a question answers at once, as
-  it always did.
+  index and says why on stderr. With no daemon, a question answers at once from
+  the last published index, so run `variance index` after an edit. A test run
+  needs neither: without an answer from the daemon it looks through the checkout
+  itself.
 
 ## Publishing it
 
