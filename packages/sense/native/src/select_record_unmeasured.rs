@@ -5,11 +5,36 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use super::render::{self, Missing};
+use super::render;
 use super::{imports, install, local, patch, resting, source, stands, Request, Snapshot};
 
 /// The answer and its notes, or why there is nothing to select by.
 pub(in crate::cli) type Answered = Result<(String, String), String>;
+
+/// Why no record answers, and what it still names.
+pub(super) struct Missing<'a> {
+    pub(super) ground: &'static str,
+    pub(super) from: String,
+    /// The commit the record names, where there is one.
+    pub(super) commit: Option<&'a str>,
+    /// The test files the record holds, which count whatever their names say.
+    pub(super) tests: Vec<&'a str>,
+}
+
+impl<'a> Missing<'a> {
+    pub(super) fn journal(at: &str) -> Self {
+        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None, tests: Vec::new() }
+    }
+
+    pub(super) fn coverage(at: &str) -> Self {
+        Missing { ground: "no-coverage", from: format!("the record at {at} holds no coverage"), commit: None, tests: Vec::new() }
+    }
+
+    /// The record is there, and what changed since it cannot be read.
+    pub(super) fn diff(from: String, commit: Option<&'a str>) -> Self {
+        Missing { ground: "no-diff", from, commit, tests: Vec::new() }
+    }
+}
 
 const UNPARSED: &str = "the patch it was given is not one git writes, so what changed is unknown and there is nothing to select by";
 

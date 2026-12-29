@@ -77,6 +77,7 @@ impl InstallComparison {
 
 #[napi]
 impl InstallComparison {
+    // bound: packages in the two lockfile texts supplied by the caller.
     #[napi]
     pub fn changed(&self, before: String) -> napi::Result<Vec<String>> {
         self.compare(&before).map(|(changed, _)| changed).map_err(napi::Error::from_reason)
@@ -129,6 +130,7 @@ pub struct LockfileRead {
     pub dependencies: Vec<Vec<String>>,
 }
 
+// bound: package identities and dependency edges in the supplied lockfile text.
 #[napi]
 pub fn read_install_lockfile(name: String, text: String) -> napi::Result<LockfileRead> {
     let lock = read(&name, &text).map_err(napi::Error::from_reason)?;
@@ -149,6 +151,7 @@ pub fn read_install_lockfile(name: String, text: String) -> napi::Result<Lockfil
     Ok(LockfileRead { format: lock.format.to_owned(), identities, dependencies })
 }
 
+// bound: the two explicit lists of lockfile identities supplied by the caller.
 #[napi]
 pub fn changed_lock_packages(before: Vec<Vec<String>>, after: Vec<Vec<String>>, mixed: bool) -> Vec<String> {
     fn identities(entries: Vec<Vec<String>>) -> BTreeMap<String, String> {

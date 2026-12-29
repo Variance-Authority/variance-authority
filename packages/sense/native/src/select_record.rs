@@ -12,8 +12,7 @@ use crate::recorded_text::cut_from;
 use crate::source_query::RuntimeTree;
 
 use super::{patch, source};
-use render::Missing;
-use unmeasured::{unmeasured, unparsed, Answered};
+use unmeasured::{unmeasured, unparsed, Answered, Missing};
 
 #[path = "mainline_fork.rs"]
 mod mainline_fork;

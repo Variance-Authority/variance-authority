@@ -9,6 +9,7 @@ use serde::Serialize;
 use super::install::Installed;
 use super::regions::{Reason, Selected};
 use super::render;
+use super::unmeasured::Missing;
 use super::Leg;
 use crate::import_choice::{self, choose, Choice, Walked};
 use crate::source_query::{ChangeReach, RuntimeTree};
@@ -36,7 +37,7 @@ pub(super) fn why<'a>(reach: &ChangeReach, test: &'a str) -> Reason<'a> {
 
 /// Why the imports choose, and where the record would have been.
 pub(super) struct Fell<'a> {
-    pub(super) missing: render::Missing<'a>,
+    pub(super) missing: Missing<'a>,
     pub(super) at: &'a str,
     pub(super) format: Option<&'a str>,
     pub(super) leg: Option<Leg>,

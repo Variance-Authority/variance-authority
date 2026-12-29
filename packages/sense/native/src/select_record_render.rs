@@ -12,6 +12,7 @@ use super::leg::{Asked, Counts as Before, Cutting, Leg};
 use super::local::LocalEntries;
 use super::mainline::{Left, Own};
 use super::regions::{Reason, Selected, Selection};
+use super::unmeasured::Missing;
 use crate::import_choice::many;
 use crate::order::code_unit;
 use crate::reading_lines::lines;
@@ -406,32 +407,6 @@ pub(super) fn unmeasured(at: &str, format: Option<&str>, missing: &Missing<'_>, 
         "stale": [],
     });
     whole(format, &widened, notes, leg, answer)
-}
-
-/// The ground and the words of a record that is absent, or that holds no coverage.
-/// Why no record answers.
-pub(super) struct Missing<'a> {
-    pub(super) ground: &'static str,
-    pub(super) from: String,
-    /// The commit the record names, where there is one.
-    pub(super) commit: Option<&'a str>,
-    /// The test files the record holds, which count whatever their names say.
-    pub(super) tests: Vec<&'a str>,
-}
-
-impl<'a> Missing<'a> {
-    pub(super) fn journal(at: &str) -> Self {
-        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None, tests: Vec::new() }
-    }
-
-    pub(super) fn coverage(at: &str) -> Self {
-        Missing { ground: "no-coverage", from: format!("the record at {at} holds no coverage"), commit: None, tests: Vec::new() }
-    }
-
-    /// The record is there, and what changed since it cannot be read.
-    pub(super) fn diff(from: String, commit: Option<&'a str>) -> Self {
-        Missing { ground: "no-diff", from, commit, tests: Vec::new() }
-    }
 }
 
 pub(super) struct Rests<'a> {
