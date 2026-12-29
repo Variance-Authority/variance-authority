@@ -1,4 +1,5 @@
 use super::super::install::Installed;
+use super::render::Missing;
 use super::*;
 use crate::source_query::tests::{open, tree_of};
 
@@ -10,7 +11,7 @@ fn tree() -> RuntimeTree {
 }
 
 fn fell(format: Option<&str>) -> Fell<'_> {
-    Fell { ground: "missing", from: "no execution journal at x".to_owned(), at: "x", format, leg: None, source: Vec::new() }
+    Fell { missing: Missing::journal("x"), at: "x", format, leg: None, source: Vec::new() }
 }
 
 #[test]

@@ -373,16 +373,16 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
 }
 
 /// A job without a usable record runs: no import reaches a command.
-pub(super) fn unmeasured(at: &str, format: Option<&str>, case_only: bool, leg: Option<Leg>, notes: &[String]) -> Option<(String, String)> {
-    let (ground, base) = missing(at, case_only);
-    let widened = format!("{base}, so the job runs");
+pub(super) fn unmeasured(at: &str, format: Option<&str>, missing: &Missing<'_>, leg: Option<Leg>, notes: &[String]) -> Option<(String, String)> {
+    let Missing { ground, from, commit } = missing;
+    let widened = format!("{from}, so the job runs");
     let answer = serde_json::json!({
         "ground": ground,
         "skip": [],
         "widened": widened,
         "because": JOB,
         "notes": notes,
-        "journal": Journal { at, commit: None, recorded: None },
+        "journal": Journal { at, commit: *commit, recorded: None },
         "unread": [],
         "stale": [],
     });
@@ -390,11 +390,26 @@ pub(super) fn unmeasured(at: &str, format: Option<&str>, case_only: bool, leg: O
 }
 
 /// The ground and the words of a record that is absent, or that holds no coverage.
-pub(super) fn missing(at: &str, case_only: bool) -> (&'static str, String) {
-    if case_only {
-        ("no-coverage", format!("the record at {at} holds no coverage"))
-    } else {
-        ("no-journal", format!("no execution journal at {at}"))
+/// Why no record answers.
+pub(super) struct Missing<'a> {
+    pub(super) ground: &'static str,
+    pub(super) from: String,
+    /// The commit the record names, where there is one.
+    pub(super) commit: Option<&'a str>,
+}
+
+impl<'a> Missing<'a> {
+    pub(super) fn journal(at: &str) -> Self {
+        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None }
+    }
+
+    pub(super) fn coverage(at: &str) -> Self {
+        Missing { ground: "no-coverage", from: format!("the record at {at} holds no coverage"), commit: None }
+    }
+
+    /// The record is there, and what changed since it cannot be read.
+    pub(super) fn diff(from: String, commit: Option<&'a str>) -> Self {
+        Missing { ground: "no-diff", from, commit }
     }
 }
 

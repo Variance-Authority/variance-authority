@@ -29,9 +29,23 @@ pub(super) struct Standing {
     pub(super) notes: Vec<String>,
 }
 
-/// How the tests stand, or none where the runs record cannot be read. A `handed` patch is
-/// the whole change, so its stands are named and not read.
-pub(super) fn standing(root: &Path, file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, handed: bool) -> Option<Standing> {
+/// How the tests stand, or why the runs record cannot say. A `handed` patch is the whole
+/// change, so its stands are named and not read.
+pub(super) fn standing(root: &Path, file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, handed: bool) -> Result<Standing, String> {
+    match read(root, file, commit, coverage, text, handed) {
+        Some(standing) => Ok(standing),
+        None => {
+            let why = format!("the runs record at {} could not be read", file.with_extension("runs.json").display());
+            if !handed {
+                return Err(why);
+            }
+            let note = format!("{why}, so whether a test file last ran before the journal's commit is not said");
+            Ok(Standing { stands: Vec::new(), notes: vec![note] })
+        }
+    }
+}
+
+fn read(root: &Path, file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, handed: bool) -> Option<Standing> {
     let at = &commit[..12];
     let as_though = |why: String| {
         let notes = if handed || coverage.tests() == 0 { Vec::new() } else { vec![format!("{why}, so every test is read as though it last ran at {at}")] };

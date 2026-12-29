@@ -15,6 +15,7 @@ use crate::source_query::RuntimeTree;
 use crate::story_regions::local_file;
 
 use super::{patch, source};
+use render::Missing;
 
 #[path = "mainline_fork.rs"]
 mod mainline_fork;
@@ -185,7 +186,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let Some(mut opened) = FileFrame::open(&file).ok()? else {
-        return (request.execution.is_none() && !held.unnamed).then(|| unmeasured(root, &request, &held, at, false)).flatten();
+        return (request.execution.is_none() && !held.unnamed).then(|| unmeasured(root, &request, &held, at, Missing::journal(at))).flatten();
     };
     if journey::is(&opened) {
         return journey::answer(root, &request, &held, at, opened);
@@ -194,25 +195,31 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         return None;
     }
     let Some(coverage) = record_coverage::from_file(&mut opened).ok()? else {
-        return (!opened.columns.is_empty()).then(|| unmeasured(root, &request, &held, at, true)).flatten();
+        return (!opened.columns.is_empty()).then(|| unmeasured(root, &request, &held, at, Missing::coverage(at))).flatten();
     };
     let dictionary = coverage.text().ok()?;
     let probes = standing::probes(at, dictionary.at(coverage.instrumentation));
-    let commit = coverage.commit.map(|id| dictionary.at(id))?;
-    if !matches!(commit.len(), 40 | 64)
-        || !commit.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    {
-        return None;
-    }
+    let hash = |commit: &&str| matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase());
+    let Some(commit) = coverage.commit.map(|id| dictionary.at(id)).filter(hash) else {
+        return unmeasured(root, &request, &held, at, Missing::diff(format!("the record at {at} names no commit"), None));
+    };
+    let unread = |why: String| unmeasured(root, &request, &held, at, Missing::diff(why, Some(commit)));
     if !root.join(".git").exists() {
         return None;
     }
     let handed = request.patch.is_some();
-    let standing::Standing { stands, mut notes } = standing::standing(root, &file, commit, &coverage, &dictionary, handed)?;
+    let standing::Standing { stands, mut notes } = match standing::standing(root, &file, commit, &coverage, &dictionary, handed) {
+        Ok(standing) => standing,
+        Err(why) => return unread(why),
+    };
     notes.splice(0..0, request.source.map(str::to_owned).into_iter().chain(probes));
-    let now = if handed { None } else { Some(source::Worktree::take(root, request.no_git)?) };
+    let now = if handed { None } else { source::Worktree::take(root, request.no_git) };
     let (patch, past) = match (request.patch, &now) {
-        (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
+        (None, None) => return unread(format!("git could not write the working state as a tree to read what changed since {}", &commit[..12])),
+        (None, Some(now)) => match now.diff(commit, None) {
+            Some(patch) => (patch, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
+            None => return unread(format!("cannot read what changed since {commit}")),
+        },
         (patch, _) => (patch?.to_owned(), None),
     };
     let mut files = patch::changes(&patch)?;
@@ -382,10 +389,10 @@ fn installs(file: &str) -> bool {
 }
 
 /// The answer without a record: the imports choose, and a job runs.
-fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, case_only: bool) -> Option<(String, String)> {
+fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, missing: Missing<'_>) -> Option<(String, String)> {
     let source: Vec<_> = request.source.map(str::to_owned).into_iter().collect();
     if held.job {
-        return render::unmeasured(at, request.format, case_only, request.leg, &source);
+        return render::unmeasured(at, request.format, &missing, request.leg, &source);
     }
     let (mut files, base) = match (request.patch, request.since) {
         (Some(patch), _) => (patch::changes(patch)?, None),
@@ -400,11 +407,10 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
-        let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg, changed: &read };
+        let on = render::Rests { at, commit: missing.commit, format: request.format, job: false, leg: request.leg, changed: &read };
         return render::before(&on, &reason, &rests, &source, None);
     }
-    let (ground, from) = render::missing(at, case_only);
-    let fell = imports::Fell { ground, from, at, format: request.format, leg: request.leg, source };
+    let fell = imports::Fell { missing, at, format: request.format, leg: request.leg, source };
     let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
     imports::fallback(&tree, &changed, &failed, &install, fell)
 }

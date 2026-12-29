@@ -46,6 +46,10 @@ interface Case {
   /** The cache cannot be written, as in a sandbox: what it holds is the index of the commit, or none. */
   readonly sealed?: 'older' | 'none';
   readonly unrecorded?: boolean;
+  /** What the record names as its commit where it is not the one it was made at, or `none`. */
+  readonly named?: string;
+  /** The runs record beside it is this text. */
+  readonly torn?: string;
   /** The probes the record was cut under, where they are not this build's. */
   readonly probes?: string;
   /** The Node command answers this one wrongly, so only the native answer is read. */
@@ -101,6 +105,12 @@ const cases: Readonly<Record<string, Case>> = {
   'a run kept the install it had': { edit: body, skip: [b], stood: true, runs: { a: { installed: { 'yarn.lock': 'x' } }, b: { installed: { 'yarn.lock': 'x' } } } },
   'a case ran alone over edits': { edit: body, skip: [b], stood: true, runs: { a: { partly: [b], dirtyTexts: { 'src/b.ts': 'x' } } } },
   'an older build listed the landed tests alone': { edit: body, skip: [b], stood: true, runs: { files: [a, b] } },
+  'the commit the record names is gone': { edit: body, skip: [b], named: 'b'.repeat(40), alone: true },
+  'a leg asks a record whose commit is gone': { edit: body, skip: [b], args: leg('0-1'), named: 'b'.repeat(40), alone: true },
+  'the commit is gone and `before` moved': { edit: body, skip: [], suite: { before: ['src/a.ts'] }, named: 'b'.repeat(40), alone: true },
+  'a job whose record names a commit that is gone': { edit: body, skip: [], suite: job, named: 'b'.repeat(40), alone: true },
+  'the record names no commit': { edit: body, skip: [b], named: 'none', alone: true },
+  'the runs record is not JSON': { edit: body, skip: [b], torn: '{', alone: true },
   'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
   'the record was cut under the probes of an earlier build': { edit: body, skip: [b], probes: 'sense:instrument/presence-v5' },
   'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
@@ -152,7 +162,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn } = cases[name]!;
   const previous = process.cwd();
   const cache = process.env['VARIANCE_AUTHORITY_CACHE']!;
   const root = checkout({
@@ -168,7 +178,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     const journal = testCoverageFile(root, { suite: 'unit' });
     mkdirSync(dirname(journal), { recursive: true });
     if (unrecorded !== true) await writeTestCoverage(journal, {
-      version: 3, instrumentation: probes, commit,
+      version: 3, instrumentation: probes, ...(named === 'none' ? {} : { commit: named ?? commit }),
       tests: [a, b, ...(kinds in (base ?? {}) ? [viaBuild] : [])].map((file) => ({ file, complete: partial !== true || file !== b, preconditions: [] })),
       modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : base === globs ? [['src/parts.ts', a]] : kinds in (base ?? {}) ? [[copy, viaBuild]] : [])].map(([file, test]) => ({
         file: file!, instrumented: true, sourceDigest: digestString(two), blocks: file === copy && alone !== true ? [{ ordinal: 0, kind: 'module' as const, name: '', path: 'module', startLine: 1, endLine: 1, source: true, digest: digestString(copy), testFiles: [viaBuild] }] : [
@@ -182,6 +192,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     if (kinds in (base ?? {})) { mkdirSync(join(root, dirname(copy))); writeFileSync(join(root, copy), 'export {};\n'); }
     const ran = (files: readonly string[]) => ({ files, dirtyTexts: {} });
     if (stood !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: stood === 'lost' ? `${'0'.repeat(39)}1` : earlier, ...ran([b]), ...runs?.b }], landings: [{ ...ran([a]), ...runs?.a }], files: runs?.files }));
+    if (torn !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), torn);
     if (mainline !== undefined) {
       for (const [file, text] of Object.entries(mainline)) writeFileSync(join(root, file), text);
       git('add', '--', ...Object.keys(mainline));

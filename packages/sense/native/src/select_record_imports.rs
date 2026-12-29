@@ -36,8 +36,7 @@ pub(super) fn why<'a>(reach: &ChangeReach, test: &'a str) -> Reason<'a> {
 
 /// Why the imports choose, and where the record would have been.
 pub(super) struct Fell<'a> {
-    pub(super) ground: &'static str,
-    pub(super) from: String,
+    pub(super) missing: render::Missing<'a>,
     pub(super) at: &'a str,
     pub(super) format: Option<&'a str>,
     pub(super) leg: Option<Leg>,
@@ -93,7 +92,7 @@ pub(super) fn fallback<'a>(
         stale: None,
     };
     let unheld = render::sorted(walked.unheld.iter().copied());
-    let Choice { selected, left, because, mut notes } = choose(tree.files(), failed.iter().map(String::as_str), &walked, &fell.from);
+    let Choice { selected, left, because, mut notes } = choose(tree.files(), failed.iter().map(String::as_str), &walked, &fell.missing.from);
 
     let says = install.notes(false).into_iter().chain(install.says.iter().cloned());
     notes.splice(0..0, fell.leg.map(Leg::fell).into_iter().chain(says));
@@ -107,13 +106,13 @@ pub(super) fn fallback<'a>(
     render::say(&mut err, &notes, &[]);
     let out = if matches!(fell.format, Some("json" | render::NODE)) {
         let answer = Answer {
-            ground: fell.ground,
+            ground: fell.missing.ground,
             skip: &left,
-            fell: Rung { rung: "importers", from: &fell.from, left: &left, selected: &selected },
+            fell: Rung { rung: "importers", from: &fell.missing.from, left: &left, selected: &selected },
             only,
             because,
             notes,
-            journal: render::Journal { at: fell.at, commit: None, recorded: None },
+            journal: render::Journal { at: fell.at, commit: fell.missing.commit, recorded: None },
             unread: Vec::new(),
             stale: Vec::new(),
             leg: fell.leg.map(render::Uncut::of),
