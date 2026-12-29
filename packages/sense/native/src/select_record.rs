@@ -25,6 +25,8 @@ mod imports;
 mod charge;
 #[path = "select_record_erased.rs"]
 mod erased;
+#[path = "select_record_install.rs"]
+mod install;
 #[path = "select_record_local.rs"]
 mod local;
 #[path = "select_record_lines.rs"]
@@ -227,6 +229,15 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
     ignored.dedup();
+    let tree = &source::read(root, request.no_git, held.tsconfig.clone(), now.as_ref())?;
+    // An install file only the mainline moved is parted from this change by nothing here.
+    if past.iter().flat_map(|past| &past.ours).any(|file| installs(file)) {
+        return None;
+    }
+    let install::Installed { install, says, unknown, hits, read } = install::installed(root, commit, handed, tree, &mut files, &mut since);
+    if held.job && unknown.is_some() {
+        return None;
+    }
     // Git's checkout diff is already in code-unit order for ASCII paths. Do
     // not reorder a handed patch, whose order is part of its reading.
     let paths: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
@@ -234,12 +245,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     for one in &since {
         moved.extend(one.names());
     }
-    let ours = past.iter().flat_map(|past| past.ours.iter().map(String::as_str));
-    if moved.iter().copied().chain(ours).any(installs) {
-        return None;
-    }
     notes.extend(now.as_ref().and_then(source::Worktree::note));
-    let tree = &source::read(root, request.no_git, held.tsconfig.clone(), now.as_ref())?;
+    notes.extend(hits);
     let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
     let own = match (past, &now) {
         (Some(past), Some(now)) => mainline::own(root, past, commit, now, &files, tree, &held.tsconfig)?,
@@ -260,6 +267,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         }
         notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit));
     }
+    notes.extend(says);
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
     let emitted = Emitted::default();
@@ -335,7 +343,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         },
         None => None,
     };
-    let charge::Charged { state, readings, stale, unread, declined } = all;
+    let charge::Charged { state, readings, stale, mut unread, declined } = all;
+    unread.retain(|file| !read.contains(file));
     let told = render::Told {
         at,
         commit,
@@ -347,6 +356,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         readings,
         stale,
         unread,
+        install,
         declined: held.declines.then_some(declined),
         ignored: held.ignore.is_some().then_some(ignored),
         own,

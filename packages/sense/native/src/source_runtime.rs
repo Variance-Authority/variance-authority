@@ -10,6 +10,8 @@ mod carried;
 pub(crate) use carried::Moved;
 #[path = "source_runtime_narrowed.rs"]
 mod narrowed;
+#[path = "source_runtime_packages.rs"]
+mod packages;
 
 pub(crate) struct RuntimeTree {
     tree: SourceTree,

@@ -12,8 +12,13 @@ import { commands } from './select-native.fixture.js';
 const two = 'export function first() {\n  return 1;\n}\nexport function second() {\n  return 2;\n}\n';
 const body = { 'src/a.ts': two.replace('return 1;', 'return 9;') };
 const [a, b] = ['test/a.test.ts', 'test/b.test.ts'];
+/** A lockfile in which `outer` depends on `inner`, at `version`. */
+const lock = (version: string) => `# yarn lockfile v1\n\n\ninner@^1.0.0:\n  version "${version}"\n\nouter@^1.0.0:\n  version "1.0.0"\n  dependencies:\n    inner "^1.0.0"\n`;
+const importsOuter = { 'yarn.lock': lock('1.0.0'), [b]: "import 'outer';\nimport '../src/b.js';\n" };
 interface Case {
   readonly edit: Readonly<Record<string, string>>;
+  /** What the commit holds beside, or in place of, the files every case has. */
+  readonly base?: Readonly<Record<string, string>>;
   readonly skip: readonly string[];
   readonly suite?: Readonly<Record<string, unknown>>;
   readonly config?: Readonly<Record<string, unknown>>;
@@ -30,6 +35,18 @@ const cases: Readonly<Record<string, Case>> = {
   'a source file is added': { edit: { ...body, 'src/new.ts': 'export const added = 1;\n' }, skip: [b] },
   'a lockfile is edited': { edit: { ...body, 'yarn.lock': '# two\n' }, skip: [b] },
   'a manifest is edited': { edit: { ...body, 'package.json': '{"private":true,"dependencies":{"left":"1.0.0"}}' }, skip: [b] },
+  'a package a test imports is resolved differently': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [] },
+  'a package no file imports is resolved differently': { base: { 'yarn.lock': lock('1.0.0') }, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [b] },
+  'the install moved since each of two commits': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [], stood: true },
+  'a lockfile is added': { edit: { ...body, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }, skip: [b] },
+  'a lockfile is added since each of two commits': { edit: { ...body, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }, skip: [b], stood: true },
+  'what a package exports is edited': {
+    base: { 'pkg/package.json': '{"exports":"./one.js"}', 'pkg/index.ts': two },
+    edit: { ...body, 'pkg/package.json': '{"exports":"./two.js"}' }, skip: [b],
+  },
+  'what an empty package exports is edited': {
+    base: { 'pkg/package.json': '{"exports":"./one.js"}' }, edit: { ...body, 'pkg/package.json': '{"exports":"./two.js"}' }, skip: [b],
+  },
   'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
   'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
   'the source index is shared': { edit: body, skip: [b], config: { share: { sourceIndex: true } } },
@@ -42,12 +59,12 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, skip, suite, config, args = [], from, stood, branch } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, branch } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
     'src/a.ts': two, 'src/b.ts': two, 'README.md': 'one\n', 'yarn.lock': '# one\n', 'late.txt': 'one\n',
-    [a]: "import '../src/a.js';\n", [b]: "import '../src/b.js';\n",
+    [a]: "import '../src/a.js';\n", [b]: "import '../src/b.js';\n", ...base,
   });
   try {
     const git = (...said: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...said], { encoding: 'utf8', stdio: 'pipe' }).trim();

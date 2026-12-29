@@ -1,5 +1,6 @@
 //! The skip stream and the recorded selection's explanation.
 
+use super::install::Install;
 use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
@@ -29,6 +30,8 @@ struct Answer<'a> {
     notes: Vec<String>,
     journal: Journal<'a>,
     unread: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    install: Option<Install>,
     #[serde(skip_serializing_if = "Option::is_none")]
     declined: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,6 +77,7 @@ pub(super) struct Told<'a> {
     pub(super) stale: Vec<String>,
     /// The changed files neither the record nor the graph holds.
     pub(super) unread: Vec<String>,
+    pub(super) install: Option<Install>,
     /// Those the record did not measure, where the suite declines relations.
     pub(super) declined: Option<Vec<String>>,
     /// Those the suite's `ignore` names, where it has one.
@@ -101,7 +105,7 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 }
 
 pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(String, String)> {
-    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, declined, ignored, own, local } = told;
+    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, install, declined, ignored, own, local } = told;
     let (mut whole, mut incomplete, entered) = state.finish();
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));
@@ -191,8 +195,9 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     } else {
         let tail = if job { "every doubt runs the job" } else { "a test file this record does not hold runs when it imports a changed file" };
         let to_mainline = if tests_left == 0 { String::new() } else { format!("{tests_left} left to the mainline; ") };
+        let entered_moved = if install.is_some() { " or entered a file the install moved" } else { "" };
         format!(
-            "skipping {unreached} of {} recorded whole: none covered a changed line; {to_mainline}{tail}",
+            "skipping {unreached} of {} recorded whole: none covered a changed line{entered_moved}; {to_mainline}{tail}",
             many(whole.len(), "test file")
         )
     };
@@ -233,6 +238,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
             notes,
             journal,
             unread,
+            install,
             declined,
             ignored,
             stale,
