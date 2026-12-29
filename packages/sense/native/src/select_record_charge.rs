@@ -30,7 +30,7 @@ pub(super) fn charged<'a, 'r>(
     files: &'r [patch::File<'_>],
 ) -> Option<Charged<'a, 'r>> {
     let tree = known.tree;
-    let mut state = regions::Selection::new(coverage, dictionary);
+    let mut state = regions::Selection::new(coverage, dictionary, held.function_use);
     let (mut readings, mut stale) = (Vec::new(), Vec::new());
     let (mut rowed, mut wholes) = (HashSet::new(), rowless::Wholes::new());
     for file in files {

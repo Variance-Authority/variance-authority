@@ -58,6 +58,7 @@ struct Snapshot {
     tsconfig: crate::resolve::Tsconfig,
     before: Vec<String>,
     file_use: bool,
+    function_use: bool,
     /// The imports add to what the record charges, a file at a time.
     by_file: bool,
     /// The walk of the import graph carries the moved exports alone, by name.
@@ -76,7 +77,8 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
     let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
     let config = config.as_ref();
     let mut before = listed(config.and_then(|config| config.get("before")))?;
-    let (mut file_use, mut by_file, mut by_name, mut job, mut declines) = (false, false, false, false, false);
+    let (mut file_use, mut function_use, mut by_file, mut by_name) = (false, false, false, false);
+    let (mut job, mut declines) = (false, false);
     let mut ignore = None;
     let (suite, inside) = match config.and_then(|value| value.get("suites")) {
         None if requested.is_none() => (None, PathBuf::from("coverage.bin")),
@@ -99,6 +101,7 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
             match suite.get("precision").and_then(Value::as_str) {
                 None | Some("region-use") => {}
                 Some("file-use") => file_use = true,
+                Some("function-use") => function_use = true,
                 Some("file") => by_file = true,
                 Some("symbol") => (by_file, by_name) = (true, true),
                 _ => return None,
@@ -115,7 +118,7 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
     if before.iter().any(|file| Path::new(file).is_absolute()) {
         return None;
     }
-    Some(Snapshot { layers, file, inside, suite, tsconfig, before, file_use, by_file, by_name, job, declines, ignore })
+    Some(Snapshot { layers, file, inside, suite, tsconfig, before, file_use, function_use, by_file, by_name, job, declines, ignore })
 }
 
 impl Snapshot {

@@ -20,6 +20,8 @@ interface Case {
   readonly args?: readonly string[];
   readonly from?: string;
   readonly stood?: boolean;
+  /** `src/a.ts` holds a branch in `first` that no test entered. */
+  readonly branch?: boolean;
 }
 const cases: Readonly<Record<string, Case>> = {
   'a function body is edited': { edit: body, skip: [b] },
@@ -35,11 +37,12 @@ const cases: Readonly<Record<string, Case>> = {
   'an edited file is one the suite ignores': { edit: { ...body, 'README.md': 'two\n', 'late.txt': 'two\n' }, skip: [b], suite: { ignore: ['*.{md,txt}', '!late.txt'] } },
   'the suite shares its record': { edit: body, skip: [b], suite: { carry: 'share' } },
   'the suite is read by symbol': { edit: body, skip: [b], suite: { precision: 'symbol' } },
+  'the suite is read by function': { edit: body, skip: [b], suite: { precision: 'function-use' }, branch: true },
   'a leg is asked by distance': { edit: body, skip: [b], args: ['--at-distance', '1'] },
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, skip, suite, config, args = [], from, stood } = cases[name]!;
+  const { edit, skip, suite, config, args = [], from, stood, branch } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
@@ -61,6 +64,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
           { ordinal: 0, kind: 'module', name: file!, path: 'module', startLine: 1, endLine: 6, source: true, digest: digestString(file!), testFiles: [test!] },
           { ordinal: 1, kind: 'function', name: 'first', path: 'first', startLine: 1, endLine: 3, source: true, digest: digestString('first'), testFiles: [test!] },
           { ordinal: 2, kind: 'function', name: 'second', path: 'second', startLine: 4, endLine: 6, source: true, digest: digestString('second'), testFiles: [] },
+          ...(branch === true ? [{ ordinal: 3, owner: 1, kind: 'branch' as const, name: 'if', path: 'first/if', startLine: 2, endLine: 2, source: true, digest: digestString('if'), testFiles: [] }] : []),
         ],
       })),
     });
