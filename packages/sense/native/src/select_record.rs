@@ -410,7 +410,8 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     let tree = source::refresh(root, request.no_git, held.tsconfig.clone(), &names)?;
     let install = install::since(root, base.as_deref(), &tree, &mut files)?;
     let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
-    if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, &changed, &mut Vec::new()) {
+    let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
+    if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, &read, &mut Vec::new()) {
         let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg };
         return render::before(&on, &reason, &rests, &[]);
     }

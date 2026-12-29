@@ -105,6 +105,7 @@ const cases: Readonly<Record<string, Case>> = {
   'the checkout added a lockfile past its mainline': { edit: added, skip: [b], mainline: theirs },
   'a job added a lockfile past its mainline': { edit: added, skip: [], suite: job, mainline: theirs },
   'the mainline added a lockfile a job cannot compare': { edit: body, skip: [b], suite: job, mainline: { ...theirs, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" } },
+  'nothing is recorded and an ignored setup file is edited': { edit: { 'src/b.ts': two.replace('return 1;', 'return 9;') }, skip: [a], suite: { before: ['src/b.ts'], ignore: ['src/b.ts'] }, unrecorded: true },
   'a file a pattern loads is removed': { base: globs, edit: { 'src/part.ts': null }, skip: [b] },
   'a source recorded under its built name is edited': { base: built, edit: { [kinds]: two.replace('return 1;', 'return 9;') }, skip: [a, b] },
   // The record's lines are the copy's own, so an edit to the source's lines names none of them. The Node command reads them as the source's and skips the test.
