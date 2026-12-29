@@ -386,6 +386,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         ignored: held.ignore.is_some().then_some(ignored),
         own,
         local: &entries,
+        stands: !since.is_empty(),
     };
     render::answer(told, state.finish())
 }

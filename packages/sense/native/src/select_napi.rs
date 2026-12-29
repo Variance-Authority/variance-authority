@@ -65,6 +65,7 @@ pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
 }
 
 /// An answer to `atDistance: '0-'`, cut to other hops, or nothing where it is no such answer.
+/// bound: in, the tests one answer holds, and out, the same tests cut by hops
 #[napi]
 pub fn recut_selection(answer: String, at_distance: String, environment: Option<bool>, partition: Option<bool>) -> Option<String> {
     record::recut(&answer, leg(&at_distance, environment, partition)?)

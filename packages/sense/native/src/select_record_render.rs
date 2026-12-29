@@ -72,6 +72,8 @@ struct Held<'a> {
     /// The tests that last ran before the commit the record landed at.
     #[serde(rename = "unrunAtHead")]
     unrun: Vec<&'a str>,
+    /// Whether a test was measured from another commit than the record's.
+    stands: bool,
     /// The tests hops placed and no recorded line did, and how many of the first notes are the leg's:
     /// what `recut` needs to cut another leg from this answer.
     placed: Vec<&'a str>,
@@ -154,6 +156,7 @@ pub(super) struct Told<'a> {
     /// What runs over uncommitted edits said, those it holds already left out of the charged tests.
     pub(super) local: &'a LocalEntries,
     pub(super) leg: Option<Asked<'a>>,
+    pub(super) stands: bool,
 }
 
 /// The checkout's part of a change its mainline moved too, and what it charged.
@@ -174,7 +177,7 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 }
 
 pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec<Selected<'a>>)) -> Option<(String, String)> {
-    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, install, declined, ignored, own, local, leg } = told;
+    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, install, declined, ignored, own, local, leg, stands } = told;
     let (mut whole, mut incomplete, entered) = found;
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));
@@ -361,6 +364,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
                 unheld: sorted(unheld),
                 job,
                 unrun,
+                stands,
                 placed,
                 leg_notes,
             }),

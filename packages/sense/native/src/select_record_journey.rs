@@ -82,6 +82,7 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
         own: None,
         local: &LocalEntries::default(),
         leg: None,
+        stands: false,
     };
     let entered = picked.entered.iter().map(|test| Selected { test, via: Vec::new() }).collect();
     render::answer(told, (picked.whole.iter().map(String::as_str).collect(), Vec::new(), entered))

@@ -2,11 +2,24 @@
 
 // compass: variance-authority.reach
 
+import type { LineRange } from '@variance-authority/sense/change';
 import type { SelectionReason } from '@variance-authority/sense/narrowing';
-import { selectRecorded, type SelectionAsked } from '@variance-authority/sense/suites';
-import { suiteAnswer, type SuiteReading } from './select-suite.js';
+import { recutSelection, selectRecorded, type SelectionAsked } from '@variance-authority/sense/suites';
+import { OperatorError } from '../exit.js';
+import type { Leg } from './select-leg.js';
+import { placingOf, suiteAnswer, type SuiteReading } from './select-suite.js';
 import type { TestSelection } from './select.js';
 import type { RecordSource } from './suite-base.js';
+
+/**
+ * The change read once against one record. Asked with a leg it holds every
+ * distance, so each shard cuts its own without reading the change again.
+ */
+export interface ReadOnce {
+  /** The addon's JSON. */
+  readonly answer: string;
+  readonly source?: RecordSource;
+}
 
 /** What the addon prints as `node`: `--format json`, and what only a caller in process reads. */
 interface Answered extends Omit<TestSelection, 'causes' | 'at' | 'commit' | 'source' | 'recorded'> {
@@ -20,18 +33,49 @@ interface Answered extends Omit<TestSelection, 'causes' | 'at' | 'commit' | 'sou
     readonly added?: readonly string[];
     readonly unheld?: readonly string[];
     readonly unrunAtHead?: readonly string[];
+    readonly stands?: boolean;
     readonly job?: boolean;
   };
 }
 
-/** The selection of one suite's record, or `undefined` where the addon cannot read it. */
-export function recordedSelection(asked: SelectionAsked, source?: RecordSource): SuiteReading | undefined {
-  const answered = selectRecorded(source === undefined ? asked : { ...asked, source: source.says });
-  if (answered === undefined) return undefined;
-  const { reasons = [], selected, journal, held, ...said } = JSON.parse(answered.answer) as Answered;
+/** The legs one caller cuts, and whether another leg runs what they leave. */
+export interface Cutting {
+  readonly leg?: Leg;
+  readonly placing?: Pick<Leg, 'from' | 'to'>;
+  readonly partition?: boolean;
+}
+
+const EVERY_HOP = '0-';
+
+export function readOnce(asked: Omit<SelectionAsked, 'atDistance' | 'environment' | 'partition' | 'source'>, cutting: Cutting, source?: RecordSource): ReadOnce {
+  const answered = selectRecorded({
+    ...asked,
+    ...(source === undefined ? {} : { source: source.says }),
+    ...(cutting.leg === undefined ? {} : { atDistance: EVERY_HOP, environment: cutting.leg.by === 'environment', partition: cutting.partition === true }),
+  });
+  if (answered === undefined) throw new OperatorError('the record cannot be read against this change');
+  return { answer: answered.answer, ...(source === undefined ? {} : { source }) };
+}
+
+/** The selection as sets, cut to the leg asked for, or `undefined` where the reading holds no distance to cut by. */
+export function selectionOnce({ answer, source }: ReadOnce, { leg, placing, partition }: Cutting): SuiteReading | undefined {
+  if (leg === undefined) return said(answer, source);
+  const cut = (span: Pick<Leg, 'from' | 'to'>, apart: boolean) => recutSelection(answer, {
+    atDistance: `${span.from}-${span.to === Number.MAX_SAFE_INTEGER ? '' : span.to}`,
+    environment: leg.by === 'environment',
+    partition: apart,
+  });
+  const own = cut(leg, partition === true);
+  if (own === undefined) return undefined;
+  const placed = placing === undefined ? undefined : cut(placing, true);
+  return { ...said(own, source), ...(placed === undefined ? {} : { placing: placingOf(JSON.parse(placed) as Answered) }) };
+}
+
+function said(answer: string, source?: RecordSource): SuiteReading {
+  const { reasons = [], selected, journal, held, ...printed } = JSON.parse(answer) as Answered;
   const some = (key: 'mainline' | 'added' | 'unheld' | 'unrunAtHead') => (held?.[key]?.length ? { [key]: held[key] } : {});
   const reading: TestSelection = {
-    ...said,
+    ...printed,
     ...journal,
     ...(source === undefined ? {} : { source }),
     ...(selected === undefined ? {} : {
@@ -45,4 +89,21 @@ export function recordedSelection(asked: SelectionAsked, source?: RecordSource):
   };
   const edited = reading.distances !== undefined || reading.ground === 'before' ? held?.changed : undefined;
   return suiteAnswer(reading, held?.whole ?? [], edited);
+}
+
+/**
+ * The recorded lines the change entered, by file, or `undefined` where a case
+ * cannot be told apart: no record was charged, or tests stand at commits of
+ * their own and one file's lines mean something else for each.
+ */
+export function entered({ answer }: ReadOnce, { reading }: SuiteReading): ReadonlyMap<string, readonly LineRange[]> | undefined {
+  if (reading.ground !== 'read' || (JSON.parse(answer) as Answered).held?.stands === true) return undefined;
+  const ranges = new Map<string, LineRange[]>();
+  for (const via of (reading.causes ?? []).flatMap((cause) => cause.via)) {
+    if (via.kind !== 'region') continue;
+    const file = ranges.get(via.file) ?? [];
+    file.push({ start: via.startLine, end: via.endLine });
+    ranges.set(via.file, file);
+  }
+  return ranges;
 }

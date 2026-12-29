@@ -87,7 +87,7 @@ export interface SuiteRequest {
   readonly collected?: readonly string[];
 }
 
-function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> {
+export function placingOf(span: Pick<TestSelection, 'skip' | 'only'>): NonNullable<SuiteSelection['placing']> {
   return { skip: new Set(span.skip), ...(span.only === undefined ? {} : { only: new Set(span.only) }) };
 }
 
