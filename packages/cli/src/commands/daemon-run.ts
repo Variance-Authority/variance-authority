@@ -4,8 +4,7 @@
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { workingTreeChanges } from '@variance-authority/sense/checkout';
-import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
-import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
+import { indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { machine, moves, tracking, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
 import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
@@ -16,14 +15,19 @@ const BATCH = 100;
 /** Start this program again with `argv`. Only the program can hand this over, because only it knows what to run. */
 export type Launch = (argv: readonly string[], options: SpawnOptions) => ChildProcess;
 
-export async function runDaemon(root: string, launch: Launch, streams: { readonly out: (text: string) => void; readonly err: (text: string) => void }, signal?: AbortSignal): Promise<ExitCode> {
-  if (signal?.aborted === true) return EXIT_CLEAN;
+/** Let the launcher tie its work to the process as well as its own lifetime. */
+export function stopOnProcessSignal(lifetime: AbortController): { stop(): void; detach(): void } {
+  const stop = (): void => lifetime.abort();
+  const signals = ['SIGINT', 'SIGTERM'] as const;
+  for (const name of signals) process.once(name, stop);
+  return { stop, detach: () => { for (const name of signals) process.off(name, stop); } };
+}
+
+export async function runDaemon(root: string, launch: Launch, streams: { readonly out: (text: string) => void; readonly err: (text: string) => void }, signal: AbortSignal): Promise<'stopped' | 'busy' | 'displaced'> {
+  if (signal.aborted) return 'stopped';
   const index = sourceIndexPath(root);
   const claimed = claim(index, root);
-  if (claimed === undefined) {
-    if (signal === undefined) streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).hold}\n`);
-    return EXIT_OPERATOR;
-  }
+  if (claimed === undefined) return 'busy';
   const seen = moves();
   const git = await hearGit(root).catch((error: unknown) => {
     claimed.release();
@@ -114,16 +118,13 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
 
-  const signals = ['SIGINT', 'SIGTERM'] as const;
   await new Promise<void>((resolve) => {
     stop = resolve;
-    if (signal === undefined) for (const name of signals) process.once(name, stop);
-    else if (signal.aborted) stop();
+    if (signal.aborted) stop();
     else signal.addEventListener('abort', stop, { once: true });
   });
   stopping = true;
-  if (signal === undefined) for (const name of signals) process.off(name, stop);
-  else signal.removeEventListener('abort', stop);
+  signal.removeEventListener('abort', stop);
   tree.close();
   clearTimeout(soon);
   clearInterval(beat);
@@ -134,7 +135,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   } finally {
     claimed.release();
   }
-  return signal !== undefined && displaced ? EXIT_OPERATOR : EXIT_CLEAN;
+  return displaced ? 'displaced' : 'stopped';
 }
 
 /** Update the source index and, for ordinary questions, the follow-ups too. */

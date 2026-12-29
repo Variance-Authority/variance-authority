@@ -52,10 +52,10 @@ It starts no watcher, and neither does a workspace server running in CI.
 
 ### When the host restricts MCP
 
-If the agent host permits a host-side command, the agent can start
-`variance daemon` once from the checkout root in a managed terminal session.
-Use the host's approval flow if it needs one. Keep that session open during
-the edit and test loop, and stop the process you started when finished.
+If the agent host permits a host-side command, start `variance daemon` once
+from the checkout root in a managed terminal session before the first local
+test run. Use the host's approval flow if it needs one. Keep the session open
+during the edit and test loop, then stop the process you started.
 Point the watcher and the sandboxed tests at the same cache, as above.
 All test commands still run in the sandbox. If the host refuses the watcher,
 run tests normally and let selection scan locally.
