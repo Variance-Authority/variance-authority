@@ -82,6 +82,19 @@ fn a_question_kept_outside_the_checkout_on_its_disk_leaves_the_edits_named() {
 }
 
 #[test]
+fn what_an_update_writes_beside_the_questions_is_no_edit() {
+    let at = fixture("checkout/.cache/index.asked");
+    let (_watch, told) = open(&at, Some(&at.root));
+    // Told with what the fixture made, on a system that tells late.
+    ask(&at, "1");
+    until(&told, "1");
+    std::fs::write(at.root.join(".cache/index.new"), "").unwrap();
+    std::fs::write(at.root.join(".cached.ts"), "").unwrap();
+    ask(&at, "2");
+    assert_eq!(until(&told, "2"), Some(vec![".cached.ts".to_owned()]));
+}
+
+#[test]
 fn a_watch_of_the_questions_alone_tells_no_edit() {
     let at = fixture("checkout/.cache/asked");
     let (_watch, told) = open(&at, None);

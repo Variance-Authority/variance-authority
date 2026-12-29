@@ -155,8 +155,11 @@ impl Heard {
                     asked.push(question);
                 }
             }
-        } else if let Some(file) = self.root.as_deref().and_then(|root| path.strip_prefix(root).ok()) {
-            if !file.as_os_str().is_empty() {
+        } else if let Some(root) = self.root.as_deref() {
+            let Ok(file) = path.strip_prefix(root) else { return };
+            // What an update writes beside the questions is no edit, unless the checkout itself is that folder.
+            let own = self.questions.parent().is_some_and(|beside| beside != root && beside.starts_with(root) && path.starts_with(beside));
+            if !own && !file.as_os_str().is_empty() {
                 files.insert(file.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
             }
         }

@@ -41,8 +41,8 @@ export interface NativeSourceIndexes {
   daemonRuns(index: string): { release(): void };
   /** How what git reads in the checkout at `root` looks now; `null` outside a repository (`native/src/git_inputs.rs`). */
   gitState(root: string): Promise<GitState | null>;
-  /** Whether the index at `index`, and its `lexicon` when that is kept current, is read from any of `paths`, relative to `root`; true without them (`native/src/index_reads.rs`). */
-  indexReads(root: string, index: string, paths: string[] | undefined, lexicon: boolean): Promise<boolean>;
+  /** Whether the index at `index` is read from any of `paths`, relative to `root`; true without them (`native/src/index_reads.rs`). */
+  indexReads(root: string, index: string, paths: string[] | undefined): Promise<boolean>;
   /** How each of `paths`, relative to `root`, looks on disk, a link as itself; `null` for one that is not there (`native/src/file_stamp.rs`). */
   fileStamps(root: string, paths: string[]): Promise<(string | null)[]>;
   /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */

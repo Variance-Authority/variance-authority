@@ -74,14 +74,13 @@ export async function gitState(root: string): Promise<GitState | undefined> {
 
 /**
  * Whether the index at `index` is read from any of `paths`, relative to `root`:
- * the checkout's own files, the installed packages, and what decides which files
- * git lists. A package linked from a folder git ignores is read for the
- * `lexicon` alone, so that says whether the lexicon is kept current too.
- * Undefined paths, and what nobody can say, count as read. What a test run
- * writes for itself is not read, so the run does not wait for it.
+ * the checkout's own files, which packages are installed, and what decides
+ * which files git lists. Nothing else git ignores is read. Undefined paths, and
+ * what nobody can say, count as read. What a test run writes for itself is not
+ * read, so the run does not wait for it.
  */
-export async function indexReads(root: string, index: string, paths: readonly string[] | undefined, lexicon: boolean): Promise<boolean> {
-  return await native()?.indexReads(root, index, paths?.filter((path) => !writtenByRun(root, path)), lexicon) ?? true;
+export async function indexReads(root: string, index: string, paths: readonly string[] | undefined): Promise<boolean> {
+  return await native()?.indexReads(root, index, paths?.filter((path) => !writtenByRun(root, path))) ?? true;
 }
 
 /**

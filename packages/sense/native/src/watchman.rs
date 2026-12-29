@@ -192,8 +192,13 @@ pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
 
 /// A directory can replace a tracked file without Watchman marking its name new.
 /// Keep those names for Git. Sync cookies change .git itself on every question.
-pub(crate) fn seen(watch: &Watch, settle: bool) -> Option<Since> {
-    moved(watch, json!(["name"]), Some(json!(["not", ["name", ".git", "wholename"]])), if settle { SETTLED } else { 0 })
+/// `own` is the folder an update writes, relative to the watch's root.
+pub(crate) fn seen(watch: &Watch, own: Option<&str>, settle: bool) -> Option<Since> {
+    let mut expression = vec![json!("allof"), json!(["not", ["name", ".git", "wholename"]])];
+    if let Some(own) = own {
+        expression.extend([json!(["not", ["name", own, "wholename"]]), json!(["not", ["dirname", own]])]);
+    }
+    moved(watch, json!(["name"]), Some(Value::Array(expression)), if settle { SETTLED } else { 0 })
 }
 
 /// What moved below the watch's root since its clock, directories included: a

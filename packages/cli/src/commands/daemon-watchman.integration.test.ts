@@ -23,6 +23,19 @@ const open = new Set<Socket>();
 let config: object;
 let written: { readonly at: number; readonly file: string }[];
 
+/** As much of Watchman's query language as the daemon speaks, over the names of files. */
+type Expression = readonly [string, ...unknown[]];
+const matches = (expression: Expression | undefined, file: string): boolean => {
+  if (expression === undefined) return true;
+  const [term, ...of] = expression;
+  if (term === 'allof') return (of as Expression[]).every((each) => matches(each, file));
+  if (term === 'not') return !matches(of[0] as Expression, file);
+  if (term === 'type') return of[0] === 'f';
+  if (term === 'name') return [of[0]].flat().includes(file);
+  if (term === 'dirname') return file.startsWith(`${String(of[0])}/`);
+  throw new Error(`no such term here: ${term}`);
+};
+
 beforeEach(async () => {
   if (process.platform === 'win32') return;
   said = '';
@@ -39,14 +52,14 @@ beforeEach(async () => {
     open.add(socket);
     socket.on('error', () => undefined).on('close', () => open.delete(socket));
     createInterface({ input: socket }).on('line', (line) => {
-      const [command, , asked] = JSON.parse(line) as [string, string, { since?: string } | undefined];
+      const [command, , asked] = JSON.parse(line) as [string, string, { since?: string; expression?: Expression } | undefined];
       const clock = `c:1:${written.length}`;
       const since = Number(asked?.since?.split(':')[2] ?? 0);
       const answers: Record<string, object> = {
         'watch-list': { roots: [root] },
         'get-config': { config },
         clock: { clock },
-        query: { clock, is_fresh_instance: false, files: written.filter(({ at }) => at > since).map(({ file }) => file) },
+        query: { clock, is_fresh_instance: false, files: written.filter(({ at, file }) => at > since && matches(asked?.expression, file)).map(({ file }) => file) },
       };
       socket.write(`${JSON.stringify(answers[command] ?? { error: 'not here' })}\n`);
     });
@@ -90,6 +103,16 @@ it.skipIf(process.platform === 'win32')('a question sees an edit Watchman names'
   expect(said).toContain('Watchman says what moved');
   write('price.ts', 'export const price = 1;\n');
   expect(await symbol('price')).toContain('price.ts');
+}, 90_000);
+
+it.skipIf(process.platform === 'win32')('what an update writes beside the index is no edit, though Watchman sees it', async () => {
+  const { watchmanMoved, watchmanSettled } = await import('@variance-authority/sense/source-index');
+  vi.stubEnv('WATCHMAN_SOCK', join(sockets, 'w'));
+  const index = join(root, 'node_modules/.cache/variance-authority/index.bin');
+  const since = (await watchmanMoved(root, index, undefined))!.clock;
+  written.push({ at: 1, file: 'node_modules/.cache/variance-authority/index.new' });
+  write('price.ts', 'export const price = 1;\n');
+  for (const moved of [watchmanMoved, watchmanSettled]) expect((await moved(root, index, since))?.files).toEqual(['price.ts']);
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('leaves a Watchman told to ignore a folder alone, since it would not name an edit there', async () => {
@@ -191,7 +214,7 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   }
 }, 90_000);
 
-it.skipIf(process.platform === 'win32')('a runner waits for no update of files git ignores, and a question after it still sees what a package linked from them declares', async () => {
+it.skipIf(process.platform === 'win32')('a runner waits for no update of what git ignores or a tool caches', async () => {
   const { selectionTree } = await import('@variance-authority/sense/record-location');
   const select = async (): Promise<void> => {
     const tree = await selectionTree(root, false);
@@ -199,27 +222,37 @@ it.skipIf(process.platform === 'win32')('a runner waits for no update of files g
     expect(tree).toHaveProperty('confirmed', true);
   };
   const updates = (): number => said.split('\n').filter((line) => line.startsWith('update ')).length;
-  for (const folder of ['out/dep', 'node_modules']) mkdirSync(join(root, folder), { recursive: true });
+  for (const folder of ['out', 'node_modules/.tool', 'node_modules/dep']) mkdirSync(join(root, folder), { recursive: true });
   writeFileSync(join(root, '.gitignore'), 'node_modules\nout\n');
-  writeFileSync(join(root, 'package.json'), '{"name":"shop","private":true,"dependencies":{"dep":"1.0.0"}}');
-  writeFileSync(join(root, 'out/dep/package.json'), '{"name":"dep","version":"1.0.0","types":"index.d.ts"}');
-  writeFileSync(join(root, 'out/dep/index.d.ts'), 'export declare const tax: number;\n');
-  symlinkSync('../out/dep', join(root, 'node_modules/dep'));
-  writeFileSync(join(root, 'price.ts'), "import { tax } from 'dep';\nexport const price = tax;\n");
+  writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
   expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
   expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
   await started();
   await select();
   const before = updates();
-  write('out/report.js', 'export {};\n');
-  write('out/dep/index.d.ts', 'export declare const tax: number;\nexport declare const levy: number;\n');
+  for (const file of ['out/report.js', 'node_modules/.tool/deps.js', 'node_modules/dep/index.js']) write(file, 'export {};\n');
   await select();
-  expect(await symbol('levy')).toContain('dep');
   const ended = new Promise((resolve) => { daemon!.once('close', resolve); });
   daemon!.kill();
-  // The daemon's whole output is read by then: the question's own update, and none for the runner.
+  // The daemon's whole output is read by then.
   await ended;
-  expect(updates()).toBe(before + 1);
+  expect(updates()).toBe(before);
+}, 90_000);
+
+it.skipIf(process.platform === 'win32')('a runner told of an edit that nobody heard reads an index that has it', async () => {
+  const { selectionTree } = await import('@variance-authority/sense/record-location');
+  writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
+  expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
+  expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
+  await started();
+  for (const name of ['amount', 'total']) {
+    writeFileSync(join(root, 'price.ts'), `export const ${name} = 1;\n`);
+    const captured = await selectionTree(root, false);
+    if (!('tree' in captured)) throw new Error('no tree');
+    captured.close();
+    expect(captured).toHaveProperty('confirmed', true);
+    expect(await symbol(name)).toContain('price.ts');
+  }
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('a runner is told of an edit that nobody heard, as of a file written through a memory map', async () => {

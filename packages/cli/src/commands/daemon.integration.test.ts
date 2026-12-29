@@ -214,7 +214,9 @@ it('a question sees what an installed package declares now, though git ignores i
   installs('node_modules/tax', 'tax', 'levy');
   expect(declares('levy')).toContain('node_modules/tax/index.d.ts');
   expect(declares('saw')).toContain('kit');
-  installs('node_modules/.store/kit/package', 'kit', 'plane');
+  installs('node_modules/.store/kit-2/package', 'kit', 'plane');
+  rmSync(join(root, 'node_modules/kit'));
+  symlinkSync('.store/kit-2/package', join(root, 'node_modules/kit'));
   expect(declares('plane')).toContain('kit@1.0.0');
 });
 
@@ -236,21 +238,11 @@ it('does not call an answer current while a manifest cannot be read', async () =
   expect(uses(native)).toContain('src/price.ts');
 });
 
-it('a question sees what a package linked from a folder git ignores declares now', async () => {
-  write('package.json', JSON.stringify({ name: 'shop', version: '1.0.0', private: true, type: 'module', exports: './src/price.ts', dependencies: { tax: '1.0.0', kit: '1.0.0', dep: '1.0.0' } }));
-  installs('out/linked/dep', 'dep', 'firstLinked');
-  symlinkSync(join(root, 'out/linked/dep'), join(root, 'node_modules/dep'), 'junction');
-  write('src/dep.ts', "import { firstLinked } from 'dep';\nexport const linked = firstLinked();\n");
-  await settled();
-  expect(declares('firstLinked')).toContain('dep@1.0.0');
-  installs('out/linked/dep', 'dep', 'secondLinked');
-  expect(declares('secondLinked')).toContain('dep@1.0.0');
-});
-
 it('makes no update of files git ignores', async () => {
   await settled();
   const before = updates();
   for (let file = 0; file < 50; file += 1) write(`out/${file}.js`, 'export {};\n');
+  write('node_modules/.cache/tool/one.js', 'export {};\n');
   // A checkout the files had made dirty would be updated for this question.
   expect(uses(native)).toContain('src/price.ts');
   await heard();

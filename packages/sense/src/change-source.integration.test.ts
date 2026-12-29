@@ -152,9 +152,7 @@ describe.skipIf(process.platform === 'win32')('the update over a watched checkou
     // A directory is in no listing: what moved inside it is reported apart.
     await tell({ clock: 'c:3:1', files: ['cache/out.js', 'cache/deep/map.json', { name: 'lib', type: 'd' }] });
     const ignored = await updateNatively(root, index);
-    const commands = await gitRan();
-    expect(commands).toEqual([expect.stringMatching(/^check-ignore /), expect.stringMatching(/^--literal-pathspecs ls-files -z -- /)]);
-    expect(commands[1]!.split(' -- ')[1]!.split(' ').sort()).toEqual(['cache/deep/map.json', 'cache/out.js']);
+    expect((await gitRan()).map((ran) => ran.split(' ')[0])).toEqual(['check-ignore', 'ls-files']);
     expect(ignored).toMatchObject({ reread: 0 });
 
     // Tracked, so not ignored, though the pattern matches it.

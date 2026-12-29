@@ -6,7 +6,6 @@
 
 // compass: variance-authority.reach.source-index
 
-import { dirname, relative } from 'node:path';
 import { statChanges } from '@variance-authority/sense/checkout';
 import { fileStamps, gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
@@ -42,11 +41,6 @@ interface Watchman {
  */
 export async function hearTree(root: string, index: string, { partial }: Pick<GitHeard, 'partial'>, heard: Heard, say: (line: string) => void): Promise<Watcher> {
   const known = questions();
-  const cache = relative(root, dirname(index));
-  // What an update writes beside the index is no edit. Heard as one, it would take back the answer given while the
-  // update runs. Watchman is asked without that folder.
-  const edits = (files: readonly string[]): readonly string[] =>
-    cache === '' ? files : files.filter((path) => path !== cache && !path.startsWith(cache + '/'));
   let closed = false;
   let teller: Watchman | undefined;
   // From the loss of Watchman until the system's own watch is set, nobody says what moved.
@@ -65,9 +59,8 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   // the system tells the questions alone and `settled` puts the edits first.
   const tell = (told: TreeTold): void => {
     if (closed) return;
-    const files = told.files && edits(told.files);
     if (told.said !== undefined) say(`Every question updates the index: ${told.said}. Watchman, once it watches this checkout, says what moved instead`);
-    if (files?.length !== 0) heard.moved(files);
+    if (told.files?.length !== 0) heard.moved(told.files);
     for (const question of told.asked) hear(question);
   };
 

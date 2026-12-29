@@ -30,6 +30,8 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let updates = 0;
   const tracked = tracking(git.partial);
   const silent = unheard(root);
+  // Whether a write no watcher told may be missing from the listing the index holds; one may predate this daemon.
+  let relist = true;
   const heard = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);
     tracked.moved(paths);
@@ -37,8 +39,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   const update = async (): Promise<boolean> => {
     const started = Date.now();
-    const { code, said } = await indexed(root, tracked.update(), launch, (spawned) => { child = spawned; });
+    const again = relist;
+    relist = false;
+    const { code, said } = await indexed(root, tracked.update(), again, launch, (spawned) => { child = spawned; });
     child = undefined;
+    if (code !== 0) relist ||= again;
     await git.compared(heard);
     if (stopping) return false;
     updates += 1;
@@ -65,11 +70,12 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     if (found?.length !== 0) tracked.moved(found);
     // Nothing waits between these two: what is heard from here on is for the next look, and takes this answer back.
     const told = seen.since();
-    const { names, reply, paths, followUps, lexicon } = tracked.look(question, told && found && [...told, ...found], Date.now());
+    const { names, reply, paths, followUps } = tracked.look(question, told && found && [...told, ...found], Date.now());
+    relist ||= paths === undefined || found === undefined || found.some((path) => told?.includes(path) !== true);
     const changes = await silent.before(paths, async () => names === undefined ? undefined : workingTreeChanges(root, '', names));
     const answered = tracked.checked(changes, names, Date.now(), reply);
     if (answered !== undefined && !stopping) take(answered);
-    if (followUps || await indexReads(root, index, paths, lexicon)) take(states.changed(Date.now()));
+    if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));
     return answered !== undefined;
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
@@ -120,11 +126,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   return EXIT_CLEAN;
 }
 
-/** Update the source index and, for ordinary questions, the follow-ups too. */
-function indexed(root: string, mode: string, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
+/** Update the source index and, for ordinary questions, the follow-ups too. With `again`, git lists every file, not only what Watchman says moved. */
+function indexed(root: string, mode: string, again: boolean, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
   return new Promise((resolve) => {
     let said = '';
-    const child = launch(['index', mode], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = launch(['index', mode], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: again ? { ...process.env, VARIANCE_AUTHORITY_LIST_AGAIN: '1' } : process.env });
     started(child);
     // Which of the two carries the reason depends on what failed.
     for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', (text: string) => { said += text; });

@@ -172,8 +172,6 @@ export function tracking(partial: boolean) {
       const runner = kind === 'selection' || kind === 'recording';
       if (question !== undefined && kind === 'index') ordinary.add(question);
       const followUps = kind === 'index' && sourceOnly;
-      // Updates of the source index alone leave the lexicon behind, until an ordinary question asks for its follow-ups.
-      const lexicon = !sourceOnly;
       const due = !partial && at - reconciled > 600_000;
       if (paths === undefined || due) candidates = undefined;
       else for (const path of paths) {
@@ -186,7 +184,7 @@ export function tracking(partial: boolean) {
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
       const check = !partial && (runner || due || paths === undefined);
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
-      return { names, followUps, lexicon, paths: due ? undefined : paths, reply: runner && question !== undefined ? { question, revision } : undefined };
+      return { names, followUps, paths: due ? undefined : paths, reply: runner && question !== undefined ? { question, revision } : undefined };
     },
     checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: { readonly question: string; readonly revision: number }): Step | undefined {
       if (changes && reply?.revision === revision && changes.changed.length + changes.gone.length <= limit) {

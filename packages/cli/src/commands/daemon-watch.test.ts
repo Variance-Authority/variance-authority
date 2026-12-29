@@ -84,16 +84,6 @@ it('takes everything as moved before each question where its own watch could not
   expect(told.slice(2)).toEqual(['all moved', 'later']);
 });
 
-it('takes what the index update writes beside the index as no edit where Watchman is absent', async () => {
-  present = false;
-  mkdirSync(join(folder, 'cache/index.asked'), { recursive: true });
-  const told = await heard(false, 'cache/index');
-  questions({ files: ['cache/index', 'cache/index.new'], asked: [] });
-  questions({ files: ['cache/index', 'cached.ts', 'src/a.ts'], asked: ['first'] });
-  questions({ files: undefined, asked: ['second'] });
-  expect(told).toEqual(['cached.ts,src/a.ts', 'first', 'all moved', 'second']);
-});
-
 it('finds a file that moved unheard once, and again when it is edited while git reads it', async () => {
   const git = (...args: string[]): void => { execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], { cwd: folder }); };
   const edit = (text: string): void => writeFileSync(join(folder, 'a.ts'), text);

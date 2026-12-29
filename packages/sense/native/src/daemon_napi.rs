@@ -110,8 +110,8 @@ pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
 ///
 /// bound: the paths heard between two looks of `variance daemon`, a thousand at most each time it is told
 #[napi(ts_return_type = "Promise<boolean>")]
-pub fn index_reads(root: String, index: String, paths: Option<Vec<String>>, lexicon: bool) -> AsyncTask<OffThread<bool>> {
-    off_thread_on_libuv(move || Ok(paths.is_none_or(|paths| crate::index_reads::any(&root, &index, &paths, lexicon))))
+pub fn index_reads(root: String, index: String, paths: Option<Vec<String>>) -> AsyncTask<OffThread<bool>> {
+    off_thread_on_libuv(move || Ok(paths.is_none_or(|paths| crate::index_reads::any(&root, &index, &paths))))
 }
 
 /// How each of `paths`, relative to `root`, looks on disk, a link as itself; `null` for one that is not there.
@@ -213,12 +213,18 @@ mod watched {
         let watch = watch(root, index)?;
         match since {
             None => Some(WatchmanMoved { clock: watch.clock, files: None }),
-            Some(since) => Some(told(watch, since, |watch| watchman::seen(watch, false))),
+            Some(since) => Some(told(watch, since, |watch| watchman::seen(watch, own(root, index).as_deref(), false))),
         }
     }
 
     pub(super) fn settled(root: &str, index: &str, since: String) -> Option<WatchmanMoved> {
-        Some(told(watch(root, index)?, since, |watch| watchman::seen(watch, true)))
+        Some(told(watch(root, index)?, since, |watch| watchman::seen(watch, own(root, index).as_deref(), true)))
+    }
+
+    /// The folder of the index, where it is below `root`: what an update writes there is no edit.
+    fn own(root: &str, index: &str) -> Option<String> {
+        let folder = Path::new(index).parent()?.strip_prefix(root).ok()?;
+        (!folder.as_os_str().is_empty()).then(|| folder.to_string_lossy().into_owned())
     }
 
     fn watch(root: &str, index: &str) -> Option<Watch> {

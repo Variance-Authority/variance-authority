@@ -143,14 +143,6 @@ pub fn refresh_dependency_lexicon(
     crate::off_thread::off_thread(move || refresh(root, index, path, sites, tsconfig))
 }
 
-/// Whether a path the catalogue beside the index at `index` was read from no longer holds what was seen there; true
-/// when no catalogue can say. A refresh finds the same, so nothing it would act on is left out.
-pub(crate) fn moved(root: &Path, index: &Path) -> bool {
-    let bytes = index.parent().and_then(|directory| fs::read(query::files(directory).0).ok());
-    let catalogue = bytes.as_deref().and_then(|bytes| Catalogue::open(bytes).ok()).filter(|catalogue| catalogue.older().is_none());
-    catalogue.is_none_or(|catalogue| !stamps::moved(root, &catalogue.stamps()).is_empty())
-}
-
 /// What the requests file is to hold after a refresh: as it was, or the bytes to write past `end`, or whole. It is
 /// written after the catalogue, so a refresh that stops between the two leaves a requests file that has not seen
 /// the chain, and the next refresh reads that increment again.
