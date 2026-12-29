@@ -7,9 +7,9 @@
 // compass: variance-authority.reach.source-index
 
 import { statChanges } from '@variance-authority/sense/checkout';
-import { fileStamps, gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type Question, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { fileStamps, gitState, ruledFolder, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type Question, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
-import { questions } from './daemon.js';
+import { questions, type Moved as MovedPath } from './daemon.js';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
 export type Moved = (paths: readonly string[] | undefined) => void;
@@ -97,6 +97,10 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
     close: () => { closed = true; teller?.close(); onTree(tree, (watch) => watch.close()); },
   };
 }
+
+/** Each of `paths` with the folder whose files git lists by the rules in it. */
+export const withRules = (paths: readonly string[] | undefined): readonly MovedPath[] | undefined =>
+  paths?.map((path) => ({ path, rules: ruledFolder(path) }));
 
 /** What git reads before it lists the checkout at `root`. */
 export interface GitHeard {
