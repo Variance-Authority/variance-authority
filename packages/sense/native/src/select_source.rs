@@ -54,7 +54,8 @@ fn brought(root: &str, index: &Path, tsconfig: &Tsconfig, no_git: bool) -> bool 
     let Some(index) = index.to_str() else { return false };
     let Some(tree) = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()]) else { return false };
     match super::super::source::refresh(&tree, root, index, tsconfig, no_git, None) {
-        Some(Ok(updated)) => updated.refused.is_none() && updated.files > 0,
+        // A checkout with no source file is up to date with an index of none: a job may read only text.
+        Some(Ok(updated)) => updated.refused.is_none(),
         _ => false,
     }
 }

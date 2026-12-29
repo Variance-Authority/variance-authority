@@ -40,7 +40,7 @@ const cases: Readonly<Record<string, Case>> = {
   'a package a test imports is resolved differently': { base: importsOuter, edit: bumped, skip: [], alone: true },
   'a package no file imports is resolved differently': { base: { 'yarn.lock': lock('1.0.0') }, edit: bumped, skip: [b] },
   'the suite ignores a changed file': { edit: { ...body, 'src/b.ts': two.replace('return 1;', 'return 8;') }, skip: [b], suites: { unit: { kind: 'unit', ignore: ['src/b.ts'] } }, args: ['--suite', 'unit'], alone: true },
-  'the suite declines relations': { edit: { ...body, 'src/new.ts': 'export const added = 1;\n' }, skip: [b], suites: { unit: { kind: 'unit', relations: false } }, args: ['--suite', 'unit'], alone: true },
+  'the suite declines relations': { edit: { ...body, 'src/new.ts': 'export const added = 1;\n' }, skip: [b], suites: { unit: { kind: 'unit', relations: false } }, args: ['--suite', 'unit'] },
   'the lockfile in the patch cannot be read': { base: { 'yarn.lock': lock('1.0.0') }, edit: { ...body, 'yarn.lock': 'not a lockfile\n' }, skip: [b] },
   'the patch names no blob to read its lockfile from': { base: { 'yarn.lock': lock('1.0.0') }, edit: bumped, skip: [b], bare: true },
   'a job is asked of a patch that names no blob to read its lockfile from': { base: { 'yarn.lock': lock('1.0.0') }, edit: bumped, skip: [], bare: true, suites: { unit: { kind: 'job' } }, args: ['--suite', 'unit'] },
