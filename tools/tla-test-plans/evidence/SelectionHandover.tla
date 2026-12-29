@@ -14,10 +14,7 @@
 EXTENDS Sequences, TLC, Json
 
 \* `each-in-turn` is the right one: for each test the record where it holds both the test and the
-\* file, else the imports, else the piece is named, in CI and in the edit loop alike. The record
-\* holds a file when a run measured it, and then it alone answers: a region of the file that no test
-\* entered concerns no test, and imports add nothing to that. Where the record holds no row of a file,
-\* it never saw the file, so it says nothing about who ran it, and the imports answer. "local" is the edit loop, which sets a budget
+\* file, else the imports, else the piece is named, in CI and in the edit loop alike. "local" is the edit loop, which sets a budget
 \* and cuts the selection down; "gate" is CI, which sets none. Some wrong ones are explained where
 \* they act. The others:
 \*   `stale-by-line`: lines are looked up in a record made of an older text of the file.
@@ -59,9 +56,11 @@ Worlds == [record : {"current", "stale", "none"}, index : {"current", "old"},
 Kept(world) == world.record # "none" /\ ~(world.record = "parts" /\ Policy = "parts-are-no-record")
                /\ ~(world.record = "apart" /\ Policy = "one-unread-for-all")
 
-\* The pieces in a file a run measured. A region of one that no test entered concerns nobody: the run
-\* saw the whole file and ran none of it, and a test can come to run it only through a change to some
-\* other file, which is answered for itself.
+\* The pieces in a file a run measured. The record holds the file, so for every test it holds it
+\* alone answers: a region that no such test entered concerns none of them, and the imports add
+\* nothing. The run measured every region and entered none of this one, and a test can come to run it
+\* only through a change to other code, which is answered for itself. A test the record does not hold
+\* is still answered by its imports.
 Measured == {"shared", "far", "added"}
 Regions(file) == CASE file = "own" -> {"top", "shared"}
                    [] file = "wide" -> {"top", "shared", "far"}
@@ -73,7 +72,8 @@ Touched(world, piece) ==
   IF world.record = "stale" /\ Policy # "stale-by-line" THEN {"top", "shared", "far"}
   ELSE {piece}
 ByRecord(world, piece) == {file \in Files : Regions(file) \cap Touched(world, piece) # {}}
-\* The old index was made before the data file came.
+\* A file with no row was never measured, so the record says nothing about who ran it, and the
+\* import graph answers. The old index was made before the data file came.
 Held(world, piece) == piece \in Measured \/ (piece = "unrecorded" /\ world.index = "current")
 ByImports(piece) == IF piece = "unrecorded" THEN {"importer"}
                     ELSE {"own", "wide", "twin", "loader", "partial", "unseen"}
