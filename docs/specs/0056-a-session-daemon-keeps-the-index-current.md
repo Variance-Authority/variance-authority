@@ -15,7 +15,8 @@ published index, as before.
 
 - **A question asks to be sure, not to update.** When nothing moved since the
   last update began, it is answered at once. Otherwise it waits for one update.
-- **The question follows the edits.** It is a file beside the index. Without
+- **The question follows the edits.** It is a file beside the index, in the
+  folder of its kind: for the index, or for a test run's changed files. Without
   Watchman it is seen by the watcher that sees the edits. Under Watchman the
   daemon first asks what moved, and Watchman catches up before it answers.
 - **Lost events are told, not guessed.** When the operating system says it
@@ -26,10 +27,12 @@ published index, as before.
   reads before it says what is in the checkout, such as `info/exclude`, are
   compared before every question, because `git add` moves what is indexed and
   writes no source file.
-- **An install counts, and nothing else git ignores.** The lexicon holds what
-  installed packages declare, so a package that appears, goes or gets another
-  manifest in `node_modules` causes an update. A build's output, a tool's cache
-  and a file edited inside an installed package cause none.
+- **Installed packages count, though git ignores them.** The lexicon holds what
+  they declare. Everything in `node_modules` counts by its path, but its own dot
+  folders, such as `.cache` and `.vite`, which tools and test runners write while
+  they run. For any other ignored file the lexicon is asked whether something it
+  read has moved, so a package linked from an ignored folder of the checkout
+  counts too.
 - **A cache outside the checkout** is watched by the same stream on macOS and
   Linux, so a question there still comes after the edits before it. On Windows,
   or on another disk, every question costs an update.

@@ -16,7 +16,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { posix } from 'node:path';
+import { ruledFolder, type Question } from '@variance-authority/sense/source-index';
 
 /** How long the checkout is quiet before an update nobody asked for. */
 const PAUSE = 300;
@@ -52,7 +52,7 @@ export function moves(): Moves {
 /** What to do now. */
 export interface Step {
   /** These questions are let go, told whether the index was brought up to date. */
-  readonly answer?: { readonly questions: readonly string[]; readonly updated: boolean };
+  readonly answer?: { readonly questions: readonly Question[]; readonly updated: boolean };
   /** Start an update, and say `ended` when it has; or wait this many ms, and say `rested`. Either one ends the wait before it. */
   readonly next?: 'update' | number;
 }
@@ -60,7 +60,7 @@ export interface Step {
 /** `at` is the time, in ms. */
 export interface Machine {
   changed(at: number): Step;
-  asked(question: string, at: number): Step;
+  asked(question: Question, at: number): Step;
   /** The wait is over. Git is `busy` in the middle of a checkout, a rebase step or a commit. */
   rested(busy: boolean, at: number): Step;
   ended(updated: boolean, at: number): Step;
@@ -73,8 +73,8 @@ export function machine(): Machine {
   let started = 0;
   let restUntil = 0;
   // Questions the running update answers, and those that wait for the next one.
-  let going: string[] = [];
-  let waiting: string[] = [];
+  let going: Question[] = [];
+  let waiting: Question[] = [];
 
   const run = (at: number): Step => {
     going = waiting;
@@ -117,35 +117,25 @@ export function machine(): Machine {
 /** Which questions were heard, and which were not though they are there. */
 export interface Questions {
   /** Whether this is the first time `question` is heard. */
-  first(question: string): boolean;
+  first(question: Question): boolean;
   /** Of the questions there `now`, those that were there at the last call too and were never heard: events were lost, and edits with them. */
-  missed(now: readonly string[]): readonly string[];
+  missed(now: readonly Question[]): readonly Question[];
 }
 
 export function questions(): Questions {
   let known = new Set<string>();
   let before = new Set<string>();
+  // One process may ask twice at one time, once for each kind.
+  const key = ({ kind, name }: Question): string => `${kind}/${name}`;
   return {
-    first: (question) => known.size < known.add(question).size,
+    first: (question) => known.size < known.add(key(question)).size,
     missed: (now) => {
-      const lost = now.filter((question) => before.has(question) && !known.has(question));
-      before = new Set(now);
-      known = new Set(now.filter((question) => known.has(question)));
+      const lost = now.filter((question) => before.has(key(question)) && !known.has(key(question)));
+      before = new Set(now.map(key));
+      known = new Set([...before].filter((question) => known.has(question)));
       return lost;
     },
   };
-}
-
-/** The files that decide what git lists and how it reads it. */
-const RULES = /(^|\/)\.git(ignore|attributes)$/;
-
-/** What a question waits for: the index and its follow-ups, or the changed files for a selection or for a recording. */
-export type Kind = 'index' | 'selection' | 'recording';
-
-/** The name carries the kind, because a file is heard as soon as it is made and may be read before anything is written in it. */
-export function kindOf(question: string): Kind {
-  if (question.startsWith('changes-')) return 'selection';
-  return question.startsWith('paths-') ? 'recording' : 'index';
 }
 
 /** A runner's question: its answer once git gave one, and what was heard since git was asked; `heard` is undefined when that takes the answer back. */
@@ -167,8 +157,8 @@ export function tracking(partial: boolean) {
   // Whether an update may have read a file after the watcher told of it and before the last look.
   let raced = false;
   // A question owns the status taken at its barrier, even while the index is catching up.
-  const held = new Map<string, Held>();
-  const ordinary = new Set<string>();
+  const held = new Map<Question, Held>();
+  const ordinary = new Set<Question>();
   const gitInternal = (path: string): boolean => path === '.git' || path.startsWith('.git/');
 
   return {
@@ -182,22 +172,23 @@ export function tracking(partial: boolean) {
       for (const reply of held.values()) {
         for (const path of named ?? []) reply.heard?.add(path);
         // A rule may ignore its own file, and still decide what git lists.
-        if (named === undefined || named.some((path) => RULES.test(path)) || (reply.heard?.size ?? 0) > limit) reply.heard = undefined;
+        if (named === undefined || named.some((path) => ruledFolder(path) !== undefined) || (reply.heard?.size ?? 0) > limit) reply.heard = undefined;
       }
     },
-    look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
-      const kind = question === undefined ? undefined : kindOf(question);
-      const runner = kind === 'selection' || kind === 'recording';
+    look(question: Question | undefined, paths: readonly string[] | undefined, at: number) {
+      const kind = question?.kind;
+      const runner = kind === 'selection';
       if (question !== undefined) runnerAskedLast = runner;
       if (question !== undefined && kind === 'index') ordinary.add(question);
       const followUps = kind === 'index' && sourceOnly;
+      // Git's look at tracked files finds an unheard edit, and never an unheard new file: only a full listing does.
       const due = !partial && at - reconciled > 600_000;
       if (paths === undefined || due) candidates = undefined;
       else for (const path of paths) {
         if (gitInternal(path)) continue;
         // Ignore and attribute changes affect siblings below the rule, including untracked files.
-        const scope = RULES.test(path) ? posix.dirname(path) : path;
-        if (scope === '.') candidates = undefined;
+        const scope = ruledFolder(path) ?? path;
+        if (scope === '') candidates = undefined;
         else candidates?.add(scope);
       }
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
@@ -207,14 +198,11 @@ export function tracking(partial: boolean) {
       if (reply !== undefined) held.set(reply, { heard: new Set() });
       return { names, followUps, paths: due ? undefined : paths, reply };
     },
-    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: string): Step | undefined {
+    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: Question): void {
       const asked = reply === undefined ? undefined : held.get(reply);
       if (changes && asked && changes.changed.length + changes.gone.length <= limit) asked.list = JSON.stringify(changes);
       if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
-      // Recording needs Git's answer even when a source update is still running.
-      if (reply !== undefined && kindOf(reply) === 'recording') return { answer: { questions: [reply], updated: true } };
-      return undefined;
     },
     /** How to update: a runner reads the source index alone, and whoever asks about the code also reads what follows it. */
     update() {
@@ -240,16 +228,16 @@ export function tracking(partial: boolean) {
       if (!done) listAgain ||= again;
     },
     /** What was heard since git was asked for `question`, where its answer still stands if git ignores all of it. */
-    heard(question: string): readonly string[] {
+    heard(question: Question): readonly string[] {
       const reply = held.get(question);
       return reply?.list === undefined ? [] : [...reply.heard ?? []];
     },
     /** Git ignores these `paths`, so they take no answer back. */
-    ignored(question: string, paths: readonly string[]) {
+    ignored(question: Question, paths: readonly string[]) {
       for (const path of paths) held.get(question)?.heard?.delete(path);
     },
     /** The answer to give, once: undefined where git gave none, or where something it may list was heard since. */
-    answered(question: string) {
+    answered(question: Question) {
       ordinary.delete(question);
       const reply = held.get(question);
       held.delete(question);

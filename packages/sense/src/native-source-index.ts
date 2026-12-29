@@ -29,8 +29,6 @@ export interface NativeSourceIndexes {
   /** A private tree owned by the caller until its diffs finish. */
   selectionTree(root: string, noGit: boolean): Promise<PrivateTree>;
   snapshotTree(root: string): PrivateTree;
-  /** Git changes since HEAD, after the daemon has caught up. */
-  daemonChanges?(index: string): Promise<import('./working-tree-changes.js').WorkingTreeChanges | null>;
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
@@ -39,6 +37,7 @@ export interface NativeSourceIndexes {
   daemonPlaces(index: string): DaemonPlaces;
   /** Hold what questions find that daemon by, waiting out a question that looks at it. */
   daemonRuns(index: string): { release(): void };
+  ruledFolder(path: string): string | null;
   /** How what git reads in the checkout at `root` looks now; `null` outside a repository (`native/src/git_inputs.rs`). */
   gitState(root: string): Promise<GitState | null>;
   /** Whether the index at `index` is read from any of `paths`, relative to `root`; true without them (`native/src/index_reads.rs`). */

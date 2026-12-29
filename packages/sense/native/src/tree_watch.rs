@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 use notify::event::{EventKind, RemoveKind};
+use crate::cli::daemon::Kind;
 use notify::{Config, ErrorKind, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
 /// Past this many paths heard at once the daemon updates without asking git about each.
@@ -24,10 +25,13 @@ pub(crate) struct Told {
     /// The files that moved, relative to the checkout; `None` when nobody can say which.
     pub(crate) files: Option<Vec<String>>,
     /// The questions left after every one of `files` moved.
-    pub(crate) asked: Vec<String>,
+    pub(crate) asked: Vec<Asked>,
     /// Why the checkout is not watched, the first time.
     pub(crate) said: Option<String>,
 }
+
+/// A question: its kind, and its file's name in the folder of that kind.
+pub(crate) type Asked = (Kind, String);
 
 enum Wake {
     Event(notify::Result<Event>),
@@ -39,13 +43,14 @@ enum Wake {
 pub(crate) struct TreeWatch(Sender<Wake>);
 
 impl TreeWatch {
-    /// Watch the checkout at `root` and the folder `questions`; without a `root`, the folder alone. Every change made
+    /// Watch the checkout at `root` and the folders `questions`, all beside one index; without a `root`, the folders alone. Every change made
     /// after this returns is told.
-    pub(crate) fn open(root: Option<&Path>, questions: &Path, tell: impl Fn(Told) + Send + 'static) -> Result<TreeWatch, String> {
+    pub(crate) fn open(root: Option<&Path>, questions: &[(Kind, PathBuf)], tell: impl Fn(Told) + Send + 'static) -> Result<TreeWatch, String> {
         // The system tells real paths, whatever the caller spells.
         let real = |path: &Path| std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()));
         let (sender, wakes) = channel();
-        let mut heard = Heard { root: root.map(real).transpose()?, questions: real(questions)?, sender: sender.clone(), watcher: None, blind: None };
+        let questions = questions.iter().map(|(kind, folder)| Ok((*kind, real(folder)?))).collect::<Result<_, String>>()?;
+        let mut heard = Heard { root: root.map(real).transpose()?, questions, sender: sender.clone(), watcher: None, blind: None };
         let said = heard.watch()?;
         if said.is_some() {
             tell(Told { said, ..Told::default() });
@@ -54,7 +59,7 @@ impl TreeWatch {
         Ok(TreeWatch(sender))
     }
 
-    /// Watch anew, because the folder of questions was made again or a question went unheard.
+    /// Watch anew, because a folder of questions was made again or a question went unheard.
     pub(crate) fn again(&self) {
         let _ = self.0.send(Wake::Again);
     }
@@ -69,7 +74,7 @@ impl Drop for TreeWatch {
 struct Heard {
     /// The checkout, where its edits are told too.
     root: Option<PathBuf>,
-    questions: PathBuf,
+    questions: Vec<(Kind, PathBuf)>,
     sender: Sender<Wake>,
     watcher: Option<RecommendedWatcher>,
     /// Why the checkout is not watched.
@@ -86,7 +91,7 @@ impl Heard {
                 Err(error) => self.blind = Some(reason(&error)),
             }
         }
-        self.set(None).map_err(|error| format!("{}: {error}", self.questions.display()))?;
+        self.set(None).map_err(|error| format!("the questions cannot be heard: {error}"))?;
         Ok(self.blind.clone().filter(|blind| was.as_ref() != Some(blind)))
     }
 
@@ -98,25 +103,27 @@ impl Heard {
         if let Some(root) = root {
             watcher.watch(root, RecursiveMode::Recursive)?;
         }
-        if root.is_none_or(|root| !self.questions.starts_with(root)) {
-            watcher.watch(&self.questions, RecursiveMode::NonRecursive)?;
+        for (_, folder) in &self.questions {
+            if root.is_none_or(|root| !folder.starts_with(root)) {
+                watcher.watch(folder, RecursiveMode::NonRecursive)?;
+            }
         }
         self.watcher = Some(watcher);
         Ok(())
     }
 
-    /// Whether the system tells an edit before the question left after it. Inotify queues both watches as one, and so
+    /// Whether the system tells an edit before the question left after it. Inotify queues all watches as one, and so
     /// does the one stream of FSEvents for one disk; Windows tells each watch by itself.
     fn in_order(&self, root: &Path) -> bool {
         #[cfg(unix)]
         let one = {
             use std::os::unix::fs::MetadataExt;
             let disk = |path: &Path| std::fs::metadata(path).ok().map(|at| at.dev());
-            disk(root).is_some_and(|root| disk(&self.questions) == Some(root))
+            disk(root).is_some_and(|root| self.questions.iter().all(|(_, folder)| disk(folder) == Some(root)))
         };
         #[cfg(not(unix))]
         let one = false;
-        one || self.questions.starts_with(root)
+        one || self.questions.iter().all(|(_, folder)| folder.starts_with(root))
     }
 
     fn listen(&mut self, wakes: &Receiver<Wake>, tell: impl Fn(Told)) {
@@ -148,10 +155,11 @@ impl Heard {
     }
 
     /// Put `path` with the questions or the files; `files` is `None` once a file has a name git's answer cannot be matched to.
-    fn sort(&self, path: &Path, kind: EventKind, files: &mut Option<BTreeSet<String>>, asked: &mut Vec<String>) {
-        if let Ok(question) = path.strip_prefix(&self.questions) {
+    fn sort(&self, path: &Path, kind: EventKind, files: &mut Option<BTreeSet<String>>, asked: &mut Vec<Asked>) {
+        let question = self.questions.iter().find_map(|(asks, folder)| Some((*asks, path.strip_prefix(folder).ok()?)));
+        if let Some((asks, question)) = question {
             if !question.as_os_str().is_empty() && !matches!(kind, EventKind::Remove(RemoveKind::File | RemoveKind::Any)) {
-                let question = question.to_string_lossy().into_owned();
+                let question = (asks, question.to_string_lossy().into_owned());
                 if !asked.contains(&question) {
                     asked.push(question);
                 }
@@ -159,7 +167,7 @@ impl Heard {
         } else if let Some(root) = self.root.as_deref() {
             let Ok(file) = path.strip_prefix(root) else { return };
             // What an update writes beside the questions is no edit, unless the checkout itself is that folder.
-            let own = self.questions.parent().is_some_and(|beside| beside != root && beside.starts_with(root) && path.starts_with(beside));
+            let own = self.questions.iter().filter_map(|(_, folder)| folder.parent()).any(|beside| beside != root && beside.starts_with(root) && path.starts_with(beside));
             if !own && !file.as_os_str().is_empty() {
                 match file.to_str() {
                     Some(name) => { files.as_mut().map(|files| files.insert(name.replace(std::path::MAIN_SEPARATOR, "/"))); }

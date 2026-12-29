@@ -38,7 +38,8 @@ again after files change, and prints a line such as `update 3: done in 240 ms`
 each time. A question from `variance ask` or from an MCP server in the same
 directory waits until the index covers every change made before the question.
 A test run that selects tests waits the same way. The daemon then tells the run
-which files changed, so the run does not look through the checkout itself.
+which files changed, so the run does not look through the checkout itself to
+choose its tests.
 
 The daemon can run outside an agent's sandbox while the agent's questions and
 test runs stay inside it. The sandbox has to let them write in the checkout,

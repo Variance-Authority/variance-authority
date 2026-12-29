@@ -61,7 +61,7 @@ For sandboxed tests, start `variance daemon` once at the repository root on the
 host and run tests as usual in the sandbox. They meet in the cache, which is in
 the checkout by default; where you set `VARIANCE_AUTHORITY_CACHE`, set it alike
 in both shells. Selection reports “the daemon checked
-the changed paths” when it used the reply. Recording asks again after the run.
+the changed paths” when it used the reply.
 
 The daemon checks the checkout at startup, after lost events or Git index
 changes, and every ten minutes. Between checks it asks Git about paths the

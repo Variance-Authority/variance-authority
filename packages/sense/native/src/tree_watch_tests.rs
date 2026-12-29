@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
-use super::{Heard, Told, TreeWatch, Wake};
+use super::{Asked, Heard, Told, TreeWatch, Wake};
+use crate::cli::daemon::Kind;
 
 struct Fixture {
     _held: tempfile::TempDir,
@@ -20,7 +21,7 @@ fn fixture(questions: &str) -> Fixture {
 
 fn open(at: &Fixture, root: Option<&Path>) -> (TreeWatch, Receiver<Told>) {
     let (sender, told) = channel();
-    (TreeWatch::open(root, &at.questions, move |heard| { let _ = sender.send(heard); }).unwrap(), told)
+    (TreeWatch::open(root, &[(Kind::Index, at.questions.clone())], move |heard| { let _ = sender.send(heard); }).unwrap(), told)
 }
 
 /// Everything told up to the question, or `None` in place of the files when any telling could not name them.
@@ -29,7 +30,7 @@ fn until(told: &Receiver<Told>, question: &str) -> Option<Vec<String>> {
     loop {
         let heard = told.recv_timeout(Duration::from_secs(20)).expect("the question is heard");
         all = all.zip(heard.files).map(|(all, files)| [all, files].concat());
-        if heard.asked.iter().any(|asked| asked == question) {
+        if heard.asked.iter().any(|(_, asked)| asked == question) {
             return all;
         }
     }
@@ -95,6 +96,24 @@ fn what_an_update_writes_beside_the_questions_is_no_edit() {
 }
 
 #[test]
+fn a_question_is_of_the_kind_its_folder_is_for() {
+    let at = fixture("checkout/.cache/index.asked");
+    let changes = at.root.join(".cache/index.asked-changes");
+    std::fs::create_dir(&changes).unwrap();
+    let (sender, told) = channel();
+    let folders = [(Kind::Index, at.questions.clone()), (Kind::Selection, changes.clone())];
+    let _watch = TreeWatch::open(Some(&at.root), &folders, move |heard| { let _ = sender.send(heard); }).unwrap();
+    std::fs::write(changes.join("1"), "").unwrap();
+    ask(&at, "1");
+    let mut asked: Vec<Asked> = Vec::new();
+    while asked.len() < 2 {
+        asked.extend(told.recv_timeout(Duration::from_secs(20)).expect("both questions are heard").asked);
+    }
+    asked.sort_by_key(|(kind, _)| kind.name());
+    assert_eq!(asked, [(Kind::Index, "1".to_owned()), (Kind::Selection, "1".to_owned())]);
+}
+
+#[test]
 fn a_watch_of_the_questions_alone_tells_no_edit() {
     let at = fixture("checkout/.cache/asked");
     let (_watch, told) = open(&at, None);
@@ -114,7 +133,7 @@ fn told_of(at: &Fixture, wakes: Vec<Wake>) -> Vec<Told> {
 fn heard_of(at: &Fixture, wakes: Vec<Wake>) -> (Vec<Told>, bool) {
     let (sender, queue) = channel();
     let real = |path: &Path| std::fs::canonicalize(path).unwrap();
-    let mut heard = Heard { root: Some(real(&at.root)), questions: real(&at.questions), sender: channel().0, watcher: None, blind: None };
+    let mut heard = Heard { root: Some(real(&at.root)), questions: vec![(Kind::Index, real(&at.questions))], sender: channel().0, watcher: None, blind: None };
     let all = std::cell::RefCell::new(Vec::new());
     for wake in wakes {
         sender.send(wake).unwrap();

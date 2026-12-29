@@ -21,8 +21,22 @@ export interface DaemonPlaces {
   readonly hold: string;
   /** The file it holds locked for questions to find. */
   readonly runs: string;
-  /** The folder questions leave their files in. */
+  /** The folder questions for the index leave their files in. */
   readonly questions: string;
+  /** The folder runners leave theirs in, for the changed files. */
+  readonly selections: string;
+}
+
+/** A question left for the daemon: what it waits for, and the name of its file in the folder of that kind. */
+export interface Question {
+  /** The index and its follow-ups, or the changed files for a selection. */
+  readonly kind: 'index' | 'selection';
+  readonly name: string;
+}
+
+/** The folder a list of ignore rules or attributes at `path` is about, empty at the top; undefined for any other file. */
+export function ruledFolder(path: string): string | undefined {
+  return native()!.ruledFolder(path) ?? undefined;
 }
 
 /** Tell questions that this process keeps the index at `index`, until it lets go or ends. Only for the one that holds `DaemonPlaces.hold`. */
@@ -128,7 +142,7 @@ export interface TreeTold {
   /** The files that moved, relative to the checkout; absent when nobody can say which. */
   readonly files?: readonly string[];
   /** The questions left after they moved. */
-  readonly asked: readonly string[];
+  readonly asked: readonly Question[];
   /** Why the checkout is not watched, the first time. */
   readonly said?: string;
 }

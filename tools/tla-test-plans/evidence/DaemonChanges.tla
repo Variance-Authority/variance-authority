@@ -29,8 +29,8 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC, Json
 \*   `commits-unseen-at-the-end`: the same list, and it was a commit that moved it.
 \*   `own-writes-are-edits`: the index update's own files take the list back, so there never is one.
 CONSTANTS Policy, Changes
-VARIABLES edits, stamp, differs, events, git, seen, may, check, asked, was, kind, held, sound, wasnt, said, list, steps, whole, spent
-vars == <<edits, stamp, differs, events, git, seen, may, check, asked, was, kind, held, sound, wasnt, said, list, steps, whole, spent>>
+VARIABLES edits, stamp, differs, events, git, seen, may, check, asked, was, held, sound, wasnt, said, list, steps, whole, spent
+vars == <<edits, stamp, differs, events, git, seen, may, check, asked, was, held, sound, wasnt, said, list, steps, whole, spent>>
 
 Paths == {"a", "b"}
 Unknown == Paths \cup {"all"}
@@ -50,30 +50,30 @@ Took(step) == steps' = Append(steps, step)
 Init == /\ differs \in {{}, {"a"}, {"b"}} /\ events = <<>> /\ git = FALSE
         /\ seen = IF Policy = "starts-clean" THEN {} ELSE {"all"}
         /\ may = IF Policy = "starts-clean" THEN {} ELSE Unknown
-        /\ check = NoCheck /\ asked = FALSE /\ was = {} /\ kind \in {"at once", "with the index"}
+        /\ check = NoCheck /\ asked = FALSE /\ was = {}
         /\ held = "no" /\ sound = FALSE /\ wasnt = {} /\ said = "nothing" /\ list = {}
         /\ steps = <<>> /\ whole = 0 /\ spent = [changes |-> 0, once |-> {}]
         /\ edits = Cardinality(differs \cap {"a"}) /\ stamp = 0
 
 \* The world.
 Edit == /\ Change /\ Toggle("a") /\ edits' = edits + 1 /\ UNCHANGED stamp /\ events' = Append(events, "a")
-        /\ UNCHANGED <<git, seen, may, check, asked, kind, held, sound, said, list, steps, whole>>
+        /\ UNCHANGED <<git, seen, may, check, asked, held, sound, said, list, steps, whole>>
 \* The same, and no event ever comes.
 Silent == /\ Change /\ Toggle("a") /\ edits' = edits + 1 /\ UNCHANGED stamp
-          /\ UNCHANGED <<events, git, seen, may, check, asked, kind, held, sound, said, list, steps, whole>>
+          /\ UNCHANGED <<events, git, seen, may, check, asked, held, sound, said, list, steps, whole>>
 \* A rule beside `b` is edited, and `b` itself is not.
 Rule == /\ Change /\ Toggle("b") /\ events' = Append(events, "rule")
-        /\ UNCHANGED <<edits, stamp, git, seen, may, check, asked, kind, held, sound, said, list, steps, whole>>
+        /\ UNCHANGED <<edits, stamp, git, seen, may, check, asked, held, sound, said, list, steps, whole>>
 \* A commit or a reset: another commit to differ from, and no file written.
 Commit == /\ Change /\ Toggle("b") /\ git' = TRUE
-          /\ UNCHANGED <<edits, stamp, events, seen, may, check, asked, kind, held, sound, said, list, steps, whole>>
+          /\ UNCHANGED <<edits, stamp, events, seen, may, check, asked, held, sound, said, list, steps, whole>>
 Lose == /\ Once("loss") /\ events # <<>> /\ Spend("loss")
         /\ events' = <<"all">> \o SelectSeq(events, LAMBDA event : event = "asked")
-        /\ UNCHANGED <<edits, stamp, differs, git, seen, may, check, asked, was, kind, held, sound, wasnt, said, list, steps, whole>>
+        /\ UNCHANGED <<edits, stamp, differs, git, seen, may, check, asked, was, held, sound, wasnt, said, list, steps, whole>>
 OwnWrite == /\ held # "no" /\ Once("own") /\ Spend("own") /\ events' = Append(events, "own")
-            /\ UNCHANGED <<edits, stamp, differs, git, seen, may, check, asked, was, kind, held, sound, wasnt, said, list, steps, whole>>
+            /\ UNCHANGED <<edits, stamp, differs, git, seen, may, check, asked, was, held, sound, wasnt, said, list, steps, whole>>
 Ask == /\ ~asked /\ asked' = TRUE /\ was' = differs /\ wasnt' = Paths \ differs /\ events' = Append(events, "asked")
-       /\ UNCHANGED <<edits, stamp, differs, git, seen, may, check, kind, held, sound, said, list, steps, whole, spent>>
+       /\ UNCHANGED <<edits, stamp, differs, git, seen, may, check, held, sound, said, list, steps, whole, spent>>
 
 \* The daemon. What it hears of ends what git said before, and `sound` is that truth.
 HearMove == /\ events # <<>> /\ Head(events) \notin {"asked", "own"}
@@ -82,10 +82,10 @@ HearMove == /\ events # <<>> /\ Head(events) \notin {"asked", "own"}
             /\ sound' = FALSE
             /\ held' = IF held = "list" /\ Policy # "kept-whatever-moved" THEN "none" ELSE held
             /\ Took("heard-" \o Head(events))
-            /\ UNCHANGED <<edits, stamp, differs, git, may, check, asked, was, kind, wasnt, said, list, whole, spent>>
+            /\ UNCHANGED <<edits, stamp, differs, git, may, check, asked, was, wasnt, said, list, whole, spent>>
 HearOwn == /\ events # <<>> /\ Head(events) = "own" /\ events' = Tail(events)
            /\ held' = IF held = "list" /\ Policy = "own-writes-are-edits" THEN "none" ELSE held
-           /\ UNCHANGED <<edits, stamp, differs, git, seen, may, check, asked, was, kind, sound, wasnt, said, list, steps, whole, spent>>
+           /\ UNCHANGED <<edits, stamp, differs, git, seen, may, check, asked, was, sound, wasnt, said, list, steps, whole, spent>>
 
 \* One look at a time: what was heard joins what may differ, and git is asked when there is a
 \* question, or when nobody knows what moved.
@@ -109,14 +109,14 @@ Look(asks) ==
         /\ steps' = steps \o (IF git THEN <<"commit">> ELSE <<>>) \o (IF silent # {} THEN <<"stat-a">> ELSE <<>>)
                    \o <<IF asks THEN "asked" ELSE "look">>
         /\ whole' = whole + IF asksGit /\ "all" \in now THEN 1 ELSE 0
-  /\ UNCHANGED <<edits, differs, asked, was, kind, wasnt, said, list, spent>>
+  /\ UNCHANGED <<edits, differs, asked, was, wasnt, said, list, spent>>
 
 Answer(what) == said' = what
 \* Git reads the files, and its answer arrives later: a file may move in between.
 Read == /\ check.on = "asked" /\ check' = [check EXCEPT !.on = "read", !.names = differs \cap @]
         /\ Took(CASE differs = {} -> "differs-" [] differs = Paths -> "differs-ab"
                   [] differs = {"a"} -> "differs-a" [] OTHER -> "differs-b")
-        /\ UNCHANGED <<edits, stamp, differs, events, git, seen, may, asked, was, kind, held, sound, wasnt, said, list, whole, spent>>
+        /\ UNCHANGED <<edits, stamp, differs, events, git, seen, may, asked, was, held, sound, wasnt, said, list, whole, spent>>
 Checked(good) ==
   /\ check.on = "read" /\ (good \/ Once("failure"))
   /\ IF good THEN UNCHANGED spent ELSE Spend("failure")
@@ -130,9 +130,8 @@ Checked(good) ==
         /\ Took(IF good THEN "checked" ELSE "failed")
         /\ IF ~check.asks THEN UNCHANGED <<held, sound, said, list>>
            ELSE /\ list' = found /\ sound' = (good /\ sound)
-                /\ IF kind = "at once" THEN Answer(IF gives THEN "list" ELSE "none") /\ UNCHANGED held
-                   ELSE held' = (IF gives THEN "list" ELSE "none") /\ UNCHANGED said
-  /\ UNCHANGED <<edits, differs, events, git, asked, was, wasnt, kind, whole>>
+                /\ held' = (IF gives THEN "list" ELSE "none") /\ UNCHANGED said
+  /\ UNCHANGED <<edits, differs, events, git, asked, was, wasnt, whole>>
 
 \* The index holds the edits, and the list that waited for it is given.
 Indexed == /\ held # "no"
@@ -140,7 +139,7 @@ Indexed == /\ held # "no"
               IN Answer(IF compared THEN "none" ELSE held)
            /\ sound' = (sound /\ ~git)
            /\ steps' = steps \o (IF git THEN <<"commit">> ELSE <<>>) \o <<"indexed">>
-           /\ UNCHANGED <<edits, stamp, differs, events, git, seen, may, check, asked, was, kind, held, wasnt, list, whole, spent>>
+           /\ UNCHANGED <<edits, stamp, differs, events, git, seen, may, check, asked, was, held, wasnt, list, whole, spent>>
 
 \* The history ends with the answer.
 Next == /\ said = "nothing"
@@ -161,14 +160,16 @@ claims == IF said = "list" THEN {Finding(path, IF path \in list THEN "yes" ELSE 
 \* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == IF said = "none" THEN requested ELSE {}
 
+\* The proof takes two histories that lead to one state as one: no step and no law reads `steps` or `whole`.
+State == <<edits, stamp, differs, events, git, seen, may, check, asked, was, held, sound, wasnt, said, list, spent>>
 \* One history for each order of what the daemon hears. Its own writes never reach the decision.
 \* The replay takes the short ones, with one change; the proof has two, and no bound on the steps.
 Told == published /\ Len(steps) <= 8 /\ events = <<>> /\ "loss" \notin spent.once /\ "own" \notin spent.once
 RECURSIVE Spelled(_)
 Spelled(all) == IF Len(all) = 1 THEN all[1] ELSE all[1] \o " " \o Spelled(Tail(all))
 \* What the world did unheard tells no two of them apart once the answer is given.
-History == IF Told THEN <<kind, steps, said, list, whole>> ELSE vars
+History == IF Told THEN <<steps, said, list, whole>> ELSE vars
 Export == IF Told THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [question |-> [answered |-> kind, steps |-> Spelled(steps)],
+  [question |-> [steps |-> Spelled(steps)],
    answers |-> [said |-> said, list |-> IF said = "list" THEN list ELSE {}, whole |-> whole]])) ELSE TRUE
 =========================================================================

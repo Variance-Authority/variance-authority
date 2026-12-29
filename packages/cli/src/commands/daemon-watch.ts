@@ -7,7 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import { statChanges } from '@variance-authority/sense/checkout';
-import { fileStamps, gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { fileStamps, gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type Question, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
 import { questions } from './daemon.js';
 
@@ -17,7 +17,7 @@ export type Moved = (paths: readonly string[] | undefined) => void;
 export interface Heard {
   readonly moved: Moved;
   /** Somebody asked, and every change made before the question has been told. Once for each question. */
-  readonly asked: (question: string) => void;
+  readonly asked: (question: Question) => void;
 }
 
 export interface Watcher {
@@ -46,11 +46,11 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   // From the loss of Watchman until the system's own watch is set, nobody says what moved.
   let unwatched = false;
 
-  const ask = (question: string): void => {
+  const ask = (question: Question): void => {
     if (unwatched || partial) heard.moved(undefined);
     heard.asked(question);
   };
-  const hear = (question: string): void => {
+  const hear = (question: Question): void => {
     if (!known.first(question)) return;
     if (teller === undefined) ask(question);
     else void teller.settled().then(() => ask(question));

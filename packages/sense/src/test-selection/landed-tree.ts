@@ -14,7 +14,7 @@ import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { namesOnDisk } from '../tree.js';
-import { daemonChanges, workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
+import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 import { commitOf } from './commit.js';
 import type { CoverageModule, CoverageTest, TestCoverage } from './coverage.js';
 import { blobsAt, textsAt } from './recorded-text.js';
@@ -55,7 +55,7 @@ export async function landedTree(root: string): Promise<LandedTree | undefined> 
   // Asked as the scan asks it, so a checkout's untracked cache answers it.
   // The commit on both sides of it: what differs is said of a `HEAD` that stood still.
   const before = await commitOf(repository);
-  const changes = await daemonChanges(repository) ?? await workingTreeChanges(repository, '');
+  const changes = await workingTreeChanges(repository, '');
   const commit = await commitOf(repository);
   return changes === undefined || commit === undefined || commit !== before ? undefined : { repository, commit, changes };
 }
