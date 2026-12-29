@@ -59,6 +59,8 @@ interface Case {
   readonly partial?: boolean;
   /** The cache cannot be written, as in a sandbox: what it holds is the index of the commit, or none. */
   readonly sealed?: 'older' | 'none';
+  /** The checkout holds a repository with no commit here, which git refuses to write into a tree. */
+  readonly nested?: string;
   readonly unrecorded?: boolean;
   /** What the record names as its commit where it is not the one it was made at, or `none`. */
   readonly named?: string;
@@ -134,6 +136,7 @@ const cases: Readonly<Record<string, Case>> = {
   'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
   'the record was cut under the probes of an earlier build': { edit: body, skip: [b], probes: 'sense:instrument/presence-v5' },
   'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
+  'git cannot write a nested repository beside an edit': { edit: body, skip: [b], nested: 'vendor/empty' },
   'the source index cannot be written': { edit: body, skip: [b], alone: true, sealed: 'older' },
   'the source index cannot be written and an import was added': { edit: { ...body, [b]: "import '../src/a.js';\n" }, skip: [], alone: true, sealed: 'older' },
   'the source index cannot be written and an unrecorded file is edited': { edit: { 'late.txt': 'two\n' }, skip: [a, b], sealed: 'older' },
@@ -196,7 +199,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn, broken } = cases[name]!;
+  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn, broken, nested } = cases[name]!;
   const previous = process.cwd();
   const cache = process.env['VARIANCE_AUTHORITY_CACHE']!;
   const root = checkout({
@@ -239,6 +242,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     if (sealed === 'older') execFileSync(process.execPath, [fileURLToPath(new URL('../../dist/bin.js', import.meta.url)), 'select', '--suite', 'unit'], { cwd: root, stdio: 'pipe' });
     for (const [file, text] of Object.entries(edit)) if (text === null) rmSync(join(root, file)); else writeFileSync(join(root, file), text);
     if (mode !== undefined) chmodSync(join(root, mode), 0o755);
+    if (nested !== undefined) git('init', '--quiet', nested);
     const { native, oracle } = commands(root, 'false', from);
     if (sealed !== undefined) execFileSync('chmod', ['-R', 'a-w', cache]);
     for (const format of ['json', 'plain']) {

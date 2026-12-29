@@ -24,6 +24,8 @@ interface Case {
   readonly by?: 'file' | 'stdin' | 'since';
   /** The patch has lost its `index` lines, which name the texts it was made from. */
   readonly bare?: boolean;
+  /** What the notes say of a repository with no commit, which git refuses to write into a tree. */
+  readonly nested?: string;
   /** The Node command words this answer differently, so only the native answer is read. */
   readonly alone?: boolean;
 }
@@ -31,6 +33,7 @@ const cases: Readonly<Record<string, Case>> = {
   'a function body is edited': { edit: body, skip: [b] },
   'the patch comes on standard input': { edit: body, skip: [b], by: 'stdin' },
   'the change is read since a revision': { edit: body, skip: [b], by: 'since' },
+  'git cannot write a nested repository beside the edit': { edit: body, skip: [b], by: 'since', alone: true, nested: "git could not read part of the working state, which selects no test file: error: 'vendor/empty/' does not have a commit checked out" },
   'a function no test entered is edited': { edit: { 'src/a.ts': two.replace('return 2;', 'return 9;') }, skip: [a, b] },
   'a `before` file of the named suite is edited': { edit: body, skip: [], suites: { unit: { kind: 'unit', before: ['src/a.ts'] } }, args: ['--suite', 'unit'] },
   'a `before` file of one of two suites is edited': { edit: body, skip: [], suites: { unit: { kind: 'unit' }, other: { kind: 'e2e', before: ['src/a.ts'] } } },
@@ -47,7 +50,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers from a journey file with Node absent from PATH where %s', (name) => {
-  const { edit, skip, base, suites = { unit: { kind: 'unit' } }, args = [], by = 'file', alone, bare } = cases[name]!;
+  const { edit, skip, base, suites = { unit: { kind: 'unit' } }, args = [], by = 'file', alone, bare, nested } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites }), 'src/a.ts': two, 'src/b.ts': two, 'yarn.lock': '# one\n', 'late.txt': 'one\n',
@@ -67,6 +70,7 @@ it.each(Object.keys(cases))('answers from a journey file with Node absent from P
     const made = execFileSync('git', ['diff', 'HEAD'], { cwd: root, encoding: 'utf8' });
     const patch = bare === true ? made.replaceAll(/^index .*\n/gmu, '') : made;
     writeFileSync(join(root, '.git/change.patch'), patch);
+    if (nested !== undefined) execFileSync('git', ['init', '--quiet', 'vendor/empty'], { cwd: root });
     const change = { file: ['--diff', '.git/change.patch'], stdin: ['--diff', '-'], since: ['--since', 'HEAD'] }[by];
     const { native, oracle } = commands(root);
     for (const format of ['json', 'plain']) {
@@ -80,6 +84,7 @@ it.each(Object.keys(cases))('answers from a journey file with Node absent from P
         expect(read).toEqual([...new Set(read)]);
         expect(read).toEqual(expect.arrayContaining(Object.keys(edit)));
       }
+      if (nested !== undefined) expect(actual.stderr).toContain(nested);
       if (alone === true) continue;
       const expected = oracle(asked, patch);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);

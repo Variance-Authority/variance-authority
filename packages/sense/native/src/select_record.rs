@@ -272,7 +272,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         let on = render::Rests { at, commit: Some(commit), format: request.format, job: true, leg: request.leg, changed: &moved };
         return render::no_install(&on, &installed.unknown[0].why, &notes);
     }
-    notes.extend(now.as_ref().and_then(source::Worktree::note));
+    notes.extend(now.iter().flat_map(source::Worktree::notes));
     let mut declared = Vec::new();
     let since_record = if since.is_empty() { "this diff".to_owned() } else { format!("the diff from the journal's commit {}", &commit[..12]) };
     let rested = rests(&since_record, &paths, &mut declared).filter(|_| !doubts(None));

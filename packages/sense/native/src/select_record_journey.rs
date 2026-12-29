@@ -24,11 +24,14 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     if request.leg.is_some() {
         return None;
     }
+    let mut unwritten = None;
     let text = match (request.patch, request.since) {
         (Some(patch), None) => patch.to_owned(),
         (None, Some(since)) => {
             let base = super::mainline_fork::said(root.to_str()?, &["merge-base", "--end-of-options", since, "HEAD"])?;
-            source::Worktree::take(root, request.no_git)?.diff(&base, None)?
+            let now = source::Worktree::take(root, request.no_git)?;
+            unwritten = now.beside();
+            now.diff(&base, None)?
         }
         _ => return None,
     };
@@ -38,7 +41,7 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     let names: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
     let tree = source::refresh(root, request.no_git, held.tsconfig.clone(), &names)?;
     let installed = install::since(root, request.since, &tree, &mut files)?;
-    let mut notes: Vec<String> = request.source.map(str::to_owned).into_iter().collect();
+    let mut notes: Vec<String> = request.source.map(str::to_owned).into_iter().chain(unwritten).collect();
     let named: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
     let changed: HashSet<&str> = named.iter().map(String::as_str).collect();
     let rests = render::Rests { at, commit: None, format: request.format, job: held.job, leg: None, changed: &changed };

@@ -126,8 +126,18 @@ fn private_path(root: &Path, name: &str) -> Result<PathBuf, String> {
 }
 
 impl Worktree {
-    pub(super) fn note(&self) -> Option<String> {
+    fn note(&self) -> Option<String> {
         self.confirmed.then(|| "the daemon checked the changed paths".to_owned())
+    }
+
+    /// What git could not write into the tree.
+    pub(super) fn beside(&self) -> Option<String> {
+        self.beside.as_ref().map(|why| format!("git could not read part of the working state, which selects no test file: {why}"))
+    }
+
+    /// How the tree was read, and what it is without.
+    pub(super) fn notes(&self) -> impl Iterator<Item = String> {
+        self.note().into_iter().chain(self.beside())
     }
 
     fn into_snapshot(self) -> Result<PrivateTree, String> {
@@ -139,8 +149,7 @@ impl Worktree {
     }
 
     pub(super) fn take(root: &Path, no_git: bool) -> Option<Self> {
-        // Only the Node dispatcher can report a partial capture to the operator.
-        Self::capture(root, no_git).ok().filter(|tree| tree.beside.is_none())
+        Self::capture(root, no_git).ok()
     }
 
     fn capture(root: &Path, no_git: bool) -> Result<Self, String> {
