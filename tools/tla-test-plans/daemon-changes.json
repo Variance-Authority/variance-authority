@@ -25,7 +25,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/daemon-changes.cases.json",
-        "count": 867
+        "count": 437
       }
     },
     {

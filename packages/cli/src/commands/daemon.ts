@@ -139,13 +139,12 @@ export function questions(): Questions {
 /** The files that decide what git lists and how it reads it. */
 const RULES = /(^|\/)\.git(ignore|attributes)$/;
 
-/** What a question waits for: the index and its follow-ups, or the changed files for a selection or for a recording. */
-export type Kind = 'index' | 'selection' | 'recording';
+/** What a question waits for: the index and its follow-ups, or the changed files for a selection. */
+export type Kind = 'index' | 'selection';
 
 /** The name carries the kind, because a file is heard as soon as it is made and may be read before anything is written in it. */
 export function kindOf(question: string): Kind {
-  if (question.startsWith('changes-')) return 'selection';
-  return question.startsWith('paths-') ? 'recording' : 'index';
+  return question.startsWith('changes-') ? 'selection' : 'index';
 }
 
 /** A runner's question: its answer once git gave one, and what was heard since git was asked; `heard` is undefined when that takes the answer back. */
@@ -187,7 +186,7 @@ export function tracking(partial: boolean) {
     },
     look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
       const kind = question === undefined ? undefined : kindOf(question);
-      const runner = kind === 'selection' || kind === 'recording';
+      const runner = kind === 'selection';
       if (question !== undefined) runnerAskedLast = runner;
       if (question !== undefined && kind === 'index') ordinary.add(question);
       const followUps = kind === 'index' && sourceOnly;
@@ -207,14 +206,11 @@ export function tracking(partial: boolean) {
       if (reply !== undefined) held.set(reply, { heard: new Set() });
       return { names, followUps, paths: due ? undefined : paths, reply };
     },
-    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: string): Step | undefined {
+    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: string): void {
       const asked = reply === undefined ? undefined : held.get(reply);
       if (changes && asked && changes.changed.length + changes.gone.length <= limit) asked.list = JSON.stringify(changes);
       if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
-      // Recording needs Git's answer even when a source update is still running.
-      if (reply !== undefined && kindOf(reply) === 'recording') return { answer: { questions: [reply], updated: true } };
-      return undefined;
     },
     /** How to update: a runner reads the source index alone, and whoever asks about the code also reads what follows it. */
     update() {

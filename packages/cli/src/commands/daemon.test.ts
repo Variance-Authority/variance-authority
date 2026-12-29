@@ -190,20 +190,6 @@ it('rechecks a failed scan on the next runner question and leaves large replies 
   expect(state.answered('changes-a') === undefined).toBe(true);
 });
 
-it('returns paths for recording while selection waits for a source update', () => {
-  const state = tracking(false);
-  const changes = { changed: ['edit'], gone: [] };
-  const landing = state.look('paths-a', ['edit'], 1);
-  expect(landing.names).toBeNull();
-  expect(state.checked(changes, null, 2, landing.reply)).toEqual({ answer: { questions: ['paths-a'], updated: true } });
-  expect(state.answered('paths-a')).toBe(JSON.stringify(changes));
-
-  const selection = state.look('changes-b', [], 3);
-  expect(selection.names).toEqual(['edit']);
-  expect(state.checked(changes, ['edit'], 4, selection.reply)).toBeUndefined();
-  expect(state.answered('changes-b')).toBe(JSON.stringify(changes));
-});
-
 it('leaves the follow-ups out of its updates only while a runner was the last to ask', () => {
   const state = tracking(false);
   expect(state.update()).toBe('--wait');

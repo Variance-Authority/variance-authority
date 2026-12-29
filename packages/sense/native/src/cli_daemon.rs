@@ -45,8 +45,6 @@ enum Kind {
     Index,
     /// The changed files, once the index holds them.
     Selection,
-    /// The changed files, as soon as Git has checked them.
-    Recording,
 }
 
 impl Kind {
@@ -54,7 +52,6 @@ impl Kind {
         match self {
             Kind::Index => "",
             Kind::Selection => "changes-",
-            Kind::Recording => "paths-",
         }
     }
 }
@@ -65,24 +62,14 @@ pub(crate) fn caught_up(index: &Path) -> Option<Result<(), String>> {
 }
 
 /// The changes Git confirmed for this question. Only a complete reply can replace a scan.
-#[napi_derive::napi(object, object_from_js = false)]
 #[derive(serde::Deserialize)]
-pub struct DaemonChanges {
-    pub changed: Vec<String>,
-    pub gone: Vec<String>,
+pub(crate) struct DaemonChanges {
+    pub(crate) changed: Vec<String>,
+    pub(crate) gone: Vec<String>,
 }
 
 pub(crate) fn changes(index: &Path) -> Option<DaemonChanges> {
-    changed_paths(index, Kind::Selection)
-}
-
-/// The same Git evidence, without waiting for publication of the source index.
-pub(crate) fn paths(index: &Path) -> Option<DaemonChanges> {
-    changed_paths(index, Kind::Recording)
-}
-
-fn changed_paths(index: &Path, kind: Kind) -> Option<DaemonChanges> {
-    let bytes = ask(index, kind)?.ok()?;
+    let bytes = ask(index, Kind::Selection)?.ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 

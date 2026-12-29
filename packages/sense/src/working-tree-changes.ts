@@ -14,13 +14,6 @@ import { promisify } from 'node:util';
 
 import { native } from './addon.js';
 
-/** Paths Git confirmed for edits before this question. */
-export async function daemonChanges(root: string): Promise<WorkingTreeChanges | undefined> {
-  // A Vitest config imports this module before selection. Keep the resolver out of that import.
-  const { sourceIndexPath } = await import('./source-index.js');
-  return await native()?.daemonChanges?.(sourceIndexPath(root)) ?? undefined;
-}
-
 const run = promisify(execFile);
 
 /** Enough for a repository of two hundred thousand paths. */

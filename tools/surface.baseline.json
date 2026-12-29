@@ -3684,7 +3684,6 @@
         "changedAndNew": "function",
         "changedFiles": "function",
         "commitsTouching": "function",
-        "daemonChanges": "function",
         "diffLines": "const",
         "diffNames": "const",
         "firstParentChanges": "function",

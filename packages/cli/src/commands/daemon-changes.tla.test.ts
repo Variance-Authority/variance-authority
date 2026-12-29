@@ -7,8 +7,8 @@ const files = { a: 'a.ts', b: 'folder/b.ts', rule: 'folder/.gitignore' };
 const named = { [files.a]: 'a', [files.b]: 'b' };
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/DaemonChanges.tla */
-replays('gives a list of what changed only when git read it after the question: $answered, $steps', cases, ({ answered, steps }) => {
-  const question = answered === 'at once' ? 'paths-q' : 'changes-q';
+replays('gives a list of what changed only when git read it after the question: $steps', cases, ({ steps }) => {
+  const question = 'changes-q';
   const seen = moves();
   const tracked = tracking(false);
   const hear = (paths: readonly string[] | undefined): void => {
@@ -41,7 +41,7 @@ replays('gives a list of what changed only when git read it after the question: 
   const checked = (): void => {
     const { names, reply } = checking!;
     checking = undefined;
-    if (tracked.checked(changed && { changed, gone: [] }, names, 0, reply)?.answer !== undefined) give();
+    tracked.checked(changed && { changed, gone: [] }, names, 0, reply);
   };
   const take: Readonly<Record<string, () => void>> = {
     'heard-a': () => hear([files.a]),

@@ -36,6 +36,21 @@ const matches = (expression: Expression | undefined, file: string): boolean => {
   throw new Error(`no such term here: ${term}`);
 };
 
+/** What a runner's tree holds that `HEAD` does not, where the daemon named the files to put in it. */
+const confirmed = async (): Promise<readonly string[]> => {
+  const { selectionTree } = await import('@variance-authority/sense/record-location');
+  const taken = await selectionTree(root, false);
+  if (!('tree' in taken)) throw new Error('no tree');
+  try {
+    expect(taken).toHaveProperty('confirmed', true);
+    const diff = spawnSync('git', ['diff', '--name-status', '--no-renames', 'HEAD', taken.tree], { cwd: root, env: { ...process.env, ...taken.env }, encoding: 'utf8' });
+    expect(diff.status).toBe(0);
+    return diff.stdout.split('\n').filter(Boolean);
+  } finally {
+    taken.close();
+  }
+};
+
 beforeEach(async () => {
   if (process.platform === 'win32') return;
   said = '';
@@ -161,24 +176,23 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(sockets, 'cache'));
   const trace = join(sockets, 'trace');
   vi.stubEnv('GIT_TRACE2_EVENT', trace);
-  const { daemonChanges } = await import('@variance-authority/sense/checkout');
+  const { selectionTree } = await import('@variance-authority/sense/record-location');
   writeFileSync(join(root, '.gitattributes'), '*.ts text eol=lf\n');
   writeFileSync(join(root, 'old.ts'), 'export const old = 1;\n');
   expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
   expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
   writeFileSync(join(root, 'old.ts'), 'export const old = 2;\n');
   await started();
-  expect(await daemonChanges(root)).toEqual({ changed: ['old.ts'], gone: [] });
+  expect(await confirmed()).toEqual(['M\told.ts']);
   write('old.ts', 'export const old = 1;\n');
   mkdirSync(join(root, 'out'));
   write('out/.gitignore', 'ignored');
   write('out/ignored', '');
   write('data [1].json', '{}');
-  expect(await daemonChanges(root)).toEqual({ changed: ['data [1].json', 'out/.gitignore'], gone: [] });
+  expect(await confirmed()).toEqual(['A\tdata [1].json', 'A\tout/.gitignore']);
   rmSync(join(root, 'old.ts'));
   written.push({ at: written.length + 1, file: 'old.ts' });
-  expect(await daemonChanges(root)).toEqual({ changed: ['data [1].json', 'out/.gitignore'], gone: ['old.ts'] });
-  const { selectionTree } = await import('@variance-authority/sense/record-location');
+  expect(await confirmed()).toEqual(['A\tdata [1].json', 'D\told.ts', 'A\tout/.gitignore']);
   write('line.ts', 'export const line = 1;\r\n');
   const named = await selectionTree(root, false);
   const full = await selectionTree(root, true);
@@ -195,12 +209,11 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   const calls = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { argv?: string[] });
   expect(calls.filter(({ argv }) => argv?.includes('status') && !argv.includes('--'))).toHaveLength(1);
   write('price.ts', 'export const price = 1;');
-  expect((await daemonChanges(root))?.changed).toContain('price.ts');
+  expect(await confirmed()).toContain('A\tprice.ts');
   expect(await symbol('price')).toContain('price.ts');
   if (process.getuid?.() === 0) return;
   write('blocked.txt', 'private');
   chmodSync(join(root, 'blocked.txt'), 0);
-  expect((await daemonChanges(root))?.changed).toContain('blocked.txt');
   const partial = await selectionTree(root, false);
   try {
     expect(partial).toHaveProperty('beside', expect.stringContaining('blocked.txt'));
@@ -256,16 +269,14 @@ it.skipIf(process.platform === 'win32')('a runner told of an edit that nobody he
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('a runner is told of an edit that nobody heard, as of a file written through a memory map', async () => {
-  const { daemonChanges } = await import('@variance-authority/sense/checkout');
   const { selectionTree } = await import('@variance-authority/sense/record-location');
   writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
   expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
   expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
   await started();
-  expect(await daemonChanges(root)).toEqual({ changed: [], gone: [] });
+  expect(await confirmed()).toEqual([]);
   for (const text of ['export const price = 22;\n', 'export const price = 333;\n']) {
     writeFileSync(join(root, 'price.ts'), text);
-    expect(await daemonChanges(root)).toEqual({ changed: ['price.ts'], gone: [] });
     const captured = await selectionTree(root, false);
     if (!('tree' in captured)) throw new Error('no tree');
     try {
