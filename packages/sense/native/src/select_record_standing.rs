@@ -247,19 +247,6 @@ fn parse_files(value: &Value) -> Option<HashSet<&str>> {
     value.as_array()?.iter().map(Value::as_str).collect()
 }
 
-/// What a record cut under another build's probes leaves open. It is read as it holds it.
-pub(super) fn probes(at: &str, under: &str) -> Option<String> {
-    use variance_sense_instrument::Mode;
-    let placed = Mode::Presence.instrumentation();
-    (under != placed && under != Mode::Entries.instrumentation()).then(|| {
-        format!(concat!(
-            "`{at}` was cut under the probes `{under}`, and this build places `{placed}`: ",
-            "what ran and which cases ran it is read from the record as it holds it, at its own commit",
-            "; a region this build cuts that those probes did not is not in it, so whether such a region ran is not answered, ",
-            "and `variance covering --file <path>` names any such region in one file",
-        ), at = at, under = under, placed = placed)
-    })
-}
 
 #[cfg(test)]
 #[path = "select_record_tests.rs"]

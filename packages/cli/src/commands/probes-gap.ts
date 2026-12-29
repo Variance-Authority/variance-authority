@@ -24,6 +24,7 @@
  * otherwise it names the gap and stops.
  */
 
+import { formatProbeNote } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID, instrumentModeOf } from '@variance-authority/sense/instrument';
 import type { ExecutionBlock } from '@variance-authority/sense/execution';
 import { selectedMainline } from './mainline-selected.js';
@@ -54,9 +55,16 @@ export type CutGap =
  */
 export async function probesGap(record: string, root: string, suite?: string): Promise<ProbesGap | undefined> {
   const { askCoverageFile } = await import('@variance-authority/sense/coverage');
-  const { lastFetchedMainline } = await import('@variance-authority/sense/mainline');
   const under = identityOf(askCoverageFile, record);
   if (under === undefined || instrumentModeOf(under) !== undefined) return undefined;
+  const current = await currentProbeRecord(record, root, suite);
+  return { record, recordedUnder: under, places: INSTRUMENTATION_ID, ...(current === undefined ? {} : { current }) };
+}
+
+/** A different record of this suite fetched with this build's probes. */
+export async function currentProbeRecord(record: string, root: string, suite?: string): Promise<ProbesGap['current']> {
+  const { askCoverageFile } = await import('@variance-authority/sense/coverage');
+  const { lastFetchedMainline } = await import('@variance-authority/sense/mainline');
   let fetched: ReturnType<typeof lastFetchedMainline>;
   try {
     const { name, declared } = await namedSuite(root, suite);
@@ -64,11 +72,10 @@ export async function probesGap(record: string, root: string, suite?: string): P
   } catch {
     fetched = undefined;
   }
-  const current = fetched !== undefined && fetched.coverage !== record &&
+  return fetched !== undefined && fetched.coverage !== record &&
       instrumentModeOf(identityOf(askCoverageFile, fetched.coverage) ?? '') !== undefined
     ? { commit: fetched.commit, coverage: fetched.coverage }
     : undefined;
-  return { record, recordedUnder: under, places: INSTRUMENTATION_ID, ...(current === undefined ? {} : { current }) };
 }
 
 /** The identity a coverage record names, or nothing for a file that is not one. */
@@ -151,17 +158,7 @@ const NAMED = 5;
  * names a record by, when it has one.
  */
 export function probesNote(gap: ProbesGap, cut?: CutGap, reads?: string): string {
-  const opening = `\`${gap.record}\` was cut under the probes \`${gap.recordedUnder}\`, and this build places \`${gap.places}\`: ` +
-    'what ran and which cases ran it is read from the record as it holds it, at its own commit';
-  const open = cut === undefined
-    ? '; a region this build cuts that those probes did not is not in it, so whether such a region ran is not answered, ' +
-      'and `variance covering --file <path>` names any such region in one file'
-    : cutText(cut);
-  const elsewhere = gap.current === undefined
-    ? ''
-    : `. The mainline's record published at ${gap.current.commit} is cut under this build's probes and is on this machine at \`${gap.current.coverage}\`, ` +
-      "beneath this checkout's own, which is read first" + (reads === undefined ? '' : `; \`${reads}\` with that path reads it`);
-  return `${opening}${open}${elsewhere}.`;
+  return `${formatProbeNote(gap.record, gap.recordedUnder, gap.current, cut === undefined ? undefined : cutText(cut), reads)}.`;
 }
 
 function cutText(cut: CutGap): string {

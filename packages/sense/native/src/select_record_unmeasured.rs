@@ -109,7 +109,7 @@ pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at
     let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
-        let on = render::Rests { at, commit: missing.commit, format: request.format, job: false, leg: request.leg, changed: &read };
+        let on = render::Rests { at, commit: missing.commit, format: request.format, job: false, leg: request.leg, changed: &read, probes: None };
         return render::before(&on, &reason, &rests, &source, None).map(Ok);
     }
     if request.execution.is_some() && missing.ground == "no-journal" {

@@ -23,7 +23,7 @@ mod declarers;
 /// What the record and the graph hold about the files a change meets.
 pub(super) struct Held<'r> {
     pub(super) root: &'r str,
-    pub(super) commit: &'r str,
+    pub(super) commit: Option<&'r str>,
     /// The change came as a patch, so the checkout is not its text.
     pub(super) handed: bool,
     pub(super) tree: &'r RuntimeTree,
@@ -72,7 +72,7 @@ impl<'r> Held<'r> {
             return self.texts.get(file).cloned();
         }
         if self.handed {
-            let mut held = crate::commit_text::read(self.root, &[self.commit.to_owned()], &[vec![file.to_owned()]]).ok()?;
+            let mut held = crate::commit_text::read(self.root, &[self.commit?.to_owned()], &[vec![file.to_owned()]]).ok()?;
             return held.text.pop();
         }
         // A file the change does not name still holds its committed text.

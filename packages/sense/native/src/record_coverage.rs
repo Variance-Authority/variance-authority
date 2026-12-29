@@ -178,21 +178,14 @@ fn coverage(mut decoded: Decoded, version: u8) -> Result<Coverage, String> {
     let started = laned || version == LAYOUT.coverage.unlaned;
     let keyed = started || version == LAYOUT.coverage.unstarted;
     let phased = keyed || version == LAYOUT.coverage.unkeyed;
-    let one = |name: &str, values: Vec<u32>, empty: bool| -> Result<Option<u32>, String> {
-        match values.as_slice() {
-            [value] => Ok(Some(*value)),
-            [] if empty => Ok(None),
-            _ => Err(format!("record section {name} holds {} values, not one", values.len())),
-        }
-    };
     let offsets = decoded.take_words("strings.off")?;
     let test_path = decoded.take_words("tests.path")?;
     let test_started = if watched || decoded.has(&LAYOUT.coverage.started.watch) { Some(StartedColumns::read(decoded, test_path.len(), offsets.len().saturating_sub(1))?) } else { None };
     let coverage = Coverage {
         blob: decoded.take_bytes("strings.blob")?,
         offsets,
-        instrumentation: one("snapshot.instrumentation", decoded.take_words("snapshot.instrumentation")?, false)?.unwrap_or_default(),
-        commit: one("snapshot.commit", decoded.take_words("snapshot.commit")?, true)?,
+        instrumentation: snapshot_id(decoded, "snapshot.instrumentation", false)?.unwrap_or_default(),
+        commit: snapshot_id(decoded, "snapshot.commit", true)?,
         test_path,
         test_complete: decoded.take_bytes("tests.complete")?,
         test_preconditions: decoded.take_words("tests.preconditions")?,
@@ -224,6 +217,16 @@ fn coverage(mut decoded: Decoded, version: u8) -> Result<Coverage, String> {
     };
     coverage.checked()?;
     Ok(coverage)
+}
+
+/// A metadata column's dictionary ID, including a selective read.
+pub(crate) fn snapshot_id(decoded: &mut Decoded, name: &str, empty: bool) -> Result<Option<u32>, String> {
+    let values = decoded.take_words(name)?;
+    match values.as_slice() {
+        [value] => Ok(Some(*value)),
+        [] if empty => Ok(None),
+        _ => Err(format!("record section {name} holds {} values, not one", values.len())),
+    }
 }
 
 /// A record's dictionary, kept once the rest of its coverage is let go.
@@ -262,6 +265,11 @@ impl<'a> Text<'a> {
 
     pub fn at(&self, id: u32) -> &'a str {
         &self.text[self.offsets[id as usize] as usize..self.offsets[id as usize + 1] as usize]
+    }
+
+    pub fn get(&self, id: u32) -> Result<&'a str, String> {
+        if (id as usize) < self.len() { return Ok(self.at(id)) }
+        Err(format!("coverage string id {id} is out of bounds"))
     }
 
     pub fn len(&self) -> usize {

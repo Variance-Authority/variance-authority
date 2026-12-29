@@ -3,10 +3,11 @@
 // compass: variance-authority.reach
 
 import type { LineRange } from '@variance-authority/sense/change';
+import { formatProbeNote } from '@variance-authority/sense/coverage';
 import type { SelectionReason } from '@variance-authority/sense/narrowing';
 import { recutSelection, selectRecorded, type SelectionAsked } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
-import { probesGap, probesNote } from './probes-gap.js';
+import { currentProbeRecord } from './probes-gap.js';
 import type { Leg } from './select-leg.js';
 import { placingOf, suiteAnswer, type SuiteReading } from './select-suite.js';
 import type { TestSelection } from './select.js';
@@ -58,7 +59,7 @@ export interface Cutting {
 
 const EVERY_HOP = '0-';
 
-export function readOnce(asked: Omit<SelectionAsked, 'atDistance' | 'environment' | 'partition' | 'source'>, cutting: Cutting, source?: RecordSource): ReadOnce {
+export async function readOnce(asked: Omit<SelectionAsked, 'atDistance' | 'environment' | 'partition' | 'source'>, cutting: Cutting, source?: RecordSource): Promise<ReadOnce> {
   const answered = selectRecorded({
     ...asked,
     ...(source === undefined ? {} : { source: source.says }),
@@ -66,20 +67,21 @@ export function readOnce(asked: Omit<SelectionAsked, 'atDistance' | 'environment
   });
   if (answered === undefined) throw new OperatorError('the record cannot be read against this change');
   if (answered.answer === undefined) throw new OperatorError(answered.refused);
-  return { answer: answered.answer, ...(source === undefined ? {} : { source }) };
+  const answer = answered.probeGap === true ? await finishProbes(answered.answer, asked) : answered.answer;
+  return { answer, ...(source === undefined ? {} : { source }) };
 }
 
-/**
- * `once` with the mainline's record this machine holds named beside the probes
- * gap, where it is cut under this build's probes and `record` is not.
- */
-export async function besideMainline(once: ReadOnce, record: string, root: string, suite?: string): Promise<ReadOnce> {
-  if (!once.answer.includes('was cut under the probes')) return once;
-  const gap = await probesGap(record, root, suite);
-  if (gap?.current === undefined) return once;
-  const { current: _, ...alone } = gap;
-  const spelled = (note: string) => JSON.stringify(note.replace(/\.$/, '')).slice(1, -1);
-  return { ...once, answer: once.answer.replaceAll(spelled(probesNote(alone)), () => spelled(probesNote(gap, undefined, '--execution'))) };
+/** Resolve the optional shared record before turning a structured probe gap into a note. */
+async function finishProbes(answer: string, { root, suite }: Pick<SelectionAsked, 'root' | 'suite'>): Promise<string> {
+  type Note = string | { readonly probes: { readonly record: string; readonly recordedUnder: string } };
+  const read = JSON.parse(answer) as Omit<Answered, 'notes'> & { readonly notes: readonly Note[] };
+  const notes = await Promise.all(read.notes.map(async (note) => {
+    if (typeof note === 'string') return note;
+    const { record, recordedUnder } = note.probes;
+    const current = await currentProbeRecord(record, root, suite);
+    return formatProbeNote(record, recordedUnder, current, undefined, '--execution');
+  }));
+  return JSON.stringify({ ...read, notes });
 }
 
 /** The selection as sets, cut to the leg asked for, or `undefined` where the reading holds no distance to cut by. */

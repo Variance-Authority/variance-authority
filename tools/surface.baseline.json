@@ -3128,6 +3128,7 @@
         "askCoverageFile": "function",
         "decodeTestCoverage": "function",
         "encodeTestCoverage": "function",
+        "formatProbeNote": "function",
         "isTestCoverageFile": "function",
         "journeyDivergences": "function",
         "openCoverageFile": "function",

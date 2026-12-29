@@ -69,7 +69,7 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     let mut notes: Vec<String> = request.source.map(str::to_owned).into_iter().chain(unwritten).collect();
     let named: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
     let changed: HashSet<&str> = named.iter().map(String::as_str).collect();
-    let rests = render::Rests { at, commit: None, format: request.format, job: held.job, leg: None, changed: &changed };
+    let rests = render::Rests { at, commit: None, format: request.format, job: held.job, leg: None, changed: &changed, probes: None };
     if held.job && installed.doubts(None) {
         return render::no_install(&rests, &installed.unknown[0].why, &notes).map(Ok);
     }
@@ -94,11 +94,14 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     let told = render::Told {
         at,
         commit: None,
+        has_coverage: false,
         format: request.format,
         job: held.job,
         tree: &tree,
         changed: &changed,
+        journal_paths: &changed,
         notes,
+        probes: None,
         readings,
         stale: Vec::new(),
         unread: picked.unread,

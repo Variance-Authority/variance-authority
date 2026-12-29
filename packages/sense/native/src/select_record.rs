@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::cli::{follow_ups, root_config};
 use crate::journey_columns::FileFrame;
+use crate::probe_note::ProbeGap;
 use crate::read_any::{language_of, Language};
 use crate::record_coverage;
 use crate::recorded_text::cut_from;
@@ -51,6 +52,8 @@ mod standing;
 mod stands;
 #[path = "select_record_recut.rs"]
 mod recut;
+#[path = "select_record_notes.rs"]
+mod notes;
 #[path = "select_record_regions.rs"]
 mod regions;
 #[path = "select_record_render.rs"]
@@ -86,7 +89,7 @@ pub(super) struct Request<'a> {
     pub(super) source: Option<&'a str>,
 }
 
-pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str)) -> Option<Answered> {
+pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str), probe_gap: Option<&mut bool>) -> Option<Answered> {
     let held = match snapshot(root, request.suite, request.ignore_expressions) {
         Some(held) => held,
         None => return suite::unknown_suite(root, request.suite).map(Err),
@@ -130,27 +133,30 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         Ok(dictionary) => dictionary,
         Err(why) => return torn(why),
     };
-    let probes = standing::probes(at, dictionary.at(coverage.instrumentation));
+    let probes = ProbeGap::of(at, dictionary.at(coverage.instrumentation)).map(|gap| notes::Positioned { gap, source_note: request.source.is_some() });
+    if let Some(probe_gap) = probe_gap {
+        *probe_gap = probes.is_some();
+    }
     let hash = |commit: &&str| matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase());
     let tests: Vec<_> = coverage.test_path.iter().map(|&id| dictionary.at(id)).collect();
     let recorded_commit = coverage.commit.map(|id| dictionary.at(id)).filter(hash);
     let supplied_commit;
     let commit = match (recorded_commit, request.since, request.patch) {
-        (Some(commit), _, _) => commit,
+        (Some(commit), _, _) => Some(commit),
+        (None, _, Some(_)) => None,
         (None, None, None) => return Some(Err(format!(
             "the execution journal at {at} names no commit, so there is no coordinate to measure a diff from. Pass `--since <ref>` to name one; a selection measured from a guess would skip test files for lines nobody changed."
         ))),
-        (None, since, _) => {
-            let since = since.unwrap_or("HEAD");
+        (None, Some(since), None) => {
             let Some(answer) = mainline_fork::said(root_text, &["merge-base", "--end-of-options", since, "HEAD"]) else {
                 return Some(unmeasured::unsince(since));
             };
             supplied_commit = answer;
-            &supplied_commit
+            Some(supplied_commit.as_str())
         }
     };
-    let unread = |why: String| unmeasured(root, &request, &held, at, Missing { tests: tests.clone(), ..Missing::diff(why, Some(commit)) });
-    if !root.join(".git").exists() {
+    let unread = |why: String| unmeasured(root, &request, &held, at, Missing { tests: tests.clone(), ..Missing::diff(why, commit) });
+    if let Some(commit) = commit.filter(|_| request.patch.is_none() && !root.join(".git").exists()) {
         return unread(format!("git could not read the text {} holds", &commit[..12]));
     }
     let handed = request.patch.is_some();
@@ -163,19 +169,22 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             return Some(Err(format!("{why}. It says where each test in the journal last ran, and a selection that guessed would skip tests that should run.{whose}")));
         }
     };
-    notes.splice(0..0, request.source.map(str::to_owned).into_iter().chain(probes));
+    notes.splice(0..0, request.source.map(str::to_owned));
     let now = if handed { None } else { source::Worktree::take(root, request.no_git) };
     let (patch, past) = match (request.patch, &now) {
-        (None, None) => return unread(format!("git could not write the working state as a tree to read what changed since {}", &commit[..12])),
-        (None, Some(now)) => match now.diff(commit, None) {
-            Some(patch) => (patch, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
-            None => return unread(format!("cannot read what changed since {commit}")),
+        (None, None) => return unread(format!("git could not write the working state as a tree to read what changed since {}", &commit?[..12])),
+        (None, Some(now)) => {
+            let commit = commit?;
+            match now.diff(commit, None) {
+                Some(patch) => (patch, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
+                None => return unread(format!("cannot read what changed since {commit}")),
+            }
         },
         (patch, _) => (patch?.to_owned(), None),
     };
     let Some(mut files) = patch::changes(&patch) else { return Some(unparsed()) };
     let mut since = match &now {
-        Some(now) => stands::since(root, stands, commit, now, &files, &mut notes, request.ci)?,
+        Some(now) => stands::since(root, stands, commit?, now, &files, &mut notes, request.ci)?,
         None => Vec::new(),
     };
     let cut = |files: &mut Vec<patch::File<'_>>| -> Vec<String> {
@@ -185,7 +194,11 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let Some(source::Indexed { tree, stale: stale_index }) = &source::read(root, request.no_git, held.tsconfig.clone(), &names) else { return Some(unmeasured::unindexed(&index)) };
     // What only the mainline's install reaches is not the checkout's change.
     let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
-    let installed = install::installed(root, commit, handed.then_some(install::PATCH), tree, stale_index.as_deref(), &mut files, &mut since);
+    let installed = if handed {
+        install::since(root, None, tree, stale_index.as_deref(), &mut files)?
+    } else {
+        install::installed(root, commit?, None, tree, stale_index.as_deref(), &mut files, &mut since)
+    };
     for one in &mut since {
         one.ignored = cut(&mut one.files);
     }
@@ -203,7 +216,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let rests = |what: &str, paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), (what, paths), notes);
     let own = match (past.filter(|_| stale_index.is_none()), &now) {
-        (Some(past), Some(now)) => mainline::own(root, past, commit, now, &changed, tree, &held.tsconfig, held.job)?,
+        (Some(past), Some(now)) => mainline::own(root, past, commit?, now, &changed, tree, &held.tsconfig, held.job)?,
         _ => None,
     };
     let own = own.map(|mut own| {
@@ -214,21 +227,25 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     // A branch that moves what its suite rests on runs all of it.
     let own = own.filter(|(own, _)| rests("this diff", &own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
     if own.is_none() && doubts(None) && (0..since.len()).all(|stand| doubts(Some(stand))) {
-        let on = render::Rests { at, commit: Some(commit), format: request.format, job: true, leg: request.leg, changed: &moved };
+        let on = render::Rests { at, commit: recorded_commit, format: request.format, job: true, leg: request.leg, changed: &moved, probes };
         return render::no_install(&on, &installed.unknown[0].why, &notes).map(Ok);
     }
     notes.extend(now.iter().flat_map(source::Worktree::notes));
     let mut declared = Vec::new();
-    let since_record = if since.is_empty() { "this diff".to_owned() } else { format!("the diff from the journal's commit {}", &commit[..12]) };
+    let since_record = if since.is_empty() { "this diff".to_owned() } else { format!("the diff from the journal's commit {}", &commit?[..12]) };
     let rested = rests(&since_record, &paths, &mut declared).filter(|_| !doubts(None));
     let stood: Vec<_> = since.iter().enumerate().map(|(stand, one)| rests(&format!("the diff from {}", &one.stand.commit[..12]), &one.names(), &mut Vec::new()).filter(|_| !doubts(Some(stand)))).collect();
     if own.is_none() {
         if let Some((reason, rests)) = stands::whole(&rested, &stood) {
-            let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job, leg: request.leg, changed: &moved };
+            let on = render::Rests { at, commit: recorded_commit, format: request.format, job: held.job, leg: request.leg, changed: &moved, probes };
             return render::before(&on, &reason, &rests, &[notes, declared, installed.says].concat(), installed.install.as_ref()).map(Ok);
         }
     }
-    notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, (held.job, own.is_some()), |stand| installed.note(stand, held.job && own.is_none())));
+    if let Some(commit) = commit {
+        notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, (held.job, own.is_some()), |stand| installed.note(stand, held.job && own.is_none())));
+    } else {
+        notes.extend(installed.note(None, false));
+    }
     notes.extend(declared);
     notes.extend(installed.says.iter().cloned());
     let mut rows = HashMap::<&str, Vec<usize>>::new();
@@ -242,25 +259,26 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         rows.entry(name).or_default().push(row);
     }
     let built = built::Built::of(root, coverage.module_path.iter().map(|&id| dictionary.at(id)), &moved);
-    let asked: Vec<_> = files
-        .iter()
-        .filter(|file| !file.created)
-        .map(|file| &file.change.file)
-        .filter(|file| rows.contains_key(file.as_str()) || language_of(file) == Some(Language::Module))
-        .cloned()
-        .collect();
-    let recorded = match crate::commit_text::read(root_text, &[commit.to_owned()], &[asked]) {
-        Ok(recorded) => recorded,
-        Err(why) => return unread(why),
+    let texts = if let Some(commit) = commit {
+        let asked = files.iter().filter(|file| !file.created)
+            .map(|file| &file.change.file)
+            .filter(|file| rows.contains_key(file.as_str()) || language_of(file) == Some(Language::Module))
+            .cloned().collect();
+        let recorded = match crate::commit_text::read(root_text, &[commit.to_owned()], &[asked]) {
+            Ok(recorded) => recorded,
+            Err(why) => return unread(why),
+        };
+        if let Some(why) = recorded.refused.into_iter().next() {
+            return unread(why);
+        }
+        recorded.file.into_iter().zip(recorded.text).collect()
+    } else {
+        HashMap::new()
     };
-    if let Some(why) = recorded.refused.into_iter().next() {
-        return unread(why);
-    }
     let source = |row: usize| dictionary.at(coverage.module_source[row]);
     let proven = |rows: &[usize], text: &str| {
         recorded_commit.is_some() && cut_from(rows.iter().map(|&row| source(row)), &crate::digest::of_string(text))
     };
-    let texts: HashMap<_, _> = recorded.file.into_iter().zip(recorded.text).collect();
     let tests = coverage.test_path.iter().enumerate().map(|(test, id)| (dictionary.at(*id), test as u32)).collect();
     let known = rowless::Held {
         root: root_text,
@@ -290,7 +308,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let local = held.local(request.execution.map(|_| file.as_path()));
     let entries = match &now {
         Some(now) if !held.job => {
-            let commits: Vec<_> = std::iter::once(commit).chain(since.iter().filter(|one| one.lost.is_none()).map(|one| one.stand.commit.as_str())).collect();
+            let commits: Vec<_> = std::iter::once(commit?).chain(since.iter().filter(|one| one.lost.is_none()).map(|one| one.stand.commit.as_str())).collect();
             let mut asked: HashSet<_> = tree.reach(moved.iter().copied()).files().into_iter().collect();
             asked.extend(all.state.tests());
             local::entries(&local, &local::Checkout { root, now, tree, since: &commits }, &asked)
@@ -315,17 +333,20 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         leg,
         coverage: &coverage,
         text: &dictionary,
-        unrun: stands::unrun(&since, commit, &coverage, &dictionary, || mainline::head(root_text)),
+        unrun: commit.map(|commit| stands::unrun(&since, commit, &coverage, &dictionary, || mainline::head(root_text))).unwrap_or_default(),
     });
     let told = render::Told {
         leg,
         at,
         commit: recorded_commit,
+        has_coverage: true,
         format: request.format,
         job: held.job,
         tree,
         changed: &moved,
+        journal_paths: &paths,
         notes,
+        probes,
         readings,
         stale,
         unread,

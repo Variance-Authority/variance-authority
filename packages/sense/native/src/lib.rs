@@ -199,6 +199,7 @@ mod placed_regions;
 mod placed_regions_napi;
 mod package_reexports;
 mod product_source;
+mod probe_note;
 mod published_index;
 mod parse_columns;
 mod parse_origin;

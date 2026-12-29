@@ -34,12 +34,12 @@ pub struct SelectionAsked {
     pub ignore_expressions: Option<Vec<String>>,
 }
 
-/// A selection as JSON and the notes printed beside it, or why there is none.
+/// A selection as JSON, or why there is none.
 #[napi(object)]
 pub struct SelectionAnswered {
     pub answer: Option<String>,
-    pub notes: String,
     pub refused: Option<String>,
+    pub probe_gap: Option<bool>,
 }
 
 /// The tests a change leaves out, or nothing where the record cannot be read natively.
@@ -68,9 +68,10 @@ pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
         source: asked.source.as_deref(),
         leg,
     };
-    Some(match record::answer(super::checkout(&from), request, &mut |line| eprint!("{line}"))? {
-        Ok((answer, notes)) => SelectionAnswered { answer: Some(answer), notes, refused: None },
-        Err(why) => SelectionAnswered { answer: None, notes: String::new(), refused: Some(why) },
+    let mut probe_gap = false;
+    Some(match record::answer(super::checkout(&from), request, &mut |line| eprint!("{line}"), Some(&mut probe_gap))? {
+        Ok((answer, _)) => SelectionAnswered { answer: Some(answer), refused: None, probe_gap: probe_gap.then_some(true) },
+        Err(why) => SelectionAnswered { answer: None, refused: Some(why), probe_gap: None },
     })
 }
 

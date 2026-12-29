@@ -28,8 +28,8 @@ export interface SelectionAsked {
 
 /** The selection as JSON and the notes printed beside it, or why there is nothing to select by. */
 export type SelectionAnswered =
-  | { readonly answer: string; readonly notes: string; readonly refused?: undefined }
-  | { readonly answer?: undefined; readonly notes: string; readonly refused: string };
+  | { readonly answer: string; readonly refused?: undefined; readonly probeGap?: true }
+  | { readonly answer?: undefined; readonly refused: string };
 
 export interface NativeSelection {
   selectionNeedsJourneyConversion?(file: string): boolean;

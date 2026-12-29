@@ -38,16 +38,23 @@ pub(super) struct Snapshot {
     compiled_ignore: Option<Vec<(bool, Regex)>>,
 }
 
-pub(in crate::cli) fn needs_node(root: &Path, suite: Option<&str>, named: bool) -> bool {
+pub(in crate::cli) fn needs_node(root: &Path, suite: Option<&str>, named: Option<&Path>, optional_node: bool) -> bool {
     let config = root_config(root).flatten();
     let suites = config.as_ref().and_then(|value| value.get("suites")).and_then(Value::as_object);
     let Some(suites) = suites else { return false };
-    let suite = suite.and_then(|name| suites.get(name)).or_else(|| {
-        (suite.is_none() && suites.len() == 1).then(|| suites.values().next()).flatten()
+    let declared = suite.and_then(|name| suites.get_key_value(name)).or_else(|| {
+        (suite.is_none() && suites.len() == 1).then(|| suites.iter().next()).flatten()
     });
-    let shared = suite.and_then(|value| value.get("carry")).and_then(Value::as_str) == Some("share");
-    let complex = suite.and_then(|value| listed(value.get("ignore"))).is_some_and(|patterns| !simple(&patterns));
-    (!named && shared) || complex
+    let Some((name, declared)) = declared else { return false };
+    let shared = declared.get("carry").and_then(Value::as_str) == Some("share");
+    let complex = listed(declared.get("ignore")).is_some_and(|patterns| !simple(&patterns));
+    // For a named record the Node shell can add a cached-record recommendation. The selection stands without it.
+    complex || (shared && named.is_none_or(|file| {
+        optional_node && Layers::at(root).is_some_and(|layers| {
+            [&layers.cache, &layers.primary_cache].into_iter()
+                .any(|cache| crate::recordings::mainline_read_root(cache, name).is_dir())
+        }) && crate::recorded_text::has_retired_probes(file)
+    }))
 }
 
 fn simple(patterns: &[String]) -> bool {

@@ -81,3 +81,18 @@ export function readingLines(readings: readonly FileReading[]): readonly string[
   }
   return addon.readingLines(readings);
 }
+
+/** Describe the different probes that cut a record and locate a current shared record when available. */
+export function formatProbeNote(
+  record: string,
+  recordedUnder: string,
+  current?: { readonly commit: string; readonly coverage: string },
+  cut?: string,
+  readerFlag?: string,
+): string {
+  const addon = native();
+  if (addon?.formatProbeNote === undefined) {
+    throw new Error(`a record's probe gap is said by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.formatProbeNote(record, recordedUnder, current, cut, readerFlag);
+}

@@ -7,8 +7,9 @@ import { digestString } from '@variance-authority/core/format';
 import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import { mainlineReadRoot, writeFetchedMainline } from '@variance-authority/sense/mainline';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { formatProbeNote, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
+import { recutSelection, selectRecorded } from '@variance-authority/sense/suites';
 import { indexOutput } from './index-command.js';
 import { suiteJourney } from './resources.js';
 import { selectionNotes } from './select.js';
@@ -118,7 +119,8 @@ describe('a record cut under probes this build does not place', () => {
     git(['add', '-A']);
     git(['commit', '--quiet', '-m', 'declare the shared suite']);
     const at = git(['rev-parse', 'HEAD']);
-    await writeTestCoverage(testCoverageFile(root, { suite: 'shared' }), { ...snapshot(at), instrumentation: RETIRED });
+    const record = testCoverageFile(root, { suite: 'shared' });
+    await writeTestCoverage(record, { ...snapshot(at), instrumentation: RETIRED });
     const cache = cacheRootFor(root);
     const published = join(mainlineReadRoot(cache, 'shared'), at, 'coverage.bin');
     await writeTestCoverage(published, { ...snapshot(at), instrumentation: INSTRUMENTATION_ID });
@@ -127,11 +129,17 @@ describe('a record cut under probes this build does not place', () => {
     process.chdir(root);
     await indexOutput({ cwd: root });
 
-    const { reading } = await selectSuite({ root, since: head, suite: 'shared' });
+    const { reading } = await selectSuite({ root, since: head, suite: 'shared', atDistance: { from: 0, to: Number.MAX_SAFE_INTEGER } });
 
+    const notes = reading.notes.filter((note) => note.includes('was cut under the probes'));
+    expect(notes).toEqual([formatProbeNote(record, RETIRED, { coverage: published, commit: at }, undefined, '--execution')]);
     expect(selectionNotes(reading)).toContain(
       `is on this machine at \`${published}\`, beneath this checkout's own, which is read first; \`--execution\` with that path reads it`,
     );
+    const opened = selectRecorded({ root, suite: 'shared', located: record, atDistance: '0-', noGit: false, ci: false });
+    expect(opened?.probeGap).toBe(true);
+    const cut = recutSelection(opened!.answer!, { atDistance: '0-1' });
+    expect(JSON.parse(cut!).notes).toContainEqual({ probes: { record, recordedUnder: RETIRED } });
   });
 });
 

@@ -43,7 +43,7 @@ pub(crate) fn recut(answer: &str, leg: Leg) -> Option<String> {
     let unseen = incomplete.iter().filter(|test| !measured.contains_key(*test)).map(|&test| (test, Place::Unseen));
     let tests: Vec<_> = measured.iter().map(|(&test, &place)| (test, place)).chain(unseen).collect();
 
-    let (left, mut notes) = leg.cut(&tests, &names(held, "unrunAtHead")?.into_iter().collect());
+    let (left, notes) = leg.cut(&tests, &names(held, "unrunAtHead")?.into_iter().collect());
     let outside: HashSet<_> = left.iter().copied().collect();
     let skipped: HashSet<_> = skip.iter().chain(&left).copied().collect();
     let on = Counts { skipped: skip.len(), whole: whole.len(), to_mainline: names(held, "mainline")?.len(), added: names(held, "added")?.len() };
@@ -52,8 +52,10 @@ pub(crate) fn recut(answer: &str, leg: Leg) -> Option<String> {
         let runs: HashSet<_> = whole.iter().copied().chain(tests.iter().map(|&(test, _)| test)).filter(|test| !skipped.contains(test)).collect();
         cut["only"] = sorted(runs).into();
     }
-    notes.extend(names(&uncut, "notes")?.into_iter().skip(held.get("legNotes")?.as_u64()? as usize).map(str::to_owned));
-    cut["notes"] = notes.into();
+    let leg_notes = held.get("legNotes")?.as_u64()? as usize;
+    let notes = notes.into_iter().map(Value::String)
+        .chain(uncut["notes"].as_array()?.iter().skip(leg_notes).cloned()).collect();
+    cut["notes"] = Value::Array(notes);
     if let Some(Value::Array(selected)) = cut.get_mut("selected") {
         selected.retain(|cause| !cause["test"].as_str().is_some_and(|test| outside.contains(test)));
     }

@@ -20,3 +20,4 @@ export {
 export { decodeTestCoverage, encodeTestCoverage } from '../test-selection/format.js';
 export { recordBase } from '../test-selection/record-base.js';
 export { recordDigestAt } from '../test-selection/record-digest.js';
+export { formatProbeNote } from '../test-selection/reading-lines.js';

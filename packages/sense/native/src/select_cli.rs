@@ -22,7 +22,7 @@ fn checkout(from: &Path) -> &Path {
     from.ancestors().find(|at| at.join(".git").exists()).unwrap_or(from)
 }
 
-pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str)) -> Option<Result<(String, String), String>> {
+pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str), optional_node: bool) -> Option<Result<(String, String), String>> {
     let (mut execution, mut diff, mut since, mut format, mut suite) = (None, None, None, None, None);
     let (mut no_git, mut leg) = (false, None);
     let mut args = args.iter().copied();
@@ -54,7 +54,7 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
     let execution = execution.map(|at| from.join(at));
     // The share fetch is owned by the Node command. It locates the record and calls this same selector through the addon.
     // Decide which shell owns the request before reading the patch or opening the record.
-    if record::needs_node(root, suite, execution.is_some()) || execution.as_deref().is_some_and(record::legacy_journey) {
+    if record::needs_node(root, suite, execution.as_deref(), optional_node) || execution.as_deref().is_some_and(record::legacy_journey) {
         return None;
     }
     let patch = match diff.map(|at| if at == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(from.join(at)) }).transpose() {
@@ -62,7 +62,7 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
         Err(error) => return Some(Err(format!("the patch could not be read: {error}"))),
     };
     let recorded = record::Request { suite, execution: execution.as_deref(), one_record: true, journey: None, located: None, patch: patch.as_deref(), since, format, no_git, ci: crate::cli::index::ci(), ignore_expressions: None, leg, source: None };
-    Some(record::answer(root, recorded, waiting).unwrap_or_else(|| Err("the record cannot be read against this change".to_owned())))
+    Some(record::answer(root, recorded, waiting, None).unwrap_or_else(|| Err("the record cannot be read against this change".to_owned())))
 }
 
 #[derive(Serialize)]

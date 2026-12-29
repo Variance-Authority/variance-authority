@@ -11,6 +11,7 @@ use super::distance::Distance;
 use super::leg::{Asked, Counts as Before, Cutting, Leg};
 use super::local::LocalEntries;
 use super::mainline::{Left, Own};
+use super::notes::{Notes, Positioned};
 use super::regions::{Reason, Selected, Selection};
 use super::unmeasured::Missing;
 use crate::import_choice::many;
@@ -34,7 +35,7 @@ struct Answer<'a> {
     selected: Option<Vec<Cause<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     incomplete: Option<Vec<&'a str>>,
-    notes: Vec<String>,
+    notes: Notes<'a>,
     journal: Journal<'a>,
     unread: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -141,11 +142,15 @@ pub(super) struct Told<'a> {
     pub(super) at: &'a str,
     /// The commit the record is of, which a journey file does not name.
     pub(super) commit: Option<&'a str>,
+    pub(super) has_coverage: bool,
     pub(super) format: Option<&'a str>,
     pub(super) job: bool,
     pub(super) tree: &'a RuntimeTree,
     pub(super) changed: &'a HashSet<&'a str>,
+    /// Per-file verdicts describe the journal's change. Stand-only files can contribute unread or stale evidence.
+    pub(super) journal_paths: &'a HashSet<&'a str>,
     pub(super) notes: Vec<String>,
+    pub(super) probes: Option<Positioned<'a>>,
     pub(super) readings: Vec<Reading>,
     pub(super) stale: Vec<String>,
     /// The changed files neither the record nor the graph holds.
@@ -181,7 +186,7 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 }
 
 pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec<Selected<'a>>)) -> Option<(String, String)> {
-    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, install, declined, ignored, own, local, leg, stands, stale_index } = told;
+    let Told { at, commit, has_coverage, format, job, tree, changed, journal_paths, mut notes, probes, mut readings, stale, unread, install, declined, ignored, own, local, leg, stands, stale_index } = told;
     let (mut whole, mut incomplete, entered) = found;
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));
@@ -254,6 +259,9 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
         let (it, them) = if ignored.len() == 1 { ("it", "it") } else { ("one", "them") };
         notes.push(format!("the suite ignores {} by its `ignore`, so only a `/// <depends>` on {it} runs a test for {them}, or a `preconditions` entry, which runs every test of its run", many(ignored.len(), "changed file")));
     }
+    if has_coverage && commit.is_none() {
+        notes.push("the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole".to_owned());
+    }
     if !stale.is_empty() {
         let (module, was, it) = if stale.len() == 1 { ("module", "was", "it") } else { ("modules", "were", "them") };
         notes.push(format!("{} changed {module} {was} recorded from a text the journal's own commit does not hold, so every region of {it} was charged rather than read; the next run that loads {it} records {it} again", stale.len()));
@@ -268,7 +276,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
     readings.extend(read(&stale, || Unread::Stale));
     let mut had: HashSet<_> = readings.iter().map(|one| one.file.as_str()).collect();
     let ignored_readings: Vec<_> = ignored.iter().flatten().filter(|file| had.insert(file.as_str())).cloned().collect();
-    let mut rest: Vec<_> = changed.iter().filter(|file| had.insert(file)).map(|file| (*file).to_owned()).collect();
+    let mut rest: Vec<_> = journal_paths.iter().filter(|file| had.insert(file)).map(|file| (*file).to_owned()).collect();
     rest.sort_unstable_by(|a, b| code_unit(a, b));
     readings.extend(read(&ignored_readings, || Unread::Ignored));
     readings.extend(read(&rest, || Unread::Answered));
@@ -287,6 +295,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
             many(whole.len(), "test file")
         )
     };
+    let before_leg = notes.len();
     let (mut outside, mut distances, mut only) = (None, None, None);
     let (mut placed, mut leg_notes) = (Vec::new(), 0);
     match &leg {
@@ -323,9 +332,14 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
         None => {}
     }
     let unrun = leg.as_ref().map(|asked| sorted(asked.unrun.iter().copied())).unwrap_or_default();
+    let prefix = notes.len() - before_leg;
+    let notes = Notes::with_probe(notes, probes, prefix, format == Some(NODE));
     let journal = Journal { at, commit, recorded: Some(recorded) };
-    let mut err = widened.as_ref().map_or_else(|| format!("{because}.\n"), |why| format!("skipping nothing: {why}.\n"));
-    say(&mut err, &notes, &readings);
+    let mut err = String::new();
+    if let Some(notes) = notes.terminal(format) {
+        err = widened.as_ref().map_or_else(|| format!("{because}.\n"), |why| format!("skipping nothing: {why}.\n"));
+        say(&mut err, notes, &readings);
+    }
     let out = if matches!(format, Some("json" | NODE)) {
         let mut positions = HashMap::new();
         let mut reasons = Vec::new();
@@ -350,7 +364,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
                 Cause { test: cause.test, reasons: named }
             })
             .collect();
-        let explained = widened.is_none() && commit.is_some();
+        let explained = widened.is_none() && has_coverage;
         let answer = Answer {
             ground: "read",
             skip,
@@ -359,7 +373,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
             reasons: explained.then_some(reasons),
             selected: explained.then_some(selected),
             widened,
-            incomplete: commit.is_some().then_some(incomplete),
+            incomplete: has_coverage.then_some(incomplete),
             notes,
             journal,
             unread,
@@ -406,7 +420,7 @@ pub(super) fn unmeasured(at: &str, format: Option<&str>, missing: &Missing<'_>, 
         "unread": [],
         "stale": [],
     });
-    whole(format, &widened, notes, leg, answer)
+    whole(format, &widened, notes, leg, None, answer)
 }
 
 pub(super) struct Rests<'a> {
@@ -416,6 +430,7 @@ pub(super) struct Rests<'a> {
     pub(super) job: bool,
     pub(super) leg: Option<Leg>,
     pub(super) changed: &'a HashSet<&'a str>,
+    pub(super) probes: Option<Positioned<'a>>,
 }
 
 pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[String], install: Option<&Install>) -> Option<(String, String)> {
@@ -438,7 +453,7 @@ pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[S
     if on.format == Some(NODE) {
         answer["held"] = serde_json::json!({ "changed": sorted(on.changed.iter().copied()) });
     }
-    whole(on.format, widened, notes, on.leg, answer)
+    whole(on.format, widened, notes, on.leg, on.probes, answer)
 }
 
 /// A job runs where no install it could be read from can be compared.
@@ -454,13 +469,14 @@ pub(super) fn no_install(on: &Rests<'_>, why: &str, notes: &[String]) -> Option<
         "unread": [],
         "stale": [],
     });
-    whole(on.format, &widened, notes, on.leg, answer)
+    whole(on.format, &widened, notes, on.leg, on.probes, answer)
 }
 
-fn whole(format: Option<&str>, widened: &str, notes: &[String], leg: Option<Leg>, mut answer: serde_json::Value) -> Option<(String, String)> {
+fn whole(format: Option<&str>, widened: &str, notes: &[String], leg: Option<Leg>, probes: Option<Positioned<'_>>, mut answer: serde_json::Value) -> Option<(String, String)> {
     let notes: Vec<_> = leg.map(Leg::unnarrowed).into_iter().chain(notes.iter().cloned()).collect();
+    let notes = Notes::with_probe(notes, probes, usize::from(leg.is_some()), format == Some(NODE));
+    answer["notes"] = serde_json::to_value(&notes).ok()?;
     if let Some(leg) = leg {
-        answer["notes"] = notes.as_slice().into();
         answer["leg"] = serde_json::to_value(leg).ok()?;
         answer["left"] = serde_json::json!([]);
         if leg.later() {
@@ -470,7 +486,10 @@ fn whole(format: Option<&str>, widened: &str, notes: &[String], leg: Option<Leg>
     if format == Some(NODE) && answer["because"] == JOB {
         answer["held"]["job"] = true.into();
     }
-    let mut err = format!("skipping nothing: {widened}.\n");
-    say(&mut err, &notes, &[]);
+    let mut err = String::new();
+    if let Some(notes) = notes.terminal(format) {
+        err = format!("skipping nothing: {widened}.\n");
+        say(&mut err, notes, &[]);
+    }
     Some((structured(format, &answer)?.unwrap_or_default(), err))
 }
