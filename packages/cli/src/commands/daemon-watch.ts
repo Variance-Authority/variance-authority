@@ -6,6 +6,7 @@
 
 // compass: variance-authority.reach.source-index
 
+import { dirname, relative } from 'node:path';
 import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
 import { questions } from './daemon.js';
@@ -31,6 +32,8 @@ interface Watchman {
   settled(): Promise<void>;
   /** Called every second, because it does not tell by itself. */
   beat(): void;
+  /** A filesystem event arrived. Ask without waiting for the next beat. */
+  wake(): void;
   close(): void;
 }
 
@@ -40,6 +43,9 @@ interface Watchman {
  */
 export async function hearTree(root: string, index: string, { partial }: Pick<GitHeard, 'partial'>, heard: Heard, say: (line: string) => void): Promise<Watcher> {
   const known = questions();
+  // A recursive FSEvents watch is cheap on macOS and wakes the existing Watchman query.
+  const wakeWatchman = process.platform === 'darwin';
+  const cache = relative(root, dirname(index));
   let closed = false;
   let teller: Watchman | undefined;
   // From the loss of Watchman until the system's own watch is set, nobody says what moved.
@@ -58,14 +64,20 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   // the system tells the questions alone and `settled` puts the edits first.
   const tell = (told: TreeTold): void => {
     if (closed) return;
-    if (told.said !== undefined) say(`Every question updates the index: ${told.said}. Watchman, once it watches this checkout, says what moved instead`);
-    if (told.files?.length !== 0) heard.moved(told.files);
+    if (teller === undefined) {
+      if (told.said !== undefined) say(`Every question updates the index: ${told.said}. Watchman, once it watches this checkout, says what moved instead`);
+      if (told.files?.length !== 0) heard.moved(told.files);
+    } else if (told.files === undefined || told.files.some((path) => path !== '.git' && !path.startsWith('.git/')
+      && (cache === '' || (path !== cache && !path.startsWith(cache + '/'))))) {
+      teller.wake();
+    }
     for (const question of told.asked) hear(question);
   };
 
   teller = await watchman(root, index, heard.moved, () => {
     say('Watchman is gone; the operating system says what moved from here on');
     teller = undefined;
+    if (wakeWatchman) return heard.moved(undefined);
     unwatched = true;
     const alone = tree;
     tree = watchTree(root, index, tell);
@@ -77,7 +89,7 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
     onTree(alone, (watch) => watch.close());
   });
   const by = teller === undefined ? 'system' : 'watchman';
-  let tree = teller === undefined ? watchTree(root, index, tell) : watchQuestions(index, tell);
+  let tree = teller === undefined || wakeWatchman ? watchTree(root, index, tell) : watchQuestions(index, tell);
   await tree;
   for (const question of questionsAt(index)) hear(question);
 
@@ -152,6 +164,7 @@ async function watchman(root: string, index: string, moved: Moved, lost: () => v
   return {
     settled: () => poll(watchmanSettled),
     beat: () => { if (pending === 0) void poll(watchmanMoved); },
+    wake: () => { if (pending === 0) void poll(watchmanSettled); },
     close: () => { closed = true; },
   };
 }
