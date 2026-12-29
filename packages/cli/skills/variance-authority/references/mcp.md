@@ -50,6 +50,16 @@ args = ["serve", "--workspace"]
 Use `--just-answer` for a workspace server that only reads published answers.
 It starts no watcher, and neither does a workspace server running in CI.
 
+### When the host restricts MCP
+
+If the agent host permits a host-side command, the agent can start
+`variance daemon` once from the checkout root in a managed terminal session.
+Use the host's approval flow if it needs one. Keep that session open during
+the edit and test loop, and stop the process you started when finished.
+Point the watcher and the sandboxed tests at the same cache, as above.
+All test commands still run in the sandbox. If the host refuses the watcher,
+run tests normally and let selection scan locally.
+
 A client launches `command` from its own `PATH`, where a local install puts
 nothing, so write `npx` there and the binary first in `args`, or the same through
 another package manager's runner. `npx` finds the binary in `node_modules/.bin`
