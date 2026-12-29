@@ -50,6 +50,7 @@ mod render;
 mod rowless;
 
 pub(super) use leg::Leg;
+pub(super) use render::NODE;
 
 pub(super) struct Request<'a> {
     pub(super) suite: Option<&'a str>,

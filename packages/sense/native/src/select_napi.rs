@@ -1,0 +1,58 @@
+//! The recorded selection, as the Node side asks it.
+
+// compass: variance-authority.reach
+
+use std::path::Path;
+
+use napi_derive::napi;
+
+use super::record::{self, Leg, Request, NODE};
+
+/// What one selection is asked for.
+#[napi(object)]
+pub struct SelectionAsked {
+    pub root: String,
+    pub suite: Option<String>,
+    /// The record a caller named.
+    pub execution: Option<String>,
+    /// Where the caller found the suite's record, when it looks for shared ones itself.
+    pub located: Option<String>,
+    /// The patch to read as the change, in place of the checkout's.
+    pub patch: Option<String>,
+    pub since: Option<String>,
+    /// The hops asked for, as `--at-distance` spells them.
+    pub at_distance: Option<String>,
+    pub no_git: bool,
+}
+
+/// A selection as JSON, and the notes printed beside it.
+#[napi(object)]
+pub struct SelectionAnswered {
+    pub answer: String,
+    pub notes: String,
+}
+
+/// The tests a change leaves out, or nothing where the record cannot be read natively.
+/// bound: in, one suite's record and the change, and out, the tests that record holds
+#[napi]
+pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
+    let leg = match asked.at_distance.as_deref() {
+        Some(raw) => Some(Leg::parse(raw)?),
+        None => None,
+    };
+    // The record is kept under the checkout's physical name, whichever link it was asked through.
+    let from = crate::checkout_layers::physical(Path::new(&asked.root));
+    let execution = asked.execution.as_deref().map(|at| from.join(at));
+    let request = Request {
+        suite: asked.suite.as_deref(),
+        patch: asked.patch.as_deref(),
+        execution: execution.as_deref(),
+        located: asked.located.as_deref().map(Path::new),
+        since: asked.since.as_deref(),
+        format: Some(NODE),
+        no_git: asked.no_git,
+        leg,
+    };
+    let (answer, notes) = record::answer(super::checkout(&from), request, &mut |line| eprint!("{line}"))?;
+    Some(SelectionAnswered { answer, notes })
+}

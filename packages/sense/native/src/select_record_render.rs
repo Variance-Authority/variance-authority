@@ -62,6 +62,9 @@ struct Held<'a> {
     /// The tests left to the mainline, and those it added.
     mainline: Vec<&'a str>,
     added: Vec<&'a str>,
+    /// The tests no record holds that run because they import the change.
+    unheld: Vec<&'a str>,
+    job: bool,
 }
 
 fn sorted<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
@@ -195,6 +198,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         entered.sort_by(|a, b| code_unit(a.test, b.test));
     }
     let mut imported = HashSet::new();
+    let mut unheld = Vec::new();
     if !job {
         let held: HashSet<_> = whole.iter().chain(&incomplete).copied().chain(kept).collect();
         let (mut reached, others, note) = imports::unrecorded(tree, from, &held);
@@ -203,6 +207,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         left = others;
         left.extend(reached.iter().map(|one| one.test).filter(|test| passed.contains(test)));
         reached.retain(|one| !passed.contains(one.test));
+        unheld = reached.iter().map(|one| one.test).collect();
         incomplete.extend(reached.iter().map(|one| one.test));
         incomplete.sort_unstable_by(|a, b| code_unit(a, b));
         imported = reached.iter().map(|one| one.test).collect();
@@ -338,6 +343,8 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
                 changed: sorted(changed.iter().copied()),
                 mainline: sorted(mainline.tests.iter().copied()),
                 added: sorted(mainline.added.iter().copied()),
+                unheld: sorted(unheld),
+                job,
             }),
         };
         structured(format, &answer)??
@@ -427,6 +434,9 @@ fn whole(format: Option<&str>, widened: &str, notes: &[String], leg: Option<Leg>
         answer["notes"] = notes.as_slice().into();
         answer["leg"] = serde_json::to_value(leg).ok()?;
         answer["left"] = serde_json::json!([]);
+    }
+    if format == Some(NODE) && answer["because"] == JOB {
+        answer["held"]["job"] = true.into();
     }
     let mut err = format!("skipping nothing: {widened}.\n");
     say(&mut err, &notes, &[]);

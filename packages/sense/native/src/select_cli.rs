@@ -17,10 +17,17 @@ use crate::reading_lines::{lines, How, RanOver, ReadOver, Said, Unread};
 
 #[path = "select_patch.rs"]
 mod patch;
+#[path = "select_napi.rs"]
+mod in_process;
 #[path = "select_record.rs"]
 mod record;
 #[path = "select_source.rs"]
 mod source;
+
+/// The top of the checkout `from` is in, or `from` itself.
+fn checkout(from: &Path) -> &Path {
+    from.ancestors().find(|at| at.join(".git").exists()).unwrap_or(from)
+}
 
 pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
     let (mut execution, mut diff, mut since, mut format, mut suite) = (None, None, None, None, None);
@@ -50,7 +57,7 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
         return None;
     }
     // Asked from anywhere in a checkout, it answers for the checkout, and reads the files it is handed where it was asked.
-    let root = from.ancestors().find(|at| at.join(".git").exists()).unwrap_or(from);
+    let root = checkout(from);
     let execution = execution.map(|at| from.join(at));
     let patch = diff.map(|at| std::fs::read_to_string(from.join(at))).transpose().ok()?;
     let recorded = record::Request { suite, execution: execution.as_deref(), located: None, patch: patch.as_deref(), since, format, no_git, leg };
