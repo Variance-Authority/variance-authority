@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, vi } from 'vitest';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { kept } from '@variance-authority/sense/suites';
 import type { Evidence } from './select-evidence.fixture.js';
 import type { selectSuite } from './select-command.js';
@@ -50,4 +51,11 @@ export function answered(
     left: kindsOf(tests, reading.left ?? []),
     named: new Set(named.map(([name]) => name)),
   };
+}
+
+/** Keeps the published index as it is: its update cannot take the lock, so it is refused. */
+export async function holdIndex(root: string): Promise<void> {
+  const lock = `${sourceIndexPath(root)}.lock`;
+  await rm(lock, { recursive: true, force: true });
+  await mkdir(lock);
 }

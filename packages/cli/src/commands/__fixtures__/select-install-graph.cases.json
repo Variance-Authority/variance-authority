@@ -57,7 +57,7 @@
   {
     "question": {
       "fails": true,
-      "name": "old graph with a package bump"
+      "name": "lockfile nobody can read"
     },
     "answers": {
       "admits": false,
@@ -68,12 +68,23 @@
   {
     "question": {
       "fails": true,
+      "name": "old graph from before the import"
+    },
+    "answers": {
+      "admits": true,
+      "decision": "keep",
+      "named": false
+    }
+  },
+  {
+    "question": {
+      "fails": true,
       "name": "old graph with an importer"
     },
     "answers": {
       "admits": true,
       "decision": "keep",
-      "named": true
+      "named": false
     }
   }
 ]

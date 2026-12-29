@@ -28,7 +28,7 @@ EXTENDS Sequences, TLC, Json
 \*   `doubt-runs-all`: everything runs when a piece has no answer.
 \*   `open-unnamed`: a piece nobody can answer for is not mentioned.
 \*   `lost-install-drops-record`: an install nobody can compare takes the record away from the other pieces.
-\*   `old-index-is-silent`: a package that moved concerns nobody that an older index still shows.
+\*   `old-index-is-silent`: where the published index is older, a package that moved concerns nobody.
 \*   `no-record-no-packages`: a package that moved concerns nobody until a run is recorded.
 CONSTANT Policy
 VARIABLE state
@@ -60,11 +60,9 @@ Worlds == [record : {"current", "none"}, index : {"current", "old"}, change : Ch
 Recorded(world) ==
   /\ world.record = "current"
   /\ ~(Policy = "lost-install-drops-record"
-       /\ ("unreadable" \in world.change \/ (world.index = "old" /\ world.change \cap Packages # {})))
+       /\ "unreadable" \in world.change)
 
 Found(tests) == [found |-> TRUE, tests |-> tests]
-\* These tests are concerned, and nothing says that no other is.
-AtLeast(tests) == [found |-> FALSE, tests |-> tests]
 Open == [found |-> FALSE, tests |-> {}]
 \* What a package's importers are: the packages that depend on it, and then the files.
 Importer(piece) ==
@@ -95,9 +93,10 @@ Answer(world, piece) ==
     [] piece \in Packages ->
          \* Only a record knows the setup that imports the last one.
          IF world.record = "none" /\ (piece = "givenLib" \/ Policy = "no-record-no-packages") THEN Open
-         ELSE IF world.index = "current" THEN Found(Traced(piece))
-         \* An older index still shows importers. It cannot show that there are no others.
-         ELSE AtLeast(IF Policy = "old-index-is-silent" THEN {} ELSE Traced(piece))
+         \* The published index may be old and its update refused. The graph is then read from a
+         \* copy brought up to this checkout, so its age changes no answer.
+         ELSE IF world.index = "old" /\ Policy = "old-index-is-silent" THEN Found({})
+         ELSE Found(Traced(piece))
     [] piece = "code" -> IF Recorded(world) THEN Found({"user"}) ELSE Found({"user", "loader"})
     [] piece = "recorded" /\ Recorded(world) ->
          Found(CASE Policy = "recorded-as-code" -> {} [] Policy = "recorded-for-all" -> Files [] OTHER -> {"governed"})
@@ -139,7 +138,6 @@ pending == state.phase = "asked"
 published == state.phase = "planned"
 Change == state.world.change
 Record == state.world.record
-Index == state.world.index
 
 \* Of every changed piece: which tests does it concern?
 Question(piece) == <<piece, state.world, "concerns">>
@@ -147,24 +145,17 @@ Finding(piece, tests) == [subject |-> piece, scope |-> state.world, question |->
 requested == IF state.phase = "start" THEN {} ELSE {Question(piece) : piece \in Change}
 
 \* What the evidence supports, written out by world and apart from the operators the plan uses. It
-\* reads the piece, the record and the index, and never the other pieces of the change: no answer to
+\* reads the piece and the record, and never the other pieces of the change: no answer to
 \* one piece, and no missing answer, moves the answer to another.
 Joined == Record = "current"
 Supports(piece) ==
   CASE piece \in {"declared", "beneath", "everySuite"} -> {Files}
     [] piece = "code" -> IF Joined THEN {{"user"}} ELSE {{"user", "loader"}}
     [] piece = "recorded" /\ Joined -> {{"governed"}}
-    [] piece \in {"bumped", "deep"} /\ Index = "current" -> {{"user", "loader"}}
-    [] piece \in {"setupLib", "setupDeep"} /\ Index = "current" -> {Files}
-    [] piece = "givenLib" /\ Index = "current" /\ Joined -> {{"governed"}}
-    [] piece \in {"typeLib", "idleLib", "wiredLib"} /\ Index = "current" -> {{}}
-    [] OTHER -> {}
-\* What an older index still shows of a package that moved. It is no answer, since others may import it now.
-Shows(piece) ==
-  CASE Index = "current" -> {}
-    [] piece \in {"bumped", "deep"} -> {"user", "loader"}
-    [] piece \in {"setupLib", "setupDeep"} -> Files
-    [] piece = "givenLib" /\ Joined -> {"governed"}
+    [] piece \in {"bumped", "deep"} -> {{"user", "loader"}}
+    [] piece \in {"setupLib", "setupDeep"} -> {Files}
+    [] piece = "givenLib" /\ Joined -> {{"governed"}}
+    [] piece \in {"typeLib", "idleLib", "wiredLib"} -> {{}}
     [] OTHER -> {}
 readings == IF state.phase = "start" THEN {}
             ELSE UNION {{Finding(piece, tests) : tests \in Supports(piece)} : piece \in Change}
@@ -182,7 +173,7 @@ gaps ==
 \* The contract holds the answers. These hold what is run on them, again by world.
 Unanswered == {piece \in Change : Supports(piece) = {}}
 Rested == Change \cap (Declared \cup {"setupLib", "setupDeep"}) # {}
-Concerned == UNION UNION {Supports(piece) \cup {Shows(piece)} : piece \in Change}
+Concerned == UNION UNION {Supports(piece) : piece \in Change}
 Owed == IF Rested THEN Files ELSE Concerned
 \* Keeps: ../promises/skip-only-on-evidence.md
 \* Keeps: ../promises/the-best-signal-available.md

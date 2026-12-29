@@ -132,9 +132,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "bumped"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader"
@@ -156,9 +154,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "bumped"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader"
@@ -219,9 +215,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "bumped"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader",
@@ -244,9 +238,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "bumped"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader"
@@ -303,9 +295,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "bumped"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader"
@@ -326,9 +316,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "bumped"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader"
@@ -963,20 +951,18 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
+      "named": [],
+      "runs": [
+        "user",
+        "loader"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
         "deep"
       ],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "deep"
-      ],
       "index": "old",
       "record": "none"
     },
@@ -986,9 +972,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "deep"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader"
@@ -1123,9 +1107,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "givenLib"
-      ],
+      "named": [],
       "runs": [
         "governed"
       ]
@@ -1203,9 +1185,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "idleLib"
-      ],
+      "named": [],
       "runs": [
         "user"
       ]
@@ -1226,9 +1206,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "idleLib"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader"
@@ -1281,9 +1259,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "idleLib"
-      ],
+      "named": [],
       "runs": []
     }
   },
@@ -1303,9 +1279,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "idleLib"
-      ],
+      "named": [],
       "runs": []
     }
   },
@@ -1381,12 +1355,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "deep",
-        "givenLib",
-        "typeLib",
-        "idleLib"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader",
@@ -1415,11 +1384,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "deep",
-        "typeLib",
-        "idleLib"
-      ],
+      "named": [],
       "runs": [
         "user",
         "loader"
@@ -1946,9 +1911,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "typeLib"
-      ],
+      "named": [],
       "runs": []
     }
   },
@@ -1968,9 +1931,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "typeLib"
-      ],
+      "named": [],
       "runs": []
     }
   },
@@ -2248,9 +2209,7 @@
     "answers": {
       "everything": false,
       "left": [],
-      "named": [
-        "wiredLib"
-      ],
+      "named": [],
       "runs": []
     }
   },
@@ -2270,9 +2229,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "wiredLib"
-      ],
+      "named": [],
       "runs": []
     }
   }

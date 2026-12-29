@@ -10,7 +10,7 @@
 \*   (BudgetAdmission), which only breaks a tie here between two that enter one region.
 \* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts` and `budgetedSuite`
 \*   in `select-budget.ts`, through `select-handover.tla.integration.test.ts` beside them. An
-\*   old index is made by replacing the update that would have refreshed it.
+\*   old index is made by holding the lock its update takes: the answer comes from a private copy.
 EXTENDS Sequences, TLC, Json
 
 \* `each-in-turn` is the right one: for each test the record where it holds both the test and the
@@ -66,8 +66,9 @@ Touched(world, piece) ==
   IF world.record = "stale" /\ Policy # "stale-by-line" THEN {"top", "shared", "far"}
   ELSE {piece}
 ByRecord(world, piece) == {file \in Files : Regions(file) \cap Touched(world, piece) # {}}
-\* The old index was made before the data file came.
-Held(world, piece) == piece \in Measured \/ (piece = "unrecorded" /\ world.index = "current")
+\* The published index may be old, made before the data file came, and its update refused. The
+\* imports are read from a copy brought up to the checkout, so its age changes no answer.
+Held(piece) == piece \in Measured \cup {"unrecorded"}
 ByImports(piece) == IF piece = "unrecorded" THEN {"importer"}
                     ELSE {"own", "wide", "twin", "loader", "partial", "unseen"}
 \* The record says nothing of this test, so it neither calls it nor clears it: its imports answer.
@@ -89,9 +90,9 @@ Answer(world, piece) ==
              (IF Policy = "always-both" THEN ByImports(piece) ELSE {}))
   \* No row in the record is read as a row that no test entered.
   ELSE IF Kept(world) /\ Policy = "no-row-is-nobody" THEN Found({})
-  ELSE IF Held(world, piece) THEN Found(ByImports(piece))
   \* A file the old graph lacks is read as a file nobody imports.
-  ELSE IF world.index = "old" /\ Policy = "old-graph-trusted" THEN Found({})
+  ELSE IF world.index = "old" /\ Policy = "old-graph-trusted" /\ piece \notin Measured THEN Found({})
+  ELSE IF Held(piece) THEN Found(ByImports(piece))
   ELSE Open
 
 Opened(world, ends) == {piece \in world.change : ~ends[piece].found}
@@ -120,10 +121,7 @@ Guided(world, ends) ==
 
 Runs(world, ends) ==
   IF Whole(world, ends) THEN Files
-  \* Own and near are read from the graph, so an old one leaves the selection uncut.
-  ELSE IF Kept(world) /\ world.index = "current"
-          /\ (world.place = "local" \/ Policy = "gate-cut")
-       THEN Guided(world, ends)
+  ELSE IF Kept(world) /\ (world.place = "local" \/ Policy = "gate-cut") THEN Guided(world, ends)
   ELSE Chosen(world, ends) \cup Unsure(world)
 Left(world, ends, runs) ==
   IF Policy = "left-unnamed" THEN {}
@@ -152,7 +150,6 @@ pending == state.phase = "asked"
 published == state.phase = "planned"
 Change == state.world.change
 Record == state.world.record
-Index == state.world.index
 Gate == state.world.place = "gate"
 
 \* Of every changed piece: which tests does it concern? Of the test whose record is not whole: may
@@ -176,7 +173,7 @@ Supports(piece) ==
     [] piece = "added" /\ Record = "apart" -> {{"twin", "partial", "unseen"}}
     [] piece \in {"shared", "far", "added"} /\ Record \in {"stale", "none"} ->
          {{"own", "wide", "twin", "loader", "partial", "unseen"}}
-    [] piece = "unrecorded" /\ Index = "current" -> {{"importer"}}
+    [] piece = "unrecorded" -> {{"importer"}}
     [] OTHER -> {}
 readings == IF state.phase = "start" THEN {}
             ELSE UNION {{Finding(piece, tests) : tests \in Supports(piece)} : piece \in Change}
@@ -206,7 +203,7 @@ Nearest(piece) ==
     [] piece = "added" -> {"partial", "unseen"}
     [] piece = "unrecorded" -> {"importer"}
     [] OTHER -> {}
-Owed == IF ~Gate /\ Record # "none" /\ Index = "current" THEN UNION {Nearest(piece) : piece \in Change}
+Owed == IF ~Gate /\ Record # "none" THEN UNION {Nearest(piece) : piece \in Change}
         ELSE Concerned \cup Doubted
 \* Keeps: ../promises/skip-only-on-evidence.md
 \* Keeps: ../promises/the-best-signal-available.md

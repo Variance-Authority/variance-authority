@@ -10,40 +10,42 @@
 \*   through other packages (SelectionOutsideReach).
 \* Held by: `selectOutput` in `packages/cli/src/commands/select-command.ts`, through
 \*   `select-install-graph.tla.integration.test.ts` beside it, in a real project recorded with
-\*   Vitest. The graph is kept old by holding its lock.
+\*   Vitest. The published graph is kept old by holding the lock its update takes.
 EXTENDS Sequences, TLC, Json
 
 \* `contract` is the right one. The wrong ones:
-\*   `trust-old-graph`: a graph made of an older checkout is believed when it shows no importer.
-\*   `old-graph-is-silent`: an importer that an older graph does show is not asked for.
+\*   `trust-old-graph`: a published graph made of an older checkout is believed when it shows no importer.
 \*   `trust-missing-record`: a test whose record is incomplete is skipped as if it were clear.
 \*   `drop-gap`: a test whose record is incomplete is reported as such, and not run.
 \*   `name-reached`: a test that imports the package is left out, and the lockfile named instead.
-\*   `doubt-runs-all`: a missing record or an old graph runs the test, though nothing reaches it.
+\*   `doubt-runs-all`: a missing record or an unread lockfile runs the test, though nothing reaches it.
 \*   `name-nothing`: the lockfile that reaches no test is not named.
 \*   `select-on-main`: the push to `main` selects too, by the same evidence.
 CONSTANT Policy
 VARIABLE state
 
-\* `bump` is that a package was updated, `importer` that the graph shows this test importing it,
-\* and `fails` whether the test would fail. `evidence` is what can be known, written out apart
+\* `graph` is the published graph: "older" was made before the test imported the package, and
+\* "old" after it, and neither can be updated where it lies. `lockfile` is whether the install can
+\* be read, `bump` that a package was updated, `importer` that this checkout's test imports it, and
+\* `fails` whether the test would fail. `evidence` is what can be known, written out apart
 \* from the selector's policy:
 \*   keep        the change reaches the test
 \*   skip        the change does not reach it
 \*   unfinished  the test's last run did not finish, so it has to run again
 \*   unplaced    nothing says which tests the updated package reaches
-Input(name, record, graph, bump, importer, evidence, fails) ==
-  [name |-> name, record |-> record, graph |-> graph, bump |-> bump,
+Input(name, record, graph, lockfile, bump, importer, evidence, fails) ==
+  [name |-> name, record |-> record, graph |-> graph, lockfile |-> lockfile, bump |-> bump,
    importer |-> importer, evidence |-> evidence, fails |-> fails]
 
 Inputs == {
-  Input("no recording", "absent", "current", FALSE, FALSE, "skip", FALSE),
-  Input("incomplete recording", "partial", "current", FALSE, FALSE, "unfinished", TRUE),
-  Input("old graph with a package bump", "whole", "old", TRUE, FALSE, "unplaced", TRUE),
-  Input("old graph with an importer", "whole", "old", TRUE, TRUE, "keep", TRUE),
-  Input("current graph with an importer", "whole", "current", TRUE, TRUE, "keep", TRUE),
-  Input("current graph without an importer", "whole", "current", TRUE, FALSE, "skip", FALSE),
-  Input("old graph with no package bump", "whole", "old", FALSE, FALSE, "skip", FALSE)
+  Input("no recording", "absent", "current", "read", FALSE, FALSE, "skip", FALSE),
+  Input("incomplete recording", "partial", "current", "read", FALSE, FALSE, "unfinished", TRUE),
+  Input("old graph from before the import", "whole", "older", "read", TRUE, TRUE, "keep", TRUE),
+  Input("old graph with an importer", "whole", "old", "read", TRUE, TRUE, "keep", TRUE),
+  Input("current graph with an importer", "whole", "current", "read", TRUE, TRUE, "keep", TRUE),
+  Input("current graph without an importer", "whole", "current", "read", TRUE, FALSE, "skip", FALSE),
+  Input("old graph with no package bump", "whole", "older", "read", FALSE, FALSE, "skip", FALSE),
+  Input("lockfile nobody can read", "whole", "current", "unread", TRUE, TRUE, "unplaced", TRUE)
 }
 
 Init == \E input \in Inputs :
@@ -57,14 +59,15 @@ Ask == /\ state.phase = "new"
 Observe == /\ state.phase = "asked"
            /\ state' = [state EXCEPT !.phase = "observed"]
 
-\* An older graph shows importers as well as a current one. What it cannot show is that there are no others.
-Unsure(input) == input.bump /\ input.graph # "current" /\ Policy # "trust-old-graph"
+\* An install that cannot be read does not say which package moved, so no importer can be asked for.
+Unsure(input) == input.lockfile = "unread"
+\* Where the published graph cannot be updated, a copy of it is brought up to the checkout and asked.
+Shown(input) == input.importer /\ ~(Policy = "trust-old-graph" /\ input.graph = "older")
 \* The decision on trial, in the words of `evidence`. A test with no record is judged by its imports.
 Decision(input) ==
   CASE input.record = "partial" -> IF Policy = "trust-missing-record" THEN "skip" ELSE "unfinished"
-    [] input.bump /\ input.importer /\ ~(Policy = "old-graph-is-silent" /\ Unsure(input)) ->
-         IF Policy = "name-reached" THEN "unplaced" ELSE "keep"
     [] Unsure(input) -> "unplaced"
+    [] input.bump /\ Shown(input) -> IF Policy = "name-reached" THEN "unplaced" ELSE "keep"
     [] OTHER -> "skip"
 Runs(input, decision) ==
   \/ decision = "keep"
@@ -76,7 +79,7 @@ Answer == /\ state.phase = "observed"
           /\ LET decision == Decision(state.input)
              IN state' = [state EXCEPT !.phase = "answered", !.decision = decision,
                            !.admits = Runs(state.input, decision),
-                           !.named = (decision = "unplaced" \/ Unsure(state.input)) /\ Policy # "name-nothing"]
+                           !.named = decision = "unplaced" /\ Policy # "name-nothing"]
 
 \* The change lands, and the push to `main` asks for no selection, so every test runs.
 Land == /\ state.phase = "answered"
@@ -117,10 +120,10 @@ MissIsNamed == published /\ state.input.fails /\ ~state.admits => state.named
 MissIsCaught == state.phase = "landed" /\ state.input.fails /\ ~state.admits => state.onMain
 
 \* A test left out reads the same in the answer whether it is clear or unplaced. `named` parts them.
-Shown == CASE state.decision = "unfinished" -> "gap"
-           [] state.admits -> "keep"
-           [] OTHER -> "skip"
+Printed == CASE state.decision = "unfinished" -> "gap"
+             [] state.admits -> "keep"
+             [] OTHER -> "skip"
 Export == IF state.phase # "answered" THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   [question |-> [name |-> state.input.name, fails |-> state.input.fails],
-   answers |-> [decision |-> Shown, admits |-> state.admits, named |-> state.named]]))
+   answers |-> [decision |-> Printed, admits |-> state.admits, named |-> state.named]]))
 =============================================================================

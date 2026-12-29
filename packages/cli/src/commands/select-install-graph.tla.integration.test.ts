@@ -1,7 +1,7 @@
 /// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { appendFile, cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, vi } from 'vitest';
@@ -58,7 +58,7 @@ replaysTogether('runs the test that evidence points at, and names the lockfile t
   const moments: Readonly<Record<string, GateReading>> = { ...moved, 'incomplete recording': await runUnfinished() };
   // Both histories run the test at these moments, and it fails there.
   expect(questions.filter(({ fails }) => fails).map(({ name }) => name).sort())
-    .toEqual(['current graph with an importer', 'incomplete recording', 'old graph with a package bump', 'old graph with an importer']);
+    .toEqual(['current graph with an importer', 'incomplete recording', 'lockfile nobody can read', 'old graph from before the import', 'old graph with an importer']);
   return questions.map(({ name }) => {
     const reading = moments[name];
     if (reading === undefined) throw new Error(`No history reaches the exported moment ${name}`);
@@ -81,7 +81,7 @@ async function install(root: string, version: string, mode: string): Promise<voi
   await writeFile(join(packageDir, 'index.js'), `export const mode = ${JSON.stringify(mode)};\n`);
 }
 
-/** A package moves under a recorded test while the graph cannot refresh. */
+/** A package moves under a recorded test while the published graph cannot be updated. */
 async function packageMoved() {
   const root = await committedCheckout('variance-select-install-graph-', {
     'package.json': JSON.stringify({ name: 'install-graph-test', private: true, type: 'module', dependencies: imports }),
@@ -144,6 +144,10 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
     const unmoved = await selected(root);
     await install(root, '1.0.1', 'broken');
     const stale = await selected(root);
+    const lockfile = await readFile(join(root, 'package-lock.json'));
+    await writeFile(join(root, 'package-lock.json'), 'not a lockfile\n');
+    const unread = await selected(root);
+    await writeFile(join(root, 'package-lock.json'), lockfile);
     const gateCache = join(root, 'node_modules', '.gate-recording');
     await cp(cache, gateCache, { recursive: true });
     await rm(lock, { recursive: true });
@@ -152,15 +156,11 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
       selected: [expect.objectContaining({ test: testFile })],
       install: { files: [{ file: 'src/work.ts', through: [dependency] }] },
     });
-    // The older index holds no importer of the package, so no test runs for it, and the gate names
-    // the lockfile and the reason. `fresh` shows what it left.
-    const gate = await run(root, [], gateCache);
-    expect(gate.stderr).toContain('selected none of 2');
-    expect(gate.stderr).toContain('could not be updated to the checkout');
-    expect(gate.stderr).toContain('package-lock.json');
-    expect(stale).toMatchObject({ ground: 'read', notes: expect.arrayContaining([expect.stringContaining('reach could not be established, so only the tests the older index reaches were selected for it')]) });
-    expect(stale).not.toHaveProperty('widened');
-    await expect(run(root, [], cache)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("expected 'broken' to be 'ok'") });
+    // The published index holds no importer of the package and cannot be updated in this cache. The
+    // gate reads a copy brought up to the checkout, so the importer's test runs, and fails.
+    const broken = { code: 1, stderr: expect.stringContaining("expected 'broken' to be 'ok'") };
+    await expect(run(root, [], gateCache)).rejects.toMatchObject(broken);
+    await expect(run(root, [], cache)).rejects.toMatchObject(broken);
 
     git(root, ['add', 'package-lock.json']);
     git(root, ['commit', '--quiet', '-m', 'change the install']);
@@ -173,13 +173,13 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
     expect(mixed).toMatchObject({
       skip: [peerFile],
       install: { files: [{ file: 'src/work.ts', through: [dependency] }] },
-      notes: expect.arrayContaining([expect.stringContaining('so only the tests the older index reaches were selected for it')]),
     });
     return {
       'no recording': unrecorded,
       'current graph without an importer': unimported,
       'old graph with no package bump': unmoved,
-      'old graph with a package bump': stale,
+      'old graph from before the import': stale,
+      'lockfile nobody can read': unread,
       'old graph with an importer': reached,
       'current graph with an importer': fresh,
     };
