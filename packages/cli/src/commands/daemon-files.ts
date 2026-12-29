@@ -2,7 +2,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { daemonPlaces, daemonRuns, holdFile, type HeldFile } from '@variance-authority/sense/source-index';
 
@@ -55,12 +55,18 @@ export function questionsAt(index: string): readonly string[] {
 }
 
 /** Let a question go: its file away, or written in when the update failed. */
-export function answer(index: string, question: string, updated: boolean): void {
+export function answer(index: string, question: string, updated: boolean, changes?: string): void {
   const path = join(daemonPlaces(index).questions, question);
-  if (updated) return rmSync(path, { force: true });
+  if (updated && changes === undefined) return rmSync(path, { force: true });
   try {
     // Never made here: the question that wrote it may have given up and taken it away.
-    writeFileSync(path, 'failed\n', { flag: 'r+' });
+    const fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const file = fstatSync(fd);
+      if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, updated ? changes! : 'failed\n');
+    } finally {
+      closeSync(fd);
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }

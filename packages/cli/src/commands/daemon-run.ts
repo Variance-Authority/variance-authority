@@ -3,6 +3,8 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { posix } from 'node:path';
+import { workingTreeChanges } from '@variance-authority/sense/checkout';
 import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, type Step } from './daemon.js';
@@ -27,10 +29,15 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
+  // A test needs only the source graph. An ordinary question must also have the follow-ups.
+  let selecting = false;
+  let sourceOnly = false;
+  const ordinary = new Set<string>();
 
   const update = async (): Promise<boolean> => {
     const started = Date.now();
-    const { code, said } = await indexed(root, launch, (spawned) => { child = spawned; });
+    sourceOnly = selecting && ordinary.size === 0;
+    const { code, said } = await indexed(root, sourceOnly, launch, (spawned) => { child = spawned; });
     child = undefined;
     if (stopping) return false;
     updates += 1;
@@ -38,28 +45,60 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     if (code !== 0) streams.err(said);
     return code === 0;
   };
+  // A question owns the status taken at its barrier, even while the index is catching up.
+  const replies = new Map<string, string>();
+  let candidates: Set<string> | undefined;
+  let reconciled = 0;
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
   const take = ({ answer: done, next }: Step): void => {
-    if (done !== undefined) for (const question of done.questions) answer(index, question, done.updated);
+    if (done !== undefined) for (const question of done.questions) {
+      answer(index, question, done.updated, replies.get(question));
+      replies.delete(question);
+      ordinary.delete(question);
+    }
     if (next === undefined || stopping) return;
     clearTimeout(rest);
     if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now())));
     else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
   };
 
-  const look = async (): Promise<void> => {
+  const look = async (question?: string): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared();
-    if (await indexReads(root, index, seen.since())) take(states.changed(Date.now()));
+    const paths = seen.since();
+    const runner = question?.startsWith('changes-') === true;
+    if (question !== undefined) selecting = runner;
+    const followUps = question !== undefined && !runner && sourceOnly;
+    if (question !== undefined && !runner) ordinary.add(question);
+
+    const due = Date.now() - reconciled > 600_000;
+    if (paths === undefined || due) candidates = undefined;
+    else for (const path of paths) {
+      if (path === '.git' || path.startsWith('.git/')) continue;
+      // Ignore and attribute changes affect siblings below the rule, including untracked files.
+      const scope = /(^|\/)\.git(ignore|attributes)$/.test(path) ? posix.dirname(path) : path;
+      if (scope === '.') candidates = undefined;
+      else candidates?.add(scope);
+    }
+    if (!git.partial && (runner || due || paths === undefined)) {
+      const names = candidates && candidates.size <= 1_000 ? [...candidates] : null;
+      const changes = await workingTreeChanges(root, '', names);
+      candidates = changes && new Set([...changes.changed, ...changes.gone]);
+      if (names === null) reconciled = Date.now();
+      if (changes && runner) replies.set(question!, JSON.stringify(changes));
+    }
+    if (followUps || await indexReads(root, index, due && !git.partial ? undefined : paths)) take(states.changed(Date.now()));
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
   let soon: NodeJS.Timeout | undefined;
-  const lookNow = (then?: () => void): void => {
+  const lookNow = (question?: string): void => {
     clearTimeout(soon);
     soon = undefined;
-    looks = looks.then(look).then(then);
+    looks = looks.then(() => look(question)).then(() => {
+      if (question !== undefined && !stopping) take(states.asked(question, Date.now()));
+    });
   };
   const tell = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);
@@ -68,7 +107,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   let tree: Watcher;
   try {
-    tree = await hearTree(root, index, git, { moved: tell, asked: (question) => lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); }) }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;
@@ -99,11 +138,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   return EXIT_CLEAN;
 }
 
-/** `variance index --wait` as a process of its own. */
-function indexed(root: string, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
+/** Update the source index and, for ordinary questions, the follow-ups too. */
+function indexed(root: string, sourceOnly: boolean, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
   return new Promise((resolve) => {
     let said = '';
-    const child = launch(['index', '--wait'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = launch(['index', sourceOnly ? '--fast-index' : '--wait'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     started(child);
     // Which of the two carries the reason depends on what failed.
     for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', (text: string) => { said += text; });

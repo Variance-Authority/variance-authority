@@ -300,7 +300,9 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const ignore = declared?.ignore;
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
-  const snapshot = handed || commit === undefined ? undefined : snapshotTree(here);
+  const { daemonChanges } = await import('@variance-authority/sense/checkout');
+  const confirmed = handed || commit === undefined || request.noGit ? undefined : await daemonChanges(here);
+  const snapshot = handed || commit === undefined ? undefined : snapshotTree(here, confirmed);
   if (snapshot !== undefined && 'unwritten' in snapshot) return said({ ...recorded, ground: { kind: 'no-diff', from: commit!.slice(0, 12), unwritten: snapshot.unwritten } });
   const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined } | undefined> => {
     try {
@@ -339,7 +341,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   }
   // Read the index to part the mainline's change from this one, or for a stand still open to narrowing.
   const readIndex = !job || changes.past !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
-  const stale = request.relations === undefined && readIndex ? await indexRefusal() : undefined;
+  const stale = confirmed === undefined && request.relations === undefined && readIndex ? await indexRefusal() : undefined;
   const hits = unreadHits(groups, installs, stale);
   // A lockfile whose reach is not known stays among the changed files no test was selected for.
   const manifests = groups.flatMap((group) => (uncomparedOf(hits.get(group)) === undefined ? compared(installs.get(group.stand))?.manifests ?? [] : []));
@@ -377,7 +379,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // An older graph cannot say what a file the record did not measure reaches, so each is named.
   const unplacedNow = stale === undefined ? [] : withoutManifests((await recordAgainst(here, changeOfFiles(moved), { at, unmeasured, ignore }))?.narrowing.unread ?? [], manifests);
   const beside = snapshot?.beside === undefined ? [] : [`git could not read part of the working state, which selects no test file: ${snapshot.beside}`];
-  const notes = [...(recorded.standing ?? []), ...beside, ...staleNote(stale, unplacedNow), ...hitNotes];
+  const notes = [...(recorded.standing ?? []), ...(confirmed === undefined ? [] : ['the daemon checked the changed paths']), ...beside, ...staleNote(stale, unplacedNow), ...hitNotes];
   const rested = { ...recorded, ...(job ? { job: true as const } : {}), ...(notes.length === 0 ? {} : { standing: notes }), ...(resting.length === 0 ? {} : { resting }), ...(install === undefined ? {} : { install }) };
   if (whole?.kind === 'before' && owned === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));

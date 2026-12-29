@@ -21,6 +21,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { WorkingTreeChanges } from '../working-tree-changes.js';
 import type { CoverageTest } from './coverage.js';
 import { writeCoverageBytes } from './record-bytes.js';
 
@@ -253,7 +254,7 @@ export type Snapshot =
  * repository's as its own, so a blob a partial clone fetches for it stays.
  * `close` removes the scratch store, and the tree with it.
  */
-export function snapshotTree(repository: string): Snapshot {
+export function snapshotTree(repository: string, changes?: WorkingTreeChanges): Snapshot {
   const scratch = mkdtempSync(join(tmpdir(), 'variance-tree-'));
   const close = () => rmSync(scratch, { recursive: true, force: true });
   try {
@@ -270,7 +271,13 @@ export function snapshotTree(repository: string): Snapshot {
     const store = { GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: [path('objects'), ...alternates].join(delimiter) };
     const writing = { cwd: repository, env: { ...process.env, ...store, GIT_INDEX_FILE: copy }, encoding: 'utf8' as const, stdio: 'pipe' as const };
     let beside: string | undefined;
-    try {
+    if (changes !== undefined) {
+      const update = (mode: string, files: readonly string[]) => {
+        if (files.length > 0) execFileSync('git', ['update-index', mode, '-z', '--stdin'], { ...writing, input: files.join('\0') + '\0' });
+      };
+      update('--force-remove', changes.gone);
+      update('--add', changes.changed);
+    } else try {
       execFileSync('git', ['add', '-A', '--ignore-errors'], writing);
     } catch (error) {
       // Git exits 1 for a file it passed over, and otherwise for an add it gave up on.

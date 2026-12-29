@@ -39,12 +39,29 @@ pub(crate) fn said(why: &str) -> String {
 
 /// Whether the daemon says the index holds every edit made before this call, or why it does not; `None` at once where none runs.
 pub(crate) fn caught_up(index: &Path) -> Option<Result<(), String>> {
-    let Some(index) = index.to_str() else { return None };
+    ask(index, "").map(|result| result.map(|_| ()))
+}
+
+/// The changes Git confirmed for this question. Only a complete reply can replace a scan.
+#[napi_derive::napi(object, object_from_js = false)]
+#[derive(serde::Deserialize)]
+pub struct DaemonChanges {
+    pub changed: Vec<String>,
+    pub gone: Vec<String>,
+}
+
+pub(crate) fn changes(index: &Path) -> Option<DaemonChanges> {
+    let bytes = ask(index, "changes-")?.ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn ask(index: &Path, prefix: &str) -> Option<Result<Vec<u8>, String>> {
+    let index = index.to_str()?;
     if !alive(index) {
         return None;
     }
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
-    let asked = format!("{}/{}-{}", questions(index), std::process::id(), now.as_nanos());
+    let asked = format!("{}/{prefix}{}-{}", questions(index), std::process::id(), now.as_nanos());
     // A folder of the same name made anew holds none of the questions of the one before.
     let folder = || fs::metadata(questions(index)).ok().map(|found| found.created().ok());
     let first = folder();
@@ -57,12 +74,16 @@ pub(crate) fn caught_up(index: &Path) -> Option<Result<(), String>> {
             // Taken away with the whole folder, it was not answered: somebody deleted the cache.
             Err(gone) if gone.kind() == ErrorKind::NotFound => {
                 if first.is_some() && folder() == first {
-                    return Some(Ok(()));
+                    return Some(Ok(Vec::new()));
                 }
                 return Some(Err("the cache was deleted while `variance daemon` updated the index".to_owned()));
             }
             Ok(file) if file.len() > 0 => {
+                let answer = fs::read(&asked).ok();
                 let _ = fs::remove_file(&asked);
+                if !prefix.is_empty() && folder() == first {
+                    return Some(Ok(answer.unwrap_or_default()));
+                }
                 return Some(Err("`variance daemon` could not update the index, and its output says why".to_owned()));
             }
             _ => {}

@@ -194,8 +194,13 @@ fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
         return Some(HashSet::new());
     }
     let asked: Vec<u8> = paths.iter().flat_map(|path| path.iter().copied().chain([0])).collect();
+    // For a handful of edits let git check the index (and refuse paths inside a gitlink).
+    // Only ignored directories might still contain tracked files.
+    let small = paths.len() <= 32 && asked.len() <= 32768;
     let mut child = Command::new("git")
-        .args(["check-ignore", "--no-index", "--stdin", "-z"])
+        .arg("check-ignore")
+        .args((!small).then_some("--no-index"))
+        .args(["--stdin", "-z"])
         .current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -213,7 +218,18 @@ fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
         Some(0 | 1) => output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect(),
         _ => return None,
     };
-    let tracked = super::git(root.to_str()?, &["ls-files", "-z"], None)?;
+    let tracked = if small {
+        if found.is_empty() {
+            return Some(found);
+        }
+        let mut args = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
+        for path in &found {
+            args.push(std::str::from_utf8(path).ok()?);
+        }
+        super::git(root.to_str()?, &args, None)?
+    } else {
+        super::git(root.to_str()?, &["ls-files", "-z"], None)?
+    };
     let above: HashSet<&[u8]> = paths.iter().flat_map(|path| path.iter().enumerate().filter(|(_, byte)| **byte == b'/').map(|(at, _)| &path[..at])).collect();
     // A folder that holds a tracked file moved with it, so it is no more ignored than the file. Git lists a
     // folder's files together, so a folder the path before lay in is already taken out.

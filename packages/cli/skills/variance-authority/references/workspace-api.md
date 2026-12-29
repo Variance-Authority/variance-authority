@@ -57,6 +57,19 @@ MCP waits until the index covers every change made before it. When the daemon ca
 update the index, or takes over 30 seconds, the answer comes from the last index. Over MCP its
 `Snapshot` line says why, and `variance ask` says it on stderr.
 
+For sandboxed tests, set `VARIANCE_AUTHORITY_CACHE` in both shells to the same
+private, writable directory outside the checkout. This keeps question files out
+of the source watch. Start `variance daemon` once at the repository root on the
+host. Run tests as usual in the sandbox. Selection reports “the daemon checked
+the changed paths” when it used the reply. Recording asks again after the run.
+
+The daemon checks the checkout at startup, after lost events or Git index
+changes, and every ten minutes. Between checks it asks Git about paths the
+watcher reported and paths still dirty. A write the watcher misses, such as
+a write through a memory map, can go unseen until the next check. Stop the
+daemon for a local scan if your editor writes this way. Without a reply the
+runner scans locally.
+
 The MCP server is different, because it stays up across your edits. It reuses
 a generation for up to one hour, reads one `variance index` published since,
 and asks a `symbol`, `uses` or `docs_search` again of a generation made now when

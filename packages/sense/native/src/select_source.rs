@@ -43,11 +43,13 @@ pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<R
     let index = crate::published_index::source_index(root)?;
     let index = index.to_str()?;
     let root = root.to_str()?;
-    let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;
-    use super::super::source as index_source;
-    let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, None)?.ok()?;
-    if updated.refused.is_some() || updated.files == 0 {
-        return None;
+    if no_git || crate::cli::daemon::changes(Path::new(index)).is_none() {
+        let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;
+        use super::super::source as index_source;
+        let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, None)?.ok()?;
+        if updated.refused.is_some() || updated.files == 0 {
+            return None;
+        }
     }
     let chain = OpenedChain::read(index).ok()??;
     let mocking = Mocking::at(root, tsconfig.clone(), super::super::source::code_extensions());
@@ -74,6 +76,7 @@ impl Worktree {
             let bytes = crate::git::git(root_text, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
             Some(root.join(std::str::from_utf8(&bytes).ok()?.trim_end_matches(['\r', '\n'])))
         };
+        let changes = crate::published_index::source_index(root).and_then(|at| crate::cli::daemon::changes(&at));
         let real_index = git_path("index")?;
         let real_objects = git_path("objects")?;
         let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().ok()?;
@@ -104,7 +107,17 @@ impl Worktree {
             let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().ok()?;
             out.status.success().then_some(out.stdout)
         };
-        git(&["add", "-A"])?;
+        if let Some(changes) = changes {
+            for (mode, paths) in [("--force-remove", changes.gone), ("--add", changes.changed)] {
+                for chunk in paths.chunks(128) {
+                    let mut args = vec!["update-index", mode, "--"];
+                    args.extend(chunk.iter().map(String::as_str));
+                    git(&args)?;
+                }
+            }
+        } else {
+            git(&["add", "-A"])?;
+        }
         let tree = String::from_utf8(git(&["write-tree"])?).ok()?.trim().to_owned();
         Some(Self { root: root.to_owned(), borrowing, tree, _scratch: scratch })
     }

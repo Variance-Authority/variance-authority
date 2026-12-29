@@ -12,6 +12,14 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { native } from './addon.js';
+import { sourceIndexPath } from './source-index.js';
+
+/** Paths confirmed by the daemon after it has indexed the edits before this question. */
+export async function daemonChanges(root: string): Promise<WorkingTreeChanges | undefined> {
+  return await native()?.daemonChanges?.(sourceIndexPath(root)) ?? undefined;
+}
+
 const run = promisify(execFile);
 
 /** Enough for a repository of two hundred thousand paths. */
@@ -43,8 +51,11 @@ export interface WorkingTreeChanges {
  * asked for. What is chosen here is the shape of the question, in
  * [`untrackedQuestion`](#untrackedquestion).
  */
-export async function workingTreeChanges(root: string, prefix: string): Promise<WorkingTreeChanges | undefined> {
-  const args = ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))];
+export async function workingTreeChanges(root: string, prefix: string, candidates?: readonly string[] | null): Promise<WorkingTreeChanges | undefined> {
+  if (candidates?.length === 0) return { changed: [], gone: [] };
+  const args = candidates === undefined
+    ? ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))]
+    : ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...(candidates ?? [])];
   let status: string;
   try {
     ({ stdout: status } = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT }));
@@ -52,6 +63,7 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
     return undefined;
   }
 
+  if (candidates !== undefined && status.includes('\uFFFD')) return undefined;
   const changed: string[] = [];
   const gone: string[] = [];
   const collapsed: string[] = [];
@@ -62,6 +74,8 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
     if (entry.length < 4) continue;
 
     const codes = entry.slice(0, 2);
+
+    if (candidates !== undefined && (codes.includes('U') || codes === 'AA' || codes === 'DD')) return undefined;
 
     // A rename carries its old path as the next field, and that path is gone.
     if (codes.includes('R')) {
@@ -108,6 +122,11 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
     for (const path of listed.split('\0')) if (path !== '' && !path.endsWith('/')) changed.push(path);
   }
 
+  // A staged deletion followed by a new file at the same name gives both D and ??.
+  if (candidates !== undefined && gone.length > 0) {
+    const present = new Set(changed);
+    return { changed, gone: gone.filter((path) => !present.has(path)) };
+  }
   return { changed, gone };
 }
 

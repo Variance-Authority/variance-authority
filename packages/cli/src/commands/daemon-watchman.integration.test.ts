@@ -1,7 +1,7 @@
 /// <depends path="../bin.ts" />
 /// <depends path="./daemon-run.ts" />
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,4 +132,31 @@ it.skipIf(process.platform === 'win32')('a question asked in one package of a re
   // Watchman is asked about the package alone, and names nothing beside it.
   writeFileSync(join(lib, 'index.ts'), 'export const tax = 1;\nexport const levy = 2;\n');
   expect(await symbol('levy', app)).toContain('packages/lib/index.ts');
+}, 90_000);
+
+it.skipIf(process.platform === 'win32')('answers a runner with initial edits, new files and removals, then forgets reverted edits', async () => {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(sockets, 'cache'));
+  const trace = join(sockets, 'trace');
+  vi.stubEnv('GIT_TRACE2_EVENT', trace);
+  const { daemonChanges } = await import('@variance-authority/sense/checkout');
+  writeFileSync(join(root, 'old.ts'), 'export const old = 1;\n');
+  expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
+  expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
+  writeFileSync(join(root, 'old.ts'), 'export const old = 2;\n');
+  await started();
+  expect(await daemonChanges(root)).toEqual({ changed: ['old.ts'], gone: [] });
+  write('old.ts', 'export const old = 1;\n');
+  mkdirSync(join(root, 'out'));
+  write('out/.gitignore', 'ignored');
+  write('out/ignored', '');
+  write('data [1].json', '{}');
+  expect(await daemonChanges(root)).toEqual({ changed: ['data [1].json', 'out/.gitignore'], gone: [] });
+  rmSync(join(root, 'old.ts'));
+  written.push({ at: written.length + 1, file: 'old.ts' });
+  expect(await daemonChanges(root)).toEqual({ changed: ['data [1].json', 'out/.gitignore'], gone: ['old.ts'] });
+  const calls = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { argv?: string[] });
+  expect(calls.filter(({ argv }) => argv?.includes('status') && argv.at(-1) === '--')).toHaveLength(1);
+  write('price.ts', 'export const price = 1;');
+  expect((await daemonChanges(root))?.changed).toContain('price.ts');
+  expect(await symbol('price')).toContain('price.ts');
 }, 90_000);

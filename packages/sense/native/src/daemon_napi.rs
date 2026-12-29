@@ -33,6 +33,13 @@ pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
     })
 }
 
+/// The paths Git confirmed at the daemon's barrier, absent when the checkout needs a local scan.
+/// bound: the paths that differ from HEAD
+#[napi(ts_return_type = "Promise<DaemonChanges | null>")]
+pub fn daemon_changes(index: String) -> AsyncTask<OffThread<Option<crate::cli::daemon::DaemonChanges>>> {
+    off_thread_on_libuv(move || Ok(crate::cli::daemon::changes(Path::new(&index))))
+}
+
 /// The line that dates a source answer read from the generation of `at`, as `cli::snapshot_line` words it.
 #[napi]
 pub fn snapshot_line(at: String, compared: bool, why: Option<String>) -> String {
