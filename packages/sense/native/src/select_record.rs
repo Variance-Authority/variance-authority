@@ -1,7 +1,6 @@
 //! Selection from the coverage snapshot written by a suite.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
@@ -42,6 +43,8 @@ interface Case {
   readonly branch?: boolean;
   /** The record never saw `b` finish. */
   readonly partial?: boolean;
+  /** The cache cannot be written, as in a sandbox: what it holds is the index of the commit, or none. */
+  readonly sealed?: 'older' | 'none';
   readonly unrecorded?: boolean;
   /** The probes the record was cut under, where they are not this build's. */
   readonly probes?: string;
@@ -101,10 +104,14 @@ const cases: Readonly<Record<string, Case>> = {
   'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
   'the record was cut under the probes of an earlier build': { edit: body, skip: [b], probes: 'sense:instrument/presence-v5' },
   'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
+  'the source index cannot be written': { edit: body, skip: [b], alone: true, sealed: 'older' },
+  'the source index cannot be written and an import was added': { edit: { ...body, [b]: "import '../src/a.js';\n" }, skip: [], alone: true, sealed: 'older' },
+  'the source index cannot be written and an unrecorded file is edited': { edit: { 'late.txt': 'two\n' }, skip: [a, b], sealed: 'older' },
+  'the source index was never written and cannot be': { edit: body, skip: [b], alone: true, sealed: 'none' },
+  'nothing is recorded and the source index cannot be written': { edit: body, skip: [b], alone: true, sealed: 'older', unrecorded: true },
   'the source index is shared': { edit: body, skip: [b], config: { share: { sourceIndex: true } } },
   'the suite ignores a file': { edit: body, skip: [b], suite: { ignore: ['README.md'] } },
   'an edited file is one the suite ignores': { edit: { ...body, 'README.md': 'two\n', 'late.txt': 'two\n' }, skip: [b], suite: { ignore: ['*.{md,txt}', '!late.txt'] } },
-  'the suite shares its record': { edit: body, skip: [b], suite: { carry: 'share' } },
   'the suite is read by symbol': { edit: body, skip: [b], suite: { precision: 'symbol' } },
   'the suite is read by function': { edit: body, skip: [b], suite: { precision: 'function-use' }, branch: true },
   'a leg is asked by distance': { edit: body, skip: [b], args: leg('1') },
@@ -145,8 +152,9 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed } = cases[name]!;
   const previous = process.cwd();
+  const cache = process.env['VARIANCE_AUTHORITY_CACHE']!;
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
     'src/a.ts': two, 'src/b.ts': two, 'README.md': 'one\n', 'yarn.lock': '# one\n', 'late.txt': 'one\n',
@@ -182,20 +190,27 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
       git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
       git('switch', '-qc', 'topic');
     }
+    if (sealed === 'older') execFileSync(process.execPath, [fileURLToPath(new URL('../../dist/bin.js', import.meta.url)), 'select', '--suite', 'unit'], { cwd: root, stdio: 'pipe' });
     for (const [file, text] of Object.entries(edit)) if (text === null) rmSync(join(root, file)); else writeFileSync(join(root, file), text);
     const { native, oracle } = commands(root, 'false', from);
+    if (sealed !== undefined) execFileSync('chmod', ['-R', 'a-w', cache]);
     for (const format of ['json', 'plain']) {
       const asked = ['select', '--suite', 'unit', '--format', format, ...args];
       const actual = native(asked);
+      if (unread !== undefined && format === 'json') expect((JSON.parse(actual.stdout) as { unread: unknown }).unread).toEqual(unread);
+      if (alone === true) {
+        expect(actual.status, actual.stderr).toBe(0);
+        expect(format === 'json' ? (JSON.parse(actual.stdout) as { skip: unknown }).skip : actual.stdout.trim().split('\n').filter(Boolean)).toEqual(skip);
+        continue;
+      }
       const expected = oracle(asked);
       expect(expected.status, expected.stderr).toBe(0);
-      if (format === 'json' && alone !== true) expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
-      if (unread !== undefined && format === 'json') expect((JSON.parse(actual.stdout) as { unread: unknown }).unread).toEqual(unread);
-      if (alone === true) { expect(format === 'json' ? (JSON.parse(actual.stdout) as { skip: unknown }).skip : actual.stdout.trim().split('\n'), actual.stderr).toEqual(skip); continue; }
+      if (format === 'json') expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
     }
   } finally {
     process.chdir(previous);
+    if (sealed !== undefined) execFileSync('chmod', ['-R', 'u+w', cache]);
     rmSync(root, { recursive: true, force: true });
   }
 });

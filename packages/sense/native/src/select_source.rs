@@ -51,10 +51,13 @@ pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig, changed: &[
 /// A captured tree already waited for its daemon. Asking again could pair two different edits.
 /// A pattern reaches each of `changed`, though the change took the file away.
 pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&Worktree>, changed: &[String]) -> Option<RuntimeTree> {
-    let index = crate::published_index::source_index(root)?;
-    let index = index.to_str()?;
+    let published = crate::published_index::source_index(root)?;
     let root = root.to_str()?;
-    if no_git || !now.map_or_else(|| crate::cli::daemon::changes(Path::new(index)).is_some(), |tree| tree.confirmed) {
+    let confirmed = !no_git && now.map_or_else(|| crate::cli::daemon::changes(&published).is_some(), |tree| tree.confirmed);
+    let private = if confirmed || writable(&published) { None } else { Some(private_index(&published).ok()?) };
+    let index = private.as_ref().map_or(published, |held| held.path().join(INDEX));
+    let index = index.to_str()?;
+    if !confirmed {
         let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;
         use super::super::source as index_source;
         let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, None)?.ok()?;
@@ -69,6 +72,41 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&W
     let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking, &globbed), "").ok()?;
     let cuts = source_tree::mock_cuts(chain.layers(), root, tsconfig);
     Some(RuntimeTree::new(tree, &cuts).with_uses(chain))
+}
+
+const INDEX: &str = "source-index.bin";
+
+/// Whether an update can be published where the index lies.
+fn writable(index: &Path) -> bool {
+    let Some(folder) = index.parent() else { return false };
+    std::fs::create_dir_all(folder).is_ok() && tempfile::tempfile_in(folder).is_ok()
+}
+
+/// The index as published, in a folder of this run's own, where a sandbox that
+/// cannot write the cache can bring it up to the checkout. The segments are
+/// linked, so what is written is the edits alone.
+/// bound: one entry per segment of the index
+fn private_index(published: &Path) -> std::io::Result<tempfile::TempDir> {
+    let held = tempfile::tempdir()?;
+    let own = held.path().join(INDEX);
+    if !published.try_exists()? {
+        return Ok(held);
+    }
+    // The manifest first: a segment it names that a writer removes since is missing below, and the chain is then refused.
+    std::fs::copy(published, &own)?;
+    let beside = |index: &Path| { let mut name = index.as_os_str().to_owned(); name.push(".segments"); PathBuf::from(name) };
+    let (from, to) = (beside(published), beside(&own));
+    std::fs::create_dir(&to)?;
+    if from.try_exists()? {
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(entry.path(), to.join(entry.file_name()))?;
+            #[cfg(not(unix))]
+            std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+        }
+    }
+    Ok(held)
 }
 
 /// The checkout as one tree: staged, unstaged and untracked files, captured
