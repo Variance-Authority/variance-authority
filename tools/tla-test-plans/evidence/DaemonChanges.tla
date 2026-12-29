@@ -160,6 +160,8 @@ claims == IF said = "list" THEN {Finding(path, IF path \in list THEN "yes" ELSE 
 \* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == IF said = "none" THEN requested ELSE {}
 
+\* The proof takes two histories that lead to one state as one: no step and no law reads `steps` or `whole`.
+State == <<edits, stamp, differs, events, git, seen, may, check, asked, was, held, sound, wasnt, said, list, spent>>
 \* One history for each order of what the daemon hears. Its own writes never reach the decision.
 \* The replay takes the short ones, with one change; the proof has two, and no bound on the steps.
 Told == published /\ Len(steps) <= 8 /\ events = <<>> /\ "loss" \notin spent.once /\ "own" \notin spent.once
