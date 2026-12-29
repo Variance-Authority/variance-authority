@@ -15,8 +15,6 @@ let own: { set(watch: TreeWatch): void; fail(why: Error): void };
 let settled: WatchmanMoved | undefined;
 let present: boolean;
 
-vi.mock('./daemon-files.js', () => ({ questionsAt: () => [] }));
-
 vi.mock('@variance-authority/sense/source-index', async (actual) => ({
   ...await actual<object>(),
   watchmanMoved: async () => present ? { clock: 'c:1', files: [] } : undefined,
@@ -30,24 +28,17 @@ vi.mock('@variance-authority/sense/source-index', async (actual) => ({
 
 let folder: string;
 beforeEach(() => {
-  // These cases exercise a watch that starts after losing Watchman. macOS
-  // starts its own watch alongside Watchman and covers that path over stdio.
-  vi.stubGlobal('process', Object.create(process, { platform: { value: 'linux' } }));
   settled = undefined;
   present = true;
   folder = mkdtempSync(join(tmpdir(), 'daemon-watch-'));
   mkdirSync(join(folder, 'index.asked'));
 });
-afterEach(() => {
-  vi.unstubAllGlobals();
-  rmSync(folder, { recursive: true });
-});
+afterEach(() => rmSync(folder, { recursive: true }));
 
 const heard = async (partial = false, index = 'index'): Promise<string[]> => {
   const told: string[] = [];
   await hearTree(folder, join(folder, index), { partial }, {
     moved: (files) => { told.push(files === undefined ? 'all moved' : files.join()); },
-    woke: () => { told.push('woke'); },
     asked: (question) => { told.push(question); },
   }, () => undefined);
   return told;

@@ -192,7 +192,7 @@ variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[
 variance changelog [--config <path>] [--component <text>] [--subject <id>] [--limit <n>] [--since <rev|instant>]
 variance journeys [--config <path> | --suite <name>] [--all] [--file <path>] [--limit <n>] [<shard.bin>... [--into <path>]] | finalize <journey-file> | stitch <shard.bin>... --into <journey-file> | combine <record.bin>... --into <new-record> | inspect <record.bin> [--format text|json]
 variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name>] [<report>...]
-variance serve   [--config <path> | --workspace] [--just-answer] # MCP over stdio
+variance serve   [--config <path>] [--just-answer] # MCP over stdio
 variance doctor  [--config <path>] [--baselines]
 variance prune
 variance hook
@@ -244,7 +244,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `watch` | listens to a suite that is still running, so `ask` has something live to ask |
 | `distill` | combines one test's portable [Eyes](eyes.md) attention and [Sense](../packages/sense/README.md) execution evidence into reduction opportunities |
 | `story` | draws the route one case took through the code: the files and declarations it went through, with the steps it reached each, then the part of the route you ask for, each loop drawn once; with `--compare` or several `--name`, lists what every recorded run on some sides did and no run on the others did; with two labels and no `--name`, compares every case of a run |
-| `serve` | exposes the last run's report and the source questions `ask` answers to an MCP client over stdio. With `--workspace`, serves source questions and [keeps the source index current](source-index.md#keeping-it-current) for local tests. |
+| `serve` | exposes the last run's report, and the source questions `ask` answers, to an MCP client over stdio |
 | `ask` | the same questions `serve` answers, without an MCP client |
 
 `--shape` selects subjects where that difference **shape** accounts for the

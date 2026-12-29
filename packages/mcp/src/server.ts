@@ -196,15 +196,7 @@ export function serve<Subject, Again extends AskedAgain<Subject> = AskedAgain<Su
           ...(unseen === undefined ? {} : { unseen }),
         });
       };
-      let subject: Subject;
-      try {
-        subject = await options.subject(asked, askedInput(request));
-      } catch (error) {
-        if (asked === undefined) throw error;
-        const response = handle(request, () => { throw error; }, options.served);
-        if (response !== null) write(response);
-        return;
-      }
+      let subject: Subject = await options.subject(asked, askedInput(request));
       let answered = await answer(subject, options.unseen?.());
       let response = answered.response;
       if (wellFormed(request, options.served)) {

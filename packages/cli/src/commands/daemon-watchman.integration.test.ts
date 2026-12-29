@@ -21,16 +21,12 @@ let said = '';
 const open = new Set<Socket>();
 /** What this Watchman answers: the checkout's own configuration, and every file written since its clock said `at`. */
 let config: object;
-let barriers: string[][];
-let holdPolledChanges: boolean;
 let written: { readonly at: number; readonly file: string }[];
 
 beforeEach(async () => {
   if (process.platform === 'win32') return;
   said = '';
   config = {};
-  barriers = [];
-  holdPolledChanges = false;
   written = [];
   root = realpathSync(mkdtempSync(join(tmpdir(), 'variance-watched-')));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(root, 'node_modules/.cache/variance-authority'));
@@ -43,19 +39,14 @@ beforeEach(async () => {
     open.add(socket);
     socket.on('error', () => undefined).on('close', () => open.delete(socket));
     createInterface({ input: socket }).on('line', (line) => {
-      const [command, , asked] = JSON.parse(line) as [string, string, { since?: string; sync_timeout?: number; expression?: unknown[] } | undefined];
+      const [command, , asked] = JSON.parse(line) as [string, string, { since?: string } | undefined];
       const clock = `c:1:${written.length}`;
       const since = Number(asked?.since?.split(':')[2] ?? 0);
-      const files = written.filter(({ at }) => at > since).map(({ file }) => file);
-      const barrier = command === 'query' && asked?.expression?.[0] === 'not';
-      if (barrier && asked.sync_timeout) barriers.push(files);
-      // The heartbeat must not consume the edit this test uses to verify the wake.
-      const holding = holdPolledChanges && barrier && !asked.sync_timeout;
       const answers: Record<string, object> = {
         'watch-list': { roots: [root] },
         'get-config': { config },
         clock: { clock },
-        query: { clock: holding ? asked.since : clock, is_fresh_instance: false, files: holding ? [] : files },
+        query: { clock, is_fresh_instance: false, files: written.filter(({ at }) => at > since).map(({ file }) => file) },
       };
       socket.write(`${JSON.stringify(answers[command] ?? { error: 'not here' })}\n`);
     });
@@ -66,7 +57,7 @@ beforeEach(async () => {
 afterEach(async () => {
   if (daemon !== undefined && daemon.exitCode === null && daemon.signalCode === null) {
     const ended = new Promise((resolve) => { daemon!.once('exit', resolve); });
-    daemon.kill();
+    daemon.kill('SIGKILL');
     await ended;
   }
   vi.unstubAllEnvs();
@@ -99,14 +90,6 @@ it.skipIf(process.platform === 'win32')('a question sees an edit Watchman names'
   expect(said).toContain('Watchman says what moved');
   write('price.ts', 'export const price = 1;\n');
   expect(await symbol('price')).toContain('price.ts');
-}, 90_000);
-
-it.skipIf(process.platform !== 'darwin')('wakes Watchman for an edit before a runner asks', async () => {
-  holdPolledChanges = true;
-  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(sockets, 'cache'));
-  await started();
-  write('price.ts', 'export const price = 1;\n');
-  await vi.waitFor(() => expect(barriers.flat()).toContain('price.ts'), { timeout: 5_000 });
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('leaves a Watchman told to ignore a folder alone, since it would not name an edit there', async () => {

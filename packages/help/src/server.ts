@@ -121,8 +121,9 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     // checkout's server out of heap.
     remember: (help: Help) => help,
     subject: async (asked) => {
-      if (asked === undefined || asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
-      await kept.ask();
+      if (asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
+      // Connecting and listing the tools read no source.
+      if (asked !== undefined) await kept.ask();
       try {
         const again = await readAgain(cached, root, { ...(reading.index === undefined ? {} : { index: reading.index }), justAnswer, refreshAfterMs });
         if (cached === undefined || again === true) cached = await readNow(refreshAfterMs);

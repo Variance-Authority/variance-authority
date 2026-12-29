@@ -25,12 +25,6 @@ costs, or to read the bytes from another language.
 
 ## Keeping it current
 
-`variance serve --workspace` starts change tracking when the agent host opens
-the workspace MCP connection. Tests can use that watcher from inside the
-sandbox. Run the server from the checkout root and give it and the test runner
-the same cache. Closing the last workspace connection releases its watcher.
-In CI or with `--just-answer`, the server starts no watcher.
-
 `variance daemon` keeps the index current while you, an agent or git change
 files:
 
