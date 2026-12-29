@@ -66,7 +66,7 @@ beforeEach(async () => {
 afterEach(async () => {
   if (daemon !== undefined && daemon.exitCode === null && daemon.signalCode === null) {
     const ended = new Promise((resolve) => { daemon!.once('exit', resolve); });
-    daemon.kill('SIGKILL');
+    daemon.kill();
     await ended;
   }
   vi.unstubAllEnvs();

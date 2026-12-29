@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { daemonChanges } from '@variance-authority/sense/checkout';
-import { daemonCaughtUp, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonCaughtUp, daemonPlaces, holdFile, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { BIN } from './serve.fixture.js';
 
 let fixture: string;
@@ -39,14 +39,15 @@ function connect(...args: string[]) {
   const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let log = '';
   child.stderr.setEncoding('utf8').on('data', (text: string) => { log += text; });
-  const list = async (): Promise<unknown> => {
-    child.stdin.write('{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n');
+  const request = async (method: string, params?: object): Promise<unknown> => {
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })}\n`);
     const reply = await replies.next();
     if (reply.done) throw new Error(log);
     return JSON.parse(reply.value);
   };
   return {
-    list,
+    request,
+    list: () => request('tools/list'),
     log: () => log,
     close: async () => {
       child.stdin.end();
@@ -90,3 +91,35 @@ it.each([
   }
   expect(server.log()).not.toContain('Keeping the index');
 });
+
+it('answers again after a tool call finds no published workspace', async () => {
+  const server = connect('--just-answer');
+  try {
+    expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
+    expect(await server.request('tools/call', { name: 'docs_packages' })).toMatchObject({
+      result: { isError: true, content: [expect.objectContaining({ text: expect.stringContaining('no readable workspace snapshot') })] },
+    });
+    expect(await server.request('ping')).toMatchObject({ result: {} });
+  } finally {
+    await server.close();
+  }
+});
+
+it('resumes tracking if another process replaces the checkout claim and then releases it', async () => {
+  const server = connect();
+  try {
+    await vi.waitFor(() => expect(server.log()).toContain('Keeping the index'), { timeout: 10_000 });
+    const { hold } = daemonPlaces(sourceIndexPath(root));
+    rmSync(hold);
+    const replacement = holdFile(hold);
+    expect(replacement).toBeDefined();
+    try {
+      await vi.waitFor(() => expect(server.log()).toContain('Another daemon keeps this checkout'), { timeout: 5_000 });
+    } finally {
+      replacement?.release();
+    }
+    await vi.waitFor(() => expect(server.log().match(/Keeping the index/gu)).toHaveLength(2), { timeout: 5_000 });
+  } finally {
+    await server.close();
+  }
+}, 25_000);

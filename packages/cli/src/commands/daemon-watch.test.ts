@@ -13,6 +13,8 @@ let questions: Tell;
 let own: { set(watch: TreeWatch): void; fail(why: Error): void };
 let settled: WatchmanMoved | undefined;
 
+vi.mock('./daemon-files.js', () => ({ questionsAt: () => [] }));
+
 vi.mock('@variance-authority/sense/source-index', async (actual) => ({
   ...await actual<object>(),
   watchmanMoved: async () => ({ clock: 'c:1', files: [] }),
@@ -23,11 +25,17 @@ vi.mock('@variance-authority/sense/source-index', async (actual) => ({
 
 let folder: string;
 beforeEach(() => {
+  // These cases exercise a watch that starts after losing Watchman. macOS
+  // starts its own watch alongside Watchman and covers that path over stdio.
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'linux' } }));
   settled = undefined;
   folder = mkdtempSync(join(tmpdir(), 'daemon-watch-'));
   mkdirSync(join(folder, 'index.asked'));
 });
-afterEach(() => rmSync(folder, { recursive: true }));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  rmSync(folder, { recursive: true });
+});
 
 const heard = async (partial = false): Promise<string[]> => {
   const told: string[] = [];

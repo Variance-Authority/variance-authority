@@ -99,9 +99,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   }
   lookNow();
   let stop = (): void => undefined;
+  let displaced = false;
   const beat = setInterval(() => {
     const kept = claimed.keep();
     if (kept === 'taken' || kept === 'gone') {
+      displaced = kept === 'taken';
       streams.err(kept === 'gone' ? `The checkout at ${root} is gone; its daemon stops\n` : 'Another daemon keeps this checkout now; this one stops\n');
       return stop();
     }
@@ -132,7 +134,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   } finally {
     claimed.release();
   }
-  return EXIT_CLEAN;
+  return signal !== undefined && displaced ? EXIT_OPERATOR : EXIT_CLEAN;
 }
 
 /** Update the source index and, for ordinary questions, the follow-ups too. */
