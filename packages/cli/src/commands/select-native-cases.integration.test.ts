@@ -67,6 +67,8 @@ interface Case {
   /** The runs record beside it is this text. */
   readonly torn?: string;
   readonly broken?: 'text' | 'set';
+  /** What the lock beside the index holds: whose turn it is to finish the index. */
+  readonly lock?: string;
   /** The probes the record was cut under, where they are not this build's. */
   readonly probes?: string;
   /** The built copy was recorded with functions of its own. */
@@ -189,6 +191,7 @@ const cases: Readonly<Record<string, Case>> = {
   'the mainline added a lockfile a job cannot compare': { edit: body, skip: [b], suite: job, mainline: { ...theirs, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" } },
   'the record is not one a build wrote': { edit: body, skip: [b], broken: 'text' },
   'the record holds a set of tests nobody can read': { edit: body, skip: [b], broken: 'set' },
+  'the lock beside the index cannot be read': { edit: body, skip: [b], lock: '{' },
   'the record it was given is not there': { edit: body, skip: [b], args: ['--execution', 'absent.bin'], unrecorded: true },
   'nothing is recorded and an ignored setup file is edited': { edit: { 'src/b.ts': two.replace('return 1;', 'return 9;') }, skip: [a], suite: { before: ['src/b.ts'], ignore: ['src/b.ts'] }, unrecorded: true },
   'a file a pattern loads is removed': { base: globs, edit: { 'src/part.ts': null }, skip: [b] },
@@ -200,7 +203,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, copied, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn, broken, nested } = cases[name]!;
+  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, copied, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn, broken, lock, nested } = cases[name]!;
   const previous = process.cwd();
   const cache = process.env['VARIANCE_AUTHORITY_CACHE']!;
   const root = checkout({
@@ -232,6 +235,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     if (stood !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: stood === 'lost' ? `${'0'.repeat(39)}1` : earlier, ...ran([b]), ...runs?.b }], landings: [{ ...ran([a]), ...runs?.a }], files: runs?.files }));
     if (broken !== undefined) writeFileSync(journal, broken === 'text' ? 'not a record' : withoutASet(readFileSync(journal)));
     if (torn !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), torn);
+    if (lock !== undefined) writeFileSync(join(dirname(dirname(dirname(journal))), 'source-index.bin.follow-ups'), lock);
     if (mainline !== undefined) {
       for (const [file, text] of Object.entries(mainline)) writeFileSync(join(root, file), text);
       git('add', '--', ...Object.keys(mainline));

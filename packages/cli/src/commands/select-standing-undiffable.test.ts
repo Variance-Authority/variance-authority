@@ -146,3 +146,30 @@ describe('a test whose stand git cannot diff against the tree', () => {
     expect(said.err).toContain(`git could not write the diff from ${P.slice(0, 12)}, where 1 test file last ran`);
   });
 });
+
+describe('a source index nothing can read or replace', () => {
+  const cwd = process.cwd();
+
+  beforeEach(() => {
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-standing-cache-')));
+  });
+
+  afterEach(() => {
+    process.chdir(cwd);
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses to choose tests, and says to delete the index', async () => {
+    const repo = checkout();
+    const P = repo.commit(sources(1, NAMES), 'P');
+    await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
+    writeFileSync(join(repo.root, 'src/far.ts'), sources(2)['src/far.ts']!);
+    const index = join(dirname(repo.file), 'source-index.bin');
+    rmSync(index, { force: true });
+    mkdirSync(index);
+
+    await expect(repo.select()).rejects.toThrow(
+      `the source index at ${index} could be neither read nor brought up to date, so nothing says which tests import a changed file. Delete it and run \`variance index\` to build it again.`,
+    );
+  });
+});

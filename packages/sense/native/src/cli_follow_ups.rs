@@ -35,9 +35,10 @@ fn wait_for(index: &Path, waiting: impl FnOnce(&str), source_only: bool) -> Opti
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == ErrorKind::NotFound => return Some(()),
-            Err(_) => return None,
+            Err(_) => return source_only.then_some(()),
         };
-        let holder: Holder = serde_json::from_slice(&bytes).ok()?;
+        // Locks land in one rename, so one that cannot be read is nobody's. The index is brought up to date whoever held it.
+        let Ok(holder) = serde_json::from_slice::<Holder>(&bytes) else { return source_only.then_some(()) };
         if holder.failed.is_some_and(|reasons| !reasons.is_empty()) || !alive(holder.pid) {
             return source_only.then_some(());
         }
