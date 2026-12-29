@@ -89,20 +89,25 @@ impl Installed {
 
     /// What is said of each install that cannot be compared. `runs` says the doubt runs the tests, as a job's does.
     pub(super) fn notes(&self, runs: bool) -> Vec<String> {
-        let mut notes = Vec::new();
-        for Unknown { stand, commit, tests, why } in &self.unknown {
-            let at = &commit[..12];
-            let says = match (runs, stand) {
-                (false, _) => format!("{why}, so no test was selected for it"),
-                (true, None) => format!("{why}, so every test file read from the journal's commit {at} runs"),
-                (true, Some(_)) => format!("{why}, so {}", if *tests == 1 { "it runs" } else { "they run" }),
-            };
-            let says = if stand.is_none() { says } else { format!("{} last ran at {at}, and {says}", many(*tests, "test file")) };
-            if !notes.contains(&says) {
-                notes.push(says);
-            }
-        }
-        notes
+        self.unknown.iter().map(|one| one.note(runs)).collect()
+    }
+
+    /// What is said of the install since `stand`, or since the journal, where it cannot be compared.
+    pub(super) fn note(&self, stand: Option<usize>, runs: bool) -> Option<String> {
+        self.unknown.iter().find(|one| one.stand == stand).map(|one| one.note(runs))
+    }
+}
+
+impl Unknown {
+    fn note(&self, runs: bool) -> String {
+        let Unknown { stand, commit, tests, why } = self;
+        let at = &commit[..12];
+        let says = match (runs, stand) {
+            (false, _) => format!("{why}, so no test was selected for it"),
+            (true, None) => format!("{why}, so every test file read from the journal's commit {at} runs"),
+            (true, Some(_)) => format!("{why}, so {}", if *tests == 1 { "it runs" } else { "they run" }),
+        };
+        if stand.is_none() { says } else { format!("{} last ran at {at}, and {says}", many(*tests, "test file")) }
     }
 }
 
@@ -135,21 +140,35 @@ pub(super) fn since(root: &Path, base: Option<&str>, tree: &RuntimeTree, files: 
 pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree: &RuntimeTree, files: &mut Vec<patch::File<'p>>, since: &mut [Since<'p>]) -> Installed {
     let mut told = Installed::default();
     let handed = named == Some(PATCH);
-    let mut groups = vec![(commit.to_owned(), None, 0, files)];
-    groups.extend(since.iter_mut().enumerate().map(|(stand, one)| (one.stand.commit.clone(), Some(stand), one.stand.tests.len(), &mut one.files)));
+    let mut groups = vec![(commit.to_owned(), None, 0, files, None)];
+    groups.extend(since.iter_mut().enumerate().filter_map(|(stand, one)| {
+        let ((at, named), lost) = match &mut one.lost {
+            Some(lost) => (lost.base.clone()?, Some(&mut lost.why)),
+            None => ((one.stand.commit.clone(), one.stand.commit.clone()), None),
+        };
+        Some((at, Some((stand, named)), one.stand.tests.len(), &mut one.files, lost))
+    }));
     let mut importers = None;
     let mut reaching = Vec::new();
-    for (at, stand, tests, files) in groups {
+    for (at, stand, tests, files, lost) in groups {
         let (lockfile, packages, moved) = match compared(root, &at, handed, files) {
             None => continue,
             Some(Compared::Unknown(why)) => {
-                told.unknown.push(Unknown { stand, commit: at, tests, why });
+                // The imports choose a lost stand's tests whatever its install says.
+                match lost {
+                    Some(lost) => *lost = Some(why),
+                    None => told.unknown.push(Unknown { stand: stand.map(|(stand, _)| stand), commit: at, tests, why }),
+                }
                 continue;
             }
             Some(Compared::Known { lockfile, packages, moved }) => (lockfile, packages, moved),
         };
         told.read.extend(files.iter().map(|file| &file.change.file).filter(|file| installs(file) && (lockfile.as_ref() == Some(file) || file.ends_with("package.json"))).cloned());
-        let from = named.filter(|_| stand.is_none()).map_or_else(|| format!("at {}", &at[..12]), str::to_owned);
+        let from = match (&stand, named) {
+            (None, Some(named)) => named.to_owned(),
+            (None, None) => format!("at {}", &at[..12]),
+            (Some((_, named)), _) => format!("at {}", named.get(..12).unwrap_or(named)),
+        };
         let mut reach = Reach { from, lockfile, moved, unplaced: Vec::new(), files: BTreeSet::new(), traced: Vec::new(), chains: HashMap::new() };
         if !packages.is_empty() {
             reach.through(root, &packages, importers.get_or_insert_with(|| tree.package_importers()));

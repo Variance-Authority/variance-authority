@@ -225,7 +225,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     let mut files = patch::changes(&patch)?;
     let mut since = match &now {
-        Some(now) => stands::since(stands, commit, now, &files)?,
+        Some(now) => stands::since(root, stands, commit, now, &files)?,
         None => Vec::new(),
     };
     let mut ignored = Vec::new();
@@ -247,7 +247,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     for one in &since {
         moved.extend(one.names());
     }
-    let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
+    let rests = |what: &str, paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), (what, paths), notes);
     let own = match (past, &now) {
         (Some(past), Some(now)) => mainline::own(root, past, commit, now, &changed, tree, &held.tsconfig, held.job)?,
         _ => None,
@@ -258,23 +258,23 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         own
     });
     // A branch that moves what its suite rests on runs all of it.
-    let own = own.filter(|own| rests(&own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
+    let own = own.filter(|own| rests("this diff", &own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
     if own.is_none() && doubts(None) && (0..since.len()).all(|stand| doubts(Some(stand))) {
         let on = render::Rests { at, commit: Some(commit), format: request.format, job: true, leg: request.leg };
         return render::no_install(&on, &installed.unknown[0].why, &notes);
     }
     notes.extend(now.as_ref().and_then(source::Worktree::note));
     let mut declared = Vec::new();
-    let rested = rests(&paths, &mut declared).filter(|_| !doubts(None));
-    let stood: Vec<_> = since.iter().enumerate().map(|(stand, one)| rests(&one.names(), &mut Vec::new()).filter(|_| !doubts(Some(stand)))).collect();
+    let since_record = if since.is_empty() { "this diff".to_owned() } else { format!("the diff from the journal's commit {}", &commit[..12]) };
+    let rested = rests(&since_record, &paths, &mut declared).filter(|_| !doubts(None));
+    let stood: Vec<_> = since.iter().enumerate().map(|(stand, one)| rests(&format!("the diff from {}", &one.stand.commit[..12]), &one.names(), &mut Vec::new()).filter(|_| !doubts(Some(stand)))).collect();
     if own.is_none() {
         if let Some((reason, rests)) = stands::whole(&rested, &stood) {
             let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job, leg: request.leg };
             return render::before(&on, &reason, &rests, &[notes, declared].concat());
         }
-        notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit));
     }
-    notes.extend(installed.notes(held.job && own.is_none()));
+    notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, (held.job, own.is_some()), |stand| installed.note(stand, held.job && own.is_none())));
     notes.extend(declared);
     notes.extend(installed.says.iter().cloned());
     let mut rows = HashMap::<&str, Vec<usize>>::new();
@@ -328,10 +328,12 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     for one in &since {
         one.charge(&mut all, &held, (&coverage, &dictionary), &known, &proven)?;
     }
+    let lost = || since.iter().zip(&stood).filter(|(one, hit)| one.lost.is_some() && hit.is_none());
+    lost().for_each(|(one, _)| one.imported(&mut all.state, (&coverage, &dictionary), tree, held.job));
     let local = held.local(request.execution.map(|_| file.as_path()));
     let entries = match &now {
         Some(now) if !held.job => {
-            let commits: Vec<_> = std::iter::once(commit).chain(since.iter().map(|one| one.stand.commit.as_str())).collect();
+            let commits: Vec<_> = std::iter::once(commit).chain(since.iter().filter(|one| one.lost.is_none()).map(|one| one.stand.commit.as_str())).collect();
             let mut asked: HashSet<_> = tree.reach(moved.iter().copied()).files().into_iter().collect();
             asked.extend(all.state.tests());
             local::entries(&local, &local::Checkout { root, now, tree, since: &commits }, &asked)
@@ -344,7 +346,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     stands::doubted(&mut all.state, coverage.test_path.len() as u32, &since, doubts);
     let own = match &own {
         Some(own) => {
-            let mine = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files)?;
+            let mut mine = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files)?;
+            lost().for_each(|(one, _)| one.imported(&mut mine.state, (&coverage, &dictionary), tree, held.job));
             Some(render::Mine { own, state: mine.state })
         },
         None => None,
@@ -392,17 +395,10 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
         return render::unmeasured(at, request.format, case_only, request.leg);
     }
     let patch = request.diff.map(|path| fs::read_to_string(root.join(path))).transpose().ok()?;
-    let read = |base: String| Some((source::changed_names(root, &base)?, base));
     let (mut files, base) = match (&patch, request.since) {
         (Some(patch), _) => (patch::changes(patch)?, None),
         (None, since) => {
-            let (names, base) = match since {
-                Some(since) => read(since.to_owned())?,
-                None => mainline_fork::fork(root.to_str()?, root_config(root)?.as_ref())
-                    .and_then(read)
-                    // CI's change is committed, so `HEAD` would read as no change there.
-                    .or_else(|| (!crate::cli::index::ci()).then(|| read("HEAD".to_owned())).flatten())?,
-            };
+            let (names, base) = stands::own_change(root, since)?;
             (names.into_iter().map(|name| patch::File::part(name, Vec::new())).collect(), Some(base))
         }
     };
@@ -411,7 +407,7 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     let install = install::since(root, base.as_deref(), &tree, &mut files)?;
     let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
-    if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, &read, &mut Vec::new()) {
+    if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
         let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg };
         return render::before(&on, &reason, &rests, &[]);
     }
@@ -426,7 +422,7 @@ fn resting(
     tree: &RuntimeTree,
     before: &[String],
     suite: Option<&str>,
-    paths: &HashSet<&str>,
+    (what, paths): (&str, &HashSet<&str>),
     notes: &mut Vec<String>,
 ) -> Option<(String, Vec<String>)> {
     if before.is_empty() {
@@ -469,7 +465,7 @@ fn resting(
     let owner = if suite.is_none() { "the" } else { "its" };
     let noun = if entries.len() == 1 { "entry" } else { "entries" };
     let it = if moved.len() == 1 { "it" } else { "them" };
-    let why = format!("{whose} rests on {} before any test imports {it}, through {owner} `before` {noun} {}, and this diff moves {it}", prose_list(&rests), prose_list(&entries));
+    let why = format!("{whose} rests on {} before any test imports {it}, through {owner} `before` {noun} {}, and {what} moves {it}", prose_list(&rests), prose_list(&entries));
     Some((why, moved))
 }
 

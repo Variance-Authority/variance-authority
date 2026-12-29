@@ -9,6 +9,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::prose_list;
+use crate::commit_text::absent;
 use crate::import_choice::many;
 use crate::last_run::last_finished;
 use crate::order::code_unit;
@@ -71,7 +72,10 @@ pub(super) fn standing(root: &Path, file: &Path, commit: &str, coverage: &Covera
         let notes = if count == 0 { Vec::new() } else { vec![unread_by_patch(count, at)] };
         return Some(Standing { stands: Vec::new(), notes });
     }
-    let mut notes: Vec<_> = stands.iter().map(|stand| charged_from(stand, at)).collect();
+    let mut notes: Vec<_> = stands.iter().map(|stand| match root.to_str().and_then(|root| absent(root, &stand.commit)) {
+        Some(why) => format!("git could not diff {}, where {} test(s) last ran, against {at}: {why}", short(&stand.commit), stand.tests.len()),
+        None => charged_from(stand, at),
+    }).collect();
     notes.extend(placed.assumed(commit));
     if !gone.is_empty() {
         let (is, it) = if gone.len() == 1 { ("is", "it") } else { ("are", "them") };

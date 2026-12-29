@@ -264,6 +264,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         let mut reasons = Vec::new();
         let selected: Vec<_> = entered
             .into_iter()
+            .filter(|cause| !cause.via.is_empty())
             .map(|cause| {
                 let mut seen = HashSet::new();
                 let named = cause

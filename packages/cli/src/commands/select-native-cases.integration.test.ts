@@ -33,7 +33,7 @@ interface Case {
   readonly config?: Readonly<Record<string, unknown>>;
   readonly args?: readonly string[];
   readonly from?: string;
-  readonly stood?: boolean;
+  readonly stood?: boolean | 'lost';
   /** `src/a.ts` holds a branch in `first` that no test entered. */
   readonly branch?: boolean;
   /** The record never saw `b` finish. */
@@ -68,6 +68,15 @@ const cases: Readonly<Record<string, Case>> = {
   'what an empty package exports is edited': {
     base: { 'pkg/package.json': '{"exports":"./one.js"}' }, edit: { ...body, 'pkg/package.json': '{"exports":"./two.js"}' }, skip: [b],
   },
+  'a test last ran at a commit git no longer holds': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], stood: 'lost' },
+  'a test last ran at a lost commit and nothing it imports moved': { edit: body, skip: [b], stood: 'lost' },
+  'a test last ran at a lost commit and `before` moved': { edit: { 'src/a.ts': two.replace('return 1;', 'return 9;'), 'yarn.lock': '# two\n' }, skip: [], suite: { before: ['src/a.ts'] }, stood: 'lost' },
+  'a test last ran at a lost commit and the install moved': { base: importsOuter, edit: { 'yarn.lock': lock('1.0.1') }, skip: [a], stood: 'lost' },
+  'a test last ran at a lost commit and the install cannot be compared': { edit: added, skip: [b], stood: 'lost' },
+  'a job whose test last ran at a lost commit': { edit: body, skip: [], suite: job, stood: 'lost' },
+  'a leg asks for a test that last ran at a lost commit': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], args: leg('0-1'), stood: 'lost', alone: true },
+  'the tests last ran at two commits and `before` moved': { edit: { 'src/a.ts': two.replace('return 1;', 'return 9;') }, skip: [], suite: { before: ['src/a.ts'] }, stood: true },
+  'the mainline moved past a lost commit a test last ran at': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], mainline: theirs, stood: 'lost' },
   'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
   'the record was cut under the probes of an earlier build': { edit: body, skip: [b], probes: 'sense:instrument/presence-v5' },
   'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
@@ -125,7 +134,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
   try {
     const git = (...said: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...said], { encoding: 'utf8', stdio: 'pipe' }).trim();
     const earlier = git('rev-parse', 'HEAD');
-    if (stood === true) { writeFileSync(join(root, 'late.txt'), 'two\n'); git('commit', '-qam', 'late'); }
+    if (stood !== undefined) { writeFileSync(join(root, 'late.txt'), 'two\n'); git('commit', '-qam', 'late'); }
     const commit = git('rev-parse', 'HEAD');
     const journal = testCoverageFile(root, { suite: 'unit' });
     mkdirSync(dirname(journal), { recursive: true });
@@ -143,7 +152,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     });
     if (kinds in (base ?? {})) { mkdirSync(join(root, dirname(copy))); writeFileSync(join(root, copy), 'export {};\n'); }
     const ran = (files: readonly string[]) => ({ files, dirtyTexts: {} });
-    if (stood === true) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: earlier, ...ran([b]) }], landings: [ran([a])] }));
+    if (stood !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: stood === 'lost' ? `${'0'.repeat(39)}1` : earlier, ...ran([b]) }], landings: [ran([a])] }));
     if (mainline !== undefined) {
       for (const [file, text] of Object.entries(mainline)) writeFileSync(join(root, file), text);
       git('add', '--', ...Object.keys(mainline));

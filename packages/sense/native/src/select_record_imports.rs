@@ -11,7 +11,7 @@ use super::regions::{Reason, Selected};
 use super::render;
 use super::Leg;
 use crate::import_choice::{self, choose, Choice, Walked};
-use crate::source_query::RuntimeTree;
+use crate::source_query::{ChangeReach, RuntimeTree};
 
 /// The test files a record does not hold: those a changed file reaches, with why, those left out, and what is said of these.
 pub(super) fn unrecorded<'a>(
@@ -21,16 +21,17 @@ pub(super) fn unrecorded<'a>(
 ) -> (Vec<Selected<'a>>, Vec<&'a str>, Option<String>) {
     let reach = tree.reach(changed.iter().copied());
     let parted = import_choice::unrecorded(tree.files(), held, |test| reach.holds(test));
-    let reached = parted.reached.into_iter().map(|test| {
-        let trail = reach.trail(test);
-        let why = if trail.len() == 1 {
-            Reason::Precondition { name: test }
-        } else {
-            Reason::Importer { trail: trail.into_iter().map(str::to_owned).collect() }
-        };
-        Selected { test, via: vec![why] }
-    });
+    let reached = parted.reached.into_iter().map(|test| Selected { test, via: vec![why(&reach, test)] });
     (reached.collect(), parted.left, parted.note)
+}
+
+/// Why `reach` holds `test`: it changed itself, or it imports a file that did.
+pub(super) fn why<'a>(reach: &ChangeReach, test: &'a str) -> Reason<'a> {
+    let trail = reach.trail(test);
+    if trail.len() == 1 {
+        return Reason::Precondition { name: test };
+    }
+    Reason::Importer { trail: trail.into_iter().map(str::to_owned).collect() }
 }
 
 /// Why the imports choose, and where the record would have been.
