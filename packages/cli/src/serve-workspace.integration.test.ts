@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { daemonChanges } from '@variance-authority/sense/checkout';
 import { daemonCaughtUp, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { BIN } from './serve.fixture.js';
 
@@ -67,6 +68,7 @@ it('keeps the checkout current before a tool call and hands it to a second sessi
     await first.close();
     await vi.waitFor(() => expect(waiting.log()).toContain('Keeping the index'), { timeout: 10_000 });
     writeFileSync(join(root, 'b.ts'), 'export const b = 2;\n');
+    expect(await daemonChanges(root)).toEqual({ changed: ['b.ts'], gone: [] });
     expect(await daemonCaughtUp(sourceIndexPath(root), () => undefined)).toBe(true);
   } finally {
     await Promise.all([first.close(), second?.close()]);
@@ -74,8 +76,12 @@ it('keeps the checkout current before a tool call and hands it to a second sessi
   expect(await daemonCaughtUp(sourceIndexPath(root), () => undefined)).toBeUndefined();
 }, 35_000);
 
-it('serves published answers without starting a watcher in read-only mode', async () => {
-  const server = connect('--just-answer');
+it.each([
+  ['read-only mode', 'false', ['--just-answer']],
+  ['CI', 'true', []],
+] as const)('lists the tools without starting a watcher in %s', async (_mode, ci, args) => {
+  vi.stubEnv('CI', ci);
+  const server = connect(...args);
   try {
     expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
     expect(await daemonCaughtUp(sourceIndexPath(root), () => undefined)).toBeUndefined();

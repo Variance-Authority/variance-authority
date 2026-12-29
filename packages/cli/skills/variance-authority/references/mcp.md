@@ -38,13 +38,13 @@ cache from the checkout. If you override `VARIANCE_AUTHORITY_CACHE`, give both
 processes the same absolute path outside the checkout.
 
 On Codex, an agent setting up a trusted workspace can put the following entry
-in the workspace's `.codex/config.toml`, using the checkout's package manager.
-Codex loads it when it starts a session in that workspace.
+in the workspace's `.codex/config.toml` when the install provides
+`node_modules/.bin/variance`. Codex loads it when it starts a session there.
 
 ```toml
 [mcp_servers.variance]
-command = "yarn"
-args = ["variance", "serve", "--workspace"]
+command = "./node_modules/.bin/variance"
+args = ["serve", "--workspace"]
 ```
 
 Use `--just-answer` for a workspace server that only reads published answers.
