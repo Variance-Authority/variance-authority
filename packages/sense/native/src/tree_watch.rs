@@ -122,7 +122,7 @@ impl Heard {
     fn listen(&mut self, wakes: &Receiver<Wake>, tell: impl Fn(Told)) {
         while let Ok(first) = wakes.recv() {
             let mut lost = false;
-            let mut files = BTreeSet::new();
+            let mut files = Some(BTreeSet::new());
             let mut asked = Vec::new();
             for wake in std::iter::once(first).chain(wakes.try_iter().take(TAKEN)) {
                 match wake {
@@ -140,14 +140,15 @@ impl Heard {
             // Watched again before anything is told, so what moves meanwhile is in the update or heard.
             let said = if lost { self.watch().unwrap_or_else(Some) } else { None };
             let unsure = !asked.is_empty() && self.root.as_deref().is_some_and(|root| self.blind.is_some() || !self.in_order(root));
-            let files = (!lost && !unsure && files.len() <= NAMED).then(|| files.into_iter().collect::<Vec<_>>());
+            let files = files.filter(|files| !lost && !unsure && files.len() <= NAMED).map(|files| files.into_iter().collect::<Vec<_>>());
             if files.as_ref().is_none_or(|files| !files.is_empty()) || !asked.is_empty() || said.is_some() {
                 tell(Told { files, asked, said });
             }
         }
     }
 
-    fn sort(&self, path: &Path, kind: EventKind, files: &mut BTreeSet<String>, asked: &mut Vec<String>) {
+    /// Put `path` with the questions or the files; `files` is `None` once a file has a name git's answer cannot be matched to.
+    fn sort(&self, path: &Path, kind: EventKind, files: &mut Option<BTreeSet<String>>, asked: &mut Vec<String>) {
         if let Ok(question) = path.strip_prefix(&self.questions) {
             if !question.as_os_str().is_empty() && !matches!(kind, EventKind::Remove(RemoveKind::File | RemoveKind::Any)) {
                 let question = question.to_string_lossy().into_owned();
@@ -160,7 +161,10 @@ impl Heard {
             // What an update writes beside the questions is no edit, unless the checkout itself is that folder.
             let own = self.questions.parent().is_some_and(|beside| beside != root && beside.starts_with(root) && path.starts_with(beside));
             if !own && !file.as_os_str().is_empty() {
-                files.insert(file.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
+                match file.to_str() {
+                    Some(name) => { files.as_mut().map(|files| files.insert(name.replace(std::path::MAIN_SEPARATOR, "/"))); }
+                    None => *files = None,
+                }
             }
         }
     }

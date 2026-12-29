@@ -229,12 +229,12 @@ mod watched {
         let watch = watch(root, index)?;
         match since {
             None => Some(WatchmanMoved { clock: watch.clock, files: None }),
-            Some(since) => Some(told(watch, since, |watch| watchman::seen(watch, own(root, index).as_deref(), false))),
+            Some(since) => Some(told(watch, since, |watch| watchman::seen(watch, own(root, index).as_deref(), 0))),
         }
     }
 
     pub(super) fn settled(root: &str, index: &str, since: String) -> Option<WatchmanMoved> {
-        Some(told(watch(root, index)?, since, |watch| watchman::seen(watch, own(root, index).as_deref(), true)))
+        Some(told(watch(root, index)?, since, |watch| watchman::seen(watch, own(root, index).as_deref(), watchman::SETTLED)))
     }
 
     /// The folder of the index, where it is below `root`: what an update writes there is no edit.

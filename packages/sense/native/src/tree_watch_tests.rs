@@ -103,8 +103,15 @@ fn a_watch_of_the_questions_alone_tells_no_edit() {
     assert_eq!(until(&told, "1"), Some(Vec::new()));
 }
 
-/// What a watch told of `wakes`, put in by hand.
+/// What a watch told of `wakes`, put in by hand, when they made it watch again.
 fn told_of(at: &Fixture, wakes: Vec<Wake>) -> Vec<Told> {
+    let (told, watched) = heard_of(at, wakes);
+    assert!(watched, "it watches again");
+    told
+}
+
+/// What a watch told of `wakes`, and whether it was set anew.
+fn heard_of(at: &Fixture, wakes: Vec<Wake>) -> (Vec<Told>, bool) {
     let (sender, queue) = channel();
     let real = |path: &Path| std::fs::canonicalize(path).unwrap();
     let mut heard = Heard { root: Some(real(&at.root)), questions: real(&at.questions), sender: channel().0, watcher: None, blind: None };
@@ -114,8 +121,7 @@ fn told_of(at: &Fixture, wakes: Vec<Wake>) -> Vec<Told> {
     }
     drop(sender);
     heard.listen(&queue, |told| all.borrow_mut().push(told));
-    assert!(heard.watcher.is_some(), "it watches again");
-    all.into_inner()
+    (all.into_inner(), heard.watcher.is_some())
 }
 
 #[test]
@@ -125,6 +131,16 @@ fn events_the_system_lost_count_everything_as_moved_and_set_the_watch_anew() {
     let everything = vec![Told { files: None, asked: Vec::new(), said: None }];
     assert_eq!(told_of(&at, vec![Wake::Event(Ok(rescan))]), everything);
     assert_eq!(told_of(&at, vec![Wake::Event(Err(notify::Error::generic("broken")))]), everything);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_file_whose_name_is_not_text_counts_everything_as_moved() {
+    use std::os::unix::ffi::OsStrExt;
+    let at = fixture("checkout/.cache/asked");
+    let root = std::fs::canonicalize(&at.root).unwrap();
+    let event = notify::Event::new(notify::EventKind::Any).add_path(root.join(std::ffi::OsStr::from_bytes(b"src/\xff.ts")));
+    assert_eq!(heard_of(&at, vec![Wake::Event(Ok(event))]).0, vec![Told { files: None, asked: Vec::new(), said: None }]);
 }
 
 #[test]
