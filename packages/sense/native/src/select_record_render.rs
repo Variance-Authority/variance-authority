@@ -46,6 +46,37 @@ struct Answer<'a> {
     left: Option<Vec<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     distances: Option<Vec<Distance>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held: Option<Held<'a>>,
+}
+
+/// The format the Node side asks for: the JSON answer, with what it `held`.
+pub(crate) const NODE: &str = "node";
+
+/// What a caller in process reads beside the printed answer.
+#[derive(Serialize)]
+struct Held<'a> {
+    /// The tests recorded whole.
+    whole: Vec<&'a str>,
+    changed: Vec<&'a str>,
+    /// The tests left to the mainline, and those it added.
+    mainline: Vec<&'a str>,
+    added: Vec<&'a str>,
+}
+
+fn sorted<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut names: Vec<_> = names.into_iter().collect();
+    names.sort_unstable_by(|a, b| code_unit(a, b));
+    names
+}
+
+/// An answer as `format` prints it, where it is not the plain list.
+pub(super) fn structured(format: Option<&str>, answer: &impl Serialize) -> Option<Option<String>> {
+    Some(match format {
+        Some("json") => Some(format!("{}\n", serde_json::to_string_pretty(answer).ok()?)),
+        Some(NODE) => Some(serde_json::to_string(answer).ok()?),
+        _ => None,
+    })
 }
 
 /// A leg that cut nothing, as an answer names it.
@@ -259,7 +290,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     let journal = Journal { at, commit: Some(commit), recorded: Some(recorded) };
     let mut err = widened.as_ref().map_or_else(|| format!("{because}.\n"), |why| format!("skipping nothing: {why}.\n"));
     say(&mut err, &notes, &readings);
-    let out = if format == Some("json") {
+    let out = if matches!(format, Some("json" | NODE)) {
         let mut positions = HashMap::new();
         let mut reasons = Vec::new();
         let selected: Vec<_> = entered
@@ -302,8 +333,14 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
             leg: leg.map(|asked| asked.leg),
             left: outside,
             distances,
+            held: (format == Some(NODE)).then(|| Held {
+                whole: sorted(whole.iter().copied()),
+                changed: sorted(changed.iter().copied()),
+                mainline: sorted(mainline.tests.iter().copied()),
+                added: sorted(mainline.added.iter().copied()),
+            }),
         };
-        format!("{}\n", serde_json::to_string_pretty(&answer).ok()?)
+        structured(format, &answer)??
     } else {
         skip.into_iter().map(|test| format!("{test}\n")).collect()
     };
@@ -342,6 +379,7 @@ pub(super) struct Rests<'a> {
     pub(super) format: Option<&'a str>,
     pub(super) job: bool,
     pub(super) leg: Option<Leg>,
+    pub(super) changed: &'a HashSet<&'a str>,
 }
 
 pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[String], install: Option<&Install>) -> Option<(String, String)> {
@@ -361,6 +399,9 @@ pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[S
         answer["install"] = serde_json::to_value(install).ok()?;
     }
     answer["stale"] = serde_json::json!([]);
+    if on.format == Some(NODE) {
+        answer["held"] = serde_json::json!({ "changed": sorted(on.changed.iter().copied()) });
+    }
     whole(on.format, widened, notes, on.leg, answer)
 }
 
@@ -389,9 +430,5 @@ fn whole(format: Option<&str>, widened: &str, notes: &[String], leg: Option<Leg>
     }
     let mut err = format!("skipping nothing: {widened}.\n");
     say(&mut err, &notes, &[]);
-    let out = match format {
-        Some("json") => format!("{}\n", serde_json::to_string_pretty(&answer).ok()?),
-        _ => String::new(),
-    };
-    Some((out, err))
+    Some((structured(format, &answer)?.unwrap_or_default(), err))
 }

@@ -90,7 +90,7 @@ pub(super) fn fallback<'a>(
     only.extend(failed.iter().map(String::as_str).filter(|test| !reach.holds(test)));
     let mut err = format!("{because}.\n");
     render::say(&mut err, &notes, &[]);
-    let out = if fell.format == Some("json") {
+    let out = if matches!(fell.format, Some("json" | render::NODE)) {
         let answer = Answer {
             ground: fell.ground,
             skip: &left,
@@ -103,7 +103,7 @@ pub(super) fn fallback<'a>(
             stale: Vec::new(),
             leg: fell.leg.map(render::Uncut::of),
         };
-        format!("{}\n", serde_json::to_string_pretty(&answer).ok()?)
+        render::structured(fell.format, &answer)??
     } else {
         left.iter().map(|test| format!("{test}\n")).collect()
     };

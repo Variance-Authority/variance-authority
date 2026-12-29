@@ -53,8 +53,11 @@ pub(super) use leg::Leg;
 
 pub(super) struct Request<'a> {
     pub(super) suite: Option<&'a str>,
-    pub(super) diff: Option<&'a Path>,
+    /// The patch handed in, as its text.
+    pub(super) patch: Option<&'a str>,
     pub(super) execution: Option<&'a Path>,
+    /// Where the caller found the suite's record, when it looks for shared ones itself.
+    pub(super) located: Option<&'a Path>,
     pub(super) since: Option<&'a str>,
     pub(super) format: Option<&'a str>,
     pub(super) no_git: bool,
@@ -83,7 +86,7 @@ struct Snapshot {
     ignore: Option<Vec<String>>,
 }
 
-fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
+fn snapshot(root: &Path, requested: Option<&str>, located: Option<&Path>) -> Option<Snapshot> {
     let layers = Layers::at(root)?;
     let config = root_config(root)?;
     let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
@@ -103,7 +106,7 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
             let name = requested
                 .or_else(|| (suites.len() == 1).then(|| suites.keys().next().map(String::as_str)).flatten())?;
             let suite = suites.get(name)?;
-            if suite.get("carry").is_some_and(|carry| carry.as_str() != Some("actions-cache")) {
+            if located.is_none() && suite.get("carry").is_some_and(|carry| carry.as_str() != Some("actions-cache")) {
                 return None;
             }
             ignore = match suite.get("ignore") {
@@ -189,8 +192,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if crate::git_inputs::partial(root) {
         return None;
     }
-    let held = snapshot(root, request.suite)?;
-    let file = match request.execution {
+    let held = snapshot(root, request.suite, request.located)?;
+    let file = match request.execution.or(request.located) {
         Some(path) => crate::conditions::normalize(&root.join(path)),
         None => held.file.clone(),
     };
@@ -215,13 +218,13 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if !root.join(".git").exists() {
         return None;
     }
-    let handed = request.diff.is_some();
+    let handed = request.patch.is_some();
     let standing::Standing { stands, mut notes } = standing::standing(root, &file, commit, &coverage, &dictionary, handed)?;
     notes.splice(0..0, probes);
     let now = if handed { None } else { Some(source::Worktree::take(root, request.no_git)?) };
-    let (patch, past) = match (request.diff, &now) {
+    let (patch, past) = match (request.patch, &now) {
         (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
-        (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),
+        (patch, _) => (patch?.to_owned(), None),
     };
     let mut files = patch::changes(&patch)?;
     let mut since = match &now {
@@ -260,7 +263,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     // A branch that moves what its suite rests on runs all of it.
     let own = own.filter(|own| rests("this diff", &own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
     if own.is_none() && doubts(None) && (0..since.len()).all(|stand| doubts(Some(stand))) {
-        let on = render::Rests { at, commit: Some(commit), format: request.format, job: true, leg: request.leg };
+        let on = render::Rests { at, commit: Some(commit), format: request.format, job: true, leg: request.leg, changed: &moved };
         return render::no_install(&on, &installed.unknown[0].why, &notes);
     }
     notes.extend(now.as_ref().and_then(source::Worktree::note));
@@ -270,7 +273,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let stood: Vec<_> = since.iter().enumerate().map(|(stand, one)| rests(&format!("the diff from {}", &one.stand.commit[..12]), &one.names(), &mut Vec::new()).filter(|_| !doubts(Some(stand)))).collect();
     if own.is_none() {
         if let Some((reason, rests)) = stands::whole(&rested, &stood) {
-            let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job, leg: request.leg };
+            let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job, leg: request.leg, changed: &moved };
             return render::before(&on, &reason, &rests, &[notes, declared, installed.says].concat(), installed.install.as_ref());
         }
     }
@@ -394,8 +397,7 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     if held.job {
         return render::unmeasured(at, request.format, case_only, request.leg);
     }
-    let patch = request.diff.map(|path| fs::read_to_string(root.join(path))).transpose().ok()?;
-    let (mut files, base) = match (&patch, request.since) {
+    let (mut files, base) = match (request.patch, request.since) {
         (Some(patch), _) => (patch::changes(patch)?, None),
         (None, since) => {
             let (names, base) = stands::own_change(root, since)?;
@@ -408,7 +410,7 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
-        let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg };
+        let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg, changed: &read };
         return render::before(&on, &reason, &rests, &[], None);
     }
     let (ground, from) = render::missing(at, case_only);

@@ -51,8 +51,9 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
     }
     // Asked from anywhere in a checkout, it answers for the checkout, and reads the files it is handed where it was asked.
     let root = from.ancestors().find(|at| at.join(".git").exists()).unwrap_or(from);
-    let (execution, diff) = (execution.map(|at| from.join(at)), diff.map(|at| from.join(at)));
-    let recorded = record::Request { suite, execution: execution.as_deref(), diff: diff.as_deref(), since, format, no_git, leg };
+    let execution = execution.map(|at| from.join(at));
+    let patch = diff.map(|at| std::fs::read_to_string(from.join(at))).transpose().ok()?;
+    let recorded = record::Request { suite, execution: execution.as_deref(), located: None, patch: patch.as_deref(), since, format, no_git, leg };
     if let Some(answer) = record::answer(root, recorded, waiting) {
         return Some(answer);
     }
