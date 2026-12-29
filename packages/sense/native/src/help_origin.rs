@@ -162,6 +162,15 @@ pub(crate) struct ExportRow<'a> {
     pub doc: Option<&'a str>,
 }
 
+/// What an importer takes from one target, `None` being everything: the names
+/// it binds, and each name it republishes as `(imported, exported)`, a `*`
+/// being every name.
+#[derive(Default)]
+pub(crate) struct EdgeUse {
+    pub imports: Option<Vec<String>>,
+    pub reexports: Option<Vec<(String, String)>>,
+}
+
 /// One import's target and its bindings as `(imported, local)`.
 pub(crate) struct RequestRow<'a> {
     pub target: Option<&'a str>,
@@ -281,6 +290,34 @@ impl<'a> Parsed<'a> {
                 .map(|binding| (text.text(parses.binding_imported.at(binding)), text.text(parses.binding_local.at(binding))))
                 .collect(),
         })
+    }
+
+    /// What the file uses of `target`, over every request that resolved to it,
+    /// as `uses.ts` reads it.
+    pub(crate) fn uses(&self, target: &str) -> EdgeUse {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        let mut bound: Option<Option<Vec<String>>> = None;
+        let listed = parses.exports_present[self.row] == 1;
+        let mut passes: Option<Vec<(String, String)>> = None;
+        for (request, _) in parses.requests.range(self.row).zip(&self.resolved).filter(|(_, to)| **to == Some(target)) {
+            match text.text(parses.request_kind.at(request)) {
+                "imports" => {
+                    let names: Vec<_> = parses.request_bindings.range(request).map(|at| text.text(parses.binding_imported.at(at)).to_owned()).collect();
+                    let named = !names.is_empty() && names.iter().all(|name| name != "*");
+                    let held = bound.get_or_insert_with(|| Some(Vec::new()));
+                    *held = held.take().filter(|_| named).map(|held| [held, names].concat());
+                }
+                "reexports" if listed => {
+                    let passes = passes.get_or_insert_with(Vec::new);
+                    let republished = self.grouped.get_or_init(|| republished(self.layer, self.row));
+                    for passed in republished.iter().flat_map(|republished| republished.passed_on(request)).filter(|passed| !passed.type_only) {
+                        passes.push((passed.imported.to_owned(), passed.exported.unwrap_or("*").to_owned()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        EdgeUse { imports: bound.flatten(), reexports: passes }
     }
 
     /// How the file's own export list binds `name`, as [`Bound`] says; `None`

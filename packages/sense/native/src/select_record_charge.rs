@@ -2,11 +2,12 @@
 
 // compass: variance-authority.reach
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::super::{patch, Read, Reading, Unread};
 use super::{regions, rowless, Snapshot};
 use crate::order::code_unit;
+use crate::read_any::{language_of, Language};
 use crate::record_coverage::{Coverage, Text};
 
 pub(super) struct Charged<'a, 'r> {
@@ -70,7 +71,7 @@ pub(super) fn charged<'a, 'r>(
     let unread = known.importers(&changed, &rowed, &mut state, &wholes, &mut readings)?;
     let (unread, declined) = if held.declines { (Vec::new(), unread) } else { (unread, Vec::new()) };
     if held.by_file {
-        let reach = tree.reach(changed.iter().copied());
+        let reach = if held.by_name { tree.reach_by_name(&changed, &moved(known, files)) } else { tree.reach(changed.iter().copied()) };
         for (test, id) in coverage.test_path.iter().enumerate() {
             let path = dictionary.at(*id);
             if reach.holds(path) {
@@ -80,4 +81,18 @@ pub(super) fn charged<'a, 'r>(
         }
     }
     Some(Charged { state, readings, stale, unread, declined })
+}
+
+/// The exports each file's change moved. A file whose two texts are not both
+/// at hand, or that is no module, is left out and carried whole.
+fn moved<'f>(known: &rowless::Held<'_>, files: &'f [patch::File<'_>]) -> HashMap<&'f str, Vec<String>> {
+    let modules = files.iter().filter(|file| {
+        file.part.is_none() && !file.ranges().is_empty() && language_of(&file.change.file) == Some(Language::Module)
+    });
+    modules.filter_map(|file| {
+        let name = file.change.file.as_str();
+        let before = known.committed(name)?;
+        let after = file.applied(&before)?;
+        Some((name, crate::module_verdict::classified(name, &before, &after)?.moved?))
+    }).collect()
 }

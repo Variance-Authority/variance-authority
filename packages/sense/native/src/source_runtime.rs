@@ -8,10 +8,14 @@ use std::collections::HashSet;
 #[path = "source_runtime_carried.rs"]
 mod carried;
 pub(crate) use carried::Moved;
+#[path = "source_runtime_narrowed.rs"]
+mod narrowed;
 
 pub(crate) struct RuntimeTree {
     tree: SourceTree,
     cuts: Vec<(u32, Vec<u32>)>,
+    /// The index the tree was read from, where a walk asks what an importer uses.
+    chain: Option<crate::index_chain::OpenedChain>,
 }
 
 pub(crate) struct RuntimeReach<'a> {
@@ -39,7 +43,7 @@ impl RuntimeTree {
                 Some((tree.graph.id(file)?, targets.iter().filter_map(|target| tree.graph.id(target)).collect()))
             })
             .collect();
-        Self { tree, cuts }
+        Self { tree, cuts, chain: None }
     }
 
     pub(crate) fn importers(&self, file: &str) -> Option<RuntimeReach<'_>> {
@@ -176,21 +180,23 @@ impl RuntimeTree {
     fn affected(&self, seeds: &[u32]) -> (Vec<u8>, Vec<u8>) {
         let graph = &self.tree.graph;
         without_shadows(graph.nodes(), &self.cuts, seeds, |backward, seeds, avoid| {
-            let rows = if backward { &graph.backward } else { &graph.forward };
-            let mut mask = vec![0; graph.nodes()];
-            breadth_first(&rows.offset, &rows.target, seeds, |from, next| {
-                let at = next as usize;
-                if mask[at] != 0
-                    || avoid[at] != 0
-                    || rows.by_type(from)
-                {
-                    return false;
-                }
-                mask[at] = 1;
-                true
-            });
-            mask
+            self.walked(backward, seeds, avoid)
         })
+    }
+
+    fn walked(&self, backward: bool, seeds: &[u32], avoid: &[u8]) -> Vec<u8> {
+        let graph = &self.tree.graph;
+        let rows = if backward { &graph.backward } else { &graph.forward };
+        let mut mask = vec![0; graph.nodes()];
+        breadth_first(&rows.offset, &rows.target, seeds, |from, next| {
+            let at = next as usize;
+            if mask[at] != 0 || avoid[at] != 0 || rows.by_type(from) {
+                return false;
+            }
+            mask[at] = 1;
+            true
+        });
+        mask
     }
 }
 

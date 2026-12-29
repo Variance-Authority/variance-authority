@@ -66,7 +66,7 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&W
     let mocking = Mocking::at(root, tsconfig.clone(), super::super::source::code_extensions());
     let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking), "").ok()?;
     let cuts = source_tree::mock_cuts(chain.layers(), root, tsconfig);
-    Some(RuntimeTree::new(tree, &cuts))
+    Some(RuntimeTree::new(tree, &cuts).with_uses(chain))
 }
 
 /// The checkout as one tree: staged, unstaged and untracked files, captured
