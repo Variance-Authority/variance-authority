@@ -245,6 +245,20 @@ impl<'a, 'record> Selection<'a, 'record> {
         self.selected.entry(test).or_default().push(reason);
     }
 
+    /// Drop what was picked for each of `tests`, which another part of the change answers for.
+    pub(super) fn without(&mut self, tests: &HashSet<u32>) {
+        self.selected.retain(|test, _| !tests.contains(test));
+    }
+
+    /// Take over what `other` picked for `tests`, whose last run it was read from.
+    pub(super) fn take_from(&mut self, mut other: Self, tests: &HashSet<u32>) {
+        for test in tests {
+            if let Some(via) = other.selected.remove(test) {
+                self.selected.insert(*test, via);
+            }
+        }
+    }
+
     pub(super) fn shadowed(&mut self, tree: &RuntimeTree, test: u32, file: &str) -> bool {
         let (coverage, text) = (self.coverage, self.text);
         self.shadows

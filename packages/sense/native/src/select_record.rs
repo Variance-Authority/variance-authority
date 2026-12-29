@@ -33,6 +33,8 @@ mod lines;
 mod mainline;
 #[path = "select_record_standing.rs"]
 mod standing;
+#[path = "select_record_stands.rs"]
+mod stands;
 #[path = "select_record_regions.rs"]
 mod regions;
 #[path = "select_record_render.rs"]
@@ -208,21 +210,32 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         return None;
     }
     let handed = request.diff.is_some();
-    let mut notes = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
+    let standing::Standing { stands, mut notes } = standing::standing(root, &file, commit, &coverage, &dictionary, handed)?;
     let now = if handed { None } else { Some(source::Worktree::take(root, request.no_git)?) };
     let (patch, past) = match (request.diff, &now) {
         (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
         (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),
     };
     let mut files = patch::changes(&patch)?;
-    let mut ignored: Vec<_> = files.iter().map(|file| file.change.file.clone()).filter(|file| held.ignores(file)).collect();
+    let mut since = match &now {
+        Some(now) => stands::since(stands, commit, now, &files)?,
+        None => Vec::new(),
+    };
+    let mut ignored = Vec::new();
+    for files in since.iter_mut().map(|one| &mut one.files).chain([&mut files]) {
+        ignored.extend(files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file));
+    }
     ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
-    files.retain(|file| !held.ignores(&file.change.file));
+    ignored.dedup();
     // Git's checkout diff is already in code-unit order for ASCII paths. Do
     // not reorder a handed patch, whose order is part of its reading.
     let paths: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
+    let mut moved = paths.clone();
+    for one in &since {
+        moved.extend(one.names());
+    }
     let ours = past.iter().flat_map(|past| past.ours.iter().map(String::as_str));
-    if paths.iter().copied().chain(ours).any(installs) {
+    if moved.iter().copied().chain(ours).any(installs) {
         return None;
     }
     notes.extend(now.as_ref().and_then(source::Worktree::note));
@@ -238,13 +251,15 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     });
     // A branch that moves what its suite rests on runs all of it.
     let own = own.filter(|own| rests(&own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
-    let rested = match (rests(&paths, &mut notes), &own) {
-        (Some((reason, rests)), None) => {
+    let rested = rests(&paths, &mut notes);
+    let stood: Vec<_> = since.iter().map(|one| rests(&one.names(), &mut Vec::new())).collect();
+    if own.is_none() {
+        if let Some((reason, rests)) = stands::whole(&rested, &stood) {
             let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job };
             return render::before(&on, &reason, &rests, &notes);
         }
-        (hit, _) => hit.map(|(_, rests)| rests),
-    };
+        notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit));
+    }
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
     let emitted = Emitted::default();
@@ -255,14 +270,14 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             continue;
         }
         rows.entry(name).or_default().push(row);
-        if !paths.is_empty()
-            && matches!(emitted.origin(&root.join(name)), Origin::Source(source) if source.strip_prefix(root).ok().and_then(|path| path.to_str()).is_some_and(|file| paths.contains(file)))
+        if !moved.is_empty()
+            && matches!(emitted.origin(&root.join(name)), Origin::Source(source) if source.strip_prefix(root).ok().and_then(|path| path.to_str()).is_some_and(|file| moved.contains(file)))
         {
             return None;
         }
     }
-    if paths.iter().any(|file| rows.contains_key(file) && language_of(file) != Some(Language::Module))
-        || !tree.declared_readers(paths.iter().copied().chain(ignored.iter().map(String::as_str))).is_empty()
+    if moved.iter().any(|file| rows.contains_key(file) && language_of(file) != Some(Language::Module))
+        || !tree.declared_readers(moved.iter().copied().chain(ignored.iter().map(String::as_str))).is_empty()
     {
         return None;
     }
@@ -297,24 +312,22 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
 
     let mut all = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files)?;
+    for one in &since {
+        one.charge(&mut all, &held, (&coverage, &dictionary), &known, &proven)?;
+    }
     let local = held.local(request.execution.map(|_| file.as_path()));
     let entries = match &now {
         Some(now) if !held.job => {
-            let mut asked: HashSet<_> = tree.reach(paths.iter().copied()).files().into_iter().collect();
+            let commits: Vec<_> = std::iter::once(commit).chain(since.iter().map(|one| one.stand.commit.as_str())).collect();
+            let mut asked: HashSet<_> = tree.reach(moved.iter().copied()).files().into_iter().collect();
             asked.extend(all.state.tests());
-            local::entries(&local, &local::Checkout { root, now, tree, since: &[commit] }, &asked)
+            local::entries(&local, &local::Checkout { root, now, tree, since: &commits }, &asked)
         }
         _ => local::failed(&local).map(|failed| local::LocalEntries { held: Vec::new(), failed }),
     };
     let entries = entries.unwrap_or_default();
     all.state.answered(&entries.held.iter().map(String::as_str).collect());
-    if let Some(rests) = &rested {
-        for test in 0..coverage.test_path.len() as u32 {
-            for name in rests {
-                all.state.pick(test, regions::Reason::Precondition { name: name.as_str() });
-            }
-        }
-    }
+    stands::pick(&mut all.state, coverage.test_path.len() as u32, &rested, since.iter().zip(&stood));
     let own = match &own {
         Some(own) => {
             let mine = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files)?;
@@ -329,7 +342,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         format: request.format,
         job: held.job,
         tree,
-        changed: &paths,
+        changed: &moved,
         notes,
         readings,
         stale,
