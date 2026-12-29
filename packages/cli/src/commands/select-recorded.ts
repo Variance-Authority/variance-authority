@@ -42,8 +42,18 @@ interface Answered extends Omit<TestSelection, 'causes' | 'at' | 'commit' | 'sou
 /** The legs one caller cuts, and whether another leg runs what they leave. */
 export interface Cutting {
   readonly leg?: Leg;
-  readonly placing?: Pick<Leg, 'from' | 'to'>;
+  /**
+   * The legs are the waves of one shard, which read one record or cut one
+   * handed reading: a leg that starts past 0 hops runs only what the record
+   * placed in it, so no file runs in two waves (`TestSelection.only`).
+   */
   readonly partition?: boolean;
+  /**
+   * The hops every wave of this shard runs, as the run's orchestrator priced
+   * them: each wave places their files as one and keeps its own, so the waves
+   * together take one part. Absent, a wave is placed alone.
+   */
+  readonly placing?: Pick<Leg, 'from' | 'to'>;
 }
 
 const EVERY_HOP = '0-';

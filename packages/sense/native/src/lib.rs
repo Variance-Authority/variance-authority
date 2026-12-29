@@ -100,7 +100,6 @@ mod held_listing;
 mod help;
 use help::*;
 mod import_choice;
-mod import_choice_napi;
 mod index;
 mod index_chain;
 mod index_reader;

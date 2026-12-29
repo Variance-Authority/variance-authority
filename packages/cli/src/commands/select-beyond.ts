@@ -34,8 +34,6 @@ export interface SelectInstall {
    * test's reason names a region of such a file, which the diff never touched.
    */
   readonly files: readonly { readonly file: string; readonly through?: readonly string[] }[];
-  /** The sentences naming all of it, among the notes. */
-  readonly says: readonly string[];
 }
 
 const NOTHING: BeyondReach = { files: [], unplaced: [], traced: [], chains: new Map() };

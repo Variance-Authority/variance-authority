@@ -48,16 +48,4 @@ export interface Leg {
    * than a flag the run has no command line for. The `--at-distance` flag when absent.
    */
   readonly by?: 'environment';
-  /**
-   * The legs are the waves of one shard, which read one record or cut one
-   * handed reading: a leg that starts past 0 hops runs only what the record
-   * placed in it, so no file runs in two waves (`TestSelection.only`).
-   */
-  readonly partition?: true;
-  /**
-   * The hops every wave of this shard runs, as the run's orchestrator priced
-   * them: each wave places their files as one and keeps its own, so the waves
-   * together take one part. Absent, a wave is placed alone.
-   */
-  readonly placing?: { readonly from: number; readonly to: number };
 }

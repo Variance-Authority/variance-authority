@@ -4,7 +4,7 @@
 
 import type { SelectionCause, SelectionReason, TestDistance } from '@variance-authority/sense/narrowing';
 import type { Leg } from './select-leg.js';
-import { selectionOnce } from './select-recorded.js';
+import { selectionOnce, type Cutting } from './select-recorded.js';
 import type { SuiteReading } from './select-suite.js';
 import type { SelectGround } from './select.js';
 
@@ -56,7 +56,7 @@ function answerOf(uncut: Uncut): string {
   });
 }
 
-export function suiteOf(uncut: Uncut, leg: Leg): SuiteReading {
+export function suiteOf(uncut: Uncut, leg: Leg & Pick<Cutting, 'partition' | 'placing'>): SuiteReading {
   const cut = selectionOnce({ answer: answerOf(uncut) }, { leg, placing: leg.placing, partition: leg.partition });
   if (cut === undefined) throw new Error('the addon does not read this as an answer to an open leg from 0');
   return cut;

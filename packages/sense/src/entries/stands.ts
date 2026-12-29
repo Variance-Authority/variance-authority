@@ -1,12 +1,9 @@
 /**
- * `@variance-authority/sense/stands` — one question asked of several commits a record
- * stands on.
+ * `@variance-authority/sense/stands` — the change between two commits a record
+ * holds runs of, and a change with files cut out of it or charged whole.
  */
 
 // compass: variance-authority.reach
 
-export {
-  askPerStand, readingFrom, standChange, standDiff, standsAt, type Git, type Stand,
-  type StandAnswer, type StandQuestion, type StandReading,
-} from '../test-selection/stands.js';
+export { standDiff, type Git } from '../test-selection/stands.js';
 export { wholeEntry, withoutFiles } from '../test-selection/diff-files.js';

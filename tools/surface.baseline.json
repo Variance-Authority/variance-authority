@@ -2964,6 +2964,7 @@
         "Precision": "type",
         "RunOrder": "interface",
         "SUITE_KINDS": "const",
+        "SelectionAsked": "interface",
         "ShardAsked": "interface",
         "ShardPart": "interface",
         "SuiteKind": "type",
@@ -2983,7 +2984,9 @@
         "parseSuites": "function",
         "placed": "function",
         "pool": "function",
+        "recutSelection": "function",
         "runOrder": "function",
+        "selectRecorded": "function",
         "selectedLines": "function",
         "shardArgument": "function",
         "shardOf": "function",
@@ -3292,7 +3295,6 @@
         "TestDistance": "interface",
         "Unmeasured": "type",
         "atDistance": "function",
-        "chooseByImports": "function",
         "distanceFromView": "function",
         "distanceRange": "function",
         "groupByDistance": "function",
@@ -3301,8 +3303,7 @@
         "nearestFirst": "function",
         "preconditionDistance": "function",
         "remaining": "function",
-        "unmeasuredOf": "function",
-        "unrecordedByImports": "function"
+        "unmeasuredOf": "function"
       },
       "./selection": {
         "JourneyProjection": "interface",
@@ -3444,15 +3445,7 @@
       },
       "./stands": {
         "Git": "type",
-        "Stand": "interface",
-        "StandAnswer": "interface",
-        "StandQuestion": "type",
-        "StandReading": "interface",
-        "askPerStand": "function",
-        "readingFrom": "function",
-        "standChange": "function",
         "standDiff": "const",
-        "standsAt": "function",
         "wholeEntry": "const",
         "withoutFiles": "function"
       },

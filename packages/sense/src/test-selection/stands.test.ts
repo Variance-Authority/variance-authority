@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { wholeEntry, withoutFiles } from './diff-files.js';
-import { readingFrom, standDiff } from './stands.js';
+import { standDiff } from './stands.js';
 
 /**
  * A file charged whole for a stand is read whole, so its sections are cut out
@@ -66,78 +66,6 @@ describe('a file charged whole is cut out of the hunk diff by its header, howeve
       expect(cut.trim()).toBe('');
     }
     expect(wholeEntry('src/a.ts')).toBe('diff --git a/src/a.ts b/src/a.ts');
-  });
-});
-
-describe('a reading held to the merge base with a ref', () => {
-  it('reads a test that ran past the merge base whole from it: what changed since', async () => {
-    const git = await repository();
-    git('branch', 'main');
-    const base = git('rev-parse', 'HEAD').trim();
-    await writeFile(resolve(at, 'src/near.ts'), 'export const near = 2;\n');
-    git('commit', '-qam', 'S');
-    const stood = git('rev-parse', 'HEAD').trim();
-    git('commit', '-q', '--allow-empty', '-m', 'T');
-    const commit = git('rev-parse', 'HEAD').trim();
-
-    const { stands } = readingFrom({
-      commit,
-      ref: 'main',
-      runs: { commit, latest: '2026-01-01T00:00:00.000Z', runs: 1, landings: [], standing: [{ commit: stood, files: ['a.test.ts'] }] },
-      tests: ['a.test.ts'],
-      git,
-    });
-
-    expect(stands).toEqual([
-      { commit: base, tests: ['a.test.ts'], changed: ['src/near.ts'], whole: ['src/near.ts'] },
-    ]);
-  });
-
-  it('reads what changed since a stand when the operator set an order file git cannot open', async () => {
-    const git = await repository();
-    const stood = git('rev-parse', 'HEAD').trim();
-    git('mv', 'src/near.ts', 'src/next.ts');
-    git('commit', '-qm', 'S');
-    const commit = git('rev-parse', 'HEAD').trim();
-    git('config', 'diff.orderFile', '/no/such/file');
-
-    const reading = readingFrom({
-      commit,
-      runs: { commit, latest: '2026-01-01T00:00:00.000Z', runs: 1, landings: [], standing: [{ commit: stood, files: ['a.test.ts'] }] },
-      tests: ['a.test.ts'],
-      git,
-    });
-
-    expect(reading.stands).toEqual([{ commit: stood, tests: ['a.test.ts'], changed: ['src/near.ts', 'src/next.ts'], whole: [] }]);
-  });
-});
-
-describe('a run an earlier build kept among the commits’ over uncommitted edits', () => {
-  it.each([
-    ['the texts it ran over', { texts: { 'src/near.ts': 'sha256:edited' } }],
-    ['that an edited file may be missing from them', { texts: {}, measuredOnly: true as const }],
-  ])('leaves its test no commit to be read from when the record names %s', async (_, over) => {
-    const git = await repository();
-    const commit = git('rev-parse', 'HEAD').trim();
-    const landed = { first: '2026-01-01T00:00:00.000Z', latest: '2026-01-01T00:00:00.000Z', runs: 1 };
-
-    const { stands } = readingFrom({
-      commit,
-      ref: undefined,
-      runs: {
-        commit,
-        latest: landed.latest,
-        runs: 2,
-        landings: [
-          { ...landed, files: ['edited.test.ts'], ...over },
-          { ...landed, files: ['clean.test.ts'], texts: {} },
-        ],
-      },
-      tests: ['clean.test.ts', 'edited.test.ts'],
-      git,
-    });
-
-    expect(stands).toMatchObject([{ commit, tests: ['edited.test.ts'], unread: expect.stringContaining('over uncommitted edits') }]);
   });
 });
 

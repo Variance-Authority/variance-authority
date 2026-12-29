@@ -2949,7 +2949,7 @@ same under every host:
 | `@variance-authority/sense/suites` | the suites a repository declares, and how test files are placed: shard, order, precision step | a checkout |
 | `@variance-authority/sense/mainline` | the mainline's record: the nearest one, fetched, seeded or pinned, and the install it ran on | a checkout |
 | `@variance-authority/sense/commit-runs` | reading which commits a record holds a run of | a record |
-| `@variance-authority/sense/stands` | one question asked of several commits a record stands on | a record that kept its commits |
+| `@variance-authority/sense/stands` | the change between two commits a record holds runs of, and a change with files cut out or charged whole | a record that kept its commits |
 | `@variance-authority/sense/job-record` | the record one CI job writes, and moving a milestone onto it | a CI job's checkout |
 | `@variance-authority/sense/landing` | landing the shards of one run into one record, and naming the commits it holds | the shards' records |
 | `@variance-authority/sense/record-upkeep` | the writers' lock, pruning, what has landed since a record was made, and the machine a run was timed on | a checkout |

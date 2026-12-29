@@ -183,7 +183,7 @@ fn placed<'v>(runs: &'v Value, commit: &'v str, tests: &[&'v str]) -> Option<Pla
     // A case that ran alone read its run's text, though its file did not finish there.
     let mut partly = HashSet::new();
     let entries = listed(runs, "standing")?.iter().chain(listed(runs, "landings")?);
-    for (entry, place) in entries.zip(&places).filter(|(_, place)| place.over_edits) {
+    for (entry, _) in entries.zip(&places).filter(|(_, place)| place.over_edits) {
         partly.extend(entry.get("partly").and_then(parse_files).unwrap_or_default());
     }
     let landed: Vec<_> = landings.into_iter().map(|(files, _)| files).collect();

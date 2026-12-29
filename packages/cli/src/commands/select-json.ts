@@ -17,8 +17,6 @@ import type { TestSelection } from './select.js';
 
 /** Everything the reading knows, for a caller that is a program. */
 export function jsonOf(selection: TestSelection): object {
-  // The sentences are among the notes already.
-  const { says: _inNotes, ...install } = selection.install ?? {};
   // A leg leaves tests it does not run in `skip`, so no other list names them.
   const skipped = new Set(selection.skip);
   return {
@@ -41,7 +39,7 @@ export function jsonOf(selection: TestSelection): object {
       ...(selection.source?.distance === undefined ? {} : { distance: selection.source.distance }),
     },
     unread: selection.unread,
-    ...(selection.install === undefined ? {} : { install }),
+    ...(selection.install === undefined ? {} : { install: selection.install }),
     ...(selection.declined === undefined ? {} : { declined: selection.declined }),
     ...(selection.ignored === undefined ? {} : { ignored: selection.ignored }),
     stale: selection.stale,
