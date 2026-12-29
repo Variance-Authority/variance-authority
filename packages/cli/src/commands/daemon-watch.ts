@@ -6,7 +6,9 @@
 
 // compass: variance-authority.reach.source-index
 
-import { dirname, relative } from 'node:path';
+import { lstat } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
+import { statChanges } from '@variance-authority/sense/checkout';
 import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
 import { questions } from './daemon.js';
@@ -48,6 +50,10 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   // A recursive FSEvents watch is cheap on macOS and wakes the existing Watchman query.
   const wakeWatchman = process.platform === 'darwin';
   const cache = relative(root, dirname(index));
+  // What an update writes beside the index is no edit. Heard as one, it would take back the answer given while the
+  // update runs. Watchman is asked without that folder.
+  const edits = (files: readonly string[]): readonly string[] =>
+    cache === '' ? files : files.filter((path) => path !== cache && !path.startsWith(cache + '/'));
   let closed = false;
   let teller: Watchman | undefined;
   // From the loss of Watchman until the system's own watch is set, nobody says what moved.
@@ -66,11 +72,11 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   // the system tells the questions alone and `settled` puts the edits first.
   const tell = (told: TreeTold): void => {
     if (closed) return;
+    const files = told.files && edits(told.files);
     if (teller === undefined) {
       if (told.said !== undefined) say(`Every question updates the index: ${told.said}. Watchman, once it watches this checkout, says what moved instead`);
-      if (told.files?.length !== 0) heard.moved(told.files);
-    } else if (told.files === undefined || told.files.some((path) => path !== '.git' && !path.startsWith('.git/')
-      && (cache === '' || (path !== cache && !path.startsWith(cache + '/'))))) {
+      if (files?.length !== 0) heard.moved(files);
+    } else if (files === undefined || files.some((path) => path !== '.git' && !path.startsWith('.git/'))) {
       heard.woke();
       if (told.asked.length === 0) teller.wake();
     }
@@ -132,6 +138,47 @@ export async function hearGit(root: string): Promise<GitHeard> {
       if (!repository || state?.moved() === false) return;
       moved(undefined);
       state = await gitState(root);
+    },
+  };
+}
+
+/** What moved and no watcher told: a write through a memory map is told once the map is closed. */
+export interface Unheard {
+  /**
+   * What git says about `told`, or about everything without it. A file is stamped before git reads it, so an edit
+   * after that is found by the next question.
+   */
+  before<T extends { readonly changed: readonly string[] }>(told: readonly string[] | undefined, read: () => Promise<T | undefined>): Promise<T | undefined>;
+  /** Of the tracked files and `known`, those that moved since they were seen. Undefined when git cannot say. */
+  found(known: readonly string[]): Promise<readonly string[] | undefined>;
+}
+
+export function unheard(root: string): Unheard {
+  let seen = new Map<string, string>();
+  const stamps = (paths: Iterable<string>): Promise<[string, string][]> => Promise.all([...paths].map(async (path) => {
+    const stat = await lstat(join(root, path), { bigint: true }).catch(() => undefined);
+    return [path, stat === undefined ? 'gone' : [stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].join(' ')];
+  }));
+  const saw = async (paths: readonly string[]): Promise<void> => {
+    for (const [path, stamp] of await stamps(paths)) seen.set(path, stamp);
+  };
+  const found = async (known: readonly string[]): Promise<readonly string[] | undefined> => {
+    const tracked = await statChanges(root);
+    if (tracked === undefined) return undefined;
+    const now = await stamps(new Set([...tracked, ...known]));
+    const moved = now.filter(([path, stamp]) => seen.get(path) !== stamp).map(([path]) => path);
+    seen = new Map(now);
+    return moved;
+  };
+  return {
+    found,
+    before: async (told, read) => {
+      if (told === undefined) await found([]);
+      else await saw(told);
+      const changes = await read();
+      // Git told of these just now, and each stays in the list that the next question has git read.
+      if (told === undefined && changes !== undefined) await saw(changes.changed);
+      return changes;
     },
   };
 }

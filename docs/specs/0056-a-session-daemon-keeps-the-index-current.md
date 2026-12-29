@@ -68,6 +68,12 @@ monitor on and 0.86 s with it off, against 0.17 s for a whole question to the
 daemon. It is also asked over a socket, which an agent's sandbox may close: git
 then reports an error and reads the checkout, in 0.90 s.
 
+A file written through a memory map makes no event for either watcher until it is
+closed. So before it answers a test run, the daemon also has git compare the
+times and size of every tracked file, which takes 0.17 s on Kibana, and reads
+what moved unheard. A source question does not pay for this, and can miss such an
+edit until the next run asks.
+
 When Watchman goes away the daemon says so and carries on with its own.
 Large checkouts are better served by Watchman: on Linux the daemon's watcher
 needs one watch for each folder.

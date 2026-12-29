@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TreeTold, TreeWatch, WatchmanMoved } from '@variance-authority/sense/source-index';
-import { hearTree } from './daemon-watch.js';
+import { hearTree, unheard } from './daemon-watch.js';
 
 type Tell = (told: TreeTold) => void;
 const WATCH: TreeWatch = { again: () => undefined, close: () => undefined };
@@ -12,15 +13,19 @@ const WATCH: TreeWatch = { again: () => undefined, close: () => undefined };
 let questions: Tell;
 let own: { set(watch: TreeWatch): void; fail(why: Error): void };
 let settled: WatchmanMoved | undefined;
+let present: boolean;
 
 vi.mock('./daemon-files.js', () => ({ questionsAt: () => [] }));
 
 vi.mock('@variance-authority/sense/source-index', async (actual) => ({
   ...await actual<object>(),
-  watchmanMoved: async () => ({ clock: 'c:1', files: [] }),
+  watchmanMoved: async () => present ? { clock: 'c:1', files: [] } : undefined,
   watchmanSettled: async () => settled,
   watchQuestions: async (_index: string, tell: Tell) => { questions = tell; return WATCH; },
-  watchTree: () => new Promise<TreeWatch>((set, fail) => { own = { set, fail }; }),
+  watchTree: (_root: string, _index: string, tell: Tell) => {
+    if (!present) { questions = tell; return Promise.resolve(WATCH); }
+    return new Promise<TreeWatch>((set, fail) => { own = { set, fail }; });
+  },
 }));
 
 let folder: string;
@@ -29,6 +34,7 @@ beforeEach(() => {
   // starts its own watch alongside Watchman and covers that path over stdio.
   vi.stubGlobal('process', Object.create(process, { platform: { value: 'linux' } }));
   settled = undefined;
+  present = true;
   folder = mkdtempSync(join(tmpdir(), 'daemon-watch-'));
   mkdirSync(join(folder, 'index.asked'));
 });
@@ -37,10 +43,11 @@ afterEach(() => {
   rmSync(folder, { recursive: true });
 });
 
-const heard = async (partial = false): Promise<string[]> => {
+const heard = async (partial = false, index = 'index'): Promise<string[]> => {
   const told: string[] = [];
-  await hearTree(folder, join(folder, 'index'), { partial }, {
+  await hearTree(folder, join(folder, index), { partial }, {
     moved: (files) => { told.push(files === undefined ? 'all moved' : files.join()); },
+    woke: () => { told.push('woke'); },
     asked: (question) => { told.push(question); },
   }, () => undefined);
   return told;
@@ -84,4 +91,44 @@ it('takes everything as moved before each question where its own watch could not
   own.fail(new Error('no watch'));
   await ask(told, 'later');
   expect(told.slice(2)).toEqual(['all moved', 'later']);
+});
+
+it('takes what the index update writes beside the index as no edit where Watchman is absent', async () => {
+  present = false;
+  const told = await heard(false, 'cache/index');
+  questions({ files: ['cache/index', 'cache/index.new'], asked: [] });
+  questions({ files: ['cache/index', 'cached.ts', 'src/a.ts'], asked: ['first'] });
+  questions({ files: undefined, asked: ['second'] });
+  expect(told).toEqual(['cached.ts,src/a.ts', 'first', 'all moved', 'second']);
+});
+
+it('finds a file that moved unheard once, and again when it is edited while git reads it', async () => {
+  const git = (...args: string[]): void => { execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], { cwd: folder }); };
+  const edit = (text: string): void => writeFileSync(join(folder, 'a.ts'), text);
+  edit('1');
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  const silent = unheard(folder);
+  expect(await silent.found([])).toEqual([]);
+  edit('22');
+  expect(await silent.found([])).toEqual(['a.ts']);
+  expect(await silent.found(['a.ts'])).toEqual([]);
+  edit('333');
+  await silent.before(['a.ts'], async () => { edit('4444'); return undefined; });
+  expect(await silent.found([])).toEqual(['a.ts']);
+  // The whole checkout was read: what git told of is no news to the next question.
+  edit('55555');
+  await silent.before(undefined, async () => ({ changed: ['a.ts'] }));
+  expect(await silent.found([])).toEqual([]);
+  // Rewritten with the bytes git has: its times differ, so it is listed, and git tells of no change.
+  edit('1');
+  await silent.before(undefined, async () => ({ changed: [] }));
+  expect(await silent.found([])).toEqual([]);
+  rmSync(join(folder, 'a.ts'));
+  expect(await silent.found([])).toEqual(['a.ts']);
+});
+
+it('cannot say what moved where git cannot', async () => {
+  expect(await unheard(folder).found([])).toBeUndefined();
 });

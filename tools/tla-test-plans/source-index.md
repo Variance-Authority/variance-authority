@@ -16,3 +16,5 @@ Here:
   the question was asked. An edit made after it may be missing
 - "nobody looked" is that the update made for the question failed. The answer
   still comes, from the index as it was, and says that it may be old
+- a run that asks for the changed files gets the whole list or none. Without one
+  it scans the checkout itself

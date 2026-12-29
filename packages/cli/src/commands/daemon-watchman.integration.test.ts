@@ -207,3 +207,25 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
     if ('tree' in partial) partial.close();
   }
 }, 90_000);
+
+it.skipIf(process.platform === 'win32')('a runner is told of an edit that nobody heard, as of a file written through a memory map', async () => {
+  const { daemonChanges } = await import('@variance-authority/sense/checkout');
+  const { selectionTree } = await import('@variance-authority/sense/record-location');
+  writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
+  expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
+  expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
+  await started();
+  expect(await daemonChanges(root)).toEqual({ changed: [], gone: [] });
+  for (const text of ['export const price = 22;\n', 'export const price = 333;\n']) {
+    writeFileSync(join(root, 'price.ts'), text);
+    expect(await daemonChanges(root)).toEqual({ changed: ['price.ts'], gone: [] });
+    const captured = await selectionTree(root, false);
+    if (!('tree' in captured)) throw new Error('no tree');
+    try {
+      expect(captured).toHaveProperty('confirmed', true);
+      expect(spawnSync('git', ['show', `${captured.tree}:price.ts`], { cwd: root, env: { ...process.env, ...captured.env }, encoding: 'utf8' }).stdout).toBe(text);
+    } finally {
+      captured.close();
+    }
+  }
+}, 90_000);

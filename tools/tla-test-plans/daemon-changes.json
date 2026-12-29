@@ -1,0 +1,109 @@
+{
+  "model": "tools/tla-test-plans/evidence/DaemonChanges.tla",
+  "replays": [
+    "packages/cli/src/commands/daemon-changes.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted"
+  ],
+  "checks": [
+    {
+      "name": "a run is told what git read after its question, unless something moved since",
+      "config": [
+        "CONSTANTS Policy = \"checked-once-asked\" Changes = 2"
+      ]
+    },
+    {
+      "name": "the same, told as histories",
+      "config": [
+        "CONSTANTS Policy = \"checked-once-asked\" Changes = 1",
+        "VIEW History",
+        "INVARIANT Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/daemon-changes.cases.json",
+        "count": 867
+      }
+    },
+    {
+      "name": "starts clean",
+      "config": [
+        "CONSTANTS Policy = \"starts-clean\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "silence is clean",
+      "config": [
+        "CONSTANTS Policy = \"silence-is-clean\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "seen once read",
+      "config": [
+        "CONSTANTS Policy = \"seen-once-read\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "loss is nothing",
+      "config": [
+        "CONSTANTS Policy = \"loss-is-nothing\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "rule is one file",
+      "config": [
+        "CONSTANTS Policy = \"rule-is-one-file\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "commits unseen",
+      "config": [
+        "CONSTANTS Policy = \"commits-unseen\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "heard meanwhile is checked",
+      "config": [
+        "CONSTANTS Policy = \"heard-meanwhile-is-checked\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "failed is clean",
+      "config": [
+        "CONSTANTS Policy = \"failed-is-clean\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "kept whatever moved",
+      "config": [
+        "CONSTANTS Policy = \"kept-whatever-moved\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "commits unseen at the end",
+      "config": [
+        "CONSTANTS Policy = \"commits-unseen-at-the-end\" Changes = 2"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "own writes are edits",
+      "config": [
+        "CONSTANTS Policy = \"own-writes-are-edits\" Changes = 2"
+      ],
+      "violates": "Accounted"
+    }
+  ]
+}

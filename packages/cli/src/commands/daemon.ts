@@ -141,6 +141,11 @@ export function questions(): Questions {
 }
 
 
+/** Whether a run asks which files changed. Anybody else waits for the index. */
+export function asksForChanges(question: string | undefined): boolean {
+  return question?.startsWith('paths-') === true || asksForSelection(question);
+}
+
 function asksForSelection(question: string | undefined): boolean {
   return question?.startsWith('changes-') === true;
 }
@@ -158,6 +163,8 @@ export function tracking(partial: boolean) {
   const gitInternal = (path: string): boolean => path === '.git' || path.startsWith('.git/');
 
   return {
+    /** The files known to differ from the commit, or that moved since that was checked. */
+    known: (): readonly string[] => [...candidates ?? []],
     moved(paths: readonly string[] | undefined) {
       // The private tree will read live bytes. A pending list cannot certify what moved after its Git check.
       if (paths === undefined || paths.some((path) => !gitInternal(path))) {
@@ -166,8 +173,7 @@ export function tracking(partial: boolean) {
       }
     },
     look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
-      const pathsOnly = question?.startsWith('paths-') === true;
-      const runner = pathsOnly || asksForSelection(question);
+      const runner = asksForChanges(question);
       if (question !== undefined && !runner) ordinary.add(question);
       const followUps = question !== undefined && !runner && sourceOnly;
       const due = !partial && at - reconciled > 600_000;

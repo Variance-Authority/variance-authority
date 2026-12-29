@@ -37,6 +37,19 @@ export interface WorkingTreeChanges {
 }
 
 /**
+ * The tracked files of the checkout at `root` whose size or times are not what git's index holds, read from the disk
+ * for every one of them. `undefined` when git cannot answer. A file rewritten with the bytes it had is among them.
+ */
+export async function statChanges(root: string): Promise<readonly string[] | undefined> {
+  try {
+    const { stdout } = await run('git', ['--no-optional-locks', 'diff-files', '--name-only', '-z', '--ignore-submodules=dirty'], { cwd: root, maxBuffer: MAX_OUTPUT });
+    return stdout.includes('\uFFFD') ? undefined : stdout.split('\0').filter((path) => path !== '');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The paths under `root` that differ from `HEAD` in the working tree or the
  * index, untracked ones git does not ignore included, spelled from `root`.
  * `undefined` when git cannot answer.

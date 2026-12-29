@@ -5,9 +5,9 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { workingTreeChanges } from '@variance-authority/sense/checkout';
 import { indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
-import { machine, moves, tracking, type Step } from './daemon.js';
+import { asksForChanges, machine, moves, tracking, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
-import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
+import { hearGit, hearTree, unheard, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -37,6 +37,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let stopping = false;
   let updates = 0;
   const tracked = tracking(git.partial);
+  const silent = unheard(root);
   const heard = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);
     tracked.moved(paths);
@@ -71,8 +72,12 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     if (stopping) return false;
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared(heard);
-    const { names, reply, paths, followUps } = tracked.look(question, seen.since(), Date.now());
-    const changes = names === undefined ? undefined : await workingTreeChanges(root, '', names);
+    const found = asksForChanges(question) && !git.partial ? await silent.found(tracked.known()) : [];
+    if (found?.length !== 0) tracked.moved(found);
+    // Nothing waits between these two: what is heard from here on is for the next look, and takes this answer back.
+    const told = seen.since();
+    const { names, reply, paths, followUps } = tracked.look(question, told && found && [...told, ...found], Date.now());
+    const changes = await silent.before(paths, async () => names === undefined ? undefined : workingTreeChanges(root, '', names));
     const answered = tracked.checked(changes, names, Date.now(), reply);
     if (answered !== undefined && !stopping) take(answered);
     if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));
