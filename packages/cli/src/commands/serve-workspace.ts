@@ -1,4 +1,4 @@
-// compass: variance-authority.reach.questions
+// compass: variance-authority.reach.source-index
 
 import { setTimeout as delay } from 'node:timers/promises';
 import { serveWorkspace } from '@variance-authority/help';
