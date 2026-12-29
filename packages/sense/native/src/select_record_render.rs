@@ -344,10 +344,10 @@ pub(super) struct Rests<'a> {
     pub(super) leg: Option<Leg>,
 }
 
-pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[String]) -> Option<(String, String)> {
+pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[String], install: Option<&Install>) -> Option<(String, String)> {
     let because =
         if on.job { JOB } else { "what a suite rests on runs before every test in it, so every test file runs" };
-    let answer = serde_json::json!({
+    let mut answer = serde_json::json!({
         "ground": "before",
         "skip": [],
         "widened": widened,
@@ -356,8 +356,11 @@ pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[S
         "notes": notes,
         "journal": Journal { at: on.at, commit: on.commit, recorded: None },
         "unread": [],
-        "stale": [],
     });
+    if let Some(install) = install {
+        answer["install"] = serde_json::to_value(install).ok()?;
+    }
+    answer["stale"] = serde_json::json!([]);
     whole(on.format, widened, notes, on.leg, answer)
 }
 

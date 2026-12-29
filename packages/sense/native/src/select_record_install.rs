@@ -150,10 +150,12 @@ pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree
     }));
     let mut importers = None;
     let mut reaching = Vec::new();
+    let mut uncompared = Vec::new();
     for (at, stand, tests, files, lost) in groups {
         let (lockfile, packages, moved) = match compared(root, &at, handed, files) {
             None => continue,
             Some(Compared::Unknown(why)) => {
+                uncompared.extend(files.iter().map(|file| &file.change.file).filter(|file| installs(file)).cloned());
                 // The imports choose a lost stand's tests whatever its install says.
                 match lost {
                     Some(lost) => *lost = Some(why),
@@ -183,6 +185,10 @@ pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree
         if !reach.files.is_empty() {
             reaching.push(reach);
         }
+    }
+    // Where the journal's install is compared, a stand's that is not has its own note.
+    if !told.doubts(None) {
+        told.read.extend(uncompared);
     }
     if !reaching.is_empty() {
         let (install, says) = told_of(&reaching);

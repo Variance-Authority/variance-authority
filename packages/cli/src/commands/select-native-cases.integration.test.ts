@@ -34,6 +34,8 @@ interface Case {
   readonly args?: readonly string[];
   readonly from?: string;
   readonly stood?: boolean | 'lost';
+  /** What the later of the two commits added. */
+  readonly late?: Readonly<Record<string, string>>;
   /** `src/a.ts` holds a branch in `first` that no test entered. */
   readonly branch?: boolean;
   /** The record never saw `b` finish. */
@@ -43,6 +45,8 @@ interface Case {
   readonly probes?: string;
   /** The Node command answers this one wrongly, so only the native answer is read. */
   readonly alone?: boolean;
+  /** The changed files the answer says nothing records. */
+  readonly unread?: readonly string[];
   /** What the mainline committed after the record, which the checkout has under its own edit. */
   readonly mainline?: Readonly<Record<string, string>>;
 }
@@ -57,6 +61,12 @@ const cases: Readonly<Record<string, Case>> = {
   'a lockfile is edited': { edit: { ...body, 'yarn.lock': '# two\n' }, skip: [b] },
   'a manifest is edited': { edit: { ...body, 'package.json': '{"private":true,"dependencies":{"left":"1.0.0"}}' }, skip: [b] },
   'a package a test imports is resolved differently': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [] },
+  'a package a `before` file imports is resolved differently': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [], suite: { before: [b] } },
+  'a package a `before` file imports is resolved differently and nothing is recorded': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [], suite: { before: [b] }, unrecorded: true },
+  'a manifest beside a `before` file moves what it exports': {
+    base: { 'src/package.json': '{"exports":"./one.js"}' }, edit: { 'src/package.json': '{"exports":"./two.js"}' }, skip: [], suite: { before: ['src/b.ts'] },
+  },
+  'a lockfile was committed after one of the two commits': { edit: body, skip: [b], late: { 'pnpm-lock.yaml': added['pnpm-lock.yaml'] }, stood: true, alone: true, unread: ['late.txt'] },
   'a package no file imports is resolved differently': { base: { 'yarn.lock': lock('1.0.0') }, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [b] },
   'the install moved since each of two commits': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [], stood: true },
   'a lockfile is added': { edit: { ...body, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }, skip: [b] },
@@ -124,7 +134,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, branch, partial, unrecorded, alone, probes = INSTRUMENTATION_ID, mainline } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
@@ -134,7 +144,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
   try {
     const git = (...said: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...said], { encoding: 'utf8', stdio: 'pipe' }).trim();
     const earlier = git('rev-parse', 'HEAD');
-    if (stood !== undefined) { writeFileSync(join(root, 'late.txt'), 'two\n'); git('commit', '-qam', 'late'); }
+    if (stood !== undefined) { for (const [file, text] of Object.entries({ 'late.txt': 'two\n', ...late })) writeFileSync(join(root, file), text); git('add', '-A'); git('commit', '-qm', 'late'); }
     const commit = git('rev-parse', 'HEAD');
     const journal = testCoverageFile(root, { suite: 'unit' });
     mkdirSync(dirname(journal), { recursive: true });
@@ -169,6 +179,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
       const expected = oracle(asked);
       expect(expected.status, expected.stderr).toBe(0);
       if (format === 'json' && alone !== true) expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
+      if (unread !== undefined && format === 'json') expect((JSON.parse(actual.stdout) as { unread: unknown }).unread).toEqual(unread);
       if (alone === true) { expect(format === 'json' ? (JSON.parse(actual.stdout) as { skip: unknown }).skip : actual.stdout.trim().split('\n'), actual.stderr).toEqual(skip); continue; }
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
     }

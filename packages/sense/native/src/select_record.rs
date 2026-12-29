@@ -271,7 +271,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if own.is_none() {
         if let Some((reason, rests)) = stands::whole(&rested, &stood) {
             let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job, leg: request.leg };
-            return render::before(&on, &reason, &rests, &[notes, declared].concat());
+            return render::before(&on, &reason, &rests, &[notes, declared, installed.says].concat(), installed.install.as_ref());
         }
     }
     notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, (held.job, own.is_some()), |stand| installed.note(stand, held.job && own.is_none())));
@@ -409,7 +409,7 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
         let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg };
-        return render::before(&on, &reason, &rests, &[]);
+        return render::before(&on, &reason, &rests, &[], None);
     }
     let (ground, from) = render::missing(at, case_only);
     let fell = imports::Fell { ground, from, at, format: request.format, leg: request.leg };
