@@ -88,7 +88,8 @@ it('takes away a question for the changed paths that it cannot write in, so whoe
   mkdirSync(questions, { recursive: true });
   writeFileSync(target, '');
   for (const updated of [true, false]) {
-    writeFileSync(join(questions, 'paths-1-1'), '', { mode: 0o444 });
+    // No user can write in a directory, and root can in a read-only file.
+    mkdirSync(join(questions, 'paths-1-1'));
     symlinkSync(target, join(questions, 'changes-1-2'));
     answer(index, 'paths-1-1', updated, 'paths');
     answer(index, 'changes-1-2', updated, 'paths');
