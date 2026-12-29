@@ -11,6 +11,7 @@ All of them speak MCP over stdio.
 
 ```bash
 variance serve [--config <path>] [--just-answer]    # @variance-authority/cli: the run's variance_* tools, variance_costs, variance_decisions, variance_concerns and the docs_* tools
+variance serve --workspace [--just-answer]         # @variance-authority/cli: docs_* and local change tracking
 variance-authority-mcp <run-report.json>            # @variance-authority/mcp: the report is the argument
 variance-authority-mcp --watch                      # the live run; prints its address to stderr
 variance-authority-help [root] [--just-answer]      # @variance-authority/help: the docs_* tools only
@@ -27,6 +28,27 @@ same server over the same functions; it needs `variance.config.json`, as every
 `variance` command that reads a run does.
 
 ## Writing the client config
+
+For sandboxed local tests, register `variance serve --workspace` as a stdio
+server in the agent host, with its working directory at the checkout root.
+The host starts change tracking when it opens the session. If sessions share
+the checkout, one holds its watcher and another can take over when it closes.
+Run tests normally inside the sandbox. The server and tests resolve the same
+cache from the checkout. If you override `VARIANCE_AUTHORITY_CACHE`, give both
+processes the same absolute path outside the checkout.
+
+On Codex, an agent setting up a trusted workspace can put the following entry
+in the workspace's `.codex/config.toml`, using the checkout's package manager.
+Codex loads it when it starts a session in that workspace.
+
+```toml
+[mcp_servers.variance]
+command = "yarn"
+args = ["variance", "serve", "--workspace"]
+```
+
+Use `--just-answer` for a workspace server that only reads published answers.
+It starts no watcher, and neither does a workspace server running in CI.
 
 A client launches `command` from its own `PATH`, where a local install puts
 nothing, so write `npx` there and the binary first in `args`, or the same through

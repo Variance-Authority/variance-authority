@@ -1,0 +1,3 @@
+[mcp_servers.variance]
+command = "./node_modules/.bin/variance"
+args = ["serve", "--workspace"]

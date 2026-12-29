@@ -169,6 +169,8 @@ describe('parseArgs', () => {
       unknown: [{ flag: '--just-answer', typed: '--just-answer' }],
     });
     expect(parseArgs(['serve', '--just-answer'])).toMatchObject({ justAnswer: true });
+    expect(parseArgs(['serve', '--workspace'])).toMatchObject({ workspace: true });
+    expect(attempt(['serve', '--workspace', '--config', 'variance.config.json']).message).toContain('takes no');
     // `--story` stands alone: the report path after it is a report, not its value.
     expect(parseArgs(['ask', 'ran', '--story', 'out/report.json'])).toMatchObject({ story: true, reports: ['out/report.json'] });
   });

@@ -16,15 +16,19 @@ const BATCH = 100;
 /** Start this program again with `argv`. Only the program can hand this over, because only it knows what to run. */
 export type Launch = (argv: readonly string[], options: SpawnOptions) => ChildProcess;
 
-export async function runDaemon(root: string, launch: Launch, streams: { readonly out: (text: string) => void; readonly err: (text: string) => void }): Promise<ExitCode> {
+export async function runDaemon(root: string, launch: Launch, streams: { readonly out: (text: string) => void; readonly err: (text: string) => void }, signal?: AbortSignal): Promise<ExitCode> {
+  if (signal?.aborted === true) return EXIT_CLEAN;
   const index = sourceIndexPath(root);
   const claimed = claim(index, root);
   if (claimed === undefined) {
-    streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).hold}\n`);
+    if (signal === undefined) streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).hold}\n`);
     return EXIT_OPERATOR;
   }
   const seen = moves();
-  const git = await hearGit(root);
+  const git = await hearGit(root).catch((error: unknown) => {
+    claimed.release();
+    throw error;
+  });
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
@@ -47,17 +51,20 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   };
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
+  let updating: Promise<void> | undefined;
   const take = ({ answer: done, next }: Step): void => {
+    if (stopping) return;
     if (done !== undefined) for (const question of done.questions) {
       answer(index, question, done.updated, tracked.answered(question));
     }
-    if (next === undefined || stopping) return;
+    if (next === undefined) return;
     clearTimeout(rest);
-    if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now())));
+    if (next === 'update') updating = update().then((updated) => take(states.ended(updated, Date.now())));
     else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
   };
 
   const look = async (question?: string): Promise<boolean> => {
+    if (stopping) return false;
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared(heard);
     const { names, reply, paths, followUps } = tracked.look(question, seen.since(), Date.now());
@@ -78,6 +85,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     });
   };
   const tell = (paths: readonly string[] | undefined): void => {
+    if (stopping) return;
     heard(paths);
     soon ??= setTimeout(() => lookNow(), BATCH);
   };
@@ -104,14 +112,26 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
 
-  await new Promise<void>((resolve) => { stop = resolve; for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()); });
+  const signals = ['SIGINT', 'SIGTERM'] as const;
+  await new Promise<void>((resolve) => {
+    stop = resolve;
+    if (signal === undefined) for (const name of signals) process.once(name, stop);
+    else if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+  });
   stopping = true;
+  if (signal === undefined) for (const name of signals) process.off(name, stop);
+  else signal.removeEventListener('abort', stop);
   tree.close();
   clearTimeout(soon);
   clearInterval(beat);
   clearTimeout(rest);
   child?.kill();
-  claimed.release();
+  try {
+    await updating;
+  } finally {
+    claimed.release();
+  }
   return EXIT_CLEAN;
 }
 

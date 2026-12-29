@@ -82,6 +82,7 @@ export const BOOLEAN = new Set([
   '--in-package',
   '--hops',
   '--just-answer',
+  '--workspace',
   '--no-git',
   '--wait',
   '--follow-ups',

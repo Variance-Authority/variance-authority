@@ -172,7 +172,7 @@ export type Parsed =
   | { readonly command: 'daemon' }
   | { readonly command: 'prune' }
   | { readonly command: 'hook' }
-  | { readonly command: 'serve'; readonly config: string; readonly justAnswer?: boolean }
+  | { readonly command: 'serve'; readonly config: string; readonly justAnswer?: boolean; readonly workspace?: boolean }
   | { readonly command: 'doctor'; readonly config: string; readonly baselines?: true }
   | ParsedComment
   | {
@@ -426,10 +426,14 @@ export function parseArgs(argv: readonly string[]): Parsed {
 
     case 'serve':
       noPositionals(flags.positionals, 'serve');
+      if (flags.present.has('--workspace') && flags.values.has('--config')) {
+        throw new OperatorError('`variance serve --workspace` serves the checkout and takes no `--config`');
+      }
       return {
         command: 'serve',
         config,
         ...(flags.present.has('--just-answer') ? { justAnswer: true as const } : {}),
+        ...(flags.present.has('--workspace') ? { workspace: true as const } : {}),
       };
 
     case 'doctor':
