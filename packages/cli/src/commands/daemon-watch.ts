@@ -144,6 +144,7 @@ async function watchman(root: string, index: string, moved: Moved, lost: () => v
   if (clock === undefined) return undefined;
   let closed = false;
   let pending = 0;
+  let waking = false;
   // One at a time, because each asks from the clock the one before it was given.
   let polls = Promise.resolve();
   const poll = (ask: typeof watchmanSettled): Promise<void> => {
@@ -164,7 +165,11 @@ async function watchman(root: string, index: string, moved: Moved, lost: () => v
   return {
     settled: () => poll(watchmanSettled),
     beat: () => { if (pending === 0) void poll(watchmanMoved); },
-    wake: () => { if (pending === 0) void poll(watchmanSettled); },
+    wake: () => {
+      if (waking) return;
+      waking = true;
+      void poll(watchmanSettled).finally(() => { waking = false; });
+    },
     close: () => { closed = true; },
   };
 }

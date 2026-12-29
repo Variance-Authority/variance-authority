@@ -22,6 +22,7 @@ const open = new Set<Socket>();
 /** What this Watchman answers: the checkout's own configuration, and every file written since its clock said `at`. */
 let config: object;
 let barriers: string[][];
+let holdPolledChanges: boolean;
 let written: { readonly at: number; readonly file: string }[];
 
 beforeEach(async () => {
@@ -29,6 +30,7 @@ beforeEach(async () => {
   said = '';
   config = {};
   barriers = [];
+  holdPolledChanges = false;
   written = [];
   root = realpathSync(mkdtempSync(join(tmpdir(), 'variance-watched-')));
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(root, 'node_modules/.cache/variance-authority'));
@@ -44,14 +46,16 @@ beforeEach(async () => {
       const [command, , asked] = JSON.parse(line) as [string, string, { since?: string; sync_timeout?: number; expression?: unknown[] } | undefined];
       const clock = `c:1:${written.length}`;
       const since = Number(asked?.since?.split(':')[2] ?? 0);
-      if (command === 'query' && asked?.sync_timeout && asked.expression?.[0] === 'not') {
-        barriers.push(written.filter(({ at }) => at > since).map(({ file }) => file));
-      }
+      const files = written.filter(({ at }) => at > since).map(({ file }) => file);
+      const barrier = command === 'query' && asked?.expression?.[0] === 'not';
+      if (barrier && asked.sync_timeout) barriers.push(files);
+      // The heartbeat must not consume the edit this test uses to verify the wake.
+      const holding = holdPolledChanges && barrier && !asked.sync_timeout;
       const answers: Record<string, object> = {
         'watch-list': { roots: [root] },
         'get-config': { config },
         clock: { clock },
-        query: { clock, is_fresh_instance: false, files: written.filter(({ at }) => at > since).map(({ file }) => file) },
+        query: { clock: holding ? asked.since : clock, is_fresh_instance: false, files: holding ? [] : files },
       };
       socket.write(`${JSON.stringify(answers[command] ?? { error: 'not here' })}\n`);
     });
@@ -98,6 +102,7 @@ it.skipIf(process.platform === 'win32')('a question sees an edit Watchman names'
 }, 90_000);
 
 it.skipIf(process.platform !== 'darwin')('wakes Watchman for an edit before a runner asks', async () => {
+  holdPolledChanges = true;
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(sockets, 'cache'));
   await started();
   write('price.ts', 'export const price = 1;\n');
