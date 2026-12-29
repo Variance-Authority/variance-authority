@@ -16,20 +16,20 @@ anything, go to [try it before it skips anything](#try-it-before-it-skips-anythi
 ## One edit and its answer
 
 Here is one edit, in this repository, and the answer `variance select` gives
-for it. The edit changes one line inside `unreadNotes` in
-`packages/cli/src/commands/select-notes.ts`:
+for it. The edit adds one line inside `editNote` in
+`packages/cli/src/commands/select-budget.ts`:
 
 ```console
 $ yarn variance select --suite unit --format json > selection.json
-skipping 902 of 910 test files recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file.
+skipping 1534 of 1540 test files recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file.
 …
-read packages/cli/src/commands/select-notes.ts: bodies — the changed regions are charged, not the whole module
+read packages/cli/src/commands/select-budget.ts: bodies — the changed regions are charged, not the whole module
 ```
 
 The `…` stands for notes about where this checkout's record came from; the
 sections below say what each kind means. In `selection.json`,
-`packages/cli/src/commands/select.test.ts` is under `selected`, and its reason
-is the region of `unreadNotes` at lines 18–22 that its last run executed.
+`packages/cli/src/commands/select-budget.test.ts` is under `selected`, and its
+reason is the region of `editNote` at lines 210–217 that its last run executed.
 `packages/cli/src/commands/select-before.test.ts` imports the same package and
 is under `skip`: its last run never entered that function.
 
