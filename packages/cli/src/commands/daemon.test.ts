@@ -210,3 +210,17 @@ it('keeps background updates to the source index and builds follow-ups on demand
   state.answered('symbol');
   expect(state.update()).toBe('--fast-index');
 });
+
+it('warms the next edit after selection, then returns to the idle duty cycle', () => {
+  const state = machine();
+  state.changed(0);
+  expect(state.rested(false, 300).next).toBe('update');
+  state.ended(true, 650);
+
+  expect(state.asked('changes-a', 651).answer).toEqual({ questions: ['changes-a'], updated: true });
+  expect(state.changed(652).next).toBe(300);
+  expect(state.rested(false, 952).next).toBe('update');
+  state.ended(true, 1_302);
+
+  expect(state.changed(1_303).next).toBe(3_149);
+});

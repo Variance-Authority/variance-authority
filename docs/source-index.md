@@ -50,9 +50,9 @@ directory waits until the index covers every change made before the question.
   large. An edit behind a link that leaves the checkout
   is not heard.
 - **Many changes at once.** One update runs at a time, and it covers everything
-  that changed before it started. After an update the daemon rests for nine times
-  as long as the update took, and it waits while git holds a lock. A question
-  skips both.
+  that changed before it started. Between background updates the daemon rests
+  and waits while Git holds a lock. A question can start an update right away.
+  A test selection also brings forward one background update after the next edit.
 - **When it cannot help.** A question stops waiting when the daemon dies, when
   the update fails, or after 30 seconds. It then answers from the last published
   index and says why on stderr. With no daemon, a question answers at once, as

@@ -20,7 +20,7 @@ import { posix } from 'node:path';
 
 /** How long the checkout is quiet before an update nobody asked for. */
 const PAUSE = 300;
-/** An update nobody asked for is followed by this many times its own length of rest: a tenth of the time at most. */
+/** The idle daemon rests this many times the length of its last update. */
 const REST = 9;
 
 /** What moved since the last look. */
@@ -72,11 +72,14 @@ export function machine(): Machine {
   let running = false;
   let started = 0;
   let restUntil = 0;
+  // A test run can warm the next edit once, even during the idle rest.
+  let prewarm = false;
   // Questions the running update answers, and those that wait for the next one.
   let going: string[] = [];
   let waiting: string[] = [];
 
   const run = (at: number): Step => {
+    if (waiting.length === 0) prewarm = false;
     going = waiting;
     waiting = [];
     dirty = false;
@@ -87,12 +90,13 @@ export function machine(): Machine {
 
   const next = (at: number): Step => {
     if (running) return {};
-    return waiting.length > 0 ? run(at) : { next: Math.max(PAUSE, restUntil - at) };
+    return waiting.length > 0 ? run(at) : { next: Math.max(PAUSE, prewarm ? 0 : restUntil - at) };
   };
 
   return {
     changed: (at) => { dirty = true; return next(at); },
     asked: (question, at) => {
+      if (asksForSelection(question)) prewarm = true;
       if (dirty) {
         waiting.push(question);
         return next(at);
@@ -137,6 +141,10 @@ export function questions(): Questions {
 }
 
 
+function asksForSelection(question: string | undefined): boolean {
+  return question?.startsWith('changes-') === true;
+}
+
 /** Decisions about the paths to check and the work each question must wait for. */
 export function tracking(partial: boolean) {
   const limit = 1_000;
@@ -150,7 +158,7 @@ export function tracking(partial: boolean) {
   return {
     look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
       const pathsOnly = question?.startsWith('paths-') === true;
-      const runner = pathsOnly || question?.startsWith('changes-') === true;
+      const runner = pathsOnly || asksForSelection(question);
       if (question !== undefined && !runner) ordinary.add(question);
       const followUps = question !== undefined && !runner && sourceOnly;
       const due = !partial && at - reconciled > 600_000;
