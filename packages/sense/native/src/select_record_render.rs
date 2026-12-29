@@ -23,6 +23,9 @@ struct Answer<'a> {
     skip: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     widened: Option<String>,
+    /// The tests a leg that another completes runs of those the record holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    only: Option<Vec<&'a str>>,
     because: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     reasons: Option<Vec<Reason<'a>>>,
@@ -65,9 +68,12 @@ struct Held<'a> {
     /// The tests no record holds that run because they import the change.
     unheld: Vec<&'a str>,
     job: bool,
+    /// The tests that last ran before the commit the record landed at.
+    #[serde(rename = "unrunAtHead")]
+    unrun: Vec<&'a str>,
 }
 
-fn sorted<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+pub(super) fn sorted<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
     let mut names: Vec<_> = names.into_iter().collect();
     names.sort_unstable_by(|a, b| code_unit(a, b));
     names
@@ -261,7 +267,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
             many(whole.len(), "test file")
         )
     };
-    let (mut outside, mut distances) = (None, None);
+    let (mut outside, mut distances, mut only) = (None, None, None);
     match &leg {
         Some(asked) if widened.is_none() => {
             let on = Cutting {
@@ -281,6 +287,11 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
             skip.dedup();
             because = asked.because(&on, &cut, skip.len());
             notes.splice(0..0, cut.notes);
+            if asked.leg.later() {
+                let kept: HashSet<_> = skip.iter().copied().collect();
+                let held: HashSet<_> = whole.iter().chain(&incomplete).copied().chain(entered.iter().map(|one| one.test)).collect();
+                only = Some(sorted(held.difference(&kept).copied()));
+            }
             let gone: HashSet<_> = cut.left.iter().copied().collect();
             entered.retain(|one| !gone.contains(one.test));
             incomplete.retain(|test| !gone.contains(test));
@@ -289,9 +300,11 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         Some(asked) => {
             notes.insert(0, asked.leg.unnarrowed());
             outside = Some(Vec::new());
+            only = asked.leg.later().then(Vec::new);
         }
         None => {}
     }
+    let unrun = leg.as_ref().map(|asked| sorted(asked.unrun.iter().copied())).unwrap_or_default();
     let journal = Journal { at, commit: Some(commit), recorded: Some(recorded) };
     let mut err = widened.as_ref().map_or_else(|| format!("{because}.\n"), |why| format!("skipping nothing: {why}.\n"));
     say(&mut err, &notes, &readings);
@@ -322,6 +335,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         let answer = Answer {
             ground: "read",
             skip,
+            only,
             because,
             reasons: widened.is_none().then_some(reasons),
             selected: widened.is_none().then_some(selected),
@@ -345,6 +359,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
                 added: sorted(mainline.added.iter().copied()),
                 unheld: sorted(unheld),
                 job,
+                unrun,
             }),
         };
         structured(format, &answer)??
@@ -355,7 +370,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
 }
 
 /// A job without a usable record runs: no import reaches a command.
-pub(super) fn unmeasured(at: &str, format: Option<&str>, case_only: bool, leg: Option<Leg>) -> Option<(String, String)> {
+pub(super) fn unmeasured(at: &str, format: Option<&str>, case_only: bool, leg: Option<Leg>, notes: &[String]) -> Option<(String, String)> {
     let (ground, base) = missing(at, case_only);
     let widened = format!("{base}, so the job runs");
     let answer = serde_json::json!({
@@ -363,12 +378,12 @@ pub(super) fn unmeasured(at: &str, format: Option<&str>, case_only: bool, leg: O
         "skip": [],
         "widened": widened,
         "because": JOB,
-        "notes": [],
+        "notes": notes,
         "journal": Journal { at, commit: None, recorded: None },
         "unread": [],
         "stale": [],
     });
-    whole(format, &widened, &[], leg, answer)
+    whole(format, &widened, notes, leg, answer)
 }
 
 /// The ground and the words of a record that is absent, or that holds no coverage.
@@ -434,6 +449,9 @@ fn whole(format: Option<&str>, widened: &str, notes: &[String], leg: Option<Leg>
         answer["notes"] = notes.as_slice().into();
         answer["leg"] = serde_json::to_value(leg).ok()?;
         answer["left"] = serde_json::json!([]);
+        if leg.later() {
+            answer["only"] = serde_json::json!([]);
+        }
     }
     if format == Some(NODE) && answer["because"] == JOB {
         answer["held"]["job"] = true.into();

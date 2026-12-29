@@ -20,6 +20,12 @@ pub(crate) struct Leg {
     from: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     to: Option<usize>,
+    /// The environment asked, so the notes name its variable.
+    #[serde(skip)]
+    pub(crate) environment: bool,
+    /// Another leg runs what this one leaves, so what no hop places runs in the leg from 0 alone.
+    #[serde(skip)]
+    pub(crate) partition: bool,
 }
 
 impl Leg {
@@ -29,29 +35,50 @@ impl Leg {
         let raw = raw.trim();
         let Some((from, to)) = raw.split_once('-') else {
             let at = count(raw)?;
-            return Some(Self { from: at, to: Some(at) });
+            return Some(Self::of(at, Some(at)));
         };
         let from = count(from)?;
         let to = if to.is_empty() { None } else { Some(count(to)?) };
-        to.is_none_or(|to| to >= from).then_some(Self { from, to })
+        to.is_none_or(|to| to >= from).then_some(Self::of(from, to))
+    }
+
+    fn of(from: usize, to: Option<usize>) -> Self {
+        Self { from, to, environment: false, partition: false }
+    }
+
+    /// Whether an earlier leg runs what no hop places.
+    pub(super) fn later(self) -> bool {
+        self.partition && self.from > 0
     }
 
     fn spelled(self) -> String {
+        let name = if self.environment { "VARIANCE_AUTHORITY_AT_DISTANCE=" } else { "--at-distance " };
         match self.to {
-            None => format!("`--at-distance {}-`", self.from),
-            Some(to) if to == self.from => format!("`--at-distance {to}`"),
-            Some(to) => format!("`--at-distance {}-{to}`", self.from),
+            None => format!("`{name}{}-`", self.from),
+            Some(to) if to == self.from => format!("`{name}{to}`"),
+            Some(to) => format!("`{name}{}-{to}`", self.from),
         }
     }
 
     /// What a leg says where nothing was narrowed, so it runs everything.
     pub(super) fn unnarrowed(self) -> String {
+        if self.later() {
+            return self.nearest("nothing was narrowed");
+        }
         format!("{} runs every test file: nothing was narrowed", self.spelled())
     }
 
     /// What a leg says where the imports chose, which count no hops.
     pub(super) fn fell(self) -> String {
-        format!("{} runs every test file that imports the change: hops are counted only on a record that narrowed", self.spelled())
+        const WHY: &str = "hops are counted only on a record that narrowed";
+        if self.later() {
+            return self.nearest(WHY);
+        }
+        format!("{} runs every test file that imports the change: {WHY}", self.spelled())
+    }
+
+    fn nearest(self, why: &str) -> String {
+        format!("{} runs no test file: {why}, so the leg that starts at 0 hops runs every one", self.spelled())
     }
 
     fn holds(self, hops: usize) -> bool {
@@ -117,12 +144,12 @@ impl<'a> Asked<'a> {
         let measured = distance::sorted(reading.into_iter().chain(hopped).collect());
 
         let here = within(&measured, leg);
-        let nearer_than = leg.from.checked_sub(1).map(|to| Leg { from: 0, to: Some(to) });
+        let nearer_than = leg.from.checked_sub(1).map(|to| Leg { from: 0, to: Some(to), ..leg });
         let before = nearer_than.map_or_else(HashSet::new, |near| within(&measured, near));
         let (mut cut, mut nearer, mut overdue, mut held) = (Vec::new(), 0, 0, 0);
         for test in entering.iter().chain(&partial).copied() {
             let known = entering.contains(test) || placed.contains(test);
-            let (due, elsewhere) = (before.contains(test) && self.unrun.contains(test), known && !here.contains(test));
+            let (due, elsewhere) = (!leg.partition && before.contains(test) && self.unrun.contains(test), known && !here.contains(test));
             if elsewhere && !due {
                 cut.push(test);
                 nearer += usize::from(before.contains(test));
@@ -134,7 +161,7 @@ impl<'a> Asked<'a> {
         let unseen: Vec<_> = partial.iter().copied().filter(|test| leg.to.is_some() && !placed.contains(*test)).collect();
         let further = cut.len() - nearer;
 
-        let again = |leg: Leg| format!("the same command with {}", leg.spelled());
+        let again = |leg: Leg| format!("the same {} with {}", if leg.environment { "run" } else { "command" }, leg.spelled());
         let one = |count: usize, one: &'static str, more: &'static str| if count == 1 { one } else { more };
         let mut notes = Vec::new();
         notes.extend(entered.map(|(said, unplaced)| {
@@ -152,7 +179,7 @@ impl<'a> Asked<'a> {
             notes.push(format!("{} placed in this leg by the hops {} ran to a changed file", unwhole(held), one(held, "it", "they")));
         }
         if let Some(to) = leg.to {
-            let next = again(Leg { from: to + 1, to: None });
+            let next = again(Leg { from: to + 1, to: None, ..leg });
             if further > 0 {
                 notes.push(format!("{} {} left for a later leg: {next} runs {}", many(further, "selected test file"), one(further, "is", "are"), one(further, "it", "them")));
             }

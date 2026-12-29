@@ -1,5 +1,7 @@
 /** A recorded suite's selection, as the addon answers it (`native/src/select_napi.rs`). */
 
+// compass: variance-authority.reach
+
 export interface SelectionAsked {
   readonly root: string;
   readonly suite?: string;
@@ -12,6 +14,12 @@ export interface SelectionAsked {
   readonly since?: string;
   /** The hops asked for, as `--at-distance` spells them. */
   readonly atDistance?: string;
+  /** The environment asked for the hops, so the notes name its variable. */
+  readonly environment?: boolean;
+  /** Another leg runs what this one leaves. */
+  readonly partition?: boolean;
+  /** What to say of where `located` came from. */
+  readonly source?: string;
   readonly noGit: boolean;
 }
 

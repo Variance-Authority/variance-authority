@@ -63,6 +63,8 @@ pub(super) struct Request<'a> {
     pub(super) format: Option<&'a str>,
     pub(super) no_git: bool,
     pub(super) leg: Option<Leg>,
+    /// What the caller says of where `located` came from.
+    pub(super) source: Option<&'a str>,
 }
 
 struct Snapshot {
@@ -221,7 +223,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let handed = request.patch.is_some();
     let standing::Standing { stands, mut notes } = standing::standing(root, &file, commit, &coverage, &dictionary, handed)?;
-    notes.splice(0..0, probes);
+    notes.splice(0..0, request.source.map(str::to_owned).into_iter().chain(probes));
     let now = if handed { None } else { Some(source::Worktree::take(root, request.no_git)?) };
     let (patch, past) = match (request.patch, &now) {
         (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
@@ -395,8 +397,9 @@ fn installs(file: &str) -> bool {
 
 /// The answer without a record: the imports choose, and a job runs.
 fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, case_only: bool) -> Option<(String, String)> {
+    let source: Vec<_> = request.source.map(str::to_owned).into_iter().collect();
     if held.job {
-        return render::unmeasured(at, request.format, case_only, request.leg);
+        return render::unmeasured(at, request.format, case_only, request.leg, &source);
     }
     let (mut files, base) = match (request.patch, request.since) {
         (Some(patch), _) => (patch::changes(patch)?, None),
@@ -412,10 +415,10 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
         let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg, changed: &read };
-        return render::before(&on, &reason, &rests, &[], None);
+        return render::before(&on, &reason, &rests, &source, None);
     }
     let (ground, from) = render::missing(at, case_only);
-    let fell = imports::Fell { ground, from, at, format: request.format, leg: request.leg };
+    let fell = imports::Fell { ground, from, at, format: request.format, leg: request.leg, source };
     let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
     imports::fallback(&tree, &changed, &failed, &install, fell)
 }

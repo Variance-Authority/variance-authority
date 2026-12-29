@@ -19,26 +19,28 @@ interface Answered extends Omit<TestSelection, 'causes' | 'at' | 'commit' | 'sou
     readonly mainline?: readonly string[];
     readonly added?: readonly string[];
     readonly unheld?: readonly string[];
+    readonly unrunAtHead?: readonly string[];
     readonly job?: boolean;
   };
 }
 
 /** The selection of one suite's record, or `undefined` where the addon cannot read it. */
 export function recordedSelection(asked: SelectionAsked, source?: RecordSource): SuiteReading | undefined {
-  const answered = selectRecorded(asked);
+  const answered = selectRecorded(source === undefined ? asked : { ...asked, source: source.says });
   if (answered === undefined) return undefined;
   const { reasons = [], selected, journal, held, ...said } = JSON.parse(answered.answer) as Answered;
-  const some = (key: 'mainline' | 'added' | 'unheld') => (held?.[key]?.length ? { [key]: held[key] } : {});
+  const some = (key: 'mainline' | 'added' | 'unheld' | 'unrunAtHead') => (held?.[key]?.length ? { [key]: held[key] } : {});
   const reading: TestSelection = {
     ...said,
     ...journal,
-    ...(source === undefined ? {} : { source, notes: [source.says, ...said.notes] }),
+    ...(source === undefined ? {} : { source }),
     ...(selected === undefined ? {} : {
       causes: selected.map(({ test, reasons: named }) => ({ test, via: named.map((at) => reasons[at]!) })),
     }),
     ...some('mainline'),
     ...some('added'),
     ...some('unheld'),
+    ...some('unrunAtHead'),
     ...(held?.job === true ? { job: true } : {}),
   };
   const edited = reading.distances !== undefined || reading.ground === 'before' ? held?.changed : undefined;

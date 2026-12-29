@@ -22,6 +22,12 @@ pub struct SelectionAsked {
     pub since: Option<String>,
     /// The hops asked for, as `--at-distance` spells them.
     pub at_distance: Option<String>,
+    /// The environment asked for the hops, so the notes name its variable.
+    pub environment: Option<bool>,
+    /// Another leg runs what this one leaves.
+    pub partition: Option<bool>,
+    /// What to say of where `located` came from.
+    pub source: Option<String>,
     pub no_git: bool,
 }
 
@@ -37,7 +43,12 @@ pub struct SelectionAnswered {
 #[napi]
 pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
     let leg = match asked.at_distance.as_deref() {
-        Some(raw) => Some(Leg::parse(raw)?),
+        Some(raw) => {
+            let mut leg = Leg::parse(raw)?;
+            leg.environment = asked.environment.unwrap_or_default();
+            leg.partition = asked.partition.unwrap_or_default();
+            Some(leg)
+        }
         None => None,
     };
     // The record is kept under the checkout's physical name, whichever link it was asked through.
@@ -51,6 +62,7 @@ pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
         since: asked.since.as_deref(),
         format: Some(NODE),
         no_git: asked.no_git,
+        source: asked.source.as_deref(),
         leg,
     };
     let (answer, notes) = record::answer(super::checkout(&from), request, &mut |line| eprint!("{line}"))?;

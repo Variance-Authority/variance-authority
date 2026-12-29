@@ -60,7 +60,7 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
     let root = checkout(from);
     let execution = execution.map(|at| from.join(at));
     let patch = diff.map(|at| std::fs::read_to_string(from.join(at))).transpose().ok()?;
-    let recorded = record::Request { suite, execution: execution.as_deref(), located: None, patch: patch.as_deref(), since, format, no_git, leg };
+    let recorded = record::Request { suite, execution: execution.as_deref(), located: None, patch: patch.as_deref(), since, format, no_git, leg, source: None };
     if let Some(answer) = record::answer(root, recorded, waiting) {
         return Some(answer);
     }

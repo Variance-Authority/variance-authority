@@ -10,7 +10,7 @@ fn tree() -> RuntimeTree {
 }
 
 fn fell(format: Option<&str>) -> Fell<'_> {
-    Fell { ground: "missing", from: "no execution journal at x".to_owned(), at: "x", format, leg: None }
+    Fell { ground: "missing", from: "no execution journal at x".to_owned(), at: "x", format, leg: None, source: Vec::new() }
 }
 
 #[test]

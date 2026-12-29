@@ -41,6 +41,8 @@ pub(super) struct Fell<'a> {
     pub(super) at: &'a str,
     pub(super) format: Option<&'a str>,
     pub(super) leg: Option<Leg>,
+    /// What is said of where the record was looked for.
+    pub(super) source: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -56,6 +58,14 @@ struct Answer<'a> {
     stale: Vec<String>,
     #[serde(flatten)]
     leg: Option<render::Uncut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held: Option<Held<'a>>,
+}
+
+/// What only a caller in process reads.
+#[derive(Serialize)]
+struct Held<'a> {
+    unheld: Vec<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -82,12 +92,17 @@ pub(super) fn fallback<'a>(
         unchanged: changed.is_empty(),
         stale: None,
     };
+    let unheld = render::sorted(walked.unheld.iter().copied());
     let Choice { selected, left, because, mut notes } = choose(tree.files(), failed.iter().map(String::as_str), &walked, &fell.from);
 
     let says = install.notes(false).into_iter().chain(install.says.iter().cloned());
     notes.splice(0..0, fell.leg.map(Leg::fell).into_iter().chain(says));
+    notes.extend(fell.source);
     let mut only = reach.files();
     only.extend(failed.iter().map(String::as_str).filter(|test| !reach.holds(test)));
+    if fell.leg.is_some_and(Leg::later) {
+        only.clear();
+    }
     let mut err = format!("{because}.\n");
     render::say(&mut err, &notes, &[]);
     let out = if matches!(fell.format, Some("json" | render::NODE)) {
@@ -102,6 +117,7 @@ pub(super) fn fallback<'a>(
             unread: Vec::new(),
             stale: Vec::new(),
             leg: fell.leg.map(render::Uncut::of),
+            held: (fell.format == Some(render::NODE) && !unheld.is_empty()).then_some(Held { unheld }),
         };
         render::structured(fell.format, &answer)??
     } else {
