@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as addon from '../addon.js';
 import { workingTreeChanges } from '../working-tree-changes.js';
-import { snapshotTree, workingTree } from './own-layer.js';
+import { selectionTree, snapshotTree, workingTree } from './own-layer.js';
 
 /**
  * The tree of the working state is written through a copy of the index, so
@@ -159,12 +160,24 @@ describe('the tree of the working state', () => {
     expect(snapshot.beside).toContain("'vendor/empty/' does not have a commit checked out");
   });
 
-  it('says what git said when it cannot write the tree at all', () => {
+  it('says what git said when it cannot write the tree at all', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
     execFileSync('git', ['init', '--quiet'], { cwd: root });
     writeFileSync(join(root, '.git', 'index'), 'no index');
 
     expect((snapshotTree(root) as { unwritten: string }).unwritten).toContain('index file');
+    await expect(selectionTree(root, false)).resolves.toMatchObject({ unwritten: expect.stringContaining('index file') });
+  });
+
+  it('reports why the scanner could not capture the checkout', async () => {
+    const loader = vi.spyOn(addon, 'native').mockReturnValue(undefined);
+    const refusal = vi.spyOn(addon, 'nativeRefusal').mockReturnValue('unsupported platform');
+    try {
+      await expect(selectionTree('.', false)).resolves.toEqual({ unwritten: 'unsupported platform' });
+    } finally {
+      loader.mockRestore();
+      refusal.mockRestore();
+    }
   });
 
   it('is absent in a directory git does not hold', () => {
