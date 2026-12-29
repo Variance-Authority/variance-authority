@@ -11,6 +11,7 @@ use serde_json::Value;
 use super::prose_list;
 use crate::commit_text::absent;
 use crate::import_choice::many;
+use crate::journey_columns::FileFrame;
 use crate::last_run::last_finished;
 use crate::order::code_unit;
 use crate::record_coverage::{Coverage, Text};
@@ -31,15 +32,23 @@ pub(super) struct Standing {
 
 /// How the tests stand, or why the runs record cannot say. A `handed` patch is the whole
 /// change, so its stands are named and not read.
-pub(super) fn standing(root: &Path, file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, handed: bool) -> Result<Standing, String> {
-    let runs = file.with_extension("runs.json");
+pub(super) fn standing(root: &Path, file: &str, frame: &FileFrame, commit: &str, coverage: &Coverage, text: &Text<'_>, handed: bool) -> Result<Standing, String> {
+    let stem = file.strip_suffix(".bin").unwrap_or(file);
+    let runs = format!("{stem}.runs.json");
+    let missing = || assumed(coverage, commit, handed, "no runs record lies beside the snapshot");
     let answer = match fs::read(&runs) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(assumed(coverage, commit, handed, "no runs record lies beside the snapshot")),
-        Err(error) => Err(format!("the runs record at {} could not be read: {error}", runs.display())),
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|error| format!("the runs record at {} is not JSON: {error}", runs.display()))
-            .and_then(|parsed| read(root, commit, coverage, text, handed, parsed)
-                .ok_or_else(|| format!("the runs record at {} could not be read", runs.display()))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(missing()),
+        Err(error) => Err(format!("the runs record at {runs} could not be read: {error}")),
+        Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
+            .map_err(|error| format!("the runs record at {runs} is not JSON: {error}"))
+            .and_then(|parsed| {
+                if file.ends_with(".local.bin") && !parsed.get("snapshot").and_then(Value::as_str)
+                    .is_some_and(|expected| frame.digest().is_ok_and(|actual| expected == actual)) {
+                    return Ok(missing());
+                }
+                read(root, commit, coverage, text, handed, parsed)
+                    .ok_or_else(|| format!("the runs record at {runs} could not be read"))
+            }),
     };
     match answer {
         Err(why) if handed => Ok(Standing { stands: Vec::new(), notes: vec![format!(

@@ -5,7 +5,6 @@ import type { ExecutionNarrowing, TestDistance } from '@variance-authority/sense
 import type { LeftToMainline } from './mainline-owned.fixture.js';
 import { many } from './prose-counts.js';
 import type { SelectInstall } from './select-beyond.js';
-import type { FallbackAnswer } from './select-fallback.fixture.js';
 import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.fixture.js';
 import type { TestSelection } from './select.js';
 import type { RecordSource } from './suite-base.js';
@@ -96,8 +95,6 @@ export interface SelectInput {
   readonly install?: SelectInstall;
   /** Journal edits including empty additions, or all moved paths for a before change, preserved for shards. */
   readonly edited?: readonly string[];
-  /** What the imports selected when the record could not narrow. */
-  readonly fell?: FallbackAnswer;
   /** The suite is a job: a command no import reaches, which every doubt runs. */
   readonly job?: true;
   readonly ground: SelectGround;

@@ -64,7 +64,6 @@ struct Through {
 
 #[derive(Default)]
 pub(super) struct Installed {
-    compared_movement: bool,
     pub(super) install: Option<Install>,
     /// The sentences that say what was read as changed whole.
     pub(super) says: Vec<String>,
@@ -86,15 +85,10 @@ pub(super) struct Unknown {
     commit: String,
     tests: usize,
     pub(super) why: String,
+    older: bool,
 }
 
 impl Installed {
-    pub(super) fn older_note(&self, stale: Option<&str>) -> Option<String> {
-        stale.filter(|_| self.compared_movement).map(|why| format!(
-            "{why}, so the changed install's reach could not be established, so only the tests the older index reaches were selected for it"
-        ))
-    }
-
     /// Whether the install since `stand`, or since the journal, cannot be compared.
     pub(super) fn doubts(&self, stand: Option<usize>) -> bool {
         self.unknown.iter().any(|one| one.stand == stand)
@@ -113,9 +107,10 @@ impl Installed {
 
 impl Unknown {
     fn note(&self, runs: bool) -> String {
-        let Unknown { stand, commit, tests, why } = self;
+        let Unknown { stand, commit, tests, why, older } = self;
         let at = commit.get(..12).unwrap_or(commit);
         let says = match (runs, stand) {
+            (false, _) if *older => format!("{why}, so only the tests the older index reaches were selected for it"),
             (false, _) => format!("{why}, so no test was selected for it"),
             (true, None) => format!("{why}, so every test file read from the journal's commit {at} runs"),
             (true, Some(_)) => format!("{why}, so {}", if *tests == 1 { "it runs" } else { "they run" }),
@@ -133,24 +128,24 @@ pub(super) fn whole(files: &mut Vec<patch::File<'_>>, reached: &BTreeSet<String>
 /// The files the install reaches where only `changed` moved since `at`, or none where it cannot be compared.
 pub(super) fn reached(root: &Path, at: &str, changed: &[String], tree: &RuntimeTree) -> Option<BTreeSet<String>> {
     let mut files: Vec<_> = changed.iter().filter(|file| installs(file)).map(|file| patch::File::part(file.clone(), Vec::new())).collect();
-    let told = installed(root, at, None, tree, &mut files, &mut []);
+    let told = installed(root, at, None, tree, None, &mut files, &mut []);
     told.unknown.is_empty().then_some(told.files)
 }
 
 /// The install of a change no record holds, which is since `base` or is a handed patch; none where git has no such base.
-pub(super) fn since(root: &Path, base: Option<&str>, tree: &RuntimeTree, files: &mut Vec<patch::File<'_>>) -> Option<Installed> {
+pub(super) fn since(root: &Path, base: Option<&str>, tree: &RuntimeTree, stale: Option<&str>, files: &mut Vec<patch::File<'_>>) -> Option<Installed> {
     if !files.iter().any(|file| installs(&file.change.file)) {
         return Some(Installed::default());
     }
-    let Some(base) = base else { return Some(installed(root, "", Some(PATCH), tree, files, &mut [])) };
+    let Some(base) = base else { return Some(installed(root, "", Some(PATCH), tree, stale, files, &mut [])) };
     let at = super::mainline_fork::said(root.to_str()?, &["merge-base", base, "HEAD"])?;
     let named = format!("at {base}");
-    Some(installed(root, &at, (base != at).then_some(&named), tree, files, &mut []))
+    Some(installed(root, &at, (base != at).then_some(&named), tree, stale, files, &mut []))
 }
 
 /// Compare the install of each change set, and add to it, as changed whole, the files its install reaches.
 /// `named` says what the first is since, where that is not `commit` in the working tree.
-pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree: &RuntimeTree, files: &mut Vec<patch::File<'p>>, since: &mut [Since<'p>]) -> Installed {
+pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree: &RuntimeTree, stale: Option<&str>, files: &mut Vec<patch::File<'p>>, since: &mut [Since<'p>]) -> Installed {
     let mut told = Installed::default();
     let handed = named == Some(PATCH);
     let mut groups = vec![(commit.to_owned(), None, 0, files, None)];
@@ -165,6 +160,7 @@ pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree
     let mut checkout_installs = HashMap::new();
     let mut reaching = Vec::new();
     let mut uncompared = Vec::new();
+    let mut unconfirmed = HashSet::new();
     let mut patch_install = None;
     for (at, stand, tests, files, lost) in groups {
         let (lockfile, packages, after, moved) = match compared(root, &at, handed, files, &mut checkout_installs, &mut patch_install) {
@@ -174,14 +170,25 @@ pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree
                 // The imports choose a lost stand's tests whatever its install says.
                 match lost {
                     Some(lost) => *lost = Some(why),
-                    None => told.unknown.push(Unknown { stand: stand.map(|(stand, _)| stand), commit: at, tests, why }),
+                    None => told.unknown.push(Unknown { stand: stand.map(|(stand, _)| stand), commit: at, tests, why, older: false }),
                 }
                 continue;
             }
             Some(Compared::Known { lockfile, packages, after, moved }) => (lockfile, packages, after, moved),
         };
-        told.read.extend(files.iter().map(|file| &file.change.file).filter(|file| installs(file) && (lockfile.as_ref() == Some(file) || file.ends_with("package.json"))).cloned());
-        told.compared_movement |= !packages.is_empty() || !moved.is_empty();
+        let compared = files.iter().map(|file| &file.change.file)
+            .filter(|file| installs(file) && (lockfile.as_ref() == Some(file) || file.ends_with("package.json")));
+        let movement = !packages.is_empty() || !moved.is_empty();
+        // An older graph can name importers it knows, but leaves the install's full reach unread.
+        if let Some(why) = stale.filter(|_| movement) {
+            unconfirmed.extend(compared.cloned());
+            told.unknown.push(Unknown {
+                stand: stand.as_ref().map(|(index, _)| *index), commit: at.clone(), tests,
+                why: format!("{why}, so the changed install's reach could not be established"), older: true,
+            });
+        } else {
+            told.read.extend(compared.cloned());
+        }
         let from = match (&stand, named) {
             (None, Some(named)) => named.to_owned(),
             (None, None) => format!("at {}", &at[..12]),
@@ -206,6 +213,7 @@ pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree
     if !told.doubts(None) {
         told.read.extend(uncompared);
     }
+    told.read.retain(|file| !unconfirmed.contains(file));
     if !reaching.is_empty() {
         let (install, says) = told_of(&reaching);
         told.install = Some(install);

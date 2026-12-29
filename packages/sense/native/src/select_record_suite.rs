@@ -64,7 +64,8 @@ pub(super) fn unknown_suite(root: &Path, requested: Option<&str>) -> Option<Stri
         None => Some(format!("the suite \"{name}\" is named, and {config_file} declares no suites; declare it there under \"suites\", with its kind")),
         Some(suites) => {
             let suites = suites.as_object()?;
-            let listed = suites.keys().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
+            let names = super::render::sorted(suites.keys().map(String::as_str));
+            let listed = names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
             (!suites.contains_key(name)).then(|| format!("the suite \"{name}\" is not declared in {config_file}, which declares {listed}"))
         }
     }
@@ -137,8 +138,12 @@ impl Snapshot {
             return matches(false) && !matches(true);
         }
         let named = |kept: bool| {
-            let globs = self.ignore.iter().flatten().filter(move |glob| glob.starts_with('!') == kept);
-            globs.map(|glob| glob.trim_start_matches('!')).any(|glob| fast_glob::glob_match(glob, file))
+            let mut globs = self.ignore.iter().flatten().filter(move |glob| glob.starts_with('!') == kept);
+            globs.any(|glob| {
+                let pattern = glob.trim_start_matches('!').trim_start_matches("./");
+                let root = pattern.trim_end_matches("/**");
+                fast_glob::glob_match(pattern, file) || (root != pattern && fast_glob::glob_match(root, file))
+            })
         };
         named(false) && !named(true)
     }

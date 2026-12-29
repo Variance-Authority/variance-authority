@@ -1,8 +1,14 @@
 # What a skipped test promises
 
 [Variance Authority](README.md) leaves a test file out of a run when the record
-of its last run shows it ran none of the code you changed. The whole-suite run
-on your main branch is where a test a skip hid fails.
+of its last run shows it ran none of the code you changed. Where there is no
+record of a test file, it is left out when it imports no changed file. When the
+record cannot answer for the whole suite, the first line of output names why,
+and imports decide for every test file, in CI and on a laptop alike. A record
+that is there but cannot be read stops the command. A changed file that no
+import connects to a test runs no test, and the output names it, so you can
+declare which test reads it. The whole-suite run on your main branch is where a
+test a skip hid fails.
 
 To see what it would have done on your own pull requests before it skips
 anything, go to [try it before it skips anything](#try-it-before-it-skips-anything).

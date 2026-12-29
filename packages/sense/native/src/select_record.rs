@@ -155,7 +155,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         return unread(format!("git could not read the text {} holds", &commit[..12]));
     }
     let handed = request.patch.is_some();
-    let standing = recorded_commit.map_or_else(|| Ok(standing::Standing::default()), |commit| standing::standing(root, &file, commit, &coverage, &dictionary, handed));
+    let standing = recorded_commit.map_or_else(|| Ok(standing::Standing::default()), |commit| standing::standing(root, at, &opened, commit, &coverage, &dictionary, handed));
     let standing::Standing { stands, mut notes } = match standing {
         Ok(standing) => standing,
         Err(why) => {
@@ -186,7 +186,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let Some(source::Indexed { tree, stale: stale_index }) = &source::read(root, request.no_git, held.tsconfig.clone(), &names) else { return Some(unmeasured::unindexed(&index)) };
     // What only the mainline's install reaches is not the checkout's change.
     let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
-    let installed = install::installed(root, commit, handed.then_some(install::PATCH), tree, &mut files, &mut since);
+    let installed = install::installed(root, commit, handed.then_some(install::PATCH), tree, stale_index.as_deref(), &mut files, &mut since);
     for one in &mut since {
         one.ignored = cut(&mut one.files);
     }
@@ -232,7 +232,6 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, (held.job, own.is_some()), |stand| installed.note(stand, held.job && own.is_none())));
     notes.extend(declared);
     notes.extend(installed.says.iter().cloned());
-    notes.extend(installed.older_note(stale_index.as_deref()));
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
     for (row, &id) in coverage.module_path.iter().enumerate() {

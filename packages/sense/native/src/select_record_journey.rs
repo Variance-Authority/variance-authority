@@ -61,11 +61,11 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
         _ => return Some(Err("a journey file names no commit, so the change has to be given: pass `--diff <patch>` (`-` reads stdin) or `--since <ref>`".to_owned())),
     };
     let Some(mut files) = patch::changes(&text) else { return Some(unparsed()) };
-    let mut ignored: Vec<String> = files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file).collect();
-    sort(&mut ignored);
     let names: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
     let source::Indexed { tree, stale } = source::read(root, request.no_git, held.tsconfig.clone(), &names)?;
-    let installed = install::since(root, request.since, &tree, &mut files)?;
+    let installed = install::since(root, request.since, &tree, stale.as_deref(), &mut files)?;
+    let mut ignored: Vec<String> = files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file).collect();
+    sort(&mut ignored);
     let mut notes: Vec<String> = request.source.map(str::to_owned).into_iter().chain(unwritten).collect();
     let named: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
     let changed: HashSet<&str> = named.iter().map(String::as_str).collect();
@@ -75,12 +75,10 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     }
     let mut declared = Vec::new();
     if let Some((reason, paths)) = resting(root, &tree, &held.before, held.suite.as_deref(), ("this diff", &changed), &mut declared) {
-        return render::before(&rests, &reason, &paths, &[notes, declared, installed.says].concat(), None).map(Ok);
+        return render::before(&rests, &reason, &paths, &[notes, declared].concat(), None).map(Ok);
     }
     notes.extend(installed.notes(false));
     notes.extend(declared);
-    notes.extend(installed.says.iter().cloned());
-    notes.extend(installed.older_note(stale.as_deref()));
 
     let (changes, readings) = read(root.to_str()?, &tree, held, files)?;
     let readers = tree.declared_readers(changes.iter().map(|change| change.file.as_str()).chain(ignored.iter().map(String::as_str)));

@@ -36,7 +36,7 @@ pub(super) fn unsince(since: &str) -> Answered {
 
 /// Why a record is not read where the root config declares several suites and none is named.
 pub(super) fn unnamed<'a>(suites: impl Iterator<Item = &'a String>) -> String {
-    let names: Vec<_> = suites.map(|name| format!("\"{name}\"")).collect();
+    let names: Vec<_> = render::sorted(suites.map(String::as_str)).into_iter().map(|name| format!("\"{name}\"")).collect();
     format!(
         "the root variance.config.json declares the suites {}, and each records on its own; \
          pass `--suite <name>` to say which record to read",
@@ -78,7 +78,7 @@ pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at
     let Some(source::Indexed { tree, stale }) = source::read(root, request.no_git, held.tsconfig.clone(), &names) else {
         return Some(unindexed(&crate::published_index::source_index(root)?));
     };
-    let Some(install) = install::since(root, base.as_deref(), &tree, &mut files) else {
+    let Some(install) = install::since(root, base.as_deref(), &tree, stale.as_deref(), &mut files) else {
         return Some(request.since.map_or_else(|| baseless(&missing.from, request.ci), unsince));
     };
     let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
@@ -91,7 +91,7 @@ pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at
         return Some(Err(format!("the recorded execution journal at {at} could not be read: no execution journal exists at this path")));
     }
     let mut source = source;
-    source.extend(install.older_note(stale.as_deref()));
+    source.extend(install.notes(false));
     let fell = imports::Fell { missing, at, format: request.format, leg: request.leg, source };
     let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
     imports::fallback(&tree, &changed, &failed, &install, fell).map(Ok)

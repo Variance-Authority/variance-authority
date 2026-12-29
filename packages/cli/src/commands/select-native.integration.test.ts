@@ -5,6 +5,7 @@ import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
 import { landRun } from '@variance-authority/sense/landing';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { recordOfCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
@@ -22,6 +23,7 @@ it.each([
   { format: 'json', edit: 'since' },
   { format: 'plain', edit: 'declared' },
   { format: 'json', edit: 'load' },
+  { format: 'json', edit: 'ignore-install' },
 ])('selects a $edit patch from a journey in $format with Node absent from PATH', ({ format, edit }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/choose.ts';
@@ -30,6 +32,11 @@ it.each([
   const root = checkout({
     [file]: source,
     [tests[0]!]: "import '../packages/lib/src/choose.js';\n",
+    ...(edit === 'ignore-install' ? {
+      'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ignore: ['yarn.lock'] } } }),
+      'yarn.lock': '# yarn lockfile v1\n\nwidget@^1:\n  version "1.0.0"\n',
+      [file]: "import 'widget';\n" + source,
+    } : {}),
     ...(edit === 'declared' ? { [tests[1]!]: '/// <depends path="../packages/lib/src/choose.ts" />\n' } : {}),
     ...(edit === 'since' ? { 'yarn.lock': '# yarn lockfile v1\n' } : {}),
   });
@@ -56,7 +63,10 @@ it.each([
     }
     const patch = '.git/change.patch';
     const change = edit === 'since' ? ['--since', 'HEAD'] : ['--diff', edit === 'stdin' ? '-' : patch];
-    if (edit !== 'since' && edit !== 'stdin') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
+    if (edit === 'ignore-install') {
+      writeFileSync('yarn.lock', '# yarn lockfile v1\n\nwidget@^1:\n  version "1.1.0"\n');
+      writeFileSync(patch, execFileSync('git', ['diff', '--', 'yarn.lock']));
+    } else if (edit !== 'since' && edit !== 'stdin') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
     const args = ['select', '--execution', execution, ...change, '--format', format];
     const { native, oracle } = commands(root);
     const input = edit === 'stdin' ? handed : undefined;
@@ -64,7 +74,7 @@ it.each([
     const expected = oracle(args, input);
     expect(expected.status, expected.stderr).toBe(0);
     if (format === 'plain') expect(expected.stdout).toBe(edit === 'declared' ? '' : `${tests[1]}\n`);
-    else expect(JSON.parse(expected.stdout)).toMatchObject({ ground: 'read', skip: edit === 'comment' ? tests : [tests[1]] });
+    else expect(JSON.parse(expected.stdout)).toMatchObject({ ground: 'read', skip: edit === 'comment' ? tests : edit === 'ignore-install' ? [] : [tests[1]] });
     expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
   } finally {
     process.chdir(previous);
@@ -72,7 +82,7 @@ it.each([
   }
 });
 
-it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance', 'ignore-lockfile', 'ignore-exception', 'handed-manifest'] as const)(
+it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance', 'ignore-lockfile', 'ignore-exception', 'ignore-dot', 'ignore-globstar-root', 'handed-manifest', 'external-record', 'local-record'] as const)(
   'reads the named suite coverage against a %s change',
   async (edit) => {
     const previous = process.cwd();
@@ -80,12 +90,15 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
     const source = 'export function first() {\n  return 1;\n}\nexport function second() {\n  return 2;\n}\n';
     const tests = ['test/first.test.ts', 'test/incomplete.test.ts', 'test/second.test.ts'] as const;
     const handed = edit === 'handed' || edit === 'handed-manifest';
+    const explicit = edit === 'external-record' || edit === 'local-record';
     const before = edit === 'before-read' || edit === 'before-clear' ? ['src/setup.ts'] : undefined;
-    const ignore = edit === 'ignore-lockfile' ? ['yarn.lock'] : edit === 'ignore-exception' ? ['src/*.ts', '!src/@(widget|other).ts'] : undefined;
+    const ignore = edit === 'ignore-lockfile' ? ['yarn.lock'] : edit === 'ignore-exception' ? ['src/*.ts', '!src/@(widget|other).ts']
+      : edit === 'ignore-dot' ? ['src/*', '!./src/widget.ts']
+      : edit === 'ignore-globstar-root' ? ['src/*', '!src/widget.ts/**'] : undefined;
     const lockfile = (version: string) => `# yarn lockfile v1\n\nwidget@^1:\n  version "${version}"\n`;
     const root = checkout({
       'variance.config.json': JSON.stringify({
-        suites: { unit: { kind: 'unit', before, ignore, ...(edit === 'file-use' ? { precision: 'file-use' } : {}) }, ...(handed ? {} : { other: { kind: 'integration' } }) },
+        suites: { unit: { kind: 'unit', before, ignore, ...(edit === 'file-use' ? { precision: 'file-use' } : {}) }, ...(handed || explicit ? {} : { other: { kind: 'integration' } }) },
       }),
       [file]: source,
       ...(edit === 'ignore-lockfile' ? { 'yarn.lock': lockfile('1.0.0') } : {}),
@@ -98,7 +111,8 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
     });
     try {
       const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-      const journal = testCoverageFile(root, { suite: 'unit' });
+      const journal = explicit ? join(root, '.git', edit === 'local-record' ? 'coverage.local.bin' : 'coverage.va')
+        : testCoverageFile(root, { suite: 'unit' });
       mkdirSync(dirname(journal), { recursive: true });
       const coverage: TestCoverage = {
         version: 3, instrumentation: INSTRUMENTATION_ID, commit,
@@ -118,6 +132,7 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       if (edit === 'case-only') writeFileSync(journal, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [], modules: [] }) }));
       else if (edit === 'landed') await landRun(journal, coverage, root);
       else if (edit !== 'missing') await writeTestCoverage(journal, coverage);
+      if (explicit) writeFileSync(commitRunsFile(journal), JSON.stringify({ commit, files: tests }));
       const { native, oracle, withNode } = commands(root);
       if (edit === 'ignore-lockfile') writeFileSync('yarn.lock', lockfile('1.1.0'));
       else if (edit === 'handed-manifest') {
@@ -130,7 +145,7 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
         const indexed = oracle(['index', '--wait']);
         expect(indexed.status, indexed.stderr).toBe(0);
       }
-      const args = ['select', '--format', 'json', ...(handed ? ['--execution', journal, '--diff', patch] : ['--suite', 'unit'])];
+      const args = ['select', '--format', 'json', ...(handed ? ['--execution', journal, '--diff', patch] : explicit ? ['--execution', journal] : ['--suite', 'unit'])];
       if (edit === 'distance') args.push('--at-distance', '0-');
       const expected = oracle(args);
       expect(expected.status, expected.stderr).toBe(0);
@@ -148,8 +163,10 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       const actual = edit === 'ignore-exception' ? withNode(args) : native(args);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
       if (edit === 'ignore-lockfile') expect(JSON.parse(actual.stdout).install).toMatchObject({ packages: ['widget'] });
-      if (edit === 'ignore-exception') expect(JSON.parse(actual.stdout).ignored).toEqual([]);
+      if (edit === 'ignore-exception' || edit === 'ignore-dot' || edit === 'ignore-globstar-root') expect(JSON.parse(actual.stdout).ignored).toEqual([]);
       if (edit === 'handed-manifest') expect(JSON.parse(actual.stdout).install).toMatchObject({ moved: ['src/package.json'] });
+      if (edit === 'external-record') expect(actual.stderr).not.toContain('no runs record lies beside the snapshot');
+      if (edit === 'local-record') expect(actual.stderr).toContain('no runs record lies beside the snapshot');
       if (edit === 'handed') {
         const conflict = native([...args, '--suite', 'unit']);
         expect([conflict.status, conflict.stdout]).toEqual([2, '']);
