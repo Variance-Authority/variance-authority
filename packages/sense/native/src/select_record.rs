@@ -227,10 +227,14 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         Some(now) => stands::since(root, stands, commit, now, &files)?,
         None => Vec::new(),
     };
-    let mut ignored = Vec::new();
-    for files in since.iter_mut().map(|one| &mut one.files).chain([&mut files]) {
-        ignored.extend(files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file));
+    let cut = |files: &mut Vec<patch::File<'_>>| -> Vec<String> {
+        files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file).collect()
+    };
+    for one in &mut since {
+        one.ignored = cut(&mut one.files);
     }
+    let here = cut(&mut files);
+    let mut ignored: Vec<_> = since.iter().flat_map(|one| &one.ignored).chain(&here).cloned().collect();
     ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
     ignored.dedup();
     let names: Vec<String> = since.iter().flat_map(|one| &one.files).chain(&files).map(|file| file.change.file.clone()).collect();
@@ -252,12 +256,12 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         _ => None,
     };
     let own = own.map(|mut own| {
-        own.files.retain(|file| !held.ignores(&file.change.file));
+        let ignored = cut(&mut own.files);
         install::whole(&mut own.files, &own.installed);
-        own
+        (own, ignored)
     });
     // A branch that moves what its suite rests on runs all of it.
-    let own = own.filter(|own| rests("this diff", &own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
+    let own = own.filter(|(own, _)| rests("this diff", &own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
     if own.is_none() && doubts(None) && (0..since.len()).all(|stand| doubts(Some(stand))) {
         let on = render::Rests { at, commit: Some(commit), format: request.format, job: true, leg: request.leg, changed: &moved };
         return render::no_install(&on, &installed.unknown[0].why, &notes);
@@ -287,15 +291,12 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         rows.entry(name).or_default().push(row);
     }
     let built = built::Built::of(root, coverage.module_path.iter().map(|&id| dictionary.at(id)), &moved);
-    if moved.iter().any(|file| rows.contains_key(file) && language_of(file) != Some(Language::Module))
-        || !tree.declared_readers(moved.iter().copied().chain(ignored.iter().map(String::as_str))).is_empty()
-    {
-        return None;
-    }
     let asked: Vec<_> = files
         .iter()
-        .filter(|file| !file.created && language_of(&file.change.file) == Some(Language::Module))
-        .map(|file| file.change.file.clone())
+        .filter(|file| !file.created)
+        .map(|file| &file.change.file)
+        .filter(|file| rows.contains_key(file.as_str()) || language_of(file) == Some(Language::Module))
+        .cloned()
         .collect();
     let recorded = crate::commit_text::read(root_text, &[commit.to_owned()], &[asked]).ok()?;
     if !recorded.refused.is_empty() {
@@ -323,7 +324,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         declines: held.declines,
     };
 
-    let mut all = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files)?;
+    let mut all = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files, &here)?;
     for one in &since {
         one.charge(&mut all, &held, (&coverage, &dictionary), &known, &proven)?;
     }
@@ -344,8 +345,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     stands::pick(&mut all.state, coverage.test_path.len() as u32, &rested, since.iter().zip(&stood));
     stands::doubted(&mut all.state, coverage.test_path.len() as u32, &since, doubts);
     let own = match &own {
-        Some(own) => {
-            let mut mine = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files)?;
+        Some((own, ignored)) => {
+            let mut mine = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files, ignored)?;
             lost().for_each(|(one, _)| one.imported(&mut mine.state, (&coverage, &dictionary), tree, held.job));
             Some(render::Mine { own, state: mine.state })
         },

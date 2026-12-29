@@ -19,6 +19,7 @@ use crate::source_query::RuntimeTree;
 pub(super) struct Since<'p> {
     pub(super) stand: Stand,
     pub(super) files: Vec<patch::File<'p>>,
+    pub(super) ignored: Vec<String>,
     pub(super) lost: Option<Lost>,
 }
 
@@ -55,7 +56,7 @@ pub(super) fn since<'p>(root: &Path, stands: Vec<Stand>, commit: &str, now: &Wor
             Some((names, _)) => names.iter().map(|name| patch::File::part(name.clone(), Vec::new())).collect(),
             None => full.iter().map(patch::File::again).collect(),
         };
-        Some(Since { stand, files, lost: Some(Lost { base: base.clone(), why: None }) })
+        Some(Since { stand, files, ignored: Vec::new(), lost: Some(Lost { base: base.clone(), why: None }) })
     });
     let whole: HashMap<_, _> = full.iter().map(|file| (file.change.file.as_str(), file)).collect();
     let read = |stand: Stand| {
@@ -72,7 +73,7 @@ pub(super) fn since<'p>(root: &Path, stands: Vec<Stand>, commit: &str, now: &Wor
                 }
             }
         }).collect();
-        Some(Since { stand, files, lost: None })
+        Some(Since { stand, files, ignored: Vec::new(), lost: None })
     };
     lost.chain(stands.into_iter().map(read)).collect()
 }
@@ -125,7 +126,7 @@ impl<'p> Since<'p> {
             all.state.without(&self.stand.tests);
             return Some(());
         }
-        let own = charge::charged(held, coverage, dictionary, known, proven, &self.files)?;
+        let own = charge::charged(held, coverage, dictionary, known, proven, &self.files, &self.ignored)?;
         all.state.without(&self.stand.tests);
         all.state.take_from(own.state, &self.stand.tests);
         for (into, from) in [(&mut all.stale, own.stale), (&mut all.unread, own.unread), (&mut all.declined, own.declined)] {

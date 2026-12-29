@@ -20,7 +20,7 @@ pub(super) struct Charged<'a, 'r> {
 }
 
 /// Charge `files`: all of the change since the record, or one side's part of
-/// it. `proven` says whether a text is the one those rows were recorded from.
+/// it, with those the suite ignores in `ignored`. `proven` says whether a text is the one those rows were recorded from.
 pub(super) fn charged<'a, 'r>(
     held: &Snapshot,
     coverage: &'r Coverage,
@@ -28,6 +28,7 @@ pub(super) fn charged<'a, 'r>(
     known: &rowless::Held<'r>,
     proven: &dyn Fn(&[usize], &str) -> bool,
     files: &'r [patch::File<'_>],
+    ignored: &'r [String],
 ) -> Option<Charged<'a, 'r>> {
     let tree = known.tree;
     let mut state = regions::Selection::new(coverage, dictionary, held.function_use);
@@ -85,7 +86,7 @@ pub(super) fn charged<'a, 'r>(
     stale.sort_unstable_by(|left, right| code_unit(left, right));
     let mut changed: Vec<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     changed.sort_unstable_by(|left, right| code_unit(left, right));
-    let unread = known.importers(&changed, &rowed, &mut state, &wholes, &mut readings)?;
+    let unread = known.importers(&changed, ignored, &rowed, &mut state, &wholes, &mut readings)?;
     let (unread, declined) = if held.declines { (Vec::new(), unread) } else { (unread, Vec::new()) };
     if held.by_file {
         let reach = if held.by_name { tree.reach_by_name(&changed, &moved(known, files)) } else { tree.reach(changed.iter().copied()) };

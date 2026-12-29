@@ -24,6 +24,18 @@ const [kinds, copy, viaBuild] = ['lib/src/kinds.ts', 'lib/dist/kinds.js', 'test/
 const built = { [kinds]: two, 'lib/package.json': '{"name":"lib"}', 'lib/tsconfig.json': '{"compilerOptions":{"outDir":"./dist","rootDir":"./src"}}', '.gitignore': 'dist\n', [viaBuild]: `import '../${copy}';\n` };
 const leg = (range: string) => ['--at-distance', range];
 const importsOuter = { 'yarn.lock': lock('1.0.0'), [b]: "import 'outer';\nimport '../src/b.js';\n" };
+const rate = { 'src/rate.json': '{"rate":1}\n' };
+const dearer = { 'src/rate.json': '{"rate":2}\n' };
+/** Test `b` declares the rate, which nothing imports. */
+const declares = { ...rate, [b]: '/// <depends path="../src/rate.json" />\nimport \'../src/b.js\';\n' };
+/** Test `b` declares a module nothing imports, which loads another. */
+const loads = { 'src/told.ts': "import './deep.js';\n", 'src/deep.ts': two, [b]: '/// <depends path="../src/told.ts" />\nimport \'../src/b.js\';\n' };
+/** A helper test `b` imports declares the rate. */
+const helped = { ...rate, 'test/help.ts': '/// <depends path="../src/rate.json" />\nexport {};\n', [b]: "import './help.js';\nimport '../src/b.js';\n" };
+/** Test `b` declares the file test `a` entered. */
+const entered = { [b]: '/// <depends path="../src/a.ts" />\nimport \'../src/b.js\';\n' };
+/** A file of a kind no reader here parses, which a plugin compiled and the record measured. */
+const viewed = { 'src/view.vue': two, [a]: "import '../src/a.js';\nimport '../src/view.vue';\n" };
 interface Case {
   /** The files the checkout wrote, or took away where the text is `null`. */
   readonly edit: Readonly<Record<string, string | null>>;
@@ -127,6 +139,18 @@ const cases: Readonly<Record<string, Case>> = {
   'the source index was never written and cannot be': { edit: body, skip: [b], alone: true, sealed: 'none' },
   'nothing is recorded and the source index cannot be written': { edit: body, skip: [b], alone: true, sealed: 'older', unrecorded: true },
   'the source index is shared': { edit: body, skip: [b], config: { share: { sourceIndex: true } } },
+  'a file a test declares is edited': { base: declares, edit: dearer, skip: [a] },
+  'a file a test declares is ignored and edited': { base: declares, edit: dearer, skip: [a], suite: { ignore: ['src/*.json'] } },
+  'an ignored file a test declares was committed since its run': { alone: true, base: declares, late: dearer, edit: body, stood: true, skip: [], suite: { ignore: ['src/*.json'] } },
+  'a module a declared file loads is edited': { base: loads, edit: { 'src/deep.ts': body['src/a.ts'] }, skip: [a] },
+  'a module a declared file loads is ignored and edited': { base: loads, edit: { 'src/deep.ts': body['src/a.ts'] }, skip: [a], suite: { ignore: ['src/deep.ts'] } },
+  'a helper a test imports declares the edited file': { base: helped, edit: dearer, skip: [a] },
+  'a helper declares the edited file, in a suite that reads no imports': { base: helped, edit: dearer, skip: [a, b], suite: { relations: false } },
+  'a declared file is edited, in a suite that reads no imports': { base: declares, edit: dearer, skip: [a], suite: { relations: false } },
+  'a file one test entered is declared by another': { base: entered, edit: body, skip: [] },
+  'a file one test entered is declared by another and ignored': { base: entered, edit: body, skip: [a], suite: { ignore: ['src/a.ts'] } },
+  'a measured file of a kind nothing here reads is edited': { base: viewed, edit: { 'src/view.vue': body['src/a.ts'] }, skip: [b] },
+  'a measured file of a kind nothing here reads is edited where no test ran, and its importers run': { base: viewed, edit: { 'src/view.vue': two.replace('return 2;', 'return 8;') }, skip: [b] },
   'the suite ignores a file': { edit: body, skip: [b], suite: { ignore: ['README.md'] } },
   'an edited file is one the suite ignores': { edit: { ...body, 'README.md': 'two\n', 'late.txt': 'two\n' }, skip: [b], suite: { ignore: ['*.{md,txt}', '!late.txt'] } },
   'the suite is read by symbol': { edit: body, skip: [b], suite: { precision: 'symbol' } },
@@ -187,7 +211,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     if (unrecorded !== true) await writeTestCoverage(journal, {
       version: 3, instrumentation: probes, ...(named === 'none' ? {} : { commit: named ?? commit }),
       tests: [a, b, ...(kinds in (base ?? {}) ? [viaBuild] : [])].map((file) => ({ file, complete: partial !== true || file !== b, preconditions: [] })),
-      modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : base === globs ? [['src/parts.ts', a]] : kinds in (base ?? {}) ? [[copy, viaBuild]] : [])].map(([file, test]) => ({
+      modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : base === globs ? [['src/parts.ts', a]] : base === viewed ? [['src/view.vue', a]] : kinds in (base ?? {}) ? [[copy, viaBuild]] : [])].map(([file, test]) => ({
         file: file!, instrumented: true, sourceDigest: digestString(two), blocks: file === copy && alone !== true ? [{ ordinal: 0, kind: 'module' as const, name: '', path: 'module', startLine: 1, endLine: 1, source: true, digest: digestString(copy), testFiles: [viaBuild] }] : [
           { ordinal: 0, kind: 'module', name: file!, path: 'module', startLine: 1, endLine: 6, source: true, digest: digestString(file!), testFiles: [test!] },
           { ordinal: 1, kind: 'function', name: 'first', path: 'first', startLine: 1, endLine: 3, source: true, digest: digestString('first'), testFiles: [test!] },

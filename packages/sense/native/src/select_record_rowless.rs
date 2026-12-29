@@ -17,6 +17,9 @@ use super::super::{patch, Read, Reading, Unread};
 use super::built::Built;
 use super::regions::{Reason, Selection};
 
+#[path = "select_record_declarers.rs"]
+mod declarers;
+
 /// What the record and the graph hold about the files a change meets.
 pub(super) struct Held<'r> {
     pub(super) root: &'r str,
@@ -144,6 +147,7 @@ impl<'r> Held<'r> {
         let name = file.change.file.as_str();
         let rows = self.rows(name);
         let verdict = match file.applied(before) {
+            _ if language_of(name) != Some(Language::Module) => Err(Unread::Language),
             None => Err(Unread::Hunk),
             Some(after) => crate::module_verdict::classified(name, before, &after).ok_or(Unread::Parse),
         };
@@ -321,6 +325,7 @@ impl<'r> Held<'r> {
     pub(super) fn importers(
         &self,
         changed: &[&'r str],
+        ignored: &'r [String],
         rowed: &HashSet<&str>,
         state: &mut Selection<'_, 'r>,
         wholes: &Wholes<'r>,
@@ -355,7 +360,16 @@ impl<'r> Held<'r> {
             return None;
         }
 
-        let changes = || changed.iter().flat_map(|file| self.built.known_as(file));
+        // An ignored file is cut from what selection infers, not from what a test declared.
+        let own = ignored.iter().map(String::as_str);
+        let readers: Vec<_> = changed.iter().copied().chain(own.clone())
+            .flat_map(|file| self.declarers(&mut walk, state, file))
+            .collect();
+        if walk.failed {
+            return None;
+        }
+
+        let changes = || changed.iter().copied().chain(own.clone()).flat_map(|file| self.built.known_as(file));
         let asked: HashSet<_> = changes().chain(walk.governing.keys().map(String::as_str)).collect();
         let own: HashSet<_> = changes().collect();
         let found = state.governed(&asked, &|name| own.contains(name).then(|| self.arrived(name)).flatten());
@@ -405,7 +419,11 @@ impl<'r> Held<'r> {
             }
         }
         let unheld = changed.iter().filter(|file| (self.declines || !self.tree.holds(file)) && !rowed.contains(*file) && !self.built.known_as(file).any(|name| found.matched.contains(name)));
-        Some(unheld.map(|file| (*file).to_owned()).collect())
+        let mut unheld: Vec<_> = unheld.map(|file| (*file).to_owned()).collect();
+        unheld.extend(readers.into_iter().filter(|file| !self.built.known_as(file).any(|name| found.matched.contains(name))));
+        unheld.sort_unstable_by(|a, b| code_unit(a, b));
+        unheld.dedup();
+        Some(unheld)
     }
 
     /// Take the tests an importer answers with; false when the walk has to go past it.
