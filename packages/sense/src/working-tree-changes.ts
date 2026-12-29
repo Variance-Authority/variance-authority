@@ -13,10 +13,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { native } from './addon.js';
-import { sourceIndexPath } from './source-index.js';
 
 /** Paths confirmed by the daemon after it has indexed the edits before this question. */
 export async function daemonChanges(root: string): Promise<WorkingTreeChanges | undefined> {
+  // A Vitest config imports this module before selection. Keep the resolver out of that import.
+  const { sourceIndexPath } = await import('./source-index.js');
   return await native()?.daemonChanges?.(sourceIndexPath(root)) ?? undefined;
 }
 
