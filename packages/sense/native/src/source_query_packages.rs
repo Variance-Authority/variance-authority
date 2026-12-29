@@ -56,7 +56,7 @@ pub struct ProjectedPackages {
 }
 
 pub(super) fn from_index(index: OpenedChain, mocking: &Mocking) -> Result<SourceTree, String> {
-    let mut graph = Graph::read(&tree(index.layers(), mocking), "")?;
+    let mut graph = Graph::read(&tree(index.layers(), mocking, &[]), "")?;
     graph.index = Some(index);
     Ok(SourceTree { graph: Arc::new(graph) })
 }

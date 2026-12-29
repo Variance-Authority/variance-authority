@@ -154,7 +154,7 @@ fn read_held(root: &str, layers: &[Layer], entries: &[HelpEntry], targets: [&[St
     let [published, unentered, declared] = targets;
     let (read, (tree, names)) = rayon::join(
         || usage(root, layers, &opened, published, unentered, declared),
-        || rayon::join(|| mocking.map(|mocking| tree(layers, mocking)), || published_names(layers, entries)),
+        || rayon::join(|| mocking.map(|mocking| tree(layers, mocking, &[])), || published_names(layers, entries)),
     );
     Held { exported: read.exported, deep: [read.deep, read.by_path, read.unfollowed], tree, uses: read.names, unreadable: read.unreadable, names }
 }

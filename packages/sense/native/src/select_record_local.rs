@@ -427,7 +427,7 @@ pub fn local_entries(root: String, file: String, asked: Vec<Obligation>, since: 
 
 fn refreshed(root: &Path, no_git: bool, now: Option<&Worktree>) -> Option<RuntimeTree> {
     let config = root_config(root)?;
-    source::read(root, no_git, tsconfig(root, config.as_ref())?, now)
+    source::read(root, no_git, tsconfig(root, config.as_ref())?, now, &[])
 }
 
 /// The passes of the local record at `file` that a run may not carry: each entered a region

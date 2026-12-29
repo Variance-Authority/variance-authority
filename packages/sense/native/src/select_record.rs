@@ -233,7 +233,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
     ignored.dedup();
-    let tree = &source::read(root, request.no_git, held.tsconfig.clone(), now.as_ref())?;
+    let names: Vec<String> = since.iter().flat_map(|one| &one.files).chain(&files).map(|file| file.change.file.clone()).collect();
+    let tree = &source::read(root, request.no_git, held.tsconfig.clone(), now.as_ref(), &names)?;
     // What only the mainline's install reaches is not the checkout's change.
     let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
     let installed = install::installed(root, commit, handed.then_some(install::PATCH), tree, &mut files, &mut since);
@@ -408,7 +409,8 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
             (names.into_iter().map(|name| patch::File::part(name, Vec::new())).collect(), Some(base))
         }
     };
-    let tree = source::refresh(root, request.no_git, held.tsconfig.clone())?;
+    let names: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
+    let tree = source::refresh(root, request.no_git, held.tsconfig.clone(), &names)?;
     let install = install::since(root, base.as_deref(), &tree, &mut files)?;
     let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, &changed, &mut Vec::new()) {

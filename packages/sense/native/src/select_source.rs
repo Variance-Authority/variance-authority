@@ -44,12 +44,13 @@ pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
     String::from_utf8(patch).ok()
 }
 
-pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<RuntimeTree> {
-    read(root, no_git, tsconfig, None)
+pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig, changed: &[String]) -> Option<RuntimeTree> {
+    read(root, no_git, tsconfig, None, changed)
 }
 
 /// A captured tree already waited for its daemon. Asking again could pair two different edits.
-pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&Worktree>) -> Option<RuntimeTree> {
+/// A pattern reaches each of `changed`, though the change took the file away.
+pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&Worktree>, changed: &[String]) -> Option<RuntimeTree> {
     let index = crate::published_index::source_index(root)?;
     let index = index.to_str()?;
     let root = root.to_str()?;
@@ -64,7 +65,8 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&W
     // A recovered prefix can answer browsing questions, but cannot justify skipping a test.
     let chain = OpenedChain::whole(read_chain(index).ok()??).ok()?;
     let mocking = Mocking::at(root, tsconfig.clone(), super::super::source::code_extensions());
-    let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking), "").ok()?;
+    let globbed = crate::glob_importers::matching(chain.layers(), changed, &mocking.code);
+    let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking, &globbed), "").ok()?;
     let cuts = source_tree::mock_cuts(chain.layers(), root, tsconfig);
     Some(RuntimeTree::new(tree, &cuts).with_uses(chain))
 }

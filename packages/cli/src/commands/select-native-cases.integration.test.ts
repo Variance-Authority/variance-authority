@@ -16,10 +16,13 @@ const [a, b] = ['test/a.test.ts', 'test/b.test.ts'];
 const lock = (version: string) => `# yarn lockfile v1\n\n\ninner@^1.0.0:\n  version "${version}"\n\nouter@^1.0.0:\n  version "1.0.0"\n  dependencies:\n    inner "^1.0.0"\n`;
 /** `a` reaches `src/a.ts` through a module between them. */
 const far = { [a]: "import '../src/mid.js';\n", 'src/mid.ts': "export * from './a.js';\n" };
+/** `a` reaches `src/part.ts` through a pattern alone. */
+const globs = { [a]: "import '../src/parts.js';\n", 'src/parts.ts': "export const parts = import.meta.glob('./part.*');\n", 'src/part.ts': two };
 const leg = (range: string) => ['--at-distance', range];
 const importsOuter = { 'yarn.lock': lock('1.0.0'), [b]: "import 'outer';\nimport '../src/b.js';\n" };
 interface Case {
-  readonly edit: Readonly<Record<string, string>>;
+  /** The files the checkout wrote, or took away where the text is `null`. */
+  readonly edit: Readonly<Record<string, string | null>>;
   /** What the commit holds beside, or in place of, the files every case has. */
   readonly base?: Readonly<Record<string, string>>;
   readonly skip: readonly string[];
@@ -97,6 +100,7 @@ const cases: Readonly<Record<string, Case>> = {
   'the checkout added a lockfile past its mainline': { edit: added, skip: [b], mainline: theirs },
   'a job added a lockfile past its mainline': { edit: added, skip: [], suite: job, mainline: theirs },
   'the mainline added a lockfile a job cannot compare': { edit: body, skip: [b], suite: job, mainline: { ...theirs, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" } },
+  'a file a pattern loads is removed': { base: globs, edit: { 'src/part.ts': null }, skip: [b] },
   'the mainline moved past two commits tests last ran at': { edit: body, skip: [b], mainline: theirs, stood: true },
 };
 
@@ -118,7 +122,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     if (unrecorded !== true) await writeTestCoverage(journal, {
       version: 3, instrumentation: probes, commit,
       tests: [a, b].map((file) => ({ file, complete: partial !== true || file !== b, preconditions: [] })),
-      modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : [])].map(([file, test]) => ({
+      modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : base === globs ? [['src/parts.ts', a]] : [])].map(([file, test]) => ({
         file: file!, instrumented: true, sourceDigest: digestString(two), blocks: [
           { ordinal: 0, kind: 'module', name: file!, path: 'module', startLine: 1, endLine: 6, source: true, digest: digestString(file!), testFiles: [test!] },
           { ordinal: 1, kind: 'function', name: 'first', path: 'first', startLine: 1, endLine: 3, source: true, digest: digestString('first'), testFiles: [test!] },
@@ -137,7 +141,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
       git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
       git('switch', '-qc', 'topic');
     }
-    for (const [file, text] of Object.entries(edit)) writeFileSync(join(root, file), text);
+    for (const [file, text] of Object.entries(edit)) if (text === null) rmSync(join(root, file)); else writeFileSync(join(root, file), text);
     const { native, oracle } = commands(root, 'false', from);
     for (const format of ['json', 'plain']) {
       const asked = ['select', '--suite', 'unit', '--format', format, ...args];
