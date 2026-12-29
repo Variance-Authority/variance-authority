@@ -176,6 +176,14 @@ against — or with the issue closed and its reason named. Nothing is left for
 the owner to answer: a choice the evidence leaves open takes the smaller
 change, named in the PR's Assumptions.
 
+## Measure performance
+
+Always measure and report both the elapsed time of the whole process, from
+start to finish, and the time spent in the part being changed. Either number
+alone is incomplete. Whenever possible, time each step in the same run and
+compare the breakdown alongside the totals. Check whether work moved to
+another step before claiming a speedup.
+
 ## Inner loop
 
 ### 2. Orient — [orient](.agents/references/orient.md)
