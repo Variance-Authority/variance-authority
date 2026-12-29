@@ -20,6 +20,7 @@ export function commands(root: string, ci = 'false') {
   else symlinkSync(git, join(gitPath, 'git'));
   return {
     native: (args: readonly string[], input?: string) => spawnSync(executable, args, { cwd: root, env: { ...env, PATH: gitPath }, encoding: 'utf8', input }),
+    withNode: (args: readonly string[]) => spawnSync(executable, args, { cwd: root, env, encoding: 'utf8' }),
     oracle: (args: readonly string[], input?: string) => spawnSync(process.execPath, [nodeEntry, ...args], { cwd: root, env, encoding: 'utf8', input }),
   };
 }

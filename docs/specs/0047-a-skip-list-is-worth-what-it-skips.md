@@ -70,8 +70,7 @@ The run must also be honest about its own configuration, which today it is not:
 the script calls the narrowing with no `sourceAt`, no `relations` and no
 `knownAs`, and builds its safe set at
 `packages/sense/scripts/select-check.mjs:110-112` without the `unread` widen
-that every shipping caller applies
-(`packages/cli/src/commands/select.ts:216-217`). It measures a narrower answer
+that shipping callers applied when this was measured. It measures a narrower answer
 than the product gives, which makes its miss rate an upper bound on the
 product's and its selectivity an upper bound too — neither of which is the
 number anyone asked for. A measurement of a configuration nobody ships is not a

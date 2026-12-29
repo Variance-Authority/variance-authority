@@ -26,7 +26,7 @@ mod charge;
 #[path = "select_record_suite.rs"]
 mod suite;
 use suite::{snapshot, Snapshot};
-pub(super) use suite::uses_share;
+pub(super) use suite::needs_node;
 
 #[path = "select_record_declared.rs"]
 mod declared;
@@ -71,6 +71,8 @@ pub(super) struct Request<'a> {
     /// The patch handed in, as its text.
     pub(super) patch: Option<&'a str>,
     pub(super) execution: Option<&'a Path>,
+    /// The CLI may name a suite beside a journey, but a coverage snapshot already names the record.
+    pub(super) one_record: bool,
     /// An older journey encoding normalized by the file reader.
     pub(super) journey: Option<&'a [u8]>,
     /// Where the caller found the suite's record, when it looks for shared ones itself.
@@ -79,13 +81,17 @@ pub(super) struct Request<'a> {
     pub(super) format: Option<&'a str>,
     pub(super) no_git: bool,
     pub(super) ci: bool,
+    pub(super) ignore_expressions: Option<&'a [String]>,
     pub(super) leg: Option<Leg>,
     /// What the caller says of where `located` came from.
     pub(super) source: Option<&'a str>,
 }
 
 pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str)) -> Option<Answered> {
-    let held = snapshot(root, request.suite)?;
+    let held = match snapshot(root, request.suite, request.ignore_expressions) {
+        Some(held) => held,
+        None => return suite::unknown_suite(root, request.suite).map(Err),
+    };
     let file = match request.execution.or(request.located) {
         Some(path) => crate::conditions::normalize(&root.join(path)),
         None => held.file.clone(),
@@ -118,6 +124,9 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         Ok(None) => return unmeasured(root, &request, &held, at, Missing::coverage(at)),
         Err(why) => return torn(why),
     };
+    if request.one_record && request.suite.is_some() && request.execution.is_some() {
+        return Some(Err("--suite and --execution both name the record; pass one".to_owned()));
+    }
     let dictionary = match coverage.text() {
         Ok(dictionary) => dictionary,
         Err(why) => return torn(why),
@@ -173,6 +182,11 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let cut = |files: &mut Vec<patch::File<'_>>| -> Vec<String> {
         files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file).collect()
     };
+    let names: Vec<String> = since.iter().flat_map(|one| &one.files).chain(&files).map(|file| file.change.file.clone()).collect();
+    let Some(source::Indexed { tree, stale: stale_index }) = &source::read(root, request.no_git, held.tsconfig.clone(), &names) else { return Some(unmeasured::unindexed(&index)) };
+    // What only the mainline's install reaches is not the checkout's change.
+    let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
+    let installed = install::installed(root, commit, handed.then_some(install::PATCH), tree, &mut files, &mut since);
     for one in &mut since {
         one.ignored = cut(&mut one.files);
     }
@@ -180,11 +194,6 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let mut ignored: Vec<_> = since.iter().flat_map(|one| &one.ignored).chain(&here).cloned().collect();
     ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
     ignored.dedup();
-    let names: Vec<String> = since.iter().flat_map(|one| &one.files).chain(&files).map(|file| file.change.file.clone()).collect();
-    let Some(source::Indexed { tree, stale: stale_index }) = &source::read(root, request.no_git, held.tsconfig.clone(), &names) else { return Some(unmeasured::unindexed(&index)) };
-    // What only the mainline's install reaches is not the checkout's change.
-    let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
-    let installed = install::installed(root, commit, handed.then_some(install::PATCH), tree, &mut files, &mut since);
     let doubts = |stand| held.job && installed.doubts(stand);
     // Git's checkout diff is already in code-unit order for ASCII paths. Do
     // not reorder a handed patch, whose order is part of its reading.

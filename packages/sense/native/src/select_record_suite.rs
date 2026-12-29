@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use regress::Regex;
 use serde_json::Value;
 
 use crate::cli::{cache::Layers, root_config};
@@ -34,19 +35,42 @@ pub(super) struct Snapshot {
     pub(super) declines: bool,
     /// The globs whose files are not read, where the suite names any.
     pub(super) ignore: Option<Vec<String>>,
+    compiled_ignore: Option<Vec<(bool, Regex)>>,
 }
 
-pub(in crate::cli) fn uses_share(root: &Path, suite: Option<&str>) -> bool {
+pub(in crate::cli) fn needs_node(root: &Path, suite: Option<&str>, named: bool) -> bool {
     let config = root_config(root).flatten();
     let suites = config.as_ref().and_then(|value| value.get("suites")).and_then(Value::as_object);
     let Some(suites) = suites else { return false };
     let suite = suite.and_then(|name| suites.get(name)).or_else(|| {
         (suite.is_none() && suites.len() == 1).then(|| suites.values().next()).flatten()
     });
-    suite.and_then(|value| value.get("carry")).and_then(Value::as_str) == Some("share")
+    let shared = suite.and_then(|value| value.get("carry")).and_then(Value::as_str) == Some("share");
+    let complex = suite.and_then(|value| listed(value.get("ignore"))).is_some_and(|patterns| !simple(&patterns));
+    (!named && shared) || complex
 }
 
-pub(super) fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
+fn simple(patterns: &[String]) -> bool {
+    patterns.iter().all(|pattern| pattern.trim_start_matches('!').bytes().all(|byte| {
+        byte.is_ascii_alphanumeric() || b"-_./*".contains(&byte)
+    }) && !pattern.starts_with("!!"))
+}
+
+pub(super) fn unknown_suite(root: &Path, requested: Option<&str>) -> Option<String> {
+    let name = requested?;
+    let config = root_config(root)?;
+    let config_file = config.as_ref().map_or_else(|| "the root variance.config.json".to_owned(), |_| root.join("variance.config.json").display().to_string());
+    match config.as_ref().and_then(|value| value.get("suites")) {
+        None => Some(format!("the suite \"{name}\" is named, and {config_file} declares no suites; declare it there under \"suites\", with its kind")),
+        Some(suites) => {
+            let suites = suites.as_object()?;
+            let listed = suites.keys().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
+            (!suites.contains_key(name)).then(|| format!("the suite \"{name}\" is not declared in {config_file}, which declares {listed}"))
+        }
+    }
+}
+
+pub(super) fn snapshot(root: &Path, requested: Option<&str>, expressions: Option<&[String]>) -> Option<Snapshot> {
     let layers = Layers::at(root)?;
     let config = root_config(root)?;
     let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
@@ -95,12 +119,23 @@ pub(super) fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot>
     if before.iter().any(|file| Path::new(file).is_absolute()) {
         return None;
     }
-    Some(Snapshot { layers, file, inside, suite, unnamed, tsconfig, before, file_use, function_use, by_file, by_name, job, declines, ignore })
+    let compiled_ignore = match (&ignore, expressions) {
+        (Some(patterns), Some(expressions)) if patterns.len() == expressions.len() => Some(patterns.iter().zip(expressions)
+            .map(|(pattern, expression)| Regex::new(expression).ok().map(|regex| (pattern.starts_with('!'), regex)))
+            .collect::<Option<Vec<_>>>()?),
+        (Some(patterns), _) if !simple(patterns) => return None,
+        _ => None,
+    };
+    Some(Snapshot { layers, file, inside, suite, unnamed, tsconfig, before, file_use, function_use, by_file, by_name, job, declines, ignore, compiled_ignore })
 }
 
 impl Snapshot {
     /// Whether the suite says `file` is not read: a glob names it, and no `!` one keeps it.
     pub(super) fn ignores(&self, file: &str) -> bool {
+        if let Some(compiled) = &self.compiled_ignore {
+            let matches = |kept| compiled.iter().any(|(keep, regex)| *keep == kept && regex.find(file).is_some());
+            return matches(false) && !matches(true);
+        }
         let named = |kept: bool| {
             let globs = self.ignore.iter().flatten().filter(move |glob| glob.starts_with('!') == kept);
             globs.map(|glob| glob.trim_start_matches('!')).any(|glob| fast_glob::glob_match(glob, file))

@@ -72,23 +72,28 @@ it.each([
   }
 });
 
-it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance'] as const)(
-  'reads the named suite coverage against a %s change with Node absent from PATH',
+it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance', 'ignore-lockfile', 'ignore-exception', 'handed-manifest'] as const)(
+  'reads the named suite coverage against a %s change',
   async (edit) => {
     const previous = process.cwd();
     const file = 'src/widget.ts';
     const source = 'export function first() {\n  return 1;\n}\nexport function second() {\n  return 2;\n}\n';
     const tests = ['test/first.test.ts', 'test/incomplete.test.ts', 'test/second.test.ts'] as const;
+    const handed = edit === 'handed' || edit === 'handed-manifest';
     const before = edit === 'before-read' || edit === 'before-clear' ? ['src/setup.ts'] : undefined;
+    const ignore = edit === 'ignore-lockfile' ? ['yarn.lock'] : edit === 'ignore-exception' ? ['src/*.ts', '!src/@(widget|other).ts'] : undefined;
+    const lockfile = (version: string) => `# yarn lockfile v1\n\nwidget@^1:\n  version "${version}"\n`;
     const root = checkout({
       'variance.config.json': JSON.stringify({
-        suites: { unit: { kind: 'unit', before, ...(edit === 'file-use' ? { precision: 'file-use' } : {}) }, ...(edit === 'handed' ? {} : { other: { kind: 'integration' } }) },
+        suites: { unit: { kind: 'unit', before, ignore, ...(edit === 'file-use' ? { precision: 'file-use' } : {}) }, ...(handed ? {} : { other: { kind: 'integration' } }) },
       }),
       [file]: source,
+      ...(edit === 'ignore-lockfile' ? { 'yarn.lock': lockfile('1.0.0') } : {}),
       ...(before === undefined ? {} : { 'src/setup.ts': edit === 'before-read' ? "import './widget.js';\n" : 'export const setup = 1;\n' }),
       ...Object.fromEntries(tests.map((test, index) => [
         test,
-        "import '../src/widget.js';\n" + (edit === 'mocked' && index === 0 ? "vi.mock('../src/widget.js');\n" : ''),
+        "import '../src/widget.js';\n" + (edit === 'mocked' && index === 0 ? "vi.mock('../src/widget.js');\n" : '') +
+          (edit === 'ignore-lockfile' && index === 0 ? "import 'widget';\n" : ''),
       ])),
     });
     try {
@@ -113,15 +118,19 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       if (edit === 'case-only') writeFileSync(journal, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [], modules: [] }) }));
       else if (edit === 'landed') await landRun(journal, coverage, root);
       else if (edit !== 'missing') await writeTestCoverage(journal, coverage);
-      const { native, oracle } = commands(root);
-      if (edit !== 'clean' && edit !== 'missing' && edit !== 'case-only') writeFileSync(file, source.replace('return 1;', edit === 'comment' ? 'return 1; // same' : 'return 9;'));
+      const { native, oracle, withNode } = commands(root);
+      if (edit === 'ignore-lockfile') writeFileSync('yarn.lock', lockfile('1.1.0'));
+      else if (edit === 'handed-manifest') {
+        writeFileSync('src/package.json', '{"type":"module"}\n');
+        execFileSync('git', ['add', '--', 'src/package.json']);
+      } else if (edit !== 'clean' && edit !== 'missing' && edit !== 'case-only') writeFileSync(file, source.replace('return 1;', edit === 'comment' ? 'return 1; // same' : 'return 9;'));
       const patch = '.git/change.patch';
-      if (edit === 'handed') writeFileSync(patch, execFileSync('git', ['diff', '--', file]));
+      if (handed) writeFileSync(patch, execFileSync('git', edit === 'handed' ? ['diff', '--', file] : ['diff', '--cached', '--', 'src/package.json']));
       if (edit !== 'case-only' && edit !== 'missing') {
         const indexed = oracle(['index', '--wait']);
         expect(indexed.status, indexed.stderr).toBe(0);
       }
-      const args = ['select', '--format', 'json', ...(edit === 'handed' ? ['--execution', journal, '--diff', patch] : ['--suite', 'unit'])];
+      const args = ['select', '--format', 'json', ...(handed ? ['--execution', journal, '--diff', patch] : ['--suite', 'unit'])];
       if (edit === 'distance') args.push('--at-distance', '0-');
       const expected = oracle(args);
       expect(expected.status, expected.stderr).toBe(0);
@@ -132,12 +141,20 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       } else {
         expect(JSON.parse(expected.stdout)).toMatchObject({
           ground: 'read',
-          skip: edit === 'clean' || edit === 'comment' || edit === 'mocked' ? [tests[0], tests[2]] : edit === 'stale' || edit === 'precondition' || edit === 'file-use' ? [] : [tests[2]],
+          skip: edit === 'clean' || edit === 'comment' || edit === 'mocked' ? [tests[0], tests[2]] : edit === 'stale' || edit === 'precondition' || edit === 'file-use' || edit === 'handed-manifest' ? [] : [tests[2]],
           journal: { at: journal, commit },
         });
       }
-      const actual = native(args);
+      const actual = edit === 'ignore-exception' ? withNode(args) : native(args);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+      if (edit === 'ignore-lockfile') expect(JSON.parse(actual.stdout).install).toMatchObject({ packages: ['widget'] });
+      if (edit === 'ignore-exception') expect(JSON.parse(actual.stdout).ignored).toEqual([]);
+      if (edit === 'handed-manifest') expect(JSON.parse(actual.stdout).install).toMatchObject({ moved: ['src/package.json'] });
+      if (edit === 'handed') {
+        const conflict = native([...args, '--suite', 'unit']);
+        expect([conflict.status, conflict.stdout]).toEqual([2, '']);
+        expect(conflict.stderr.split('\n')[0]).toBe('--suite and --execution both name the record; pass one');
+      }
     } finally {
       process.chdir(previous);
       rmSync(root, { recursive: true, force: true });

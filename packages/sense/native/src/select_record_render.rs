@@ -265,11 +265,12 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
     let unlisted: Vec<_> = declined.iter().flatten().filter(|file| readings.iter().all(|one| one.file != **file)).cloned().collect();
     readings.extend(read(&unlisted, || Unread::Declined));
     readings.extend(read(&stale, || Unread::Stale));
-    let had: HashSet<_> = readings.iter().map(|one| one.file.as_str()).collect();
-    let mut rest: Vec<_> = changed.iter().filter(|file| !had.contains(*file)).map(|file| (*file).to_owned()).collect();
+    let mut had: HashSet<_> = readings.iter().map(|one| one.file.as_str()).collect();
+    let ignored_readings: Vec<_> = ignored.iter().flatten().filter(|file| had.insert(file.as_str())).cloned().collect();
+    let mut rest: Vec<_> = changed.iter().filter(|file| had.insert(file)).map(|file| (*file).to_owned()).collect();
     rest.sort_unstable_by(|a, b| code_unit(a, b));
+    readings.extend(read(&ignored_readings, || Unread::Ignored));
     readings.extend(read(&rest, || Unread::Answered));
-    readings.extend(read(ignored.as_deref().unwrap_or_default(), || Unread::Ignored));
 
     let widened = (whole.is_empty() && job).then(|| "the journal holds no whole observation of the job, so the job runs".to_owned());
     let mut because = if widened.is_some() {

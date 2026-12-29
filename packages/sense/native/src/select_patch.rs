@@ -14,6 +14,7 @@ static HEADER: LazyLock<Regex> =
 pub(super) struct File<'a> {
     pub change: JourneyChange,
     pub preimage: Option<&'a str>,
+    pub postimage: Option<&'a str>,
     pub created: bool,
     pub deleted: bool,
     pub hunks: Vec<Hunk<'a>>,
@@ -48,6 +49,7 @@ impl<'a> File<'a> {
         File {
             change: JourneyChange { file, ranges: ranges.iter().flat_map(|range| [range.start, range.end]).collect(), read: None },
             preimage: None,
+            postimage: None,
             created: false,
             deleted: false,
             hunks: Vec::new(),
@@ -61,6 +63,7 @@ impl<'a> File<'a> {
         File {
             change: JourneyChange { file: self.change.file.clone(), ranges: self.change.ranges.clone(), read: None },
             preimage: self.preimage,
+            postimage: self.postimage,
             created: self.created,
             deleted: self.deleted,
             hunks: self.hunks.clone(),
@@ -120,7 +123,7 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
         if created || deleted {
             line = lines.next()?;
         }
-        let (preimage, old) = if let Some(index) = line.strip_prefix("index ") {
+        let (preimage, postimage, old) = if let Some(index) = line.strip_prefix("index ") {
             let (old, new) = index.split(' ').next()?.split_once("..")?;
             for (oid, absent) in [(old, created), (new, deleted)] {
                 if !(4..=64).contains(&oid.len())
@@ -130,9 +133,9 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
                     return None;
                 }
             }
-            ((!created).then_some(old), lines.next_if(|line| line.starts_with("--- ")))
+            ((!created).then_some(old), (!deleted).then_some(new), lines.next_if(|line| line.starts_with("--- ")))
         } else {
-            (None, Some(line))
+            (None, None, Some(line))
         };
         // Git prints no line of a binary file, so it is charged whole.
         let binary = old.is_none() && lines.next_if(|line| line.starts_with("Binary files ")).is_some();
@@ -154,6 +157,7 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
         changes.push(File {
             change: JourneyChange { file: file.to_owned(), ranges, read: None },
             preimage,
+            postimage,
             created,
             deleted,
             hunks,

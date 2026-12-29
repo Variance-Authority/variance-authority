@@ -31,6 +31,7 @@ pub struct SelectionAsked {
     pub source: Option<String>,
     pub no_git: bool,
     pub ci: bool,
+    pub ignore_expressions: Option<Vec<String>>,
 }
 
 /// A selection as JSON and the notes printed beside it, or why there is none.
@@ -56,12 +57,14 @@ pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
         suite: asked.suite.as_deref(),
         patch: asked.patch.as_deref(),
         execution: execution.as_deref(),
+        one_record: false,
         journey: asked.journey.as_deref(),
         located: asked.located.as_deref().map(Path::new),
         since: asked.since.as_deref(),
         format: Some(NODE),
         no_git: asked.no_git,
         ci: asked.ci,
+        ignore_expressions: asked.ignore_expressions.as_deref(),
         source: asked.source.as_deref(),
         leg,
     };

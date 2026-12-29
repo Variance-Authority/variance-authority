@@ -54,14 +54,14 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
     let execution = execution.map(|at| from.join(at));
     // The share fetch is owned by the Node command. It locates the record and calls this same selector through the addon.
     // Decide which shell owns the request before reading the patch or opening the record.
-    if execution.as_deref().map_or_else(|| record::uses_share(root, suite), record::legacy_journey) {
+    if record::needs_node(root, suite, execution.is_some()) || execution.as_deref().is_some_and(record::legacy_journey) {
         return None;
     }
     let patch = match diff.map(|at| if at == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(from.join(at)) }).transpose() {
         Ok(patch) => patch,
         Err(error) => return Some(Err(format!("the patch could not be read: {error}"))),
     };
-    let recorded = record::Request { suite, execution: execution.as_deref(), journey: None, located: None, patch: patch.as_deref(), since, format, no_git, ci: crate::cli::index::ci(), leg, source: None };
+    let recorded = record::Request { suite, execution: execution.as_deref(), one_record: true, journey: None, located: None, patch: patch.as_deref(), since, format, no_git, ci: crate::cli::index::ci(), ignore_expressions: None, leg, source: None };
     Some(record::answer(root, recorded, waiting).unwrap_or_else(|| Err("the record cannot be read against this change".to_owned())))
 }
 

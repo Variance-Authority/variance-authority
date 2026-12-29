@@ -47,7 +47,13 @@ export class Unreadable extends Error {
   }
 }
 
+/** Compare one checkout's install against the contents at any number of earlier points. */
+export function compareInstallTo(name: string, text: string): { changed(before: string): readonly string[] } {
+  return installReader().compareInstallTo(name, text);
+}
+
 export interface NativeInstall {
+  compareInstallTo(name: string, text: string): { changed(before: string): readonly string[] };
   readInstallLockfile(file: string, text: string): {
     readonly format: string;
     readonly identities: readonly (readonly [string, string])[];

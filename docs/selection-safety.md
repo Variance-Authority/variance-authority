@@ -1,36 +1,28 @@
 # What a skipped test promises
 
 [Variance Authority](README.md) leaves a test file out of a run when the record
-of its last run shows it ran none of the code you changed. Where there is no
-record of a test file, it is left out when it imports no changed file. When the
-record cannot answer for the whole suite, the first line of output names why,
-and imports decide for every test file, in CI and on a laptop alike. A record
-that is there but cannot be read stops the command. A changed file that no
-import connects to a test runs no test, and the output names it, so you can
-declare which test reads it. The whole-suite run on your main branch is where a
-test a skip hid fails.
+of its last run shows it ran none of the code you changed. The whole-suite run
+on your main branch is where a test a skip hid fails.
 
 To see what it would have done on your own pull requests before it skips
 anything, go to [try it before it skips anything](#try-it-before-it-skips-anything).
 
 ## One edit and its answer
 
-This example shows `variance select` after a one-line edit inside `unreadNotes`
-in the repository's earlier JavaScript implementation. [Source before the migration](https://github.com/Variance-Authority/variance-authority/blob/e3bdc3b3f754204bbafce314deadfa9c63e8daca/packages/cli/src/commands/select-notes.ts)
+Two test files import `src/subject.ts`. `test/first.test.ts` calls `first`, and
+`test/second.test.ts` calls `second`. After an edit inside `first`, the selector
+uses the recorded run to decide which test file can be skipped.
 
 ```console
 $ yarn variance select --suite unit --format json > selection.json
-skipping 902 of 910 test files recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file.
+skipping 1 of 2 test files recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file.
 …
-read packages/cli/src/commands/select-notes.ts: bodies — the changed regions are charged, not the whole module
+read src/subject.ts: bodies — the changed regions are charged, not the whole module
 ```
 
-The `…` stands for notes about where this checkout's record came from; the
-sections below say what each kind means. In `selection.json`,
-`packages/cli/src/commands/select.test.ts` is under `selected`, and its reason
-is the region of `unreadNotes` at lines 18–22 that its last run executed.
-`packages/cli/src/commands/select-before.test.ts` imports the same package and
-is under `skip`: its last run never entered that function.
+In `selection.json`, `selected` lists `test/first.test.ts` with the region of
+`first` that its last run executed. `skip` lists `test/second.test.ts` because
+its last run never entered that region.
 
 That is the whole contract. The rest of this page is about what happens when
 the record cannot answer that cleanly, and what it cannot see at all.

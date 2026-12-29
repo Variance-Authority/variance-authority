@@ -2,6 +2,7 @@
 
 // compass: variance-authority.reach
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use napi_derive::napi;
@@ -51,6 +52,40 @@ impl Lockfile {
 /// differently, so between them it is every package.
 pub(crate) fn changed_packages<'a>(before: &'a Lockfile, after: &'a Lockfile) -> Vec<&'a str> {
     moved(&before.identities, &after.identities, before.format != after.format)
+}
+
+/// A selection can compare several recorded commits against the same install.
+/// Keep its bytes and parse it once, only when a comparison needs it.
+#[napi]
+pub struct InstallComparison {
+    name: String,
+    text: String,
+    parsed: OnceCell<Result<Lockfile, String>>,
+}
+
+impl InstallComparison {
+    pub(crate) fn compare(&self, before: &str) -> Result<(Vec<String>, Option<&Lockfile>), String> {
+        if self.text == before {
+            return Ok((Vec::new(), None));
+        }
+        let before = read(&self.name, before)?;
+        let after = self.parsed.get_or_init(|| read(&self.name, &self.text)).as_ref().map_err(Clone::clone)?;
+        let changed = changed_packages(&before, after).into_iter().map(str::to_owned).collect();
+        Ok((changed, Some(after)))
+    }
+}
+
+#[napi]
+impl InstallComparison {
+    #[napi]
+    pub fn changed(&self, before: String) -> napi::Result<Vec<String>> {
+        self.compare(&before).map(|(changed, _)| changed).map_err(napi::Error::from_reason)
+    }
+}
+
+#[napi]
+pub fn compare_install_to(name: String, text: String) -> InstallComparison {
+    InstallComparison { name, text, parsed: OnceCell::new() }
 }
 
 fn moved<'a, Identity: PartialEq>(before: &'a BTreeMap<String, Identity>, after: &'a BTreeMap<String, Identity>, mixed: bool) -> Vec<&'a str> {

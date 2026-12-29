@@ -34,7 +34,7 @@ export type SelectionAnswered =
 export interface NativeSelection {
   selectionNeedsJourneyConversion?(file: string): boolean;
   /** Nothing where the record cannot be read natively. */
-  selectRecorded?(asked: SelectionAsked): SelectionAnswered | null;
+  selectRecorded?(asked: SelectionAsked & { readonly ignoreExpressions?: readonly string[] }): SelectionAnswered | null;
   /** An answer given for the hops `0-` as other hops cut it, or nothing where it is no such answer. */
   recutSelection?(answer: string, atDistance: string, environment?: boolean, partition?: boolean): string | null;
 }

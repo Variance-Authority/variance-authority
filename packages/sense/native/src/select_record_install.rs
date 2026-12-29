@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use super::{installs, patch, prose_list, stands::Since};
 use crate::import_choice::many;
-use crate::lockfile::{self, Lockfile, LOCKFILES};
+use crate::lockfile::{compare_install_to, InstallComparison, Lockfile, LOCKFILES};
 use crate::manifest_moved::manifest_moved;
 use crate::order::code_unit;
 use crate::source_query::RuntimeTree;
@@ -21,13 +21,13 @@ use crate::source_query::RuntimeTree;
 pub(super) const PATCH: &str = "before the patch";
 
 /// One install against the one a change started from.
-enum Compared {
+enum Compared<'a> {
     /// Why the two cannot be compared.
     Unknown(String),
     Known {
         lockfile: Option<String>,
         packages: Vec<String>,
-        after: Option<Lockfile>,
+        after: Option<&'a Lockfile>,
         moved: Vec<String>,
     },
 }
@@ -162,10 +162,12 @@ pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree
         Some((at, Some((stand, named)), one.stand.tests.len(), &mut one.files, lost))
     }));
     let mut importers = None;
+    let mut checkout_installs = HashMap::new();
     let mut reaching = Vec::new();
     let mut uncompared = Vec::new();
+    let mut patch_install = None;
     for (at, stand, tests, files, lost) in groups {
-        let (lockfile, packages, after, moved) = match compared(root, &at, handed, files) {
+        let (lockfile, packages, after, moved) = match compared(root, &at, handed, files, &mut checkout_installs, &mut patch_install) {
             None => continue,
             Some(Compared::Unknown(why)) => {
                 uncompared.extend(files.iter().map(|file| &file.change.file).filter(|file| installs(file)).cloned());
@@ -186,7 +188,7 @@ pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree
             (Some((_, named)), _) => format!("at {}", named.get(..12).unwrap_or(named)),
         };
         let mut reach = Reach { from, lockfile, moved, unplaced: Vec::new(), files: BTreeSet::new(), traced: Vec::new(), chains: HashMap::new() };
-        if let Some(after) = after.as_ref().filter(|_| !packages.is_empty()) {
+        if let Some(after) = after.filter(|_| !packages.is_empty()) {
             reach.through(after, &packages, importers.get_or_insert_with(|| tree.package_importers()));
         }
         reach.beside(tree);
@@ -267,26 +269,58 @@ impl Reach {
 
 /// The install at `root` against the one `at`, or before a handed patch; none where no install file moved
 /// or no lockfile says what is installed.
-fn compared(root: &Path, at: &str, handed: bool, files: &[patch::File<'_>]) -> Option<Compared> {
+fn compared<'a>(
+    root: &Path,
+    at: &str,
+    handed: bool,
+    files: &[patch::File<'_>],
+    checkout_installs: &'a mut HashMap<String, Result<InstallComparison, String>>,
+    patch_install: &'a mut Option<InstallComparison>,
+) -> Option<Compared<'a>> {
     if !files.iter().any(|file| installs(&file.change.file)) {
         return None;
     }
-    let lockfile = LOCKFILES.into_iter().find(|name| root.join(name).is_file() || handed && files.iter().any(|file| file.change.file == *name));
+    let lockfile = if handed {
+        files.iter().map(|file| file.change.file.as_str()).find(|path| {
+            path.rsplit('/').next().is_some_and(|name| LOCKFILES.contains(&name))
+        })
+    } else {
+        LOCKFILES.into_iter().find(|name| root.join(name).is_file())
+    };
     let moved_lockfile = lockfile.and_then(|name| files.iter().find(|file| file.change.file == name));
-    let sides = |file: &patch::File<'_>| if handed { patched(root, file) } else { on_disk(root, at, &file.change.file) };
     let (packages, after) = match moved_lockfile {
         None => (Vec::new(), None),
-        Some(file) => match sides(file).and_then(|(before, after)| packages(&file.change.file, &before, &after)) {
-            Ok((packages, after)) => (packages, Some(after)),
-            Err(why) => return Some(Compared::Unknown(why)),
-        },
+        Some(file) => {
+            let name = &file.change.file;
+            let compared = if handed {
+                patched(root, file).and_then(|(before, after)| {
+                    patch_install.insert(compare_install_to(name.clone(), after)).compare(&before)
+                })
+            } else {
+                checkout_installs.entry(name.clone()).or_insert_with(|| {
+                    working_text(root, name).map(|text| compare_install_to(name.clone(), text))
+                }).as_ref().map_err(Clone::clone)
+                    .and_then(|install| commit_text(root, at, name).and_then(|before| install.compare(&before)))
+            };
+            match compared {
+                Ok(answer) => answer,
+                Err(why) => return Some(Compared::Unknown(why)),
+            }
+        }
     };
     let mut moved: Vec<_> = files
         .iter()
         .filter(|file| file.change.file.rsplit('/').next() == Some("package.json"))
-        .filter(|file| match sides(file) {
-            Ok((before, after)) => manifest_moved(Some(&before), Some(&after)),
-            Err(_) => !handed,
+        .filter(|file| {
+            if handed {
+                let (before, after) = patch_texts(root, file).unwrap_or_default();
+                manifest_moved(before.as_deref(), after.as_deref())
+            } else {
+                let name = &file.change.file;
+                let before = commit_text(root, at, name).ok();
+                let after = working_text(root, name).ok();
+                manifest_moved(before.as_deref(), after.as_deref())
+            }
         })
         .map(|file| file.change.file.clone())
         .collect();
@@ -297,36 +331,49 @@ fn compared(root: &Path, at: &str, handed: bool, files: &[patch::File<'_>]) -> O
     Some(Compared::Known { lockfile: lockfile.map(str::to_owned), packages, after, moved })
 }
 
-fn packages(name: &str, before: &str, after: &str) -> Result<(Vec<String>, Lockfile), String> {
-    let read = |text| lockfile::read(name, text).map_err(|why| format!("{name} changed and this could not read it: {why}"));
-    let (before, after) = (read(before)?, read(after)?);
-    let changed = lockfile::changed_packages(&before, &after).into_iter().map(str::to_owned).collect();
-    Ok((changed, after))
+fn working_text(root: &Path, name: &str) -> Result<String, String> {
+    fs::read_to_string(root.join(name)).map_err(|why| why.to_string())
 }
 
-fn on_disk(root: &Path, at: &str, name: &str) -> Result<(String, String), String> {
-    let unread = |why: String| format!("{name} changed and this could not read it: {why}");
+fn commit_text(root: &Path, at: &str, name: &str) -> Result<String, String> {
     let asked = format!("{at}:{name}");
-    let before = crate::commit_text::named(root.to_str().unwrap_or_default(), &[&asked], &[])
-        .and_then(|mut read| read.remove(0))
-        .map_err(unread)?
-        .ok_or_else(|| format!("{name} is not in the tree at {}, where this install is compared from, so there is no install to compare it against and any package in it may have moved", &at[..12]))?;
-    let after = fs::read_to_string(root.join(name)).map_err(|why| unread(why.to_string()))?;
-    Ok((String::from_utf8_lossy(&before).into_owned(), after))
+    let received = crate::commit_text::named(root.to_str().unwrap_or_default(), &[&asked], &[])
+        .and_then(|mut read| read.remove(0))?;
+    received.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).ok_or_else(|| format!(
+        "{name} is not in the tree at {}, where this install is compared from, so there is no install to compare it against and any package in it may have moved",
+        at.get(..12).unwrap_or(at),
+    ))
 }
 
 fn patched(root: &Path, file: &patch::File<'_>) -> Result<(String, String), String> {
     let name = &file.change.file;
-    let Some(blob) = file.preimage.filter(|_| !file.created && !file.deleted) else {
+    let Some((before, after)) = file.preimage.zip(file.postimage) else {
         return Err(format!("{name} changed in this patch and the patch carries no `index` line naming its blobs, so there is no install to compare. Hand in the output of `git diff` itself"));
     };
-    let before = crate::commit_text::named(root.to_str().unwrap_or_default(), &[blob], &[])
-        .and_then(|mut read| read.remove(0))
-        .ok()
-        .flatten()
-        .ok_or_else(|| format!("{name} changed in this patch and blob {blob} is not in this repository, so there is no install to compare it against and any package in it may have moved"))?;
-    let before = String::from_utf8_lossy(&before).into_owned();
-    let after = file.applied(&before).ok_or_else(|| format!("{name} changed and this could not read it: the patch does not apply to blob {blob}"))?;
+    let (preimage, postimage) = patch_texts(root, file)?;
+    let missing = |id| format!(
+        "{name} changed in this patch and blob {id} is not in this repository, so there is no install to compare it against and any package in it may have moved"
+    );
+    Ok((preimage.ok_or_else(|| missing(before))?, postimage.ok_or_else(|| missing(after))?))
+}
+
+/// The two texts a patch names, including a manifest absent at one end.
+fn patch_texts(root: &Path, file: &patch::File<'_>) -> Result<(Option<String>, Option<String>), String> {
+    let asked: Vec<_> = file.preimage.into_iter().chain(file.postimage).collect();
+    if asked.is_empty() {
+        return Ok((None, None));
+    }
+    let root_text = root.to_str().unwrap_or_default();
+    let mut blobs = crate::commit_text::named(root_text, &asked, &[])?.into_iter();
+    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+    let before = file.preimage.and_then(|_| blobs.next()).transpose()?.flatten().map(text);
+    let after = file.postimage.and_then(|_| blobs.next()).transpose()?.flatten().or_else(|| {
+        let oid = file.postimage?;
+        let name = &file.change.file;
+        let bytes = fs::read(root.join(name)).ok()?;
+        let hash = crate::git::git(root_text, &["hash-object", "--path", name, "--stdin"], Some(bytes.clone()))?;
+        hash.starts_with(oid.as_bytes()).then_some(bytes)
+    }).map(text);
     Ok((before, after))
 }
 
