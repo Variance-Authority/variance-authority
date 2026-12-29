@@ -405,16 +405,17 @@ pub fn local_entries(root: String, file: String, asked: Vec<Obligation>, since: 
     let asked: HashSet<_> = asked.map(|one| one.test.as_str()).collect();
     let since: Vec<_> = since.iter().map(String::as_str).collect();
     let compared = || {
-        let (tree, now) = (refreshed(&root, no_git)?, Worktree::take(&root)?);
+        let now = Worktree::take(&root)?;
+        let tree = refreshed(&root, no_git, Some(&now))?;
         entries(&at, &Checkout { root: &root, now: &now, tree: &tree, since: &since }, &asked)
     };
     let held = if asked.is_empty() { None } else { compared() };
     held.or(Some(LocalEntries { held: Vec::new(), failed }))
 }
 
-fn refreshed(root: &Path, no_git: bool) -> Option<RuntimeTree> {
+fn refreshed(root: &Path, no_git: bool, now: Option<&Worktree>) -> Option<RuntimeTree> {
     let config = root_config(root)?;
-    source::refresh(root, no_git, tsconfig(root, config.as_ref())?)
+    source::read(root, no_git, tsconfig(root, config.as_ref())?, now)
 }
 
 /// The passes of the local record at `file` that a run may not carry: each entered a region
@@ -455,7 +456,7 @@ fn rests_before(root: &Path, tree: &RuntimeTree, files: &HashSet<&str>) -> Optio
 #[allow(clippy::needless_pass_by_value)]
 pub fn run_rests_on(root: String, tests: Vec<String>, files: Vec<String>, no_git: bool) -> Option<bool> {
     let root = PathBuf::from(root);
-    let tree = refreshed(&root, no_git)?;
+    let tree = refreshed(&root, no_git, None)?;
     let files: HashSet<_> = files.iter().map(String::as_str).collect();
     if rests_before(&root, &tree, &files)? {
         return Some(true);

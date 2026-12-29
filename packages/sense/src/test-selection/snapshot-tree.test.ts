@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { workingTreeChanges } from '../working-tree-changes.js';
 import { snapshotTree, workingTree } from './own-layer.js';
 
 /**
@@ -12,6 +13,37 @@ import { snapshotTree, workingTree } from './own-layer.js';
  * changed within the same tick, and git reads its content.
  */
 describe('the tree of the working state', () => {
+  it('writes the same tree from daemon paths as a full scan, including replacements and filtered files', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+    try {
+      git('init', '--quiet');
+      writeFileSync(join(root, '.gitattributes'), '*.ts text eol=lf\n');
+      writeFileSync(join(root, 'old.ts'), 'old\n');
+      writeFileSync(join(root, 'data.json'), '{}');
+      git('add', '-A');
+      git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base');
+      git('rm', '-q', 'data.json');
+      writeFileSync(join(root, 'data.json'), '[]');
+      rmSync(join(root, 'old.ts'));
+      mkdirSync(join(root, 'old.ts'));
+      writeFileSync(join(root, '[new].ts'), 'new\r\n');
+      const paths = await workingTreeChanges(root, '', ['old.ts', 'data.json', '[new].ts']);
+      expect(paths).toEqual({ changed: ['[new].ts', 'data.json'], gone: ['old.ts'] });
+      const named = snapshotTree(root, paths);
+      const full = snapshotTree(root);
+      try {
+        expect(named).toHaveProperty('tree');
+        expect(full).toHaveProperty('tree', 'tree' in named && named.tree);
+      } finally {
+        if ('tree' in named) named.close();
+        if ('tree' in full) full.close();
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('holds an edit of the same size made in the second the file was staged', () => {
     const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();

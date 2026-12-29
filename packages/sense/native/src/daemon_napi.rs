@@ -209,7 +209,7 @@ mod watched {
     }
 
     pub(super) fn settled(root: &str, index: &str, since: String) -> Option<WatchmanMoved> {
-        Some(told(watch(root, index)?, since, |watch| watchman::since(watch, &[])))
+        Some(told(watch(root, index)?, since, watchman::changed))
     }
 
     fn watch(root: &str, index: &str) -> Option<Watch> {

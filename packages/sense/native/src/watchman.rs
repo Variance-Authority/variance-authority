@@ -192,7 +192,7 @@ pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
 
 /// What the watch has already seen move since its clock, without waiting for it to see more.
 pub(crate) fn seen(watch: &Watch) -> Option<Since> {
-    moved(watch, json!(["name"]), Some(json!(["not", ["type", "d"]])), 0)
+    moved(watch, json!(["name", "type", "exists", "new"]), None, 0)
 }
 
 /// What moved below the watch's root since its clock, directories included: a

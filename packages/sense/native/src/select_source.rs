@@ -40,10 +40,15 @@ pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
 }
 
 pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<RuntimeTree> {
+    read(root, no_git, tsconfig, None)
+}
+
+/// A captured tree already waited for its daemon. Asking again could pair two different edits.
+pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&Worktree>) -> Option<RuntimeTree> {
     let index = crate::published_index::source_index(root)?;
     let index = index.to_str()?;
     let root = root.to_str()?;
-    if no_git || crate::cli::daemon::changes(Path::new(index)).is_none() {
+    if no_git || !now.map_or_else(|| crate::cli::daemon::changes(Path::new(index)).is_some(), |tree| tree.confirmed) {
         let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;
         use super::super::source as index_source;
         let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, None)?.ok()?;
@@ -63,6 +68,7 @@ pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<R
 pub(super) struct Worktree {
     root: PathBuf,
     borrowing: OsString,
+    pub(super) confirmed: bool,
     tree: String,
     _scratch: tempfile::TempDir,
 }
@@ -107,6 +113,7 @@ impl Worktree {
             let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().ok()?;
             out.status.success().then_some(out.stdout)
         };
+        let confirmed = changes.is_some();
         if let Some(changes) = changes {
             for (mode, paths) in [("--force-remove", changes.gone), ("--add", changes.changed)] {
                 for chunk in paths.chunks(128) {
@@ -119,7 +126,7 @@ impl Worktree {
             git(&["add", "-A"])?;
         }
         let tree = String::from_utf8(git(&["write-tree"])?).ok()?.trim().to_owned();
-        Some(Self { root: root.to_owned(), borrowing, tree, _scratch: scratch })
+        Some(Self { root: root.to_owned(), borrowing, confirmed, tree, _scratch: scratch })
     }
 
     /// `git diff-tree` between two trees, the checkout's own where `to` names none.
