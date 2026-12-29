@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::cli::{cache::Layers, follow_ups, root_config};
-use crate::emitted::{Emitted, Origin};
 use crate::journey_columns::FileFrame;
 use crate::read_any::{language_of, Language};
 use crate::record_coverage;
@@ -21,6 +20,8 @@ use super::{patch, source};
 mod mainline_fork;
 #[path = "select_record_imports.rs"]
 mod imports;
+#[path = "select_record_built.rs"]
+mod built;
 #[path = "select_record_charge.rs"]
 mod charge;
 #[path = "select_record_distance.rs"]
@@ -278,7 +279,6 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     notes.extend(installed.says.iter().cloned());
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
-    let emitted = Emitted::default();
     for (row, &id) in coverage.module_path.iter().enumerate() {
         let name = dictionary.at(id);
         if coverage.module_instrumented[row] != 1 {
@@ -286,12 +286,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             continue;
         }
         rows.entry(name).or_default().push(row);
-        if !moved.is_empty()
-            && matches!(emitted.origin(&root.join(name)), Origin::Source(source) if source.strip_prefix(root).ok().and_then(|path| path.to_str()).is_some_and(|file| moved.contains(file)))
-        {
-            return None;
-        }
     }
+    let built = built::Built::of(root, coverage.module_path.iter().map(|&id| dictionary.at(id)), &moved);
     if moved.iter().any(|file| rows.contains_key(file) && language_of(file) != Some(Language::Module))
         || !tree.declared_readers(moved.iter().copied().chain(ignored.iter().map(String::as_str))).is_empty()
     {
@@ -318,6 +314,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         handed,
         tree,
         rows,
+        built,
         sources: &source,
         unmeasured,
         tests,

@@ -169,6 +169,11 @@ impl Emitted {
     }
 
     pub fn origin(&self, path: &Path) -> Origin {
+        self.origin_with(path, &|_| false)
+    }
+
+    /// As `origin`, where a source `present` names counts as one whether or not the disk holds it.
+    pub(crate) fn origin_with(&self, path: &Path, present: &dyn Fn(&Path) -> bool) -> Origin {
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return Origin::Disk;
         };
@@ -202,7 +207,7 @@ impl Emitted {
             let found = sources
                 .iter()
                 .map(|extension| counterpart.with_file_name(format!("{stem}{extension}")))
-                .find(|source| self.stat(source).is_ok_and(FileMetadata::is_file));
+                .find(|source| present(source) || self.stat(source).is_ok_and(FileMetadata::is_file));
             if let Some(source) = found {
                 return Origin::Source(source);
             }

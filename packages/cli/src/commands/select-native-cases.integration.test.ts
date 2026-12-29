@@ -18,6 +18,9 @@ const lock = (version: string) => `# yarn lockfile v1\n\n\ninner@^1.0.0:\n  vers
 const far = { [a]: "import '../src/mid.js';\n", 'src/mid.ts': "export * from './a.js';\n" };
 /** `a` reaches `src/part.ts` through a pattern alone. */
 const globs = { [a]: "import '../src/parts.js';\n", 'src/parts.ts': "export const parts = import.meta.glob('./part.*');\n", 'src/part.ts': two };
+const [kinds, copy, viaBuild] = ['lib/src/kinds.ts', 'lib/dist/kinds.js', 'test/built.test.ts'];
+/** A source the record holds under the name of its built copy, which git does not. */
+const built = { [kinds]: two, 'lib/package.json': '{"name":"lib"}', 'lib/tsconfig.json': '{"compilerOptions":{"outDir":"./dist","rootDir":"./src"}}', '.gitignore': 'dist\n', [viaBuild]: `import '../${copy}';\n` };
 const leg = (range: string) => ['--at-distance', range];
 const importsOuter = { 'yarn.lock': lock('1.0.0'), [b]: "import 'outer';\nimport '../src/b.js';\n" };
 interface Case {
@@ -38,6 +41,8 @@ interface Case {
   readonly unrecorded?: boolean;
   /** The probes the record was cut under, where they are not this build's. */
   readonly probes?: string;
+  /** The Node command answers this one wrongly, so only the native answer is read. */
+  readonly alone?: boolean;
   /** What the mainline committed after the record, which the checkout has under its own edit. */
   readonly mainline?: Readonly<Record<string, string>>;
 }
@@ -101,11 +106,15 @@ const cases: Readonly<Record<string, Case>> = {
   'a job added a lockfile past its mainline': { edit: added, skip: [], suite: job, mainline: theirs },
   'the mainline added a lockfile a job cannot compare': { edit: body, skip: [b], suite: job, mainline: { ...theirs, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" } },
   'a file a pattern loads is removed': { base: globs, edit: { 'src/part.ts': null }, skip: [b] },
+  'a source recorded under its built name is edited': { base: built, edit: { [kinds]: two.replace('return 1;', 'return 9;') }, skip: [a, b] },
+  // The record's lines are the copy's own, so an edit to the source's lines names none of them. The Node command reads them as the source's and skips the test.
+  'a built copy holds functions of its own': { base: built, edit: { [kinds]: two.replace('return 2;', 'return 9;') }, skip: [a, b], alone: true },
+  'a source recorded under its built name is removed': { base: built, edit: { [kinds]: null }, skip: [a, b] },
   'the mainline moved past two commits tests last ran at': { edit: body, skip: [b], mainline: theirs, stood: true },
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, branch, partial, unrecorded, probes = INSTRUMENTATION_ID, mainline } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, branch, partial, unrecorded, alone, probes = INSTRUMENTATION_ID, mainline } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
@@ -121,9 +130,9 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     mkdirSync(dirname(journal), { recursive: true });
     if (unrecorded !== true) await writeTestCoverage(journal, {
       version: 3, instrumentation: probes, commit,
-      tests: [a, b].map((file) => ({ file, complete: partial !== true || file !== b, preconditions: [] })),
-      modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : base === globs ? [['src/parts.ts', a]] : [])].map(([file, test]) => ({
-        file: file!, instrumented: true, sourceDigest: digestString(two), blocks: [
+      tests: [a, b, ...(kinds in (base ?? {}) ? [viaBuild] : [])].map((file) => ({ file, complete: partial !== true || file !== b, preconditions: [] })),
+      modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : base === globs ? [['src/parts.ts', a]] : kinds in (base ?? {}) ? [[copy, viaBuild]] : [])].map(([file, test]) => ({
+        file: file!, instrumented: true, sourceDigest: digestString(two), blocks: file === copy && alone !== true ? [{ ordinal: 0, kind: 'module' as const, name: '', path: 'module', startLine: 1, endLine: 1, source: true, digest: digestString(copy), testFiles: [viaBuild] }] : [
           { ordinal: 0, kind: 'module', name: file!, path: 'module', startLine: 1, endLine: 6, source: true, digest: digestString(file!), testFiles: [test!] },
           { ordinal: 1, kind: 'function', name: 'first', path: 'first', startLine: 1, endLine: 3, source: true, digest: digestString('first'), testFiles: [test!] },
           { ordinal: 2, kind: 'function', name: 'second', path: 'second', startLine: 4, endLine: 6, source: true, digest: digestString('second'), testFiles: [] },
@@ -131,6 +140,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
         ],
       })),
     });
+    if (kinds in (base ?? {})) { mkdirSync(join(root, dirname(copy))); writeFileSync(join(root, copy), 'export {};\n'); }
     const ran = (files: readonly string[]) => ({ files, dirtyTexts: {} });
     if (stood === true) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: earlier, ...ran([b]) }], landings: [ran([a])] }));
     if (mainline !== undefined) {
@@ -148,7 +158,8 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
       const actual = native(asked);
       const expected = oracle(asked);
       expect(expected.status, expected.stderr).toBe(0);
-      if (format === 'json') expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
+      if (format === 'json' && alone !== true) expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
+      if (alone === true) { expect(format === 'json' ? (JSON.parse(actual.stdout) as { skip: unknown }).skip : actual.stdout.trim().split('\n'), actual.stderr).toEqual(skip); continue; }
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
     }
   } finally {

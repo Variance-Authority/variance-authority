@@ -36,6 +36,16 @@ pub(super) fn charged<'a, 'r>(
     for file in files {
         let name = file.change.file.as_str();
         let rows = known.rows(name);
+        let built = known.built(name);
+        let mut charge_built = |state: &mut regions::Selection<'a, 'r>| {
+            known.built.names(name).iter().try_for_each(|name| state.charge_whole(tree, name, known.rows(name)))
+        };
+        if rows.is_empty() && !built.is_empty() {
+            charge_built(&mut state)?;
+            readings.push(Reading { file: name.to_owned(), reading: Read::Unread { unread: Unread::Source } });
+            rowed.insert(name);
+            continue;
+        }
         if rows.is_empty() {
             // No one text holds a part, so its importers answer for it.
             if file.part.is_some() || held.declines {
@@ -53,15 +63,22 @@ pub(super) fn charged<'a, 'r>(
         let part = file.part.as_ref();
         if held.file_use || held.by_file || part.is_some_and(Vec::is_empty) {
             state.charge_whole(tree, name, rows)?;
+            charge_built(&mut state)?;
             continue;
         }
         let proof = known.committed(name).filter(|before| proven(rows, before));
         if let (Some(_), Some(_)) = (&proof, part) {
             state.charge(tree, file, rows, &Read::Unread { unread: Unread::Hunk })?;
+            charge_built(&mut state)?;
         } else if let Some(before) = &proof {
-            readings.push(Reading { file: name.to_owned(), reading: known.measured(file, before, &mut state, &mut wholes)? });
+            let reading = known.measured(file, before, &mut state, &mut wholes)?;
+            if !matches!(&reading, Read::Compared { verdict, .. } if verdict == "none") {
+                charge_built(&mut state)?;
+            }
+            readings.push(Reading { file: name.to_owned(), reading });
         } else {
             state.charge_whole(tree, name, rows)?;
+            charge_built(&mut state)?;
             stale.push(name.to_owned());
         }
     }
