@@ -145,6 +145,12 @@ fn nested_above<'p>(top: &Path, prefix: &[u8], path: &'p [u8], seen: &mut HashMa
     None
 }
 
+/// Whether any of `paths`, relative to the top of the checkout at `root`, is one git may refuse or answer nothing about.
+pub(crate) fn beyond(root: &Path, paths: &[String]) -> bool {
+    let mut seen = HashMap::new();
+    paths.iter().any(|path| nested_above(root, b"", path.as_bytes(), &mut seen).is_some())
+}
+
 /// Which of `paths`, relative to `root`, git ignores, and whether it answered for every one of them.
 /// A path beyond a nested repository or a link is ignored when that directory is, and otherwise as git answers from
 /// inside it: a path in a submodule or beyond a link makes git refuse every path asked with it.

@@ -114,6 +114,14 @@ pub fn index_reads(root: String, index: String, paths: Option<Vec<String>>) -> A
     off_thread_on_libuv(move || Ok(paths.is_none_or(|paths| crate::index_reads::any(&root, &index, &paths))))
 }
 
+/// Whether any of `paths`, relative to the top of the checkout at `root`, lies in a repository inside it or beyond a link.
+///
+/// bound: the paths heard between two looks of `variance daemon`, and those the last answer named
+#[napi(ts_return_type = "Promise<boolean>")]
+pub fn beyond_checkout(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool>> {
+    off_thread_on_libuv(move || Ok(crate::git::worktree_moved::beyond(Path::new(&root), &paths)))
+}
+
 /// How each of `paths`, relative to `root`, looks on disk, a link as itself; `null` for one that is not there.
 ///
 /// bound: the paths that differ from git's index, and those the last answer named

@@ -10,8 +10,6 @@
 // compass: variance-authority.reach
 
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { native } from './addon.js';
@@ -120,12 +118,13 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
 /**
  * Which of `names`, or of every path where it is `null`, differ from `HEAD` at
  * the top of a checkout, each once, so another process can stage exactly these.
- * `undefined` where git fails, and for a repository inside this one that is no
- * submodule: a commit in it is no edit here.
+ * `undefined` where git fails, for a name in a repository inside this one or
+ * beyond a link, and where such a repository is no submodule: a commit in it is
+ * no edit here.
  */
 export async function stageableChanges(root: string, names: readonly string[] | null): Promise<WorkingTreeChanges | undefined> {
   // Git may return no status for a path inside a gitlink whose commit moved.
-  if (names?.some((path) => insideRepository(root, path))) return undefined;
+  if (names !== null && names.length > 0 && await native()?.beyondCheckout(root, [...names]) !== false) return undefined;
   const submodules = ['--ignore-submodules=none'];
   let status = '';
   try {
@@ -187,13 +186,6 @@ function statusOf(status: string, prefix: string): { readonly changed: Set<strin
 /** A file deleted from the index and still on disk, or there again, is named as both, and it is not gone. */
 function differing(changed: ReadonlySet<string>, gone: ReadonlySet<string>): WorkingTreeChanges {
   return { changed: [...changed], gone: [...gone].filter((path) => !changed.has(path)) };
-}
-
-function insideRepository(root: string, path: string): boolean {
-  for (let end = path.indexOf('/'); end > 0; end = path.indexOf('/', end + 1)) {
-    if (existsSync(join(root, path.slice(0, end), '.git'))) return true;
-  }
-  return false;
 }
 
 /** What the repository configures about its untracked files, as `git config` reads it. */
