@@ -227,7 +227,7 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   }
 }, 90_000);
 
-it.skipIf(process.platform === 'win32')('a runner waits for no update of what git ignores or a tool caches', async () => {
+it.skipIf(process.platform === 'win32')('a runner waits for no update of what git ignores or a test runner caches', async () => {
   const { selectionTree } = await import('@variance-authority/sense/record-location');
   const select = async (): Promise<void> => {
     const tree = await selectionTree(root, false);
@@ -235,7 +235,7 @@ it.skipIf(process.platform === 'win32')('a runner waits for no update of what gi
     expect(tree).toHaveProperty('confirmed', true);
   };
   const updates = (): number => said.split('\n').filter((line) => line.startsWith('update ')).length;
-  for (const folder of ['out', 'node_modules/.tool', 'node_modules/dep']) mkdirSync(join(root, folder), { recursive: true });
+  for (const folder of ['out', 'node_modules/.vite']) mkdirSync(join(root, folder), { recursive: true });
   writeFileSync(join(root, '.gitignore'), 'node_modules\nout\n');
   writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
   expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
@@ -243,7 +243,7 @@ it.skipIf(process.platform === 'win32')('a runner waits for no update of what gi
   await started();
   await select();
   const before = updates();
-  for (const file of ['out/report.js', 'node_modules/.tool/deps.js', 'node_modules/dep/index.js']) write(file, 'export {};\n');
+  for (const file of ['out/report.js', 'node_modules/.vite/results.js']) write(file, 'export {};\n');
   await select();
   const ended = new Promise((resolve) => { daemon!.once('close', resolve); });
   daemon!.kill();

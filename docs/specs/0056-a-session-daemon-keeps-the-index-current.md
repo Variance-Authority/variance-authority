@@ -26,10 +26,12 @@ published index, as before.
   reads before it says what is in the checkout, such as `info/exclude`, are
   compared before every question, because `git add` moves what is indexed and
   writes no source file.
-- **An install counts, and nothing else git ignores.** The lexicon holds what
-  installed packages declare, so a package that appears, goes or gets another
-  manifest in `node_modules` causes an update. A build's output, a tool's cache
-  and a file edited inside an installed package cause none.
+- **Installed packages count, though git ignores them.** The lexicon holds what
+  they declare. Everything in `node_modules` counts by its path, but its own dot
+  folders, such as `.cache` and `.vite`, which tools and test runners write while
+  they run. For any other ignored file the lexicon is asked whether something it
+  read has moved, so a package linked from an ignored folder of the checkout
+  counts too.
 - **A cache outside the checkout** is watched by the same stream on macOS and
   Linux, so a question there still comes after the edits before it. On Windows,
   or on another disk, every question costs an update.

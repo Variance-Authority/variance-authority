@@ -98,8 +98,7 @@ pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
     })
 }
 
-/// Whether the index at `index`, and its `lexicon` when that is kept current, is read from any of `paths`, relative
-/// to `root`; true when nobody can say which moved.
+/// Whether the index at `index` is read from any of `paths`, relative to `root`; true when nobody can say which moved.
 ///
 /// bound: the paths heard between two looks of `variance daemon`, a thousand at most each time it is told
 #[napi(ts_return_type = "Promise<boolean>")]

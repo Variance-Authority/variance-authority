@@ -190,6 +190,7 @@ export function tracking(partial: boolean) {
       if (question !== undefined) runnerAskedLast = runner;
       if (question !== undefined && kind === 'index') ordinary.add(question);
       const followUps = kind === 'index' && sourceOnly;
+      // Git's look at tracked files finds an unheard edit, and never an unheard new file: only a full listing does.
       const due = !partial && at - reconciled > 600_000;
       if (paths === undefined || due) candidates = undefined;
       else for (const path of paths) {
