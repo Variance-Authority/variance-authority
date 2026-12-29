@@ -54,7 +54,8 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
     let execution = execution.map(|at| from.join(at));
     let patch = diff.map(|at| if at == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(from.join(at)) }).transpose().ok()?;
     let recorded = record::Request { suite, execution: execution.as_deref(), located: None, patch: patch.as_deref(), since, format, no_git, leg, source: None };
-    record::answer(root, recorded, waiting)
+    // Node asks the same question, and prints why it was refused.
+    record::answer(root, recorded, waiting)?.ok()
 }
 
 #[derive(Serialize)]

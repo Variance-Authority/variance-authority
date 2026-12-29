@@ -7,6 +7,7 @@ use std::path::Path;
 
 use super::super::{patch, source, Read, Reading, Unread};
 use super::{install, local::LocalEntries, regions::Selected, render, resting, rowless, Request, Snapshot};
+use super::unmeasured::{unparsed, unsince, Answered};
 use crate::journey_columns::FileFrame;
 use crate::journey_query::JourneyChange;
 use crate::journey_select;
@@ -19,7 +20,7 @@ pub(super) fn is(record: &FileFrame) -> bool {
     record.version == crate::record_layout::LAYOUT.cases.format && record.columns.iter().any(|column| column.name == "tests.id")
 }
 
-pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, mut record: FileFrame) -> Option<(String, String)> {
+pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, mut record: FileFrame) -> Option<Answered> {
     // It records no imports to count hops by.
     if request.leg.is_some() {
         return None;
@@ -28,14 +29,16 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     let text = match (request.patch, request.since) {
         (Some(patch), None) => patch.to_owned(),
         (None, Some(since)) => {
-            let base = super::mainline_fork::said(root.to_str()?, &["merge-base", "--end-of-options", since, "HEAD"])?;
+            let Some(base) = super::mainline_fork::said(root.to_str()?, &["merge-base", "--end-of-options", since, "HEAD"]) else {
+                return Some(unsince(since));
+            };
             let now = source::Worktree::take(root, request.no_git)?;
             unwritten = now.beside();
             now.diff(&base, None)?
         }
         _ => return None,
     };
-    let mut files = patch::changes(&text)?;
+    let Some(mut files) = patch::changes(&text) else { return Some(unparsed()) };
     let mut ignored: Vec<String> = files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file).collect();
     sort(&mut ignored);
     let names: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
@@ -46,11 +49,11 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     let changed: HashSet<&str> = named.iter().map(String::as_str).collect();
     let rests = render::Rests { at, commit: None, format: request.format, job: held.job, leg: None, changed: &changed };
     if held.job && installed.doubts(None) {
-        return render::no_install(&rests, &installed.unknown[0].why, &notes);
+        return render::no_install(&rests, &installed.unknown[0].why, &notes).map(Ok);
     }
     let mut declared = Vec::new();
     if let Some((reason, paths)) = resting(root, &tree, &held.before, held.suite.as_deref(), ("this diff", &changed), &mut declared) {
-        return render::before(&rests, &reason, &paths, &[notes, declared, installed.says].concat(), None);
+        return render::before(&rests, &reason, &paths, &[notes, declared, installed.says].concat(), None).map(Ok);
     }
     notes.extend(installed.notes(false));
     notes.extend(declared);
@@ -85,7 +88,7 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
         stands: false,
     };
     let entered = picked.entered.iter().map(|test| Selected { test, via: Vec::new() }).collect();
-    render::answer(told, (picked.whole.iter().map(String::as_str).collect(), Vec::new(), entered))
+    render::answer(told, (picked.whole.iter().map(String::as_str).collect(), Vec::new(), entered)).map(Ok)
 }
 
 fn sort(files: &mut Vec<String>) {

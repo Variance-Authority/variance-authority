@@ -92,7 +92,7 @@ pub(super) fn fallback<'a>(
         stale: None,
     };
     let unheld = render::sorted(walked.unheld.iter().copied());
-    let Choice { selected, left, because, mut notes } = choose(tree.files(), failed.iter().map(String::as_str), &walked, &fell.missing.from);
+    let Choice { selected, left, because, mut notes } = choose(tree.files(), failed.iter().map(String::as_str).chain(fell.missing.tests.iter().copied()), &walked, &fell.missing.from);
 
     let says = install.notes(false).into_iter().chain(install.says.iter().cloned());
     notes.splice(0..0, fell.leg.map(Leg::fell).into_iter().chain(says));

@@ -133,12 +133,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     ...(waves && request.placeAtDistance !== undefined ? { placing: request.placeAtDistance } : {}),
   };
   if (request.reading !== undefined) return await handedSuite(request.reading, request, cutting);
-  oneRecord(request.suite, request.execution, '--execution');
   const named = request.record ?? request.execution;
   const found: FoundRecord = named === undefined ? await recordedOrMainline(request) : { at: named, held: await recordHeld(named) };
   const queue = request.hand === undefined || request.ranAt === undefined
     ? undefined : await queueIdentity(request.hand, request, named === undefined ? found.suite ?? null : undefined);
   const read = found.held ? digestOf(found.at) : undefined;
+  // A journey file is no suite's record, so a suite beside it names whose settings read the change.
+  if (read !== undefined) oneRecord(request.suite, request.execution, '--execution');
   const patch = await handedChange(request);
   if (request.execution !== undefined && found.held && read === undefined) journeyAsked(patch, request);
   const { root, since, ranAt, suite } = request;

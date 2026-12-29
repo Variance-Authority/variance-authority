@@ -31,11 +31,12 @@ pub struct SelectionAsked {
     pub no_git: bool,
 }
 
-/// A selection as JSON, and the notes printed beside it.
+/// A selection as JSON and the notes printed beside it, or why there is none.
 #[napi(object)]
 pub struct SelectionAnswered {
-    pub answer: String,
+    pub answer: Option<String>,
     pub notes: String,
+    pub refused: Option<String>,
 }
 
 /// The tests a change leaves out, or nothing where the record cannot be read natively.
@@ -60,8 +61,10 @@ pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
         source: asked.source.as_deref(),
         leg,
     };
-    let (answer, notes) = record::answer(super::checkout(&from), request, &mut |line| eprint!("{line}"))?;
-    Some(SelectionAnswered { answer, notes })
+    Some(match record::answer(super::checkout(&from), request, &mut |line| eprint!("{line}"))? {
+        Ok((answer, notes)) => SelectionAnswered { answer: Some(answer), notes, refused: None },
+        Err(why) => SelectionAnswered { answer: None, notes: String::new(), refused: Some(why) },
+    })
 }
 
 /// An answer to `atDistance: '0-'`, cut to other hops, or nothing where it is no such answer.

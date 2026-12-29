@@ -16,6 +16,7 @@ use crate::story_regions::local_file;
 
 use super::{patch, source};
 use render::Missing;
+use unmeasured::{unmeasured, unparsed, Answered};
 
 #[path = "mainline_fork.rs"]
 mod mainline_fork;
@@ -55,6 +56,8 @@ mod regions;
 mod render;
 #[path = "select_record_rowless.rs"]
 mod rowless;
+#[path = "select_record_unmeasured.rs"]
+mod unmeasured;
 
 pub(super) use leg::Leg;
 pub(super) use recut::recut;
@@ -175,7 +178,7 @@ impl Snapshot {
     }
 }
 
-pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
+pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str)) -> Option<Answered> {
     if crate::git_inputs::partial(root) {
         return None;
     }
@@ -209,12 +212,13 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let dictionary = coverage.text().ok()?;
     let probes = standing::probes(at, dictionary.at(coverage.instrumentation));
     let hash = |commit: &&str| matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase());
+    let tests: Vec<_> = coverage.test_path.iter().map(|&id| dictionary.at(id)).collect();
     let Some(commit) = coverage.commit.map(|id| dictionary.at(id)).filter(hash) else {
-        return unmeasured(root, &request, &held, at, Missing::diff(format!("the record at {at} names no commit"), None));
+        return unmeasured(root, &request, &held, at, Missing { tests, ..Missing::diff(format!("the record at {at} names no commit"), None) });
     };
-    let unread = |why: String| unmeasured(root, &request, &held, at, Missing::diff(why, Some(commit)));
+    let unread = |why: String| unmeasured(root, &request, &held, at, Missing { tests: tests.clone(), ..Missing::diff(why, Some(commit)) });
     if !root.join(".git").exists() {
-        return None;
+        return unread(format!("git could not read the text {} holds", &commit[..12]));
     }
     let handed = request.patch.is_some();
     let standing::Standing { stands, mut notes } = match standing::standing(root, &file, commit, &coverage, &dictionary, handed) {
@@ -231,7 +235,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         },
         (patch, _) => (patch?.to_owned(), None),
     };
-    let mut files = patch::changes(&patch)?;
+    let Some(mut files) = patch::changes(&patch) else { return Some(unparsed()) };
     let mut since = match &now {
         Some(now) => stands::since(root, stands, commit, now, &files)?,
         None => Vec::new(),
@@ -273,7 +277,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let own = own.filter(|(own, _)| rests("this diff", &own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
     if own.is_none() && doubts(None) && (0..since.len()).all(|stand| doubts(Some(stand))) {
         let on = render::Rests { at, commit: Some(commit), format: request.format, job: true, leg: request.leg, changed: &moved };
-        return render::no_install(&on, &installed.unknown[0].why, &notes);
+        return render::no_install(&on, &installed.unknown[0].why, &notes).map(Ok);
     }
     notes.extend(now.iter().flat_map(source::Worktree::notes));
     let mut declared = Vec::new();
@@ -283,7 +287,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if own.is_none() {
         if let Some((reason, rests)) = stands::whole(&rested, &stood) {
             let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job, leg: request.leg, changed: &moved };
-            return render::before(&on, &reason, &rests, &[notes, declared, installed.says].concat(), installed.install.as_ref());
+            return render::before(&on, &reason, &rests, &[notes, declared, installed.says].concat(), installed.install.as_ref()).map(Ok);
         }
     }
     notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, (held.job, own.is_some()), |stand| installed.note(stand, held.job && own.is_none())));
@@ -388,7 +392,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         local: &entries,
         stands: !since.is_empty(),
     };
-    render::answer(told, state.finish())
+    render::answer(told, state.finish()).map(Ok)
 }
 
 /// Whether a changed file says which packages are installed, which is compared outside this path.
@@ -397,33 +401,6 @@ fn installs(file: &str) -> bool {
         file.rsplit('/').next(),
         Some("package.json" | "pnpm-lock.yaml" | "yarn.lock" | "package-lock.json" | "npm-shrinkwrap.json")
     )
-}
-
-/// The answer without a record: the imports choose, and a job runs.
-fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, missing: Missing<'_>) -> Option<(String, String)> {
-    let source: Vec<_> = request.source.map(str::to_owned).into_iter().collect();
-    if held.job {
-        return render::unmeasured(at, request.format, &missing, request.leg, &source);
-    }
-    let (mut files, base) = match (request.patch, request.since) {
-        (Some(patch), _) => (patch::changes(patch)?, None),
-        (None, since) => {
-            let (names, base) = stands::own_change(root, since)?;
-            (names.into_iter().map(|name| patch::File::part(name, Vec::new())).collect(), Some(base))
-        }
-    };
-    let names: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
-    let tree = source::refresh(root, request.no_git, held.tsconfig.clone(), &names)?;
-    let install = install::since(root, base.as_deref(), &tree, &mut files)?;
-    let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
-    let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
-    if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
-        let on = render::Rests { at, commit: missing.commit, format: request.format, job: false, leg: request.leg, changed: &read };
-        return render::before(&on, &reason, &rests, &source, None);
-    }
-    let fell = imports::Fell { missing, at, format: request.format, leg: request.leg, source };
-    let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
-    imports::fallback(&tree, &changed, &failed, &install, fell)
 }
 
 fn resting(

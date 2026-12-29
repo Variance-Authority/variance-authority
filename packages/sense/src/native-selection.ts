@@ -23,9 +23,14 @@ export interface SelectionAsked {
   readonly noGit: boolean;
 }
 
+/** The selection as JSON and the notes printed beside it, or why there is nothing to select by. */
+export type SelectionAnswered =
+  | { readonly answer: string; readonly notes: string; readonly refused?: undefined }
+  | { readonly answer?: undefined; readonly notes: string; readonly refused: string };
+
 export interface NativeSelection {
-  /** The selection as JSON and the notes printed beside it, or nothing where the record cannot be read natively. */
-  selectRecorded?(asked: SelectionAsked): { answer: string; notes: string } | null;
+  /** Nothing where the record cannot be read natively. */
+  selectRecorded?(asked: SelectionAsked): SelectionAnswered | null;
   /** An answer given for the hops `0-` as other hops cut it, or nothing where it is no such answer. */
   recutSelection?(answer: string, atDistance: string, environment?: boolean, partition?: boolean): string | null;
 }

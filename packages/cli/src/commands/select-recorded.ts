@@ -54,6 +54,7 @@ export function readOnce(asked: Omit<SelectionAsked, 'atDistance' | 'environment
     ...(cutting.leg === undefined ? {} : { atDistance: EVERY_HOP, environment: cutting.leg.by === 'environment', partition: cutting.partition === true }),
   });
   if (answered === undefined) throw new OperatorError('the record cannot be read against this change');
+  if (answered.answer === undefined) throw new OperatorError(answered.refused);
   return { answer: answered.answer, ...(source === undefined ? {} : { source }) };
 }
 

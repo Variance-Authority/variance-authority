@@ -1,0 +1,70 @@
+//! The answer where no record says what a test ran, and what is said where nothing answers.
+
+// compass: variance-authority.reach
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use super::render::{self, Missing};
+use super::{imports, install, local, patch, resting, source, stands, Request, Snapshot};
+
+/// The answer and its notes, or why there is nothing to select by.
+pub(in crate::cli) type Answered = Result<(String, String), String>;
+
+const UNPARSED: &str = "the patch it was given is not one git writes, so what changed is unknown and there is nothing to select by";
+
+pub(super) fn unparsed() -> Answered {
+    Err(UNPARSED.to_owned())
+}
+
+/// Reading from another base would select for a change nobody asked about.
+pub(super) fn unsince(since: &str) -> Answered {
+    Err(format!(
+        "--since {since} could not read what changed. Reading it from another base would select for a change you did not ask about, \
+         so it refuses instead. Check that the ref exists, and in a shallow clone fetch it."
+    ))
+}
+
+fn baseless(from: &str) -> Answered {
+    Err(if crate::cli::index::ci() {
+        format!(
+            "{from}, and git found no merge base with the mainline to read what changed from, so there is nothing to select by. \
+             Fetch the history the change starts from, as `fetch-depth: 0` does for `actions/checkout`, or name the commit with `--since`."
+        )
+    } else {
+        format!(
+            "{from}, and git could not read what changed from the mainline's merge base or from `HEAD` either, so there is nothing to select by. \
+             Run it in a git checkout, and in a shallow clone fetch the history the change starts from."
+        )
+    })
+}
+
+/// The answer without a record: the imports choose, and a job runs.
+pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, missing: Missing<'_>) -> Option<Answered> {
+    let source: Vec<_> = request.source.map(str::to_owned).into_iter().collect();
+    if held.job {
+        return render::unmeasured(at, request.format, &missing, request.leg, &source).map(Ok);
+    }
+    let (mut files, base) = match (request.patch, request.since) {
+        (Some(patch), _) => match patch::changes(patch) {
+            Some(files) => (files, None),
+            None => return Some(unparsed()),
+        },
+        (None, since) => match stands::own_change(root, since) {
+            Some((names, base)) => (names.into_iter().map(|name| patch::File::part(name, Vec::new())).collect(), Some(base)),
+            None => return Some(since.map_or_else(|| baseless(&missing.from), unsince)),
+        },
+    };
+    let names: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
+    let tree = source::refresh(root, request.no_git, held.tsconfig.clone(), &names)?;
+    let install = install::since(root, base.as_deref(), &tree, &mut files)?;
+    let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
+    let read = changed.iter().copied().filter(|file| !held.ignores(file)).collect();
+    if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, ("this diff", &read), &mut Vec::new()) {
+        let on = render::Rests { at, commit: missing.commit, format: request.format, job: false, leg: request.leg, changed: &read };
+        return render::before(&on, &reason, &rests, &source, None).map(Ok);
+    }
+    let fell = imports::Fell { missing, at, format: request.format, leg: request.leg, source };
+    let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
+    imports::fallback(&tree, &changed, &failed, &install, fell).map(Ok)
+}

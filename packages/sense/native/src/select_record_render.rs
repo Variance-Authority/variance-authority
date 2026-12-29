@@ -378,7 +378,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
 
 /// A job without a usable record runs: no import reaches a command.
 pub(super) fn unmeasured(at: &str, format: Option<&str>, missing: &Missing<'_>, leg: Option<Leg>, notes: &[String]) -> Option<(String, String)> {
-    let Missing { ground, from, commit } = missing;
+    let Missing { ground, from, commit, .. } = missing;
     let widened = format!("{from}, so the job runs");
     let answer = serde_json::json!({
         "ground": ground,
@@ -400,20 +400,22 @@ pub(super) struct Missing<'a> {
     pub(super) from: String,
     /// The commit the record names, where there is one.
     pub(super) commit: Option<&'a str>,
+    /// The test files the record holds, which count whatever their names say.
+    pub(super) tests: Vec<&'a str>,
 }
 
 impl<'a> Missing<'a> {
     pub(super) fn journal(at: &str) -> Self {
-        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None }
+        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None, tests: Vec::new() }
     }
 
     pub(super) fn coverage(at: &str) -> Self {
-        Missing { ground: "no-coverage", from: format!("the record at {at} holds no coverage"), commit: None }
+        Missing { ground: "no-coverage", from: format!("the record at {at} holds no coverage"), commit: None, tests: Vec::new() }
     }
 
     /// The record is there, and what changed since it cannot be read.
     pub(super) fn diff(from: String, commit: Option<&'a str>) -> Self {
-        Missing { ground: "no-diff", from, commit }
+        Missing { ground: "no-diff", from, commit, tests: Vec::new() }
     }
 }
 
