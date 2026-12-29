@@ -48,12 +48,14 @@ published index, as before.
 
     idle --change--> dirty --quiet and rested, or asked--> running --> idle or dirty
 
-One update runs at a time. The path in an event is read only to decide whether
-an update is due, never what the update reads: it asks git or Watchman for that ([spec 0107](0107-the-index-asks-watchman-what-moved.md)),
+One update runs at a time. The path in an event decides whether an update is due
+and which files git is asked about for a test run, never what the update reads:
+it asks git or Watchman for that ([spec 0107](0107-the-index-asks-watchman-what-moved.md)),
 so a branch switch and one edit are the same event. That is why a watcher is
 safe here where [ADR-0040](../context/adr/0040-git-already-named-every-files-content.md)
-rejected one: no answer is built from what a process happened to see, and CI
-runs no daemon. An update nobody asked for
+rejected one: no answer is built from what a process happened to see alone,
+and CI runs no daemon. A list for a test run is git's reading, taken after the
+question, and any doubt about what was heard withdraws it. An update nobody asked for
 waits for 300 ms of quiet, for git's locks, and for nine times the length of the
 update before it, which holds background work to a tenth of the time.
 

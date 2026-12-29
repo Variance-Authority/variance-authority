@@ -152,6 +152,11 @@ export function tracking(partial: boolean) {
   let reconciled = 0;
   let sourceOnly = false;
   let runnerAskedLast = false;
+  // Whether the listing the index holds may miss a write no watcher told; one may predate this daemon.
+  let listAgain = true;
+  let updating = false;
+  // Whether an update may have read a file after the watcher told of it and before the last look.
+  let raced = false;
   // A question owns the status taken at its barrier, even while the index is catching up.
   const replies = new Map<string, string>();
   const ordinary = new Set<string>();
@@ -202,6 +207,24 @@ export function tracking(partial: boolean) {
     update() {
       sourceOnly = runnerAskedLast && ordinary.size === 0;
       return sourceOnly ? '--fast-index' : '--wait';
+    },
+    /** What the watcher `told` since the last look, and what was `found` moved whoever told it. Undefined where either cannot say. */
+    unheard(told: readonly string[] | undefined, found: readonly string[] | undefined) {
+      listAgain ||= told === undefined || found === undefined || found.some((path) => raced || !told.includes(path));
+      raced = updating;
+    },
+    /** An update begins. Whether git must list every file for it, not only what Watchman says moved. */
+    begins(): boolean {
+      const again = listAgain;
+      listAgain = false;
+      updating = true;
+      raced = true;
+      return again;
+    },
+    /** The update that began with `again` ended. */
+    ends(again: boolean, done: boolean) {
+      updating = false;
+      if (!done) listAgain ||= again;
     },
     answered(question: string) {
       ordinary.delete(question);

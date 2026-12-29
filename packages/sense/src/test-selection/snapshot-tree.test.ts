@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as addon from '../addon.js';
-import { stageableChanges } from '../working-tree-changes.js';
+import { stageableChanges, workingTreeChanges } from '../working-tree-changes.js';
 import { selectionTree, snapshotTree, workingTree } from './own-layer.js';
 
 /**
@@ -31,6 +31,8 @@ describe('the tree of the working state', () => {
       writeFileSync(join(root, '[new].ts'), 'new\r\n');
       const paths = await stageableChanges(root, ['old.ts', 'data.json', '[new].ts']);
       expect(paths).toEqual({ changed: ['[new].ts', 'data.json'], gone: ['old.ts'] });
+      // A run told by the daemon and one that looks for itself land the same names.
+      expect(await workingTreeChanges(root, '')).toEqual(paths);
       expect(await stageableChanges(root, [])).toEqual({ changed: [], gone: [] });
       git('init', '-q', 'sub');
       git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'base');

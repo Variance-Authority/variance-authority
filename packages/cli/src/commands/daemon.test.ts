@@ -242,3 +242,33 @@ it('declines paths if another edit arrives during the Git check or index update'
   state.checked(all, ['a.ts', 'b.ts', 'c.ts'], 1_000_005, third.reply);
   expect(state.answered('changes-c')).toBe(JSON.stringify(all));
 });
+
+it('has git list again what no watcher told, or told before an update that may have read it too early', () => {
+  const state = tracking(false);
+  // One may predate the daemon.
+  expect(state.begins()).toBe(true);
+  state.ends(true, true);
+  state.unheard([], []);
+  expect(state.begins()).toBe(false);
+  state.ends(false, true);
+  state.unheard([], []);
+
+  // Told, and no update read it yet: the next one is named the file.
+  state.unheard(['a.ts'], ['a.ts']);
+  expect(state.begins()).toBe(false);
+  // Told, read by this update, then written again through a memory map.
+  state.ends(false, true);
+  state.unheard(['a.ts'], ['a.ts']);
+  expect(state.begins()).toBe(true);
+
+  // A failed update leaves it to the next one.
+  state.ends(true, false);
+  expect(state.begins()).toBe(true);
+  state.ends(true, true);
+  state.unheard([], []);
+  state.unheard([], ['a.ts']);
+  expect(state.begins()).toBe(true);
+  state.ends(true, true);
+  state.unheard(undefined, []);
+  expect(state.begins()).toBe(true);
+});

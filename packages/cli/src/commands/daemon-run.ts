@@ -30,8 +30,6 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let updates = 0;
   const tracked = tracking(git.partial);
   const silent = unheard(root);
-  // Whether a write no watcher told may be missing from the listing the index holds; one may predate this daemon.
-  let relist = true;
   const heard = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);
     tracked.moved(paths);
@@ -39,11 +37,10 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   const update = async (): Promise<boolean> => {
     const started = Date.now();
-    const again = relist;
-    relist = false;
+    const again = tracked.begins();
     const { code, said } = await indexed(root, tracked.update(), again, launch, (spawned) => { child = spawned; });
     child = undefined;
-    if (code !== 0) relist ||= again;
+    tracked.ends(again, code === 0);
     await git.compared(heard);
     if (stopping) return false;
     updates += 1;
@@ -71,7 +68,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     // Nothing waits between these two: what is heard from here on is for the next look, and takes this answer back.
     const told = seen.since();
     const { names, reply, paths, followUps } = tracked.look(question, told && found && [...told, ...found], Date.now());
-    relist ||= paths === undefined || found === undefined || found.some((path) => told?.includes(path) !== true);
+    tracked.unheard(paths && told, found);
     const changes = await silent.before(paths, async () => names === undefined ? undefined : stageableChanges(root, names));
     const answered = tracked.checked(changes, names, Date.now(), reply);
     if (answered !== undefined && !stopping) take(answered);

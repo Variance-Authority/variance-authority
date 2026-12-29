@@ -96,45 +96,7 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
     return undefined;
   }
 
-  const changed: string[] = [];
-  const gone: string[] = [];
-  const collapsed: string[] = [];
-  const fields = status.split('\0');
-
-  for (let at = 0; at < fields.length; at += 1) {
-    const entry = fields[at]!;
-    if (entry.length < 4) continue;
-
-    const codes = entry.slice(0, 2);
-
-    // A rename carries its old path as the next field, and that path is gone.
-    if (codes.includes('R')) {
-      const from = fields[at + 1];
-      if (from?.startsWith(prefix) === true) gone.push(from.slice(prefix.length));
-      at += 1;
-    }
-
-    // Collapsed by `normal`, the root itself, or a directory above it, is one
-    // untracked line, and every file under the root is untracked.
-    if (codes === '??' && entry.endsWith('/') && prefix.startsWith(entry.slice(3))) {
-      collapsed.push('.');
-      continue;
-    }
-
-    // Asked of the whole checkout, status names paths beside the root too. A
-    // rename across the root is the deletion or the addition on the root's side.
-    if (!entry.startsWith(prefix, 3)) continue;
-    const path = entry.slice(3 + prefix.length);
-
-    if (codes.includes('D')) gone.push(path);
-    // A directory git did not descend: untracked, collapsed by
-    // `--untracked-files=normal`, or a repository of its own. It has no blob,
-    // and one in the batch fails `hash-object` for every file.
-    else if (path.endsWith('/')) {
-      if (codes === '??') collapsed.push(path);
-    } else changed.push(path);
-  }
-
+  const { changed, gone, folders: collapsed } = statusOf(status, prefix);
   if (collapsed.length > 0) {
     // Only the directories git collapsed are walked, and the walk is git's, so
     // the ignore rules are the ones `status` applied. Unanswered, the files under
@@ -149,10 +111,10 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
     } catch {
       return undefined;
     }
-    for (const path of listed.split('\0')) if (path !== '' && !path.endsWith('/')) changed.push(path);
+    for (const path of listed.split('\0')) if (path !== '' && !path.endsWith('/')) changed.add(path);
   }
 
-  return { changed, gone };
+  return differing(changed, gone);
 }
 
 /**
@@ -174,18 +136,56 @@ export async function stageableChanges(root: string, names: readonly string[] | 
     return undefined;
   }
 
-  // A folder and a file in it may be asked in two commands, which both name the file.
+  const { changed, gone, folders } = statusOf(status, '');
+  // Every untracked file is listed, so a folder is a repository of its own.
+  return folders.length > 0 ? undefined : differing(changed, gone);
+}
+
+/** Porcelain v1 `status` with NUL ends, its paths cut to `prefix`. A path named twice is held once. */
+function statusOf(status: string, prefix: string): { readonly changed: Set<string>; readonly gone: Set<string>; readonly folders: string[] } {
   const changed = new Set<string>();
   const gone = new Set<string>();
-  for (const entry of status.split('\0')) {
-    if (entry === '') continue;
+  const folders: string[] = [];
+  const fields = status.split('\0');
+
+  for (let at = 0; at < fields.length; at += 1) {
+    const entry = fields[at]!;
+    if (entry.length < 4) continue;
+
     const codes = entry.slice(0, 2);
-    const path = entry.slice(3);
-    // Every untracked file is listed, so a folder is a repository of its own.
-    if (path.endsWith('/')) return undefined;
-    (codes.includes('D') ? gone : changed).add(path);
+
+    // A rename carries its old path as the next field, and that path is gone.
+    if (codes.includes('R')) {
+      const from = fields[at + 1];
+      if (from?.startsWith(prefix) === true) gone.add(from.slice(prefix.length));
+      at += 1;
+    }
+
+    // Collapsed by `normal`, the root itself, or a directory above it, is one
+    // untracked line, and every file under the root is untracked.
+    if (codes === '??' && entry.endsWith('/') && prefix.startsWith(entry.slice(3))) {
+      folders.push('.');
+      continue;
+    }
+
+    // Asked of the whole checkout, status names paths beside the root too. A
+    // rename across the root is the deletion or the addition on the root's side.
+    if (!entry.startsWith(prefix, 3)) continue;
+    const path = entry.slice(3 + prefix.length);
+
+    if (codes.includes('D')) gone.add(path);
+    // A directory git did not descend: untracked, collapsed by
+    // `--untracked-files=normal`, or a repository of its own. It has no blob,
+    // and one in the batch fails `hash-object` for every file.
+    else if (path.endsWith('/')) {
+      if (codes === '??') folders.push(path);
+    } else changed.add(path);
   }
-  // A staged deletion followed by a new file at the same name gives both D and ??.
+  return { changed, gone, folders };
+}
+
+/** A file deleted from the index and still on disk, or there again, is named as both, and it is not gone. */
+function differing(changed: ReadonlySet<string>, gone: ReadonlySet<string>): WorkingTreeChanges {
   return { changed: [...changed], gone: [...gone].filter((path) => !changed.has(path)) };
 }
 
