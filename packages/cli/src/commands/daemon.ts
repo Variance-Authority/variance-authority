@@ -154,8 +154,17 @@ export function tracking(partial: boolean) {
   // A question owns the status taken at its barrier, even while the index is catching up.
   const replies = new Map<string, string>();
   const ordinary = new Set<string>();
+  let revision = 0;
+  const gitInternal = (path: string): boolean => path === '.git' || path.startsWith('.git/');
 
   return {
+    moved(paths: readonly string[] | undefined) {
+      // The private tree will read live bytes. A pending list cannot certify what moved after its Git check.
+      if (paths === undefined || paths.some((path) => !gitInternal(path))) {
+        revision += 1;
+        replies.clear();
+      }
+    },
     look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
       const pathsOnly = question?.startsWith('paths-') === true;
       const runner = pathsOnly || asksForSelection(question);
@@ -164,7 +173,7 @@ export function tracking(partial: boolean) {
       const due = !partial && at - reconciled > 600_000;
       if (paths === undefined || due) candidates = undefined;
       else for (const path of paths) {
-        if (path === '.git' || path.startsWith('.git/')) continue;
+        if (gitInternal(path)) continue;
         // Ignore and attribute changes affect siblings below the rule, including untracked files.
         const scope = /(^|\/)\.git(ignore|attributes)$/.test(path) ? posix.dirname(path) : path;
         if (scope === '.') candidates = undefined;
@@ -173,16 +182,16 @@ export function tracking(partial: boolean) {
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
       const check = !partial && (runner || due || paths === undefined);
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
-      return { names, followUps, paths: due ? undefined : paths, reply: runner ? question : undefined };
+      return { names, followUps, paths: due ? undefined : paths, reply: runner && question !== undefined ? { question, revision } : undefined };
     },
-    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: string): Step | undefined {
-      if (changes && reply !== undefined && changes.changed.length + changes.gone.length <= limit) {
-        replies.set(reply, JSON.stringify(changes));
+    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: { readonly question: string; readonly revision: number }): Step | undefined {
+      if (changes && reply?.revision === revision && changes.changed.length + changes.gone.length <= limit) {
+        replies.set(reply.question, JSON.stringify(changes));
       }
       if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
       // Recording needs Git's answer even when a source update is still running.
-      if (reply?.startsWith('paths-')) return { answer: { questions: [reply], updated: true } };
+      if (reply?.question.startsWith('paths-')) return { answer: { questions: [reply.question], updated: true } };
       return undefined;
     },
     update() {

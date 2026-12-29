@@ -16,6 +16,8 @@ export type Moved = (paths: readonly string[] | undefined) => void;
 
 export interface Heard {
   readonly moved: Moved;
+  /** A filesystem event woke Watchman, which has yet to confirm the names. */
+  readonly woke: () => void;
   /** Somebody asked, and every change made before the question has been told. Once for each question. */
   readonly asked: (question: string) => void;
 }
@@ -69,7 +71,8 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
       if (told.files?.length !== 0) heard.moved(told.files);
     } else if (told.files === undefined || told.files.some((path) => path !== '.git' && !path.startsWith('.git/')
       && (cache === '' || (path !== cache && !path.startsWith(cache + '/'))))) {
-      teller.wake();
+      heard.woke();
+      if (told.asked.length === 0) teller.wake();
     }
     for (const question of told.asked) hear(question);
   };
@@ -116,19 +119,19 @@ export interface GitHeard {
   /** Whether git is rewriting the checkout now. */
   busy(): boolean;
   /** Tells that something moved, when it did since the last comparison. What git could not read counts as moved. */
-  compared(): Promise<void>;
+  compared(moved: Moved): Promise<void>;
 }
 
-export async function hearGit(root: string, moved: Moved): Promise<GitHeard> {
+export async function hearGit(root: string): Promise<GitHeard> {
   let state = await gitState(root);
   const repository = state !== undefined;
   return {
     partial: state?.partial === true,
     busy: () => state?.busy() === true,
-    compared: async () => {
+    compared: async (moved) => {
       if (!repository || state?.moved() === false) return;
-      state = await gitState(root);
       moved(undefined);
+      state = await gitState(root);
     },
   };
 }

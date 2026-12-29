@@ -224,3 +224,24 @@ it('warms the next edit after selection, then returns to the idle duty cycle', (
 
   expect(state.changed(1_303).next).toBe(3_149);
 });
+
+it('declines paths if another edit arrives during the Git check or index update', () => {
+  const state = tracking(false);
+  const a = { changed: ['a.ts'], gone: [] };
+  const b = { changed: ['a.ts', 'b.ts'], gone: [] };
+  const first = state.look('changes-a', undefined, 1_000_000);
+  state.checked(a, null, 1_000_001, first.reply);
+  state.moved(['b.ts']);
+  expect(state.answered('changes-a')).toBeUndefined();
+
+  const second = state.look('changes-b', ['b.ts'], 1_000_002);
+  state.moved(undefined);
+  state.checked(b, ['a.ts', 'b.ts'], 1_000_003, second.reply);
+  expect(state.answered('changes-b')).toBeUndefined();
+
+  const third = state.look('changes-c', ['c.ts'], 1_000_004);
+  state.moved(['.git']);
+  const all = { changed: ['a.ts', 'b.ts', 'c.ts'], gone: [] };
+  state.checked(all, ['a.ts', 'b.ts', 'c.ts'], 1_000_005, third.reply);
+  expect(state.answered('changes-c')).toBe(JSON.stringify(all));
+});

@@ -24,16 +24,21 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     return EXIT_OPERATOR;
   }
   const seen = moves();
-  const git = await hearGit(root, seen.heard);
+  const git = await hearGit(root);
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
   const tracked = tracking(git.partial);
+  const heard = (paths: readonly string[] | undefined): void => {
+    seen.heard(paths);
+    tracked.moved(paths);
+  };
 
   const update = async (): Promise<boolean> => {
     const started = Date.now();
     const { code, said } = await indexed(root, tracked.update(), launch, (spawned) => { child = spawned; });
     child = undefined;
+    await git.compared(heard);
     if (stopping) return false;
     updates += 1;
     streams.out(`update ${updates}: ${code === 0 ? 'done' : 'failed'} in ${Date.now() - started} ms\n`);
@@ -54,7 +59,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   const look = async (question?: string): Promise<boolean> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    await git.compared();
+    await git.compared(heard);
     const { names, reply, paths, followUps } = tracked.look(question, seen.since(), Date.now());
     const changes = names === undefined ? undefined : await workingTreeChanges(root, '', names);
     const answered = tracked.checked(changes, names, Date.now(), reply);
@@ -73,13 +78,13 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     });
   };
   const tell = (paths: readonly string[] | undefined): void => {
-    seen.heard(paths);
+    heard(paths);
     soon ??= setTimeout(() => lookNow(), BATCH);
   };
 
   let tree: Watcher;
   try {
-    tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, git, { moved: tell, woke: () => tracked.moved(undefined), asked: lookNow }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;
