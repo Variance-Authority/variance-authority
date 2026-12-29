@@ -58,13 +58,14 @@ because each one leaves a small file there for the daemon to answer.
 - **Many changes at once.** One update runs at a time, and it covers everything
   that changed before it started. After an update the daemon rests for nine times
   as long as the update took, and it waits while git holds a lock. A question
-  skips both.
+  or a test run waits for neither the rest nor the lock.
 - **When it cannot help.** A question stops waiting when the daemon dies, when
   the update fails, or after 30 seconds. It then answers from the last published
-  index and says why on stderr. With no daemon, a question answers at once from
-  the last published index, so run `variance index` after an edit. A test run
-  needs neither: without an answer from the daemon it looks through the checkout
-  itself.
+  index and says why on stderr. A test run waits as long, and then looks through
+  the checkout itself.
+- **With no daemon.** Run `variance index` after an edit and before a question:
+  the question answers at once from the last published index, which may miss the
+  edit. A test run needs nothing: it looks through the checkout itself.
 
 ## Publishing it
 
