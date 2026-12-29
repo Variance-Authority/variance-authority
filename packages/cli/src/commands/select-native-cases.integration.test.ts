@@ -33,7 +33,12 @@ interface Case {
   /** The record never saw `b` finish. */
   readonly partial?: boolean;
   readonly unrecorded?: boolean;
+  /** What the mainline committed after the record, which the checkout has under its own edit. */
+  readonly mainline?: Readonly<Record<string, string>>;
 }
+const added = { ...body, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" };
+const job = { kind: 'job' };
+const theirs = { 'src/b.ts': two.replace('return 1;', 'return 8;') };
 const cases: Readonly<Record<string, Case>> = {
   'a function body is edited': { edit: body, skip: [b] },
   'a test file is edited': { edit: { ...body, [b]: "import '../src/b.js';\nvoid 1;\n" }, skip: [] },
@@ -74,10 +79,26 @@ const cases: Readonly<Record<string, Case>> = {
   'a later leg holds a test that last ran before HEAD': { edit: { ...body, 'src/b.ts': two.replace('return 1;', 'return 9;') }, skip: [a], args: leg('2-'), stood: true },
   'a leg is asked where every test runs': { edit: { ...body, 'late.txt': 'two\n' }, skip: [], suite: { before: ['late.txt'] }, args: leg('1') },
   'a leg is asked where no record was kept': { edit: body, skip: [b], args: leg('1'), unrecorded: true },
+  'an install a job cannot compare': { edit: added, skip: [], suite: job },
+  'an install a job cannot compare since either of two commits': { edit: added, skip: [], suite: job, stood: true },
+  'a job reads a moved package': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [], suite: job },
+  'an install that cannot be compared moved with what the suite rests on': { edit: { ...added, 'late.txt': 'three\n' }, skip: [], suite: { before: ['late.txt'] } },
+  'an install a job cannot compare moved with what the job rests on': { edit: { ...added, 'late.txt': 'three\n' }, skip: [], suite: { ...job, before: ['late.txt'] } },
+  'a manifest is edited where no record was kept': { edit: { ...body, 'package.json': '{"private":true,"dependencies":{"left":"1.0.0"}}' }, skip: [b], unrecorded: true },
+  'a package is resolved differently where no record was kept': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [], unrecorded: true },
+  'a lockfile is added where no record was kept': { edit: added, skip: [b], unrecorded: true },
+  'the mainline moved past the record': { edit: body, skip: [b], mainline: theirs },
+  'the mainline moved a package past the record': { base: importsOuter, edit: body, skip: [b], mainline: { ...theirs, 'yarn.lock': lock('1.0.1') } },
+  'the checkout moved a package past its mainline': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [], mainline: theirs },
+  'both sides moved a package': { base: importsOuter, edit: { 'yarn.lock': lock('1.0.2') }, skip: [a], mainline: { ...theirs, 'yarn.lock': lock('1.0.1') } },
+  'the checkout added a lockfile past its mainline': { edit: added, skip: [b], mainline: theirs },
+  'a job added a lockfile past its mainline': { edit: added, skip: [], suite: job, mainline: theirs },
+  'the mainline added a lockfile a job cannot compare': { edit: body, skip: [b], suite: job, mainline: { ...theirs, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" } },
+  'the mainline moved past two commits tests last ran at': { edit: body, skip: [b], mainline: theirs, stood: true },
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, branch, partial, unrecorded } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, branch, partial, unrecorded, mainline } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
@@ -105,6 +126,14 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     });
     const ran = (files: readonly string[]) => ({ files, dirtyTexts: {} });
     if (stood === true) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: earlier, ...ran([b]) }], landings: [ran([a])] }));
+    if (mainline !== undefined) {
+      for (const [file, text] of Object.entries(mainline)) writeFileSync(join(root, file), text);
+      git('add', '--', ...Object.keys(mainline));
+      git('commit', '-qm', 'theirs');
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+      git('switch', '-qc', 'topic');
+    }
     for (const [file, text] of Object.entries(edit)) writeFileSync(join(root, file), text);
     const { native, oracle } = commands(root, 'false', from);
     for (const format of ['json', 'plain']) {

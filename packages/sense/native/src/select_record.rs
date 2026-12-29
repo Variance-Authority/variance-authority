@@ -237,14 +237,10 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
     ignored.dedup();
     let tree = &source::read(root, request.no_git, held.tsconfig.clone(), now.as_ref())?;
-    // An install file only the mainline moved is parted from this change by nothing here.
-    if past.iter().flat_map(|past| &past.ours).any(|file| installs(file)) {
-        return None;
-    }
-    let install::Installed { install, says, unknown, hits, read } = install::installed(root, commit, handed, tree, &mut files, &mut since);
-    if held.job && unknown.is_some() {
-        return None;
-    }
+    // What only the mainline's install reaches is not the checkout's change.
+    let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
+    let installed = install::installed(root, commit, handed.then_some(install::PATCH), tree, &mut files, &mut since);
+    let doubts = |stand| held.job && installed.doubts(stand);
     // Git's checkout diff is already in code-unit order for ASCII paths. Do
     // not reorder a handed patch, whose order is part of its reading.
     let paths: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
@@ -252,29 +248,36 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     for one in &since {
         moved.extend(one.names());
     }
-    notes.extend(now.as_ref().and_then(source::Worktree::note));
-    notes.extend(hits);
     let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
     let own = match (past, &now) {
-        (Some(past), Some(now)) => mainline::own(root, past, commit, now, &files, tree, &held.tsconfig)?,
+        (Some(past), Some(now)) => mainline::own(root, past, commit, now, &changed, tree, &held.tsconfig, held.job)?,
         _ => None,
     };
     let own = own.map(|mut own| {
         own.files.retain(|file| !held.ignores(&file.change.file));
+        install::whole(&mut own.files, &own.installed);
         own
     });
     // A branch that moves what its suite rests on runs all of it.
     let own = own.filter(|own| rests(&own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
-    let rested = rests(&paths, &mut notes);
-    let stood: Vec<_> = since.iter().map(|one| rests(&one.names(), &mut Vec::new())).collect();
+    if own.is_none() && doubts(None) && (0..since.len()).all(|stand| doubts(Some(stand))) {
+        let on = render::Rests { at, commit: Some(commit), format: request.format, job: true, leg: request.leg };
+        return render::no_install(&on, &installed.unknown[0].why, &notes);
+    }
+    notes.extend(now.as_ref().and_then(source::Worktree::note));
+    let mut declared = Vec::new();
+    let rested = rests(&paths, &mut declared).filter(|_| !doubts(None));
+    let stood: Vec<_> = since.iter().enumerate().map(|(stand, one)| rests(&one.names(), &mut Vec::new()).filter(|_| !doubts(Some(stand)))).collect();
     if own.is_none() {
         if let Some((reason, rests)) = stands::whole(&rested, &stood) {
             let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job, leg: request.leg };
-            return render::before(&on, &reason, &rests, &notes);
+            return render::before(&on, &reason, &rests, &[notes, declared].concat());
         }
         notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit));
     }
-    notes.extend(says);
+    notes.extend(installed.notes(held.job && own.is_none()));
+    notes.extend(declared);
+    notes.extend(installed.says.iter().cloned());
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
     let emitted = Emitted::default();
@@ -343,6 +346,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let entries = entries.unwrap_or_default();
     all.state.answered(&entries.held.iter().map(String::as_str).collect());
     stands::pick(&mut all.state, coverage.test_path.len() as u32, &rested, since.iter().zip(&stood));
+    stands::doubted(&mut all.state, coverage.test_path.len() as u32, &since, doubts);
     let own = match &own {
         Some(own) => {
             let mine = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files)?;
@@ -351,7 +355,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         None => None,
     };
     let charge::Charged { state, readings, stale, mut unread, declined } = all;
-    unread.retain(|file| !read.contains(file));
+    unread.retain(|file| !installed.read.contains(file));
     let leg = request.leg.map(|leg| leg::Asked {
         leg,
         coverage: &coverage,
@@ -370,7 +374,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         readings,
         stale,
         unread,
-        install,
+        install: installed.install,
         declined: held.declines.then_some(declined),
         ignored: held.ignore.is_some().then_some(ignored),
         own,
@@ -392,22 +396,24 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     if held.job {
         return render::unmeasured(at, request.format, case_only, request.leg);
     }
-    let names = match (request.diff, request.since) {
-        (Some(path), _) => {
-            let patch = fs::read_to_string(root.join(path)).ok()?;
-            patch::changes(&patch)?.into_iter().map(|file| file.change.file).collect()
+    let patch = request.diff.map(|path| fs::read_to_string(root.join(path))).transpose().ok()?;
+    let read = |base: String| Some((source::changed_names(root, &base)?, base));
+    let (mut files, base) = match (&patch, request.since) {
+        (Some(patch), _) => (patch::changes(patch)?, None),
+        (None, since) => {
+            let (names, base) = match since {
+                Some(since) => read(since.to_owned())?,
+                None => mainline_fork::fork(root.to_str()?, root_config(root)?.as_ref())
+                    .and_then(read)
+                    // CI's change is committed, so `HEAD` would read as no change there.
+                    .or_else(|| (!crate::cli::index::ci()).then(|| read("HEAD".to_owned())).flatten())?,
+            };
+            (names.into_iter().map(|name| patch::File::part(name, Vec::new())).collect(), Some(base))
         }
-        (None, Some(since)) => source::changed_names(root, since)?,
-        (None, None) => mainline_fork::fork(root.to_str()?, root_config(root)?.as_ref())
-            .and_then(|base| source::changed_names(root, &base))
-            // CI's change is committed, so `HEAD` would read as no change there.
-            .or_else(|| (!crate::cli::index::ci()).then(|| source::changed_names(root, "HEAD")).flatten())?,
     };
-    let changed: HashSet<_> = names.iter().map(String::as_str).collect();
-    if changed.iter().copied().any(installs) {
-        return None;
-    }
     let tree = source::refresh(root, request.no_git, held.tsconfig.clone())?;
+    let install = install::since(root, base.as_deref(), &tree, &mut files)?;
+    let changed: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, &changed, &mut Vec::new()) {
         let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg };
         return render::before(&on, &reason, &rests, &[]);
@@ -415,7 +421,7 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     let (ground, from) = render::missing(at, case_only);
     let fell = imports::Fell { ground, from, at, format: request.format, leg: request.leg };
     let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
-    imports::fallback(&tree, &changed, &failed, fell)
+    imports::fallback(&tree, &changed, &failed, &install, fell)
 }
 
 fn resting(

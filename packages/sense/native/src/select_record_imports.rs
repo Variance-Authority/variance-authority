@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
+use super::install::Installed;
 use super::regions::{Reason, Selected};
 use super::render;
 use super::Leg;
@@ -69,19 +70,21 @@ pub(super) fn fallback<'a>(
     tree: &'a RuntimeTree,
     changed: &HashSet<&str>,
     failed: &'a [String],
+    install: &Installed,
     fell: Fell<'a>,
 ) -> Option<(String, String)> {
     let reach = tree.reach(changed.iter().copied());
     let walked = Walked {
         reached: reach.files().into_iter().collect(),
         partial: failed.iter().map(String::as_str).collect(),
-        unheld: reach.missing.iter().map(String::as_str).collect(),
+        unheld: reach.missing.iter().filter(|file| !install.read.contains(*file)).chain(&install.unplaced).map(String::as_str).collect(),
         unchanged: changed.is_empty(),
         stale: None,
     };
     let Choice { selected, left, because, mut notes } = choose(tree.files(), failed.iter().map(String::as_str), &walked, &fell.from);
 
-    notes.splice(0..0, fell.leg.map(Leg::fell));
+    let says = install.notes(false).into_iter().chain(install.says.iter().cloned());
+    notes.splice(0..0, fell.leg.map(Leg::fell).into_iter().chain(says));
     let mut only = reach.files();
     only.extend(failed.iter().map(String::as_str).filter(|test| !reach.holds(test)));
     let mut err = format!("{because}.\n");

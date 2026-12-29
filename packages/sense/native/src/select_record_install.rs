@@ -17,6 +17,9 @@ use crate::manifest_moved::manifest_moved;
 use crate::order::code_unit;
 use crate::source_query::RuntimeTree;
 
+/// What a handed patch's install is compared from.
+pub(super) const PATCH: &str = "before the patch";
+
 /// One install against the one a change started from.
 enum Compared {
     /// Why the two cannot be compared.
@@ -59,40 +62,94 @@ pub(super) struct Installed {
     pub(super) install: Option<Install>,
     /// The sentences that say what was read as changed whole.
     pub(super) says: Vec<String>,
-    /// Why the journal's install cannot be compared.
-    pub(super) unknown: Option<String>,
-    /// What is said of each install that cannot be compared.
-    pub(super) hits: Vec<String>,
+    /// The change sets whose install cannot be compared, the journal's first.
+    pub(super) unknown: Vec<Unknown>,
+    /// The moved manifests no source file is beside.
+    pub(super) unplaced: Vec<String>,
     /// The install files whose reach is known, or known to be nothing.
     pub(super) read: HashSet<String>,
+    /// What the installs reach.
+    files: BTreeSet<String>,
+}
+
+/// A change set whose install cannot be compared.
+pub(super) struct Unknown {
+    /// The stand it is since, or none for the journal's.
+    stand: Option<usize>,
+    commit: String,
+    tests: usize,
+    pub(super) why: String,
+}
+
+impl Installed {
+    /// Whether the install since `stand`, or since the journal, cannot be compared.
+    pub(super) fn doubts(&self, stand: Option<usize>) -> bool {
+        self.unknown.iter().any(|one| one.stand == stand)
+    }
+
+    /// What is said of each install that cannot be compared. `runs` says the doubt runs the tests, as a job's does.
+    pub(super) fn notes(&self, runs: bool) -> Vec<String> {
+        let mut notes = Vec::new();
+        for Unknown { stand, commit, tests, why } in &self.unknown {
+            let at = &commit[..12];
+            let says = match (runs, stand) {
+                (false, _) => format!("{why}, so no test was selected for it"),
+                (true, None) => format!("{why}, so every test file read from the journal's commit {at} runs"),
+                (true, Some(_)) => format!("{why}, so {}", if *tests == 1 { "it runs" } else { "they run" }),
+            };
+            let says = if stand.is_none() { says } else { format!("{} last ran at {at}, and {says}", many(*tests, "test file")) };
+            if !notes.contains(&says) {
+                notes.push(says);
+            }
+        }
+        notes
+    }
+}
+
+/// Read `reached` as changed whole in `files`.
+pub(super) fn whole(files: &mut Vec<patch::File<'_>>, reached: &BTreeSet<String>) {
+    files.retain(|file| !reached.contains(&file.change.file));
+    files.extend(reached.iter().map(|file| patch::File::part(file.clone(), Vec::new())));
+}
+
+/// The files the install reaches where only `changed` moved since `at`, or none where it cannot be compared.
+pub(super) fn reached(root: &Path, at: &str, changed: &[String], tree: &RuntimeTree) -> Option<BTreeSet<String>> {
+    let mut files: Vec<_> = changed.iter().filter(|file| installs(file)).map(|file| patch::File::part(file.clone(), Vec::new())).collect();
+    let told = installed(root, at, None, tree, &mut files, &mut []);
+    told.unknown.is_empty().then_some(told.files)
+}
+
+/// The install of a change no record holds, which is since `base` or is a handed patch; none where git has no such base.
+pub(super) fn since(root: &Path, base: Option<&str>, tree: &RuntimeTree, files: &mut Vec<patch::File<'_>>) -> Option<Installed> {
+    if !files.iter().any(|file| installs(&file.change.file)) {
+        return Some(Installed::default());
+    }
+    let Some(base) = base else { return Some(installed(root, "", Some(PATCH), tree, files, &mut [])) };
+    let at = super::mainline_fork::said(root.to_str()?, &["merge-base", base, "HEAD"])?;
+    let named = format!("at {base}");
+    Some(installed(root, &at, (base != at).then_some(&named), tree, files, &mut []))
 }
 
 /// Compare the install of each change set, and add to it, as changed whole, the files its install reaches.
-pub(super) fn installed<'p>(root: &Path, commit: &str, handed: bool, tree: &RuntimeTree, files: &mut Vec<patch::File<'p>>, since: &mut [Since<'p>]) -> Installed {
+/// `named` says what the first is since, where that is not `commit` in the working tree.
+pub(super) fn installed<'p>(root: &Path, commit: &str, named: Option<&str>, tree: &RuntimeTree, files: &mut Vec<patch::File<'p>>, since: &mut [Since<'p>]) -> Installed {
     let mut told = Installed::default();
-    let mut groups = vec![(commit.to_owned(), None, files)];
-    groups.extend(since.iter_mut().map(|one| (one.stand.commit.clone(), Some(one.stand.tests.len()), &mut one.files)));
+    let handed = named == Some(PATCH);
+    let mut groups = vec![(commit.to_owned(), None, 0, files)];
+    groups.extend(since.iter_mut().enumerate().map(|(stand, one)| (one.stand.commit.clone(), Some(stand), one.stand.tests.len(), &mut one.files)));
     let mut importers = None;
     let mut reaching = Vec::new();
-    for (at, tests, files) in groups {
-        let at12 = &at[..12];
+    for (at, stand, tests, files) in groups {
         let (lockfile, packages, moved) = match compared(root, &at, handed, files) {
             None => continue,
             Some(Compared::Unknown(why)) => {
-                let says = format!("{why}, so no test was selected for it");
-                told.hits.push(match tests {
-                    None => says,
-                    Some(count) => format!("{} last ran at {at12}, and {says}", many(count, "test file")),
-                });
-                if tests.is_none() {
-                    told.unknown = Some(why);
-                }
+                told.unknown.push(Unknown { stand, commit: at, tests, why });
                 continue;
             }
             Some(Compared::Known { lockfile, packages, moved }) => (lockfile, packages, moved),
         };
         told.read.extend(files.iter().map(|file| &file.change.file).filter(|file| installs(file) && (lockfile.as_ref() == Some(file) || file.ends_with("package.json"))).cloned());
-        let from = if handed { "before the patch".to_owned() } else { format!("at {at12}") };
+        let from = named.filter(|_| stand.is_none()).map_or_else(|| format!("at {}", &at[..12]), str::to_owned);
         let mut reach = Reach { from, lockfile, moved, unplaced: Vec::new(), files: BTreeSet::new(), traced: Vec::new(), chains: HashMap::new() };
         if !packages.is_empty() {
             reach.through(root, &packages, importers.get_or_insert_with(|| tree.package_importers()));
@@ -101,8 +158,9 @@ pub(super) fn installed<'p>(root: &Path, commit: &str, handed: bool, tree: &Runt
         for name in &reach.unplaced {
             told.read.remove(name);
         }
-        files.retain(|file| !reach.files.contains(&file.change.file));
-        files.extend(reach.files.iter().map(|file| patch::File::part(file.clone(), Vec::new())));
+        told.unplaced.extend(reach.unplaced.iter().cloned());
+        told.files.extend(reach.files.iter().cloned());
+        whole(files, &reach.files);
         if !reach.files.is_empty() {
             reaching.push(reach);
         }

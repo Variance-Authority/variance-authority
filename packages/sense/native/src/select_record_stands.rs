@@ -129,3 +129,14 @@ pub(super) fn unrun<'a>(
     }
     earlier().map(|&test| text.at(coverage.test_path[test as usize])).collect()
 }
+
+/// Pick, for no cause, every test last run where `doubts` says its install cannot be compared.
+pub(super) fn doubted(state: &mut regions::Selection<'_, '_>, tests: u32, since: &[Since<'_>], doubts: impl Fn(Option<usize>) -> bool) {
+    if doubts(None) {
+        let stood: HashSet<_> = since.iter().flat_map(|one| &one.stand.tests).collect();
+        (0..tests).filter(|test| !stood.contains(test)).for_each(|test| state.run(test));
+    }
+    for (_, one) in since.iter().enumerate().filter(|(at, _)| doubts(Some(*at))) {
+        one.stand.tests.iter().for_each(|&test| state.run(test));
+    }
+}

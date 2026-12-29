@@ -360,6 +360,22 @@ pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[S
     whole(on.format, widened, notes, on.leg, answer)
 }
 
+/// A job runs where no install it could be read from can be compared.
+pub(super) fn no_install(on: &Rests<'_>, why: &str, notes: &[String]) -> Option<(String, String)> {
+    let widened = format!("{why}, so the job runs");
+    let answer = serde_json::json!({
+        "ground": "no-install",
+        "skip": [],
+        "widened": widened,
+        "because": JOB,
+        "notes": notes,
+        "journal": Journal { at: on.at, commit: on.commit, recorded: None },
+        "unread": [],
+        "stale": [],
+    });
+    whole(on.format, &widened, notes, on.leg, answer)
+}
+
 fn whole(format: Option<&str>, widened: &str, notes: &[String], leg: Option<Leg>, mut answer: serde_json::Value) -> Option<(String, String)> {
     let notes: Vec<_> = leg.map(Leg::unnarrowed).into_iter().chain(notes.iter().cloned()).collect();
     if let Some(leg) = leg {

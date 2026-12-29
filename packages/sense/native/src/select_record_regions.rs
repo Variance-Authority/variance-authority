@@ -241,6 +241,11 @@ impl<'a, 'record> Selection<'a, 'record> {
         Some(members.into_iter().filter(|&(test, loaded)| !(loaded && self.shadowed(tree, test, file))).map(|(test, _)| test).collect())
     }
 
+    /// Select `test` for a doubt that names no cause.
+    pub(super) fn run(&mut self, test: u32) {
+        self.selected.entry(test).or_default();
+    }
+
     pub(super) fn pick(&mut self, test: u32, reason: Reason<'record>) {
         self.selected.entry(test).or_default().push(reason);
     }
