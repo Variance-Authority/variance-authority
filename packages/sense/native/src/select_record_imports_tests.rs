@@ -1,5 +1,4 @@
 use super::super::install::Installed;
-use super::render::Missing;
 use super::*;
 use crate::source_query::tests::{open, tree_of};
 
