@@ -1,7 +1,7 @@
 /// <depends path="../bin.ts" />
 /// <depends path="./daemon-run.ts" />
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -172,4 +172,18 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   write('price.ts', 'export const price = 1;');
   expect((await daemonChanges(root))?.changed).toContain('price.ts');
   expect(await symbol('price')).toContain('price.ts');
+  if (process.getuid?.() === 0) return;
+  write('blocked.txt', 'private');
+  chmodSync(join(root, 'blocked.txt'), 0);
+  expect((await daemonChanges(root))?.changed).toContain('blocked.txt');
+  const partial = await selectionTree(root, false);
+  try {
+    expect(partial).toHaveProperty('beside', expect.stringContaining('blocked.txt'));
+    expect(partial).not.toHaveProperty('note');
+    if ('tree' in partial) {
+      expect(spawnSync('git', ['show', partial.tree + ':price.ts'], { cwd: root, env: { ...process.env, ...partial.env }, encoding: 'utf8' }).stdout).toBe('export const price = 1;');
+    }
+  } finally {
+    if ('tree' in partial) partial.close();
+  }
 }, 90_000);

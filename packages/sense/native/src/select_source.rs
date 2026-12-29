@@ -168,7 +168,12 @@ impl Worktree {
                 for chunk in paths.chunks(128) {
                     let mut args = vec!["update-index", mode, "--"];
                     args.extend(chunk.iter().map(String::as_str));
-                    git(&args)?;
+                    if git(&args).is_err() {
+                        // update-index aborts on an unreadable file. Start clean so
+                        // add --ignore-errors can keep its peers and report the file.
+                        drop(scratch);
+                        return Self::capture(root, true);
+                    }
                 }
             }
         } else {
