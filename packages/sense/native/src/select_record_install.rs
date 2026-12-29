@@ -76,6 +76,7 @@ pub(super) struct Installed {
 pub(super) struct Unknown {
     /// The stand it is since, or none for the journal's.
     stand: Option<usize>,
+    /// The commit it is since; empty for a handed patch, which names none.
     commit: String,
     tests: usize,
     pub(super) why: String,
@@ -101,7 +102,7 @@ impl Installed {
 impl Unknown {
     fn note(&self, runs: bool) -> String {
         let Unknown { stand, commit, tests, why } = self;
-        let at = &commit[..12];
+        let at = commit.get(..12).unwrap_or(commit);
         let says = match (runs, stand) {
             (false, _) => format!("{why}, so no test was selected for it"),
             (true, None) => format!("{why}, so every test file read from the journal's commit {at} runs"),

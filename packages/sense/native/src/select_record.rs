@@ -1,5 +1,6 @@
 //! Selection from the coverage snapshot written by a suite.
 
+use declared::{listed, valid_suite};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -23,12 +24,16 @@ mod imports;
 mod built;
 #[path = "select_record_charge.rs"]
 mod charge;
+#[path = "select_record_declared.rs"]
+mod declared;
 #[path = "select_record_distance.rs"]
 mod distance;
 #[path = "select_record_erased.rs"]
 mod erased;
 #[path = "select_record_install.rs"]
 mod install;
+#[path = "select_record_journey.rs"]
+mod journey;
 #[path = "select_record_leg.rs"]
 mod leg;
 #[path = "select_record_local.rs"]
@@ -72,6 +77,8 @@ struct Snapshot {
     /// Where a layer keeps the suite's record.
     inside: PathBuf,
     suite: Option<String>,
+    /// Several suites are declared and none was named, which a journey file alone can answer.
+    unnamed: bool,
     tsconfig: crate::resolve::Tsconfig,
     before: Vec<String>,
     file_use: bool,
@@ -96,7 +103,7 @@ fn snapshot(root: &Path, requested: Option<&str>, located: Option<&Path>) -> Opt
     let mut before = listed(config.and_then(|config| config.get("before")))?;
     let (mut file_use, mut function_use, mut by_file, mut by_name) = (false, false, false, false);
     let (mut job, mut declines) = (false, false);
-    let mut ignore = None;
+    let (mut ignore, mut unnamed) = (None, false);
     let (suite, inside) = match config.and_then(|value| value.get("suites")) {
         None if requested.is_none() => (None, PathBuf::from("coverage.bin")),
         None => return None,
@@ -105,9 +112,15 @@ fn snapshot(root: &Path, requested: Option<&str>, located: Option<&Path>) -> Opt
             if !suites.iter().all(|(name, value)| valid_suite(name, value).is_some()) {
                 return None;
             }
-            let name = requested
-                .or_else(|| (suites.len() == 1).then(|| suites.keys().next().map(String::as_str)).flatten())?;
-            let suite = suites.get(name)?;
+            let name = requested.or_else(|| suites.keys().next().map(String::as_str))?;
+            unnamed = requested.is_none() && suites.len() > 1;
+            if unnamed {
+                located?;
+                for suite in suites.values() {
+                    before.extend(listed(suite.get("before"))?);
+                }
+            }
+            let suite = if unnamed { &Value::Null } else { suites.get(name)? };
             if located.is_none() && suite.get("carry").is_some_and(|carry| carry.as_str() != Some("actions-cache")) {
                 return None;
             }
@@ -126,7 +139,7 @@ fn snapshot(root: &Path, requested: Option<&str>, located: Option<&Path>) -> Opt
             job = suite.get("kind").and_then(Value::as_str) == Some("job");
             declines = suite.get("relations") == Some(&Value::Bool(false));
             before.extend(listed(suite.get("before"))?);
-            (Some(name.to_owned()), Path::new("suites").join(name).join("coverage.bin"))
+            ((!unnamed).then(|| name.to_owned()), Path::new("suites").join(name).join("coverage.bin"))
         }
     };
     let own = layers.top.join(&inside);
@@ -135,7 +148,7 @@ fn snapshot(root: &Path, requested: Option<&str>, located: Option<&Path>) -> Opt
     if before.iter().any(|file| Path::new(file).is_absolute()) {
         return None;
     }
-    Some(Snapshot { layers, file, inside, suite, tsconfig, before, file_use, function_use, by_file, by_name, job, declines, ignore })
+    Some(Snapshot { layers, file, inside, suite, unnamed, tsconfig, before, file_use, function_use, by_file, by_name, job, declines, ignore })
 }
 
 impl Snapshot {
@@ -158,38 +171,6 @@ impl Snapshot {
     }
 }
 
-fn listed(value: Option<&Value>) -> Option<Vec<String>> {
-    let Some(value) = value else { return Some(Vec::new()) };
-    let entries = value.as_array()?;
-    (!entries.is_empty()).then_some(())?;
-    entries.iter().map(|entry| entry.as_str().filter(|path| !path.is_empty()).map(str::to_owned)).collect()
-}
-
-fn valid_suite(name: &str, suite: &Value) -> Option<()> {
-    let suite = suite.as_object()?;
-    if !name.bytes().next()?.is_ascii_alphanumeric()
-        || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        || !matches!(suite.get("kind")?.as_str()?, "unit" | "integration" | "e2e" | "visual" | "job")
-        || suite
-            .keys()
-            .any(|key| !matches!(key.as_str(), "kind" | "carry" | "relations" | "precision" | "before" | "ignore"))
-        || suite.get("carry").is_some_and(|carry| !matches!(carry.as_str(), Some("actions-cache" | "share")))
-        || suite.get("relations").is_some_and(|relations| !relations.is_boolean())
-    {
-        return None;
-    }
-    if let Some(precision) = suite.get("precision") {
-        match precision.as_str()? {
-            "file" | "symbol" if suite.get("relations") != Some(&Value::Bool(false)) => {}
-            "file-use" | "function-use" | "region-use" => {}
-            _ => return None,
-        }
-    }
-    listed(suite.get("before"))?;
-    listed(suite.get("ignore"))?;
-    Some(())
-}
-
 pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
     if crate::git_inputs::partial(root) {
         return None;
@@ -204,8 +185,14 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let Some(mut opened) = FileFrame::open(&file).ok()? else {
-        return request.execution.is_none().then(|| unmeasured(root, &request, &held, at, false)).flatten();
+        return (request.execution.is_none() && !held.unnamed).then(|| unmeasured(root, &request, &held, at, false)).flatten();
     };
+    if journey::is(&opened) {
+        return journey::answer(root, &request, &held, at, opened);
+    }
+    if held.unnamed {
+        return None;
+    }
     let Some(coverage) = record_coverage::from_file(&mut opened).ok()? else {
         return (!opened.columns.is_empty()).then(|| unmeasured(root, &request, &held, at, true)).flatten();
     };
@@ -368,7 +355,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let told = render::Told {
         leg,
         at,
-        commit,
+        commit: Some(commit),
         format: request.format,
         job: held.job,
         tree,
@@ -383,7 +370,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         own,
         local: &entries,
     };
-    render::answer(told, state)
+    render::answer(told, state.finish())
 }
 
 /// Whether a changed file says which packages are installed, which is compared outside this path.

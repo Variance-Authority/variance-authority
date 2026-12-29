@@ -31,7 +31,8 @@ struct Answer<'a> {
     reasons: Option<Vec<Reason<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     selected: Option<Vec<Cause<'a>>>,
-    incomplete: Vec<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete: Option<Vec<&'a str>>,
     notes: Vec<String>,
     journal: Journal<'a>,
     unread: Vec<String>,
@@ -128,7 +129,8 @@ const JOB: &str = "a job is a command that no import reaches, so every doubt run
 /// What a reading of the record found, beside the tests it charged.
 pub(super) struct Told<'a> {
     pub(super) at: &'a str,
-    pub(super) commit: &'a str,
+    /// The commit the record is of, which a journey file does not name.
+    pub(super) commit: Option<&'a str>,
     pub(super) format: Option<&'a str>,
     pub(super) job: bool,
     pub(super) tree: &'a RuntimeTree,
@@ -166,9 +168,9 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
     }
 }
 
-pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(String, String)> {
+pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec<Selected<'a>>)) -> Option<(String, String)> {
     let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, install, declined, ignored, own, local, leg } = told;
-    let (mut whole, mut incomplete, entered) = state.finish();
+    let (mut whole, mut incomplete, entered) = found;
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));
     // A test that failed here runs whatever the change says, and is still told what the change says of it.
@@ -305,7 +307,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         None => {}
     }
     let unrun = leg.as_ref().map(|asked| sorted(asked.unrun.iter().copied())).unwrap_or_default();
-    let journal = Journal { at, commit: Some(commit), recorded: Some(recorded) };
+    let journal = Journal { at, commit, recorded: Some(recorded) };
     let mut err = widened.as_ref().map_or_else(|| format!("{because}.\n"), |why| format!("skipping nothing: {why}.\n"));
     say(&mut err, &notes, &readings);
     let out = if matches!(format, Some("json" | NODE)) {
@@ -332,15 +334,16 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
                 Cause { test: cause.test, reasons: named }
             })
             .collect();
+        let explained = widened.is_none() && commit.is_some();
         let answer = Answer {
             ground: "read",
             skip,
             only,
             because,
-            reasons: widened.is_none().then_some(reasons),
-            selected: widened.is_none().then_some(selected),
+            reasons: explained.then_some(reasons),
+            selected: explained.then_some(selected),
             widened,
-            incomplete,
+            incomplete: commit.is_some().then_some(incomplete),
             notes,
             journal,
             unread,

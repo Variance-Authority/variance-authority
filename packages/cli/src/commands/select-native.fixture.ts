@@ -19,7 +19,7 @@ export function commands(root: string, ci = 'false', from = '.') {
   if (windows) copyFileSync(git, join(gitPath, 'git.exe'));
   else symlinkSync(git, join(gitPath, 'git'));
   return {
-    native: (args: readonly string[]) => spawnSync(executable, args, { cwd: join(root, from), env: { ...env, PATH: gitPath }, encoding: 'utf8' }),
-    oracle: (args: readonly string[]) => spawnSync(process.execPath, [nodeEntry, ...args], { cwd: join(root, from), env, encoding: 'utf8' }),
+    native: (args: readonly string[], input = '') => spawnSync(executable, args, { cwd: join(root, from), env: { ...env, PATH: gitPath }, encoding: 'utf8', input }),
+    oracle: (args: readonly string[], input = '') => spawnSync(process.execPath, [nodeEntry, ...args], { cwd: join(root, from), env, encoding: 'utf8', input }),
   };
 }

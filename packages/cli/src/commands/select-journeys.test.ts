@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readWorkspace } from '@variance-authority/help';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
-import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
 import { indexOutput } from './index-command.js';
 import { selectOutput } from './select-command.js';
 
@@ -26,9 +26,8 @@ import { selectOutput } from './select-command.js';
  * such a line, and the reading of the patch's two texts proves nothing runs
  * differently.
  *
- * The fixture is the row-per-crossing spelling, which is the one a caller can
- * write, so this reads through `narrowByJourneys`; the addon's reading of the
- * set spelling is held to the same answers in `journey-native.test.ts`.
+ * The fixture is the set spelling, which is the one every writer of a journey
+ * file produces.
  */
 describe('selecting from a journey file', () => {
   const cwd = process.cwd();
@@ -272,7 +271,7 @@ function project(): string {
   const crossings = (...tests: number[]) => tests.map((test) => ({ test, distance: 0 }));
   const region = (name: string, startLine: number, endLine: number, entered: ReturnType<typeof crossings>) =>
     ({ kind: 'function', name, path: name, startLine, endLine, source: true, crossings: entered });
-  writeFileSync(join(root, 'journeys.bin'), encodeExecutionIndex({
+  writeFileSync(join(root, 'journeys.bin'), encodeAsSetExecutionIndex({
     tests,
     modules: [{
       file: 'src/decide.ts',

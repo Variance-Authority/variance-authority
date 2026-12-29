@@ -121,7 +121,7 @@ impl<'r> Held<'r> {
             "none" => return Some(Some((reading, true))),
             _ => {}
         }
-        let effects = self.effects(name, verdict.imported);
+        let effects = effects(self.root, self.tree, self.tsconfig.clone(), name, verdict.imported);
         if !effects.is_empty() {
             return Some(Some((Read::Compared { verdict: "load".to_owned(), names: Vec::new(), effects, unseen: None }, false)));
         }
@@ -162,7 +162,7 @@ impl<'r> Held<'r> {
             state.charge(self.tree, file, rows, &read)?;
             return Some(read);
         }
-        let effects = self.effects(name, verdict.imported.clone());
+        let effects = effects(self.root, self.tree, self.tsconfig.clone(), name, verdict.imported.clone());
         if !effects.is_empty() {
             state.charge_module(self.tree, rows, &|region| *region)?;
             return Some(read("load", Vec::new(), effects, None));
@@ -186,23 +186,6 @@ impl<'r> Held<'r> {
             }
         }
         Some(read("values", names, Vec::new(), unseen))
-    }
-
-    /// The files whose declared side effects the change starts to run.
-    fn effects(&self, file: &str, imported: Vec<String>) -> Vec<String> {
-        let targets = if imported.is_empty() {
-            Vec::new()
-        } else {
-            resolve_sources(self.root.to_owned(), file.to_owned(), imported, None, self.tsconfig.clone(), None)
-        };
-        let targets: Vec<_> = targets.into_iter().filter(|target| !target.is_empty()).collect();
-        let kept = self.tree.runtime_targets(file).into_iter().filter(|one| !targets.iter().any(|target| target == one));
-        let already: HashSet<_> = self.tree.loaded_from(kept).into_iter().collect();
-        let mut loaded = self.tree.loaded_from(targets.iter().map(String::as_str));
-        loaded.retain(|one| one != file && !already.contains(one));
-        loaded.sort_unstable_by(|a, b| code_unit(a, b));
-        loaded.dedup();
-        declared_effects(self.root.to_owned(), std::iter::once(file.to_owned()).chain(loaded).collect())
     }
 
     /// Charge the readers of what the file exports and moved. For a measured file, the answer names
@@ -471,4 +454,21 @@ pub(super) fn spelled(tsconfig: &crate::resolve::Tsconfig) -> Option<napi::Eithe
         Tsconfig::Named(path) => Some(napi::Either::A(path.to_string_lossy().into_owned())),
         Tsconfig::Off => Some(napi::Either::B(false)),
     }
+}
+
+/// The files whose declared side effects the change of `file` starts to run.
+pub(super) fn effects(root: &str, tree: &RuntimeTree, tsconfig: Option<napi::Either<String, bool>>, file: &str, imported: Vec<String>) -> Vec<String> {
+    let targets = if imported.is_empty() {
+        Vec::new()
+    } else {
+        resolve_sources(root.to_owned(), file.to_owned(), imported, None, tsconfig, None)
+    };
+    let targets: Vec<_> = targets.into_iter().filter(|target| !target.is_empty()).collect();
+    let kept = tree.runtime_targets(file).into_iter().filter(|one| !targets.iter().any(|target| target == one));
+    let already: HashSet<_> = tree.loaded_from(kept).into_iter().collect();
+    let mut loaded = tree.loaded_from(targets.iter().map(String::as_str));
+    loaded.retain(|one| one != file && !already.contains(one));
+    loaded.sort_unstable_by(|a, b| code_unit(a, b));
+    loaded.dedup();
+    declared_effects(root.to_owned(), std::iter::once(file.to_owned()).chain(loaded).collect())
 }

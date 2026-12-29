@@ -17,33 +17,6 @@ use crate::resolve::Tsconfig;
 use crate::source_query::{RuntimeTree, SourceTree};
 use crate::source_tree::{self, Mocking};
 
-/// Use the merge base and working tree, as the journey has no commit of its own.
-/// A moved install or untracked additions require their own readers.
-pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
-    let git = |args: &[&str]| crate::git::git(root.to_str()?, args, None);
-    let base = git(&["merge-base", "--end-of-options", since, "HEAD"])?;
-    let base = std::str::from_utf8(&base).ok()?.trim();
-    for file in ["pnpm-lock.yaml", "yarn.lock", "package-lock.json", "npm-shrinkwrap.json"] {
-        if !root.join(file).try_exists().ok()? {
-            continue;
-        }
-        if git(&["rev-parse", "--verify", &format!("{base}:{file}")])?
-            != git(&["hash-object", "--no-filters", "--", file])?
-        {
-            return None;
-        }
-        break;
-    }
-    if !git(&["ls-files", "--others", "--exclude-standard", "-z"])?.is_empty() {
-        return None;
-    }
-    let mut args = vec!["diff-index"];
-    args.extend(crate::text_diff::DIFF_LINES);
-    args.extend([base, "--"]);
-    let patch = crate::git::plainly(root.to_str()?, &args, None).ok()?;
-    String::from_utf8(patch).ok()
-}
-
 pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig, changed: &[String]) -> Option<RuntimeTree> {
     read(root, no_git, tsconfig, None, changed)
 }
