@@ -95,6 +95,7 @@ describe('a job the record cannot answer for', () => {
     await indexOutput({ cwd: root });
     await blockIndexUpdate(root);
     write(root, 'package-lock.json', lockfile('2.0.0'));
+    write(root, 'src/new.ts', 'export const added = 1;\n');
 
     expect(await runs(root)).toContain("the changed install's reach could not be established, so the job runs");
   });
