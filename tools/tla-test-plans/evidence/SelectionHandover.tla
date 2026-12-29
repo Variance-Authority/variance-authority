@@ -56,11 +56,11 @@ Worlds == [record : {"current", "stale", "none"}, index : {"current", "old"},
 Kept(world) == world.record # "none" /\ ~(world.record = "parts" /\ Policy = "parts-are-no-record")
                /\ ~(world.record = "apart" /\ Policy = "one-unread-for-all")
 
-\* The pieces in a file a run measured. The record holds the file, so for every test it holds it
-\* alone answers: a region that no such test entered concerns none of them, and the imports add
-\* nothing. The run measured every region and entered none of this one, and a test can come to run it
-\* only through a change to other code, which is answered for itself. A test the record does not hold
-\* is still answered by its imports.
+\* The pieces in a file a run measured. The record holds the file, so for every test it holds whole
+\* at a commit git can read it alone answers: a region that no such test entered concerns none of
+\* them, and the imports add nothing. The run measured the file and entered none of this region, and
+\* a test can come to run it only through a change to other code, which is answered for itself. A test
+\* the record does not hold, or holds at a commit git cannot read, is still answered by its imports.
 Measured == {"shared", "far", "added"}
 Regions(file) == CASE file = "own" -> {"top", "shared"}
                    [] file = "wide" -> {"top", "shared", "far"}
