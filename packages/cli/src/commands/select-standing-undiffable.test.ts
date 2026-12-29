@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { landRun } from '@variance-authority/sense/landing';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { selectOutput } from './select-command.js';
 import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
 
 // The fixtures have no mainline, which a CI run refuses to do without.
@@ -168,7 +169,9 @@ describe('a source index nothing can read or replace', () => {
     rmSync(index, { force: true });
     mkdirSync(index);
 
-    await expect(repo.select()).rejects.toThrow(
+    process.chdir(repo.root);
+
+    await expect(selectOutput({ cwd: repo.root, format: 'plain' })).rejects.toThrow(
       `the source index at ${index} could be neither read nor brought up to date, so nothing says which tests import a changed file. Delete it and run \`variance index\` to build it again.`,
     );
   });
