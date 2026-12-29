@@ -70,13 +70,42 @@ fn named_changes_stage_a_conflict_as_the_whole_checkout_does() {
 }
 
 #[test]
+fn a_nested_repository_is_staged_by_name_as_the_whole_checkout_stages_it() {
+    let root = repository("select-nested", &[("a.ts", b"1\n")]);
+    std::fs::create_dir(root.join("nested")).unwrap();
+    git(&root.join("nested"), &["init", "--quiet"]);
+    write(&root, "nested/b.ts", b"1\n");
+    crate::git_fixture::commit(&root.join("nested"));
+    assert!(stages_alike(&root, &["nested/"], &[]));
+}
+
+#[test]
+fn a_name_that_left_since_the_daemon_listed_it_costs_no_look_at_the_whole_checkout() {
+    let root = repository("select-left", &[("a.ts", b"1\n"), ("left.ts", b"1\n")]);
+    write(&root, "a.ts", b"2\n");
+    std::fs::remove_file(root.join("left.ts")).unwrap();
+    assert!(stages_alike(&root, &["a.ts", "left.ts", "nowhere.ts"], &[]));
+}
+
+#[test]
 fn a_name_git_refuses_stages_the_whole_checkout() {
-    let root = repository("select-refused", &[("in/a.ts", b"1\n"), ("out/b.ts", b"1\n")]);
+    let root = repository("select-refused", &[("in/a.ts", b"1\n")]);
     write(&root, "in/a.ts", b"2\n");
-    assert!(!stages_alike(&root, &["in/a.ts", "nowhere.ts"], &[]));
+    write(&root, "in/new.ts", b"1\n");
+    // A folder is no file to stage, and a name before it is not left half staged.
+    assert!(!stages_alike(&root, &["in/new.ts", "in"], &[]));
+}
+
+#[test]
+fn a_new_file_outside_a_sparse_checkout_is_staged_by_name_where_the_whole_checkout_leaves_it_beside() {
+    let root = repository("select-sparse", &[("in/a.ts", b"1\n"), ("out/b.ts", b"1\n")]);
     git(&root, &["sparse-checkout", "set", "--cone", "in"]);
     write(&root, "out/new.ts", b"1\n");
-    assert!(!stages_alike(&root, &["in/a.ts", "out/new.ts"], &[]));
+    let index = root.join(".git/index");
+    let listed = DaemonChanges { changed: vec!["out/new.ts".to_owned()], gone: vec![] };
+    let named = Worktree::staged(&root, &index, crate::file_stamp::stamp(&index), Some(listed)).unwrap();
+    assert_eq!((named.confirmed, named.names("HEAD", None, false), &named.beside), (true, Some(vec!["out/new.ts".to_owned()]), &None));
+    assert!(Worktree::staged(&root, &index, None, None).unwrap().beside.is_some_and(|said| said.contains("out/new.ts")));
 }
 
 #[test]

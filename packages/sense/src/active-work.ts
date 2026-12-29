@@ -11,7 +11,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitRead as git } from './git-plain.js';
 import { gitDirectoryNamed } from './git-pointer.js';
-import { statusWithin } from './working-tree-changes.js';
+import { statusOf, statusWithin } from './working-tree-changes.js';
 
 /** The newest modification time of `files`, in milliseconds; undefined when none exists. */
 function newest(files: readonly string[]): number | undefined {
@@ -51,7 +51,8 @@ export function worktreeMoved(path: string, changed: readonly string[] = []): nu
 export function editsWithin(path: string, scope: readonly string[]): readonly string[] {
   const edits: string[] = [];
   for (const command of statusWithin(scope)) {
-    edits.push(...git(path, command).split('\0').filter((entry) => entry.length > 3).map((entry) => entry.slice(3)));
+    const { changed, gone, folders } = statusOf(git(path, command), '');
+    edits.push(...changed, ...gone, ...folders);
   }
   return edits;
 }

@@ -9,7 +9,7 @@ use std::path::{Component, Path};
 /// git ignores. What git or the lexicon cannot say counts as read.
 pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
     let (at, index) = (Path::new(root), Path::new(index));
-    let own = index.parent().and_then(|directory| directory.strip_prefix(at).ok()).filter(|own| !own.as_os_str().is_empty());
+    let own = own(at, index);
     let mut unsure = Vec::new();
     for path in paths {
         match by_name(path, own) {
@@ -19,6 +19,11 @@ pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
         }
     }
     !unsure.is_empty() && (!crate::git::worktree_moved::ignores_all(root, &unsure) || crate::dependency_lexicon::moved(at, index))
+}
+
+/// The folder of the index, where it is below `root`: what an update writes there is no edit.
+pub(crate) fn own<'a>(root: &Path, index: &'a Path) -> Option<&'a Path> {
+    index.parent()?.strip_prefix(root).ok().filter(|own| !own.as_os_str().is_empty())
 }
 
 /// As far as the name of `path` tells; `own` is the folder the index is kept in.

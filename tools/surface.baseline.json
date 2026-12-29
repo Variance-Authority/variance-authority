@@ -3699,7 +3699,6 @@
         "physical": "function",
         "readTexts": "function",
         "recentFixes": "function",
-        "stageableChanges": "function",
         "statChanges": "function",
         "untrackedFiles": "function",
         "workingTreeChanges": "function"

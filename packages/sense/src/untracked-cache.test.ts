@@ -69,6 +69,13 @@ async function cached(root: string, ask: () => Promise<unknown>): Promise<boolea
   return statuses.size > 0 && [...statuses].every((sid) => answered.has(sid));
 }
 
+it('names no changes, rather than none, where git cannot answer', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'variance-no-git-'));
+  made.push(folder);
+
+  expect(await workingTreeChanges(folder, '')).toBeUndefined();
+});
+
 describe('the untracked files of a checkout that caches them', () => {
   for (const mode of ['all', undefined]) {
     const configured = mode === undefined ? 'with no mode configured' : `configured for \`${mode}\``;

@@ -17,5 +17,5 @@ export {
 export type { CheckoutLook, WorkspacePackage } from '../native-checkout.js';
 export { newFileDiffs } from '../new-file-diff.js';
 export { isTestName, isTestPath } from '../test-path.js';
-export { stageableChanges, statChanges, workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
+export { statChanges, workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 export { physical } from '../physical.js';

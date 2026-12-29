@@ -162,9 +162,9 @@ impl Worktree {
         let writing = alternate(&real_objects)?;
         let borrowing = alternate(&objects)?;
         let mut beside = None;
-        let mut git = |args: &[&str]| {
+        let mut git = |args: &[&str], stdin: Stdio| {
             let mut command = Command::new("git");
-            command.current_dir(root).args(args).stdin(Stdio::null());
+            command.current_dir(root).args(args).stdin(stdin);
             command.env("GIT_INDEX_FILE", &index).env("GIT_OBJECT_DIRECTORY", &objects);
             let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().map_err(io)?;
             if !out.status.success() {
@@ -176,28 +176,29 @@ impl Worktree {
             }
             Ok(out.stdout)
         };
-        // Named after `--literal-pathspecs`, so a name git takes nothing for refuses the list, and the whole checkout is added.
+        // By path rather than `git add`, which matches each name against the whole index and loses to adding everything.
         let mut named = |changes: DaemonChanges| -> Result<(), String> {
-            let mut names = changes.changed;
-            for chunk in per_command(&changes.gone) {
-                // One `git rm` already took out of the index matches nothing, and git refuses it.
+            // Gone from the index and still a file on disk is ignored by now, unless a conflict left it in both.
+            let (on_disk, mut names): (Vec<_>, Vec<_>) =
+                changes.gone.into_iter().partition(|name| fs::symlink_metadata(root.join(name)).is_ok_and(|at| !at.is_dir()));
+            for chunk in per_command(&on_disk) {
                 let mut args = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
                 args.extend(chunk.iter().map(String::as_str));
-                let held = String::from_utf8(git(&args)?).map_err(|e| e.to_string())?;
+                let held = String::from_utf8(git(&args, Stdio::null())?).map_err(|e| e.to_string())?;
                 names.extend(held.split('\0').filter(|name| !name.is_empty()).map(str::to_owned));
             }
-            for chunk in per_command(&names) {
-                let mut args = vec!["--literal-pathspecs", "add", "-A", "--"];
-                args.extend(chunk.iter().map(String::as_str));
-                git(&args)?;
-            }
+            // What went comes first, so a folder can take the place of a file. A nested repository is listed with a slash.
+            names.extend(changes.changed.into_iter().map(|name| name.trim_end_matches('/').to_owned()));
+            let list = scratch.path().join("names");
+            fs::write(&list, names.join("\0")).map_err(io)?;
+            git(&["update-index", "-z", "--add", "--remove", "--stdin"], File::open(&list).map_err(io)?.into())?;
             Ok(())
         };
         let confirmed = changes.is_some_and(|changes| named(changes).is_ok());
         if !confirmed {
-            git(&["add", "-A", "--ignore-errors"])?;
+            git(&["add", "-A", "--ignore-errors"], Stdio::null())?;
         }
-        let tree = String::from_utf8(git(&["write-tree"])?).map_err(|e| e.to_string())?.trim().to_owned();
+        let tree = String::from_utf8(git(&["write-tree"], Stdio::null())?).map_err(|e| e.to_string())?.trim().to_owned();
         Ok(Self { root: root.to_owned(), borrowing, confirmed, tree, scratch, beside })
     }
 
