@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { sourceIndexPath } from '../source-index.js';
 import { digestString } from '../digest.js';
 import type { TestCoverage } from './coverage.js';
 import { commitRunsFile, localRecordOf, readCommitRuns } from './commit-runs-read.js';
@@ -172,6 +173,16 @@ describe('which record a run is written to', () => {
 });
 
 describe('what the local record says of the tests that ran over edits', () => {
+  it('needs no source index when the only pass entered the edited region', async () => {
+    await checkout(async (at) => {
+      await ranOver(at, FIRST_EDITED, failing(SECOND));
+      await writeFile(resolve(at.root, FILE), COMMITTED, 'utf8');
+
+      expect(entries(at)).toEqual({ held: [], failed: [SECOND] });
+      expect(existsSync(sourceIndexPath(at.root))).toBe(false);
+    });
+  });
+
   it('holds the last run of each test alone', async () => {
     await checkout(async (at) => {
       await ranOver(at, FIRST_EDITED, failing(FIRST));

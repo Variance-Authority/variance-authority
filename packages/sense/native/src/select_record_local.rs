@@ -296,8 +296,8 @@ fn runs_of(file: &Path, frame: &FileFrame) -> Option<Value> {
     (runs.get("snapshot")?.as_str()? == frame.digest().ok()?).then_some(runs)
 }
 
-fn passes<'c>(runs: &Value, record: &Record<'c>, checkout: &Checkout, asked: &HashSet<&str>) -> Option<Vec<&'c str>> {
-    let &Checkout { root, now, tree, .. } = checkout;
+/// Passes that could still hold, before comparing imports and files outside the recording.
+fn candidates(root: &Path, record: &Record, asked: &HashSet<&str>) -> Option<Vec<u32>> {
     let tests: Vec<_> = record.tests(true).filter(|&test| asked.contains(record.test(test))).collect();
     if tests.is_empty() {
         return Some(Vec::new());
@@ -306,11 +306,17 @@ fn passes<'c>(runs: &Value, record: &Record<'c>, checkout: &Checkout, asked: &Ha
     let named = coverage.module_path.iter().chain(&coverage.precondition_name).map(|&id| record.text.at(id));
     let disk = Disk::read(root, named.collect())?;
     let moved = record.moved(&disk)?;
+    Some(tests.into_iter().filter(|test| !moved.contains(test) && record.stands(&disk, *test)).collect())
+}
+
+fn passes<'c>(runs: &Value, record: &Record<'c>, checkout: &Checkout, asked: &HashSet<&str>) -> Option<Vec<&'c str>> {
+    let &Checkout { root, now, tree, .. } = checkout;
+    let tests = candidates(root, record, asked)?;
     let ran = Runs::of(runs)?;
     let cut = record.cut_files();
     let mut since = HashMap::new();
     let mut held = Vec::new();
-    for test in tests.into_iter().filter(|test| !moved.contains(test) && record.stands(&disk, *test)) {
+    for test in tests {
         let name = record.test(test);
         let Some(&at) = ran.last.get(name) else { continue };
         let reach = since.entry(at).or_insert_with(|| {
@@ -400,17 +406,23 @@ impl<'t> Reached<'t> {
 #[allow(clippy::needless_pass_by_value)]
 pub fn local_entries(root: String, file: String, asked: Vec<Obligation>, since: Vec<String>, no_git: bool) -> Option<LocalEntries> {
     let (at, root) = (PathBuf::from(file), PathBuf::from(root));
-    let failed = failed(&at)?;
+    let coverage = read(&at)?;
+    let record = Record::of(&coverage)?;
+    let failed = failures(&record);
     let asked = asked.iter().filter(|one| discharges(one.incomplete, one.unheld, one.kinds.iter().map(String::as_str)));
     let asked: HashSet<_> = asked.map(|one| one.test.as_str()).collect();
     let since: Vec<_> = since.iter().map(String::as_str).collect();
+    // Reject only. A surviving pass is checked again after the checkout scan, including
+    // any edits made while the graph and tree were being read.
     let compared = || {
+        if asked.is_empty() || candidates(&root, &record, &asked)?.is_empty() {
+            return None;
+        }
         let now = Worktree::take(&root, no_git)?;
         let tree = refreshed(&root, no_git, Some(&now))?;
         entries(&at, &Checkout { root: &root, now: &now, tree: &tree, since: &since }, &asked)
     };
-    let held = if asked.is_empty() { None } else { compared() };
-    held.or(Some(LocalEntries { held: Vec::new(), failed }))
+    compared().or(Some(LocalEntries { held: Vec::new(), failed }))
 }
 
 fn refreshed(root: &Path, no_git: bool, now: Option<&Worktree>) -> Option<RuntimeTree> {
