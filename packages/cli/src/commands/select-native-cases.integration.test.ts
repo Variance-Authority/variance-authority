@@ -14,6 +14,9 @@ const body = { 'src/a.ts': two.replace('return 1;', 'return 9;') };
 const [a, b] = ['test/a.test.ts', 'test/b.test.ts'];
 /** A lockfile in which `outer` depends on `inner`, at `version`. */
 const lock = (version: string) => `# yarn lockfile v1\n\n\ninner@^1.0.0:\n  version "${version}"\n\nouter@^1.0.0:\n  version "1.0.0"\n  dependencies:\n    inner "^1.0.0"\n`;
+/** `a` reaches `src/a.ts` through a module between them. */
+const far = { [a]: "import '../src/mid.js';\n", 'src/mid.ts': "export * from './a.js';\n" };
+const leg = (range: string) => ['--at-distance', range];
 const importsOuter = { 'yarn.lock': lock('1.0.0'), [b]: "import 'outer';\nimport '../src/b.js';\n" };
 interface Case {
   readonly edit: Readonly<Record<string, string>>;
@@ -27,6 +30,9 @@ interface Case {
   readonly stood?: boolean;
   /** `src/a.ts` holds a branch in `first` that no test entered. */
   readonly branch?: boolean;
+  /** The record never saw `b` finish. */
+  readonly partial?: boolean;
+  readonly unrecorded?: boolean;
 }
 const cases: Readonly<Record<string, Case>> = {
   'a function body is edited': { edit: body, skip: [b] },
@@ -55,11 +61,23 @@ const cases: Readonly<Record<string, Case>> = {
   'the suite shares its record': { edit: body, skip: [b], suite: { carry: 'share' } },
   'the suite is read by symbol': { edit: body, skip: [b], suite: { precision: 'symbol' } },
   'the suite is read by function': { edit: body, skip: [b], suite: { precision: 'function-use' }, branch: true },
-  'a leg is asked by distance': { edit: body, skip: [b], args: ['--at-distance', '1'] },
+  'a leg is asked by distance': { edit: body, skip: [b], args: leg('1') },
+  'a leg holds only the edited tests': { edit: { ...body, [b]: "import '../src/b.js';\nvoid 1;\n" }, skip: [a], args: leg('0') },
+  'a leg starts past every test the change entered': { edit: body, skip: [a, b], args: leg('2-') },
+  'a leg holds a test two imports away': { base: far, edit: body, skip: [b], args: leg('2-') },
+  'a leg ends before a test two imports away': { base: far, edit: body, skip: [a, b], args: leg('0-1') },
+  'a leg is asked of a test no run recorded': { edit: { ...body, 'test/new.test.ts': "import '../src/a.js';\n" }, skip: [b, 'test/new.test.ts'], args: leg('1') },
+  'a leg holds a test no run recorded': { edit: { ...body, 'test/new.test.ts': "import '../src/a.js';\n" }, skip: [a, b], args: leg('0') },
+  'a leg reaches a test nobody saw whole': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], args: leg('1'), partial: true },
+  'a leg leaves a test nobody saw whole for the open leg': { edit: body, skip: [b], args: leg('0-1'), partial: true },
+  'an open leg takes a test nobody saw whole': { edit: body, skip: [a], args: leg('2-'), partial: true },
+  'a later leg holds a test that last ran before HEAD': { edit: { ...body, 'src/b.ts': two.replace('return 1;', 'return 9;') }, skip: [a], args: leg('2-'), stood: true },
+  'a leg is asked where every test runs': { edit: { ...body, 'late.txt': 'two\n' }, skip: [], suite: { before: ['late.txt'] }, args: leg('1') },
+  'a leg is asked where no record was kept': { edit: body, skip: [b], args: leg('1'), unrecorded: true },
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, branch } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, branch, partial, unrecorded } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
@@ -73,10 +91,10 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     const commit = git('rev-parse', 'HEAD');
     const journal = testCoverageFile(root, { suite: 'unit' });
     mkdirSync(dirname(journal), { recursive: true });
-    await writeTestCoverage(journal, {
+    if (unrecorded !== true) await writeTestCoverage(journal, {
       version: 3, instrumentation: INSTRUMENTATION_ID, commit,
-      tests: [a, b].map((file) => ({ file, complete: true, preconditions: [] })),
-      modules: [['src/a.ts', a], ['src/b.ts', b]].map(([file, test]) => ({
+      tests: [a, b].map((file) => ({ file, complete: partial !== true || file !== b, preconditions: [] })),
+      modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : [])].map(([file, test]) => ({
         file: file!, instrumented: true, sourceDigest: digestString(two), blocks: [
           { ordinal: 0, kind: 'module', name: file!, path: 'module', startLine: 1, endLine: 6, source: true, digest: digestString(file!), testFiles: [test!] },
           { ordinal: 1, kind: 'function', name: 'first', path: 'first', startLine: 1, endLine: 3, source: true, digest: digestString('first'), testFiles: [test!] },

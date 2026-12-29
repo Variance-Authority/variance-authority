@@ -51,7 +51,7 @@ pub(super) struct Left<'a> {
 
 /// The two sides, or none where the whole change is the checkout's.
 pub(super) fn past(root: &str, config: Option<&Value>, commit: &str, now: &Worktree) -> Option<Past> {
-    let head = said(root, &["rev-parse", "HEAD"])?;
+    let head = head(root)?;
     // A record of `HEAD` holds every merge base `HEAD` has.
     if head == commit {
         return None;
@@ -215,4 +215,8 @@ impl Own<'_> {
         }
         Left { tests, added, says }
     }
+}
+
+pub(super) fn head(root: &str) -> Option<String> {
+    said(root, &["rev-parse", "HEAD"])
 }

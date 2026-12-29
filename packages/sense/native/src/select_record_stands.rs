@@ -114,3 +114,18 @@ pub(super) fn pick<'r>(state: &mut regions::Selection<'_, 'r>, tests: u32, journ
         }
     }
 }
+
+/// The tests that last ran before `HEAD`, where the record landed at `HEAD` without them.
+pub(super) fn unrun<'a>(
+    since: &[Since<'_>],
+    commit: &str,
+    coverage: &Coverage,
+    text: &Text<'a>,
+    head: impl FnOnce() -> Option<String>,
+) -> HashSet<&'a str> {
+    let earlier = || since.iter().filter(|one| one.stand.commit != commit).flat_map(|one| &one.stand.tests);
+    if earlier().next().is_none() || head().as_deref() != Some(commit) {
+        return HashSet::new();
+    }
+    earlier().map(|&test| text.at(coverage.test_path[test as usize])).collect()
+}

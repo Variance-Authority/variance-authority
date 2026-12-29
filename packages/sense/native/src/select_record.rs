@@ -23,10 +23,14 @@ mod mainline_fork;
 mod imports;
 #[path = "select_record_charge.rs"]
 mod charge;
+#[path = "select_record_distance.rs"]
+mod distance;
 #[path = "select_record_erased.rs"]
 mod erased;
 #[path = "select_record_install.rs"]
 mod install;
+#[path = "select_record_leg.rs"]
+mod leg;
 #[path = "select_record_local.rs"]
 mod local;
 #[path = "select_record_lines.rs"]
@@ -44,6 +48,8 @@ mod render;
 #[path = "select_record_rowless.rs"]
 mod rowless;
 
+pub(super) use leg::Leg;
+
 pub(super) struct Request<'a> {
     pub(super) suite: Option<&'a str>,
     pub(super) diff: Option<&'a Path>,
@@ -51,6 +57,7 @@ pub(super) struct Request<'a> {
     pub(super) since: Option<&'a str>,
     pub(super) format: Option<&'a str>,
     pub(super) no_git: bool,
+    pub(super) leg: Option<Leg>,
 }
 
 struct Snapshot {
@@ -262,7 +269,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let stood: Vec<_> = since.iter().map(|one| rests(&one.names(), &mut Vec::new())).collect();
     if own.is_none() {
         if let Some((reason, rests)) = stands::whole(&rested, &stood) {
-            let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job };
+            let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job, leg: request.leg };
             return render::before(&on, &reason, &rests, &notes);
         }
         notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit));
@@ -345,7 +352,14 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     let charge::Charged { state, readings, stale, mut unread, declined } = all;
     unread.retain(|file| !read.contains(file));
+    let leg = request.leg.map(|leg| leg::Asked {
+        leg,
+        coverage: &coverage,
+        text: &dictionary,
+        unrun: stands::unrun(&since, commit, &coverage, &dictionary, || mainline::head(root_text)),
+    });
     let told = render::Told {
+        leg,
         at,
         commit,
         format: request.format,
@@ -376,7 +390,7 @@ fn installs(file: &str) -> bool {
 /// The answer without a record: the imports choose, and a job runs.
 fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, case_only: bool) -> Option<(String, String)> {
     if held.job {
-        return render::unmeasured(at, request.format, case_only);
+        return render::unmeasured(at, request.format, case_only, request.leg);
     }
     let names = match (request.diff, request.since) {
         (Some(path), _) => {
@@ -395,11 +409,11 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     }
     let tree = source::refresh(root, request.no_git, held.tsconfig.clone())?;
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, &changed, &mut Vec::new()) {
-        let on = render::Rests { at, commit: None, format: request.format, job: false };
+        let on = render::Rests { at, commit: None, format: request.format, job: false, leg: request.leg };
         return render::before(&on, &reason, &rests, &[]);
     }
     let (ground, from) = render::missing(at, case_only);
-    let fell = imports::Fell { ground, from, at, format: request.format };
+    let fell = imports::Fell { ground, from, at, format: request.format, leg: request.leg };
     let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
     imports::fallback(&tree, &changed, &failed, fell)
 }

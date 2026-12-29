@@ -24,7 +24,7 @@ mod source;
 
 pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
     let (mut execution, mut diff, mut since, mut format, mut suite) = (None, None, None, None, None);
-    let mut no_git = false;
+    let (mut no_git, mut leg) = (false, None);
     let mut args = args.iter().copied();
     while let Some(flag) = args.next() {
         if flag == "--no-git" && !no_git {
@@ -41,6 +41,7 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
             "--diff" if diff.is_none() && value != "-" => diff = Some(value),
             "--since" if since.is_none() && !value.starts_with('-') => since = Some(value),
             "--format" if format.is_none() && matches!(value, "plain" | "json") => format = Some(value),
+            "--at-distance" if leg.is_none() => leg = Some(record::Leg::parse(value)?),
             _ => return None,
         }
     }
@@ -51,12 +52,13 @@ pub(super) fn answer(args: &[&str], from: &Path, waiting: &mut impl FnMut(&str))
     // Asked from anywhere in a checkout, it answers for the checkout, and reads the files it is handed where it was asked.
     let root = from.ancestors().find(|at| at.join(".git").exists()).unwrap_or(from);
     let (execution, diff) = (execution.map(|at| from.join(at)), diff.map(|at| from.join(at)));
-    let recorded = record::Request { suite, execution: execution.as_deref(), diff: diff.as_deref(), since, format, no_git };
+    let recorded = record::Request { suite, execution: execution.as_deref(), diff: diff.as_deref(), since, format, no_git, leg };
     if let Some(answer) = record::answer(root, recorded, waiting) {
         return Some(answer);
     }
 
-    if suite.is_some() || root_config(root)?.is_some() || !root.join(".git").exists() {
+    // A journey file records no imports to count hops by.
+    if leg.is_some() || suite.is_some() || root_config(root)?.is_some() || !root.join(".git").exists() {
         return None;
     }
     let execution = execution?;

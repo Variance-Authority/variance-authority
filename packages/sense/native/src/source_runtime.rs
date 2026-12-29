@@ -8,6 +8,9 @@ use std::collections::HashSet;
 #[path = "source_runtime_carried.rs"]
 mod carried;
 pub(crate) use carried::Moved;
+#[path = "source_runtime_distance.rs"]
+mod distance;
+pub(crate) use distance::Walked;
 #[path = "source_runtime_narrowed.rs"]
 mod narrowed;
 #[path = "source_runtime_packages.rs"]

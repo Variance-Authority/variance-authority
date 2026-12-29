@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use super::regions::{Reason, Selected};
 use super::render;
+use super::Leg;
 use crate::import_choice::{self, choose, Choice, Walked};
 use crate::source_query::RuntimeTree;
 
@@ -37,6 +38,7 @@ pub(super) struct Fell<'a> {
     pub(super) from: String,
     pub(super) at: &'a str,
     pub(super) format: Option<&'a str>,
+    pub(super) leg: Option<Leg>,
 }
 
 #[derive(Serialize)]
@@ -50,6 +52,8 @@ struct Answer<'a> {
     journal: render::Journal<'a>,
     unread: Vec<String>,
     stale: Vec<String>,
+    #[serde(flatten)]
+    leg: Option<render::Uncut>,
 }
 
 #[derive(Serialize)]
@@ -75,8 +79,9 @@ pub(super) fn fallback<'a>(
         unchanged: changed.is_empty(),
         stale: None,
     };
-    let Choice { selected, left, because, notes } = choose(tree.files(), failed.iter().map(String::as_str), &walked, &fell.from);
+    let Choice { selected, left, because, mut notes } = choose(tree.files(), failed.iter().map(String::as_str), &walked, &fell.from);
 
+    notes.splice(0..0, fell.leg.map(Leg::fell));
     let mut only = reach.files();
     only.extend(failed.iter().map(String::as_str).filter(|test| !reach.holds(test)));
     let mut err = format!("{because}.\n");
@@ -92,6 +97,7 @@ pub(super) fn fallback<'a>(
             journal: render::Journal { at: fell.at, commit: None, recorded: None },
             unread: Vec::new(),
             stale: Vec::new(),
+            leg: fell.leg.map(render::Uncut::of),
         };
         format!("{}\n", serde_json::to_string_pretty(&answer).ok()?)
     } else {
