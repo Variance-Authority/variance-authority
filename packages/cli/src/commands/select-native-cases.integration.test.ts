@@ -64,6 +64,7 @@ interface Case {
   readonly named?: string;
   /** The runs record beside it is this text. */
   readonly torn?: string;
+  readonly broken?: boolean;
   /** The probes the record was cut under, where they are not this build's. */
   readonly probes?: string;
   /** The Node command answers this one wrongly, so only the native answer is read. */
@@ -183,6 +184,7 @@ const cases: Readonly<Record<string, Case>> = {
   'the checkout added a lockfile past its mainline': { edit: added, skip: [b], mainline: theirs },
   'a job added a lockfile past its mainline': { edit: added, skip: [], suite: job, mainline: theirs },
   'the mainline added a lockfile a job cannot compare': { edit: body, skip: [b], suite: job, mainline: { ...theirs, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" } },
+  'the record is not one a build wrote': { edit: body, skip: [b], broken: true, alone: true },
   'the record it was given is not there': { edit: body, skip: [b], args: ['--execution', 'absent.bin'], unrecorded: true, alone: true },
   'nothing is recorded and an ignored setup file is edited': { edit: { 'src/b.ts': two.replace('return 1;', 'return 9;') }, skip: [a], suite: { before: ['src/b.ts'], ignore: ['src/b.ts'] }, unrecorded: true },
   'a file a pattern loads is removed': { base: globs, edit: { 'src/part.ts': null }, skip: [b] },
@@ -194,7 +196,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn } = cases[name]!;
+  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn, broken } = cases[name]!;
   const previous = process.cwd();
   const cache = process.env['VARIANCE_AUTHORITY_CACHE']!;
   const root = checkout({
@@ -224,6 +226,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     if (kinds in (base ?? {})) { mkdirSync(join(root, dirname(copy))); writeFileSync(join(root, copy), 'export {};\n'); }
     const ran = (files: readonly string[]) => ({ files, dirtyTexts: {} });
     if (stood !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: stood === 'lost' ? `${'0'.repeat(39)}1` : earlier, ...ran([b]), ...runs?.b }], landings: [{ ...ran([a]), ...runs?.a }], files: runs?.files }));
+    if (broken === true) writeFileSync(journal, 'not a record');
     if (torn !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), torn);
     if (mainline !== undefined) {
       for (const [file, text] of Object.entries(mainline)) writeFileSync(join(root, file), text);

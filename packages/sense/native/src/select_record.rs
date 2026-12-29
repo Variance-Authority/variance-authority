@@ -185,8 +185,12 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     follow_ups::source_readied(&places.top.join("source-index.bin"), waiting)?;
     let root_text = root.to_str()?;
     let at = file.to_str()?;
-    let Some(mut opened) = FileFrame::open(&file).ok()? else {
-        return (!held.unnamed).then(|| unmeasured(root, &request, &held, at, Missing::journal(at))).flatten();
+    let torn = |why: String| unmeasured(root, &request, &held, at, Missing::diff(format!("the record at {at} could not be read: {why}"), None));
+    let mut opened = match FileFrame::open(&file) {
+        Ok(Some(opened)) => opened,
+        _ if held.unnamed => return None,
+        Ok(None) => return unmeasured(root, &request, &held, at, Missing::journal(at)),
+        Err(why) => return torn(why.to_string()),
     };
     if journey::is(&opened) {
         return journey::answer(root, &request, &held, at, opened);
@@ -194,8 +198,10 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if held.unnamed {
         return None;
     }
-    let Some(coverage) = record_coverage::from_file(&mut opened).ok()? else {
-        return (!opened.columns.is_empty()).then(|| unmeasured(root, &request, &held, at, Missing::coverage(at))).flatten();
+    let coverage = match record_coverage::from_file(&mut opened) {
+        Ok(Some(coverage)) => coverage,
+        Ok(None) => return unmeasured(root, &request, &held, at, Missing::coverage(at)),
+        Err(why) => return torn(why),
     };
     let dictionary = coverage.text().ok()?;
     let probes = standing::probes(at, dictionary.at(coverage.instrumentation));
