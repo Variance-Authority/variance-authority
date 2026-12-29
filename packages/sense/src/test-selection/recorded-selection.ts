@@ -5,8 +5,6 @@
 import { native, nativeRefusal } from '../addon.js';
 import type { SelectionAnswered, SelectionAsked } from '../native-selection.js';
 
-export type { SelectionAnswered, SelectionAsked } from '../native-selection.js';
-
 /** `undefined` where the record cannot be read natively. */
 export function selectRecorded(asked: SelectionAsked): SelectionAnswered | undefined {
   const answer = native()?.selectRecorded;

@@ -2813,16 +2813,6 @@
   "packages/sense/src/test-selection/stage.ts docblock": [
     14
   ],
-  "packages/sense/src/test-selection/stands.ts block": [
-    8
-  ],
-  "packages/sense/src/test-selection/stands.ts docblock": [
-    18,
-    11
-  ],
-  "packages/sense/src/test-selection/stands.ts overview": [
-    32
-  ],
   "packages/sense/src/test-selection/subject-recorder.ts block": [
     11
   ],

@@ -11,7 +11,7 @@ and `VARIANCE_AUTHORITY_LOCAL` are removed. That no evidence means no test, and
 that a moved `before` file runs the suite and is cut under a budget, stays.
 **Relates to:** [spec 0091](../../specs/0091-a-suite-is-selected-by-a-machine.md)
 item 5, [ADR-0099](./0099-the-edit-loop-is-the-published-recipe.md),
-[`select-fallback.ts`](../../../packages/cli/src/commands/select-fallback.ts),
+[`select_record.rs`](../../../packages/sense/native/src/select_record.rs),
 [`selection-safety.md`](../../selection-safety.md)
 
 ## Context

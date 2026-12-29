@@ -2,6 +2,7 @@
 
 // compass: variance-authority.reach
 
+/** What a selection is asked for: the checkout, the suite and its record, the change, and how far from it to run. */
 export interface SelectionAsked {
   readonly root: string;
   readonly suite?: string;

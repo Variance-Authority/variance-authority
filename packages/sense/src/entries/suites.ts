@@ -7,7 +7,8 @@
 
 export { pool } from '../test-selection/pool.js';
 export { PRECISION_STEPS, byRelations, type Precision } from '../test-selection/precision-steps.js';
-export { recutSelection, selectRecorded, type SelectionAsked } from '../test-selection/recorded-selection.js';
+export { recutSelection, selectRecorded } from '../test-selection/recorded-selection.js';
+export type { SelectionAnswered, SelectionAsked } from '../native-selection.js';
 export { runOrder, type OrderAsked, type RunOrder } from '../test-selection/run-order.js';
 export { shardArgument, shardOf, type ShardAsked, type ShardPart } from '../test-selection/shard-placement.js';
 export {
