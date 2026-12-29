@@ -33,6 +33,8 @@ interface Case {
   /** The record never saw `b` finish. */
   readonly partial?: boolean;
   readonly unrecorded?: boolean;
+  /** The probes the record was cut under, where they are not this build's. */
+  readonly probes?: string;
   /** What the mainline committed after the record, which the checkout has under its own edit. */
   readonly mainline?: Readonly<Record<string, string>>;
 }
@@ -59,6 +61,7 @@ const cases: Readonly<Record<string, Case>> = {
     base: { 'pkg/package.json': '{"exports":"./one.js"}' }, edit: { ...body, 'pkg/package.json': '{"exports":"./two.js"}' }, skip: [b],
   },
   'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
+  'the record was cut under the probes of an earlier build': { edit: body, skip: [b], probes: 'sense:instrument/presence-v5' },
   'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
   'the source index is shared': { edit: body, skip: [b], config: { share: { sourceIndex: true } } },
   'the suite ignores a file': { edit: body, skip: [b], suite: { ignore: ['README.md'] } },
@@ -98,7 +101,7 @@ const cases: Readonly<Record<string, Case>> = {
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, base, skip, suite, config, args = [], from, stood, branch, partial, unrecorded, mainline } = cases[name]!;
+  const { edit, base, skip, suite, config, args = [], from, stood, branch, partial, unrecorded, probes = INSTRUMENTATION_ID, mainline } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } }, ...config }),
@@ -113,7 +116,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     const journal = testCoverageFile(root, { suite: 'unit' });
     mkdirSync(dirname(journal), { recursive: true });
     if (unrecorded !== true) await writeTestCoverage(journal, {
-      version: 3, instrumentation: INSTRUMENTATION_ID, commit,
+      version: 3, instrumentation: probes, commit,
       tests: [a, b].map((file) => ({ file, complete: partial !== true || file !== b, preconditions: [] })),
       modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : [])].map(([file, test]) => ({
         file: file!, instrumented: true, sourceDigest: digestString(two), blocks: [

@@ -204,11 +204,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         return (!opened.columns.is_empty()).then(|| unmeasured(root, &request, &held, at, true)).flatten();
     };
     let dictionary = coverage.text().ok()?;
-    let recipe = dictionary.at(coverage.instrumentation);
-    use variance_sense_instrument::Mode;
-    if recipe != Mode::Presence.instrumentation() && recipe != Mode::Entries.instrumentation() {
-        return None;
-    }
+    let probes = standing::probes(at, dictionary.at(coverage.instrumentation));
     let commit = coverage.commit.map(|id| dictionary.at(id))?;
     if !matches!(commit.len(), 40 | 64)
         || !commit.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
@@ -220,6 +216,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let handed = request.diff.is_some();
     let standing::Standing { stands, mut notes } = standing::standing(root, &file, commit, &coverage, &dictionary, handed)?;
+    notes.splice(0..0, probes);
     let now = if handed { None } else { Some(source::Worktree::take(root, request.no_git)?) };
     let (patch, past) = match (request.diff, &now) {
         (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
