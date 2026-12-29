@@ -29,8 +29,9 @@ fn the_operators_diff_settings_do_not_reword_the_change_since_a_record() {
 /// Staged by name and staged whole, `root` has one tree. True where the names were enough.
 fn stages_alike(root: &Path, changed: &[&str], gone: &[&str]) -> bool {
     let owned = |paths: &[&str]| paths.iter().map(|path| (*path).to_owned()).collect();
-    let named = Worktree::staged(root, Some(DaemonChanges { changed: owned(changed), gone: owned(gone) })).unwrap();
-    let whole = Worktree::staged(root, None).unwrap();
+    let index = root.join(".git/index");
+    let named = Worktree::staged(root, &index, crate::file_stamp::stamp(&index), Some(DaemonChanges { changed: owned(changed), gone: owned(gone) })).unwrap();
+    let whole = Worktree::staged(root, &index, None, None).unwrap();
     assert_eq!(named.tree, whole.tree);
     assert_eq!(named.beside, whole.beside);
     named.confirmed
@@ -76,4 +77,18 @@ fn a_name_git_refuses_stages_the_whole_checkout() {
     git(&root, &["sparse-checkout", "set", "--cone", "in"]);
     write(&root, "out/new.ts", b"1\n");
     assert!(!stages_alike(&root, &["in/a.ts", "out/new.ts"], &[]));
+}
+
+#[test]
+fn an_index_reset_since_the_daemon_was_asked_stages_the_whole_checkout() {
+    let root = repository("select-reset", &[("a.ts", b"1\n")]);
+    write(&root, "a.ts", b"2\n");
+    crate::git_fixture::commit(&root);
+    let index = root.join(".git/index");
+    let asked = crate::file_stamp::stamp(&index);
+    // Nothing differed when the daemon looked; now `a.ts` differs from the index, and no list says so.
+    git(&root, &["reset", "--quiet", "HEAD~1"]);
+    let named = Worktree::staged(&root, &index, asked, Some(DaemonChanges { changed: vec![], gone: vec![] })).unwrap();
+    assert_eq!(named.tree, Worktree::staged(&root, &index, None, None).unwrap().tree);
+    assert!(!named.confirmed);
 }

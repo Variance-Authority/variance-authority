@@ -243,6 +243,35 @@ it('declines paths if another edit arrives during the Git check or index update'
   expect(state.answered('changes-c')).toBe(JSON.stringify(all));
 });
 
+it('keeps a waiting list while git ignores everything heard since its check', () => {
+  const state = tracking(false);
+  const changes = { changed: ['a.ts'], gone: [] };
+  const asked = (question: string): void => {
+    state.checked(changes, null, 2, state.look(question, undefined, 1).reply);
+  };
+
+  // An update writes into a cache that git ignores.
+  asked('changes-a');
+  expect(state.heard('changes-a')).toEqual([]);
+  state.moved(['cache/parses']);
+  expect(state.heard('changes-a')).toEqual(['cache/parses']);
+  state.ignored('changes-a', ['cache/parses']);
+  expect(state.answered('changes-a')).toBe(JSON.stringify(changes));
+
+  // An edit heard while git is asked about the cache.
+  asked('changes-b');
+  state.moved(['cache/parses']);
+  state.moved(['b.ts']);
+  state.ignored('changes-b', ['cache/parses']);
+  expect(state.answered('changes-b')).toBeUndefined();
+
+  // A rule that ignores itself still decides what git lists.
+  asked('changes-c');
+  state.moved(['.gitignore']);
+  expect(state.heard('changes-c')).toEqual([]);
+  expect(state.answered('changes-c')).toBeUndefined();
+});
+
 it('has git list again what no watcher told, or told before an update that may have read it too early', () => {
   const state = tracking(false);
   // One may predate the daemon.

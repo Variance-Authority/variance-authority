@@ -3636,6 +3636,7 @@
         "fetchedSourceIndexPath": "function",
         "fileStamps": "function",
         "gitDigests": "function",
+        "gitIgnoresAll": "function",
         "gitState": "function",
         "holdFile": "function",
         "inIndexTurn": "function",

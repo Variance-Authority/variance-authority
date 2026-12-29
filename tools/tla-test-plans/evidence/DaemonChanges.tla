@@ -5,9 +5,10 @@
 \* Question: does the list hold every file that differed from the commit when the run asked, and
 \*   does a run that cannot have such a list get none?
 \* If wrong: a run takes an edited file for unchanged, and skips the test that fails on it.
-\* Leaves out: whether the index holds the edits, which is DaemonQuestion.tla's; more changed files
-\*   than the daemon keeps; the full check that is due every ten minutes; and an unheard edit that
-\*   leaves a file's size and times as they were, which git does not see either.
+\* Leaves out: whether the index holds the edits, which is DaemonQuestion.tla's; a file git ignores,
+\*   which no list holds and whose writes take none back; more changed files than the
+\*   daemon keeps; the full check that is due every ten minutes; and an unheard edit that leaves a
+\*   file's size and times as they were, which git does not see either.
 \* Held by: `tracking` in `packages/cli/src/commands/daemon.ts`, through `daemon-changes.tla.test.ts`
 \*   beside it. `daemon-watch.ts` finds unheard edits, and drops what the index update writes.
 EXTENDS Naturals, Sequences, FiniteSets, TLC, Json

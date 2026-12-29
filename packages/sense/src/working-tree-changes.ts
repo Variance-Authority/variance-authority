@@ -120,7 +120,8 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
  * the top of a checkout, each once, so another process can stage exactly these.
  * `undefined` where git fails, for a name in a repository inside this one or
  * beyond a link, and where such a repository is no submodule: a commit in it is
- * no edit here.
+ * no edit here. `undefined` too where a path is not UTF-8: its name is lost in
+ * reading it, and nothing can be staged by another.
  */
 export async function stageableChanges(root: string, names: readonly string[] | null): Promise<WorkingTreeChanges | undefined> {
   // Git may return no status for a path inside a gitlink whose commit moved.
@@ -135,6 +136,7 @@ export async function stageableChanges(root: string, names: readonly string[] | 
     return undefined;
   }
 
+  if (status.includes('\uFFFD')) return undefined;
   const { changed, gone, folders } = statusOf(status, '');
   // Every untracked file is listed, so a folder is a repository of its own.
   return folders.length > 0 ? undefined : differing(changed, gone);

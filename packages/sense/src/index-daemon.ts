@@ -82,6 +82,15 @@ export async function indexReads(root: string, index: string, paths: readonly st
 }
 
 /**
+ * Whether git ignores every one of `paths`, relative to `root`, so that none
+ * of them is an edit to the checkout. A tracked file is never ignored. False
+ * when git cannot say.
+ */
+export async function gitIgnoresAll(root: string, paths: readonly string[]): Promise<boolean> {
+  return await native()?.gitIgnoresAll(root, [...paths]) ?? false;
+}
+
+/**
  * How each of `paths`, relative to `root`, looks on disk now, a link as itself:
  * equal while the file is not written, replaced or moved. A folder git names is
  * a submodule, which looks like the commit it has checked out. Undefined for a

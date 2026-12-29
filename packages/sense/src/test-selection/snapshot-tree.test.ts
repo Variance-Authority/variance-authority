@@ -49,6 +49,21 @@ describe('the tree of the working state', () => {
     }
   });
 
+  it('names no changes where a path is not text', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
+    const git = (args: string[], input?: Buffer) => execFileSync('git', args, { cwd: root, encoding: 'utf8', input }).trim();
+    try {
+      git(['init', '--quiet']);
+      const blob = git(['hash-object', '-w', '--stdin'], Buffer.from('export {};\n'));
+      // Not every file system takes the name, so git's index alone holds the file, and the checkout lacks it.
+      git(['update-index', '-z', '--index-info'], Buffer.from(`100644 ${blob}\tna\xffme.ts\0`, 'latin1'));
+      git(['-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base']);
+      expect(await stageableChanges(root, null)).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('holds an edit of the same size made in the second the file was staged', () => {
     const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();

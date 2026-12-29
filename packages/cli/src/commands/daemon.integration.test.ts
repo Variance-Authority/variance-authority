@@ -249,6 +249,18 @@ it('makes no update of files git ignores', async () => {
   expect(updates()).toBe(before);
 });
 
+it('a runner that asks right after an edit is told what changed, though the update for it writes into the checkout', async () => {
+  const { selectionTree } = await import('@variance-authority/sense/record-location');
+  await settled();
+  for (const price of [1, 2, 3]) {
+    write('src/edited.ts', `export const edited = ${price};\n`);
+    const tree = await selectionTree(root, false);
+    if ('tree' in tree) tree.close();
+    expect(tree).toHaveProperty('confirmed', true);
+  }
+  rmSync(join(root, 'src/edited.ts'));
+});
+
 it('a command that reads no source index does not have it updated', async () => {
   await settled();
   const before = updates();

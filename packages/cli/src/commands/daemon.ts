@@ -136,6 +136,9 @@ export function questions(): Questions {
   };
 }
 
+/** The files that decide what git lists and how it reads it. */
+const RULES = /(^|\/)\.git(ignore|attributes)$/;
+
 /** What a question waits for: the index and its follow-ups, or the changed files for a selection or for a recording. */
 export type Kind = 'index' | 'selection' | 'recording';
 
@@ -143,6 +146,12 @@ export type Kind = 'index' | 'selection' | 'recording';
 export function kindOf(question: string): Kind {
   if (question.startsWith('changes-')) return 'selection';
   return question.startsWith('paths-') ? 'recording' : 'index';
+}
+
+/** A runner's question: its answer once git gave one, and what was heard since git was asked; `heard` is undefined when that takes the answer back. */
+interface Held {
+  list?: string;
+  heard: Set<string> | undefined;
 }
 
 /** Decisions about the paths to check and the work each question must wait for. */
@@ -158,19 +167,22 @@ export function tracking(partial: boolean) {
   // Whether an update may have read a file after the watcher told of it and before the last look.
   let raced = false;
   // A question owns the status taken at its barrier, even while the index is catching up.
-  const replies = new Map<string, string>();
+  const held = new Map<string, Held>();
   const ordinary = new Set<string>();
-  let revision = 0;
   const gitInternal = (path: string): boolean => path === '.git' || path.startsWith('.git/');
 
   return {
     /** The files known to differ from the commit, or that moved since that was checked. */
     known: (): readonly string[] => [...candidates ?? []],
     moved(paths: readonly string[] | undefined) {
-      // The private tree will read live bytes. A pending list cannot certify what moved after its Git check.
-      if (paths === undefined || paths.some((path) => !gitInternal(path))) {
-        revision += 1;
-        replies.clear();
+      // The private tree will read live bytes. A pending list cannot certify what moved after its Git check,
+      // unless git ignores it: an update writes into a cache that is often inside the checkout.
+      const named = paths?.filter((path) => !gitInternal(path));
+      // bound: the runners that ask at once
+      for (const reply of held.values()) {
+        for (const path of named ?? []) reply.heard?.add(path);
+        // A rule may ignore its own file, and still decide what git lists.
+        if (named === undefined || named.some((path) => RULES.test(path)) || (reply.heard?.size ?? 0) > limit) reply.heard = undefined;
       }
     },
     look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
@@ -184,23 +196,24 @@ export function tracking(partial: boolean) {
       else for (const path of paths) {
         if (gitInternal(path)) continue;
         // Ignore and attribute changes affect siblings below the rule, including untracked files.
-        const scope = /(^|\/)\.git(ignore|attributes)$/.test(path) ? posix.dirname(path) : path;
+        const scope = RULES.test(path) ? posix.dirname(path) : path;
         if (scope === '.') candidates = undefined;
         else candidates?.add(scope);
       }
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
       const check = !partial && (runner || due || paths === undefined);
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
-      return { names, followUps, paths: due ? undefined : paths, reply: runner && question !== undefined ? { question, revision } : undefined };
+      const reply = runner ? question : undefined;
+      if (reply !== undefined) held.set(reply, { heard: new Set() });
+      return { names, followUps, paths: due ? undefined : paths, reply };
     },
-    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: { readonly question: string; readonly revision: number }): Step | undefined {
-      if (changes && reply?.revision === revision && changes.changed.length + changes.gone.length <= limit) {
-        replies.set(reply.question, JSON.stringify(changes));
-      }
+    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: string): Step | undefined {
+      const asked = reply === undefined ? undefined : held.get(reply);
+      if (changes && asked && changes.changed.length + changes.gone.length <= limit) asked.list = JSON.stringify(changes);
       if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
       // Recording needs Git's answer even when a source update is still running.
-      if (reply !== undefined && kindOf(reply.question) === 'recording') return { answer: { questions: [reply.question], updated: true } };
+      if (reply !== undefined && kindOf(reply) === 'recording') return { answer: { questions: [reply], updated: true } };
       return undefined;
     },
     /** How to update: a runner reads the source index alone, and whoever asks about the code also reads what follows it. */
@@ -226,11 +239,21 @@ export function tracking(partial: boolean) {
       updating = false;
       if (!done) listAgain ||= again;
     },
+    /** What was heard since git was asked for `question`, where its answer still stands if git ignores all of it. */
+    heard(question: string): readonly string[] {
+      const reply = held.get(question);
+      return reply?.list === undefined ? [] : [...reply.heard ?? []];
+    },
+    /** Git ignores these `paths`, so they take no answer back. */
+    ignored(question: string, paths: readonly string[]) {
+      for (const path of paths) held.get(question)?.heard?.delete(path);
+    },
+    /** The answer to give, once: undefined where git gave none, or where something it may list was heard since. */
     answered(question: string) {
       ordinary.delete(question);
-      const reply = replies.get(question);
-      replies.delete(question);
-      return reply;
+      const reply = held.get(question);
+      held.delete(question);
+      return reply?.heard?.size === 0 ? reply.list : undefined;
     },
   };
 }

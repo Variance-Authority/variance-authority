@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 
 use crate::change_tree::change_tree;
 use crate::cli::daemon::DaemonChanges;
+use crate::file_stamp::Stamp;
 use crate::index_chain::{read_chain, OpenedChain};
 use crate::off_thread::{off_thread_on_libuv, OffThread};
 use napi_derive::napi;
@@ -103,6 +104,13 @@ pub fn snapshot_tree(root: String) -> napi::Result<PrivateTree> {
     Worktree::capture(Path::new(&root), true).and_then(Worktree::into_snapshot).map_err(napi::Error::from_reason)
 }
 
+/// Where git keeps `name` for the checkout at `root`.
+fn private_path(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let at = root.to_str().ok_or("invalid checkout path")?;
+    let bytes = crate::git::answer(at, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
+    Ok(root.join(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?.trim_end_matches(['\r', '\n'])))
+}
+
 impl Worktree {
     pub(super) fn note(&self) -> Option<String> {
         self.confirmed.then(|| "the daemon checked the changed paths".to_owned())
@@ -122,31 +130,29 @@ impl Worktree {
     }
 
     fn capture(root: &Path, no_git: bool) -> Result<Self, String> {
+        let index = private_path(root, "index")?;
+        let asked = crate::file_stamp::stamp(&index);
         let changes = if no_git { None } else { crate::published_index::source_index(root).and_then(|at| crate::cli::daemon::changes(&at)) };
-        Self::staged(root, changes)
+        Self::staged(root, &index, asked, changes)
     }
 
     /// The tree of `root` with `changes` staged, or everything that differs where no daemon named them.
-    fn staged(root: &Path, changes: Option<DaemonChanges>) -> Result<Self, String> {
+    /// They are what differs from git's `index` as it was `asked`, so another index by now is staged whole.
+    fn staged(root: &Path, real_index: &Path, asked: Option<Stamp>, changes: Option<DaemonChanges>) -> Result<Self, String> {
         use std::fs::{self, File, FileTimes};
 
-        let root_text = root.to_str().ok_or("invalid checkout path")?;
-        let git_path = |name: &str| -> Result<PathBuf, String> {
-            let bytes = crate::git::answer(root_text, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
-            Ok(root.join(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?.trim_end_matches(['\r', '\n'])))
-        };
-        let real_index = git_path("index")?;
-        let real_objects = git_path("objects")?;
+        let real_objects = private_path(root, "objects")?;
         let io = |e: std::io::Error| e.to_string();
         let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().map_err(io)?;
         let objects = scratch.path().join("objects");
         let index = scratch.path().join("index");
-        let stamp = fs::metadata(&real_index).map_err(io)?;
+        let stamp = fs::metadata(real_index).map_err(io)?;
         fs::create_dir(&objects).map_err(io)?;
         fs::copy(real_index, &index).map_err(io)?;
         File::options().write(true).open(&index).map_err(io)?
             .set_times(FileTimes::new().set_accessed(stamp.accessed().map_err(io)?).set_modified(stamp.modified().map_err(io)?))
             .map_err(io)?;
+        let changes = changes.filter(|_| asked.is_some() && asked == crate::file_stamp::stamp(real_index));
         let inherited = std::env::var_os("GIT_ALTERNATE_OBJECT_DIRECTORIES");
         let alternate = |first: &Path| {
             std::env::join_paths(std::iter::once(first.to_owned()).chain(inherited.as_ref().into_iter().flat_map(std::env::split_paths)))

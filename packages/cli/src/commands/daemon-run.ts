@@ -4,7 +4,7 @@
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { stageableChanges } from '@variance-authority/sense/checkout';
-import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, gitIgnoresAll, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { kindOf, machine, moves, tracking, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
@@ -50,10 +50,17 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   };
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
-  const take = ({ answer: done, next }: Step): void => {
-    if (done !== undefined) for (const question of done.questions) {
-      answer(index, question, done.updated, tracked.answered(question));
+  const give = async (question: string, updated: boolean): Promise<void> => {
+    // Once for what was heard while the answer waited, and once for what was heard while git was asked about that.
+    for (let round = 0; round < 2; round += 1) {
+      const paths = tracked.heard(question);
+      if (paths.length === 0 || !await gitIgnoresAll(root, paths)) break;
+      tracked.ignored(question, paths);
     }
+    if (!stopping) answer(index, question, updated, tracked.answered(question));
+  };
+  const take = ({ answer: done, next }: Step): void => {
+    for (const question of done?.questions ?? []) void give(question, done!.updated);
     if (next === undefined || stopping) return;
     clearTimeout(rest);
     if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now())));
