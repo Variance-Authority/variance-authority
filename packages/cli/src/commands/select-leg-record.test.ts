@@ -22,10 +22,6 @@ import { suiteTimes } from './suite-times.js';
 // once, when it loads, so the module is cut rather than the variable stubbed.
 vi.mock('ci-info', () => ({ isCI: false }));
 
-// What the file system refuses an update is the index writer's; a read-only
-// directory does not refuse root, who runs CI. One case sets this, and the
-// writer answers with it instead of writing.
-
 /**
  * `variance select --at-distance` over a record written to disk and a graph
  * read from a git checkout, as `test:since` reads them.
