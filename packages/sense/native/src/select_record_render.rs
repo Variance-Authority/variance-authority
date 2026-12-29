@@ -255,7 +255,9 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
         files.iter().map(|file| Reading { file: file.clone(), reading: Read::Unread { unread: why() } }).collect()
     };
     readings.extend(read(&unread, || Unread::Nothing));
-    readings.extend(read(declined.as_deref().unwrap_or_default(), || Unread::Declined));
+    // A journey's changed module is read before the suite's relations are asked, and keeps that reading.
+    let unlisted: Vec<_> = declined.iter().flatten().filter(|file| readings.iter().all(|one| one.file != **file)).cloned().collect();
+    readings.extend(read(&unlisted, || Unread::Declined));
     readings.extend(read(&stale, || Unread::Stale));
     let had: HashSet<_> = readings.iter().map(|one| one.file.as_str()).collect();
     let mut rest: Vec<_> = changed.iter().filter(|file| !had.contains(*file)).map(|file| (*file).to_owned()).collect();
