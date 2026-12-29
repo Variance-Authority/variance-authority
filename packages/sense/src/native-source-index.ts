@@ -20,6 +20,7 @@ export interface PrivateTree {
   readonly tree: string;
   readonly alternate: string;
   readonly scratch: string;
+  readonly confirmed: boolean;
   readonly note?: string;
   readonly beside?: string;
 }

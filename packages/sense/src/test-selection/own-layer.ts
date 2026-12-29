@@ -230,6 +230,7 @@ function borrowed(held: PrivateTree | undefined): Snapshot {
   if (held === undefined) return { unwritten: nativeRefusal() ?? 'the native scanner could not be loaded' };
   return {
     tree: held.tree,
+    confirmed: held.confirmed,
     ...(held.note === undefined ? {} : { note: held.note }),
     ...(held.beside === undefined ? {} : { beside: held.beside }),
     env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: held.alternate },
@@ -257,11 +258,12 @@ export function workingTree(repository: string): string | undefined {
 /**
  * The working state written as one tree, readable until `close`: run git with
  * `env` to read it. `beside` is what git said of the files it could not write,
- * which the tree holds as the index does. Or why git could not write the tree
- * at all. Git's lines are joined by `; ` so a note holds them on one line.
+ * which the tree holds as the index does. `confirmed` says the daemon brought
+ * the source index up to date for this snapshot. When Git cannot write a tree,
+ * `unwritten` gives its reason on one line.
  */
 export type Snapshot =
-  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string; readonly note?: string }
+  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly confirmed?: boolean; readonly beside?: string; readonly note?: string }
   | { readonly unwritten: string };
 
 /**

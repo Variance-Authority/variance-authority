@@ -160,7 +160,9 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   const named = await selectionTree(root, false);
   const full = await selectionTree(root, true);
   try {
-    expect(named).toHaveProperty('note');
+    expect(named).toHaveProperty('confirmed', true);
+    expect(named).toHaveProperty('note', 'the daemon checked the changed paths');
+    expect(full).toHaveProperty('confirmed', false);
     expect(full).not.toHaveProperty('note');
     expect(full).toHaveProperty('tree', 'tree' in named && named.tree);
   } finally {
@@ -179,6 +181,7 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   const partial = await selectionTree(root, false);
   try {
     expect(partial).toHaveProperty('beside', expect.stringContaining('blocked.txt'));
+    expect(partial).toHaveProperty('confirmed', false);
     expect(partial).not.toHaveProperty('note');
     if ('tree' in partial) {
       expect(spawnSync('git', ['show', partial.tree + ':price.ts'], { cwd: root, env: { ...process.env, ...partial.env }, encoding: 'utf8' }).stdout).toBe('export const price = 1;');

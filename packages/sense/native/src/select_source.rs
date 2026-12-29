@@ -83,6 +83,7 @@ pub struct PrivateTree {
     pub tree: String,
     pub alternate: String,
     pub scratch: String,
+    pub confirmed: bool,
     pub note: Option<String>,
     pub beside: Option<String>,
 }
@@ -111,7 +112,7 @@ impl Worktree {
         let alternate = self.borrowing.into_string().map_err(|_| "invalid alternate object path")?;
         let scratch = self.scratch.path().to_str().ok_or("invalid temporary directory")?.to_owned();
         let _ = self.scratch.keep();
-        Ok(PrivateTree { tree: self.tree, alternate, scratch, note, beside: self.beside })
+        Ok(PrivateTree { tree: self.tree, alternate, scratch, confirmed: self.confirmed, note, beside: self.beside })
     }
 
     pub(super) fn take(root: &Path, no_git: bool) -> Option<Self> {

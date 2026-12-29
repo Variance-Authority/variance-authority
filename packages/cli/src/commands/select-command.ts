@@ -339,7 +339,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   }
   // Read the index to part the mainline's change from this one, or for a stand still open to narrowing.
   const readIndex = !job || changes.past !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
-  const stale = snapshot?.note === undefined && request.relations === undefined && readIndex ? await indexRefusal() : undefined;
+  const stale = !snapshot?.confirmed && request.relations === undefined && readIndex ? await indexRefusal() : undefined;
   const hits = unreadHits(groups, installs, stale);
   // A lockfile whose reach is not known stays among the changed files no test was selected for.
   const manifests = groups.flatMap((group) => (uncomparedOf(hits.get(group)) === undefined ? compared(installs.get(group.stand))?.manifests ?? [] : []));
