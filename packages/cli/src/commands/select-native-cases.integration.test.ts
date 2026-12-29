@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
@@ -66,7 +66,7 @@ interface Case {
   readonly named?: string;
   /** The runs record beside it is this text. */
   readonly torn?: string;
-  readonly broken?: boolean;
+  readonly broken?: 'text' | 'set';
   /** The probes the record was cut under, where they are not this build's. */
   readonly probes?: string;
   /** The built copy was recorded with functions of its own. */
@@ -187,7 +187,8 @@ const cases: Readonly<Record<string, Case>> = {
   'the checkout added a lockfile past its mainline': { edit: added, skip: [b], mainline: theirs },
   'a job added a lockfile past its mainline': { edit: added, skip: [], suite: job, mainline: theirs },
   'the mainline added a lockfile a job cannot compare': { edit: body, skip: [b], suite: job, mainline: { ...theirs, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" } },
-  'the record is not one a build wrote': { edit: body, skip: [b], broken: true },
+  'the record is not one a build wrote': { edit: body, skip: [b], broken: 'text' },
+  'the record holds a set of tests nobody can read': { edit: body, skip: [b], broken: 'set' },
   'the record it was given is not there': { edit: body, skip: [b], args: ['--execution', 'absent.bin'], unrecorded: true },
   'nothing is recorded and an ignored setup file is edited': { edit: { 'src/b.ts': two.replace('return 1;', 'return 9;') }, skip: [a], suite: { before: ['src/b.ts'], ignore: ['src/b.ts'] }, unrecorded: true },
   'a file a pattern loads is removed': { base: globs, edit: { 'src/part.ts': null }, skip: [b] },
@@ -229,7 +230,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     if (kinds in (base ?? {})) { mkdirSync(join(root, dirname(copy))); writeFileSync(join(root, copy), 'export {};\n'); }
     const ran = (files: readonly string[]) => ({ files, dirtyTexts: {} });
     if (stood !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), JSON.stringify({ commit, standing: [{ commit: stood === 'lost' ? `${'0'.repeat(39)}1` : earlier, ...ran([b]), ...runs?.b }], landings: [{ ...ran([a]), ...runs?.a }], files: runs?.files }));
-    if (broken === true) writeFileSync(journal, 'not a record');
+    if (broken !== undefined) writeFileSync(journal, broken === 'text' ? 'not a record' : withoutASet(readFileSync(journal)));
     if (torn !== undefined) writeFileSync(journal.replace(/\.bin$/u, '.runs.json'), torn);
     if (mainline !== undefined) {
       for (const [file, text] of Object.entries(mainline)) writeFileSync(join(root, file), text);
@@ -261,3 +262,11 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+/** `record` with the first set of tests it stores spelled in a way no build writes. */
+function withoutASet(record: Buffer): Buffer {
+  const start = 4 + record.readUInt32LE(0);
+  const { sections } = JSON.parse(record.toString('utf8', 4, start).replace(/\0+$/u, '')) as { sections: readonly { name: string; offset: number }[] };
+  record[start + sections.find(({ name }) => name === 'sets.blob')!.offset] = 0xff;
+  return record;
+}
