@@ -23,6 +23,19 @@ impl RuntimeTree {
         })
     }
 
+    /// The files some `/// <depends>` names that load `file`, itself among them.
+    pub(crate) fn declared_behind(&self, file: &str) -> Vec<&str> {
+        let rows = &self.tree.graph.backward;
+        let named = |id| rows.of(id).any(|edge| EDGE_KINDS[rows.kind[edge] as usize] == "depends");
+        let mut behind: Vec<_> = self.tree.graph.id(file).filter(|&id| named(id)).into_iter().collect();
+        self.importers_until(file, |kind| kind != "type", |other, _| {
+            behind.extend(self.tree.graph.id(other).filter(|&id| named(id)));
+            false
+        });
+        behind.sort_unstable();
+        behind.into_iter().map(|id| self.tree.graph.path(id)).collect()
+    }
+
     /// What `file` loads by its own imports, itself left out.
     pub(crate) fn runtime_targets(&self, file: &str) -> Vec<&str> {
         let graph = &self.tree.graph;

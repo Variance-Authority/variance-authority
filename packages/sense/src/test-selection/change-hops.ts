@@ -113,13 +113,14 @@ async function readingHops(file: string): Promise<ChangeHops> {
   type Measured = { distances?: readonly TestDistance[] };
   const held = JSON.parse(await readFile(file, 'utf8')) as {
     version?: unknown;
+    once?: { answer?: string };
     input?: { ground?: Measured };
     queue?: { reading?: Measured };
   } | null;
   // Admission validates the handoff in the CLI. This projection supplies start order only.
-  const distances = held?.version === 3 && held.input === undefined ? held.queue?.reading?.distances
-    : held?.version === 1 && held.queue === undefined ? held.input?.ground?.distances
-      : undefined;
+  const distances = held?.version === 3 && held.once === undefined ? held.queue?.reading?.distances
+    : held?.version === 4 && held.queue === undefined && held.once?.answer !== undefined ? (JSON.parse(held.once.answer) as Measured).distances
+      : held?.version === 1 && held.queue === undefined ? held.input?.ground?.distances : undefined;
   if (distances === undefined) return { unread: `the reading ${file} was made without \`--at-distance\`, so it measured no distances` };
   const hops = new Map(distances.flatMap((one) => (one.hops === undefined ? [] : [[one.test, one.hops] as const])));
   return (test) => hops.get(test);

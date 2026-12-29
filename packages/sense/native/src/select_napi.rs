@@ -1,0 +1,91 @@
+//! The recorded selection, as the Node side asks it.
+
+// compass: variance-authority.reach
+
+use std::path::Path;
+
+use napi_derive::napi;
+
+use super::record::{self, Leg, Request, NODE};
+
+/// What one selection is asked for.
+#[napi(object)]
+pub struct SelectionAsked {
+    pub root: String,
+    pub suite: Option<String>,
+    /// The record a caller named.
+    pub execution: Option<String>,
+    pub journey: Option<napi::bindgen_prelude::Uint8Array>,
+    /// Where the caller found the suite's record, when it looks for shared ones itself.
+    pub located: Option<String>,
+    /// The patch to read as the change, in place of the checkout's.
+    pub patch: Option<String>,
+    pub since: Option<String>,
+    /// The hops asked for, as `--at-distance` spells them.
+    pub at_distance: Option<String>,
+    /// The environment asked for the hops, so the notes name its variable.
+    pub environment: Option<bool>,
+    /// Another leg runs what this one leaves.
+    pub partition: Option<bool>,
+    /// What to say of where `located` came from.
+    pub source: Option<String>,
+    pub no_git: bool,
+    pub ci: bool,
+}
+
+/// A selection as JSON and the notes printed beside it, or why there is none.
+#[napi(object)]
+pub struct SelectionAnswered {
+    pub answer: Option<String>,
+    pub notes: String,
+    pub refused: Option<String>,
+}
+
+/// The tests a change leaves out, or nothing where the record cannot be read natively.
+/// bound: in, one suite's record and the change, and out, the tests that record holds
+#[napi]
+pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
+    let leg = match asked.at_distance.as_deref() {
+        Some(raw) => Some(leg(raw, asked.environment, asked.partition)?),
+        None => None,
+    };
+    // The record is kept under the checkout's physical name, whichever link it was asked through.
+    let from = crate::checkout_layers::physical(Path::new(&asked.root));
+    let execution = asked.execution.as_deref().map(|at| from.join(at));
+    let request = Request {
+        suite: asked.suite.as_deref(),
+        patch: asked.patch.as_deref(),
+        execution: execution.as_deref(),
+        journey: asked.journey.as_deref(),
+        located: asked.located.as_deref().map(Path::new),
+        since: asked.since.as_deref(),
+        format: Some(NODE),
+        no_git: asked.no_git,
+        ci: asked.ci,
+        source: asked.source.as_deref(),
+        leg,
+    };
+    Some(match record::answer(super::checkout(&from), request, &mut |line| eprint!("{line}"))? {
+        Ok((answer, notes)) => SelectionAnswered { answer: Some(answer), notes, refused: None },
+        Err(why) => SelectionAnswered { answer: None, notes: String::new(), refused: Some(why) },
+    })
+}
+
+/// An answer to `atDistance: '0-'`, cut to other hops, or nothing where it is no such answer.
+/// bound: in, the tests one answer holds, and out, the same tests cut by hops
+#[napi]
+pub fn recut_selection(answer: String, at_distance: String, environment: Option<bool>, partition: Option<bool>) -> Option<String> {
+    record::recut(&answer, leg(&at_distance, environment, partition)?)
+}
+
+fn leg(raw: &str, environment: Option<bool>, partition: Option<bool>) -> Option<Leg> {
+    let mut leg = Leg::parse(raw)?;
+    leg.environment = environment.unwrap_or_default();
+    leg.partition = partition.unwrap_or_default();
+    Some(leg)
+}
+
+#[napi]
+pub fn selection_needs_journey_conversion(file: String) -> bool {
+    record::legacy_journey(Path::new(&file))
+}

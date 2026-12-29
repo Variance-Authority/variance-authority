@@ -14,7 +14,11 @@ use crate::side_effects::{declared_effects, resolve_sources};
 use crate::source_query::{Moved, RuntimeTree};
 
 use super::super::{patch, Read, Reading, Unread};
+use super::built::Built;
 use super::regions::{Reason, Selection};
+
+#[path = "select_record_declarers.rs"]
+mod declarers;
 
 /// What the record and the graph hold about the files a change meets.
 pub(super) struct Held<'r> {
@@ -25,6 +29,7 @@ pub(super) struct Held<'r> {
     pub(super) tree: &'r RuntimeTree,
     /// The instrumented rows and the texts they were recorded from, by file.
     pub(super) rows: HashMap<&'r str, Vec<usize>>,
+    pub(super) built: Built<'r>,
     pub(super) sources: &'r dyn Fn(usize) -> &'r str,
     /// The files the record names without instrumenting.
     pub(super) unmeasured: HashSet<&'r str>,
@@ -51,6 +56,15 @@ struct Reached {
 impl<'r> Held<'r> {
     pub(super) fn rows(&self, file: &str) -> &[usize] {
         self.rows.get(file).map_or(&[], Vec::as_slice)
+    }
+
+    /// The rows the record holds under the names a build gave `file`.
+    pub(super) fn built(&self, file: &str) -> Vec<usize> {
+        self.built.names(file).iter().flat_map(|name| self.rows(name)).copied().collect()
+    }
+
+    fn test(&self, file: &str) -> Option<&u32> {
+        self.built.known_as(file).find_map(|name| self.tests.get(name))
     }
 
     pub(super) fn committed(&self, file: &str) -> Option<String> {
@@ -110,12 +124,12 @@ impl<'r> Held<'r> {
             "none" => return Some(Some((reading, true))),
             _ => {}
         }
-        let effects = self.effects(name, verdict.imported);
+        let effects = effects(self.root, self.tree, self.tsconfig.clone(), name, verdict.imported);
         if !effects.is_empty() {
             return Some(Some((Read::Compared { verdict: "load".to_owned(), names: Vec::new(), effects, unseen: None }, false)));
         }
         let exports: Vec<_> = now.interface.iter().chain(&verdict.gone).cloned().collect();
-        if exports.is_empty() && !self.tests.contains_key(name) {
+        if exports.is_empty() && self.test(name).is_none() {
             return unread(Unread::Exports);
         }
         self.carry(name, exports, &now, &verdict.gone, state, wholes)?;
@@ -133,6 +147,7 @@ impl<'r> Held<'r> {
         let name = file.change.file.as_str();
         let rows = self.rows(name);
         let verdict = match file.applied(before) {
+            _ if language_of(name) != Some(Language::Module) => Err(Unread::Language),
             None => Err(Unread::Hunk),
             Some(after) => crate::module_verdict::classified(name, before, &after).ok_or(Unread::Parse),
         };
@@ -151,7 +166,7 @@ impl<'r> Held<'r> {
             state.charge(self.tree, file, rows, &read)?;
             return Some(read);
         }
-        let effects = self.effects(name, verdict.imported.clone());
+        let effects = effects(self.root, self.tree, self.tsconfig.clone(), name, verdict.imported.clone());
         if !effects.is_empty() {
             state.charge_module(self.tree, rows, &|region| *region)?;
             return Some(read("load", Vec::new(), effects, None));
@@ -175,23 +190,6 @@ impl<'r> Held<'r> {
             }
         }
         Some(read("values", names, Vec::new(), unseen))
-    }
-
-    /// The files whose declared side effects the change starts to run.
-    fn effects(&self, file: &str, imported: Vec<String>) -> Vec<String> {
-        let targets = if imported.is_empty() {
-            Vec::new()
-        } else {
-            resolve_sources(self.root.to_owned(), file.to_owned(), imported, None, self.tsconfig.clone(), None)
-        };
-        let targets: Vec<_> = targets.into_iter().filter(|target| !target.is_empty()).collect();
-        let kept = self.tree.runtime_targets(file).into_iter().filter(|one| !targets.iter().any(|target| target == one));
-        let already: HashSet<_> = self.tree.loaded_from(kept).into_iter().collect();
-        let mut loaded = self.tree.loaded_from(targets.iter().map(String::as_str));
-        loaded.retain(|one| one != file && !already.contains(one));
-        loaded.sort_unstable_by(|a, b| code_unit(a, b));
-        loaded.dedup();
-        declared_effects(self.root.to_owned(), std::iter::once(file.to_owned()).chain(loaded).collect())
     }
 
     /// Charge the readers of what the file exports and moved. For a measured file, the answer names
@@ -224,8 +222,8 @@ impl<'r> Held<'r> {
         let mut covered = HashSet::new();
         let mut step = |importer: &str, carried: Option<&Moved>| {
             if !rows.is_empty() && importer != file {
-                covered.extend(self.tests.get(importer));
-                covered.extend(state.ran(self.rows(importer), false)?);
+                covered.extend(self.test(importer));
+                covered.extend(state.ran(&[self.rows(importer), &self.built(importer)].concat(), false)?);
             }
             match carried {
                 None => self.answer_whole(file, importer, &first, state, wholes).map(|()| Moved::new()),
@@ -262,6 +260,13 @@ impl<'r> Held<'r> {
     ) -> Option<Moved> {
         let origin = |name: &str| moved.iter().find(|(held, _)| held == name).map_or(name, |(_, from)| from).to_owned();
         let first = &moved.first()?.0;
+        let built = self.built(importer);
+        if !built.is_empty() {
+            state.charge_module(self.tree, &built, &|region| reader(&origin(first), file, importer, Some(region)))?;
+            if self.rows(importer).is_empty() {
+                return Some(Moved::new());
+            }
+        }
         let names = moved.iter().map(|(name, _)| name.clone()).collect();
         let found = self.text(importer).and_then(|text| module_readers(importer.to_owned(), text, names, true));
         let Some(found) = found else {
@@ -269,7 +274,7 @@ impl<'r> Held<'r> {
             return Some(Moved::new());
         };
         let rows = self.rows(importer);
-        let test = self.tests.get(importer);
+        let test = self.test(importer);
         let read = found.reads.first().map(|read| &read.name);
         let mut passed = Moved::new();
         if rows.is_empty() && test.is_none() {
@@ -303,12 +308,12 @@ impl<'r> Held<'r> {
 
     /// Every test of an importer nothing narrower answers for.
     fn answer_whole(&self, file: &str, importer: &str, name: &str, state: &mut Selection<'_, 'r>, wholes: &mut Wholes<'r>) -> Option<()> {
-        let rows = self.rows(importer);
+        let rows = [self.rows(importer), &self.built(importer)].concat();
         if !rows.is_empty() {
-            return state.charge_module(self.tree, rows, &|region| reader(name, file, importer, Some(region)));
+            return state.charge_module(self.tree, &rows, &|region| reader(name, file, importer, Some(region)));
         }
         let why = reader(name, file, importer, None);
-        match self.tests.get(importer) {
+        match self.test(importer) {
             Some(&test) => state.pick(test, why),
             None => wholes.entry(importer.to_owned()).or_default().push(why),
         }
@@ -320,6 +325,7 @@ impl<'r> Held<'r> {
     pub(super) fn importers(
         &self,
         changed: &[&'r str],
+        ignored: &'r [String],
         rowed: &HashSet<&str>,
         state: &mut Selection<'_, 'r>,
         wholes: &Wholes<'r>,
@@ -354,8 +360,18 @@ impl<'r> Held<'r> {
             return None;
         }
 
-        let asked: HashSet<_> = changed.iter().copied().chain(walk.governing.keys().map(String::as_str)).collect();
-        let own: HashSet<_> = changed.iter().copied().collect();
+        // An ignored file is cut from what selection infers, not from what a test declared.
+        let own = ignored.iter().map(String::as_str);
+        let readers: Vec<_> = changed.iter().copied().chain(own.clone())
+            .flat_map(|file| self.declarers(&mut walk, state, file))
+            .collect();
+        if walk.failed {
+            return None;
+        }
+
+        let changes = || changed.iter().copied().chain(own.clone()).flat_map(|file| self.built.known_as(file));
+        let asked: HashSet<_> = changes().chain(walk.governing.keys().map(String::as_str)).collect();
+        let own: HashSet<_> = changes().collect();
         let found = state.governed(&asked, &|name| own.contains(name).then(|| self.arrived(name)).flatten());
         let governed = found.by;
         for (test, names) in &governed {
@@ -370,7 +386,7 @@ impl<'r> Held<'r> {
         });
         let (mut seen, mut last) = (HashSet::new(), Vec::<(u32, String)>::new());
         for (test, entry) in walk.reached.iter().map(|(test, entry)| (*test, Rc::clone(entry))).chain(behind) {
-            let own = entry.seed.as_deref().is_some_and(|seed| names.get(&test).is_some_and(|names| names.contains(&seed)));
+            let own = entry.seed.as_deref().is_some_and(|seed| names.get(&test).is_some_and(|names| self.built.known_as(seed).any(|seed| names.contains(&seed))));
             if own || entry.from.as_deref().is_some_and(|from| state.shadowed(self.tree, test, from)) {
                 continue;
             }
@@ -402,21 +418,25 @@ impl<'r> Held<'r> {
                 unseen.retain(|path| !self.tests.get(path.as_str()).is_some_and(|&test| through.contains(&(reading.file.as_str(), test))));
             }
         }
-        let unheld = changed.iter().filter(|file| (self.declines || !self.tree.holds(file)) && !rowed.contains(*file) && !found.matched.contains(*file));
-        Some(unheld.map(|file| (*file).to_owned()).collect())
+        let unheld = changed.iter().filter(|file| (self.declines || !self.tree.holds(file)) && !rowed.contains(*file) && !self.built.known_as(file).any(|name| found.matched.contains(name)));
+        let mut unheld: Vec<_> = unheld.map(|file| (*file).to_owned()).collect();
+        unheld.extend(readers.into_iter().filter(|file| !self.built.known_as(file).any(|name| found.matched.contains(name))));
+        unheld.sort_unstable_by(|a, b| code_unit(a, b));
+        unheld.dedup();
+        Some(unheld)
     }
 
     /// Take the tests an importer answers with; false when the walk has to go past it.
     fn meet(&self, walk: &mut Walk, state: &mut Selection<'_, 'r>, file: &str, entry: Rc<Reached>) -> bool {
-        let test = self.tests.get(file);
-        let rows = self.rows(file);
+        let test = self.test(file);
+        let rows = [self.rows(file), &self.built(file)].concat();
         walk.reached.extend(test.map(|&test| (test, Rc::clone(&entry))));
-        match state.entered(self.tree, file, rows) {
+        match state.entered(self.tree, file, &rows) {
             Some(tests) => walk.reached.extend(tests.into_iter().map(|test| (test, Rc::clone(&entry)))),
             None => walk.failed = true,
         }
-        if self.unmeasured.contains(file) {
-            walk.governing.entry(file.to_owned()).or_default().push(entry);
+        for name in self.built.known_as(file).filter(|name| self.unmeasured.contains(name)) {
+            walk.governing.entry(name.to_owned()).or_default().push(Rc::clone(&entry));
         }
         test.is_some() || !rows.is_empty()
     }
@@ -452,4 +472,21 @@ pub(super) fn spelled(tsconfig: &crate::resolve::Tsconfig) -> Option<napi::Eithe
         Tsconfig::Named(path) => Some(napi::Either::A(path.to_string_lossy().into_owned())),
         Tsconfig::Off => Some(napi::Either::B(false)),
     }
+}
+
+/// The files whose declared side effects the change of `file` starts to run.
+pub(super) fn effects(root: &str, tree: &RuntimeTree, tsconfig: Option<napi::Either<String, bool>>, file: &str, imported: Vec<String>) -> Vec<String> {
+    let targets = if imported.is_empty() {
+        Vec::new()
+    } else {
+        resolve_sources(root.to_owned(), file.to_owned(), imported, None, tsconfig, None)
+    };
+    let targets: Vec<_> = targets.into_iter().filter(|target| !target.is_empty()).collect();
+    let kept = tree.runtime_targets(file).into_iter().filter(|one| !targets.iter().any(|target| target == one));
+    let already: HashSet<_> = tree.loaded_from(kept).into_iter().collect();
+    let mut loaded = tree.loaded_from(targets.iter().map(String::as_str));
+    loaded.retain(|one| one != file && !already.contains(one));
+    loaded.sort_unstable_by(|a, b| code_unit(a, b));
+    loaded.dedup();
+    declared_effects(root.to_owned(), std::iter::once(file.to_owned()).chain(loaded).collect())
 }

@@ -9,9 +9,11 @@ import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { parseArgs } from '../parse.js';
 import { followUpsLogPath, holdFollowUps, releaseFollowUps } from './index-follow-ups.js';
-import { inLeg, parseAtDistance } from './select-leg.js';
-import { suiteOf } from './select-suite.js';
-import { formatSelection, selectionNotes, skippableTests, type SelectInput } from './select.js';
+import { parseAtDistance } from './select-leg.js';
+import { inLeg } from './select-leg.fixture.js';
+import { suiteOf } from './select-suite.fixture.js';
+import { formatSelection, selectionNotes } from './select.js';
+import { skippableTests, type SelectInput } from './select-reading.fixture.js';
 
 /**
  * `variance select --at-distance`: one leg of the selection, as a skip list.

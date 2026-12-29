@@ -236,10 +236,11 @@ pub(crate) fn select_lines(
     bytes: Vec<u8>,
     changed: &[JourneyChange],
     graph: &dyn Importers,
+    declines: bool,
     declared: &[&str],
 ) -> Result<JourneySelection, String> {
     let journey = Journey::of(file, bytes)?;
-    select_from(&journey, changed, Some(graph), false, declared)
+    select_from(&journey, changed, Some(graph), declines, declared)
 }
 
 /// The test files `changed` needs, read off the journey file at `file` and,

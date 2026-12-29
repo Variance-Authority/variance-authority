@@ -7,7 +7,7 @@ import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { selectSuite } from './select-command.js';
-import { unrecordedBy } from './select-fallback.js';
+import { unrecordedBy } from './select-fallback.fixture.js';
 import { moduleOf } from './select-leg-record.fixture.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 

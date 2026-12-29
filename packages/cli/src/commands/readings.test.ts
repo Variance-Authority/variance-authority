@@ -3,7 +3,8 @@ import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { FileReading } from '@variance-authority/sense/change';
 import type { Collected, Plan } from './collector.js';
 import { collectorOf, configOf, documentFor, runWith, storeAnswering, whiteBaselineOf } from './run-fixture.js';
-import { formatSelection, selectionNotes, skippableTests } from './select.js';
+import { formatSelection, selectionNotes } from './select.js';
+import { skippableTests } from './select-reading.fixture.js';
 
 /**
  * `variance run --since` and `variance select` both read the change through

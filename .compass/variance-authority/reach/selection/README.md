@@ -164,6 +164,8 @@ surface, a single story is the unit of execution.
   the declared entry points, and which of a diff's own inputs it covers
 - `packages/cli/src/commands/run-select.ts` — the half with a disk and a
   subprocess: everything the narrowing needs, gathered once
+- `packages/sense/native/src/select_record.rs` — suite selection from a
+  recording, used by the command and runner seams
 - `packages/cli/src/commands/since.ts` — the diff against the merge base, and
   the join between the coordinates the version control names files in and the
   ones the run does

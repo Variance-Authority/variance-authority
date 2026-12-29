@@ -6,7 +6,7 @@
 
 // compass: variance-authority.reach
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use serde_json::Value;
@@ -28,7 +28,7 @@ pub(super) struct Past {
     /// The checkout's merge base with the mainline.
     base: String,
     /// The files the checkout changed since `base`, untracked ones included.
-    pub(super) ours: Vec<String>,
+    ours: Vec<String>,
     /// The files the mainline changed from `fork` to `base`.
     theirs: Vec<String>,
 }
@@ -36,6 +36,8 @@ pub(super) struct Past {
 /// The checkout's part of the change since the record.
 pub(super) struct Own<'p> {
     pub(super) files: Vec<File<'p>>,
+    /// The files its install reaches, which are the checkout's change whole.
+    pub(super) installed: BTreeSet<String>,
     /// The tests the mainline added that the checkout's change does not reach.
     added: Vec<String>,
     commits: String,
@@ -51,7 +53,7 @@ pub(super) struct Left<'a> {
 
 /// The two sides, or none where the whole change is the checkout's.
 pub(super) fn past(root: &str, config: Option<&Value>, commit: &str, now: &Worktree) -> Option<Past> {
-    let head = said(root, &["rev-parse", "HEAD"])?;
+    let head = head(root)?;
     // A record of `HEAD` holds every merge base `HEAD` has.
     if head == commit {
         return None;
@@ -67,7 +69,7 @@ pub(super) fn past(root: &str, config: Option<&Value>, commit: &str, now: &Workt
 }
 
 /// Part the checkout's change from the mainline's. `full` is all of it since
-/// the record. The outer none hands the question to the Node selector.
+/// the record, and `job` says a doubt runs it whole. The outer none hands the question to the Node selector.
 #[allow(clippy::option_option)]
 pub(super) fn own<'p>(
     root: &Path,
@@ -77,11 +79,17 @@ pub(super) fn own<'p>(
     full: &'p [File<'p>],
     tree: &RuntimeTree,
     tsconfig: &Tsconfig,
+    job: bool,
 ) -> Option<Option<Own<'p>>> {
     let Past { fork, base, ours, theirs } = past;
-    let reach = tree.reach(ours.iter().map(String::as_str));
+    // The mainline's install is its own to test, so the checkout's is compared from the merge base.
+    let installed = match super::install::reached(root, &base, &ours, tree) {
+        None if job => return Some(None),
+        reached => reached.unwrap_or_default(),
+    };
+    let reach = tree.reach(ours.iter().chain(&installed).map(String::as_str));
     let changed: HashSet<_> = ours.iter().map(String::as_str).collect();
-    let met = |file: &str| changed.contains(file) || reach.holds(file);
+    let met = |file: &str| changed.contains(file) || installed.contains(file) || reach.holds(file);
     let asked: Vec<_> = theirs.iter().filter(|file| met(file)).cloned().collect();
     let joined = joined(root, [&fork, &base], &asked, tree, tsconfig, &met)?;
     let kept: Vec<_> = theirs.iter().map(String::as_str).filter(|file| !joined.contains(*file)).collect();
@@ -121,7 +129,7 @@ pub(super) fn own<'p>(
     }
     let mut added = now.names(&fork, Some(&base), true)?;
     added.retain(|file| crate::path::is_test_path(file) && !met(file));
-    Some(Some(Own { files, added, commits: format!("from {} to {}", &fork[..12], &base[..12]) }))
+    Some(Some(Own { files, installed, added, commits: format!("from {} to {}", &fork[..12], &base[..12]) }))
 }
 
 /// The lines the mainline's commits changed in `files`, in the record's numbers.
@@ -215,4 +223,8 @@ impl Own<'_> {
         }
         Left { tests, added, says }
     }
+}
+
+pub(super) fn head(root: &str) -> Option<String> {
+    said(root, &["rev-parse", "HEAD"])
 }

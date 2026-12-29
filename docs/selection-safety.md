@@ -15,9 +15,8 @@ anything, go to [try it before it skips anything](#try-it-before-it-skips-anythi
 
 ## One edit and its answer
 
-Here is one edit, in this repository, and the answer `variance select` gives
-for it. The edit changes one line inside `unreadNotes` in
-`packages/cli/src/commands/select-notes.ts`:
+This example shows `variance select` after a one-line edit inside `unreadNotes`
+in the repository's earlier JavaScript implementation. [Source before the migration](https://github.com/Variance-Authority/variance-authority/blob/e3bdc3b3f754204bbafce314deadfa9c63e8daca/packages/cli/src/commands/select-notes.ts)
 
 ```console
 $ yarn variance select --suite unit --format json > selection.json

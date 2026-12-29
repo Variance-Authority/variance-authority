@@ -57,10 +57,6 @@ use napi_derive::napi;
 use crate::git::{answer, git};
 use crate::journeys_graph::short;
 
-/// Paths one `ls-tree` is handed, so the command line stays well under the
-/// operating system's argument limit whatever the paths are.
-const PATHS_PER_LISTING: usize = 512;
-
 /// The texts found, as columns: `asked[commit[at]]` holds `file[at]` as
 /// `text[at]`. Beside them, the paths git could not read: `asked[refused_commit[at]]`
 /// holds `refused_file[at]`, and `refused[at]` is git's reason.
@@ -324,7 +320,7 @@ fn reply(from: &mut impl BufRead) -> Result<Reply, String> {
 /// macOS is told not to recompose the one on this command line.
 fn blobs(root: &str, commit: &str, files: &[String]) -> Result<HashMap<String, String>, String> {
     let mut oids = HashMap::new();
-    for chunk in files.chunks(PATHS_PER_LISTING) {
+    for chunk in crate::git_names::per_command(files) {
         let mut args = vec!["-c", "core.precomposeunicode=false", "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--"];
         args.extend(chunk.iter().map(String::as_str));
         let listed = answer(root, &args, None)?;

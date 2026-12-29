@@ -7,53 +7,38 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::change_tree::change_tree;
-use crate::index_chain::OpenedChain;
+use crate::index_chain::{read_chain, OpenedChain};
 use crate::resolve::Tsconfig;
 use crate::source_query::{RuntimeTree, SourceTree};
 use crate::source_tree::{self, Mocking};
 
-/// Use the merge base and working tree, as the journey has no commit of its own.
-/// A moved install or untracked additions require their own readers.
-pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
-    let git = |args: &[&str]| crate::git::git(root.to_str()?, args, None);
-    let base = git(&["merge-base", "--end-of-options", since, "HEAD"])?;
-    let base = std::str::from_utf8(&base).ok()?.trim();
-    for file in ["pnpm-lock.yaml", "yarn.lock", "package-lock.json", "npm-shrinkwrap.json"] {
-        if !root.join(file).try_exists().ok()? {
-            continue;
-        }
-        if git(&["rev-parse", "--verify", &format!("{base}:{file}")])?
-            != git(&["hash-object", "--no-filters", "--", file])?
-        {
-            return None;
-        }
-        break;
-    }
-    if !git(&["ls-files", "--others", "--exclude-standard", "-z"])?.is_empty() {
-        return None;
-    }
-    let mut args = vec!["diff-index"];
-    args.extend(crate::text_diff::DIFF_LINES);
-    args.extend([base, "--"]);
-    let patch = crate::git::plainly(root.to_str()?, &args, None).ok()?;
-    String::from_utf8(patch).ok()
+pub(super) struct Indexed {
+    pub(super) tree: RuntimeTree,
+    pub(super) stale: Option<String>,
 }
 
-pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<RuntimeTree> {
-    let index = crate::published_index::source_index(root)?;
-    let index = index.to_str()?;
+/// Refresh the published graph if possible. A complete older graph can still
+/// answer bounded questions. Its freshness travels with it to those callers.
+pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, changed: &[String]) -> Option<Indexed> {
+    let published = crate::published_index::source_index(root)?;
     let root = root.to_str()?;
-    let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;
-    use super::super::source as index_source;
-    let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, None)?.ok()?;
-    if updated.refused.is_some() || updated.files == 0 {
-        return None;
-    }
-    let chain = OpenedChain::read(index).ok()??;
+    let index = published.to_str()?;
+    let updated = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])
+        .and_then(|request| super::super::source::refresh(&request, root, index, &tsconfig, no_git, None));
+    let refused = match updated {
+        Some(Ok(fresh)) => fresh.refused,
+        Some(Err(error)) => Some(error.to_string()),
+        None => Some("nothing listed the source files".to_owned()),
+    };
+    let stale = refused.map(|why| format!("the source index at {index} could not be updated to the checkout: {why}"));
+    // A recovered prefix can answer browsing questions, but cannot justify skipping a test.
+    let chain = OpenedChain::whole(read_chain(index).ok()??).ok()?;
     let mocking = Mocking::at(root, tsconfig.clone(), super::super::source::code_extensions());
-    let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking), "").ok()?;
+    let globbed = crate::glob_importers::matching(chain.layers(), changed, &mocking.code);
+    let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking, &globbed), "").ok()?;
     let cuts = source_tree::mock_cuts(chain.layers(), root, tsconfig);
-    Some(RuntimeTree::new(tree, &cuts))
+    let tree = RuntimeTree::new(tree, &cuts).with_uses(chain);
+    Some(Indexed { tree, stale })
 }
 
 /// The checkout as one tree: staged, unstaged and untracked files, captured
@@ -63,10 +48,19 @@ pub(super) struct Worktree {
     borrowing: OsString,
     tree: String,
     _scratch: tempfile::TempDir,
+    unread: Option<String>,
 }
 
 impl Worktree {
-    pub(super) fn take(root: &Path) -> Option<Self> {
+    pub(super) fn notes(&self) -> impl Iterator<Item = String> {
+        self.beside().into_iter()
+    }
+
+    pub(super) fn beside(&self) -> Option<String> {
+        self.unread.as_ref().map(|why| format!("git could not read part of the working state, which selects no test file: {why}"))
+    }
+
+    pub(super) fn take(root: &Path, _no_git: bool) -> Option<Self> {
         use std::fs::{self, File, FileTimes};
 
         let root_text = root.to_str()?;
@@ -97,16 +91,23 @@ impl Worktree {
         };
         let writing = alternate(&real_objects)?;
         let borrowing = alternate(&objects)?;
-        let git = |args: &[&str]| {
+        let mut unread = None;
+        let mut git = |args: &[&str]| {
             let mut command = Command::new("git");
             command.current_dir(root).args(args).stdin(Stdio::null());
             command.env("GIT_INDEX_FILE", &index).env("GIT_OBJECT_DIRECTORY", &objects);
             let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().ok()?;
-            out.status.success().then_some(out.stdout)
+            if !out.status.success() {
+                if args[0] != "add" || out.status.code() != Some(1) {
+                    return None;
+                }
+                unread = Some(String::from_utf8_lossy(&out.stderr).lines().collect::<Vec<_>>().join("; "));
+            }
+            Some(out.stdout)
         };
-        git(&["add", "-A"])?;
+        git(&["add", "-A", "--ignore-errors"])?;
         let tree = String::from_utf8(git(&["write-tree"])?).ok()?.trim().to_owned();
-        Some(Self { root: root.to_owned(), borrowing, tree, _scratch: scratch })
+        Some(Self { root: root.to_owned(), borrowing, tree, _scratch: scratch, unread })
     }
 
     /// `git diff-tree` between two trees, the checkout's own where `to` names none.
@@ -134,7 +135,7 @@ impl Worktree {
 /// What the checkout changed since `commit`.
 #[cfg(test)]
 pub(super) fn recorded_diff(root: &Path, commit: &str) -> Option<String> {
-    Worktree::take(root)?.diff(commit, None)
+    Worktree::take(root, false)?.diff(commit, None)
 }
 
 /// What the working tree changed since its fork from `since`, untracked files included, sorted.

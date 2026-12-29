@@ -8,11 +8,8 @@
  * a broken file.
  */
 
+import { native, nativeRefusal } from '../addon.js';
 import type { Lockfile } from './lockfile.js';
-import { readNpm } from './npm.js';
-import { readPnpm } from './pnpm.js';
-import { isBerry, readYarnBerry, readYarnClassic } from './yarn.js';
-import { Unreadable } from './yaml.js';
 
 /**
  * The lockfile names this reads, in the order a caller should look for them.
@@ -30,19 +27,41 @@ export const LOCKFILES = ['pnpm-lock.yaml', 'yarn.lock', 'package-lock.json', 'n
  * `fileName` may be a path; only its last segment is read.
  */
 export function readLockfile(fileName: string, text: string): Lockfile {
-  const name = fileName.slice(fileName.lastIndexOf('/') + 1);
-
-  switch (name) {
-    case 'pnpm-lock.yaml':
-      return readPnpm(text);
-    case 'yarn.lock':
-      return isBerry(text) ? readYarnBerry(text) : readYarnClassic(text);
-    case 'package-lock.json':
-    case 'npm-shrinkwrap.json':
-      return readNpm(text);
-    default:
-      throw new Unreadable(
-        `${name} is not a lockfile this reads; it reads ${LOCKFILES.join(', ')}`,
-      );
+  const { readInstallLockfile } = installReader();
+  try {
+    const { format, identities, dependencies } = readInstallLockfile(fileName, text);
+    return {
+      format,
+      identities: new Map(identities),
+      dependencies: new Map(dependencies.map(([name, ...on]) => [name, on])),
+    };
+  } catch (error) {
+    throw new Unreadable(error instanceof Error ? error.message : String(error));
   }
+}
+
+export class Unreadable extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'Unreadable';
+  }
+}
+
+export interface NativeInstall {
+  readInstallLockfile(file: string, text: string): {
+    readonly format: string;
+    readonly identities: readonly (readonly [string, string])[];
+    readonly dependencies: readonly (readonly [string, ...string[]])[];
+  };
+  lockPackageName(descriptor: string): string;
+  changedLockPackages(before: readonly (readonly [string, string])[], after: readonly (readonly [string, string])[], mixed: boolean): string[];
+  installedManifestMoved(before?: string, after?: string): boolean;
+}
+
+export function installReader(): NativeInstall {
+  const addon = native();
+  if (addon?.readInstallLockfile === undefined) {
+    throw new Error(`reading installs requires the Sense native addon: ${nativeRefusal() ?? 'it lacks the install reader'}`);
+  }
+  return addon;
 }

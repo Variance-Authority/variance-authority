@@ -57,9 +57,13 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
         return crate::covering_answer::answer(crate::covering_answer::Request::parse(rest, &root)?);
     }
     if let ["select", rest @ ..] = args.as_slice() {
-        let (out, err) = select::answer(rest, &root, &mut waiting)?;
-        waiting(&err);
-        return Some((0, out));
+        return Some(match select::answer(rest, &root, &mut waiting)? {
+            Ok((out, err)) => {
+                waiting(&err);
+                (0, out)
+            }
+            Err(error) => (2, format!("{error}\n")),
+        });
     }
     let question = match args.as_slice() {
         ["ask", "packages", rest @ ..] => Question::Packages(page_args(rest)?),

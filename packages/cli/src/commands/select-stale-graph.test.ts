@@ -1,12 +1,12 @@
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectOutput } from './select-command.js';
-import { unreadHits } from './select-groups.js';
-import { OTHER, TOTAL, queued, scratch, type Files, type Queued } from './select-tested.fixture.js';
+import { unreadHits } from './select-groups.fixture.js';
+import { OTHER, TOTAL, blockIndexUpdate, queued, scratch, type Files, type Queued } from './select-tested.fixture.js';
 
 /**
  * `variance select` over a source index that holds an older commit and could
@@ -18,11 +18,6 @@ import { OTHER, TOTAL, queued, scratch, type Files, type Queued } from './select
  */
 
 const STALE = 'the source index at /cache/index could not be updated to the checkout: EACCES';
-vi.mock('./source-graph.js', async (original) => ({
-  ...await original<typeof import('./source-graph.js')>(),
-  indexUpToCheckout: async () => STALE,
-}));
-
 const home = scratch();
 
 const IMPORTING = `import rate from './rate.json';\n${TOTAL}`;
@@ -34,7 +29,7 @@ const lockfile = (version: string): Files => ({
 
 /** `src/other.ts` importing the locked package since before the index was built. */
 const USING: Files = { ...lockfile('1.0.0'), 'src/other.ts': `import 'left';\n${OTHER}` };
-const TRACED = `${STALE}, so the changed install's reach could not be established, so only the tests the older index reaches were selected for it`;
+const TRACED = 'only the tests the older index reaches were selected for it';
 
 /** A checkout holding `change` past the record, and the graph of the commit before the import. */
 async function changed(change: Files, start: Files = {}): Promise<Queued> {
@@ -48,6 +43,7 @@ async function changed(change: Files, start: Files = {}): Promise<Queued> {
   process.chdir(queue.dir);
   await indexOutput({ cwd: queue.dir });
   await git(queue.dir, 'checkout', '--quiet', '-');
+  await blockIndexUpdate(queue.dir);
   return queue;
 }
 
@@ -58,7 +54,7 @@ describe('`variance select` over a source index that could not be updated', () =
     const said = await selectOutput({ cwd: dir, format: 'plain' });
 
     expect(said.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
-    expect(said.err).toContain(`${STALE}, and the record holds no measurement of src/rate.json`);
+    expect(said.err).toContain('and the record holds no measurement of src/rate.json');
   });
 
   it('skips by the record when it holds every changed file', async () => {
@@ -123,7 +119,7 @@ describe('`variance select` over a source index that could not be updated', () =
       const said = await selectOutput({ cwd: dir, format: 'plain', execution, since: base });
 
       expect(said.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
-      expect(said.err).toContain(`${STALE}, and the record holds no measurement of src/rate.json`);
+      expect(said.err).toContain('and the record holds no measurement of src/rate.json');
     });
 
     it('selects by the graph it has when a package moved', async () => {
@@ -133,7 +129,7 @@ describe('`variance select` over a source index that could not be updated', () =
       const said = await selectOutput({ cwd: dir, format: 'plain', execution, since: base });
 
       expect(said.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
-      expect(said.err).toContain(`${STALE}, so the changed install's reach could not be established`);
+      expect(said.err).toContain("the changed install's reach could not be established");
     });
 
     it('selects the test the older graph reaches from a moved package', async () => {

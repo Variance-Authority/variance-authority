@@ -28,7 +28,7 @@ import { blobs } from './patch-blobs.js';
 import type { recordAgainst } from './resources.js';
 import { restingOf } from './select-before.js';
 import { beyondOf } from './select-beyond.js';
-import type { Group } from './select-groups.js';
+import type { Group } from './select-groups.fixture.js';
 import { commitPoint, diffToTree, gitIn } from './since.js';
 
 /** Both sides of a checkout whose merge base is past its record. */

@@ -29,9 +29,11 @@ import { diffPoint, diffSince, topLevel } from './since.js';
 import { selectMainline } from './mainline-selected.js';
 import { installDiff, installDiffOfPatch, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, compared, installReached } from './select-beyond.js';
-import { unreachedInstall, unreachedSays, type Group, type GroupAnswer } from './select-groups.js';
+import { unreachedInstall, unreachedSays, type Group, type GroupAnswer } from './select-groups.fixture.js';
 import { restingOf, suiteIgnore, type Resting } from './select-before.js';
-import { handedChange, isHanded } from './select-journey.js';
+import { handedChange } from './select-handed.js';
+
+const isHanded = ({ change, diff }: SuiteRequest): boolean => change !== undefined || diff !== undefined;
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import type { SuiteRequest } from './select-suite.js';
 import type { TestSelection } from './select.js';

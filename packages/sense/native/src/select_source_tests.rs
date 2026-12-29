@@ -17,11 +17,6 @@ fn reads_alike(name: &str, read: impl Fn(&Path) -> Option<String>) {
 }
 
 #[test]
-fn the_operators_diff_settings_do_not_reword_the_change_since_a_ref() {
-    reads_alike("select-since", |root| diff_since(root, "HEAD"));
-}
-
-#[test]
 fn the_operators_diff_settings_do_not_reword_the_change_since_a_record() {
     reads_alike("select-recorded", |root| recorded_diff(root, "HEAD"));
 }

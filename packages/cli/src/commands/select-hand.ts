@@ -1,7 +1,8 @@
 /**
  * The reading one run makes once and hands to every shard.
  *
- * Ordinary readings carry selection input for pull-request waves (#2828).
+ * Ordinary readings carry the addon's answer, which each pull-request wave cuts
+ * its own leg from (#2828).
  * A tested queue prices one leg, so it hands on that leg's finished answer
  * and the coordinates the shard checks before using it (#2872).
  */
@@ -10,10 +11,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { OperatorError } from '../exit.js';
 import { headOf } from '../share-lines.js';
 import { suiteAnswer, type SuiteReading, type SuiteRequest } from './select-suite.js';
-import type { SelectInput, TestSelection } from './select.js';
+import type { ReadOnce } from './select-recorded.js';
+import type { TestSelection } from './select.js';
 import { namedSuite } from './suite-record.js';
 
-const ORDINARY = 1;
+const ORDINARY = 4;
 const TESTED = 3;
 
 interface QueueIdentity {
@@ -30,7 +32,7 @@ interface QueueReading {
 }
 
 type HandedReading = { readonly read?: string } &
-  ({ readonly input: SelectInput } | { readonly queue: QueueReading });
+  ({ readonly once: ReadOnce } | { readonly queue: QueueReading });
 
 export async function handReading(file: string, reading: HandedReading, placement?: SuiteRequest['placementRead']): Promise<void> {
   const version = 'queue' in reading ? TESTED : ORDINARY;
@@ -48,16 +50,16 @@ export async function handedReading(file: string): Promise<HandedReading> {
   } catch (error) {
     throw new OperatorError(`the reading this shard was handed, ${file}, cannot be read (${(error as NodeJS.ErrnoException).code ?? String(error)}), so it would select apart from its siblings`);
   }
-  let parsed: { version?: unknown; input?: SelectInput; queue?: QueueReading; read?: string } | null;
+  let parsed: { version?: unknown; once?: ReadOnce; queue?: QueueReading; read?: string } | null;
   try {
     parsed = JSON.parse(text) as typeof parsed;
   } catch {
     throw new OperatorError(`the reading this shard was handed, ${file}, is not JSON, so it would select apart from its siblings`);
   }
-  const { version, input, queue, read } = parsed ?? {};
+  const { version, once, queue, read } = parsed ?? {};
   const record = read === undefined ? {} : { read };
-  if (version === ORDINARY && queue === undefined && input?.ground !== undefined) return { input, ...record };
-  if (version === TESTED && input === undefined && (read === undefined || typeof read === 'string') && finished(queue)) {
+  if (version === ORDINARY && queue === undefined && typeof once?.answer === 'string') return { once, ...record };
+  if (version === TESTED && once === undefined && (read === undefined || typeof read === 'string') && finished(queue)) {
     return { queue, ...record };
   }
   throw new OperatorError(`the reading this shard was handed, ${file}, is not a reading this build writes (version ${String(version)})`);

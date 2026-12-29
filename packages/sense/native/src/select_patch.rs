@@ -96,15 +96,29 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
     let mut lines = patch.lines().peekable();
     while let Some(header) = lines.next() {
         let paths = header.strip_prefix("diff --git ")?;
-        let mut line = lines.next()?;
-        let (created, deleted) = (line.starts_with("new file mode "), line.starts_with("deleted file mode "));
-        if created || deleted {
-            line = lines.next()?;
-        }
         let half = paths.len().checked_sub(1)? / 2;
         let file = paths.get(..half)?.strip_prefix("a/")?;
         if paths.get(half..)?.strip_prefix(" b/")? != file {
             return None;
+        }
+        if file.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+            || file.contains(['\t', '\\', '"', '\0'])
+            || !seen.insert(file)
+        {
+            return None;
+        }
+        if lines.next_if(|line| line.starts_with("old mode ")).is_some() {
+            lines.next_if(|line| line.starts_with("new mode "))?;
+        }
+        // A file named with no hunk is charged whole.
+        if lines.peek().is_none_or(|next| next.starts_with("diff --git ")) {
+            changes.push(File::part(file.to_owned(), Vec::new()));
+            continue;
+        }
+        let mut line = lines.next()?;
+        let (created, deleted) = (line.starts_with("new file mode "), line.starts_with("deleted file mode "));
+        if created || deleted {
+            line = lines.next()?;
         }
         let (preimage, old) = if let Some(index) = line.strip_prefix("index ") {
             let (old, new) = index.split(' ').next()?.split_once("..")?;
@@ -120,13 +134,10 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
         } else {
             (None, Some(line))
         };
-        if file.split('/').any(|part| part.is_empty() || part == "." || part == "..")
-            || file.contains(['\t', '\\', '"', '\0'])
-            || !seen.insert(file)
-        {
-            return None;
-        }
+        // Git prints no line of a binary file, so it is charged whole.
+        let binary = old.is_none() && lines.next_if(|line| line.starts_with("Binary files ")).is_some();
         let (hunks, ranges, added) = match old {
+            None if binary => Hunks::default(),
             // An empty file is added or deleted by its header alone.
             None if created || deleted => Hunks::default(),
             None => return None,
@@ -146,7 +157,7 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
             created,
             deleted,
             hunks,
-            part: None,
+            part: binary.then(Vec::new),
             added,
         });
     }

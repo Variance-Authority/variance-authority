@@ -14,6 +14,7 @@ import { answerConfigless, withoutConfig } from './configless.js';
 import { indexOutput } from './index-command.js';
 import { selectOutput, selectSuite } from './select-command.js';
 import { CALLER, checkout, FAR, GHOST, IDLE, MID, moduleOf, NEAR, OUTER, PARTIAL, snapshot, SPARE, spareModule, WHOLE, WIDGET } from './select-leg-record.fixture.js';
+import { blockIndexUpdate } from './select-tested.fixture.js';
 import { shardsOutput } from './shards-command.js';
 import { suiteTimes } from './suite-times.js';
 
@@ -21,19 +22,6 @@ import { suiteTimes } from './suite-times.js';
 // the checkout, and CI updates only an index it published. `ci-info` decides CI
 // once, when it loads, so the module is cut rather than the variable stubbed.
 vi.mock('ci-info', () => ({ isCI: false }));
-
-// What the file system refuses an update is the index writer's; a read-only
-// directory does not refuse root, who runs CI. One case sets this, and the
-// writer answers with it instead of writing.
-const refusal = vi.hoisted(() => ({ reason: undefined as string | undefined }));
-vi.mock('@variance-authority/sense/published', async (original) => {
-  const sense = await original<typeof import('@variance-authority/sense/published')>();
-  return {
-    ...sense,
-    updateSourceIndex: (...args: Parameters<typeof sense.updateSourceIndex>) =>
-      refusal.reason === undefined ? sense.updateSourceIndex(...args) : Promise.resolve({ refused: refusal.reason }),
-  };
-});
 
 /**
  * `variance select --at-distance` over a record written to disk and a graph
@@ -339,16 +327,12 @@ describe('a leg read from a real record and a real graph', () => {
     process.chdir(root);
     await indexOutput({ cwd: root });
     writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
-    refusal.reason = 'EACCES: permission denied';
-    try {
-      const near = JSON.parse((await selectOutput({ cwd: root, format: 'json', atDistance: { from: 0, to: 2 } })).out);
+    await blockIndexUpdate(root);
+    const near = JSON.parse((await selectOutput({ cwd: root, format: 'json', atDistance: { from: 0, to: 2 } })).out);
 
-      expect(near.skip).toEqual([IDLE]);
-      expect(near.left).toEqual([]);
-      expect(near.notes[0]).toMatch(/^`--at-distance 0-2` runs every selected test file: the hops are measured on a graph that is not the checkout's, because the source index at .* could not be updated to the checkout: /);
-    } finally {
-      refusal.reason = undefined;
-    }
+    expect(near.skip).toEqual([IDLE]);
+    expect(near.left).toEqual([]);
+    expect(near.notes[0]).toMatch(/^`--at-distance 0-2` runs every selected test file: the hops are measured on a graph that is not the checkout's, because the source index at .* could not be updated to the checkout: /);
   });
 
   // 8633dd2a took these out of `0-2` for their browser start-up; placed by hops, they are back.
@@ -391,10 +375,11 @@ describe('shards of one run handed the reading `plan` made', () => {
 
     expect(first).toEqual({ skip: [FAR, GHOST, IDLE], declined: undefined, placing: [IDLE] });
     expect(second).toEqual(first);
-    const handed = JSON.parse(readFileSync(hand, 'utf8')) as { input: { ground: { distances: readonly { test: string; hops?: number }[] } } };
+    const handed = JSON.parse(readFileSync(hand, 'utf8')) as { once: { answer: string } };
+    const { distances } = JSON.parse(handed.once.answer) as { distances: readonly { test: string; hops?: number }[] };
     const hops = await changeHops(root, { recording: 'coverage.va', times: new Map(), commit: head }, root, hand);
     if (typeof hops !== 'function') throw new Error(hops.unread);
-    expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => handed.input.ground.distances.find((one) => one.test === test)?.hops ?? NaN));
+    expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => distances.find((one) => one.test === test)?.hops ?? NaN));
   });
 
   // One shard found no record and placed by count while its sibling placed by

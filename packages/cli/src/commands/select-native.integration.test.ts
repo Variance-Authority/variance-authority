@@ -15,6 +15,7 @@ import { commands } from './select-native.fixture.js';
 it.each([
   { format: 'plain', edit: 'handed' },
   { format: 'json', edit: 'handed' },
+  { format: 'json', edit: 'stdin' },
   { format: 'plain', edit: 'body' },
   { format: 'json', edit: 'comment' },
   { format: 'plain', edit: 'loaded' },
@@ -54,12 +55,13 @@ it.each([
       writeFileSync(file, revised);
     }
     const patch = '.git/change.patch';
-    const change = edit === 'since' ? ['--since', 'HEAD'] : ['--diff', patch];
-    if (edit !== 'since') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
+    const change = edit === 'since' ? ['--since', 'HEAD'] : ['--diff', edit === 'stdin' ? '-' : patch];
+    if (edit !== 'since' && edit !== 'stdin') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
     const args = ['select', '--execution', execution, ...change, '--format', format];
     const { native, oracle } = commands(root);
-    const actual = native(args);
-    const expected = oracle(args);
+    const input = edit === 'stdin' ? handed : undefined;
+    const actual = native(args, input);
+    const expected = oracle(args, input);
     expect(expected.status, expected.stderr).toBe(0);
     if (format === 'plain') expect(expected.stdout).toBe(edit === 'declared' ? '' : `${tests[1]}\n`);
     else expect(JSON.parse(expected.stdout)).toMatchObject({ ground: 'read', skip: edit === 'comment' ? tests : [tests[1]] });
@@ -70,7 +72,7 @@ it.each([
   }
 });
 
-it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked'] as const)(
+it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance'] as const)(
   'reads the named suite coverage against a %s change with Node absent from PATH',
   async (edit) => {
     const previous = process.cwd();
@@ -120,6 +122,7 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
         expect(indexed.status, indexed.stderr).toBe(0);
       }
       const args = ['select', '--format', 'json', ...(edit === 'handed' ? ['--execution', journal, '--diff', patch] : ['--suite', 'unit'])];
+      if (edit === 'distance') args.push('--at-distance', '0-');
       const expected = oracle(args);
       expect(expected.status, expected.stderr).toBe(0);
       if (edit === 'missing' || edit === 'case-only') {
