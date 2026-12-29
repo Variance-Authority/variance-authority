@@ -539,10 +539,10 @@ How the breaks are made and run, and every label of a row:
 
 ## Rules
 
-- **Measure performance at both levels.** Always time and report the whole
-  process from start to finish and the part you changed. Either number alone
-  is incomplete. Whenever possible, time each step in the same run. Compare
-  the breakdown and totals to see whether work shifted to another step.
+- **When measuring performance**, always time and report the whole process
+  from start to finish and the part you changed. Either number alone is
+  incomplete. Whenever possible, time each step in the same run. Compare the
+  breakdown and totals to see whether work shifted to another step.
 - **Absent is not empty.** A refusal, an `unmeasured` distance or a `hole` is
   missing information, never *no test*.
 - **Check which code ran.** A recording can include files from different
