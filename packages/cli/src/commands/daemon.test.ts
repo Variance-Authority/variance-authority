@@ -143,7 +143,9 @@ it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a l
   const ask = (paths: string[] | undefined, time = at) => state.look('changes-a', paths, time).names;
   const clean = { changed: [], gone: [] };
   expect(ask(undefined)).toBeNull();
+  expect(state.known()).toEqual([]);
   state.checked({ changed: ['edit'], gone: ['gone'] }, null, at);
+  expect(state.known()).toEqual(['edit', 'gone']);
   expect(ask(['.git/index', 'out/.gitignore', 'other/.gitattributes'])).toEqual(['edit', 'gone', 'out', 'other']);
   state.checked(clean, ['edit', 'gone', 'out', 'other'], at);
   expect(ask([])).toEqual([]);
