@@ -57,9 +57,9 @@ it.each([
     const change = edit === 'since' ? ['--since', 'HEAD'] : ['--diff', patch];
     if (edit !== 'since') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
     const args = ['select', '--execution', execution, ...change, '--format', format];
-    const { native, oracle } = commands(root);
+    const { native, byNode } = commands(root);
     const actual = native(args);
-    const expected = oracle(args);
+    const expected = byNode(args);
     expect(expected.status, expected.stderr).toBe(0);
     if (format === 'plain') expect(expected.stdout).toBe(edit === 'declared' ? '' : `${tests[1]}\n`);
     else expect(JSON.parse(expected.stdout)).toMatchObject({ ground: 'read', skip: edit === 'comment' ? tests : [tests[1]] });
@@ -111,16 +111,16 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       if (edit === 'case-only') writeFileSync(journal, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [], modules: [] }) }));
       else if (edit === 'landed') await landRun(journal, coverage, root);
       else if (edit !== 'missing') await writeTestCoverage(journal, coverage);
-      const { native, oracle } = commands(root);
+      const { native, byNode } = commands(root);
       if (edit !== 'clean' && edit !== 'missing' && edit !== 'case-only') writeFileSync(file, source.replace('return 1;', edit === 'comment' ? 'return 1; // same' : 'return 9;'));
       const patch = '.git/change.patch';
       if (edit === 'handed') writeFileSync(patch, execFileSync('git', ['diff', '--', file]));
       if (edit !== 'case-only' && edit !== 'missing') {
-        const indexed = oracle(['index', '--wait']);
+        const indexed = byNode(['index', '--wait']);
         expect(indexed.status, indexed.stderr).toBe(0);
       }
       const args = ['select', '--format', 'json', ...(edit === 'handed' ? ['--execution', journal, '--diff', patch] : ['--suite', 'unit'])];
-      const expected = oracle(args);
+      const expected = byNode(args);
       expect(expected.status, expected.stderr).toBe(0);
       if (edit === 'missing' || edit === 'case-only') {
         expect(JSON.parse(expected.stdout)).toMatchObject({ ground: edit === 'missing' ? 'no-journal' : 'no-coverage', skip: [...tests], only: [], journal: { at: journal } });
@@ -214,7 +214,7 @@ it.each(fallbacks.flatMap((edit) => (['plain', 'json'] as const).map((format) =>
         execFileSync('git', ['update-ref', 'refs/remotes/origin/main', commit]);
         execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main']);
       }
-      const { native, oracle } = commands(root, edit === 'no-index' ? 'true' : 'false');
+      const { native, byNode } = commands(root, edit === 'no-index' ? 'true' : 'false');
       const write = (file: string, text: string) => writeFileSync(join(root, file), text);
       if (edit === 'changed-test') write('test/near.test.ts', "import { first } from '../src/widget.js';\nfirst(1);\n");
       else if (edit === 'recorded-test') write('test/first.test.ts', "import { first } from '../src/widget.js';\nfirst(1);\n");
@@ -238,7 +238,7 @@ it.each(fallbacks.flatMap((edit) => (['plain', 'json'] as const).map((format) =>
 
       const args = ['select', '--suite', 'unit', '--format', format, ...(edit === 'since' ? ['--since', 'HEAD'] : [])];
       const actual = native(args);
-      const expected = oracle(args);
+      const expected = byNode(args);
       expect(expected.status, expected.stderr).toBe(0);
       if (name === 'declined-unheld' && format === 'json') {
         expect(JSON.parse(expected.stdout)).toMatchObject({ skip: ['far', 'first', 'gone', 'near', 'plain'].map((test) => `test/${test}.test.ts`), unread: [], declined: ['src/plain.ts'] });
@@ -257,7 +257,7 @@ const [first, second] = [two.replace('return 1;', 'return 9;'), two.replace('ret
 const [mine, theirs, both] = ['test/mine.test.ts', 'test/theirs.test.ts', 'test/both.test.ts'];
 interface Side { readonly main?: Readonly<Record<string, string | null>>; readonly topic?: Readonly<Record<string, string | null>> }
 interface Split extends Side {
-  /** What the oracle skips. */
+  /** What is skipped. */
   readonly skip: readonly string[];
   readonly suite?: Readonly<Record<string, unknown>>;
   readonly shape?: 'merged' | 'uncommitted' | 'on-main' | 'unrelated' | 'execution' | 'stale' | 'partial';
@@ -350,11 +350,11 @@ it.each(Object.keys(splits))('leaves the mainline its own change, with Node abse
       git('merge', '-q', '--no-edit', 'main');
     } else if (shape !== 'on-main') git('checkout', '-q', ...(shape === 'unrelated' ? ['--orphan'] : ['-b']), 'topic');
     if (shape !== 'merged') write(topic, shape === 'on-main' || shape === 'uncommitted' ? undefined : 'mine');
-    const { native, oracle } = commands(root);
+    const { native, byNode } = commands(root);
     for (const format of ['json', 'plain']) {
       const args = ['select', '--format', format, ...(shape === 'execution' ? ['--execution', journal] : ['--suite', 'unit'])];
       const actual = native(args);
-      const expected = oracle(args);
+      const expected = byNode(args);
       expect(expected.status, expected.stderr).toBe(0);
       if (format === 'json') expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);

@@ -25,6 +25,16 @@ pub(super) fn unsince(since: &str) -> Answered {
     ))
 }
 
+/// Why a record is not read where the root config declares several suites and none is named.
+pub(super) fn unnamed<'a>(suites: impl Iterator<Item = &'a String>) -> String {
+    let names: Vec<_> = suites.map(|name| format!("\"{name}\"")).collect();
+    format!(
+        "the root variance.config.json declares the suites {}, and each records on its own; \
+         pass `--suite <name>` to say which record to read",
+        names.join(", ")
+    )
+}
+
 fn baseless(from: &str) -> Answered {
     Err(if crate::cli::index::ci() {
         format!(

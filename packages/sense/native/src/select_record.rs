@@ -84,8 +84,8 @@ struct Snapshot {
     /// Where a layer keeps the suite's record.
     inside: PathBuf,
     suite: Option<String>,
-    /// Several suites are declared and none was named, which a journey file alone can answer.
-    unnamed: bool,
+    /// Why no suite's own settings apply, where several are declared and none is named: a journey file needs none.
+    unnamed: Option<String>,
     tsconfig: crate::resolve::Tsconfig,
     before: Vec<String>,
     file_use: bool,
@@ -110,7 +110,7 @@ fn snapshot(root: &Path, requested: Option<&str>, located: Option<&Path>) -> Opt
     let mut before = listed(config.and_then(|config| config.get("before")))?;
     let (mut file_use, mut function_use, mut by_file, mut by_name) = (false, false, false, false);
     let (mut job, mut declines) = (false, false);
-    let (mut ignore, mut unnamed) = (None, false);
+    let (mut ignore, mut unnamed) = (None, None);
     let (suite, inside) = match config.and_then(|value| value.get("suites")) {
         None if requested.is_none() => (None, PathBuf::from("coverage.bin")),
         None => return None,
@@ -120,14 +120,14 @@ fn snapshot(root: &Path, requested: Option<&str>, located: Option<&Path>) -> Opt
                 return None;
             }
             let name = requested.or_else(|| suites.keys().next().map(String::as_str))?;
-            unnamed = requested.is_none() && suites.len() > 1;
-            if unnamed {
+            if requested.is_none() && suites.len() > 1 {
+                unnamed = Some(unmeasured::unnamed(suites.keys()));
                 located?;
                 for suite in suites.values() {
                     before.extend(listed(suite.get("before"))?);
                 }
             }
-            let suite = if unnamed { &Value::Null } else { suites.get(name)? };
+            let suite = if unnamed.is_some() { &Value::Null } else { suites.get(name)? };
             if located.is_none() && suite.get("carry").is_some_and(|carry| carry.as_str() != Some("actions-cache")) {
                 return None;
             }
@@ -146,7 +146,7 @@ fn snapshot(root: &Path, requested: Option<&str>, located: Option<&Path>) -> Opt
             job = suite.get("kind").and_then(Value::as_str) == Some("job");
             declines = suite.get("relations") == Some(&Value::Bool(false));
             before.extend(listed(suite.get("before"))?);
-            ((!unnamed).then(|| name.to_owned()), Path::new("suites").join(name).join("coverage.bin"))
+            (unnamed.is_none().then(|| name.to_owned()), Path::new("suites").join(name).join("coverage.bin"))
         }
     };
     let own = layers.top.join(&inside);
@@ -179,9 +179,6 @@ impl Snapshot {
 }
 
 pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str)) -> Option<Answered> {
-    if crate::git_inputs::partial(root) {
-        return None;
-    }
     let held = snapshot(root, request.suite, request.execution.or(request.located))?;
     let file = match request.execution.or(request.located) {
         Some(path) => crate::conditions::normalize(&root.join(path)),
@@ -192,24 +189,27 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let torn = |why: String| unmeasured(root, &request, &held, at, Missing::diff(format!("the record at {at} could not be read: {why}"), None));
-    let mut opened = match FileFrame::open(&file) {
-        Ok(Some(opened)) => opened,
-        _ if held.unnamed => return None,
-        Ok(None) => return unmeasured(root, &request, &held, at, Missing::journal(at)),
-        Err(why) => return torn(why.to_string()),
+    let mut opened = match (FileFrame::open(&file), &held.unnamed) {
+        (Ok(Some(opened)), _) => opened,
+        (_, Some(why)) => return Some(Err(why.clone())),
+        (Ok(None), _) => return unmeasured(root, &request, &held, at, Missing::journal(at)),
+        (Err(why), _) => return torn(why.to_string()),
     };
     if journey::is(&opened) {
         return journey::answer(root, &request, &held, at, opened);
     }
-    if held.unnamed {
-        return None;
+    if let Some(why) = held.unnamed {
+        return Some(Err(why));
     }
     let coverage = match record_coverage::from_file(&mut opened) {
         Ok(Some(coverage)) => coverage,
         Ok(None) => return unmeasured(root, &request, &held, at, Missing::coverage(at)),
         Err(why) => return torn(why),
     };
-    let dictionary = coverage.text().ok()?;
+    let dictionary = match coverage.text() {
+        Ok(dictionary) => dictionary,
+        Err(why) => return torn(why),
+    };
     let probes = standing::probes(at, dictionary.at(coverage.instrumentation));
     let hash = |commit: &&str| matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase());
     let tests: Vec<_> = coverage.test_path.iter().map(|&id| dictionary.at(id)).collect();
@@ -311,9 +311,12 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         .filter(|file| rows.contains_key(file.as_str()) || language_of(file) == Some(Language::Module))
         .cloned()
         .collect();
-    let recorded = crate::commit_text::read(root_text, &[commit.to_owned()], &[asked]).ok()?;
-    if !recorded.refused.is_empty() {
-        return None;
+    let recorded = match crate::commit_text::read(root_text, &[commit.to_owned()], &[asked]) {
+        Ok(recorded) => recorded,
+        Err(why) => return unread(why),
+    };
+    if let Some(why) = recorded.refused.into_iter().next() {
+        return unread(why);
     }
     let source = |row: usize| dictionary.at(coverage.module_source[row]);
     let proven = |rows: &[usize], text: &str| {

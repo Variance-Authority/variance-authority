@@ -128,6 +128,7 @@ describe('what a suite rests on before reach', () => {
     [[], '"before" must be a non-empty list of paths, not []'],
     [['.nvmrc', ''], '"before" must be a non-empty list of paths'],
     [{ unit: ['.nvmrc'] }, '"before" must be a non-empty list of paths'],
+    [['.nvmrc', '/etc/hosts'], '"before" must name paths from the repository\'s root, not "/etc/hosts"'],
   ])('refuses a run-wide %j', (value, message) => {
     expect(() => parseBefore(value, 'before', 'here.json')).toThrow(`here.json: ${message}`);
   });

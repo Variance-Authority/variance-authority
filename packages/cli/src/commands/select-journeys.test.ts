@@ -86,6 +86,27 @@ describe('selecting from a journey file', () => {
       .rejects.toThrow(/a journey file names no commit/);
   });
 
+  // Beside a readable journey file no suite has to be named: its tests are its own.
+  it.each([
+    ['is missing', undefined],
+    ['is no record', 'not a record'],
+  ])('asks which of several suites is meant when the file named %s', async (_, text) => {
+    const suites = { unit: { kind: 'unit' }, e2e: { kind: 'e2e' } };
+    writeFileSync(join(root, 'variance.config.json'), JSON.stringify({ suites }));
+    if (text !== undefined) writeFileSync(join(root, 'other.bin'), text);
+    writeFileSync(join(root, 'change.patch'), patch(6));
+    const asked = { cwd: root, format: 'plain', diff: 'change.patch', noGit: true } as const;
+    expect((await selectOutput({ ...asked, execution: 'journeys.bin' })).out).toBe('test/other.test.ts\n');
+    await expect(selectOutput({ ...asked, execution: 'other.bin' }))
+      .rejects.toThrow('declares the suites "unit", "e2e", and each records on its own; pass `--suite <name>`');
+  });
+
+  it('refuses `--at-distance` of a journey file, which records no imports to count by', async () => {
+    writeFileSync(join(root, 'change.patch'), patch(6));
+    const asked = { cwd: root, format: 'plain', diff: 'change.patch', noGit: true, atDistance: { from: 0, to: 1 } } as const;
+    await expect(selectOutput({ ...asked, execution: 'journeys.bin' })).rejects.toThrow(/a journey file records no imports to count them by/);
+  });
+
   it('refuses a list of paths, which carries no line to select by', async () => {
     writeFileSync(join(root, 'names.txt'), 'src/decide.ts\n');
     await expect(selectOutput({ cwd: root, format: 'plain', execution: 'journeys.bin', diff: 'names.txt', noGit: true }))

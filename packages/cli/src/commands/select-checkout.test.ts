@@ -102,6 +102,8 @@ describe('reading this checkout', () => {
     expect([...selected.skip]).toEqual(['test/alpha.test.ts', 'test/gamma.test.ts']);
     expect([...selected.whole]).toEqual(['test/alpha.test.ts', 'test/beta.test.ts', 'test/gamma.test.ts']);
     expect(selected.declined).toBeUndefined();
+    // A folder of the checkout is read as the checkout, whose paths every record spells.
+    expect((await selectSuite({ root: join(root, 'src') })).skip).toEqual(selected.skip);
     // The record it chose them from, which a shard's record names (`record-base.ts`).
     expect(selected.read).toBe(`sha256:${createHash('sha256').update(readFileSync(testCoverageFile(root))).digest('hex')}`);
   });

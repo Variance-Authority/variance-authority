@@ -31,6 +31,7 @@
 
 // compass: variance-authority.reach
 
+import { isAbsolute } from 'node:path';
 import { rootConfig, type RootConfig } from './cache-layers.js';
 import { PRECISION_STEPS, byRelations, type Precision } from './precision-steps.js';
 
@@ -208,11 +209,16 @@ export function parseSuites(value: unknown, where: string): readonly DeclaredSui
 /**
  * Check a `before` list: paths, matched against a diff by path, so one entry
  * may be a directory. An empty list declares nothing while looking configured,
- * and is refused, as an empty `suites` is.
+ * and is refused, as an empty `suites` is, and so is an absolute path, which no
+ * path in a diff ever equals.
  */
 export function parseBefore(value: unknown, field: string, where: string): readonly string[] {
   if (!Array.isArray(value) || value.length === 0 || value.some((path) => typeof path !== 'string' || path === '')) {
     throw new SuitesError(where, field, `must be a non-empty list of paths, not ${JSON.stringify(value)}`);
+  }
+  const outside = (value as readonly string[]).find((path) => isAbsolute(path));
+  if (outside !== undefined) {
+    throw new SuitesError(where, field, `must name paths from the repository's root, not ${JSON.stringify(outside)}`);
   }
   return value as readonly string[];
 }

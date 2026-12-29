@@ -69,8 +69,8 @@ interface Case {
   readonly broken?: boolean;
   /** The probes the record was cut under, where they are not this build's. */
   readonly probes?: string;
-  /** The Node command answers this one wrongly, so only the native answer is read. */
-  readonly alone?: boolean;
+  /** The built copy was recorded with functions of its own. */
+  readonly copied?: boolean;
   /** The changed files the answer says nothing records. */
   readonly unread?: readonly string[];
   /** What the mainline committed after the record, which the checkout has under its own edit. */
@@ -97,7 +97,7 @@ const cases: Readonly<Record<string, Case>> = {
   'a manifest beside a `before` file moves what it exports': {
     base: { 'src/package.json': '{"exports":"./one.js"}' }, edit: { 'src/package.json': '{"exports":"./two.js"}' }, skip: [], suite: { before: ['src/b.ts'] },
   },
-  'a lockfile was committed after one of the two commits': { edit: body, skip: [b], late: { 'pnpm-lock.yaml': added['pnpm-lock.yaml'] }, stood: true, alone: true, unread: ['late.txt'] },
+  'a lockfile was committed after one of the two commits': { edit: body, skip: [b], late: { 'pnpm-lock.yaml': added['pnpm-lock.yaml'] }, stood: true, unread: ['late.txt'] },
   'a package no file imports is resolved differently': { base: { 'yarn.lock': lock('1.0.0') }, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [b] },
   'the install moved since each of two commits': { base: importsOuter, edit: { ...body, 'yarn.lock': lock('1.0.1') }, skip: [], stood: true },
   'a lockfile is added': { edit: { ...body, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }, skip: [b] },
@@ -115,7 +115,7 @@ const cases: Readonly<Record<string, Case>> = {
   'a test last ran at a lost commit and the install moved': { base: importsOuter, edit: { 'yarn.lock': lock('1.0.1') }, skip: [a], stood: 'lost' },
   'a test last ran at a lost commit and the install cannot be compared': { edit: added, skip: [b], stood: 'lost' },
   'a job whose test last ran at a lost commit': { edit: body, skip: [], suite: job, stood: 'lost' },
-  'a leg asks for a test that last ran at a lost commit': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], args: leg('0-1'), stood: 'lost', alone: true },
+  'a leg asks for a test that last ran at a lost commit': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], args: leg('0-1'), stood: 'lost' },
   'the tests last ran at two commits and `before` moved': { edit: { 'src/a.ts': two.replace('return 1;', 'return 9;') }, skip: [], suite: { before: ['src/a.ts'] }, stood: true },
   'the mainline moved past a lost commit a test last ran at': { edit: { 'src/b.ts': two.replace('return 2;', 'return 9;') }, skip: [a], mainline: theirs, stood: 'lost' },
   'a test last ran over edits at the earlier commit': { edit: body, skip: [b], stood: true, runs: { b: { dirtyTexts: { 'src/b.ts': 'x' } } } },
@@ -127,25 +127,25 @@ const cases: Readonly<Record<string, Case>> = {
   'a run kept the install it had': { edit: body, skip: [b], stood: true, runs: { a: { installed: { 'yarn.lock': 'x' } }, b: { installed: { 'yarn.lock': 'x' } } } },
   'a case ran alone over edits': { edit: body, skip: [b], stood: true, runs: { a: { partly: [b], dirtyTexts: { 'src/b.ts': 'x' } } } },
   'an older build listed the landed tests alone': { edit: body, skip: [b], stood: true, runs: { files: [a, b] } },
-  'the commit the record names is gone': { edit: body, skip: [b], named: 'b'.repeat(40), alone: true },
-  'a leg asks a record whose commit is gone': { edit: body, skip: [b], args: leg('0-1'), named: 'b'.repeat(40), alone: true },
-  'the commit is gone and `before` moved': { edit: body, skip: [], suite: { before: ['src/a.ts'] }, named: 'b'.repeat(40), alone: true },
-  'a job whose record names a commit that is gone': { edit: body, skip: [], suite: job, named: 'b'.repeat(40), alone: true },
-  'the record names no commit': { edit: body, skip: [b], named: 'none', alone: true },
-  'the runs record is not JSON': { edit: body, skip: [b], torn: '{', alone: true },
+  'the commit the record names is gone': { edit: body, skip: [b], named: 'b'.repeat(40) },
+  'a leg asks a record whose commit is gone': { edit: body, skip: [b], args: leg('0-1'), named: 'b'.repeat(40) },
+  'the commit is gone and `before` moved': { edit: body, skip: [], suite: { before: ['src/a.ts'] }, named: 'b'.repeat(40) },
+  'a job whose record names a commit that is gone': { edit: body, skip: [], suite: job, named: 'b'.repeat(40) },
+  'the record names no commit': { edit: body, skip: [b], named: 'none' },
+  'the runs record is not JSON': { edit: body, skip: [b], torn: '{' },
   'the tests last ran at two commits': { edit: body, skip: [b], stood: true },
   'the record was cut under the probes of an earlier build': { edit: body, skip: [b], probes: 'sense:instrument/presence-v5' },
   'the command runs in a subdirectory': { edit: body, skip: [b], from: 'src' },
   'git cannot write a nested repository beside an edit': { edit: body, skip: [b], nested: 'vendor/empty' },
-  'the source index cannot be written': { edit: body, skip: [b], alone: true, sealed: 'older' },
-  'the source index cannot be written and an import was added': { edit: { ...body, [b]: "import '../src/a.js';\n" }, skip: [], alone: true, sealed: 'older' },
+  'the source index cannot be written': { edit: body, skip: [b], sealed: 'older' },
+  'the source index cannot be written and an import was added': { edit: { ...body, [b]: "import '../src/a.js';\n" }, skip: [], sealed: 'older' },
   'the source index cannot be written and an unrecorded file is edited': { edit: { 'late.txt': 'two\n' }, skip: [a, b], sealed: 'older' },
-  'the source index was never written and cannot be': { edit: body, skip: [b], alone: true, sealed: 'none' },
-  'nothing is recorded and the source index cannot be written': { edit: body, skip: [b], alone: true, sealed: 'older', unrecorded: true },
+  'the source index was never written and cannot be': { edit: body, skip: [b], sealed: 'none' },
+  'nothing is recorded and the source index cannot be written': { edit: body, skip: [b], sealed: 'older', unrecorded: true },
   'the source index is shared': { edit: body, skip: [b], config: { share: { sourceIndex: true } } },
   'a file a test declares is edited': { base: declares, edit: dearer, skip: [a] },
   'a file a test declares is ignored and edited': { base: declares, edit: dearer, skip: [a], suite: { ignore: ['src/*.json'] } },
-  'an ignored file a test declares was committed since its run': { alone: true, base: declares, late: dearer, edit: body, stood: true, skip: [], suite: { ignore: ['src/*.json'] } },
+  'an ignored file a test declares was committed since its run': { base: declares, late: dearer, edit: body, stood: true, skip: [], suite: { ignore: ['src/*.json'] } },
   'a module a declared file loads is edited': { base: loads, edit: { 'src/deep.ts': body['src/a.ts'] }, skip: [a] },
   'a module a declared file loads is ignored and edited': { base: loads, edit: { 'src/deep.ts': body['src/a.ts'] }, skip: [a], suite: { ignore: ['src/deep.ts'] } },
   'a helper a test imports declares the edited file': { base: helped, edit: dearer, skip: [a] },
@@ -187,19 +187,19 @@ const cases: Readonly<Record<string, Case>> = {
   'the checkout added a lockfile past its mainline': { edit: added, skip: [b], mainline: theirs },
   'a job added a lockfile past its mainline': { edit: added, skip: [], suite: job, mainline: theirs },
   'the mainline added a lockfile a job cannot compare': { edit: body, skip: [b], suite: job, mainline: { ...theirs, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" } },
-  'the record is not one a build wrote': { edit: body, skip: [b], broken: true, alone: true },
-  'the record it was given is not there': { edit: body, skip: [b], args: ['--execution', 'absent.bin'], unrecorded: true, alone: true },
+  'the record is not one a build wrote': { edit: body, skip: [b], broken: true },
+  'the record it was given is not there': { edit: body, skip: [b], args: ['--execution', 'absent.bin'], unrecorded: true },
   'nothing is recorded and an ignored setup file is edited': { edit: { 'src/b.ts': two.replace('return 1;', 'return 9;') }, skip: [a], suite: { before: ['src/b.ts'], ignore: ['src/b.ts'] }, unrecorded: true },
   'a file a pattern loads is removed': { base: globs, edit: { 'src/part.ts': null }, skip: [b] },
   'a source recorded under its built name is edited': { base: built, edit: { [kinds]: two.replace('return 1;', 'return 9;') }, skip: [a, b] },
-  // The record's lines are the copy's own, so an edit to the source's lines names none of them. The Node command reads them as the source's and skips the test.
-  'a built copy holds functions of its own': { base: built, edit: { [kinds]: two.replace('return 2;', 'return 9;') }, skip: [a, b], alone: true },
+  // The record's lines are the copy's own, so an edit to the source's lines names none of them.
+  'a built copy holds functions of its own': { base: built, edit: { [kinds]: two.replace('return 2;', 'return 9;') }, skip: [a, b], copied: true },
   'a source recorded under its built name is removed': { base: built, edit: { [kinds]: null }, skip: [a, b] },
   'the mainline moved past two commits tests last ran at': { edit: body, skip: [b], mainline: theirs, stood: true },
 };
 
 it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async (name) => {
-  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, alone, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn, broken, nested } = cases[name]!;
+  const { edit, mode, base, skip, suite, config, args = [], from, stood, runs, late = {}, branch, partial, unrecorded, copied, unread, probes = INSTRUMENTATION_ID, mainline, sealed, named, torn, broken, nested } = cases[name]!;
   const previous = process.cwd();
   const cache = process.env['VARIANCE_AUTHORITY_CACHE']!;
   const root = checkout({
@@ -218,7 +218,7 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
       version: 3, instrumentation: probes, ...(named === 'none' ? {} : { commit: named ?? commit }),
       tests: [a, b, ...(kinds in (base ?? {}) ? [viaBuild] : [])].map((file) => ({ file, complete: partial !== true || file !== b, preconditions: [] })),
       modules: [['src/a.ts', a], ['src/b.ts', b], ...(base === far ? [['src/mid.ts', a]] : base === globs ? [['src/parts.ts', a]] : base === viewed ? [['src/view.vue', a]] : kinds in (base ?? {}) ? [[copy, viaBuild]] : [])].map(([file, test]) => ({
-        file: file!, instrumented: true, sourceDigest: digestString(two), blocks: file === copy && alone !== true ? [{ ordinal: 0, kind: 'module' as const, name: '', path: 'module', startLine: 1, endLine: 1, source: true, digest: digestString(copy), testFiles: [viaBuild] }] : [
+        file: file!, instrumented: true, sourceDigest: digestString(two), blocks: file === copy && copied !== true ? [{ ordinal: 0, kind: 'module' as const, name: '', path: 'module', startLine: 1, endLine: 1, source: true, digest: digestString(copy), testFiles: [viaBuild] }] : [
           { ordinal: 0, kind: 'module', name: file!, path: 'module', startLine: 1, endLine: 6, source: true, digest: digestString(file!), testFiles: [test!] },
           { ordinal: 1, kind: 'function', name: 'first', path: 'first', startLine: 1, endLine: 3, source: true, digest: digestString('first'), testFiles: [test!] },
           { ordinal: 2, kind: 'function', name: 'second', path: 'second', startLine: 4, endLine: 6, source: true, digest: digestString('second'), testFiles: [] },
@@ -243,19 +243,14 @@ it.each(Object.keys(cases))('answers with Node absent from PATH where %s', async
     for (const [file, text] of Object.entries(edit)) if (text === null) rmSync(join(root, file)); else writeFileSync(join(root, file), text);
     if (mode !== undefined) chmodSync(join(root, mode), 0o755);
     if (nested !== undefined) git('init', '--quiet', nested);
-    const { native, oracle } = commands(root, 'false', from);
+    const { native, byNode } = commands(root, 'false', from);
     if (sealed !== undefined) execFileSync('chmod', ['-R', 'a-w', cache]);
     legs(root, args);
     for (const format of ['json', 'plain']) {
       const asked = ['select', '--suite', 'unit', '--format', format, ...args];
       const actual = native(asked);
       if (unread !== undefined && format === 'json') expect((JSON.parse(actual.stdout) as { unread: unknown }).unread).toEqual(unread);
-      if (alone === true) {
-        expect(actual.status, actual.stderr).toBe(0);
-        expect(format === 'json' ? (JSON.parse(actual.stdout) as { skip: unknown }).skip : actual.stdout.trim().split('\n').filter(Boolean)).toEqual(skip);
-        continue;
-      }
-      const expected = oracle(asked);
+      const expected = byNode(asked);
       expect(expected.status, expected.stderr).toBe(0);
       if (format === 'json') expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);

@@ -26,31 +26,29 @@ interface Case {
   readonly bare?: boolean;
   /** What the notes say of a repository with no commit, which git refuses to write into a tree. */
   readonly nested?: string;
-  /** The Node command words this answer differently, so only the native answer is read. */
-  readonly alone?: boolean;
 }
 const cases: Readonly<Record<string, Case>> = {
   'a function body is edited': { edit: body, skip: [b] },
   'the patch comes on standard input': { edit: body, skip: [b], by: 'stdin' },
   'the change is read since a revision': { edit: body, skip: [b], by: 'since' },
-  'git cannot write a nested repository beside the edit': { edit: body, skip: [b], by: 'since', alone: true, nested: "git could not read part of the working state, which selects no test file: error: 'vendor/empty/' does not have a commit checked out" },
+  'git cannot write a nested repository beside the edit': { edit: body, skip: [b], by: 'since', nested: "git could not read part of the working state, which selects no test file: error: 'vendor/empty/' does not have a commit checked out" },
   'a function no test entered is edited': { edit: { 'src/a.ts': two.replace('return 2;', 'return 9;') }, skip: [a, b] },
   'a `before` file of the named suite is edited': { edit: body, skip: [], suites: { unit: { kind: 'unit', before: ['src/a.ts'] } }, args: ['--suite', 'unit'] },
   'a `before` file of one of two suites is edited': { edit: body, skip: [], suites: { unit: { kind: 'unit' }, other: { kind: 'e2e', before: ['src/a.ts'] } } },
-  'a package a test imports is resolved differently': { base: importsOuter, edit: bumped, skip: [], alone: true },
+  'a package a test imports is resolved differently': { base: importsOuter, edit: bumped, skip: [] },
   'a package no file imports is resolved differently': { base: { 'yarn.lock': lock('1.0.0') }, edit: bumped, skip: [b] },
-  'the suite ignores a changed file': { edit: { ...body, 'src/b.ts': two.replace('return 1;', 'return 8;') }, skip: [b], suites: { unit: { kind: 'unit', ignore: ['src/b.ts'] } }, args: ['--suite', 'unit'], alone: true },
+  'the suite ignores a changed file': { edit: { ...body, 'src/b.ts': two.replace('return 1;', 'return 8;') }, skip: [b], suites: { unit: { kind: 'unit', ignore: ['src/b.ts'] } }, args: ['--suite', 'unit'] },
   'the suite declines relations': { edit: { ...body, 'src/new.ts': 'export const added = 1;\n' }, skip: [b], suites: { unit: { kind: 'unit', relations: false } }, args: ['--suite', 'unit'] },
   'the lockfile in the patch cannot be read': { base: { 'yarn.lock': lock('1.0.0') }, edit: { ...body, 'yarn.lock': 'not a lockfile\n' }, skip: [b] },
   'the patch names no blob to read its lockfile from': { base: { 'yarn.lock': lock('1.0.0') }, edit: bumped, skip: [b], bare: true },
   'a job is asked of a patch that names no blob to read its lockfile from': { base: { 'yarn.lock': lock('1.0.0') }, edit: bumped, skip: [], bare: true, suites: { unit: { kind: 'job' } }, args: ['--suite', 'unit'] },
-  'a job is asked': { edit: body, skip: [b], suites: { unit: { kind: 'job' } }, args: ['--suite', 'unit'], alone: true },
+  'a job is asked': { edit: body, skip: [b], suites: { unit: { kind: 'job' } }, args: ['--suite', 'unit'] },
   'a changed file is known to neither the journeys nor the graph': { edit: { ...body, 'late.txt': 'two\n' }, skip: [b] },
   'a test the journeys do not hold imports the changed file': { base: { 'test/new.test.ts': "import '../src/a.js';\n" }, edit: body, skip: [b] },
 };
 
 it.each(Object.keys(cases))('answers from a journey file with Node absent from PATH where %s', (name) => {
-  const { edit, skip, base, suites = { unit: { kind: 'unit' } }, args = [], by = 'file', alone, bare, nested } = cases[name]!;
+  const { edit, skip, base, suites = { unit: { kind: 'unit' } }, args = [], by = 'file', bare, nested } = cases[name]!;
   const previous = process.cwd();
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites }), 'src/a.ts': two, 'src/b.ts': two, 'yarn.lock': '# one\n', 'late.txt': 'one\n',
@@ -72,7 +70,7 @@ it.each(Object.keys(cases))('answers from a journey file with Node absent from P
     writeFileSync(join(root, '.git/change.patch'), patch);
     if (nested !== undefined) execFileSync('git', ['init', '--quiet', 'vendor/empty'], { cwd: root });
     const change = { file: ['--diff', '.git/change.patch'], stdin: ['--diff', '-'], since: ['--since', 'HEAD'] }[by];
-    const { native, oracle } = commands(root);
+    const { native, byNode } = commands(root);
     for (const format of ['json', 'plain']) {
       const asked = ['select', '--execution', '.git/journeys.bin', '--format', format, ...change, ...args];
       const actual = native(asked, patch);
@@ -85,8 +83,7 @@ it.each(Object.keys(cases))('answers from a journey file with Node absent from P
         expect(read).toEqual(expect.arrayContaining(Object.keys(edit)));
       }
       if (nested !== undefined) expect(actual.stderr).toContain(nested);
-      if (alone === true) continue;
-      const expected = oracle(asked, patch);
+      const expected = byNode(asked, patch);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
     }
   } finally {

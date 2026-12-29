@@ -11,7 +11,7 @@ const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance:
 const executable = fileURLToPath(new URL(bin.variance, manifest));
 const nodeEntry = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
 
-/** `variance` at `root` twice: the native executable with Node absent from PATH, and the same command answered by TypeScript. */
+/** `variance` at `root` twice: the native executable with Node absent from PATH, and the same command entered through Node. Both ask the one selector, so equal answers say only that neither entry changes them. */
 export function commands(root: string, ci = 'false', from = '.') {
   const env = { ...process.env, CI: ci, npm_config_user_agent: '' };
   const gitPath = join(root, '.git', 'git-path');
@@ -22,7 +22,7 @@ export function commands(root: string, ci = 'false', from = '.') {
   else symlinkSync(git, join(gitPath, 'git'));
   return {
     native: (args: readonly string[], input = '') => spawnSync(executable, args, { cwd: join(root, from), env: { ...env, PATH: gitPath }, encoding: 'utf8', input }),
-    oracle: (args: readonly string[], input = '') => spawnSync(process.execPath, [nodeEntry, ...args], { cwd: join(root, from), env, encoding: 'utf8', input }),
+    byNode: (args: readonly string[], input = '') => spawnSync(process.execPath, [nodeEntry, ...args], { cwd: join(root, from), env, encoding: 'utf8', input }),
   };
 }
 

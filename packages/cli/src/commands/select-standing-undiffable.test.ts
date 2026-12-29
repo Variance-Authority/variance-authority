@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { landRun } from '@variance-authority/sense/landing';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
 
 // The fixtures have no mainline, which a CI run refuses to do without.
@@ -73,6 +74,20 @@ describe('a test whose stand git cannot diff against the tree', () => {
     loseTree(repo, P);
 
     expect((await repo.select()).out).toBe('test/far.test.ts\n');
+  });
+
+  it('leaves the choice to the imports where git-lfs cannot give the text the record was made over, and says why', async () => {
+    const pointer = (of: string) => `version https://git-lfs.github.com/spec/v1\noid sha256:${of.repeat(64)}\nsize 12\n`;
+    const repo = checkout();
+    const P = repo.commit({ ...sources(1, NAMES), 'src/near.ts': pointer('1') }, 'P');
+    mkdirSync(dirname(repo.file), { recursive: true });
+    await writeTestCoverage(repo.file, run(repo.root, P, NAMES));
+    writeFileSync(join(repo.root, 'src/near.ts'), pointer('2'));
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/far.test.ts\n');
+    expect(said.err).toContain(`git could not read the files asked about at commit ${P.slice(0, 12)}: src/near.ts`);
   });
 
   it('runs a test recorded only in part where git does not hold the commit of the record, and says why', async () => {
