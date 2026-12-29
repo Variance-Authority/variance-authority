@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::change_tree::change_tree;
-use crate::index_chain::OpenedChain;
+use crate::index_chain::{read_chain, OpenedChain};
+use crate::off_thread::{off_thread_on_libuv, OffThread};
+use napi_derive::napi;
 use crate::resolve::Tsconfig;
 use crate::source_query::{RuntimeTree, SourceTree};
 use crate::source_tree::{self, Mocking};
@@ -56,7 +58,8 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&W
             return None;
         }
     }
-    let chain = OpenedChain::read(index).ok()??;
+    // A recovered prefix can answer browsing questions, but cannot justify skipping a test.
+    let chain = OpenedChain::whole(read_chain(index).ok()??).ok()?;
     let mocking = Mocking::at(root, tsconfig.clone(), super::super::source::code_extensions());
     let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking), "").ok()?;
     let cuts = source_tree::mock_cuts(chain.layers(), root, tsconfig);
@@ -68,13 +71,45 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&W
 pub(super) struct Worktree {
     root: PathBuf,
     borrowing: OsString,
-    pub(super) confirmed: bool,
+    confirmed: bool,
     tree: String,
     _scratch: tempfile::TempDir,
 }
 
+/// The JavaScript selector borrows the same private tree as native selection until it closes the snapshot.
+#[napi(object, object_from_js = false)]
+pub struct DaemonSnapshot {
+    pub tree: String,
+    pub alternate: String,
+    pub scratch: String,
+    pub note: String,
+}
+
+/// Wait for a daemon answer off the JavaScript thread and stage its paths once.
+/// bound: one private index and the paths that differ from HEAD
+#[napi(ts_return_type = "Promise<DaemonSnapshot | null>")]
+pub fn daemon_snapshot(root: String, no_git: bool) -> napi::bindgen_prelude::AsyncTask<OffThread<Option<DaemonSnapshot>>> {
+    off_thread_on_libuv(move || Ok(Worktree::capture(Path::new(&root), no_git, true).and_then(Worktree::into_snapshot)))
+}
+
 impl Worktree {
-    pub(super) fn take(root: &Path) -> Option<Self> {
+    pub(super) fn note(&self) -> Option<String> {
+        self.confirmed.then(|| "the daemon checked the changed paths".to_owned())
+    }
+
+    fn into_snapshot(self) -> Option<DaemonSnapshot> {
+        let note = self.note()?;
+        let alternate = self.borrowing.into_string().ok()?;
+        let scratch = self._scratch.path().to_str()?.to_owned();
+        let _ = self._scratch.keep();
+        Some(DaemonSnapshot { tree: self.tree, alternate, scratch, note })
+    }
+
+    pub(super) fn take(root: &Path, no_git: bool) -> Option<Self> {
+        Self::capture(root, no_git, false)
+    }
+
+    fn capture(root: &Path, no_git: bool, daemon_only: bool) -> Option<Self> {
         use std::fs::{self, File, FileTimes};
 
         let root_text = root.to_str()?;
@@ -82,7 +117,10 @@ impl Worktree {
             let bytes = crate::git::git(root_text, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
             Some(root.join(std::str::from_utf8(&bytes).ok()?.trim_end_matches(['\r', '\n'])))
         };
-        let changes = crate::published_index::source_index(root).and_then(|at| crate::cli::daemon::changes(&at));
+        let changes = if no_git { None } else { crate::published_index::source_index(root).and_then(|at| crate::cli::daemon::changes(&at)) };
+        if daemon_only && changes.is_none() {
+            return None;
+        }
         let real_index = git_path("index")?;
         let real_objects = git_path("objects")?;
         let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().ok()?;
@@ -154,7 +192,7 @@ impl Worktree {
 /// What the checkout changed since `commit`.
 #[cfg(test)]
 pub(super) fn recorded_diff(root: &Path, commit: &str) -> Option<String> {
-    Worktree::take(root)?.diff(commit, None)
+    Worktree::take(root, false)?.diff(commit, None)
 }
 
 /// What the working tree changed since its fork from `since`, untracked files included, sorted.

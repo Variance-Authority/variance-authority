@@ -17,6 +17,8 @@ export interface GlobImport extends FileEdge {
 }
 
 export interface NativeSourceIndexes {
+  /** A private tree owned by the caller until its diffs finish. */
+  daemonSnapshot?(root: string, noGit: boolean): Promise<{ tree: string; alternate: string; scratch: string; note: string } | null>;
   /** Git changes since HEAD, after the daemon has caught up. */
   daemonChanges?(index: string): Promise<import('./working-tree-changes.js').WorkingTreeChanges | null>;
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */

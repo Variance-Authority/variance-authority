@@ -405,7 +405,7 @@ pub fn local_entries(root: String, file: String, asked: Vec<Obligation>, since: 
     let asked: HashSet<_> = asked.map(|one| one.test.as_str()).collect();
     let since: Vec<_> = since.iter().map(String::as_str).collect();
     let compared = || {
-        let now = Worktree::take(&root)?;
+        let now = Worktree::take(&root, no_git)?;
         let tree = refreshed(&root, no_git, Some(&now))?;
         entries(&at, &Checkout { root: &root, now: &now, tree: &tree, since: &since }, &asked)
     };

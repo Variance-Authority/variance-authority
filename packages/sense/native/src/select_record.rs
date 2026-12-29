@@ -192,7 +192,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let handed = request.diff.is_some();
     let mut notes = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
-    let now = if handed { None } else { Some(source::Worktree::take(root)?) };
+    let now = if handed { None } else { Some(source::Worktree::take(root, request.no_git)?) };
     let (patch, past) = match (request.diff, &now) {
         (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
         (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),
@@ -205,9 +205,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if paths.iter().copied().chain(ours).any(installs) {
         return None;
     }
-    if now.as_ref().is_some_and(|tree| tree.confirmed) {
-        notes.push("the daemon checked the changed paths".to_owned());
-    }
+    notes.extend(now.as_ref().and_then(source::Worktree::note));
     let tree = &source::read(root, request.no_git, held.tsconfig.clone(), now.as_ref())?;
     let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
     let own = match (past, &now) {

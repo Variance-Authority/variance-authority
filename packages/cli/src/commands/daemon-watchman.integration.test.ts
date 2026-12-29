@@ -139,6 +139,7 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   const trace = join(sockets, 'trace');
   vi.stubEnv('GIT_TRACE2_EVENT', trace);
   const { daemonChanges } = await import('@variance-authority/sense/checkout');
+  writeFileSync(join(root, '.gitattributes'), '*.ts text eol=lf\n');
   writeFileSync(join(root, 'old.ts'), 'export const old = 1;\n');
   expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
   expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
@@ -154,6 +155,18 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   rmSync(join(root, 'old.ts'));
   written.push({ at: written.length + 1, file: 'old.ts' });
   expect(await daemonChanges(root)).toEqual({ changed: ['data [1].json', 'out/.gitignore'], gone: ['old.ts'] });
+  const { selectionTree } = await import('@variance-authority/sense/record-location');
+  write('line.ts', 'export const line = 1;\r\n');
+  const named = await selectionTree(root, false);
+  const full = await selectionTree(root, true);
+  try {
+    expect(named).toHaveProperty('note');
+    expect(full).not.toHaveProperty('note');
+    expect(full).toHaveProperty('tree', 'tree' in named && named.tree);
+  } finally {
+    if ('tree' in named) named.close();
+    if ('tree' in full) full.close();
+  }
   const calls = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { argv?: string[] });
   expect(calls.filter(({ argv }) => argv?.includes('status') && argv.at(-1) === '--')).toHaveLength(1);
   write('price.ts', 'export const price = 1;');

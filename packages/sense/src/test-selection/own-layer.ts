@@ -21,7 +21,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { WorkingTreeChanges } from '../working-tree-changes.js';
+import { native } from '../addon.js';
 import type { CoverageTest } from './coverage.js';
 import { writeCoverageBytes } from './record-bytes.js';
 
@@ -216,6 +216,20 @@ export function ownTests(layer: OwnLayer): ReadonlySet<string> {
 }
 
 /**
+ * Use native selection's private tree when the daemon can name the edits.
+ * The caller closes it after reading every diff, just as for a local snapshot.
+ */
+export async function selectionTree(repository: string, noGit: boolean): Promise<Snapshot> {
+  const held = await native()?.daemonSnapshot?.(repository, noGit);
+  if (held == null) return snapshotTree(repository);
+  return {
+    tree: held.tree, note: held.note,
+    env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: held.alternate },
+    close: () => rmSync(held.scratch, { recursive: true, force: true }),
+  };
+}
+
+/**
  * The git tree of the working state of `repository`, untracked files included
  * and ignored ones not, written through a copy of the index so the user's own
  * is never touched. `undefined` when it is HEAD's own tree, or git cannot
@@ -239,7 +253,7 @@ export function workingTree(repository: string): string | undefined {
  * at all. Git's lines are joined by `; ` so a note holds them on one line.
  */
 export type Snapshot =
-  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string }
+  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string; readonly note?: string }
   | { readonly unwritten: string };
 
 /**
@@ -254,7 +268,7 @@ export type Snapshot =
  * repository's as its own, so a blob a partial clone fetches for it stays.
  * `close` removes the scratch store, and the tree with it.
  */
-export function snapshotTree(repository: string, changes?: WorkingTreeChanges): Snapshot {
+export function snapshotTree(repository: string): Snapshot {
   const scratch = mkdtempSync(join(tmpdir(), 'variance-tree-'));
   const close = () => rmSync(scratch, { recursive: true, force: true });
   try {
@@ -271,13 +285,7 @@ export function snapshotTree(repository: string, changes?: WorkingTreeChanges): 
     const store = { GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: [path('objects'), ...alternates].join(delimiter) };
     const writing = { cwd: repository, env: { ...process.env, ...store, GIT_INDEX_FILE: copy }, encoding: 'utf8' as const, stdio: 'pipe' as const };
     let beside: string | undefined;
-    if (changes !== undefined) {
-      const update = (mode: string, files: readonly string[]) => {
-        if (files.length > 0) execFileSync('git', ['update-index', mode, '-z', '--stdin'], { ...writing, input: files.join('\0') + '\0' });
-      };
-      update('--force-remove', changes.gone);
-      update('--add', changes.changed);
-    } else try {
+    try {
       execFileSync('git', ['add', '-A', '--ignore-errors'], writing);
     } catch (error) {
       // Git exits 1 for a file it passed over, and otherwise for an add it gave up on.

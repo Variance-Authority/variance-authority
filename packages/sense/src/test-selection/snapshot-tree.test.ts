@@ -13,7 +13,7 @@ import { snapshotTree, workingTree } from './own-layer.js';
  * changed within the same tick, and git reads its content.
  */
 describe('the tree of the working state', () => {
-  it('writes the same tree from daemon paths as a full scan, including replacements and filtered files', async () => {
+  it('checks literal candidates and refuses a partial answer for an embedded repository', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
     try {
@@ -30,15 +30,15 @@ describe('the tree of the working state', () => {
       writeFileSync(join(root, '[new].ts'), 'new\r\n');
       const paths = await workingTreeChanges(root, '', ['old.ts', 'data.json', '[new].ts']);
       expect(paths).toEqual({ changed: ['[new].ts', 'data.json'], gone: ['old.ts'] });
-      const named = snapshotTree(root, paths);
-      const full = snapshotTree(root);
-      try {
-        expect(named).toHaveProperty('tree');
-        expect(full).toHaveProperty('tree', 'tree' in named && named.tree);
-      } finally {
-        if ('tree' in named) named.close();
-        if ('tree' in full) full.close();
-      }
+      expect(await workingTreeChanges(root, '', [])).toEqual({ changed: [], gone: [] });
+      git('init', '-q', 'sub');
+      git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'base');
+      expect(await workingTreeChanges(root, '', ['sub'])).toBeUndefined();
+      writeFileSync(join(root, 'bad�'), '');
+      expect(await workingTreeChanges(root, '', ['bad�'])).toBeUndefined();
+      const blob = git('rev-parse', 'HEAD:data.json').toString().trim();
+      execFileSync('git', ['update-index', '--index-info'], { cwd: root, input: `100644 ${blob} 2\tconflict\n100644 ${blob} 3\tconflict\n` });
+      expect(await workingTreeChanges(root, '', ['conflict'])).toBeUndefined();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

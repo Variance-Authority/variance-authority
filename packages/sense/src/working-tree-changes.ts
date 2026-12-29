@@ -97,6 +97,8 @@ export async function workingTreeChanges(root: string, prefix: string, candidate
     if (!entry.startsWith(prefix, 3)) continue;
     const path = entry.slice(3 + prefix.length);
 
+    // With --untracked-files=all a directory is an embedded repository. A full add can stage its gitlink.
+    if (candidates !== undefined && path.endsWith('/')) return undefined;
     if (codes.includes('D')) gone.push(path);
     // A directory git did not descend: untracked, collapsed by
     // `--untracked-files=normal`, or a repository of its own. It has no blob,

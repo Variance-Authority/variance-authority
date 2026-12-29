@@ -3010,6 +3010,7 @@
         "repositoryLayers": "function",
         "rootConfig": "function",
         "rootConfigOf": "function",
+        "selectionTree": "function",
         "snapshotTree": "function",
         "testCoverageFile": "function",
         "writeCoverageBytes": "function",
