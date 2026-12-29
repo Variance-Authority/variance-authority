@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { machine, moves, questions, type Moves, type Step } from './daemon.js';
+import { machine, moves, questions, tracking, type Moves, type Step } from './daemon.js';
 
 /** An update takes a second here, and ends as `outcomes` says: true when none is left. */
 function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; asked(question: string): void }; readonly log: string[]; readonly git: { busy: boolean } } {
@@ -134,4 +134,34 @@ it('tries a failed update again when somebody asks, and not by itself', async ()
   states.asked('second');
   await vi.advanceTimersByTimeAsync(1_000);
   expect(log).toEqual(['update', 'update', 'first failed', 'update', 'second answered']);
+});
+
+
+it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a large batch', () => {
+  const state = tracking(false);
+  const at = 1_000_000;
+  const ask = (paths: string[] | undefined, time = at) => state.look('changes-a', paths, time).names;
+  const clean = { changed: [], gone: [] };
+  expect(ask(undefined)).toBeNull();
+  state.checked({ changed: ['edit'], gone: ['gone'] }, null, at);
+  expect(ask(['.git/index', 'out/.gitignore', 'other/.gitattributes'])).toEqual(['edit', 'gone', 'out', 'other']);
+  state.checked(clean, ['edit', 'gone', 'out', 'other'], at);
+  expect(ask([])).toEqual([]);
+  expect(ask(['.gitignore'])).toBeNull();
+  state.checked(clean, null, at);
+  expect(ask([], at + 600_001)).toBeNull();
+  state.checked(clean, null, at);
+  expect(ask(Array.from({ length: 1_001 }, (_, i) => String(i)))).toBeNull();
+  expect(tracking(true).look('changes-a', undefined, at).names).toBeUndefined();
+});
+
+it('keeps follow-ups pending for a source question across a concurrent selection', () => {
+  const state = tracking(false);
+  state.look('changes-a', [], 1);
+  expect(state.update()).toBe('--fast-index');
+  expect(state.look('symbol', [], 2).followUps).toBe(true);
+  state.look('changes-b', [], 3);
+  expect(state.update()).toBe('--wait');
+  state.answered('symbol');
+  expect(state.update()).toBe('--fast-index');
 });

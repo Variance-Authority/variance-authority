@@ -72,24 +72,33 @@ pub(super) struct Worktree {
     root: PathBuf,
     borrowing: OsString,
     confirmed: bool,
+    beside: Option<String>,
     tree: String,
-    _scratch: tempfile::TempDir,
+    scratch: tempfile::TempDir,
 }
 
-/// The JavaScript selector borrows the same private tree as native selection until it closes the snapshot.
+/// JavaScript owns the private tree until it closes the snapshot.
 #[napi(object, object_from_js = false)]
-pub struct DaemonSnapshot {
+pub struct PrivateTree {
     pub tree: String,
     pub alternate: String,
     pub scratch: String,
-    pub note: String,
+    pub note: Option<String>,
+    pub beside: Option<String>,
 }
 
-/// Wait for a daemon answer off the JavaScript thread and stage its paths once.
+/// Wait for the daemon off the JavaScript thread before capturing the checkout.
 /// bound: one private index and the paths that differ from HEAD
-#[napi(ts_return_type = "Promise<DaemonSnapshot | null>")]
-pub fn daemon_snapshot(root: String, no_git: bool) -> napi::bindgen_prelude::AsyncTask<OffThread<Option<DaemonSnapshot>>> {
-    off_thread_on_libuv(move || Ok(Worktree::capture(Path::new(&root), no_git, true).and_then(Worktree::into_snapshot)))
+#[napi(ts_return_type = "Promise<PrivateTree>")]
+pub fn selection_tree(root: String, no_git: bool) -> napi::bindgen_prelude::AsyncTask<OffThread<PrivateTree>> {
+    off_thread_on_libuv(move || Worktree::capture(Path::new(&root), no_git).and_then(Worktree::into_snapshot).map_err(napi::Error::from_reason))
+}
+
+/// A synchronous snapshot for a reader that has no daemon barrier.
+/// bound: one private index and the paths that differ from HEAD
+#[napi]
+pub fn snapshot_tree(root: String) -> napi::Result<PrivateTree> {
+    Worktree::capture(Path::new(&root), true).and_then(Worktree::into_snapshot).map_err(napi::Error::from_reason)
 }
 
 impl Worktree {
@@ -97,59 +106,61 @@ impl Worktree {
         self.confirmed.then(|| "the daemon checked the changed paths".to_owned())
     }
 
-    fn into_snapshot(self) -> Option<DaemonSnapshot> {
-        let note = self.note()?;
-        let alternate = self.borrowing.into_string().ok()?;
-        let scratch = self._scratch.path().to_str()?.to_owned();
-        let _ = self._scratch.keep();
-        Some(DaemonSnapshot { tree: self.tree, alternate, scratch, note })
+    fn into_snapshot(self) -> Result<PrivateTree, String> {
+        let note = self.note();
+        let alternate = self.borrowing.into_string().map_err(|_| "invalid alternate object path")?;
+        let scratch = self.scratch.path().to_str().ok_or("invalid temporary directory")?.to_owned();
+        let _ = self.scratch.keep();
+        Ok(PrivateTree { tree: self.tree, alternate, scratch, note, beside: self.beside })
     }
 
     pub(super) fn take(root: &Path, no_git: bool) -> Option<Self> {
-        Self::capture(root, no_git, false)
+        // Only the Node dispatcher can report a partial capture to the operator.
+        Self::capture(root, no_git).ok().filter(|tree| tree.beside.is_none())
     }
 
-    fn capture(root: &Path, no_git: bool, daemon_only: bool) -> Option<Self> {
+    fn capture(root: &Path, no_git: bool) -> Result<Self, String> {
         use std::fs::{self, File, FileTimes};
 
-        let root_text = root.to_str()?;
-        let git_path = |name: &str| {
-            let bytes = crate::git::git(root_text, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
-            Some(root.join(std::str::from_utf8(&bytes).ok()?.trim_end_matches(['\r', '\n'])))
+        let root_text = root.to_str().ok_or("invalid checkout path")?;
+        let git_path = |name: &str| -> Result<PathBuf, String> {
+            let bytes = crate::git::answer(root_text, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
+            Ok(root.join(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?.trim_end_matches(['\r', '\n'])))
         };
         let changes = if no_git { None } else { crate::published_index::source_index(root).and_then(|at| crate::cli::daemon::changes(&at)) };
-        if daemon_only && changes.is_none() {
-            return None;
-        }
         let real_index = git_path("index")?;
         let real_objects = git_path("objects")?;
-        let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().ok()?;
+        let io = |e: std::io::Error| e.to_string();
+        let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().map_err(io)?;
         let objects = scratch.path().join("objects");
         let index = scratch.path().join("index");
-        let stamp = fs::metadata(&real_index).ok()?;
-        fs::create_dir(&objects).ok()?;
-        fs::copy(real_index, &index).ok()?;
-        File::options()
-            .write(true)
-            .open(&index)
-            .ok()?
-            .set_times(FileTimes::new().set_accessed(stamp.accessed().ok()?).set_modified(stamp.modified().ok()?))
-            .ok()?;
+        let stamp = fs::metadata(&real_index).map_err(io)?;
+        fs::create_dir(&objects).map_err(io)?;
+        fs::copy(real_index, &index).map_err(io)?;
+        File::options().write(true).open(&index).map_err(io)?
+            .set_times(FileTimes::new().set_accessed(stamp.accessed().map_err(io)?).set_modified(stamp.modified().map_err(io)?))
+            .map_err(io)?;
         let inherited = std::env::var_os("GIT_ALTERNATE_OBJECT_DIRECTORIES");
         let alternate = |first: &Path| {
-            std::env::join_paths(
-                std::iter::once(first.to_owned()).chain(inherited.as_ref().into_iter().flat_map(std::env::split_paths)),
-            )
-            .ok()
+            std::env::join_paths(std::iter::once(first.to_owned()).chain(inherited.as_ref().into_iter().flat_map(std::env::split_paths)))
+                .map_err(|e| e.to_string())
         };
         let writing = alternate(&real_objects)?;
         let borrowing = alternate(&objects)?;
-        let git = |args: &[&str]| {
+        let mut beside = None;
+        let mut git = |args: &[&str]| {
             let mut command = Command::new("git");
             command.current_dir(root).args(args).stdin(Stdio::null());
             command.env("GIT_INDEX_FILE", &index).env("GIT_OBJECT_DIRECTORY", &objects);
-            let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().ok()?;
-            out.status.success().then_some(out.stdout)
+            let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().map_err(io)?;
+            if !out.status.success() {
+                let said = String::from_utf8_lossy(&out.stderr).lines().collect::<Vec<_>>().join("; ");
+                if args[0] != "add" || out.status.code() != Some(1) {
+                    return Err(said);
+                }
+                beside = Some(said);
+            }
+            Ok(out.stdout)
         };
         let confirmed = changes.is_some();
         if let Some(changes) = changes {
@@ -161,10 +172,10 @@ impl Worktree {
                 }
             }
         } else {
-            git(&["add", "-A"])?;
+            git(&["add", "-A", "--ignore-errors"])?;
         }
-        let tree = String::from_utf8(git(&["write-tree"])?).ok()?.trim().to_owned();
-        Some(Self { root: root.to_owned(), borrowing, confirmed, tree, _scratch: scratch })
+        let tree = String::from_utf8(git(&["write-tree"])?).map_err(|e| e.to_string())?.trim().to_owned();
+        Ok(Self { root: root.to_owned(), borrowing, confirmed, tree, scratch, beside })
     }
 
     /// `git diff-tree` between two trees, the checkout's own where `to` names none.

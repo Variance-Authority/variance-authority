@@ -6,21 +6,17 @@
  *
  *     idle --change--> dirty --pause and rest over, or somebody asks--> running --> idle or dirty
  *
- * The path in an event is read only to decide whether an update is due, never
- * what the update reads: it asks git, or Watchman, for that. So a thousand
- * events and one cost the same, and an event that names no file is as good as
- * one that does.
- *
- * A question asks with a file. It writes one beside the index and waits until
- * the daemon removes it. The file is seen by the watcher that sees the edits, so
- * every edit made before the question was seen before it. A socket would not do:
- * an agent's sandbox refuses it, and lets the checkout be written.
+ * The watcher names candidates. Git decides which ones still differ. A runner
+ * receives those names through its question file once the source index is ready.
+ * Other questions wait for the follow-ups too, then their file disappears.
  *
  * Nothing here reads a file, a clock or git. `daemon-run.ts` hands in what they
  * say, and does what is returned.
  */
 
 // compass: variance-authority.reach.source-index
+
+import { posix } from 'node:path';
 
 /** How long the checkout is quiet before an update nobody asked for. */
 const PAUSE = 300;
@@ -137,5 +133,46 @@ export function questions(): Questions {
       known = new Set(now.filter((question) => known.has(question)));
       return lost;
     },
+  };
+}
+
+
+/** Decisions about the paths to check and the work each question must wait for. */
+export function tracking(partial: boolean) {
+  let candidates: Set<string> | undefined;
+  let reconciled = 0;
+  let selecting = false;
+  let sourceOnly = false;
+  const ordinary = new Set<string>();
+
+  return {
+    look(question: string | undefined, paths: readonly string[] | undefined, at: number) {
+      const runner = question?.startsWith('changes-') === true;
+      if (question !== undefined) selecting = runner;
+      if (question !== undefined && !runner) ordinary.add(question);
+      const followUps = question !== undefined && !runner && sourceOnly;
+      const due = !partial && at - reconciled > 600_000;
+      if (paths === undefined || due) candidates = undefined;
+      else for (const path of paths) {
+        if (path === '.git' || path.startsWith('.git/')) continue;
+        // Ignore and attribute changes affect siblings below the rule, including untracked files.
+        const scope = /(^|\/)\.git(ignore|attributes)$/.test(path) ? posix.dirname(path) : path;
+        if (scope === '.') candidates = undefined;
+        else candidates?.add(scope);
+      }
+      // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
+      const check = !partial && (runner || due || paths === undefined);
+      const names = !check ? undefined : candidates && candidates.size <= 1_000 ? [...candidates] : null;
+      return { names, followUps, paths: due ? undefined : paths, reply: runner ? question : undefined };
+    },
+    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null, at: number) {
+      candidates = changes && new Set([...changes.changed, ...changes.gone]);
+      if (names === null) reconciled = at;
+    },
+    update() {
+      sourceOnly = selecting && ordinary.size === 0;
+      return sourceOnly ? '--fast-index' : '--wait';
+    },
+    answered(question: string) { ordinary.delete(question); },
   };
 }
