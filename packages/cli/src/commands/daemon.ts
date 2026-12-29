@@ -159,6 +159,7 @@ export function tracking(partial: boolean) {
   // A question owns the status taken at its barrier, even while the index is catching up.
   const held = new Map<Question, Held>();
   const ordinary = new Set<Question>();
+  // This checkout's own, at its top. A `.git` further down is another repository's, whose commits git answers for.
   const gitInternal = (path: string): boolean => path === '.git' || path.startsWith('.git/');
 
   return {

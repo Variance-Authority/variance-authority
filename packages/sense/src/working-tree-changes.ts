@@ -137,7 +137,7 @@ async function statusCommands(root: string, prefix: string, staged: Stageable | 
 }
 
 /** Porcelain v1 `status` with NUL ends, its paths cut to `prefix`. A path named twice is held once. */
-function statusOf(status: string, prefix: string): { readonly changed: Set<string>; readonly gone: Set<string>; readonly folders: string[] } {
+export function statusOf(status: string, prefix: string): { readonly changed: Set<string>; readonly gone: Set<string>; readonly folders: string[] } {
   const changed = new Set<string>();
   const gone = new Set<string>();
   const folders: string[] = [];

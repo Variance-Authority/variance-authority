@@ -249,10 +249,8 @@ mod watched {
         Some(told(watch(root, index)?, since, |watch| watchman::seen(watch, own(root, index).as_deref(), watchman::SETTLED)))
     }
 
-    /// The folder of the index, where it is below `root`: what an update writes there is no edit.
     fn own(root: &str, index: &str) -> Option<String> {
-        let folder = Path::new(index).parent()?.strip_prefix(root).ok()?;
-        (!folder.as_os_str().is_empty()).then(|| folder.to_string_lossy().into_owned())
+        crate::index_reads::own(Path::new(root), Path::new(index)).map(|folder| folder.to_string_lossy().into_owned())
     }
 
     fn watch(root: &str, index: &str) -> Option<Watch> {

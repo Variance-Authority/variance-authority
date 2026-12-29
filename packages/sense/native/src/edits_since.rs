@@ -28,13 +28,8 @@ pub(crate) fn edits_since(root: &str, commit: &str, files: &[&str]) -> Vec<Resul
     asked.sort_unstable();
     asked.dedup();
     let mut edits = HashMap::new();
-    let mut from = 0;
-    while from < asked.len() {
-        let mut bytes = 0;
-        let fit = asked[from..].iter().take_while(|file| { bytes += file.len() + 1; bytes <= crate::git::NAMED_BYTES }).count();
-        let to = from + fit.max(1);
-        diffed(root, commit, &asked[from..to], &mut edits);
-        from = to;
+    for named in crate::git_names::per_command(&asked) {
+        diffed(root, commit, named, &mut edits);
     }
     let refused = || format!("git could not diff it against commit {}", crate::journeys_graph::short(commit));
     files.iter().map(|file| edits.get(file).cloned().unwrap_or_else(|| Err(refused()))).collect()

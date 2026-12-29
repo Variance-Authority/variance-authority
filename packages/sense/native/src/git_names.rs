@@ -3,16 +3,15 @@
 
 // compass: variance-authority.reach.source-scan
 
-/// Bytes of names on one command line. Windows refuses a line past 32,767 characters.
-const NAMES: usize = 16_000;
+use crate::git::NAMED_BYTES;
 
 /// `names` in order, in runs that each fit one command line. A name longer than that is a run of its own.
-pub(crate) fn per_command(mut names: &[String]) -> impl Iterator<Item = &[String]> {
+pub(crate) fn per_command<N: AsRef<str>>(mut names: &[N]) -> impl Iterator<Item = &[N]> {
     std::iter::from_fn(move || {
         let mut length = 0;
         let fit = names.iter().take_while(|name| {
-            length += name.len() + 1;
-            length <= NAMES
+            length += name.as_ref().len() + 1;
+            length <= NAMED_BYTES
         });
         let (run, rest) = names.split_at(fit.count().max(1).min(names.len()));
         names = rest;
@@ -29,6 +28,6 @@ mod tests {
         let names: Vec<String> = [100, 15_000, 900, 20_000, 1].iter().map(|length| "a".repeat(*length)).collect();
         let runs: Vec<Vec<usize>> = per_command(&names).map(|run| run.iter().map(String::len).collect()).collect();
         assert_eq!(runs, [vec![100, 15_000], vec![900], vec![20_000], vec![1]]);
-        assert_eq!(per_command(&[]).count(), 0);
+        assert_eq!(per_command::<String>(&[]).count(), 0);
     }
 }

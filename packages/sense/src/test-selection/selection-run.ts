@@ -13,7 +13,7 @@
  * configuration modules and loader instances were evaluated to describe it.
  */
 
-import { mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
@@ -21,7 +21,7 @@ import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
 import type { RunnerProjects } from './left-out.js';
-import { IGNORE_FILE, IGNORE_HEADER, SEAM_FOLDER, SEAM_MODULE } from './seam-files.js';
+import { IGNORE_FILE, IGNORE_HEADER, SEAM_FOLDER, SEAM_MODULE, isOwnIgnore } from './seam-files.js';
 import storyRuns from './story-run.cjs';
 
 export interface SelectionRun {
@@ -382,7 +382,7 @@ function removeIgnoreFile(directory: string): void {
   const file = resolve(directory, IGNORE_FILE);
   const holdsShim = (): boolean => readdirSync(directory).some((entry) => entry.startsWith(SEAM_MODULE));
   try {
-    if (holdsShim() || !readFileSync(file, 'utf8').startsWith(IGNORE_HEADER)) return;
+    if (holdsShim() || !isOwnIgnore(file)) return;
     rmSync(file);
     if (holdsShim()) writeIgnoreFile(directory);
   } catch {

@@ -38,7 +38,8 @@ export function writtenByRun(root: string, path: string): boolean {
   return basename(dirname(path)) === SEAM_FOLDER && own(file);
 }
 
-function isOwnIgnore(file: string): boolean {
+/** Whether `file` is an ignore file a seam wrote, and not one of the project's. */
+export function isOwnIgnore(file: string): boolean {
   try {
     return readFileSync(file, 'utf8').startsWith(IGNORE_HEADER);
   } catch {
