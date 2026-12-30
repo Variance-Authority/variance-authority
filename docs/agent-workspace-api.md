@@ -95,7 +95,7 @@ path twice: `"args": ["--prefix", "/path/to/repo", "variance-authority-help",
 If you have `variance.config.json` and a readable report, `variance serve`
 offers these workspace tools alongside the report tools. At startup it reads
 the configured report or a [shared report](sharing.md#a-checkout-with-no-run-of-its-own).
-If your config names no report and nothing to render, `variance serve` offers the
+If your config names nothing to render, even when it names a `report`, `variance serve` offers the
 workspace tools alone.
 
 Where `variance.config.json` sets [`"daemon": true`](source-index.md#running-it-with-your-agent),
