@@ -210,16 +210,18 @@ grep FAIL failed.log                              # Vitest and Jest print FAIL b
 For another runner, search for what it prints on a failure. A job that failed
 before any test ran, such as a build or a lint, prints its error there instead.
 
-Read the error in the log, then run the file by itself, with the runner and the
-configuration the job used. When it fails here with the same error, go on to
+Read the error in the log, printed below the `FAIL` lines, then run the file by
+itself, with the runner and the configuration the job used. When it fails here
+with the same error, go on to
 [the failing test](#a-test-fails-find-where-it-went). When it passes here:
 
+- **The error names something the machine supplies**, such as a git identity, an
+  environment variable, a tool or the operating system. Give the test the
+  values the job had, or take away what the job lacked, for that command only,
+  and run the file again.
 - **The base has commits your branch does not.** GitHub tests a pull request
   merged with its base, and the job's checkout step prints both commits. Merge
   that base commit and run the file again.
-- **The error names something the machine supplies**, such as a git identity, an
-  environment variable, a tool or the operating system. Give the test the
-  values the job had, for that command only, and run the file again.
 - **Neither.** Start from the row below for a test that fails on some runs.
 
 ## A test fails: find where it went
