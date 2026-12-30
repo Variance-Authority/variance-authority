@@ -1,14 +1,16 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { storybookCollector } from './index.js';
 
 /**
- * A run whose `baseUrl` names a Storybook that refuses the connection.
+ * A run whose Storybook refuses the connection.
  *
- * A Storybook nobody started is the operator's to fix, so the run ends with an
- * error that says so. One that stops later is not that mistake.
+ * One the operator named with `baseUrl` is the operator's to start, so the run
+ * ends with an error that says so. One this collector serves itself is not.
  */
 
 const BROWSER_AVAILABLE = ((): boolean => {
@@ -42,11 +44,11 @@ async function preview(): Promise<{ readonly base: string; readonly stop: () => 
   };
 }
 
-const collectorAt = (baseUrl: string) =>
-  storybookCollector({ baseUrl })({
+const collectorAt = (baseUrl?: string, index = 'storybook-static/index.json') =>
+  storybookCollector(baseUrl === undefined ? {} : { baseUrl })({
     config: {
       viewport: { width: 400, height: 300, deviceScaleFactor: 1, colorScheme: 'light' },
-      subjects: { index: 'storybook-static/index.json' },
+      subjects: { index },
     },
   } as never);
 
@@ -74,5 +76,18 @@ describe.runIf(BROWSER_AVAILABLE)('a run whose Storybook refuses the connection'
       await stop();
       await collector.close();
     }
+  }, 60_000);
+
+  it('does not tell the operator to start the server the collector runs itself', async () => {
+    const built = mkdtempSync(join(tmpdir(), 'va-own-storybook-'));
+    writeFileSync(join(built, 'index.json'), '{"v":5,"entries":{}}');
+    writeFileSync(join(built, 'iframe.html'), '<!doctype html><title>preview</title>');
+    const collector = await collectorAt(undefined, join(built, 'index.json'));
+    await collector.close();
+
+    const refused: unknown = await collector.openWorker!().catch((error: unknown) => error);
+
+    expect(refused).toMatchObject({ message: expect.stringContaining('net::ERR_CONNECTION_REFUSED') });
+    expect(refused).not.toHaveProperty('varianceOperatorError');
   }, 60_000);
 });
