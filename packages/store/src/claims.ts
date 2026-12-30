@@ -82,7 +82,7 @@ export function claim(claims: Claims, key: BaselineKey, path: string, template: 
 }
 
 /**
- * Refuse a path whose record says another subject's baseline is there.
+ * Whether the record at a path says another key's baseline is there.
  *
  * A record that names nobody was written before records did, and is not
  * checked: the in-memory claim is all it gets. Nor is one placed for a project
@@ -90,6 +90,12 @@ export function claim(claims: Claims, key: BaselineKey, path: string, template: 
  * place for that project again, so its record is a renamed project's baseline,
  * and the project that took its place takes it over.
  */
+export function heldByAnother(record: PlacedFor | undefined, placed: PlacedFor, projects?: ReadonlySet<string>): record is PlacedFor {
+  if (record === undefined || same(record, placed)) return false;
+  return record.project === undefined || projects === undefined || projects.has(record.project);
+}
+
+/** Refuse a path that {@link heldByAnother} says is taken. */
 export function refuseOccupied(
   record: PlacedFor | undefined,
   key: BaselineKey,
@@ -98,8 +104,7 @@ export function refuseOccupied(
   projects?: ReadonlySet<string>,
 ): void {
   const placed = placedForOf(key);
-  if (record === undefined || same(record, placed)) return;
-  if (record.project !== undefined && projects !== undefined && !projects.has(record.project)) return;
+  if (!heldByAnother(record, placed, projects)) return;
   throw new RasterStoreError(
     `the baseline at ${path} was accepted for ${named(record)}, and ${named(placed)} places its ` +
       `baseline at the same path under baselines.path ${JSON.stringify(template.source)}; ` +

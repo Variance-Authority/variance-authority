@@ -1,5 +1,6 @@
+/** What GitHub Actions says about the run a command is in, read once from the environment, and how a step hands it an output. */
+
 // compass: variance-authority.retention
-/** What a workflow host says about a run, and how a step hands it an output. */
 
 /** What the host says about this run. Every field is absent off a host. */
 export interface HostRun {
@@ -31,6 +32,22 @@ export function hostRunOf(env: NodeJS.ProcessEnv): HostRun {
     ...(run === undefined ? {} : { run }),
     ...(attempt === undefined ? {} : { attempt }),
   };
+}
+
+/** The branch a pull request targets, or the branch a push or a dispatch runs on. */
+export function lineOf(run: HostRun): string | undefined {
+  if (run.event === 'pull_request' || run.event === 'pull_request_target') return run.baseRef;
+  return run.ref?.startsWith('refs/heads/') === true ? run.ref.slice('refs/heads/'.length) : undefined;
+}
+
+/**
+ * The pull request a run draws, as `pr-<n>`: the segment its own cache keys and
+ * directories carry. A `pull_request` run's ref is `refs/pull/<n>/merge`; a
+ * `pull_request_target` run checks out the base, so it draws nothing of the change.
+ */
+export function pullOf(run: HostRun): string | undefined {
+  const pull = run.event === 'pull_request' ? /^refs\/pull\/(\d+)\/merge$/u.exec(run.ref ?? '')?.[1] : undefined;
+  return pull === undefined ? undefined : `pr-${pull}`;
 }
 
 /** One output of a step, as `$GITHUB_OUTPUT` reads it. */

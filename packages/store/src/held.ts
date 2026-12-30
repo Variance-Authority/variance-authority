@@ -73,36 +73,62 @@ export async function held(root: string, query: HeldQuery): Promise<readonly str
   const found: string[] = [];
   const named = query.template.source.split('/');
   const enters = (name: string): boolean =>
-    identityOfPartition(name) === undefined && (!name.startsWith('.') || named.includes(name));
+    searched(name) && identityOfPartition(name) === undefined && (!name.startsWith('.') || named.includes(name));
   for await (const { directory, under, entries } of walk(root, enters)) {
     for (const entry of entries) {
-      const path = under === '' ? entry.name : `${under}/${entry.name}`;
       if (isRecord(entry)) {
-        const stem = path.slice(0, -'.json'.length);
+        const stem = pathOf(under, entry);
         if (!query.template.matches(stem, query.engine) || query.planned.has(stem)) continue;
         if (query.widened?.(stem) !== true) found.push(stem);
         continue;
       }
       if (!entry.isDirectory() || identityOfPartition(entry.name) !== query.digest) continue;
+      const path = beneath(under, entry.name);
       const inside = await orAbsent(() => readdir(join(directory, entry.name), { withFileTypes: true }), directory);
       for (const record of inside ?? []) {
         if (!isRecord(record)) continue;
         const leaf = record.name.slice(0, -'.json'.length);
         if (query.planned.has(`${path}/${leaf}`)) continue;
-        found.push(under === '' ? decoded(leaf) : `${under}/${decoded(leaf)}`);
+        found.push(beneath(under, decoded(leaf)));
       }
     }
   }
   return found.sort();
 }
 
+/** The path of every record under the root, whoever wrote it, in the directories `enters` allows. */
+export async function* recordPaths(root: string, enters: (name: string) => boolean): AsyncGenerator<string> {
+  for await (const { under, entries } of walk(root, enters)) {
+    for (const entry of entries) if (isRecord(entry)) yield pathOf(under, entry);
+  }
+}
+
 /**
- * Whether any record is under the root, whoever wrote it. It stops at the first
- * one, and passes over the render cache, which a first run fills as it paints.
+ * Whether any record is under the root. It stops at the first one, and passes
+ * over the render cache, which a first run fills as it paints.
  */
 export async function holdsAny(root: string): Promise<boolean> {
-  for await (const { entries } of walk(root, () => true)) if (entries.some(isRecord)) return true;
+  for await (const _path of recordPaths(root, searched)) return true;
   return false;
+}
+
+/** A record's path under the root, without its extension. */
+function pathOf(under: string, record: Dirent): string {
+  return beneath(under, record.name.slice(0, -'.json'.length));
+}
+
+/** A name's path under the root, given its directory's. The root's own is empty. */
+function beneath(under: string, name: string): string {
+  return under === '' ? name : `${under}/${name}`;
+}
+
+/**
+ * Whether a store in use is searched in a directory of this name. Not in
+ * `node_modules`, and not in `by-document`, the render cache, which is keyed by
+ * document digest and names no subject.
+ */
+function searched(name: string): boolean {
+  return name !== 'node_modules' && name !== 'by-document';
 }
 
 /** One directory of the store, and its path under the root. */
@@ -118,10 +144,9 @@ interface Walked {
  * places baselines anywhere in the repository and an old `beside` partition
  * could be anywhere too.
  *
- * Never descended into: `node_modules`, and `by-document`, the render cache,
- * which is keyed by document digest and names no subject. `enters` refuses the
- * rest by name: {@link held} a directory whose name starts with `.` unless the
- * template names it, and a partition, which it reads itself when it is its own
+ * `enters` refuses a directory by name. {@link held} refuses, beyond what
+ * {@link searched} does, one whose name starts with `.` unless the template
+ * names it, and a partition, which it reads itself when it is its own
  * identity's — baselines of another are ones this run has no opinion about.
  */
 async function* walk(directory: string, enters: (name: string) => boolean, under = ''): AsyncGenerator<Walked> {
@@ -130,9 +155,8 @@ async function* walk(directory: string, enters: (name: string) => boolean, under
   if (entries === null) return;
   yield { directory, under, entries };
   for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name === 'by-document') continue;
-    if (!enters(entry.name)) continue;
-    yield* walk(join(directory, entry.name), enters, under === '' ? entry.name : `${under}/${entry.name}`);
+    if (!entry.isDirectory() || !enters(entry.name)) continue;
+    yield* walk(join(directory, entry.name), enters, beneath(under, entry.name));
   }
 }
 

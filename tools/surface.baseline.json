@@ -4615,11 +4615,13 @@
         "ImageReader": "type",
         "KEPT": "const",
         "KeptAs": "type",
+        "Laid": "interface",
         "RenderCacheBound": "interface",
         "RenderCacheSwept": "interface",
         "createDurableStore": "function",
         "familyOf": "function",
         "isKeptImage": "function",
+        "layBaselines": "function",
         "parseBaselinePath": "function",
         "renderCacheIn": "function",
         "sweepRenderCache": "function"

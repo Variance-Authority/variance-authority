@@ -315,13 +315,14 @@ you copy the job.
 A reviewer reads the report and ticks the box the comment carries under **To
 accept**, which the action's `tick-to-accept` input puts there. The tick runs the
 pull request's check again, and that run accepts every changed subject, compares
-again, and saves the baseline root into the pull request's own cache scope. A
+again, and saves the accepted baselines in a cache entry of the pull request's own. A
 subject that is still unstable, an observation that errored, or a subject that
 was not observed fails that second comparison even right after an accept. The
 check is then red and names it, and the accept is saved all the same, so one such
-subject costs no other subject its baseline. The pull request's later runs read
-that scope first, so they compare against what you accepted there even after
-`main` moves.
+subject costs no other subject its baseline. The pull request's later runs
+restore the newest baselines saved on `main`, then lay the accepted ones over
+them. A subject you accepted there compares against what you accepted, and every
+other subject against `main`.
 
 Only a reviewer with write access counts, and the accepting run's log names them.
 The box belongs to the head it was written for, so a push brings a new one, and a
@@ -334,8 +335,8 @@ whether the pull request's check was green, red, unfinished, or never run becaus
 the project is new: you judge a change on its pull request, and what you merge is
 what `main` draws. The push saves as the tick's run does, so a push whose
 second comparison fails is red and still records what `main` renders. Every
-pull request that holds no accept of its own compares against the newest store
-saved on `main`, including one that was already open when that push landed.
+pull request, including one that was already open when that push landed, compares
+against the newest store saved on `main`, except for the subjects accepted on it.
 
 A dispatch is the third. Run the workflow from the Actions tab with **accept**
 ticked, and it accepts what that branch renders into the branch's own cache

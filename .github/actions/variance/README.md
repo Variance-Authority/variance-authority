@@ -600,6 +600,12 @@ failed run and says which tests fail with the merge and pass without it.
 - **Put the change back** later with the Revert button of the merged revert, and
   push the fix to the branch GitHub makes for it.
 
+For an agent that answers reverts,
+[these steps](https://github.com/Variance-Authority/variance-authority/blob/main/packages/cli/skills/variance-testing/references/answer-a-revert.md)
+say what to check before it merges one, how it proves that the main branch
+recovered, and when it stops. They come with `@variance-authority/cli`, in its
+`variance-testing` skill.
+
 An open revert holds back the next one, because merging it changes what the next
 run shows. When two merges broke the branch, the second is reverted after a later
 run fails with the first out of the way. Each job that fails searches on its own,
