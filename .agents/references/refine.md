@@ -206,7 +206,9 @@ against [`escapes`](escapes.md), and gives one verdict:
   building will show is written; a placeholder is not. Nothing is decided: complete
   the brief and ask again. It is not a review.
 - **build** — put `idea: build` on the issue. Code may start. An edit to the
-  issue's body after that needs the review again, and CI enforces it.
+  issue's body after that needs the review again, and CI enforces it. A wider
+  scope is such an edit: written as a comment, it is reviewed by nobody and CI
+  does not see it.
 - **yes, but** — a part should not happen. Cut it from the issue. A cut taken
   whole is **build**: it only shrinks the change, and shrinking is what the
   review is for. Answering the rejection with evidence instead, or changing
