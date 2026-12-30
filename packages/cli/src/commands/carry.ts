@@ -199,24 +199,16 @@ export function carryPlan(input: CarryInput): CarryPlan {
   // Every restore ends with the other mainlines, so a line that saves none,
   // pushed to or targeted by a pull request, restores what a mainline saved.
   const mainlines = 'names' in input.mainlines ? input.mainlines.names.filter((name) => name !== line) : [];
-  const keyed = (artifact: string, paths: readonly string[], prefix: string, restoreFrom: string | undefined): void => {
-    if (line === undefined || run.sha === undefined) {
-      notes.push(offHost(artifact));
-      return;
-    }
-    const at = `variance-${prefix}:${line}:`;
-    if (direction === 'save') {
-      if (run.run === undefined || run.attempt === undefined) {
-        notes.push(`${artifact} is not saved: the host named no run to key it by`);
-        return;
-      }
-      cached.push({ artifact, paths, key: `${at}${run.sha}-${run.run}-${run.attempt}` });
-      return;
-    }
-    const from = restoreFrom ?? run.sha;
-    const fallback = mainlines.map((name) => `variance-${prefix}:${name}:`);
-    cached.push({ artifact, paths, key: `${at}${from}`, restoreKeys: [`${at}${from}-`, at, ...fallback] });
+  const said = (entry: Cached | string): Cached | undefined => {
+    if (typeof entry !== 'string') return entry;
+    notes.push(entry);
+    return undefined;
   };
+  const keep = (entry: Cached | undefined): void => {
+    if (entry !== undefined) cached.push(entry);
+  };
+  const keyed = (artifact: string, paths: readonly string[], prefix: string, base?: string): void =>
+    keep(said(entryOf(direction, run, { artifact, paths, prefix, line, base, fallback: mainlines })));
 
   if (config?.baselines?.kind === 'directory' && config.baselines.carry === 'actions-cache') {
     // Keyed by this commit, so a re-run of it finds what an accept in it saved,
@@ -224,12 +216,13 @@ export function carryPlan(input: CarryInput): CarryPlan {
     // request keeps the subjects it accepted under its own number and never the
     // whole root, which would hide every baseline its base saves after it.
     const accepted = acceptedLayer(config, run);
-    if (accepted === undefined || direction === 'restore') keyed('baselines', [config.baselines.root], `${config.project}-baselines`, undefined);
-    const own = accepted === undefined ? undefined : underPull('accepted', [accepted], `${config.project}-accepted`, direction, run);
-    if (own !== undefined) cached.push(own);
+    if (accepted === undefined || direction === 'restore') keyed('baselines', [config.baselines.root], `${config.project}-baselines`);
+    if (accepted !== undefined) {
+      keep(said(entryOf(direction, run, { artifact: 'accepted', paths: [accepted], prefix: `${config.project}-accepted`, line: pullOf(run) })));
+    }
   }
   if (config?.reportCarry === 'actions-cache') {
-    keyed('report', [config.report, config.images], `${config.project}-report`, undefined);
+    keyed('report', [config.report, config.images], `${config.project}-report`);
   }
   if (config?.reportCarry === 'share') notes.push('the report is carried by `variance share`');
 
@@ -255,7 +248,12 @@ export function carryPlan(input: CarryInput): CarryPlan {
     }
   }
 
-  const pushed = pushedOf(direction, input.root, run, input.suites ?? []);
+  // Only a pull request has a last push, and only a suite the host carries.
+  const pull = pullOf(run);
+  const pushed =
+    pull === undefined || !(input.suites ?? []).some((suite) => suite.carry === 'actions-cache' || suite.carry === 'share')
+      ? undefined
+      : said(entryOf(direction, run, { artifact: 'pushed', paths: [resolve(input.root, PUSHED)], prefix: 'pushed', line: pull }));
   const store = config?.baselines;
   return {
     direction,
@@ -274,24 +272,33 @@ export function carryPlan(input: CarryInput): CarryPlan {
   };
 }
 
-/** What the pull request's last push ran, under its own key. */
-function pushedOf(direction: CarryDirection, root: string, run: HostRun, suites: readonly DeclaredSuite[]): Cached | undefined {
-  if (!suites.some((suite) => suite.carry === 'actions-cache' || suite.carry === 'share')) return undefined;
-  return underPull('pushed', [resolve(root, PUSHED)], 'pushed', direction, run);
+/** What one entry is keyed by: a branch, or a pull request, whose entries no other line restores. */
+interface Keying {
+  readonly artifact: string;
+  readonly paths: readonly string[];
+  readonly prefix: string;
+  readonly line: string | undefined;
+  /** The commit a restore asks for first, when it is not this run's own. */
+  readonly base?: string | undefined;
+  /** The other lines a restore ends with. */
+  readonly fallback?: readonly string[];
 }
 
 /**
- * An artifact only the pull request itself restores, keyed by its number. A
- * restore asks for this commit's first, so a re-run finds what its own first
- * attempt kept, then for the newest under the pull request.
+ * The entry an artifact is carried in, or why it has none. A restore asks for
+ * its commit's first, so a re-run finds what its own first attempt kept, then
+ * for the newest under the line.
  */
-function underPull(artifact: string, paths: readonly string[], prefix: string, direction: CarryDirection, run: HostRun): Cached | undefined {
-  const pull = pullOf(run);
-  if (pull === undefined || run.sha === undefined) return undefined;
-  const at = `variance-${prefix}:${pull}:`;
-  if (direction === 'restore') return { artifact, paths, key: `${at}${run.sha}`, restoreKeys: [at] };
-  if (run.run === undefined || run.attempt === undefined) return undefined;
-  return { artifact, paths, key: `${at}${run.sha}-${run.run}-${run.attempt}` };
+function entryOf(direction: CarryDirection, run: HostRun, keying: Keying): Cached | string {
+  const { artifact, paths, prefix, line, base, fallback = [] } = keying;
+  if (line === undefined || run.sha === undefined) return offHost(artifact);
+  const at = `variance-${prefix}:${line}:`;
+  if (direction === 'save') {
+    if (run.run === undefined || run.attempt === undefined) return `${artifact} is not saved: the host named no run to key it by`;
+    return { artifact, paths, key: `${at}${run.sha}-${run.run}-${run.attempt}` };
+  }
+  const from = `${at}${base ?? run.sha}`;
+  return { artifact, paths, key: from, restoreKeys: [`${from}-`, at, ...fallback.map((name) => `variance-${prefix}:${name}:`)] };
 }
 
 /**

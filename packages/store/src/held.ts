@@ -83,7 +83,7 @@ export async function held(root: string, query: HeldQuery): Promise<readonly str
         continue;
       }
       if (!entry.isDirectory() || identityOfPartition(entry.name) !== query.digest) continue;
-      const path = under === '' ? entry.name : `${under}/${entry.name}`;
+      const path = beneath(under, entry.name);
       const inside = await orAbsent(() => readdir(join(directory, entry.name), { withFileTypes: true }), directory);
       for (const record of inside ?? []) {
         if (!isRecord(record)) continue;
@@ -114,12 +114,16 @@ export async function holdsAny(root: string): Promise<boolean> {
 
 /** A record's path under the root, without its extension. */
 function pathOf(under: string, record: Dirent): string {
-  const leaf = record.name.slice(0, -'.json'.length);
-  return under === '' ? leaf : `${under}/${leaf}`;
+  return beneath(under, record.name.slice(0, -'.json'.length));
+}
+
+/** A name's path under the root, given its directory's. The root's own is empty. */
+function beneath(under: string, name: string): string {
+  return under === '' ? name : `${under}/${name}`;
 }
 
 /** One directory of the store, and its path under the root. */
-export interface Walked {
+interface Walked {
   readonly directory: string;
   readonly under: string;
   readonly entries: readonly Dirent[];
@@ -137,7 +141,7 @@ export interface Walked {
  * template names it, and a partition, which it reads itself when it is its own
  * identity's — baselines of another are ones this run has no opinion about.
  */
-export async function* walk(directory: string, enters: (name: string) => boolean, under = ''): AsyncGenerator<Walked> {
+async function* walk(directory: string, enters: (name: string) => boolean, under = ''): AsyncGenerator<Walked> {
   // bound: the entries of the directories above the one being read.
   const entries = await orAbsent(() => readdir(directory, { withFileTypes: true }), directory);
   if (entries === null) return;
@@ -145,11 +149,11 @@ export async function* walk(directory: string, enters: (name: string) => boolean
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name === 'by-document') continue;
     if (!enters(entry.name)) continue;
-    yield* walk(join(directory, entry.name), enters, under === '' ? entry.name : `${under}/${entry.name}`);
+    yield* walk(join(directory, entry.name), enters, beneath(under, entry.name));
   }
 }
 
-export function isRecord(entry: Dirent): boolean {
+function isRecord(entry: Dirent): boolean {
   return entry.isFile() && entry.name.endsWith('.json');
 }
 

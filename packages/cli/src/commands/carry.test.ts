@@ -151,7 +151,7 @@ describe('what a pull request\'s last push ran', () => {
       artifact: 'pushed',
       paths: [join(root, '.variance/pushed')],
       key: `variance-pushed:pr-3:${SHA}`,
-      restoreKeys: ['variance-pushed:pr-3:'],
+      restoreKeys: [`variance-pushed:pr-3:${SHA}-`, 'variance-pushed:pr-3:'],
     });
     expect(githubOutput(plan)).toContain(`pushed-key=variance-pushed:pr-3:${SHA}\n`);
   });
@@ -180,7 +180,7 @@ describe('what a pull request\'s last push ran', () => {
   it('is told to a person with its key and the keys a restore falls back to', () => {
     const text = carryText(carryPlan({ direction: 'restore', root, suites: SHARED, run: PULL, mainlines: MAIN }));
 
-    expect(text).toContain(`pushed: variance-pushed:pr-3:${SHA}\n  ${join(root, '.variance/pushed')}\n  then\n    variance-pushed:pr-3:\n`);
+    expect(text).toContain(`pushed: variance-pushed:pr-3:${SHA}\n  ${join(root, '.variance/pushed')}\n  then\n    variance-pushed:pr-3:${SHA}-\n    variance-pushed:pr-3:\n`);
   });
 });
 
@@ -205,7 +205,7 @@ describe('baselines and a report', () => {
         artifact: 'accepted',
         paths: ['/r/.variance/accepted/shop/pr-3'],
         key: `variance-shop-accepted:pr-3:${SHA}`,
-        restoreKeys: ['variance-shop-accepted:pr-3:'],
+        restoreKeys: [`variance-shop-accepted:pr-3:${SHA}-`, 'variance-shop-accepted:pr-3:'],
       },
       {
         artifact: 'report',
@@ -297,6 +297,7 @@ describe('the output the host reads', () => {
       'VARIANCE_CARRY_END',
       `accepted-key=variance-shop-accepted:pr-3:${SHA}`,
       'accepted-restore-keys<<VARIANCE_CARRY_END',
+      `variance-shop-accepted:pr-3:${SHA}-`,
       'variance-shop-accepted:pr-3:',
       'VARIANCE_CARRY_END',
       'baselines-root=/r/.variance/baselines',

@@ -131,4 +131,12 @@ describe('where a pull request keeps what it accepted', () => {
     expect(acceptedLayer(cached, push(sha('1'), '1'))).toBeUndefined();
     expect(acceptedLayer({ ...cached, baselines: { kind: 'directory', root: '/r/baselines' } }, pull(sha('1'), '1'))).toBeUndefined();
   });
+
+  it('says so when a host names no run to keep the accepts under', () => {
+    const { run: _run, ...unnumbered } = pull(sha('1'), '1');
+    const plan = carryPlan({ direction: 'save', root: '/r', config: configIn('/r'), run: unnumbered, mainlines: { names: ['main'] } });
+
+    expect(plan.cached).toEqual([]);
+    expect(plan.notes).toContain('accepted is not saved: the host named no run to key it by');
+  });
 });
