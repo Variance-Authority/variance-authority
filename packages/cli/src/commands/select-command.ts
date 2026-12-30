@@ -19,6 +19,7 @@ import { readOnce, selectionOnce, type Cutting } from './select-recorded.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { selectionOf } from './select-tested-state.js';
 import { testedDecision } from './select-tested.js';
+import { withUntested } from './select-untested.js';
 import { formatSelection, selectionNotes, type SelectFormat } from './select.js';
 import { recordedOrMainline, type FoundRecord } from './suite-base.js';
 
@@ -90,7 +91,7 @@ export async function selectSuite(request: SuiteRequest): Promise<SuiteReading> 
     }
     return await budgetedSuite({ ...request, budget: request.budget }, selectSuite);
   }
-  return await readSuite(request);
+  return withUntested(await readSuite(request));
 }
 
 /** Read the change and its queue decision, or use the ones the planner handed on. */
