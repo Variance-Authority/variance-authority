@@ -236,7 +236,8 @@ export function withTestSelection(
   const coverageFile = recordFileFor(root, configRoot, options);
   const mode = options.mode ?? 'presence';
   const run = runFor(coverageFile, root, mode);
-  // A shard leaves the other shards' files out of this run's record.
+  // A shard leaves the other shards' files out of this run's record. A file named on the command line stays
+  // unsaid: `narrowed` cannot tell it from an option's value, and a whole run said part would read the mainline.
   if (shardArgument(process.argv) !== undefined) run.part = true;
 
   const setupId = seamModuleId(configRoot, run, 'setup');

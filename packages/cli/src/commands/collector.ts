@@ -328,17 +328,16 @@ export interface Collector {
    * its shards on, handed over so a collector that records execution records
    * that same time rather than timing the subject again. A subject the run did
    * not time is not in it.
-   *
-   * `run.part` says the run left subjects of the suite out — a shard, a
-   * `--subjects` cut, a `--since` skip — so an execution record says it holds
-   * part of the suite.
    */
   close(costs?: ReadonlyMap<string, number>, run?: ClosedRun): Promise<void>;
 }
 
 /** What the run tells a collector as it closes it. */
 export interface ClosedRun {
-  /** The run left subjects of the suite out. */
+  /**
+   * The run left subjects of the suite out — a shard, a `--subjects` cut, a
+   * `--since` skip — so an execution record says it holds part of the suite.
+   */
   readonly part?: true;
 }
 

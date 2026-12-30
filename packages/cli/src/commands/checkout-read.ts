@@ -16,7 +16,7 @@
 import type { OwnLayer, OwnState } from '@variance-authority/sense/record-location';
 import type { Repin, RepinRefusal } from '@variance-authority/sense/job-record';
 import { ask, countPast } from '../clone-cut.js';
-import type { MainlineRecord } from './mainline-base.js';
+import { mainlineRead, type MainlineRecord } from './mainline-base.js';
 
 /** Test files a state lists by name; past it, a count. */
 const LISTED = 20;
@@ -51,10 +51,10 @@ export async function checkoutRead(
     statesRead(layer.ran, offHead) + casedRead;
 }
 
-/** The note for a file asked of the mainline record `beside`, because this checkout's own holds part of the suite and nothing of the file. */
-export function besideRead(suite: string, beside: Pick<MainlineRecord, 'mainline' | 'commit'>): string {
-  return `record of "${suite}": read from mainline ${beside.mainline} at ${short(beside.commit)}, because this checkout's own ` +
-    'holds part of the suite and no test it ran loaded the file; the test files it ran here, and those no longer on disk, are not read from it';
+/** {@link mainlineRead}'s note for a file asked of the mainline record `read`, because this checkout's own holds part of the suite and nothing of the file. */
+export function besideRead(read: MainlineRecord): string {
+  return `${mainlineRead(read)}; asked of it because this checkout's own record holds part of the suite and no test it ran loaded the file; ` +
+    'the test files it ran here, and those no longer on disk, are not read from it';
 }
 
 /**

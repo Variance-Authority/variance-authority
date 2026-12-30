@@ -108,7 +108,8 @@ export function selectingFilter(
     for (const line of told ? lines.slice(0, 1) : lines) say(line);
     told = true;
     const filtered = [...kept(selection, found, (path) => projectPath(options.root, path))];
-    if (filtered.length < testPaths.length) leftOut = true;
+    // The project's own filter is part of the suite's definition: only the selection's cut leaves files out.
+    if (filtered.length < found.length) leftOut = true;
     if (selection.placing !== undefined) (placing ??= []).push(...placed(selection, found, (path) => projectPath(options.root, path)));
     // Called once per project: what each keeps is added to the one cut, which
     // is on disk, and named in the environment, before any worker forks.

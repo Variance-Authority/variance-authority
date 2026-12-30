@@ -330,10 +330,10 @@ async function observeAll(
   // Closed here rather than by the caller: a Storybook collector writes the
   // journal as it closes, and `journeys` below reads that journal. Closed after
   // the report, the report carried the run before this one, or nothing at all.
-  // A shard, a `--subjects` cut or a `--since` skip leaves subjects of the suite
-  // out, and the record says it holds part of it.
-  const leftOut = options.shard !== undefined || isSlice({ notObserved }) || (selected?.skipped.size ?? 0) > 0;
-  await deps.collector.close(costsOf({ observations }), leftOut ? { part: true } : {});
+  // A shard or a `--subjects` cut is a slice; a slice or a `--since` skip leaves
+  // subjects of the suite out, and the record says it holds part of it.
+  const sliced = isSlice({ notObserved }) || options.shard !== undefined;
+  await deps.collector.close(costsOf({ observations }), sliced || (selected?.skipped.size ?? 0) > 0 ? { part: true } : {});
 
   const intent = options.intent ?? config.intent;
   const at = deps.now();
@@ -466,7 +466,7 @@ async function observeAll(
   await deps.writeReport(config.report, report);
   // A shard's census is short; what it counts from goes beside it for the merge.
   // A shard that owns every file is still one of the count the merge checks.
-  const part = isSlice(report) || options.shard !== undefined ? suitePartOf(compositions, composed.reading, options.identity?.commit, options.shard) : null;
+  const part = sliced ? suitePartOf(compositions, composed.reading, options.identity?.commit, options.shard) : null;
   if (part !== null) await deps.writeSuitePart?.(config.report, part);
   return report;
 }

@@ -571,8 +571,9 @@ machine holds, and no such line. `--execution <path>` reads that record and asks
 the share nothing.
 
 Your checkout's own record may hold part of a suite: its first run, and every
-run since, left test files out and said so, as a shard, a `--subjects` cut or a
-runner's file filter does. A file none of those runs loaded is answered from the
+run since, left test files out and said so, as a shard, a `--subjects` cut, a
+selection that skipped files, or a file filter under Vitest or Jest does. A file
+none of those runs loaded is answered from the
 mainline's record this machine holds, and the `record of "<suite>":` line says
 so. That answer leaves out the test files your checkout ran and those no longer
 on disk, since the mainline's runs of them are no longer yours. A record of the

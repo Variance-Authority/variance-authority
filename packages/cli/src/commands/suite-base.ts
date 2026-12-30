@@ -197,12 +197,13 @@ export async function mainlineBeside(root: string, found: FoundRecord): Promise<
   if (found.origin !== 'own' || found.suite === undefined) return undefined;
   const { testCoverageFile } = await import('@variance-authority/sense/record-location');
   const { readCommitRuns } = await import('@variance-authority/sense/commit-runs');
+  // The suite's record, not `found.at`: that may be a view over it, whose runs record says nothing of the part.
   const runs = await readCommitRuns(testCoverageFile(root, { suite: found.suite })).catch(() => undefined);
   if (runs?.part !== true) return undefined;
   const { declared } = await namedSuite(root, found.suite);
   const read = await mainlineBase(root, declared, { fetch: 'never' });
   if (read === undefined || 'miss' in read) return undefined;
-  return mainlineFound(read, { suite: read.suite }, besideRead(read.suite, read));
+  return mainlineFound(read, { suite: read.suite }, besideRead(read));
 }
 
 /**

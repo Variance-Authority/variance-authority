@@ -122,7 +122,11 @@ async function ranHere(origin: string, first: string, question: Question): Promi
 async function answered(worktree: string): Promise<{ refused: boolean; tests: Record<Test, Reach> }> {
   const argv = ['--file', 'src/total.ts', '--root', worktree, '--suite', 'unit'];
   const answer = await covering(parseCoveringArgs(readFlags(argv, 'covering', flagsFor('covering'), synopsisFor('covering'))))
-    .catch((error: unknown) => ({ refused: String(error) }));
+    .catch((error: unknown) => {
+      // Only the own record's answer that no test it ran loaded the file is a refusal; any other throw fails the case.
+      if (String(error).includes('`src/total.ts` is not in the index at') && String(error).includes('suites/unit/coverage.bin')) return { refused: String(error) };
+      throw error;
+    });
   const tests = { ran: 'none', unrun: 'none', deleted: 'none' } as Record<Test, Reach>;
   if ('refused' in answer) return { refused: true, tests };
   // A test that ran the file is named in the range it ran, marked when it ran it only while the module loaded.

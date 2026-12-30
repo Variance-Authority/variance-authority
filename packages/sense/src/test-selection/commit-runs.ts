@@ -51,7 +51,7 @@ import { dropsCasesWithoutAny, layCases, recordedTexts, textsOf, unansweredOver,
 import { casesRan } from './case-last-run.js';
 import { inputsOf } from './case-readings.js';
 import { casesRecordedOver, recordOfCases, withCaseSections, withoutChecks } from './case-record.js';
-import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { commitRunsFile, heldCommitRuns, readCommitRuns } from './commit-runs-read.js';
 import { commitRunsText, storyRunsOver, withoutStoryRuns } from './commit-runs-text.js';
 import { askCoverageFile } from './coverage-file.js';
 import { decodeExecutionTests } from './execution-format.js';
@@ -464,29 +464,6 @@ export function commitRunsAfter(
  */
 export async function writeCommitRuns(to: string, record: CommitRuns): Promise<void> {
   await writeCoverageBytes(to, Buffer.from(commitRunsText(record)));
-}
-
-/**
- * The record a writer lays its run over: {@link readCommitRuns}, except that a
- * record this cannot read is no record to carry forward. The writer then
- * writes a fresh one, which places no test it did not run, and `warn` is told
- * so, naming the file. Refusing would leave the same fresh record to be
- * written by hand, after deleting this one, and would fail every run until then.
- */
-export async function heldCommitRuns(
-  coverageFile: string,
-  warn: (line: string) => void = (line) => console.warn(`variance-authority: ${line}`),
-  over?: string,
-): Promise<CommitRuns | undefined> {
-  try {
-    return await readCommitRuns(coverageFile, over);
-  } catch (error) {
-    warn(
-      `${error instanceof Error ? error.message : String(error)}; this run writes it afresh, so it says ` +
-        'where each test last ran only as an assumption until the runs at one commit together observe every test.',
-    );
-    return undefined;
-  }
 }
 
 /**

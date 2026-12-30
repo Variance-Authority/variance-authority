@@ -17,8 +17,9 @@ record this machine holds, and no such line. `--execution` reads the record it
 names and asks the share nothing.
 
 When the checkout's own record holds part of a suite (its first run, and every
-run since, left test files out and said so, as a shard, a `--subjects` cut or a
-runner's file filter does), a file none of those runs loaded is answered from the
+run since, left test files out and said so, as a shard, a `--subjects` cut, a
+selection that skipped files, or a file filter under Vitest or Jest does), a file
+none of those runs loaded is answered from the
 mainline's record this machine holds, and the `record of` line says so. The test
 files the checkout ran, and those no longer on disk, are left out of that answer.
 A record of the whole suite, or one whose runner did not say what it left out,
