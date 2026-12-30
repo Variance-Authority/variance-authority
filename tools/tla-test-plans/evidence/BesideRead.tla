@@ -9,7 +9,7 @@
 \* Leaves out: a file the own run did load, whose other tests need a read per test (#3200);
 \*   which mainline record is read, `mainlineBase`'s choice, even one newer than HEAD; and how
 \*   an edited text is framed.
-\* Held by: `mainlineBeside` in `packages/cli/src/commands/suite-base.ts` and `besideIndex`
+\* Held by: `besideOf` in `packages/cli/src/commands/suite-base.ts` and `besideIndex`
 \*   in `packages/cli/src/commands/covering-beside.ts`, through `covering-beside.tla.test.ts`
 \*   beside them. The records are written by the test; no runner runs.
 EXTENDS Sequences, FiniteSets, TLC, Json

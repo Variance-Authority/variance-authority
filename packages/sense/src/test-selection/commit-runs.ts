@@ -134,7 +134,7 @@ export interface CommitRuns {
   /**
    * The record was laid on nothing, and every run since left test files of the
    * suite out: it holds part of the suite, and a reader may answer for the
-   * rest from another record (`mainlineBeside`). A run not known to have left
+   * rest from another record (`SuiteBase`'s `beside`). A run not known to have left
    * files out clears it, and nothing sets it again over a record.
    */
   readonly part?: true;

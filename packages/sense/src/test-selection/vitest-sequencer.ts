@@ -156,6 +156,12 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
     /** Has the selection dropped any file handed to this sequencer, through `shard` or `sort`. */
     #dropped = false;
 
+    /** The selection dropped a file handed to it, which leaves test files of the suite out. */
+    #drop(): void {
+      this.#dropped = true;
+      options.leftFilesOut?.();
+    }
+
     /**
      * What Vitest does for its own `RandomSequencer` only: a seed when none was
      * given, on the config its workers are handed. Asked by the banner, which
@@ -203,7 +209,7 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
       told = true;
       const keeping = new Set(kept);
       const mine = part.take.map((at) => across[at]!).filter((file) => keeping.has(file));
-      if (mine.length === 0 && kept.length > 0) this.#dropped = true;
+      if (mine.length === 0 && kept.length > 0) this.#drop();
       return mine;
     }
 
@@ -267,10 +273,7 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
       }
       const selection = await asked;
       const runs = [...kept(selection, files, (file) => name(moduleOf(file)))];
-      if (runs.length < files.length) {
-        this.#dropped = true;
-        options.leftFilesOut?.();
-      }
+      if (runs.length < files.length) this.#drop();
       const cut = cutOf(selection, runs.map(moduleOf), options.root);
       if (cut.size > 0) options.cut?.(cut);
       return runs;

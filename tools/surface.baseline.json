@@ -4412,7 +4412,6 @@
         "cutTestFile": "function",
         "instrumentModule": "function",
         "observeTestFile": "function",
-        "recordingOf": "function",
         "registerRecording": "function",
         "startRecording": "function"
       },

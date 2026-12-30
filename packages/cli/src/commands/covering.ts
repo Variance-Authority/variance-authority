@@ -30,6 +30,8 @@
  * on demand, off the file graph, in [`covering-reach.ts`](./covering-reach.ts).
  */
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { ChangingCommit, CoveringChange, CoveringRegion } from '@variance-authority/sense/covering';
 import type { CoveringTest, ExecutionTest, ExecutionIndex, RangeState } from '@variance-authority/sense/execution';
@@ -37,7 +39,7 @@ import type { HeldLines } from '@variance-authority/sense/change';
 import { OperatorError } from '../exit.js';
 import { answerGap, GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { refusalGap } from './refusal-gap.js';
-import { mainlineBeside, type FoundRecord, type RecordSource } from './suite-base.js';
+import type { FoundRecord, RecordSource } from './suite-base.js';
 import { cutGap, probesGap, probesNote, type CutGap, type ProbesGap } from './probes-gap.js';
 import { hopsToTests } from './covering-reach.js';
 import { calledInto, coveringFiles, type CoveringFile } from './covering-files.js';
@@ -255,7 +257,12 @@ export interface Covering {
  * @param graph The checkout's file graph, read at most once for the whole
  * invocation: a caller asking several suites hands every one the same.
  */
-export async function covering(request: CoveringQuestion, graph: Graph = graphOnce(request.root), beside?: Beside): Promise<Covering> {
+export function covering(request: CoveringQuestion, graph: Graph = graphOnce(request.root)): Promise<Covering> {
+  return answered(request, graph);
+}
+
+/** {@link covering}'s answer, read from `beside`'s record instead when one is given. */
+async function answered(request: CoveringQuestion, graph: Graph, beside?: Beside): Promise<Covering> {
   // Kept as asked: `request` names the record it read once one is found.
   const original = request;
   let scope: CoveringScope | undefined;
@@ -266,7 +273,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   let where: CoveringWhere | undefined;
   let reached: readonly ExecutionTest[] | undefined;
   // Another record answers the test files `beside` holds: the rest is this one's.
-  const answers = beside === undefined ? undefined : answersBeside(beside.held, request.root);
+  const answers = beside === undefined ? undefined : answersBeside(beside.held, (file) => existsSync(join(request.root, file)));
   const reader: IndexReader = async (from, changed) => {
     const read = await readIndex(from, changed);
     const recorded = answers === undefined ? read.index : besideIndex(read.index, answers);
@@ -326,7 +333,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     if (!(error instanceof OperatorError)) throw error;
     // The text read here is handed on, so a buffer on standard input is not read again empty.
     const again = text === undefined ? original : { ...original, held: text };
-    const instead = beside === undefined && error.kind === 'unloaded' ? await askedBeside(again, graph, found, whole) : undefined;
+    const instead = beside === undefined && error.kind === 'unloaded' ? await askedBeside(again, graph, found?.beside, whole) : undefined;
     if (instead !== undefined) return instead;
     // The refusal is the answer: a gap that cannot be worked out leaves it standing, never replaces it.
     const older = error instanceof RecordOlder ? { commit: error.commit, record: error.from } : {};
@@ -410,24 +417,22 @@ interface Beside {
 }
 
 /**
- * The answer of the mainline record `mainlineBeside` gives beside the
- * checkout's own record `found`, which holds part of the suite, to a file the
- * own one never loaded. Absent when there is none and when it refuses the file
- * too: the own refusal stands.
+ * The answer of `beside`, the mainline record `suiteBase` reads beside a
+ * checkout's own `own` that holds part of the suite, to a file the own one
+ * never loaded. Absent when there is none and when it refuses the file too:
+ * the own refusal stands.
  */
 async function askedBeside(
   request: CoveringQuestion,
   graph: Graph,
-  found: FoundRecord | undefined,
+  beside: FoundRecord | undefined,
   own: ExecutionIndex | undefined,
 ): Promise<Covering | undefined> {
-  if (found === undefined || own === undefined || request.since !== undefined) return undefined;
+  if (beside === undefined || own === undefined || request.since !== undefined) return undefined;
   const held = new Set(own.tests.map((test) => test.file));
   try {
     // Read bare: the runs this checkout made over uncommitted edits are of test files the own record holds, so none is laid over it.
-    const instead = await mainlineBeside(request.root, found);
-    if (instead === undefined) return undefined;
-    return await covering(request, graph, { found: instead, held });
+    return await answered(request, graph, { found: beside, held });
   } catch (error) {
     if (error instanceof OperatorError) return undefined;
     throw error;
