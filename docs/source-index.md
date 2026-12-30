@@ -57,7 +57,7 @@ with the connection. [Add `variance serve` to your agent's MCP servers](agent-wo
 with or without a `variance.config.json`. `variance-authority-help` runs no daemon. If your config renders
 and there is no report to read yet, `variance serve` does not start, and neither does the daemon. With several agents in one checkout, one
 connection runs it, and when that one closes another takes over. None is started
-in CI or with `--just-answer`.
+in CI, with `--just-answer`, or in a folder outside a git checkout.
 Start the server at the repository root: it keeps the index of the folder it
 starts in, and test runs ask the daemon of the root what changed.
 

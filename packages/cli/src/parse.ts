@@ -172,7 +172,7 @@ export type Parsed =
   | { readonly command: 'daemon' }
   | { readonly command: 'prune' }
   | { readonly command: 'hook' }
-  | { readonly command: 'serve'; readonly config: string; readonly justAnswer?: boolean }
+  | { readonly command: 'serve'; readonly config: string; readonly configNamed?: boolean; readonly justAnswer?: boolean }
   | { readonly command: 'doctor'; readonly config: string; readonly baselines?: true }
   | ParsedComment
   | {
@@ -429,6 +429,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
       return {
         command: 'serve',
         config,
+        ...(flags.values.has('--config') ? { configNamed: true } : {}),
         ...(flags.present.has('--just-answer') ? { justAnswer: true as const } : {}),
       };
 

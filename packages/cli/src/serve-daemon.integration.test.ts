@@ -120,11 +120,25 @@ it('keeps the checkout and serves the workspace tools when no config is written'
   }
 }, 30_000);
 
-it('refuses a config named by path that is not there', () => {
-  const refused = spawnSync(process.execPath, [BIN, 'serve', '--config', 'other.json'], { cwd: root, encoding: 'utf8', input: '' });
+it.each(['other.json', 'variance.config.json'])('refuses %s named by path when it is not there', (named) => {
+  rmSync(join(root, 'variance.config.json'));
+  const refused = spawnSync(process.execPath, [BIN, 'serve', '--config', named], { cwd: root, encoding: 'utf8', input: '' });
   expect(refused.status).toBe(2);
-  expect(refused.stderr).toContain('other.json');
+  expect(refused.stderr).toContain(named);
 }, 20_000);
+
+it('serves a folder outside git, and starts no daemon there', async () => {
+  rmSync(join(root, 'variance.config.json'));
+  rmSync(join(root, '.git'), { recursive: true });
+  const server = connect();
+  try {
+    expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
+  } finally {
+    await server.close();
+  }
+  expect(server.log()).toContain('is not in a git checkout, so no daemon keeps it');
+  expect(server.log()).not.toContain(KEEPING);
+}, 30_000);
 
 it('obeys the root\'s `daemon: false` from a folder that has no config', async () => {
   configure({ daemon: false });

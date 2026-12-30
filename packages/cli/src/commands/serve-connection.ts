@@ -3,12 +3,10 @@
 // compass: variance-authority.report.agent-surface
 
 import { once } from 'node:events';
-import { resolve } from 'node:path';
 import { isCI } from 'ci-info';
 import { loadConfig, loadRenderless } from '../config-load.js';
 import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
-import { DEFAULT_CONFIG } from '../usage.js';
 import type { Launch } from './daemon-run.js';
 
 /**
@@ -20,11 +18,11 @@ import type { Launch } from './daemon-run.js';
  * nothing holds the process.
  */
 export async function serveConnection(
-  parsed: { readonly config: string; readonly justAnswer?: boolean },
+  parsed: { readonly config: string; readonly configNamed?: boolean; readonly justAnswer?: boolean },
   streams: { readonly err: (text: string) => void; readonly launch?: Launch },
 ): Promise<ExitCode> {
   const justAnswer = parsed.justAnswer === true;
-  const renderless = await loadRenderless(parsed.config, parsed.config === resolve(DEFAULT_CONFIG));
+  const renderless = await loadRenderless(parsed.config, parsed.configNamed !== true);
   const config = renderless === undefined ? await loadConfig(parsed.config) : undefined;
   // Heard from before the server reads its input, or an end that comes early is missed.
   const connection = new AbortController();
@@ -35,9 +33,11 @@ export async function serveConnection(
 
   if ((config ?? renderless)?.daemon !== false && !justAnswer && !isCI && streams.launch !== undefined) {
     const { launch, err } = streams;
-    const { keepCheckout } = await import('./daemon-run.js');
+    const [{ keepCheckout }, { topLevel }] = await Promise.all([import('./daemon-run.js'), import('./since.js')]);
+    // A client set up for every project may start the server in a home folder, and nobody asked to have that indexed.
+    if (await topLevel(process.cwd()) === undefined) err(`variance: ${process.cwd()} is not in a git checkout, so no daemon keeps it\n`);
     // The folder the tools answer from, as `variance daemon` keeps it. Every line goes to stderr: stdout is the protocol.
-    await keepCheckout(process.cwd(), launch, { out: err, err }, connection.signal)
+    else await keepCheckout(process.cwd(), launch, { out: err, err }, connection.signal)
       .catch((error: unknown) => err(`variance: no daemon keeps this checkout: ${messageOf(error)}\n`));
   }
   if (!connection.signal.aborted) await once(connection.signal, 'abort');
