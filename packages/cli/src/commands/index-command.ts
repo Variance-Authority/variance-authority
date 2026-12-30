@@ -254,10 +254,10 @@ async function answerable(root: string, { path: index, readStartedAt, listing }:
       ...(progress === undefined ? {} : { progress }),
     });
     if (published?.kept === true) return `questions: kept at ${published.generation}, because the index and the manifests are the ones it was published from`;
-    if (published === undefined || await publishedGeneration(root, index) !== published.generation) {
+    if (published?.line === undefined || await publishedGeneration(root, index) !== published.generation) {
       return unmade(failed, `questions: not published: the value read back from ${at} is not the one this run wrote`);
     }
-    return `questions: published at ${at}${published.whole === undefined ? '' : ` (read whole: ${published.whole})`}`;
+    return published.line;
   } catch (error) {
     return unmade(failed, `questions: not published: ${error instanceof Error ? error.message : String(error)}`);
   }

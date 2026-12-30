@@ -169,8 +169,8 @@ export interface HelpEncoded {
   readonly graphDigest: string;
   /** When `store` is a layer rather than rows: the digest of the rows it lies over, which `layerHelpStore` takes. */
   readonly base?: string | null;
-  /** When rows stood where this is published and allowed no layer: why the whole index was read. */
-  readonly whole?: string | null;
+  /** What an index prints once this is published, with why the whole index was read where it says so; none for a value no index published. */
+  readonly line?: string | null;
 }
 
 /** The chain's answer for a Help value; nothing it holds crosses into JavaScript. */

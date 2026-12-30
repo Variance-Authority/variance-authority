@@ -34,7 +34,11 @@ next, so the design can be read apart from what the diff made of it:
    question it answers, not of its name, and open what comes back. Write the
    list into the report, with `nothing` where nothing does. A second
    implementation is seldom a copy: it is the same question asked by a helper
-   with another name, in another package, or for one more caller.
+   with another name, in another package, or for one more caller. List each
+   message the diff words as well, and ask which other front end prints it, the
+   native binary or the TypeScript command: words both of them build from one
+   record are a second implementation, and the side that knows the fact returns
+   the finished line.
 3. **Gaps.** Compare the diff with your design, one Code rule at a time, and
    quote the rule by its name rather than restating it. The rules this reviewer
    owns are the ones about shape: **One implementation**, **Four roles, and

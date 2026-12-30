@@ -43,8 +43,8 @@ export interface IndexPublication {
   readonly generation: string;
   /** The value published last was kept, because the index and the manifests are the ones it was published from. */
   readonly kept: boolean;
-  /** Why the whole index was read, when a value stood there and could not be updated. */
-  readonly whole?: string;
+  /** What to print of a value published now, as the publish words it; none for one that was kept. */
+  readonly line?: string;
 }
 
 /**
@@ -110,12 +110,12 @@ export async function publishWorkspaceFromIndex(root: string, options: FromIndex
   const encoded = await stepped(options.progress, 'publishing the questions', async () =>
     publishIndexHelp(index, workspaceSnapshotPath(own), entriesOf(publication), targets, await joinedWith(publication)));
   if (encoded === null) return undefined;
-  const { store, head, base, graphDigest, whole } = encoded;
+  const { store, head, base, graphDigest, line } = encoded;
   const tree = drawn(encoded);
   const generation = base === undefined || base === null
     ? workspaceGeneration(await publishStore(own, store, head, tree, graphDigest))
     : await publishLayer(own, base, store, head, tree, graphDigest);
-  return generation === undefined ? undefined : { generation, kept: false, ...(typeof whole === 'string' ? { whole } : {}) };
+  return generation === undefined ? undefined : { generation, kept: false, ...(typeof line === 'string' ? { line } : {}) };
 }
 
 /** What {@link publishHelp} reads and writes. */

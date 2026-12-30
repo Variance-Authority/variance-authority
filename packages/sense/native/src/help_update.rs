@@ -108,7 +108,7 @@ pub(crate) fn update(chain: &OpenedChain, owners: &Ownership, options: &HelpPubl
     // Nothing reads the export list to state its digest: the layer and the rows under it decide the list.
     let exported = { use sha2::Digest as _; crate::digest::of_sha256(&sha2::Sha256::new().chain_update(&digest).chain_update(&rows).finalize()) };
     let head = head_of(Some(&meta_of(options, &drawn)), &exported);
-    Ok(HelpEncoded { store: rows.into(), head: head.into(), tree: Some(tree.into()), graph_digest: drawn, base: Some(digest), whole: None })
+    Ok(HelpEncoded { store: rows.into(), head: head.into(), tree: Some(tree.into()), graph_digest: drawn, base: Some(digest), line: None })
 }
 
 /// Reads `edited` and the packages of the `due` entries, then whatever those readings show is due as well, until

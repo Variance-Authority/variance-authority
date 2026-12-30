@@ -468,8 +468,8 @@ fn publish(
         return Err(missing());
     }
     let grep = SourceTree::read(&tree, "").ok().and_then(|tree| grep_prepared(root, index, &tree));
-    let whole = encoded.whole.map_or_else(String::new, |why| format!(" (read whole: {why})"));
-    Ok(format!("questions: published at {at}{whole}{}", grep.map_or_else(String::new, |line| format!("\n{line}"))))
+    let line = encoded.line.ok_or_else(missing)?;
+    Ok(format!("{line}{}", grep.map_or_else(String::new, |line| format!("\n{line}"))))
 }
 
 fn grep_prepared(root: &str, index: &str, tree: &SourceTree) -> Option<String> {

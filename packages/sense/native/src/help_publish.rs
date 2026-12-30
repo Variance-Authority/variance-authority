@@ -111,8 +111,9 @@ pub struct HelpEncoded {
     /// When `store` is a layer rather than rows of its own: the digest of the rows it lies over, which
     /// `help_store_files::layered` publishes it on.
     pub base: Option<String>,
-    /// When rows stood where this is published and allowed no layer: why the whole index was read.
-    pub whole: Option<String>,
+    /// What an index prints once this is published, with why the whole index was read when rows stood there and
+    /// allowed no layer; none for a value no index published.
+    pub line: Option<String>,
 }
 
 /// The reading of the chain at `index` for the openings in `entries`, by their
@@ -164,11 +165,11 @@ pub(crate) fn publish_index(index: &str, over: &str, mut options: HelpPublish, e
     let observed = observed(&mut options);
     let layers = chain.layers();
     let owners = Ownership::indexed(&options.graph_root, index, layers);
-    let mut whole = None;
+    let mut line = format!("questions: published at {over}");
     if let Some((digest, base)) = crate::help_store_files::base_of(over) {
         match crate::help_update::update(&chain, &owners, &options, entries, targets, mocking, &observed, digest, &base) {
-            Ok(encoded) => return Ok(Some(encoded)),
-            Err(reason) => whole = Some(reason),
+            Ok(encoded) => return Ok(Some(HelpEncoded { line: Some(line), ..encoded })),
+            Err(reason) => line += &format!(" (read whole: {reason})"),
         }
     }
     #[cfg(test)]
@@ -188,7 +189,7 @@ pub(crate) fn publish_index(index: &str, over: &str, mut options: HelpPublish, e
         }
         _ => Vec::new(),
     };
-    held.publish(options, observed, basis).map(|encoded| Some(HelpEncoded { whole, ..encoded }))
+    held.publish(options, observed, basis).map(|encoded| Some(HelpEncoded { line: Some(line), ..encoded }))
 }
 
 /// [`publish_index`] for JavaScript: the store and the tree of the index at `index`, over the rows standing at
@@ -474,7 +475,7 @@ impl Held {
         }).map_err(napi::Error::from_reason)?;
         // Freeing the reading's rows is as long as a tenth of the encode, and nothing waits on it.
         rayon::spawn(move || drop((usage, names, consulted)));
-        Ok(HelpEncoded { store: store.into(), head: head.into(), tree: tree.map(Buffer::from), graph_digest, base: None, whole: None })
+        Ok(HelpEncoded { store: store.into(), head: head.into(), tree: tree.map(Buffer::from), graph_digest, base: None, line: None })
     }
 }
 
