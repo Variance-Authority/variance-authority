@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ObservationRecord } from '@variance-authority/report';
-import { OperatorError } from '../exit.js';
+import { EXIT_CLEAN, EXIT_REVIEW, OperatorError, exitFor } from '../exit.js';
 import { formatReport } from './report.js';
 import { CHANGED, reportHtml, reportOf } from './report-html-fixture.js';
 
@@ -440,5 +440,40 @@ describe('an unstable subject on the page', () => {
     expect(html).not.toContain('<h1 class="ok">clean</h1>');
     expect(html).toContain('<h1>1 unstable</h1>');
     expect(html).toContain('<title>1 unstable — variance</title>');
+  });
+});
+
+describe('a subject that logged an error, which holds the check red whatever its verdict', () => {
+  const sheet = 'stylesheet "https://cdn.example/<tokens>.css" is cross-origin; its rules were not collected';
+  const logging = (subject: string, severity: 'error' | 'warn') => ({
+    ...CHANGED,
+    subject,
+    verdict: 'unchanged' as const,
+    changedPixels: 0,
+    regions: [],
+    diagnostics: [{ severity, code: 'unreadable-stylesheet', message: sheet }],
+  });
+
+  it('is counted by the title and the headline, and named with its error', () => {
+    const report = reportOf({ observations: [logging('story:a', 'error'), logging('story:b', 'error')] });
+    const html = reportHtml(report);
+
+    expect(exitFor(report)).toBe(EXIT_REVIEW);
+    expect(html).toContain('<title>2 logged an error — variance</title>');
+    expect(html).toContain('data-status="review"');
+    expect(html).toContain('<h1>2 logged an error</h1>');
+    const errors = /<section id="Errors".*?<\/section>/s.exec(html)?.[0];
+    expect(errors).toContain('&lt;tokens&gt;.css&quot; is cross-origin; its rules were not collected');
+    expect(errors).toContain('<code>story:a</code><code>story:b</code>');
+  });
+
+  it('leaves the page clean when it logged a warning only, as the exit code does', () => {
+    const report = reportOf({ observations: [logging('story:a', 'warn')] });
+    const html = reportHtml(report);
+
+    expect(exitFor(report)).toBe(EXIT_CLEAN);
+    expect(html).toContain('<title>clean — variance</title>');
+    expect(html).toContain('<h1 class="ok">clean</h1>');
+    expect(html).not.toContain('id="Errors"');
   });
 });
