@@ -1,7 +1,7 @@
 // compass: variance-authority.retention
 
-import { readFile, rm, rmdir, stat } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { mkdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { Raster } from '@variance-authority/core/format';
 import { REFUSAL, RasterStoreError, messageOf, sidecarFrom } from '@variance-authority/raster';
 import { orAbsent } from './absent.js';
@@ -35,6 +35,11 @@ export interface Places {
   readonly image: string;
   /** The `.json`'s path, without the extension. */
   readonly record: string;
+}
+
+/** Where a store at `root` keeps the pair at each of its paths. */
+export function placesUnder(root: string, recordRoot: string = root): (path: string) => Places {
+  return (path) => ({ image: join(root, path), record: join(recordRoot, path) });
 }
 
 /**
@@ -295,4 +300,50 @@ async function refuseMislabelled(image: string, as: KeptAs, bytes: Buffer): Prom
     `the baseline image ${image} holds ${held}, and its sidecar and its name say a ` +
       `${as === 'webp' ? 'lossless WebP' : 'PNG'}. ${REFUSAL}. Delete the baseline to record the subject afresh.`,
   );
+}
+
+/**
+ * A record as JSON, or `undefined` when it is gone or does not parse — damage
+ * says nobody's name. A pointer is not damage: it is a record this checkout
+ * cannot read, so it is refused rather than written over.
+ */
+export async function rawRecord(places: Places): Promise<unknown> {
+  let text: string;
+  try {
+    text = await readFile(`${places.record}.json`, 'utf8');
+  } catch {
+    return undefined;
+  }
+  refuseAPointerRecord(text, `${places.record}.json`);
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Put one pair where another may be: the image, then the record that vouches
+ * for it. An image `images` does not hold is removed: one left from an earlier
+ * accept would contradict the record.
+ */
+export async function replacePair(places: Places, record: string, images: ReadonlyMap<KeptAs, Uint8Array>): Promise<void> {
+  await mkdir(dirname(places.record), { recursive: true });
+  if (images.size > 0) await mkdir(dirname(places.image), { recursive: true });
+  for (const as of KEPT) {
+    const bytes = images.get(as);
+    if (bytes === undefined) await rm(imageOf(places, as), { force: true });
+    else await writeFile(imageOf(places, as), bytes);
+  }
+  await writeFile(`${places.record}.json`, record, 'utf8');
+}
+
+/** Copy the pair at `from` over the one at `to`, as it is: whether it is whole is the lookup's to say. */
+export async function copyPair(from: Places, to: Places): Promise<void> {
+  const images = new Map<KeptAs, Uint8Array>();
+  for (const as of KEPT) {
+    const bytes = await orAbsent(() => readFile(imageOf(from, as)), imageOf(from, as));
+    if (bytes !== null) images.set(as, bytes);
+  }
+  await replacePair(to, await readFile(`${from.record}.json`, 'utf8'), images);
 }

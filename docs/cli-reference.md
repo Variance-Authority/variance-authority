@@ -3623,6 +3623,8 @@ owns its own collector, renderer, storage, or review surface:
 - `accept` receives the report directory as `reportDir`, the baseline `store`,
   and a candidate `read` function. `all` selects every observation and evaluates
   promotion eligibility for each one; individual candidates can still be refused.
+  `layer` is a second store that also receives each accepted subject, which is
+  how a pull request keeps its own accepts apart from its base's baselines.
   Explicit subjects make the intended scope clear. `shapes` selects a fingerprint only when it is
   the whole change. `project` scopes optional history rows; omit it when no
   history store is supplied.
@@ -3949,7 +3951,10 @@ each with its own `carry`:
 `variance carry restore` and `variance carry save` print what `actions/cache`
 takes: each file's paths, its key and, on a restore, the keys to fall back
 to. With `--format github` the lines are step outputs, such as `baselines-path`,
-`baselines-key` and `baselines-restore-keys`. `Variance-Authority/action` reads
+`baselines-key` and `baselines-restore-keys`. On a pull request the baselines
+it accepted are an entry of their own, `accepted-path`, `accepted-key` and
+`accepted-restore-keys`: restore both, and save only `accepted`, which is what
+`carry save` prints there. `Variance-Authority/action` reads
 them itself: it restores the baselines before its run and saves the ones an
 accept wrote, so the workflow names no path and no key:
 
@@ -4027,8 +4032,11 @@ action names its report page artifact and its images ref with it, and
 `variance comment --marker` spells the project the same way.
 
 A key is `variance-<file>:<branch>:<commit>`. The branch is the one a pull
-request targets, so a pull request restores what its target saved and never
-what it saved itself. A save appends the run id, because the Actions cache
+request targets, so a pull request restores what its target saved. What a pull
+request accepted has the key `variance-<project>-accepted:pr-<number>:<commit>`,
+and only that pull request restores it. `variance run` lays it over the restored
+baselines, so an accepted subject compares against what was accepted and every
+other subject against the newest baseline of the branch. A save appends the run id, because the Actions cache
 never overwrites a key. A restore falls back to the newest key on the branch,
 then to the newest key on each other mainline. So a pull request into a branch
 that saves nothing, for example the base of a stacked pull request, restores

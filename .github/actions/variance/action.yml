@@ -316,9 +316,7 @@ runs:
 
     # Saved keys end in the run, so no key is exact and the newest prefix match
     # wins: this commit's accept first, then the newest on the line, then the
-    # newest on another mainline, for a line nobody accepted on. A pull
-    # request searches its own cache scope before its base's, which is how an
-    # accept made on it outranks what the base painted since.
+    # newest on another mainline, for a line nobody accepted on.
     - id: restored
       if: ${{ steps.carry.outputs.baselines-key != '' && inputs.reports == '' }}
       name: restore the newest accepted baselines
@@ -327,6 +325,18 @@ runs:
         path: ${{ steps.carry.outputs.baselines-path }}
         key: ${{ steps.carry.outputs.baselines-key }}
         restore-keys: ${{ steps.carry.outputs.baselines-restore-keys }}
+
+    # The subjects accepted on this pull request, which the run lays over what
+    # the step above restored. Apart from it, so an accept here never hides a
+    # baseline the base saved later.
+    - id: layer
+      if: ${{ steps.carry.outputs.accepted-key != '' && inputs.reports == '' }}
+      name: restore what was accepted on this pull request
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.carry.outputs.accepted-path }}
+        key: ${{ steps.carry.outputs.accepted-key }}
+        restore-keys: ${{ steps.carry.outputs.accepted-restore-keys }}
 
     # Before anything compares, because the run meets an LFS pointer only at a
     # subject whose document moved: one that did not is settled from its `.json`
@@ -947,6 +957,14 @@ runs:
         path: ${{ steps.keep.outputs.baselines-path }}
         key: ${{ steps.keep.outputs.baselines-key }}
 
+    - id: saved-layer
+      if: ${{ !cancelled() && steps.keep.outputs.accepted-key != '' }}
+      name: keep what was accepted for this pull request's later runs
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.keep.outputs.accepted-path }}
+        key: ${{ steps.keep.outputs.accepted-key }}
+
     - name: verdict
       # `always()`, so the exit code still decides the check even if the comment
       # step failed. A comment that could not be posted is a real failure and the
@@ -957,7 +975,7 @@ runs:
       shell: bash
       env:
         CODE: ${{ steps.run.outputs.exit-code || steps.doctor.outputs.exit-code }}
-        KEPT: ${{ steps.saved.outcome == 'success' }}
+        KEPT: ${{ steps.saved.outcome == 'success' || steps.saved-layer.outcome == 'success' }}
         EXIT_ZERO_ON_CHANGES: ${{ steps.run.outputs.exit-zero-on-changes == 'true' }}
         DOCKET_URL: ${{ steps.post.outputs.comment-url }}
         REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
