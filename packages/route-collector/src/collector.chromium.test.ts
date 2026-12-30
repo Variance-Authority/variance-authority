@@ -61,6 +61,25 @@ beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
 
   server = createServer((request, response) => {
+    if (request.url === '/moved') {
+      response.writeHead(302, { location: '/ready' }).end();
+      return;
+    }
+    if (request.url === '/sent-home') {
+      response
+        .writeHead(404, { 'content-type': 'text/html; charset=utf-8' })
+        .end("<!doctype html><body>not found<script>history.replaceState(null, '', '/ready')</script></body>");
+      return;
+    }
+    if (request.url === '/renames') {
+      response
+        .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        .end(
+          '<!doctype html><body><main id="app">here</main>' +
+            "<script>addEventListener('hashchange', () => history.replaceState(null, '', '/gone'))</script></body>",
+        );
+      return;
+    }
     const body = PAGES[(request.url ?? '/').split('?')[0] ?? '/'];
     if (body === undefined) {
       response.writeHead(404).end('not found');
@@ -314,6 +333,40 @@ chromium_('a run over routes', () => {
       },
     });
     expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('refuses a route the server answered with an error, naming the status and the address, and observes the others', async () => {
+    const [ready, gone, moved] = await collectWithRoots(['body'], ['page/ready', 'page/gone', 'page/moved']);
+
+    expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+    expect(gone).toEqual({
+      status: 'fulfilled',
+      value: { ok: false, because: `the server answered ${base}/gone with status 404` },
+    });
+    // The server sends this one on to `/ready`, which answers 200.
+    expect(moved).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('refuses the first declared route the same way, and a second address on the document it left', async () => {
+    // The address after the `#` changes with no request, so the document it left must not stand in for it.
+    const [first, section, ready] = await collectWithRoots(['body'], ['page/gone', 'page/gone#section', 'page/ready']);
+
+    expect(first).toMatchObject({ value: { because: `the server answered ${base}/gone with status 404` } });
+    expect(section).toMatchObject({ value: { because: `the server answered ${base}/gone#section with status 404` } });
+    expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('observes a route by its own answer when the page before it took over its address', async () => {
+    const [sentHome, ready] = await collectWithRoots(['#app'], ['page/sent-home', 'page/ready']);
+
+    expect(sentHome).toMatchObject({ value: { because: `the server answered ${base}/sent-home with status 404` } });
+    expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('observes a second address on a document that changes its address when the part after the `#` changes', async () => {
+    const [, section] = await collectWithRoots(['#app'], ['page/renames', 'page/renames#section']);
+
+    expect(section).toMatchObject({ status: 'fulfilled', value: { ok: true } });
   });
 
   it('still throws when the page fails for a reason that is not a missing root', async () => {
