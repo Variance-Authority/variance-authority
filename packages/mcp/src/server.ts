@@ -100,6 +100,13 @@ export interface ServerOptions<Subject = RunReport, Again extends AskedAgain<Sub
   readonly root?: string;
 
   /**
+   * The mainline the host selects for a call, handed to its tool as `invocation.mainline`, or none for a tool
+   * that measures from none. Asked for every call, because the selection can change between two, and what it
+   * throws is the call's refusal.
+   */
+  readonly mainline?: (asked: string | undefined) => Promise<ToolInvocation<Subject>['mainline']>;
+
+  /**
    * A subject to ask a call of once more, or none to let its answer stand.
    *
    * For a host whose subject is a reading it reuses, a workspace generation kept
@@ -178,10 +185,12 @@ export function serve<Subject, Again extends AskedAgain<Subject> = AskedAgain<Su
         const tool = options.served.tools.find((one) => one.name === asked);
         // A checkout that cannot be read costs this call its answer, and never the queue the next call waits on.
         let unread: { readonly error: unknown } | undefined;
-        const modules = await cutFor(tool, subject, askedInput(request) ?? {}, options.root).catch((error: unknown) => {
+        const refused = (error: unknown): undefined => {
           unread = { error };
           return undefined;
-        });
+        };
+        const modules = await cutFor(tool, subject, askedInput(request) ?? {}, options.root).catch(refused);
+        const mainline = await options.mainline?.(asked).catch(refused);
         const read = (): Subject => {
           if (unread !== undefined) throw unread.error;
           return subject;
@@ -193,6 +202,7 @@ export function serve<Subject, Again extends AskedAgain<Subject> = AskedAgain<Su
           ...(sourceIndex === undefined ? {} : { sourceIndex }),
           ...(modules === undefined ? {} : { modules }),
           ...(options.root === undefined ? {} : { root: options.root }),
+          ...(mainline === undefined ? {} : { mainline }),
           ...(unseen === undefined ? {} : { unseen }),
         });
       };

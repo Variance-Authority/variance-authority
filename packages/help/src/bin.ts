@@ -2,7 +2,6 @@
 import { relative } from 'node:path';
 import type { Tree } from '@variance-authority/mcp/tools';
 import { guardMemory } from '@variance-authority/sense/memory-ceiling';
-import { refreshViews } from '@variance-authority/sense/commit-runs';
 import { snapshotLine } from '@variance-authority/sense/source-index';
 import { ask, askSearch, askSearchJson, inputFrom, invocationOf, toolNamed, verbs } from './ask.js';
 import { foundNothingAnswer, refusalFooter } from './caught-up.js';
@@ -12,7 +11,7 @@ import { generationSourceIndex, readNamedTree } from './names-read.js';
 import { readSearchForAnswer } from './search-read.js';
 import { containment, containmentOf, formatContainment } from './tools/containment.js';
 import { discover } from './tools/discover.js';
-import { FROM_MAINLINE, intersection, namesWanted, RECORDED } from './tools.js';
+import { FROM_MAINLINE, intersection, namesWanted, RECORDED, refreshRecorded } from './tools.js';
 import { search } from './tools/search.js';
 import { importingOf } from './tools/published-match.js';
 import { serveWorkspace } from './server.js';
@@ -185,7 +184,7 @@ if (asking(verb) && verb !== undefined) {
       }
       const recorded = RECORDED.find((one) => one.name === tool.name);
       if (recorded !== undefined) {
-        await refreshViews(root);
+        await refreshRecorded(root, tool.name, false);
         return { answer: () => recorded.run(undefined, inputFrom(tool, ownArgs), invocationOf({ root })), at: undefined };
       }
       // The log and the workspace list answer it, so no workspace value is read.

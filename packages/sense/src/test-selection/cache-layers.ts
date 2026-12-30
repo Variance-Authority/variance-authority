@@ -43,9 +43,10 @@
 // compass: variance-authority.reach
 
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { makeCacheFolder } from '../cache-folder.js';
 import { digestString } from '../digest.js';
 import { gitDirectoryNamed } from '../git-pointer.js';
 import { physical as resolvedPath } from '../physical.js';
@@ -355,7 +356,7 @@ export function markCheckout(root: string, cacheRoot?: string): void {
     primary: seenFrom(cache, primaryCheckout(checkout)),
   };
   try {
-    mkdirSync(top, { recursive: true });
+    makeCacheFolder(top);
     writeFileSync(resolve(top, CHECKOUT_MARKER), `${JSON.stringify(marker)}\n`);
   } catch { /* the layer is kept until it is old, as before */ }
 }

@@ -17,6 +17,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { Question } from '@variance-authority/sense/source-index';
+import type { Launch } from './daemon-run.js';
 
 /** How long the checkout is quiet before an update nobody asked for. */
 const PAUSE = 300;
@@ -53,6 +54,25 @@ export function moves(): Moves {
       return told;
     },
   };
+}
+
+/**
+ * What a connection of `variance serve` keeps a daemon with, or nothing where it keeps none. `why` is there only when
+ * the reader would expect one: CI, where no edit follows, and a refusal somebody typed need no word.
+ */
+export function daemonFor(asked: {
+  /** The checkout's own `daemon`, `undefined` where nothing says. */
+  readonly setting: boolean | undefined;
+  readonly justAnswer: boolean;
+  readonly ci: boolean;
+  /** What starts the daemon's updates. A library that calls the program has none to give. */
+  readonly launch: Launch | undefined;
+  readonly inGit: boolean;
+}): { readonly launch?: Launch; readonly why?: string } {
+  if (asked.setting === false || asked.justAnswer || asked.ci || asked.launch === undefined) return {};
+  // A client set up for every project may start the server in a home folder, and nobody asked to have that indexed.
+  if (!asked.inGit) return { why: 'is not in a git checkout, so no daemon keeps it' };
+  return { launch: asked.launch };
 }
 
 /** What to do now. */

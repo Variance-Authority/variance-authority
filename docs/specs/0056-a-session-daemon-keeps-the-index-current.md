@@ -2,7 +2,8 @@
 
 **Built:** `variance daemon`, in `packages/cli/src/commands/daemon*.ts`, and the
 wait of a question, in `packages/sense/native/src/cli_daemon.rs`.
-**Missing:** anything that starts the daemon with an agent's session.
+`variance serve` runs it with an agent's session unless the root config sets
+`daemon: false`, in `packages/cli/src/commands/serve-connection.ts`.
 
 ## 1. The promise
 
@@ -131,11 +132,11 @@ otherwise. Linux runs the same tests in CI. Windows was never run.
 | An edit, a delete, a branch switch and a lost cache end in the right answer | `daemon.integration.test.ts` |
 | Without a daemon nothing changes | a question answers at once from the last index |
 
-One thing is left open on purpose: a daemon outlives the process that started
+One thing is left open on purpose: a daemon started by hand outlives the process that started
 it. An agent's shell that starts it in the background exits at once.
 
 ## 7. Out of scope
 
 - A second way to update an index: the daemon only schedules `variance index`.
 - Holding an index in the daemon's memory.
-- Starting the daemon from a question.
+- Starting the daemon from a question, or where the config turns it off.

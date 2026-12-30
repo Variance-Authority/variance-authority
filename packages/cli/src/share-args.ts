@@ -58,7 +58,7 @@ export interface ParsedShare {
  * means something different depending on a flag, and that is exactly the kind of
  * rule that wants its own file rather than a longer switch arm.
  */
-export function parseShareArgs(flags: Flags, config: string): ParsedShare {
+export function parseShareArgs(flags: Flags, named: Pick<ParsedShare, 'config' | 'configNamed'>): ParsedShare {
   const mainline = flags.values.get('--mainline');
   const publish = flags.present.has('--publish');
   const suite = flags.values.get('--suite');
@@ -103,8 +103,7 @@ export function parseShareArgs(flags: Flags, config: string): ParsedShare {
   }
   return {
     command: 'share',
-    config,
-    ...(flags.values.has('--config') ? { configNamed: true } : {}),
+    ...named,
     publish,
     ...(purge !== undefined ? { purgeOlderThan: Number(purge) } : {}),
     ...(mainline !== undefined ? { mainline } : {}),

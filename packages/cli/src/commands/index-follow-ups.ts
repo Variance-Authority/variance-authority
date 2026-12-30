@@ -27,9 +27,9 @@
 
 // compass: variance-authority.reach.source-index
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { makeCacheFolder, processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Parsed } from '../parse.js';
 import { logHeartbeat } from './step-progress.js';
 
@@ -99,7 +99,7 @@ export function holdFollowUps(index: string, lock: FollowUpsLock): void {
 export async function reserveFollowUps(index: string, log: string, waiting: (lock: FollowUpsLock) => void): Promise<boolean> {
   for (;;) {
     try {
-      mkdirSync(dirname(index), { recursive: true });
+      makeCacheFolder(dirname(index));
       writeFileSync(followUpsLockPath(index), `${JSON.stringify({ pid: process.pid, log })}\n`, { flag: 'wx' });
       return true;
     } catch (error) {

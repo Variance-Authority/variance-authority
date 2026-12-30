@@ -17,6 +17,11 @@ import { dirname } from 'node:path';
  */
 export async function writeCoverageBytes(file: string, bytes: Uint8Array): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
+  await writeInFolder(file, bytes);
+}
+
+/** {@link writeCoverageBytes} into a folder that is there: where it was deleted this fails, and does not make it again. */
+export async function writeInFolder(file: string, bytes: Uint8Array): Promise<void> {
   const temporary = `${file}.${process.pid}-${randomUUID()}.tmp`;
   await writeFile(temporary, bytes);
   await rename(temporary, file);

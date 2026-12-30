@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { loadConfig, loadRenderless } from './config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, onGitHub, reported, sideJob, type ExitCode } from './exit.js';
 import type { Configless } from './commands/configless.js';
+import type { Launch } from './commands/daemon-run.js';
 import type { ChangelogSelection } from '@variance-authority/report';
 import type { Parsed } from './parse.js';
 /**
@@ -17,7 +18,7 @@ import type { Parsed } from './parse.js';
  */
 export async function dispatch(
   parsed: Exclude<Parsed, { command: 'help' } | { command: 'version' } | { command: 'hook' } | { command: 'job' } | { command: 'cargo' } | { command: 'python' } | { command: 'janus' } | { command: 'proves' } | { command: 'culprit' } | { command: 'trial' } | Configless>,
-  streams: { out(text: string): void; err(text: string): void; detach?(argv: readonly string[], log: string): number | undefined },
+  streams: { out(text: string): void; err(text: string): void; detach?(argv: readonly string[], log: string): number | undefined; launch?: Launch },
 ): Promise<ExitCode> {
   if (parsed.command === 'journeys' && parsed.operation !== undefined)
     return (await import('./commands/journey-artifact-command.js')).runJourneyArtifactCommand(parsed, streams);
@@ -44,6 +45,8 @@ export async function dispatch(
     streams.out(`${formatRenderless(await renderlessDoctor(renderless, await configRepository(parsed.config)))}\n`);
     return EXIT_CLEAN;
   }
+
+  if (parsed.command === 'serve') return (await import('./commands/serve-connection.js')).serveConnection(parsed, streams);
 
   const config = await loadConfig(parsed.config);
   switch (parsed.command) {
@@ -269,13 +272,6 @@ export async function dispatch(
       // second time could only disagree with it.
       return EXIT_CLEAN;
     }
-
-    case 'serve':
-      await (await import('./commands/serve.js')).serve(config, parsed.justAnswer === true ? { justAnswer: true } : {});
-      // The server owns the process from here; stdio is the protocol. Returning
-      // would close it, so this resolves only when the stream does.
-      await new Promise<void>(() => undefined);
-      return EXIT_CLEAN;
 
     case 'doctor': {
       const [{ doctor }, { baselineFinding }, { machineProbes }, { exitForBaselines, exitForDiagnosis, formatBaselines, formatDiagnosis }] = await Promise.all([

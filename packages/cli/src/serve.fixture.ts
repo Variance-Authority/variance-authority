@@ -34,7 +34,10 @@ export interface Answer {
   readonly isError?: boolean;
 }
 
-/** The config every checkout here serves from, with `more` over its defaults: a share, a review deployment, a carried report. */
+/**
+ * The config every checkout here serves from, with `more` over its defaults: a share, a review deployment, a carried report.
+ * No daemon, so what a server answers is its own reading, on a laptop as in CI.
+ */
 export async function writeConfig(checkout: string, more: Readonly<Record<string, unknown>> = {}): Promise<void> {
   await writeFile(
     join(checkout, 'variance.config.json'),
@@ -46,6 +49,7 @@ export async function writeConfig(checkout: string, more: Readonly<Record<string
       subjects: { kind: 'collector', collector: 'collector/index.mjs' },
       fonts: ['Arial/600/normal/system'],
       report: 'report.json',
+      daemon: false,
       ...more,
     }),
   );

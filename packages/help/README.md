@@ -567,6 +567,9 @@ message is the answer: what was read, and where else the name may be written.
 gives: `variance ask` and `variance-authority-help` print it on stdout and exit
 `0`, and this server and `variance serve` return it as a result, not an error.
 A server of your own passes it as `serve`'s `answered`.
+`mainline` is the function a host passes to say which branch `docs_landed` and
+`docs_concurrent` measure from. It is asked at each call and what it throws is
+that call's error; without it, both questions are refused.
 
 ```ts
 import { serveWorkspace } from '@variance-authority/help';

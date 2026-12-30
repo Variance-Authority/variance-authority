@@ -32,11 +32,14 @@ files:
 variance daemon
 ```
 
-It runs until you stop it, one per checkout, and needs no config. While it runs
-you never need `variance index`: it updates the index once when it starts and
-again after files change, and prints a line such as `update 3: done in 240 ms`
-each time. A question from `variance ask` or from an MCP server in the same
-directory waits until the index covers every change made before the question.
+It runs until you stop it, one per checkout, and needs no config. If your
+agent is connected to `variance serve`, [it may already run](#running-it-with-your-agent).
+While it runs it updates the index once when it starts and again after files
+change, and prints a line such as `update 3: done in 240 ms` each time, so you do
+not run `variance index` yourself. The one exception is after you delete the cache
+folder alone: run it once, and the daemon carries on from there. A question from
+`variance ask` or from an MCP server in the same directory waits until the index
+covers every change made before the question.
 A test run that selects tests asks the daemon which files changed, so it does
 not look through the checkout itself. The daemon answers that before it updates
 the index. If the run then needs the index to choose its tests, it waits for the
@@ -47,6 +50,45 @@ The daemon can run outside an agent's sandbox while the agent's questions and
 test runs stay inside it. The sandbox has to let them write in the cache folder
 that holds the index, `node_modules/.cache/variance-authority` unless you moved
 it, because each one leaves a small file there for the daemon to answer.
+
+### Running it with your agent
+
+`variance serve` runs the daemon while an agent is connected to it, and stops it
+with the connection. [Add `variance serve` to your agent's MCP servers](agent-workspace-api.md#add-the-mcp-server),
+with or without a `variance.config.json`. `variance-authority-help` runs no daemon. If your config renders
+and there is no report to read yet, `variance serve` does not start, and neither does the daemon. With several agents in one checkout, one
+connection runs it, and when that one closes another takes over. None is started
+in CI, with `--just-answer`, or in a folder outside a git checkout.
+Start the server at the repository root: it keeps the index of the folder it
+starts in, and test runs ask the daemon of the root what changed.
+
+It pays where looking through the checkout is slow. In a repository of any size
+it also pays where agents use `variance ask` right after an edit, since without a
+daemon the answer may miss that edit. After one edit, a test run learns which files
+changed in:
+
+| Files in the repository | Looking through the checkout | Asking the daemon |
+|---|---|---|
+| 134,816 | 1,030 ms | 102 ms |
+| 100,084 | 290 ms | 94 ms |
+| 3,084 | 10 ms | 38 ms |
+
+A small repository finds its changed files faster alone. To turn the daemon off,
+set `daemon` in the `variance.config.json` at the repository root and reconnect
+the agent:
+
+```json
+{ "daemon": false }
+```
+
+Then a daemon runs only where somebody types `variance daemon`.
+
+The system may refuse to report file changes to a server that runs inside an
+agent's sandbox. The server then says on stderr that no daemon runs, and answers
+without one. Claude Code [starts its servers outside
+it](https://code.claude.com/docs/en/sandboxing), so there the sandbox is not in the way.
+
+### How it behaves
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.

@@ -165,7 +165,7 @@ pub(crate) fn written_same_content(path: &str, expected: &[u8], kept: &[LogSegme
 /// The segments written, named; `None`, with nothing written, when `over` no longer holds.
 fn write(path: &str, over: Over, kept: &[LogSegment], segments: &[&[u8]], replaced: &[LogSegment], working: usize, content: Option<String>) -> io::Result<Option<Vec<LogSegment>>> {
     let directory = format!("{path}.segments");
-    fs::create_dir_all(&directory)?;
+    crate::cache_folder::made(Path::new(&directory))?;
     let Some(held) = Locked::at(path, over)? else { return Ok(None) };
     let mut scratch_files = Scratch(Vec::new());
     // A segment is named by its digest: it is written under a scratch name on a

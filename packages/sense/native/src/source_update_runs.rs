@@ -121,7 +121,7 @@ impl Runs {
 /// made as its publish makes that directory.
 fn made_beside(index: &Path) -> std::io::Result<File> {
     let directory = index.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(directory)?;
+    crate::cache_folder::made(directory)?;
     tempfile::tempfile_in(directory)
 }
 

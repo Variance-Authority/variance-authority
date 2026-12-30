@@ -195,12 +195,15 @@ it('a question sees an edit in a folder replaced by another of its name', () => 
   expect(uses(native)).toContain('src/again/two.ts');
 });
 
-it('keeps on, and answers from a new index, after its cache is deleted', async () => {
+it('keeps on after its cache is deleted, and answers from the index somebody makes next', async () => {
   const index = sourceIndexPath(root);
   rmSync(dirname(index), { recursive: true, force: true });
   write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
+  // The daemon makes no folder that somebody deleted, and keeps the one an index makes.
+  expect(variance(native, ['index']).status).toBe(0);
   await vi.waitFor(() => expect(existsSync(`${daemonPlaces(index).hold}.holder`)).toBe(true), { timeout: 5_000 });
-  expect(uses(native)).toContain('src/late.ts');
+  write('src/later.ts', "import { price } from './price.js';\nexport const later = price;\n");
+  expect(uses(native)).toContain('src/later.ts');
   expect(daemon.exitCode).toBe(null);
 });
 

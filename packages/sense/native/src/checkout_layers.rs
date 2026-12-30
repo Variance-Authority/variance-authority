@@ -122,7 +122,7 @@ pub(crate) fn started_from(own: &str, other: &str) {
     }
     let at = format!("{own}{STARTED_FROM}");
     if let Some(parent) = Path::new(&at).parent() {
-        let _ = std::fs::create_dir_all(parent);
+        let _ = crate::cache_folder::made(parent);
     }
     if let Ok(mut record) = std::fs::OpenOptions::new().create(true).append(true).open(&at) {
         let _ = record.write_all(format!("{other}\n").as_bytes());

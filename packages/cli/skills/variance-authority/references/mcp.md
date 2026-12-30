@@ -17,14 +17,17 @@ variance-authority-help [root] [--just-answer]      # @variance-authority/help: 
 ```
 
 `variance serve` reads the report the config names. Its `--just-answer`
-affects only the `docs_*` tools ([workspace API](workspace-api.md)).
+affects the `docs_*` tools ([workspace API](workspace-api.md)), and with it the
+server runs no daemon. With a
+config that renders nothing, or no config, it serves the `docs_*` tools alone. It
+is also the only server that runs the daemon, except in CI, outside a git checkout and where the config sets `"daemon": false`.
 
 `variance-authority-mcp` and `variance-authority-help` are the `bin`s of
 `@variance-authority/mcp` and `@variance-authority/help`. Both are dependencies
 of the CLI, so their binaries are on the package runner's path only when the
 package is also a direct devDependency. Where it is not, `variance serve` is the
-same server over the same functions; it needs `variance.config.json`, as every
-`variance` command that reads a run does.
+same server over the same functions; its run tools need `variance.config.json`, as
+every `variance` command that reads a run does.
 
 ## Writing the client config
 

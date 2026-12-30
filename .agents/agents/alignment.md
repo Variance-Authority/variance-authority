@@ -63,6 +63,11 @@ next, so the design can be read apart from what the diff made of it:
    string packs, where a field or an input of its own would say it. How a
    storage format encodes its own columns is not a finding, and how an
    adopter spelled a path or a specifier is theirs, and reading it is not one.
+   Count the callers: list every function the whole diff adds, the last fix
+   included, with the number of places that call it, and name each that has one,
+   for a wrapper a fix adds is in no earlier round's list. When a fix changes
+   what one caller does before it calls a function, read every other caller of it:
+   a rule each caller applies for itself belongs in the function.
    Whether the change should happen at all is the `occam` reviewer's question, not
    yours. What `tools/owners.check.ts` and `yarn restrictions` already fail is not
    a finding; say only when the diff gets past them.

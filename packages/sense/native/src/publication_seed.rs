@@ -73,7 +73,7 @@ fn questions(from: &Path, index: &Path, root: &str) {
     let seeded = named(index, crate::help_publication_reuse::SEEDED).to_string_lossy().into_owned();
     // The rows, and the layer over them when there is one.
     let taken_rows = files.answered();
-    let placed = fs::create_dir_all(format!("{seeded}.segments")).is_ok() && taken_rows.iter().all(|segment| {
+    let placed = crate::cache_folder::made(Path::new(&format!("{seeded}.segments"))).is_ok() && taken_rows.iter().all(|segment| {
         let [from, linked] = [store.to_string_lossy().into_owned(), seeded.clone()].map(|at| crate::log::file_name(&format!("{at}.segments"), &segment.digest));
         match fs::hard_link(&from, &linked) {
             // A file under the rows' digest is those rows: one copied over it could be the donor's own, emptied.
