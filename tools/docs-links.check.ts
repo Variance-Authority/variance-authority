@@ -209,7 +209,8 @@ function internalTo(file: string, inside: string): boolean {
 
 
 describe('public documentation stands without this repository’s internals', () => {
-  it.each(PUBLIC_MARKDOWN)('%s', (file) => {
+  // An installed skill is read by an adopter's agent, so it is held as a public page is.
+  it.each([...PUBLIC_MARKDOWN, ...MARKDOWN.filter((file) => SKILLS.test(file))])('%s', (file) => {
     const text = prose(file);
     const internal: string[] = [];
 
