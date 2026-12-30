@@ -1,11 +1,13 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../parse.js';
 import type { ParsedTrial } from '../trial-args.js';
 import type { Gh } from './gh.js';
 import { git } from './review-fixture.js';
+import { ownRecord } from './suite-record.js';
 import { runTrial } from './trial.js';
 
 const DAY = 86_400_000;
@@ -59,10 +61,45 @@ describe('variance trial', () => {
     await expect(readFile(join(cwd, 'row.json'))).rejects.toThrow('ENOENT');
   });
 
-  it('refuses a file that is no row', async () => {
+  it('keeps why a record nothing can read stopped the selection and the count', async () => {
     const { cwd, trial } = await project();
-    await writeFile(join(cwd, 'other.json'), '{}');
-    await expect(trial(['keep', '--row', 'other.json'])).rejects.toThrow('holds no row of a selection trial');
+    const record = await ownRecord(cwd, 'unit');
+    await mkdir(dirname(record), { recursive: true });
+    await writeFile(record, 'not a record');
+    await writeFile(commitRunsFile(record), 'not a list of runs');
+    await trial(['select', '--suite', 'unit', '--row', 'row.json']);
+    expect(JSON.parse(await readFile(join(cwd, 'row.json'), 'utf8'))).toMatchObject({ refused: expect.stringMatching(/./u) });
+    await trial(['keep', '--row', 'row.json']);
+    const kept = JSON.parse(await readFile(join(cwd, 'row.json'), 'utf8')) as Record<string, unknown>;
+    expect(kept).toMatchObject({ unread: expect.stringContaining(commitRunsFile(record)) });
+    expect(kept).not.toHaveProperty('failed');
+  });
+
+  it.each([
+    ['{}', 'holds no row of a selection trial'],
+    ['{"format":1', 'could not be read as a row of a selection trial'],
+  ])('refuses a file that is no row: %s', async (text, why) => {
+    const { cwd, trial } = await project();
+    await writeFile(join(cwd, 'other.json'), text);
+    await expect(trial(['keep', '--row', 'other.json'])).rejects.toThrow(why);
+  });
+
+  it('asks which suite to report on where no config names one', async () => {
+    const { cwd, trial } = await project();
+    await rm(join(cwd, 'variance.config.json'));
+    await expect(trial(['report'])).rejects.toThrow('`trial report` needs --suite');
+  });
+
+  it('refuses to report when every downloaded row is unreadable, and says why the first was', async () => {
+    const { trial } = await project();
+    const exec: Gh = async (args) => {
+      if (args[0] === 'api') return { stdout: JSON.stringify({ artifacts: [{ expired: false, created_at: ago(1), workflow_run: { id: 1 } }] }) };
+      const into = args[args.indexOf('--dir') + 1]!;
+      await mkdir(into, { recursive: true });
+      await writeFile(join(into, 'row.json'), '{}');
+      return { stdout: '' };
+    };
+    await expect(trial(['report'], exec)).rejects.toThrow(/none of the 1 rows could be read\. The first: .*holds no row of a selection trial/u);
   });
 
   it('downloads the rows of the window, and says which expired or could not be read', async () => {
