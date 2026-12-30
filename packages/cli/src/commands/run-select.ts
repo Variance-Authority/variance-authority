@@ -38,6 +38,7 @@ import {
 import { ignoredBy, type ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import { readingLines, withEveryReading, type FileReading } from '@variance-authority/sense/change';
 import type { ReachReport } from '@variance-authority/report';
+import type { SourceConfig } from '../config-source.js';
 import { OperatorError } from '../exit.js';
 import { affectedSubjects, type Affected } from './affected.js';
 import type { Plan } from './collector.js';
@@ -100,6 +101,11 @@ export interface Selection {
   readonly reach?: ReachReport;
 }
 
+/** Whether a run reads the file graph: `--against` alone asks for it, `--since` only when the config turns it on. */
+export function readsGraph(source: SourceConfig | undefined, asked: { readonly since?: unknown; readonly against?: unknown }): boolean {
+  return source !== undefined && (asked.since === undefined ? asked.against !== undefined : source.relations === true);
+}
+
 /**
  * What the diff ruled out and what it reaches, or `undefined` when nothing asked
  * for either.
@@ -153,12 +159,11 @@ export async function selectionFor(
 
   const source = await scan(config.source.dirs);
 
-  // `--against` alone is answered by the graph. For `--since` the graph and the
-  // monorepo tool are optional and only ever *add*: the first answers a changed
-  // file declaring nothing exactly, the second the dependencies that run through
-  // built output no `tsconfig` maps back to source.
+  // For `--since` the graph and the monorepo tool only ever *add*: the first answers
+  // a changed file declaring nothing exactly, the second the dependencies that run
+  // through built output no `tsconfig` maps back to source.
   const relations =
-    (config.source.relations === true || options.since === undefined) && deps.scanRelations !== undefined
+    readsGraph(config.source, options) && deps.scanRelations !== undefined
       ? await deps.scanRelations(config.source.dirs)
       : undefined;
 

@@ -170,6 +170,13 @@ describe('`variance run --against` without `--since`', () => {
     expect(observed(report)).toEqual(SUBJECTS);
   });
 
+  it('builds the index a workstation never had', async () => {
+    const dir = await changed();
+    await rm(sourceIndexPath(dir), { force: true });
+
+    expect(reached(await ran({ against: 'HEAD' }, DIRS))).toEqual(['Label', 'Price']);
+  });
+
   it('reads the same graph when the key is on, over an older index', async () => {
     await changed();
 

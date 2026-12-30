@@ -12,6 +12,7 @@ import { renderCacheLine, sweepRenders } from './renders.js';
 import { formatReport } from './report.js';
 import { requireSecondReading } from './again.js';
 import { run } from './run.js';
+import { readsGraph } from './run-select.js';
 import { affectedProjects } from './changes.js';
 import { collectorPath, loadCollector } from './collector.js';
 import { planFor } from './plan.js';
@@ -61,10 +62,7 @@ export async function runCommand(
   // the test.
   const history = await historyFor(effective);
 
-  const readsGraph = parsed.since === undefined
-    ? parsed.against !== undefined && effective.source !== undefined
-    : effective.source?.relations === true;
-  const stale = readsGraph ? await upToCheckout() : undefined;
+  const stale = readsGraph(effective.source, parsed) ? await upToCheckout() : undefined;
 
   // One fetch for both verbs when they name the same ref, and `--since`
   // implies `--against` wherever a graph is configured: the walk has already
