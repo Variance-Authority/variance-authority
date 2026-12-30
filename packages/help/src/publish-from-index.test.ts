@@ -10,7 +10,7 @@ import { updateSourceIndex } from '@variance-authority/sense/published';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as read from './read.js';
 import { publishedGeneration, publishedHead, readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
-import { publishWorkspaceFromIndex } from './refresh-native.js';
+import { publishHelp, publishWorkspaceFromIndex } from './refresh-native.js';
 
 /**
  * The questions `variance index` publishes, with the manifests read once.
@@ -394,5 +394,18 @@ describe('publishing the questions from the index', () => {
 
     expect(first.find((row) => row.name === 'renamed')?.bound).toBe('kept');
     expect(await rows()).toEqual(first);
+  });
+  it('publishes nothing when the index is removed before the questions are read from it', async () => {
+    const progress = (line: string): void => { if (line.includes('publishing the questions')) rmSync(index, { force: true }); };
+
+    expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN, progress })).toBeUndefined();
+    expect(await publishedGeneration(root, index)).toBeUndefined();
+  });
+
+  it('gives a read of its own no value when there is no index', async () => {
+    rmSync(index);
+    const { offerings, targets } = help.readWorkspaceManifests(root, { tolerant: true });
+
+    expect(await publishHelp({ workspace: root, root, offerings, targets, index, own: index, readStartedAt: BEGAN })).toBeUndefined();
   });
 });

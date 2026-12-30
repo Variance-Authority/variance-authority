@@ -179,7 +179,9 @@ export interface HelpReading {
    * each hands out, their uses and what a README says of them, and encoded.
    * Throws with the first export whose declaration the reading cannot say: a
    * name nothing in its file binds, or one the file it leads to does not hand out.
+   * The tree is there unless `graphDigest` names one the caller publishes.
    */
+  publish(options: HelpPublish & { readonly graphDigest?: undefined }): Promise<HelpEncoded & { readonly tree: Uint8Array }>;
   publish(options: HelpPublish): Promise<HelpEncoded>;
 }
 
@@ -219,7 +221,7 @@ export interface NativeHelp {
   /** The chain at `index`, read and checked once, for the readers below to share. */
   openIndex?(index: string): OpenedIndex;
   readHelp?(root: string, index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], drawn: boolean, tsconfig: string | boolean | null, code: string[]): Promise<HelpReading | null>;
-  publishIndexHelp?(index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], tsconfig: string | boolean | null, code: string[], over: string, options: HelpPublish): Promise<HelpEncoded | null>;
+  publishIndexHelp?(index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], tsconfig: string | boolean | null, code: string[], over: string, options: HelpPublish): Promise<(HelpEncoded & { readonly tree: Uint8Array }) | null>;
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
   publishHelpStore?(at: string, rows: Uint8Array, head: Uint8Array): string;
   restampHelpStore?(at: string, rows: string, generatedAt: string): Uint8Array | null;
@@ -319,7 +321,7 @@ export function publishIndexHelp(
   entries: readonly HelpEntry[],
   targets: { readonly published: Iterable<string>; readonly unentered: Iterable<string>; readonly declared: Iterable<string> },
   options: HelpPublish,
-): Promise<HelpEncoded | null> {
+): Promise<(HelpEncoded & { readonly tree: Uint8Array }) | null> {
   return entry('publishIndexHelp')(index, [...entries], [...targets.published], [...targets.unentered], [...targets.declared], ...mocking(options.readmeRoot), over, options);
 }
 
