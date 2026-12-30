@@ -5,6 +5,7 @@
 
 // compass: variance-authority.reach
 
+export { decodeHandedSelection, encodeHandedSelection } from '../test-selection/handed-selection.js';
 export { pool } from '../test-selection/pool.js';
 export { PRECISION_STEPS, byRelations, type Precision } from '../test-selection/precision-steps.js';
 export { runOrder, type OrderAsked, type RunOrder } from '../test-selection/run-order.js';

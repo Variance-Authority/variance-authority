@@ -7,6 +7,7 @@ import { updateSourceIndex } from '../published.js';
 import { realPath } from '../resolve.js';
 import { sourceIndexPath } from '../source-index.js';
 import { changeHops, handHops } from './change-hops.js';
+import { encodeHandedSelection } from './handed-selection.js';
 
 describe('how far a test is from what changed since it was timed', () => {
   let root: string;
@@ -207,13 +208,19 @@ describe("a shard handed the reading its run's plan made (#2828)", () => {
 
   const timed = { recording: 'coverage.va', times: new Map<string, number>(), commit: 'f'.repeat(40) };
 
-  it('orders by the distances that reading measured, with no git and no index', async () => {
+  const measured = { distances: [
+    { test: 'test/near.test.ts', bearing: 'import', hops: 1 },
+    { test: 'test/far.test.ts', bearing: 'import', hops: 3 },
+    { test: 'test/unmet.test.ts', bearing: 'unexplained' },
+  ] };
+
+  it.each([
+    ['legacy', JSON.stringify({ version: 1, input: { ground: measured } })],
+    ['ordinary', encodeHandedSelection({ once: { answer: JSON.stringify(measured) } })],
+    ['tested', encodeHandedSelection({ queue: { reading: measured } })],
+  ])('orders by the distances a %s reading measured, with no git and no index', async (_kind, handed) => {
     const reading = join(dir, 'unit.json');
-    await writeFile(reading, JSON.stringify({ version: 1, input: { ground: { kind: 'read', distances: [
-      { test: 'test/near.test.ts', bearing: 'import', hops: 1 },
-      { test: 'test/far.test.ts', bearing: 'import', hops: 3 },
-      { test: 'test/unmet.test.ts', bearing: 'unexplained' },
-    ] } } }));
+    await writeFile(reading, handed);
 
     const hops = await changeHops(dir, timed, dir, reading);
 

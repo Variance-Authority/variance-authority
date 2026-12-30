@@ -2979,6 +2979,8 @@
         "beforeOf": "function",
         "byRelations": "function",
         "declaredSuites": "function",
+        "decodeHandedSelection": "function",
+        "encodeHandedSelection": "function",
         "enteredSelectionLines": "function",
         "kept": "function",
         "lastRunsOf": "function",

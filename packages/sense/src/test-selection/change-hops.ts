@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { changedAndNew, changedFiles, gitReading } from '../git-plain.js';
 import type { TestDistance } from './distance.js';
+import { decodeHandedSelection } from './handed-selection.js';
 import { installed } from './selection-environment.js';
 import type { SuiteTimes } from './suite-selection.js';
 
@@ -111,16 +112,10 @@ async function unreadWhere<T>(read: () => Promise<T>): Promise<T | { readonly un
  */
 async function readingHops(file: string): Promise<ChangeHops> {
   type Measured = { distances?: readonly TestDistance[] };
-  const held = JSON.parse(await readFile(file, 'utf8')) as {
-    version?: unknown;
-    once?: { answer?: string };
-    input?: { ground?: Measured };
-    queue?: { reading?: Measured };
-  } | null;
-  // Admission validates the handoff in the CLI. This projection supplies start order only.
-  const distances = held?.version === 3 && held.once === undefined ? held.queue?.reading?.distances
-    : held?.version === 4 && held.queue === undefined && held.once?.answer !== undefined ? (JSON.parse(held.once.answer) as Measured).distances
-      : held?.version === 1 && held.queue === undefined ? held.input?.ground?.distances : undefined;
+  const held = decodeHandedSelection<{ answer: string }, { reading?: Measured }>(await readFile(file, 'utf8'));
+  const distances = held.kind === 'tested' ? held.queue?.reading?.distances
+    : held.kind === 'ordinary' ? (JSON.parse(held.once.answer) as Measured).distances
+      : held.kind === 'legacy' ? held.ground?.distances : undefined;
   if (distances === undefined) return { unread: `the reading ${file} was made without \`--at-distance\`, so it measured no distances` };
   const hops = new Map(distances.flatMap((one) => (one.hops === undefined ? [] : [[one.test, one.hops] as const])));
   return (test) => hops.get(test);
