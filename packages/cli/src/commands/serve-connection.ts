@@ -4,7 +4,7 @@
 
 import { once } from 'node:events';
 import { isCI } from 'ci-info';
-import { loadConfig, loadRenderless } from '../config-load.js';
+import { keepsDaemon, loadConfig, loadRenderless } from '../config-load.js';
 import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
 import type { Launch } from './daemon-run.js';
@@ -24,6 +24,8 @@ export async function serveConnection(
   const justAnswer = parsed.justAnswer === true;
   const renderless = await loadRenderless(parsed.config, parsed.configNamed !== true);
   const config = renderless === undefined ? await loadConfig(parsed.config) : undefined;
+  // Asked of the checkout the daemon would keep, which need not be the one the config is in.
+  const keeps = !justAnswer && !isCI && keepsDaemon(process.cwd());
   // Heard from before the server reads its input, or an end that comes early is missed.
   const connection = new AbortController();
   for (const over of ['end', 'close'] as const) process.stdin.once(over, () => connection.abort());
@@ -31,7 +33,7 @@ export async function serveConnection(
   if (config !== undefined) await (await import('./serve.js')).serve(config, justAnswer ? { justAnswer } : {});
   else (await import('@variance-authority/help')).serveWorkspace(process.cwd(), { justAnswer });
 
-  if ((config ?? renderless)?.daemon !== false && !justAnswer && !isCI && streams.launch !== undefined) {
+  if (keeps && streams.launch !== undefined) {
     const { launch, err } = streams;
     const [{ keepCheckout }, { topLevel }] = await Promise.all([import('./daemon-run.js'), import('./since.js')]);
     // A client set up for every project may start the server in a home folder, and nobody asked to have that indexed.

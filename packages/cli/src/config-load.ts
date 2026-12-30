@@ -31,7 +31,7 @@ import { checkCarriers } from './config-placement.js';
 export async function loadConfig(path: string): Promise<Config> {
   const { value, source, baseDir } = await readConfig(path);
   const config = parseConfig(value, { source, baseDir });
-  const { cacheRoot, atRoot, suites, daemon } = rootAnswers(value as Record<string, unknown>, config.cacheRoot, { source, baseDir }, basename(path));
+  const { cacheRoot, atRoot, suites } = rootAnswers(value as Record<string, unknown>, config.cacheRoot, { source, baseDir }, basename(path));
   // Inherited like the suites: what every suite rests on is declared once, at the
   // root, and a member config runs those suites. `beforeOf` answers empty only
   // for a root that declares none, since a declared list is never empty.
@@ -40,7 +40,6 @@ export async function loadConfig(path: string): Promise<Config> {
     ...config,
     cacheRoot,
     ...(suites === undefined ? {} : { suites }),
-    ...(daemon === undefined ? {} : { daemon }),
     ...(before === undefined || before.length === 0 ? {} : { before }),
   };
 }
@@ -57,7 +56,7 @@ export async function loadConfig(path: string): Promise<Config> {
  * `unwritten` answers a file that is not there as one that sets nothing, for a
  * caller whose reader named no file.
  */
-export async function loadRenderless(path: string, unwritten = false): Promise<Pick<Config, 'cacheRoot' | 'daemon'> | undefined> {
+export async function loadRenderless(path: string, unwritten = false): Promise<Pick<Config, 'cacheRoot'> | undefined> {
   const { value, source, baseDir } = unwritten && !existsSync(path)
     ? { value: {}, source: said(path), baseDir: dirname(resolve(path)) }
     : await readConfig(path);
@@ -65,8 +64,13 @@ export async function loadRenderless(path: string, unwritten = false): Promise<P
   const settings = knownSettings(value, options);
   if (RENDER_SETTINGS.some((key) => key in settings)) return undefined;
   const { cacheRoot: named } = parseOptionalSettings(settings, options);
-  const { cacheRoot, daemon } = rootAnswers(settings, named, options, basename(path));
-  return { cacheRoot, ...(daemon === undefined ? {} : { daemon }) };
+  return { cacheRoot: rootAnswers(settings, named, options, basename(path)).cacheRoot };
+}
+
+/** Whether `variance serve` keeps a daemon for the checkout `folder` is in: unless that checkout's own root config says `daemon: false`. */
+export function keepsDaemon(folder: string): boolean {
+  const root = rootConfig(folder);
+  return root === undefined || optionalFlag(root.value['daemon'], 'daemon', { source: said(root.file), baseDir: dirname(root.file) }) !== false;
 }
 
 /** The settings only the file at the repository root may hold, and how a refusal of one elsewhere ends. */
@@ -91,7 +95,7 @@ function rootAnswers(
   named: string | undefined,
   options: ParseOptions,
   name: string,
-): { cacheRoot: string; atRoot: boolean; suites: ReturnType<typeof declaredSuites>; daemon: boolean | undefined } {
+): { cacheRoot: string; atRoot: boolean; suites: ReturnType<typeof declaredSuites> } {
   const { source, baseDir } = options;
   // The test runners find the cache from the repository alone, so a
   // `cacheRoot` in any other file would be a second answer only this command
@@ -125,8 +129,8 @@ function rootAnswers(
       { source: said(root.file), baseDir: dirname(root.file) },
     );
   }
-  const daemon = root === undefined ? undefined : optionalFlag(root.value['daemon'], 'daemon', { source: said(root.file), baseDir: dirname(root.file) });
-  return { cacheRoot, atRoot, suites, daemon };
+  keepsDaemon(baseDir); // Refuses a value that is neither true nor false, whichever command reads the file.
+  return { cacheRoot, atRoot, suites };
 }
 
 /** The file as JSON, with what a refusal of it says and what its paths resolve against. */

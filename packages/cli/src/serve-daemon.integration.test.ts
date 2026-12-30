@@ -140,6 +140,22 @@ it('serves a folder outside git, and starts no daemon there', async () => {
   expect(server.log()).not.toContain(KEEPING);
 }, 30_000);
 
+it.each([[false, true], [true, false]])('reads `daemon: %s` of the checkout it keeps, not `%s` of the repository its config is in', async (here, there) => {
+  configure({ daemon: here });
+  const other = join(fixture, 'other');
+  mkdirSync(other);
+  execFileSync('git', ['init', '-q'], { cwd: other });
+  writeFileSync(join(other, 'variance.config.json'), JSON.stringify({ daemon: there }));
+  const server = connect('--config', join(other, 'variance.config.json'));
+  try {
+    expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
+    if (here) await server.keeps();
+  } finally {
+    await server.close();
+  }
+  expect(server.log().includes(KEEPING)).toBe(here);
+}, 30_000);
+
 it('obeys the root\'s `daemon: false` from a folder that has no config', async () => {
   configure({ daemon: false });
   const below = join(root, 'packages', 'app');
@@ -256,7 +272,8 @@ it('leaves a deleted checkout deleted while another connection waits to keep it'
     await vi.waitFor(() => expect(first.log()).toContain('update 1: done'), { timeout: 15_000 });
     second = connect();
     await second.list();
-    rmSync(root, { recursive: true });
+    // The daemon may write its index into a folder that is just being emptied.
+    rmSync(root, { recursive: true, maxRetries: 10, retryDelay: 50 });
     await vi.waitFor(() => expect(first.log()).toContain('is gone; its daemon stops'), { timeout: 10_000 });
     // Longer than the waiting connection takes to ask for the checkout again.
     await new Promise((resolve) => setTimeout(resolve, 2_500));
