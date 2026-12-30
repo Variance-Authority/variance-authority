@@ -13,6 +13,7 @@ use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
 
 use crate::chain_lookup::live_records;
+use crate::compact::Layer;
 use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
 use crate::package_graph::{join_parses, Crossing};
@@ -46,7 +47,11 @@ pub fn glob_importers(index: String, files: Vec<String>, code_extensions: Vec<St
 /// [`glob_importers`], read here.
 pub(crate) fn importing(index: &str, files: &[String], code: &HashSet<String>) -> napi::Result<Option<Vec<GlobImport>>> {
     let Some(chain) = OpenedChain::read(index).map_err(napi::Error::from_reason)? else { return Ok(None) };
-    let layers = chain.layers();
+    Ok(Some(matching(chain.layers(), files, code)))
+}
+
+/// [`importing`], over layers already open.
+pub(crate) fn matching(layers: &[Layer], files: &[String], code: &HashSet<String>) -> Vec<GlobImport> {
     let known: HashMap<String, u32> = files.iter().cloned().zip(0..).collect();
     let world = World::new(Some(&known), None);
     let mut crossings: Vec<Crossing> = live_records(layers)
@@ -69,5 +74,5 @@ pub(crate) fn importing(index: &str, files: &[String], code: &HashSet<String>) -
                 .map(|to| GlobImport { file: crossing.file.to_owned(), kind: kind_for(kind, &to, code).to_owned(), to }));
         }
     }
-    Ok(Some(found))
+    found
 }

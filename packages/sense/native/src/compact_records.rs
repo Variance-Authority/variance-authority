@@ -102,6 +102,20 @@ impl<'a> Records<'a> {
         Ok(records)
     }
 
+    /// The packages a row's file names, each with the kind of the import; `None`
+    /// where the row was written without them.
+    pub fn packages_of<'s>(
+        &self,
+        stored: &'s Stored<'a>,
+        row: usize,
+    ) -> Option<impl Iterator<Item = (&'s str, &'s str)> + use<'s, 'a>> {
+        if !flag(self.packages_present, row) {
+            return None;
+        }
+        let (offsets, to, kind) = (self.packages, self.package_to, self.package_kind);
+        Some(offsets.range(row).map(move |at| (stored.text(to.at(at)), stored.text(kind.at(at)))))
+    }
+
     /// The edges of `row` as borrowed `(target, kind)` pairs; `None` when the record holds no edge list.
     pub fn edges_of<'s>(&self, stored: &'s Stored<'a>, row: usize) -> Option<impl Iterator<Item = (&'s str, &'s str)> + use<'s, 'a>> {
         if !flag(self.edges_present, row) { return None; }

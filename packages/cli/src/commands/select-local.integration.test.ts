@@ -95,7 +95,7 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
     expect(repo.runs()).toEqual([]);
 
     repo.edit({ 'package-lock.json': npmLock('1.4.0') });
-    expect(repo.runs({ handed: true })).toEqual(['pad']);
+    expect(repo.runs()).toEqual(['pad']);
   });
 
   it('runs a test that passed over an edit when it failed at a commit that came later', async () => {
@@ -105,7 +105,7 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
     repo.commit({}, 'C');
     await repo.ran(['far'], { complete: false });
 
-    expect(repo.runs({ handed: true })).toEqual(['far']);
+    expect(repo.runs()).toEqual(['far']);
   });
 
   it('runs every test that passed over an edit when a file the suite declares under `before` changed', async () => {
@@ -121,7 +121,7 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
     repo.edit({ 'data/a.txt': 'b\n' });
     await repo.ran(['far']);
 
-    expect(repo.runs({ handed: true })).toEqual(['far']);
+    expect(repo.runs()).toEqual(['far']);
   });
 
   it('runs a test that passed over a file added under a glob it loads', async () => {

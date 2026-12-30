@@ -59,13 +59,16 @@ pub enum Mode {
     Entries,
 }
 
+/// The recipe for module-load probes, which do not cut regions.
+pub const LOADS_INSTRUMENTATION: &str = env!("SENSE_PROBE_LOADS");
+
 impl Mode {
     /// The identity a recording made under this mode is stored under.
     /// `instrumentationId()` in `src/instrument/index.ts` answers the same.
     pub const fn instrumentation(self) -> &'static str {
         match self {
-            Mode::Presence => "sense:instrument/presence-v7",
-            Mode::Entries => "sense:instrument/entries-v3",
+            Mode::Presence => env!("SENSE_PROBE_PRESENCE"),
+            Mode::Entries => env!("SENSE_PROBE_ENTRIES"),
         }
     }
 }

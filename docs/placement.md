@@ -292,8 +292,8 @@ its `commit-baselines` input pushes the accepted images to the pull request's
 branch on a `pull_request` event, or to the dispatched branch on a
 `workflow_dispatch`, and refuses any other run, such as a dispatch on a tag.
 The push needs a token whose push starts a workflow. With a review service, a
-`variance push` step after the action sends the run there. The
-[CLI reference](cli-reference.md#run-it-in-ci) has the step.
+`variance push` step after the action sends the run there, as
+[A review service](#a-review-service) prints it.
 
 ### The CI cache
 
@@ -707,11 +707,48 @@ image the baseline in the service, so the next run compares against it. Nothing
 in git or in the CI cache changes, and neither a tick nor a dispatch accepts
 there.
 
+The job is [the whole job](#the-whole-job) without `accept`, its checkbox on the
+dispatch, `tick-to-accept` and `variance-tick.yml`, and with one permission and
+one step more. Provisioning [the deployment](tribunal-reference.md) prints the
+config's `baselines` and `review` blocks and that permission:
+
+```yaml
+permissions:
+  contents: write # the checkout, and the pictures in the comment
+  pull-requests: write # the comment
+  id-token: write # the token the service knows this workflow by
+```
+
+and in the job's steps:
+
+```yaml
+- id: variance
+  uses: Variance-Authority/action@v1
+  with:
+    config: variance.config.json
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    report-page: true # the report the comment links to, images included
+    image-ref-prefix: refs/variance/project # the pictures in the comment
+    to-accept: 'approve or reject each subject on https://variance.example.com, then re-run this check' # your deployment's address
+- if: >-
+    ${{ !cancelled() && steps.variance.outcome != 'skipped' &&
+    (steps.variance.outputs.exit-code == '0' || steps.variance.outputs.exit-code == '1') }}
+  env:
+    BRANCH: ${{ github.head_ref || github.ref_name }} # untrusted text, so the shell reads it from here
+  run: npx --no-install variance push --config variance.config.json --branch "$BRANCH"
+```
+
+A run that finds a change fails its step, so the condition is what sends the
+builds that need a decision. It names `skipped` because an install that failed
+skips the action, and a skipped step's output is null, which GitHub compares
+equal to `'0'`.
+
 The service keeps the decisions: who approved which subject and when, each
 rejection, and every subject's history across builds. The check does not run
 again on its own after a decision. Re-run it, and the pull request goes green
 once every change in it is approved. A pull request from a fork runs with no
-secrets, so it has no ingest token and its runs are not sent.
+secrets and no token of its own, so it can neither read the baselines nor send a
+run: its check is red with exit `2` whatever it changed.
 
 ## What does not belong in the tracked root
 

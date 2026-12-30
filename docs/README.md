@@ -62,6 +62,10 @@ application, or a rendered state to compare an interface.
   old tests on the new code with [`variance janus`](janus.md).
 - [Find out why a test failed or hangs](path-test-failure.md).
 - [Review a visual change](path-visual-review.md) with your existing harness.
+- [Set up visual review in CI](placement.md#who-accepts-a-change), so a reviewer
+  can accept a red check. Two repositories run it: with
+  [a box in the comment](https://github.com/Variance-Authority/example-storybook)
+  and with [images in git](https://github.com/Variance-Authority/example-static-site).
 
 <a id="start-from-the-tools-you-already-use"></a>
 

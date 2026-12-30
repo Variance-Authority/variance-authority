@@ -6,6 +6,7 @@ import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { indexOutput } from './index-command.js';
 import { PUSH, cloneOf, git, originAndCi, publishTo, shareConfig } from './mainline-fixture.js';
@@ -229,4 +230,11 @@ export async function selected(dir: string, since: string, tested?: string): Pro
   process.chdir(dir);
   await indexOutput({ cwd: dir });
   return selectOutput({ cwd: dir, format: 'plain', since, ...(tested === undefined ? {} : { ranAt: tested }) });
+}
+
+/** Keep the published index readable while making its write lock impossible to open. */
+export async function blockIndexUpdate(root: string): Promise<void> {
+  const lock = `${sourceIndexPath(root)}.lock`;
+  await rm(lock, { force: true });
+  await mkdir(lock);
 }

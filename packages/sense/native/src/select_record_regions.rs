@@ -70,11 +70,14 @@ pub(super) struct Selection<'a, 'record> {
     selected: HashMap<u32, Vec<Reason<'record>>>,
     sets: HashMap<u32, Vec<u32>>,
     shadows: HashMap<u32, HashSet<String>>,
+    /// At function use, the blocks each charged declaration has already charged.
+    widened: Option<HashSet<usize>>,
 }
 
 impl<'a, 'record> Selection<'a, 'record> {
-    pub(super) fn new(coverage: &'record Coverage, text: &'a Text<'record>) -> Self {
-        Self { coverage, text, selected: HashMap::new(), sets: HashMap::new(), shadows: HashMap::new() }
+    pub(super) fn new(coverage: &'record Coverage, text: &'a Text<'record>, function_use: bool) -> Self {
+        let widened = function_use.then(HashSet::new);
+        Self { coverage, text, selected: HashMap::new(), sets: HashMap::new(), shadows: HashMap::new(), widened }
     }
 
     pub(super) fn charge(
@@ -183,11 +186,44 @@ impl<'a, 'record> Selection<'a, 'record> {
         self.charge_as(tree, file, block, &reason)
     }
 
-    fn charge_as(&mut self, tree: &RuntimeTree, file: &str, block: usize, reason: &Reason<'record>) -> Option<()> {
+    /// Charges a region, or at function use the declaration it stands in.
+    fn charge_as(&mut self, tree: &RuntimeTree, file: &'record str, block: usize, reason: &Reason<'record>) -> Option<()> {
+        if self.widened.is_none() {
+            return self.charge_one(tree, file, block, reason);
+        }
+        for one in self.declaration_of(block) {
+            if self.widened.as_mut().is_some_and(|widened| widened.insert(one)) {
+                let own = matches!(reason, Reason::Region { .. }).then(|| self.region(file, one));
+                self.charge_one(tree, file, one, own.as_ref().unwrap_or(reason))?;
+            }
+        }
+        Some(())
+    }
+
+    fn charge_one(&mut self, tree: &RuntimeTree, file: &str, block: usize, reason: &Reason<'record>) -> Option<()> {
         for test in self.entering(tree, file, block)? {
             self.pick(test, reason.clone());
         }
         Some(())
+    }
+
+    /// Every block whose nearest declaration, a function or the module's top level, is `block`'s.
+    fn declaration_of(&self, block: usize) -> Vec<usize> {
+        let coverage = self.coverage;
+        let row = coverage.module_blocks.partition_point(|&first| first as usize <= block) - 1;
+        let at: HashMap<u32, usize> = coverage.blocks(row).map(|one| (coverage.block_ordinal[one], one)).collect();
+        let nearest = |from: usize| {
+            let (mut one, mut seen) = (from, HashSet::new());
+            while seen.insert(one) {
+                if matches!(LAYOUT.coverage.block_kinds[coverage.block_kind[one] as usize].as_str(), "module" | "function") {
+                    return Some(one);
+                }
+                one = *at.get(coverage.block_owner.get(one)?)?;
+            }
+            None
+        };
+        let declaration = nearest(block);
+        coverage.blocks(row).filter(|&one| nearest(one) == declaration).collect()
     }
 
     /// The tests that entered one region, without those whose stand-in loaded the file.
@@ -205,8 +241,27 @@ impl<'a, 'record> Selection<'a, 'record> {
         Some(members.into_iter().filter(|&(test, loaded)| !(loaded && self.shadowed(tree, test, file))).map(|(test, _)| test).collect())
     }
 
+    /// Select `test` for a doubt that names no cause.
+    pub(super) fn run(&mut self, test: u32) {
+        self.selected.entry(test).or_default();
+    }
+
     pub(super) fn pick(&mut self, test: u32, reason: Reason<'record>) {
         self.selected.entry(test).or_default().push(reason);
+    }
+
+    /// Drop what was picked for each of `tests`, which another part of the change answers for.
+    pub(super) fn without(&mut self, tests: &HashSet<u32>) {
+        self.selected.retain(|test, _| !tests.contains(test));
+    }
+
+    /// Take over what `other` picked for `tests`, whose last run it was read from.
+    pub(super) fn take_from(&mut self, mut other: Self, tests: &HashSet<u32>) {
+        for test in tests {
+            if let Some(via) = other.selected.remove(test) {
+                self.selected.insert(*test, via);
+            }
+        }
     }
 
     pub(super) fn shadowed(&mut self, tree: &RuntimeTree, test: u32, file: &str) -> bool {

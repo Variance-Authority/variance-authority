@@ -10,7 +10,50 @@ use std::path::Path;
 use napi_derive::napi;
 
 use crate::journey_columns::FileFrame;
+use crate::record_coverage::{bounds, snapshot_id, text_of, Text};
 use crate::record_layout::LAYOUT;
+
+/// Whether this build follows the record's probe recipe.
+pub(crate) fn follows_recipe(recipe: &str) -> bool {
+    use variance_sense_instrument::{Mode, LOADS_INSTRUMENTATION};
+    [Mode::Presence.instrumentation(), Mode::Entries.instrumentation(), LOADS_INSTRUMENTATION].contains(&recipe)
+}
+
+/// The recipe named by the record and whether this build still follows it.
+#[napi(object)]
+pub struct RecordedProbeRecipe {
+    pub name: String,
+    pub current: bool,
+}
+
+/// Read a coverage record's probe recipe, if it has one.
+/// bound: one recipe from the coverage header and its dictionary
+#[napi(catch_unwind)]
+pub fn recorded_probe_recipe(file: String) -> Option<RecordedProbeRecipe> {
+    probe_recipe(Path::new(&file))
+}
+
+/// Whether a named snapshot was cut under retired probes.
+pub(crate) fn has_retired_probes(file: &Path) -> bool {
+    probe_recipe(file).is_some_and(|recipe| !recipe.current)
+}
+
+fn probe_recipe(file: &Path) -> Option<RecordedProbeRecipe> {
+    let mut frame = FileFrame::open(file).ok()??;
+    if !LAYOUT.coverage.readable(frame.version) { return None }
+    let mut columns = frame.selected(&["snapshot.instrumentation", "strings.blob", "strings.off"]).ok()?;
+    let recipe = snapshot_id(&mut columns, "snapshot.instrumentation", false).ok()??;
+    let offsets = columns.take_words("strings.off").ok()?;
+    let strings = read_dictionary(columns.held("strings.blob").ok()?, &offsets).ok()?;
+    let name = strings.get(recipe).ok()?;
+    Some(RecordedProbeRecipe { name: name.to_owned(), current: follows_recipe(name) })
+}
+
+/// Open the dictionary when it was read without the rest of the coverage columns.
+fn read_dictionary<'a>(blob: &'a [u8], offsets: &'a [u32]) -> Result<Text<'a>, String> {
+    bounds("strings.off", offsets, blob.len())?;
+    text_of(blob, offsets)
+}
 
 /// The texts a record instrumented, by digest, and the recipe that cut them.
 pub(crate) struct Texts {
@@ -21,8 +64,7 @@ pub(crate) struct Texts {
 impl Texts {
     /// Whether the text was cut by a recipe this reading follows.
     pub(crate) fn follows(&self) -> bool {
-        use variance_sense_instrument::Mode;
-        [Mode::Presence.instrumentation(), Mode::Entries.instrumentation(), "sense:instrument/loads-v1"].contains(&self.recipe.as_str())
+        follows_recipe(&self.recipe)
     }
 
     /// The texts of `files` alone, or of every file. None for a record that keeps its cases alone, which has no digest to compare.
@@ -38,18 +80,12 @@ impl Texts {
         if columns.is_empty() {
             return Ok(None);
         }
-        let recipe = columns.take_words("snapshot.instrumentation")?;
+        let recipe = snapshot_id(&mut columns, "snapshot.instrumentation", false)?.unwrap_or_default();
         let paths = columns.take_words("modules.path")?;
         let sources = columns.take_words("modules.source")?;
         let instrumented = columns.take_bytes("modules.instrumented")?;
         let offsets = columns.take_words("strings.off")?;
-        let strings = std::str::from_utf8(columns.held("strings.blob")?).map_err(|why| why.to_string())?;
-        let word = |id: u32| {
-            let bound = |at: usize| offsets.get(at).map(|&at| at as usize);
-            let held = bound(id as usize).zip(bound(id as usize + 1)).and_then(|(start, end)| strings.get(start..end));
-            held.ok_or_else(|| format!("coverage string id {id} is out of bounds"))
-        };
-        let [recipe] = recipe.as_slice() else { return Err("the record names no one instrumentation".to_owned()) };
+        let strings = read_dictionary(columns.held("strings.blob")?, &offsets)?;
         if sources.len() != paths.len() || instrumented.len() != paths.len() {
             return Err("coverage module columns disagree".to_owned());
         }
@@ -57,10 +93,10 @@ impl Texts {
         let mut of: HashMap<String, BTreeSet<String>> = HashMap::new();
         for ((path, source), cut) in paths.into_iter().zip(sources).zip(instrumented) {
             if cut != 1 { continue }
-            let path = word(path)?;
-            if files.as_ref().is_none_or(|files| files.contains(path)) { of.entry(path.to_owned()).or_default().insert(word(source)?.to_owned()); }
+            let path = strings.get(path)?;
+            if files.as_ref().is_none_or(|files| files.contains(path)) { of.entry(path.to_owned()).or_default().insert(strings.get(source)?.to_owned()); }
         }
-        Ok(Some(Self { recipe: word(*recipe)?.to_owned(), of }))
+        Ok(Some(Self { recipe: strings.get(recipe)?.to_owned(), of }))
     }
 
     /// The digest each instrumented row of `file` names, once.

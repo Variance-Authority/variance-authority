@@ -50,16 +50,20 @@ pub fn index_answer(args: &[OsString], waiting: impl FnMut(&str), out: impl FnOn
 /// the Node dispatcher, which also owns recovery when the publication is absent.
 ///
 /// `caught_up` is left as what the daemon said, where one runs, so the Node dispatcher does not ask it again.
-pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut Option<bool>) -> Option<(i32, String)> {
+pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut Option<bool>, optional_node: bool) -> Option<(i32, String)> {
     let args = args.iter().map(|arg| arg.to_str()).collect::<Option<Vec<_>>>()?;
     let root = physical(&std::env::current_dir().ok()?);
     if let ["covering", rest @ ..] = args.as_slice() {
         return crate::covering_answer::answer(crate::covering_answer::Request::parse(rest, &root)?);
     }
     if let ["select", rest @ ..] = args.as_slice() {
-        let (out, err) = select::answer(rest, &root, &mut waiting)?;
-        waiting(&err);
-        return Some((0, out));
+        return Some(match select::answer(rest, &root, &mut waiting, optional_node)? {
+            Ok((out, err)) => {
+                waiting(&err);
+                (0, out)
+            }
+            Err(error) => (2, format!("{error}\n")),
+        });
     }
     let question = match args.as_slice() {
         ["ask", "packages", rest @ ..] => Question::Packages(page_args(rest)?),

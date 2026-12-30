@@ -185,6 +185,23 @@ describe('the changed files a suite ignores', () => {
 
   it('are none when the suite declares no pattern', () => {
     expect(ignoredBy(undefined, ['src/b.css'])).toEqual([]);
+    expect(ignoredBy(['**'], [''])).toEqual([]);
+  });
+
+  it('matches question marks against UTF-16 code units', () => {
+    const paths = ['src/a.ts', 'src/😀.ts'];
+    expect(ignoredBy(['src/?.ts'], paths)).toEqual(['src/a.ts']);
+    expect(ignoredBy(['src/??.ts'], paths)).toEqual(['src/😀.ts']);
+    expect(ignoredBy(['src/*.ts', '!src/?.ts'], paths)).toEqual(['src/😀.ts']);
+  });
+
+  it('keeps a path with a trailing dot under the Picomatch extension syntax', () => {
+    expect(ignoredBy(['**/*.*'], ['src/foo.', 'src/foo.ts'])).toEqual(['src/foo.ts']);
+    expect(ignoredBy(['src/**/*.*'], ['src/foo.', 'src/foo.ts'])).toEqual(['src/foo.', 'src/foo.ts']);
+    expect(ignoredBy(['././**/*.*'], ['src/foo.', 'src/foo.ts'])).toEqual(['src/foo.', 'src/foo.ts']);
+    expect(ignoredBy(['**/**/*.*'], ['src/foo.', 'src/foo.ts'])).toEqual(['src/foo.', 'src/foo.ts']);
+    expect(ignoredBy(['src/*generated*.ts', 'src/.*'], ['src/generated-a.ts', 'src/.hidden', 'src/foo.ts']))
+      .toEqual(['src/.hidden', 'src/generated-a.ts']);
   });
 });
 

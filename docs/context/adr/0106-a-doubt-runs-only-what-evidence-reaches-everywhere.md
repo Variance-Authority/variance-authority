@@ -9,7 +9,7 @@ decision that every doubt in the record erases the whole difference, which
 ADR-0102 had kept for the gate
 **Relates to:** issue
 [#3162](https://github.com/Variance-Authority/variance-authority/issues/3162),
-[`select-fallback.ts`](../../../packages/cli/src/commands/select-fallback.ts),
+[`select-fallback.ts`](https://github.com/Variance-Authority/variance-authority/blob/e3bdc3b3f754204bbafce314deadfa9c63e8daca/packages/cli/src/commands/select-fallback.ts),
 [`selection-safety.md`](../../selection-safety.md),
 [the best signal available answers](../../../tools/tla-test-plans/promises/the-best-signal-available.md),
 [a doubt adds no tests](../../../tools/tla-test-plans/promises/a-doubt-adds-no-tests.md)

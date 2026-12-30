@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
-import { formatSelection, selectionNotes, skippableTests } from './select.js';
+import { formatSelection, selectionNotes } from './select.js';
+import { skippableTests } from './select-reading.fixture.js';
 
 /**
  * The one command that hands its answer to a runner this tool does not drive.

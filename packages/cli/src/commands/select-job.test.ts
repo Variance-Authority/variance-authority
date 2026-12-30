@@ -8,6 +8,8 @@ import { encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { recordOfCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { indexOutput } from './index-command.js';
+import { blockIndexUpdate } from './select-tested.fixture.js';
 import { selectOutput, selectSuite } from './select-command.js';
 
 // The fixtures have no mainline, which a CI run refuses to do without.
@@ -84,6 +86,20 @@ describe('a job the record cannot answer for', () => {
     expect(await runs(root)).toContain('any package in it may have moved, so the job runs.\n');
   });
 
+  it('runs when only an older index can say what a moved install reaches', async () => {
+    const lockfile = (version: string) => JSON.stringify({
+      name: 'demo', lockfileVersion: 3, packages: { 'node_modules/widget': { version } },
+    });
+    const { root, commit } = checkout(lockfile('1.0.0'));
+    await record(root, commit, true);
+    await indexOutput({ cwd: root });
+    await blockIndexUpdate(root);
+    write(root, 'package-lock.json', lockfile('2.0.0'));
+    write(root, 'src/new.ts', 'export const added = 1;\n');
+
+    expect(await runs(root)).toContain("the changed install's reach could not be established, so the job runs");
+  });
+
   it('says the same under `--format explain`, of the job and no suite', async () => {
     const { root } = checkout();
     const { out } = await selectOutput({ cwd: root, format: 'explain', suite: 'build' });
@@ -102,7 +118,7 @@ describe('a job the record cannot answer for', () => {
 });
 
 /** A repository of a job, `build`, beside a unit suite of one test. */
-function checkout(): { readonly root: string; readonly commit: string } {
+function checkout(lockfile?: string): { readonly root: string; readonly commit: string } {
   const root = mkdtempSync(join(tmpdir(), 'va-select-job-'));
   const git = (...args: readonly string[]) =>
     execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', ...args], { cwd: root, encoding: 'utf8' }).trim();
@@ -110,6 +126,7 @@ function checkout(): { readonly root: string; readonly commit: string } {
   write(root, 'package.json', '{"name":"demo","private":true}\n');
   write(root, 'src/a.ts', SOURCE);
   write(root, 'test/a.test.ts', "import { a } from '../src/a.ts';\nexport const t = a;\n");
+  if (lockfile !== undefined) write(root, 'package-lock.json', lockfile);
   git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-qm', 'recorded');

@@ -15,6 +15,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native, nativeRefusal } from '../addon.js';
+import type { ProbeCutGap } from '../native-reading-lines.js';
 import { isUnasked, type ExecutionNarrowing, type Unasked } from './narrowing.js';
 import type { FileReading } from './reading.js';
 
@@ -80,4 +81,24 @@ export function readingLines(readings: readonly FileReading[]): readonly string[
     throw new Error(`how a changed file was read is said by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   }
   return addon.readingLines(readings);
+}
+
+/** The recipe a coverage record names and whether this build follows it. */
+export function recordedProbeRecipe(file: string): { readonly name: string; readonly current: boolean } | undefined {
+  return native()?.recordedProbeRecipe?.(file) ?? undefined;
+}
+
+/** Describe the different probes that cut a record and locate a current shared record when available. */
+export function formatProbeNote(
+  record: string,
+  recordedUnder: string,
+  current?: { readonly commit: string; readonly coverage: string },
+  cut?: ProbeCutGap,
+  readerFlag?: string,
+): string {
+  const addon = native();
+  if (addon?.formatProbeNote === undefined) {
+    throw new Error(`a record's probe gap is said by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.formatProbeNote(record, recordedUnder, current, cut, readerFlag);
 }

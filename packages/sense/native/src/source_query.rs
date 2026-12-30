@@ -28,7 +28,7 @@ use crate::stored::{partition, Stored};
 
 #[path = "source_runtime.rs"]
 mod runtime;
-pub(crate) use runtime::{ChangeReach, Moved, RuntimeTree};
+pub(crate) use runtime::{ChangeReach, Moved, RuntimeTree, Walked as WalkedBack};
 
 #[path = "source_scope.rs"]
 mod scope;

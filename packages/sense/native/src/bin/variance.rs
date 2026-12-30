@@ -27,9 +27,20 @@ fn main() {
         process::exit(status);
     }
     let mut caught_up = None;
-    if let Some((status, mut text)) = sense_native::cli::answer(&args, |note| {
+    answer_native(&args, &mut caught_up, true);
+    if let Err(error) = forward(&args, caught_up) {
+        if args.first().is_some_and(|command| command == "select") {
+            answer_native(&args, &mut caught_up, false);
+        }
+        eprintln!("variance: {error}");
+        process::exit(127);
+    }
+}
+
+fn answer_native(args: &[OsString], caught_up: &mut Option<bool>, optional_node: bool) {
+    if let Some((status, mut text)) = sense_native::cli::answer(args, |note| {
         let _ = io::stderr().lock().write_all(note.as_bytes());
-    }, &mut caught_up) {
+    }, caught_up, optional_node) {
         if status != 0 {
             text.push_str(&skill_line());
         }
@@ -39,10 +50,6 @@ fn main() {
             write_answer(io::stderr().lock(), &text);
         }
         process::exit(status);
-    }
-    if let Err(error) = forward(&args, caught_up) {
-        eprintln!("variance: {error}");
-        process::exit(127);
     }
 }
 

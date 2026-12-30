@@ -1,30 +1,45 @@
 //! Selection from the coverage snapshot written by a suite.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
-use std::path::{Path, PathBuf};
+use declared::listed;
+use std::path::Path;
 
-use serde_json::Value;
-
-use crate::cli::{cache::Layers, follow_ups, root_config};
-use crate::emitted::{Emitted, Origin};
+use crate::cli::{follow_ups, root_config};
 use crate::journey_columns::FileFrame;
+use crate::probe_note::ProbeGap;
 use crate::read_any::{language_of, Language};
 use crate::record_coverage;
 use crate::recorded_text::cut_from;
 use crate::source_query::RuntimeTree;
-use crate::story_regions::local_file;
 
 use super::{patch, source};
+use unmeasured::{unmeasured, unparsed, Answered, Missing};
 
 #[path = "mainline_fork.rs"]
 mod mainline_fork;
 #[path = "select_record_imports.rs"]
 mod imports;
+#[path = "select_record_built.rs"]
+mod built;
 #[path = "select_record_charge.rs"]
 mod charge;
+#[path = "select_record_suite.rs"]
+mod suite;
+use suite::{snapshot, Snapshot};
+pub(super) use suite::needs_node;
+
+#[path = "select_record_declared.rs"]
+mod declared;
+#[path = "select_record_distance.rs"]
+mod distance;
 #[path = "select_record_erased.rs"]
 mod erased;
+#[path = "select_record_install.rs"]
+mod install;
+#[path = "select_record_journey.rs"]
+mod journey;
+#[path = "select_record_leg.rs"]
+mod leg;
 #[path = "select_record_local.rs"]
 mod local;
 #[path = "select_record_lines.rs"]
@@ -33,196 +48,208 @@ mod lines;
 mod mainline;
 #[path = "select_record_standing.rs"]
 mod standing;
+#[path = "select_record_stands.rs"]
+mod stands;
+#[path = "select_record_recut.rs"]
+mod recut;
+#[path = "select_record_notes.rs"]
+mod notes;
 #[path = "select_record_regions.rs"]
 mod regions;
 #[path = "select_record_render.rs"]
 mod render;
 #[path = "select_record_rowless.rs"]
 mod rowless;
+#[path = "select_record_unmeasured.rs"]
+mod unmeasured;
+
+pub(super) use leg::{DistanceRange, Leg};
+pub(super) use journey::{legacy_journey, validate_journey};
+pub(super) use recut::{entered_lines, recut};
+pub(super) use render::NODE;
 
 pub(super) struct Request<'a> {
     pub(super) suite: Option<&'a str>,
-    pub(super) diff: Option<&'a str>,
-    pub(super) execution: Option<&'a str>,
+    /// The patch handed in, as its text.
+    pub(super) patch: Option<&'a str>,
+    pub(super) execution: Option<&'a Path>,
+    /// The CLI may name a suite beside a journey, but a coverage snapshot already names the record.
+    pub(super) one_record: bool,
+    /// An older journey encoding normalized by the file reader.
+    pub(super) journey: Option<&'a [u8]>,
+    /// Where the caller found the suite's record, when it looks for shared ones itself.
+    pub(super) located: Option<&'a Path>,
     pub(super) since: Option<&'a str>,
     pub(super) format: Option<&'a str>,
     pub(super) no_git: bool,
+    pub(super) ci: bool,
+    pub(super) ignore_expressions: Option<&'a [Option<String>]>,
+    pub(super) leg: Option<Leg>,
+    /// What the caller says of where `located` came from.
+    pub(super) source: Option<&'a str>,
 }
 
-struct Snapshot {
-    layers: Layers,
-    file: PathBuf,
-    /// Where a layer keeps the suite's record.
-    inside: PathBuf,
-    suite: Option<String>,
-    tsconfig: crate::resolve::Tsconfig,
-    before: Vec<String>,
-    file_use: bool,
-    /// The imports add to what the record charges, a file at a time.
-    by_file: bool,
-    /// A command, which no import reaches.
-    job: bool,
-    /// The record alone answers: no import and no asset is followed.
-    declines: bool,
-}
-
-fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
-    let layers = Layers::at(root)?;
-    let config = root_config(root)?;
-    let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
-    let config = config.as_ref();
-    if config.is_some_and(|value| value.pointer("/share/sourceIndex") == Some(&Value::Bool(true))) {
-        return None;
-    }
-    let mut before = listed(config.and_then(|config| config.get("before")))?;
-    let (mut file_use, mut by_file, mut job, mut declines) = (false, false, false, false);
-    let (suite, inside) = match config.and_then(|value| value.get("suites")) {
-        None if requested.is_none() => (None, PathBuf::from("coverage.bin")),
-        None => return None,
-        Some(suites) => {
-            let suites = suites.as_object()?;
-            if !suites.iter().all(|(name, value)| valid_suite(name, value).is_some()) {
-                return None;
-            }
-            let name = requested
-                .or_else(|| (suites.len() == 1).then(|| suites.keys().next().map(String::as_str)).flatten())?;
-            let suite = suites.get(name)?;
-            if suite.get("ignore").is_some()
-                || suite.get("carry").is_some_and(|carry| carry.as_str() != Some("actions-cache"))
-            {
-                return None;
-            }
-            match suite.get("precision").and_then(Value::as_str) {
-                None | Some("region-use") => {}
-                Some("file-use") => file_use = true,
-                Some("file") => by_file = true,
-                _ => return None,
-            }
-            job = suite.get("kind").and_then(Value::as_str) == Some("job");
-            declines = suite.get("relations") == Some(&Value::Bool(false));
-            before.extend(listed(suite.get("before"))?);
-            (Some(name.to_owned()), Path::new("suites").join(name).join("coverage.bin"))
-        }
+pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str), probe_gap: Option<&mut bool>) -> Option<Answered> {
+    let held = match snapshot(root, request.suite, request.ignore_expressions) {
+        Some(held) => held,
+        None => return suite::unknown_suite(root, request.suite).map(Err),
     };
-    let own = layers.top.join(&inside);
-    let base = layers.base.join(&inside);
-    let file = if own.try_exists().ok()? || own == base || !base.try_exists().ok()? { own } else { base };
-    if before.iter().any(|file| Path::new(file).is_absolute()) {
-        return None;
-    }
-    Some(Snapshot { layers, file, inside, suite, tsconfig, before, file_use, by_file, job, declines })
-}
-
-impl Snapshot {
-    /// The local record: this checkout's own, whichever layer the commits' record at `file` was
-    /// found in, or the one beside a record that was `named`.
-    fn local(&self, named: Option<&Path>) -> PathBuf {
-        match named {
-            Some(record) => local_file(record),
-            None => local_file(&self.layers.top.join(&self.inside)),
-        }
-    }
-}
-
-fn listed(value: Option<&Value>) -> Option<Vec<String>> {
-    let Some(value) = value else { return Some(Vec::new()) };
-    let entries = value.as_array()?;
-    (!entries.is_empty()).then_some(())?;
-    entries.iter().map(|entry| entry.as_str().filter(|path| !path.is_empty()).map(str::to_owned)).collect()
-}
-
-fn valid_suite(name: &str, suite: &Value) -> Option<()> {
-    let suite = suite.as_object()?;
-    if !name.bytes().next()?.is_ascii_alphanumeric()
-        || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        || !matches!(suite.get("kind")?.as_str()?, "unit" | "integration" | "e2e" | "visual" | "job")
-        || suite
-            .keys()
-            .any(|key| !matches!(key.as_str(), "kind" | "carry" | "relations" | "precision" | "before" | "ignore"))
-        || suite.get("carry").is_some_and(|carry| !matches!(carry.as_str(), Some("actions-cache" | "share")))
-        || suite.get("relations").is_some_and(|relations| !relations.is_boolean())
-    {
-        return None;
-    }
-    if let Some(precision) = suite.get("precision") {
-        match precision.as_str()? {
-            "file" | "symbol" if suite.get("relations") != Some(&Value::Bool(false)) => {}
-            "file-use" | "function-use" | "region-use" => {}
-            _ => return None,
-        }
-    }
-    listed(suite.get("before"))?;
-    listed(suite.get("ignore"))?;
-    Some(())
-}
-
-pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
-    if crate::git_inputs::partial(root) {
-        return None;
-    }
-    let held = snapshot(root, request.suite)?;
-    let file = match request.execution {
+    let file = match request.execution.or(request.located) {
         Some(path) => crate::conditions::normalize(&root.join(path)),
         None => held.file.clone(),
     };
-    let places = &held.layers;
-    follow_ups::source_readied(&places.top.join("source-index.bin"), waiting)?;
     let root_text = root.to_str()?;
     let at = file.to_str()?;
-    let Some(mut opened) = FileFrame::open(&file).ok()? else {
-        return request.execution.is_none().then(|| unmeasured(root, &request, &held, at, false)).flatten();
-    };
-    let Some(coverage) = record_coverage::from_file(&mut opened).ok()? else {
-        return (!opened.columns.is_empty()).then(|| unmeasured(root, &request, &held, at, true)).flatten();
-    };
-    let dictionary = coverage.text().ok()?;
-    let recipe = dictionary.at(coverage.instrumentation);
-    use variance_sense_instrument::Mode;
-    if recipe != Mode::Presence.instrumentation() && recipe != Mode::Entries.instrumentation() {
-        return None;
+    let torn = |why: String| Some(Err(format!("the recorded execution journal at {at} could not be read: {why}. A run that ignored it would look exactly like a run that never had one.")));
+    if let Some(bytes) = request.journey {
+        return journey::answer(root, &request, &held, at, waiting, || Ok(bytes.to_vec()));
     }
-    let commit = coverage.commit.map(|id| dictionary.at(id))?;
-    if !matches!(commit.len(), 40 | 64)
-        || !commit.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    {
-        return None;
-    }
-    if !root.join(".git").exists() {
-        return None;
-    }
-    let handed = request.diff.is_some();
-    let mut notes = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
-    let now = if handed { None } else { Some(source::Worktree::take(root, request.no_git)?) };
-    let (patch, past) = match (request.diff, &now) {
-        (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
-        (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),
+    let opened = match FileFrame::open(&file) {
+        Ok(Some(mut opened)) if journey::is(&opened) => return journey::answer(root, &request, &held, at, waiting, || opened.whole()),
+        other => other,
     };
-    let files = patch::changes(&patch)?;
+    let index = held.layers.top.join("source-index.bin");
+    if follow_ups::source_readied(&index, waiting).is_none() {
+        return Some(unmeasured::unindexed(&index));
+    }
+    let mut opened = match (opened, &held.unnamed) {
+        (Ok(Some(opened)), _) => opened,
+        (_, Some(why)) => return Some(Err(why.clone())),
+        (Ok(None), _) => return unmeasured(root, &request, &held, at, Missing::journal(at)),
+        (Err(why), _) => return torn(why.to_string()),
+    };
+    if let Some(why) = held.unnamed {
+        return Some(Err(why));
+    }
+    let coverage = match record_coverage::from_file(&mut opened) {
+        Ok(Some(coverage)) => coverage,
+        Ok(None) => return unmeasured(root, &request, &held, at, Missing::coverage(at)),
+        Err(why) => return torn(why),
+    };
+    if request.one_record && request.suite.is_some() && request.execution.is_some() {
+        return Some(Err("--suite and --execution both name the record; pass one".to_owned()));
+    }
+    let dictionary = match coverage.text() {
+        Ok(dictionary) => dictionary,
+        Err(why) => return torn(why),
+    };
+    let probes = ProbeGap::of(at, dictionary.at(coverage.instrumentation)).map(|gap| notes::Positioned { gap, source_note: request.source.is_some() });
+    if let Some(probe_gap) = probe_gap {
+        *probe_gap = probes.is_some();
+    }
+    let hash = |commit: &&str| matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase());
+    let tests: Vec<_> = coverage.test_path.iter().map(|&id| dictionary.at(id)).collect();
+    let recorded_commit = coverage.commit.map(|id| dictionary.at(id)).filter(hash);
+    let supplied_commit;
+    let commit = match (recorded_commit, request.since, request.patch) {
+        (Some(commit), _, _) => Some(commit),
+        (None, _, Some(_)) => None,
+        (None, None, None) => return Some(Err(format!(
+            "the execution journal at {at} names no commit, so there is no coordinate to measure a diff from. Pass `--since <ref>` to name one; a selection measured from a guess would skip test files for lines nobody changed."
+        ))),
+        (None, Some(since), None) => {
+            let Some(answer) = mainline_fork::said(root_text, &["merge-base", "--end-of-options", since, "HEAD"]) else {
+                return Some(unmeasured::unsince(since));
+            };
+            supplied_commit = answer;
+            Some(supplied_commit.as_str())
+        }
+    };
+    let unread = |why: String| unmeasured(root, &request, &held, at, Missing { tests: tests.clone(), ..Missing::diff(why, commit) });
+    if let Some(commit) = commit.filter(|_| request.patch.is_none() && !root.join(".git").exists()) {
+        return unread(format!("git could not read the text {} holds", &commit[..12]));
+    }
+    let handed = request.patch.is_some();
+    let standing = recorded_commit.map_or_else(|| Ok(standing::Standing::default()), |commit| standing::standing(root, at, &opened, commit, &coverage, &dictionary, handed));
+    let standing::Standing { stands, mut notes } = match standing {
+        Ok(standing) => standing,
+        Err(why) => {
+            let whose = if file == held.layers.top.join(&held.inside) { "" }
+                else { " It is another checkout's record, read here because this checkout holds none of its own." };
+            return Some(Err(format!("{why}. It says where each test in the journal last ran, and a selection that guessed would skip tests that should run.{whose}")));
+        }
+    };
+    notes.splice(0..0, request.source.map(str::to_owned));
+    let now = if handed { None } else { source::Worktree::take(root, request.no_git) };
+    let (patch, past) = match (request.patch, &now) {
+        (None, None) => return unread(format!("git could not write the working state as a tree to read what changed since {}", &commit?[..12])),
+        (None, Some(now)) => {
+            let commit = commit?;
+            match now.diff(commit, None) {
+                Some(patch) => (patch, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
+                None => return unread(format!("cannot read what changed since {commit}")),
+            }
+        },
+        (patch, _) => (patch?.to_owned(), None),
+    };
+    let Some(mut files) = patch::changes(&patch) else { return Some(unparsed()) };
+    let mut since = match &now {
+        Some(now) => stands::since(root, stands, commit?, now, &files, &mut notes, request.ci)?,
+        None => Vec::new(),
+    };
+    let cut = |files: &mut Vec<patch::File<'_>>| -> Vec<String> {
+        files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file).collect()
+    };
+    let names: Vec<String> = since.iter().flat_map(|one| &one.files).chain(&files).map(|file| file.change.file.clone()).collect();
+    let Some(source::Indexed { tree, stale: stale_index }) = &source::read(root, request.no_git, held.tsconfig.clone(), &names) else { return Some(unmeasured::unindexed(&index)) };
+    // What only the mainline's install reaches is not the checkout's change.
+    let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
+    let installed = if handed {
+        install::since(root, None, tree, stale_index.as_deref(), &mut files)?
+    } else {
+        install::installed(root, commit?, None, tree, stale_index.as_deref(), &mut files, &mut since)
+    };
+    for one in &mut since {
+        one.ignored = cut(&mut one.files);
+    }
+    let here = cut(&mut files);
+    let mut ignored: Vec<_> = since.iter().flat_map(|one| &one.ignored).chain(&here).cloned().collect();
+    ignored.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
+    ignored.dedup();
+    let doubts = |stand| held.job && installed.doubts(stand);
     // Git's checkout diff is already in code-unit order for ASCII paths. Do
     // not reorder a handed patch, whose order is part of its reading.
     let paths: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
-    let ours = past.iter().flat_map(|past| past.ours.iter().map(String::as_str));
-    if paths.iter().copied().chain(ours).any(installs) {
-        return None;
+    let mut moved = paths.clone();
+    for one in &since {
+        moved.extend(one.names());
     }
-    let tree = &source::refresh(root, request.no_git, held.tsconfig.clone())?;
-    let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
-    let own = match (past, &now) {
-        (Some(past), Some(now)) => mainline::own(root, past, commit, now, &files, tree, &held.tsconfig)?,
+    let rests = |what: &str, paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), (what, paths), notes);
+    let own = match (past.filter(|_| stale_index.is_none()), &now) {
+        (Some(past), Some(now)) => mainline::own(root, past, commit?, now, &changed, tree, &held.tsconfig, held.job)?,
         _ => None,
     };
+    let own = own.map(|mut own| {
+        let ignored = cut(&mut own.files);
+        install::whole(&mut own.files, &own.installed);
+        (own, ignored)
+    });
     // A branch that moves what its suite rests on runs all of it.
-    let own = own.filter(|own| rests(&own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
-    let rested = match (rests(&paths, &mut notes), &own) {
-        (Some((reason, rests)), None) => {
-            let on = render::Rests { at, commit: Some(commit), format: request.format, job: held.job };
-            return render::before(&on, &reason, &rests, &notes);
+    let own = own.filter(|(own, _)| rests("this diff", &own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
+    if own.is_none() && doubts(None) && (0..since.len()).all(|stand| doubts(Some(stand))) {
+        let on = render::Rests { at, commit: recorded_commit, format: request.format, job: true, leg: request.leg, changed: &moved, probes };
+        return render::no_install(&on, &installed.unknown[0].why, &notes).map(Ok);
+    }
+    notes.extend(now.iter().flat_map(source::Worktree::notes));
+    let mut declared = Vec::new();
+    let since_record = if since.is_empty() { "this diff".to_owned() } else { format!("the diff from the journal's commit {}", &commit?[..12]) };
+    let rested = rests(&since_record, &paths, &mut declared).filter(|_| !doubts(None));
+    let stood: Vec<_> = since.iter().enumerate().map(|(stand, one)| rests(&format!("the diff from {}", &one.stand.commit[..12]), &one.names(), &mut Vec::new()).filter(|_| !doubts(Some(stand)))).collect();
+    if own.is_none() {
+        if let Some((reason, rests)) = stands::whole(&rested, &stood) {
+            let on = render::Rests { at, commit: recorded_commit, format: request.format, job: held.job, leg: request.leg, changed: &moved, probes };
+            return render::before(&on, &reason, &rests, &[notes, declared, installed.says].concat(), installed.install.as_ref()).map(Ok);
         }
-        (hit, _) => hit.map(|(_, rests)| rests),
-    };
+    }
+    if let Some(commit) = commit {
+        notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, (held.job, own.is_some()), |stand| installed.note(stand, held.job && own.is_none())));
+    } else {
+        notes.extend(installed.note(None, false));
+    }
+    notes.extend(declared);
+    notes.extend(installed.says.iter().cloned());
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
-    let emitted = Emitted::default();
     for (row, &id) in coverage.module_path.iter().enumerate() {
         let name = dictionary.at(id);
         if coverage.module_instrumented[row] != 1 {
@@ -230,31 +257,28 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             continue;
         }
         rows.entry(name).or_default().push(row);
-        if !paths.is_empty()
-            && matches!(emitted.origin(&root.join(name)), Origin::Source(source) if source.strip_prefix(root).ok().and_then(|path| path.to_str()).is_some_and(|file| paths.contains(file)))
-        {
-            return None;
+    }
+    let built = built::Built::of(root, coverage.module_path.iter().map(|&id| dictionary.at(id)), &moved);
+    let texts = if let Some(commit) = commit {
+        let asked = files.iter().filter(|file| !file.created)
+            .map(|file| &file.change.file)
+            .filter(|file| rows.contains_key(file.as_str()) || language_of(file) == Some(Language::Module))
+            .cloned().collect();
+        let recorded = match crate::commit_text::read(root_text, &[commit.to_owned()], &[asked]) {
+            Ok(recorded) => recorded,
+            Err(why) => return unread(why),
+        };
+        if let Some(why) = recorded.refused.into_iter().next() {
+            return unread(why);
         }
-    }
-    if paths.iter().any(|file| rows.contains_key(file) && language_of(file) != Some(Language::Module))
-        || !tree.declared_readers(paths.iter().copied()).is_empty()
-    {
-        return None;
-    }
-    let asked: Vec<_> = files
-        .iter()
-        .filter(|file| !file.created && language_of(&file.change.file) == Some(Language::Module))
-        .map(|file| file.change.file.clone())
-        .collect();
-    let recorded = crate::commit_text::read(root_text, &[commit.to_owned()], &[asked]).ok()?;
-    if !recorded.refused.is_empty() {
-        return None;
-    }
+        recorded.file.into_iter().zip(recorded.text).collect()
+    } else {
+        HashMap::new()
+    };
     let source = |row: usize| dictionary.at(coverage.module_source[row]);
     let proven = |rows: &[usize], text: &str| {
-        cut_from(rows.iter().map(|&row| source(row)), &crate::digest::of_string(text))
+        recorded_commit.is_some() && cut_from(rows.iter().map(|&row| source(row)), &crate::digest::of_string(text))
     };
-    let texts: HashMap<_, _> = recorded.file.into_iter().zip(recorded.text).collect();
     let tests = coverage.test_path.iter().enumerate().map(|(test, id)| (dictionary.at(*id), test as u32)).collect();
     let known = rowless::Held {
         root: root_text,
@@ -262,6 +286,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         handed,
         tree,
         rows,
+        built,
         sources: &source,
         unmeasured,
         tests,
@@ -271,49 +296,69 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         declines: held.declines,
     };
 
-    let mut all = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files)?;
+    let damaged = || torn("it names tests or regions it does not hold".to_owned());
+    let Some(mut all) = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files, &here) else { return damaged() };
+    for one in &since {
+        if one.charge(&mut all, &held, (&coverage, &dictionary), &known, &proven).is_none() {
+            return damaged();
+        }
+    }
+    let lost = || since.iter().zip(&stood).filter(|(one, hit)| one.lost.is_some() && hit.is_none());
+    lost().for_each(|(one, _)| one.imported(&mut all.state, (&coverage, &dictionary), tree, held.job));
     let local = held.local(request.execution.map(|_| file.as_path()));
     let entries = match &now {
         Some(now) if !held.job => {
-            let mut asked: HashSet<_> = tree.reach(paths.iter().copied()).files().into_iter().collect();
+            let commits: Vec<_> = std::iter::once(commit?).chain(since.iter().filter(|one| one.lost.is_none()).map(|one| one.stand.commit.as_str())).collect();
+            let mut asked: HashSet<_> = tree.reach(moved.iter().copied()).files().into_iter().collect();
             asked.extend(all.state.tests());
-            local::entries(&local, &local::Checkout { root, now, tree, since: &[commit] }, &asked)
+            local::entries(&local, &local::Checkout { root, now, tree, since: &commits }, &asked)
         }
         _ => local::failed(&local).map(|failed| local::LocalEntries { held: Vec::new(), failed }),
     };
     let entries = entries.unwrap_or_default();
     all.state.answered(&entries.held.iter().map(String::as_str).collect());
-    if let Some(rests) = &rested {
-        for test in 0..coverage.test_path.len() as u32 {
-            for name in rests {
-                all.state.pick(test, regions::Reason::Precondition { name: name.as_str() });
-            }
-        }
-    }
+    stands::pick(&mut all.state, coverage.test_path.len() as u32, &rested, since.iter().zip(&stood));
+    stands::doubted(&mut all.state, coverage.test_path.len() as u32, &since, doubts);
     let own = match &own {
-        Some(own) => {
-            let mine = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files)?;
+        Some((own, ignored)) => {
+            let Some(mut mine) = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files, ignored) else { return damaged() };
+            lost().for_each(|(one, _)| one.imported(&mut mine.state, (&coverage, &dictionary), tree, held.job));
             Some(render::Mine { own, state: mine.state })
         },
         None => None,
     };
-    let charge::Charged { state, readings, stale, unread, declined } = all;
+    let charge::Charged { state, readings, stale, mut unread, declined } = all;
+    unread.retain(|file| !installed.read.contains(file));
+    let leg = request.leg.map(|leg| leg::Asked {
+        leg,
+        coverage: &coverage,
+        text: &dictionary,
+        unrun: commit.map(|commit| stands::unrun(&since, commit, &coverage, &dictionary, || mainline::head(root_text))).unwrap_or_default(),
+    });
     let told = render::Told {
+        leg,
         at,
-        commit,
+        commit: recorded_commit,
+        has_coverage: true,
         format: request.format,
         job: held.job,
         tree,
-        changed: &paths,
+        changed: &moved,
+        journal_paths: &paths,
         notes,
+        probes,
         readings,
         stale,
         unread,
+        install: installed.install,
         declined: held.declines.then_some(declined),
+        ignored: held.ignore.is_some().then_some(ignored),
         own,
         local: &entries,
+        stands: !since.is_empty(),
+        stale_index: stale_index.as_deref(),
     };
-    render::answer(told, state)
+    render::answer(told, state.finish()).map(Ok)
 }
 
 /// Whether a changed file says which packages are installed, which is compared outside this path.
@@ -324,43 +369,12 @@ fn installs(file: &str) -> bool {
     )
 }
 
-/// The answer without a record: the imports choose, and a job runs.
-fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, case_only: bool) -> Option<(String, String)> {
-    if held.job {
-        return render::unmeasured(at, request.format, case_only);
-    }
-    let names = match (request.diff, request.since) {
-        (Some(path), _) => {
-            let patch = fs::read_to_string(root.join(path)).ok()?;
-            patch::changes(&patch)?.into_iter().map(|file| file.change.file).collect()
-        }
-        (None, Some(since)) => source::changed_names(root, since)?,
-        (None, None) => mainline_fork::fork(root.to_str()?, root_config(root)?.as_ref())
-            .and_then(|base| source::changed_names(root, &base))
-            // CI's change is committed, so `HEAD` would read as no change there.
-            .or_else(|| (!crate::cli::index::ci()).then(|| source::changed_names(root, "HEAD")).flatten())?,
-    };
-    let changed: HashSet<_> = names.iter().map(String::as_str).collect();
-    if changed.iter().copied().any(installs) {
-        return None;
-    }
-    let tree = source::refresh(root, request.no_git, held.tsconfig.clone())?;
-    if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, &changed, &mut Vec::new()) {
-        let on = render::Rests { at, commit: None, format: request.format, job: false };
-        return render::before(&on, &reason, &rests, &[]);
-    }
-    let (ground, from) = render::missing(at, case_only);
-    let fell = imports::Fell { ground, from, at, format: request.format };
-    let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
-    imports::fallback(&tree, &changed, &failed, fell)
-}
-
 fn resting(
     root: &Path,
     tree: &RuntimeTree,
     before: &[String],
     suite: Option<&str>,
-    paths: &HashSet<&str>,
+    (what, paths): (&str, &HashSet<&str>),
     notes: &mut Vec<String>,
 ) -> Option<(String, Vec<String>)> {
     if before.is_empty() {
@@ -403,7 +417,7 @@ fn resting(
     let owner = if suite.is_none() { "the" } else { "its" };
     let noun = if entries.len() == 1 { "entry" } else { "entries" };
     let it = if moved.len() == 1 { "it" } else { "them" };
-    let why = format!("{whose} rests on {} before any test imports {it}, through {owner} `before` {noun} {}, and this diff moves {it}", prose_list(&rests), prose_list(&entries));
+    let why = format!("{whose} rests on {} before any test imports {it}, through {owner} `before` {noun} {}, and {what} moves {it}", prose_list(&rests), prose_list(&entries));
     Some((why, moved))
 }
 

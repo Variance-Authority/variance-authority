@@ -17,11 +17,6 @@ fn reads_alike(name: &str, read: impl Fn(&Path) -> Option<String>) {
 }
 
 #[test]
-fn the_operators_diff_settings_do_not_reword_the_change_since_a_ref() {
-    reads_alike("select-since", |root| diff_since(root, "HEAD"));
-}
-
-#[test]
 fn the_operators_diff_settings_do_not_reword_the_change_since_a_record() {
     reads_alike("select-recorded", |root| recorded_diff(root, "HEAD"));
 }
@@ -125,10 +120,10 @@ fn an_index_reset_since_the_daemon_was_asked_stages_the_whole_checkout() {
 #[test]
 fn an_index_that_lost_a_segment_justifies_no_skip_though_the_daemon_says_it_is_current() {
     let root = repository("select-damaged-index", &[("a.ts", b"export const a = 1;\n")]);
-    let refreshed = || refresh(&root, false, Tsconfig::Off);
-    assert!(refreshed().is_some());
+    let refreshed = || read(&root, false, Tsconfig::Off, &[]);
+    assert!(refreshed().is_some_and(|index| index.stale.is_none()));
     write(&root, "b.ts", b"export const b = 2;\n");
-    assert!(refreshed().is_some());
+    assert!(refreshed().is_some_and(|index| index.stale.is_none()));
     let index = crate::published_index::source_index(&root).unwrap();
     let index = index.to_str().unwrap();
     let last = read_chain(index).unwrap().unwrap().references.last().unwrap().digest.clone();

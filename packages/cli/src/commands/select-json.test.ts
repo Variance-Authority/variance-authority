@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExecutionNarrowing, SelectionReason } from '@variance-authority/sense/narrowing';
-import { formatSelection, skippableTests, type SelectGround } from './select.js';
+import { formatSelection } from './select.js';
+import { skippableTests, type SelectGround } from './select-reading.fixture.js';
 
 /**
  * `variance select --format json`, read by a program deciding what to run.

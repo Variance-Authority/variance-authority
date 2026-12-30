@@ -62,10 +62,9 @@ graph decides who cared.
 
 ## Implementation coordinates
 
-- `packages/sense/src/lock/` — the readers, one per format, and the comparison
-  between two reads
-- `packages/sense/src/lock/yarn.ts`, `pnpm.ts`, `npm.ts` — the layouts, from a
-  descriptor line to a name and a resolution
+- `packages/sense/native/src/lockfile.rs` — the format readers and the
+  comparison between two installs
+- `packages/sense/src/lock/` — the TypeScript API for the native readers
 - `packages/sense/src/resolve.ts` — `packageOf`, the specifier a file wrote to
   the package name it asked for
 - `packages/cli/src/commands/installed.ts` — the comparison as a command
