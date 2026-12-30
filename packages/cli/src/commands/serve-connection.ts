@@ -47,7 +47,8 @@ async function keepCheckout(root: string, launch: Launch, err: (text: string) =>
   while (!connection.aborted) {
     // Every line goes to stderr: stdout is the protocol.
     if (await runDaemon(root, launch, { out: err, err }, connection) === 'ended') return;
-    // The system lets the claim go even when its holder is killed, and tells nobody.
+    // The system lets the claim go even when its holder is killed, and tells nobody. Waiting inside the lock call
+    // instead could not be given up when the connection closes, so this asks again.
     await setTimeout(1_000, undefined, { signal: connection }).catch(() => undefined);
   }
 }

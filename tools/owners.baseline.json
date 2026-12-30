@@ -111,6 +111,11 @@
   },
   {
     "idiom": "timer",
+    "at": "packages/cli/src/commands/serve-connection.ts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
     "at": "packages/cli/src/commands/ticker-clock.ts",
     "count": 1
   },

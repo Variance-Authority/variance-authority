@@ -20,8 +20,9 @@ that record to find a name inside one import neighbourhood. Test selection reads
 the same relations to decide what a change can affect. This page owns the index
 itself: how it is produced, cached, invalidated and read.
 
-Read this page to cache the index in CI, to predict what a change to your tree
-costs, or to read the bytes from another language.
+Read this page to decide whether [a daemon should keep the index
+current](#keeping-it-current), to cache the index in CI, to predict what a
+change to your tree costs, or to read the bytes from another language.
 
 ## Keeping it current
 
@@ -32,7 +33,7 @@ files:
 variance daemon
 ```
 
-It runs until you stop it, one per checkout, and needs no config; to have it
+It runs until you stop it with Ctrl-C, one per checkout, and needs no config; to have it
 run with your agent instead, [turn it on in the config](#running-it-with-your-agent).
 While it runs
 you never need `variance index`: it updates the index once when it starts and
@@ -52,8 +53,22 @@ it, because each one leaves a small file there for the daemon to answer.
 
 ### Running it with your agent
 
-Nothing starts the daemon by itself. To have it run whenever an agent works in
-the checkout, set `daemon` in the `variance.config.json` at the repository root:
+The daemon is off by default, and most small repositories do not need it. It
+pays where looking through the checkout is slow, or where agents use
+`variance ask` right after an edit. After one edit, a test run learns which files
+changed in:
+
+| Files in the repository | Looking through the checkout | Asking the daemon |
+|---|---|---|
+| 134,816 | 1,030 ms | 102 ms |
+| 100,084 | 290 ms | 94 ms |
+| 3,084 | 10 ms | 38 ms |
+
+For a size in between, time `git status`, which is most of that look: above a
+tenth of a second, the daemon is faster.
+
+To have it run whenever an agent works in the checkout, set `daemon` in the
+`variance.config.json` at the repository root:
 
 ```json
 { "daemon": true }
@@ -64,26 +79,13 @@ The daemon runs while that connection is open and stops with it. With several
 agents in one checkout, one connection runs it, and when that one closes another
 takes over. None is started in CI or with `--just-answer`.
 
-`false` means the same as leaving the key out: only `variance daemon`, typed by
-somebody, runs one.
+To turn it off, remove the key or set it to `false`, and reconnect the agent.
+Then a daemon runs only where somebody types `variance daemon`.
 
-Turn it on in a large repository, where looking through the checkout is slow, or
-where agents use `variance ask` right after an edit. After one edit, a test run
-learns which files changed in:
-
-| Files in the repository | Looking through the checkout | Asking the daemon |
-|---|---|---|
-| 134,816 | 1,030 ms | 102 ms |
-| 100,084 | 290 ms | 94 ms |
-| 3,084 | 10 ms | 38 ms |
-
-In a small repository asking takes longer than looking, so there it is worth
-having only for `variance ask`.
-
-Your client has to start the server outside the agent's sandbox, as
-[Claude Code does](https://code.claude.com/docs/en/sandboxing). Inside one the
-system may refuse to report file changes. The server then says on stderr that no
-daemon runs, and answers without one.
+The system may refuse to report file changes to a server that runs inside an
+agent's sandbox. The server then says on stderr that no daemon runs, and answers
+without one. Claude Code [starts its servers outside
+it](https://code.claude.com/docs/en/sandboxing), so there you have nothing to do.
 
 ### How it behaves
 

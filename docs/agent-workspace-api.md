@@ -98,7 +98,7 @@ the configured report or a [shared report](sharing.md#a-checkout-with-no-run-of-
 If your config names no report and nothing to render, `variance serve` offers the
 workspace tools alone.
 
-Where the config sets [`"daemon": true`](source-index.md#running-it-with-your-agent),
+Where `variance.config.json` sets [`"daemon": true`](source-index.md#running-it-with-your-agent),
 connect `variance serve` and not the workspace server above: `variance serve`
 is the one that runs the daemon. It needs `@variance-authority/cli` installed:
 
