@@ -274,8 +274,9 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 ```
 
 - **Read the first stderr line.** `variance-authority: selected N of M` is the
-  run you asked for. `declined:` means a file the suite names in `before` changed
-  and every file ran; the reason follows it. `selected none of M, so none of them runs:
+  run you asked for. `declined:` means a file the suite names in `before`,
+  or a package that file loads, changed, and every file ran; the reason follows
+  it. `selected none of M, so none of them runs:
   the change reached none of them` means no test is left to run for the edit: a
   type or comment edit, a file no test ran, a branch no test enters, or an edit
   whose tests already passed over it. When no test entered an edit that changes
