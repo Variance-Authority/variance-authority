@@ -357,9 +357,10 @@ publishes, and nothing writes the token to the clone. The count is written once,
 in the matrix. Every report names its shard as `k/n`, so a shard that never
 uploaded, a shard given twice, or shards cut two ways exit 2 naming which.
 `if: always()` keeps the merge running when a shard found a change and failed
-its own job. `accept` or `tick-to-accept` beside `reports` fails the job and
-names the input. The merge job's install runs a pull request's own code with
-that `contents: write`; a pull request from a fork gets a read-only token.
+its own job. `accept`, `tick-to-accept` or `commit-baselines` beside `reports`
+fails the job and names the input. The merge job's install runs a pull request's
+own code with that `contents: write`; a pull request from a fork gets a
+read-only token.
 
 How the suite is split is in
 [sharding](https://variance-authority.dev/docs/sharding#split-stories-and-routes-the-same-way).

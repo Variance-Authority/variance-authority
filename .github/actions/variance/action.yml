@@ -86,10 +86,10 @@ inputs:
       suite index and the subject costs with `share --publish`, and exits 0, 1
       or 2 as one run would. The count comes from the shards' own `k/n`, so a
       missing shard, a shard given twice or reports cut two ways exit 2, and
-      so does a line that names no file. `accept` or `tick-to-accept` beside
-      it fails the job before anything is restored or kept. Leave the other
-      inputs that shape or accept a run, such as `shard`, `flakes` and
-      `commit-baselines`, off too. Publishing needs `contents: write`.
+      so does a line that names no file. `accept`, `tick-to-accept` or
+      `commit-baselines` beside it fails the job before anything is restored,
+      kept or pushed. Leave the inputs that shape a run, such as `shard` and
+      `flakes`, off too. Publishing needs `contents: write`.
     required: false
     default: ''
 
@@ -305,6 +305,7 @@ runs:
         # Compared as the steps that accept compare them, where `True` is on too.
         VARIANCE_ACCEPT: ${{ inputs.accept == 'true' }}
         VARIANCE_TICK_TO_ACCEPT: ${{ inputs.tick-to-accept == 'true' }}
+        VARIANCE_COMMIT_BASELINES: ${{ inputs.commit-baselines == 'true' }}
       run: |
         refused=0
         refuse() { echo "::error::$1"; refused=1; }
@@ -316,6 +317,7 @@ runs:
           merges='cannot be used beside `reports`: a job that merges shard reports renders nothing, so it has nothing to accept. Turn it off in this job'
           if [ "$VARIANCE_ACCEPT" = true ]; then refuse "\`accept\` $merges"; fi
           if [ "$VARIANCE_TICK_TO_ACCEPT" = true ]; then refuse "\`tick-to-accept\` $merges"; fi
+          if [ "$VARIANCE_COMMIT_BASELINES" = true ]; then refuse "\`commit-baselines\` $merges"; fi
         fi
         exit "$refused"
 
