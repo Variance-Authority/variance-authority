@@ -3,7 +3,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { workingTreeChanges } from '@variance-authority/sense/checkout';
+import { stageableChanges, stageableChangesAmong } from '@variance-authority/sense/checkout';
 import { daemonPlaces, indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, tracking, type Step } from './daemon.js';
@@ -63,7 +63,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     await git.compared(seen.heard);
     const read = async (told: readonly string[] | undefined, again: boolean) => {
       const { names, paths, followUps, sweep } = tracked.look(question, withRules(told), Date.now());
-      const { changes, moved, found } = await silent.read(paths, sweep && !again ? tracked.known() : undefined, async () => names === undefined ? undefined : workingTreeChanges(root, '', names === null ? {} : { names }));
+      const { changes, moved, found } = await silent.read(paths, sweep && !again ? tracked.known() : undefined, async () => names === undefined ? undefined : names === null ? stageableChanges(root) : stageableChangesAmong(root, names));
       return { paths, followUps, moved, found, list: tracked.checked(changes, names, Date.now()) };
     };
     // What is heard from here on moved after the question, and is for the next look.

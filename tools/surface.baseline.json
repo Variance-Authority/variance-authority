@@ -3698,6 +3698,8 @@
         "physical": "function",
         "readTexts": "function",
         "recentFixes": "function",
+        "stageableChanges": "function",
+        "stageableChangesAmong": "function",
         "untrackedFiles": "function",
         "workingTreeChanges": "function"
       },

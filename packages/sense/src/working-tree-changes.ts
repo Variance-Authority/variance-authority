@@ -48,21 +48,9 @@ export function* statusWithin(names: readonly string[], options: readonly string
 const EVERY_PATH = ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'];
 
 /**
- * Asks for changes another process can stage exactly, at the top of a checkout: `names` alone, or every path without
- * them. Nothing is answered for a name in a repository inside this one or beyond a link, nor where such a repository
- * is no submodule: a commit in it is no edit here. Nor where a path is not UTF-8: its name is lost in reading it.
- */
-export interface Stageable {
-  readonly names?: readonly string[];
-}
-
-/** A submodule whose commit moved is a change, whatever the repository configures. */
-const SUBMODULES = ['--ignore-submodules=none'];
-
-/**
  * The paths under `root` that differ from `HEAD` in the working tree or the
  * index, untracked ones git does not ignore included, spelled from `root`.
- * `undefined` when git cannot answer. With `staged`, the changes have to be ones another process can stage.
+ * `undefined` when git cannot answer.
  *
  * `prefix` is where `root` sits below the top of its checkout, as
  * `rev-parse --show-prefix` spells it. Porcelain status names every path from
@@ -77,13 +65,43 @@ const SUBMODULES = ['--ignore-submodules=none'];
  * asked for. What is chosen here is the shape of the question, in
  * [`untrackedQuestion`](#untrackedquestion).
  */
-export async function workingTreeChanges(root: string, prefix: string, staged?: Stageable): Promise<WorkingTreeChanges | undefined> {
+export async function workingTreeChanges(root: string, prefix: string): Promise<WorkingTreeChanges | undefined> {
+  const question = untrackedQuestion(prefix, await untrackedSettings(root));
+  const answer = await answered(root, prefix, [['status', '--porcelain=v1', '-z', ...question]]);
+  return answer?.changes;
+}
+
+/** A submodule whose commit moved is a change, whatever the repository configures. */
+const SUBMODULES = ['--ignore-submodules=none'];
+
+/**
+ * What differs from `HEAD` at the top of a checkout, as changes another process can stage exactly. `undefined` where
+ * they could not be: a repository inside this one is no submodule, so a commit in it is no edit here, or a path is not
+ * UTF-8, so its name is lost in reading it. Takes no lock from the git commands run beside it.
+ */
+export async function stageableChanges(root: string): Promise<WorkingTreeChanges | undefined> {
+  const question = untrackedQuestion('', await untrackedSettings(root));
+  return stageable(root, [['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', ...SUBMODULES, ...question]]);
+}
+
+/** {@link stageableChanges} among `names` alone. `undefined` too for a name inside another repository or beyond a link. */
+export async function stageableChangesAmong(root: string, names: readonly string[]): Promise<WorkingTreeChanges | undefined> {
   // Git may return no status for a path inside a gitlink whose commit moved.
-  if (staged?.names !== undefined && staged.names.length > 0 && await native()?.beyondCheckout(root, [...staged.names]) !== false) return undefined;
+  if (names.length > 0 && await native()?.beyondCheckout(root, [...names]) !== false) return undefined;
+  return stageable(root, statusWithin(names, SUBMODULES));
+}
+
+async function stageable(root: string, commands: Iterable<readonly string[]>): Promise<WorkingTreeChanges | undefined> {
+  const answer = await answered(root, '', commands);
+  return answer?.exact === true ? answer.changes : undefined;
+}
+
+/** What git answers to `commands`, and whether every path in it is a file of this repository under its own name. */
+async function answered(root: string, prefix: string, commands: Iterable<readonly string[]>): Promise<{ readonly changes: WorkingTreeChanges; readonly exact: boolean } | undefined> {
   let status = '';
   let listed = '';
   try {
-    for (const command of await statusCommands(root, prefix, staged)) {
+    for (const command of commands) {
       status += (await run('git', [...command], { cwd: root, maxBuffer: MAX_OUTPUT })).stdout;
     }
   } catch {
@@ -108,19 +126,9 @@ export async function workingTreeChanges(root: string, prefix: string, staged?: 
   // A folder left in the list is a repository of its own.
   const paths = listed.split('\0').filter((path) => path !== '');
   const files = paths.filter((path) => !path.endsWith('/'));
-  if (staged !== undefined && (files.length < paths.length || `${status}${listed}`.includes('\uFFFD'))) return undefined;
   for (const path of files) changed.add(path);
-
-  return differing(changed, gone);
-}
-
-/** The `status` commands that ask it: one for the whole tree, or as many as the names take. */
-async function statusCommands(root: string, prefix: string, staged: Stageable | undefined): Promise<Iterable<readonly string[]>> {
-  if (staged?.names !== undefined) return statusWithin(staged.names, SUBMODULES);
-  const question = untrackedQuestion(prefix, await untrackedSettings(root));
-  if (staged === undefined) return [['status', '--porcelain=v1', '-z', ...question]];
-  // A daemon's look takes no lock from the git commands run beside it.
-  return [['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', ...SUBMODULES, ...question]];
+  const exact = files.length === paths.length && !`${status}${listed}`.includes('\uFFFD');
+  return { changes: differing(changed, gone), exact };
 }
 
 /** Porcelain v1 `status` with NUL ends, its paths cut to `prefix`. A path named twice is held once. */
