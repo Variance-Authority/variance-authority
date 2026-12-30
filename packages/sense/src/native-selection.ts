@@ -42,6 +42,7 @@ export interface NativeSelection {
     matches(file: string): boolean;
   };
   cutMeasuredDistance?(distances: readonly { readonly test: string; readonly hops?: number }[], from: number, to: number, outside: boolean): string[];
+  overdueMeasuredTests?(distances: readonly { readonly test: string; readonly hops?: number }[], from: number, unrun: readonly string[]): string[];
   parseDistanceRange?(text: string): DistanceBounds | null;
   selectionJourneyConversion?(file: string, patch: string | undefined, since: boolean, atDistance: boolean): {
     readonly needed: boolean;

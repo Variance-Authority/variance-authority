@@ -105,6 +105,18 @@ export function atDistance(
   return cutDistance(distances, from, to, false);
 }
 
+/** The nearer tests an unpartitioned leg picks up from the run landed at HEAD. */
+export function overdueMeasuredTests(
+  distances: readonly TestDistance[],
+  from: number,
+  unrun: readonly string[],
+): readonly string[] {
+  if (unrun.length === 0) return [];
+  const overdue = native()?.overdueMeasuredTests;
+  if (overdue === undefined) throw new Error(`reading overdue tests requires the Sense native addon: ${nativeRefusal() ?? 'it lacks the overdue test reader'}`);
+  return overdue(distances, from, unrun);
+}
+
 /**
  * What a leg did not run, so the caller can say it out loud.
  *

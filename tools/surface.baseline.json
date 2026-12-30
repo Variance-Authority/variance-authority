@@ -3309,6 +3309,7 @@
         "ignoredBy": "function",
         "importReferences": "function",
         "nearestFirst": "function",
+        "overdueMeasuredTests": "function",
         "preconditionDistance": "function",
         "remaining": "function",
         "unmeasuredOf": "function",

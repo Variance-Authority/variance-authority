@@ -1,6 +1,6 @@
 /** The distance requested by the command and shown in its explanation. */
 
-import { atDistance, distanceRange, type TestDistance } from '@variance-authority/sense/narrowing';
+import { distanceRange } from '@variance-authority/sense/narrowing';
 import { OperatorError } from '../exit.js';
 
 /**
@@ -23,11 +23,6 @@ export function parseAtDistance(raw: string | undefined): { readonly from: numbe
     );
   }
   return range;
-}
-
-/** The nearer tests a leg from `from` hops also runs: those `unrun` holds, which the run landed at HEAD left standing. */
-export function overdueOf(measured: readonly TestDistance[], from: number, unrun: ReadonlySet<string>): readonly string[] {
-  return from === 0 ? [] : atDistance(measured, 0, from - 1).filter((test) => unrun.has(test));
 }
 
 /** The hops `--at-distance` asked for. An open end is `Number.MAX_SAFE_INTEGER`, as `distanceRange` reads it. */

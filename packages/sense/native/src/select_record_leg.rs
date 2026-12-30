@@ -268,17 +268,37 @@ pub fn cut_measured_distance(distances: Vec<MeasuredTest>, from: f64, to: f64, o
     names.into_iter().map(str::to_owned).collect()
 }
 
+fn nearer_range(from: f64) -> Option<DistanceRange> {
+    (from > 0.0).then_some(DistanceRange { from: 0.0, to: from - 1.0 })
+}
+
+fn is_overdue(test: &str, before: &HashSet<&str>, unrun: &HashSet<&str>, partition: bool) -> bool {
+    !partition && before.contains(test) && unrun.contains(test)
+}
+
+/// The nearer tests an unpartitioned leg also runs because HEAD left them unrun.
+/// bound: at most one name per supplied unrun test
+#[napi]
+pub fn overdue_measured_tests(distances: Vec<MeasuredTest>, from: f64, unrun: Vec<String>) -> Vec<String> {
+    let Some(near) = nearer_range(from) else { return Vec::new() };
+    let before = within(distances.iter().map(|one| (one.test.as_str(), one.hops)), near);
+    let unrun: HashSet<_> = unrun.iter().map(String::as_str).collect();
+    let mut overdue: Vec<_> = unrun.iter().copied().filter(|test| is_overdue(test, &before, &unrun, false)).collect();
+    overdue.sort_unstable_by(|a, b| code_unit(a, b));
+    overdue.into_iter().map(str::to_owned).collect()
+}
+
 impl Leg {
     /// The tests outside this leg, and what is said of them.
     pub(super) fn cut<'a>(self, tests: &[(&'a str, Place)], unrun: &HashSet<&str>) -> (Vec<&'a str>, Vec<String>) {
         let leg = self;
         let measured = tests.iter().filter_map(|&(test, place)| Some((test, place.measured()?.map(|hops| hops as f64))));
         let here = within(measured.clone(), leg.range);
-        let nearer_than = (leg.range.from > 0.0).then_some(Leg { range: DistanceRange { from: 0.0, to: leg.range.from - 1.0 }, ..leg });
+        let nearer_than = nearer_range(leg.range.from).map(|range| Leg { range, ..leg });
         let before = nearer_than.map_or_else(HashSet::new, |near| within(measured, near.range));
         let (mut cut, mut nearer, mut overdue, mut held) = (Vec::new(), 0, 0, 0);
         for &(test, place) in tests {
-            let due = !leg.partition && before.contains(test) && unrun.contains(test);
+            let due = is_overdue(test, &before, unrun, leg.partition);
             let elsewhere = place.measured().is_some() && !here.contains(test);
             if elsewhere && !due {
                 cut.push(test);
