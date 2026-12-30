@@ -263,7 +263,7 @@ passes the other 19 with nothing changed.
 1. Before the fix, repeat the test under the conditions that made it fail: the
    same files beside it, the same order and number of workers, and retries off.
    Count the runs and the failures. If none failed, the conditions are not the
-   same yet.
+   same yet. When the fix is already in, count with it undone.
 2. After the fix, repeat it under the same conditions, three times as many runs
    as one failure took on average. For a test that failed 1 run in 20, that is 60
    runs. With nothing fixed, all 60 would pass by luck less than 1 time in 20.

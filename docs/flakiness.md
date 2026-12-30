@@ -770,7 +770,12 @@ decides how many green runs do.
 
 **Count before the fix.** Repeat the test under the conditions that made it fail:
 the same files beside it, the same order, the same number of workers, and retries
-off. Record how many runs you made and how many failed.
+off. Record how many runs you made and how many failed. If the fix is already in,
+undo it to count. A loop in the shell repeats the test under any runner:
+
+```bash
+for i in $(seq 60); do npx vitest run src/cart.test.ts --retry=0 || { echo "failed on run $i"; break; }; done
+```
 
 **Repeat after the fix**, under the same conditions, three times as many runs as
 one failure took on average. If every run passes, a test with nothing fixed would
