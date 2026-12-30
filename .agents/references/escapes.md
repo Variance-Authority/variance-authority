@@ -192,3 +192,11 @@ which then says which question would have seen the test.
    failure with its reason, and every reader asks whether it is empty. The
    author asks it when a change adds a callback, a field or a flag beside one
    that already reports the same event. #3177.
+33. **Is what is being built still what the review read?** #3164 was reviewed as
+   cases the native selector should answer. A comment then widened it to
+   deleting the JavaScript selector, the body stayed as it was, and nothing
+   asked for a second review. Each step of #3195 was needed by the one before:
+   47 minutes after its first commit it held a Rust reader of four lockfile
+   formats beside the TypeScript one, which `review` still reads, and it ended
+   at 136 files. The author asks it at every commit, and the `occam` agent of
+   every hunk the issue's Change does not name. #3195.
