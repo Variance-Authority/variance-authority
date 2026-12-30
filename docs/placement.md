@@ -470,7 +470,7 @@ jobs:
 ```
 
 The third deletes a pull request's pictures when it closes, merged or not. Save it
-as `.github/workflows/variance-images.yml`:
+as `variance-images.yml` beside the other two:
 
 ```yaml
 name: variance images
