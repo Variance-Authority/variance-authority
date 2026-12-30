@@ -4,11 +4,11 @@
 
 use std::path::{Path, PathBuf};
 
-use regress::Regex;
 use serde_json::Value;
 
 use crate::cli::{cache::Layers, root_config};
 use crate::story_regions::local_file;
+use crate::suite_ignore::{needs_expression, SuiteIgnore};
 
 use super::declared::{listed, valid_suite};
 use super::unmeasured;
@@ -35,7 +35,7 @@ pub(super) struct Snapshot {
     pub(super) declines: bool,
     /// The globs whose files are not read, where the suite names any.
     pub(super) ignore: Option<Vec<String>>,
-    compiled_ignore: Option<Vec<(bool, Regex)>>,
+    compiled_ignore: Option<SuiteIgnore>,
 }
 
 pub(in crate::cli) fn needs_node(root: &Path, suite: Option<&str>, named: Option<&Path>, optional_node: bool) -> bool {
@@ -47,7 +47,7 @@ pub(in crate::cli) fn needs_node(root: &Path, suite: Option<&str>, named: Option
     });
     let Some((name, declared)) = declared else { return false };
     let shared = declared.get("carry").and_then(Value::as_str) == Some("share");
-    let complex = listed(declared.get("ignore")).is_some_and(|patterns| !simple(&patterns));
+    let complex = listed(declared.get("ignore")).is_some_and(|patterns| patterns.iter().any(|pattern| needs_expression(pattern).is_some()));
     // For a named record the Node shell can add a cached-record recommendation. The selection stands without it.
     complex || (shared && named.is_none_or(|file| {
         optional_node && Layers::at(root).is_some_and(|layers| {
@@ -55,12 +55,6 @@ pub(in crate::cli) fn needs_node(root: &Path, suite: Option<&str>, named: Option
                 .any(|cache| crate::recordings::mainline_read_root(cache, name).is_dir())
         }) && crate::recorded_text::has_retired_probes(file)
     }))
-}
-
-fn simple(patterns: &[String]) -> bool {
-    patterns.iter().all(|pattern| pattern.trim_start_matches('!').bytes().all(|byte| {
-        byte.is_ascii_alphanumeric() || b"-_./*".contains(&byte)
-    }) && !pattern.starts_with("!!"))
 }
 
 pub(super) fn unknown_suite(root: &Path, requested: Option<&str>) -> Option<String> {
@@ -78,7 +72,7 @@ pub(super) fn unknown_suite(root: &Path, requested: Option<&str>) -> Option<Stri
     }
 }
 
-pub(super) fn snapshot(root: &Path, requested: Option<&str>, expressions: Option<&[String]>) -> Option<Snapshot> {
+pub(super) fn snapshot(root: &Path, requested: Option<&str>, expressions: Option<&[Option<String>]>) -> Option<Snapshot> {
     let layers = Layers::at(root)?;
     let config = root_config(root)?;
     let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
@@ -127,12 +121,9 @@ pub(super) fn snapshot(root: &Path, requested: Option<&str>, expressions: Option
     if before.iter().any(|file| Path::new(file).is_absolute()) {
         return None;
     }
-    let compiled_ignore = match (&ignore, expressions) {
-        (Some(patterns), Some(expressions)) if patterns.len() == expressions.len() => Some(patterns.iter().zip(expressions)
-            .map(|(pattern, expression)| Regex::new(expression).ok().map(|regex| (pattern.starts_with('!'), regex)))
-            .collect::<Option<Vec<_>>>()?),
-        (Some(patterns), _) if !simple(patterns) => return None,
-        _ => None,
+    let compiled_ignore = match &ignore {
+        Some(patterns) => Some(SuiteIgnore::compile(patterns, expressions).ok()?),
+        None => None,
     };
     Some(Snapshot { layers, file, inside, suite, unnamed, tsconfig, before, file_use, function_use, by_file, by_name, job, declines, ignore, compiled_ignore })
 }
@@ -140,19 +131,7 @@ pub(super) fn snapshot(root: &Path, requested: Option<&str>, expressions: Option
 impl Snapshot {
     /// Whether the suite says `file` is not read: a glob names it, and no `!` one keeps it.
     pub(super) fn ignores(&self, file: &str) -> bool {
-        if let Some(compiled) = &self.compiled_ignore {
-            let matches = |kept| compiled.iter().any(|(keep, regex)| *keep == kept && regex.find(file).is_some());
-            return matches(false) && !matches(true);
-        }
-        let named = |kept: bool| {
-            let mut globs = self.ignore.iter().flatten().filter(move |glob| glob.starts_with('!') == kept);
-            globs.any(|glob| {
-                let pattern = glob.trim_start_matches('!').trim_start_matches("./");
-                let root = pattern.trim_end_matches("/**");
-                fast_glob::glob_match(pattern, file) || (root != pattern && fast_glob::glob_match(root, file))
-            })
-        };
-        named(false) && !named(true)
+        self.compiled_ignore.as_ref().is_some_and(|ignore| ignore.ignores(file))
     }
 
     /// The local record: this checkout's own, whichever layer the commits' record at `file` was

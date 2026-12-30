@@ -267,6 +267,7 @@ mod source_roots;
 mod seed;
 mod segment;
 mod side_effects;
+mod suite_ignore;
 mod source_query;
 mod source_tree;
 mod source_update;

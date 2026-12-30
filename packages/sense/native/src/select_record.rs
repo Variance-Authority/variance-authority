@@ -83,7 +83,7 @@ pub(super) struct Request<'a> {
     pub(super) format: Option<&'a str>,
     pub(super) no_git: bool,
     pub(super) ci: bool,
-    pub(super) ignore_expressions: Option<&'a [String]>,
+    pub(super) ignore_expressions: Option<&'a [Option<String>]>,
     pub(super) leg: Option<Leg>,
     /// What the caller says of where `located` came from.
     pub(super) source: Option<&'a str>,

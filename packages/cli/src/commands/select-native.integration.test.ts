@@ -99,7 +99,7 @@ it.each([
   }
 });
 
-it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance', 'distance-bom', 'ignore-lockfile', 'ignore-exception', 'ignore-dot', 'ignore-globstar-root', 'handed-manifest', 'external-record', 'local-record', 'retired-probes', 'load-probes', 'handed-no-commit', 'named-shared-current', 'named-shared-retired', 'named-shared-retired-uncached'] as const)(
+it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance', 'distance-bom', 'ignore-lockfile', 'ignore-exception', 'ignore-dot', 'ignore-globstar-root', 'ignore-globstar-after-star', 'ignore-hidden', 'handed-manifest', 'external-record', 'local-record', 'retired-probes', 'load-probes', 'handed-no-commit', 'named-shared-current', 'named-shared-retired', 'named-shared-retired-uncached'] as const)(
   'reads the named suite coverage against a %s change',
   async (edit) => {
     const previous = process.cwd();
@@ -113,13 +113,16 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
     const before = edit === 'before-read' || edit === 'before-clear' ? ['src/setup.ts'] : undefined;
     const ignore = edit === 'ignore-lockfile' ? ['yarn.lock'] : edit === 'ignore-exception' ? ['src/*.ts', '!src/@(widget|other).ts']
       : edit === 'ignore-dot' ? ['src/*', '!./src/widget.ts']
-      : edit === 'ignore-globstar-root' ? ['src/*', '!src/widget.ts/**'] : undefined;
+      : edit === 'ignore-globstar-root' ? ['src/*', '!src/widget.ts/**/**']
+      : edit === 'ignore-globstar-after-star' ? ['src/wid*/**']
+      : edit === 'ignore-hidden' ? ['**/*.*', '!*/widget.ts'] : undefined;
     const lockfile = (version: string) => `# yarn lockfile v1\n\nwidget@^1:\n  version "${version}"\n`;
     const root = checkout({
       'variance.config.json': JSON.stringify({
         suites: { [suite]: { kind: 'unit', before, ignore, ...(shared ? { carry: 'share' } : {}), ...(edit === 'file-use' ? { precision: 'file-use' } : {}) }, ...(handed || explicit ? {} : { other: { kind: 'integration' } }) },
       }),
       [file]: source,
+      ...(edit === 'ignore-hidden' ? { 'src/.hidden.ts': 'export const hidden = 1;\n' } : {}),
       ...(edit === 'ignore-lockfile' ? { 'yarn.lock': lockfile('1.0.0') } : {}),
       ...(before === undefined ? {} : { 'src/setup.ts': edit === 'before-read' ? "import './widget.js';\n" : 'export const setup = 1;\n' }),
       ...Object.fromEntries(tests.map((test, index) => [
@@ -159,7 +162,8 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
         await writeTestCoverage(published, { ...coverage, instrumentation: INSTRUMENTATION_ID });
         await writeFetchedMainline(cacheRootFor(root), suite, { mainline: 'main', commit, fetched: new Date().toISOString() });
       }
-      const { native, oracle, withNode } = commands(root);
+      const { native, oracle, withNode, nodeCli } = commands(root);
+      if (edit === 'ignore-hidden') writeFileSync('src/.hidden.ts', 'export const hidden = 2;\n');
       if (edit === 'ignore-lockfile') writeFileSync('yarn.lock', lockfile('1.1.0'));
       else if (edit === 'handed-manifest') {
         writeFileSync('src/package.json', '{"type":"module"}\n');
@@ -189,6 +193,11 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       }
       const actual = edit === 'ignore-exception' || edit === 'named-shared-retired' ? withNode(args) : native(args);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+      if (edit === 'ignore-hidden' || edit === 'ignore-globstar-after-star') {
+        const node = nodeCli(args);
+        expect([node.status, node.stdout, node.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+        expect(JSON.parse(actual.stdout).ignored).toEqual(edit === 'ignore-hidden' ? ['src/.hidden.ts'] : []);
+      }
       if (edit === 'distance-bom') {
         const large = [...args.slice(0, -1), '1152921504606847000'];
         const [expectedLarge, actualLarge] = [oracle(large), native(large)];

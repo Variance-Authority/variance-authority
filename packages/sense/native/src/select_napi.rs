@@ -32,7 +32,7 @@ pub struct SelectionAsked {
     pub source: Option<String>,
     pub no_git: bool,
     pub ci: bool,
-    pub ignore_expressions: Option<Vec<String>>,
+    pub ignore_expressions: Option<Vec<Option<String>>>,
 }
 
 /// A selection as JSON, or why there is none.

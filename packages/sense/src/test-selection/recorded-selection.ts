@@ -4,7 +4,7 @@
 
 import { native, nativeRefusal } from '../addon.js';
 import type { DistanceBounds, SelectionAnswered, SelectionAsked } from '../native-selection.js';
-import picomatch from 'picomatch';
+import { ignoreExpressions } from './route.js';
 import { declaredSuites, onlySuite } from './suites.js';
 
 /** Whether the named file needs journey conversion and whether the native reader accepts its request. */
@@ -24,8 +24,7 @@ export function selectRecorded(asked: SelectionAsked): SelectionAnswered | undef
   const suites = declaredSuites(asked.root);
   const suite = asked.suite ?? onlySuite(suites);
   const ignore = suites?.find((one) => one.name === suite)?.ignore;
-  const ignoreExpressions = ignore?.map((pattern) => picomatch.makeRe(pattern.startsWith('!') ? pattern.slice(1) : pattern, { dot: true }).source);
-  return answer(ignoreExpressions === undefined ? asked : { ...asked, ignoreExpressions }) ?? undefined;
+  return answer(ignore === undefined ? asked : { ...asked, ignoreExpressions: ignoreExpressions(ignore) }) ?? undefined;
 }
 
 /**
