@@ -5,7 +5,7 @@ import { commentMarker } from '@variance-authority/cli';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
-import { ACTION, ROOT, runScript } from './variance-action-steps.ts';
+import { ACTION, conditionOf, ROOT, runScript } from './variance-action-steps.ts';
 
 /**
  * What the pull request says after a run that did not happen.
@@ -218,4 +218,11 @@ describe('a run that did not happen', () => {
     expect(printed).toContain('::warning::');
     expect(pull.comments).toEqual([]);
   });
+
+  it.each(['write the report page', 'publish the suite index and the subject costs', 'commit regenerated baselines'])(
+    'has nothing for the step "%s" to act on, after a crash as after a 2',
+    async (step) => {
+      expect(await conditionOf(step)).toMatch(/ && steps\.run\.outputs\.happened == 'true' \}\}$/u);
+    },
+  );
 });
