@@ -36,13 +36,12 @@ approval, the account or app you approve with is not the one that opened the rev
 4. **Its own checks passed, and one of them ran the test.** Wait for
    `gh pr checks <revert> --watch`, then find the test's file in the log of the job that
    runs it. A selection can leave the file out, and a check that did not run it
-   shows nothing about it. Checks
-   that wait for an approval have not run: somebody with write access approves them
-   first.
+   shows nothing about it. Checks that wait for an approval have not run: somebody
+   with write access approves them first.
 
 ## Merge it
 
-Approve as the second identity, then merge:
+Approve, where the branch requires it, then merge:
 
 ```bash
 gh pr review <revert> --approve
