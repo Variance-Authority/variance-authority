@@ -85,6 +85,6 @@ describe('variance trial', () => {
 
   it('says what keeps a row when the window holds none', async () => {
     const { trial } = await project();
-    await expect(trial(['report', '--since', '1w'], async () => ({ stdout: '{"artifacts":[]}' }))).rejects.toThrow('no run of the last 1w kept an artifact named variance-trial-unit');
+    await expect(trial(['report', '--since', '1w'], async () => ({ stdout: '{"artifacts":[]}' }))).rejects.toThrow(/no run of the last 1w kept an artifact named variance-trial-unit\. .*`test` input starts with `variance trial run`/u);
   });
 });

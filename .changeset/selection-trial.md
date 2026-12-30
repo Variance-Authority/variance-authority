@@ -1,5 +1,6 @@
 ---
 "@variance-authority/cli": minor
+"@variance-authority/core": minor
 "@variance-authority/sense": minor
 ---
 

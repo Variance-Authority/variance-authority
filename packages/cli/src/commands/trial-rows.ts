@@ -47,7 +47,7 @@ export async function downloadedRows({ root, artifact, after, window }: TrialWin
   const expired = found.filter((one) => one.expired).length;
   const runs = [...new Set(found.flatMap((one) => one.expired || one.workflow_run === null ? [] : [one.workflow_run.id]))];
   if (runs.length === 0) {
-    throw new OperatorError(`no run of the last ${window} kept an artifact named ${artifact}${expired === 0 ? '' : ` that GitHub still holds: ${expired} expired`}. The review action uploads one for each pull request it runs with \`selection: shadow\``);
+    throw new OperatorError(`no run of the last ${window} kept an artifact named ${artifact}${expired === 0 ? '' : ` that GitHub still holds: ${expired} expired`}. The review action uploads one for each pull request whose \`test\` input starts with \`variance trial run\``);
   }
   const dir = await mkdtemp(join(tmpdir(), 'variance-trial-'));
   try {

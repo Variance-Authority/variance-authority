@@ -380,8 +380,7 @@ function savesRecording(run: HostRun, line: string | undefined, mainlines: Mainl
 export function githubOutput(plan: CarryPlan): string {
   const lines: string[] = [];
   const one = (name: string, value: string): void => {
-    refuseNewline(value);
-    lines.push(`${name}=${value}`);
+    lines.push(outputLine(name, value));
   };
   const many = (name: string, values: readonly string[]): void => {
     values.forEach(refuseNewline);
@@ -486,8 +485,14 @@ export async function runCarry(
  */
 const DELIMITER = 'VARIANCE_CARRY_END';
 
+/** One output of a step, as `$GITHUB_OUTPUT` reads it. */
+export function outputLine(name: string, value: string): string {
+  refuseNewline(value);
+  return `${name}=${value}`;
+}
+
 function refuseNewline(value: string): void {
   // `$GITHUB_OUTPUT` is read line by line, so a newline in a path would let a
   // file name write an output of its own.
-  if (/[\r\n]/u.test(value)) throw new Error(`a carried path holds a line break, which $GITHUB_OUTPUT cannot carry: ${JSON.stringify(value)}`);
+  if (/[\r\n]/u.test(value)) throw new Error(`a step's output holds a line break, which $GITHUB_OUTPUT cannot carry: ${JSON.stringify(value)}`);
 }

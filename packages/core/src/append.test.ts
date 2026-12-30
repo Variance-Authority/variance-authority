@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { append, include } from './append.js';
+import { append, groupBy, include } from './append.js';
 
 describe('append', () => {
   it('adds to the list a key already holds, not to a copy of it', () => {
@@ -21,6 +21,12 @@ describe('append', () => {
     append(groups, run, 2);
 
     expect(groups.get(run)).toEqual([1, 2]);
+  });
+});
+
+describe('groupBy', () => {
+  it('keeps the items of a key in order, and the keys as they first come', () => {
+    expect([...groupBy(['b1', 'a1', 'b2'], (item) => item[0]!)]).toEqual([['b', ['b1', 'b2']], ['a', ['a1']]]);
   });
 });
 

@@ -13,12 +13,14 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
+import type { AskedEnvironment } from '@variance-authority/sense/selection-run';
 import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, OperatorError } from '../exit.js';
 import { headOf, pullRequestNumber } from '../share-lines.js';
 import type { ParsedTrial, ParsedTrialRun } from '../trial-args.js';
 import { CLI_VERSION } from '../version.js';
 import type { Streams } from './configless.js';
+import { outputLine } from './carry.js';
 import { gh, type Gh } from './gh.js';
 import { jsonOf } from './select-json.js';
 import { selectSuite } from './select-command.js';
@@ -39,8 +41,11 @@ export async function runTrial(parsed: ParsedTrial, streams: Pick<Streams, 'out'
 
 /** Runs the command with every test asked for, and counts the run where a selection was asked. */
 async function wrapped({ run, suite }: ParsedTrialRun, { err }: Pick<Streams, 'err'>, cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
-  const why = uncounted(env);
-  const start = why === undefined ? await attempted(() => selected(cwd, suite, env)) : why;
+  const start = await attempted(async () => {
+    const { askedOf } = await import('@variance-authority/sense/selection-run');
+    const request = askedOf(env);
+    return uncounted(request, env) ?? await selected(cwd, suite, request!, env);
+  });
   const { started } = await import('@variance-authority/sense/job-record');
   // Unset, a runner selects nothing and runs every test.
   const { [SINCE]: asked, ...whole } = env;
@@ -69,23 +74,21 @@ const oneLine = (text: string): string => text.replaceAll(/\s*[\r\n]+\s*/gu, ' '
 async function written(env: NodeJS.ProcessEnv, outputs: Readonly<Record<string, string>>): Promise<void> {
   const file = env['GITHUB_OUTPUT'];
   if (file === undefined || file === '') return;
-  await appendFile(file, Object.entries(outputs).map(([name, value]) => `${name}=${value}\n`).join(''));
+  await appendFile(file, Object.entries(outputs).map(([name, value]) => `${outputLine(name, value)}\n`).join(''));
 }
 
 /** The row before the tests: the selection as the runner would have asked for it. */
-async function selected(cwd: string, asked: string | undefined, env: NodeJS.ProcessEnv): Promise<TrialStart> {
+async function selected(cwd: string, named: string | undefined, asked: AskedEnvironment, env: NodeJS.ProcessEnv): Promise<TrialStart> {
   const root = repositoryRoot(cwd);
-  const { name: suite } = await namedSuite(root, asked);
+  const { name: suite } = await namedSuite(root, named);
   if (suite === undefined) throw new OperatorError('`trial run` needs --suite: the suite the command runs');
   // Before the selection is computed, so no test the record says ran since can be of an earlier run.
   const row = {
     format: 1 as const, version: CLI_VERSION, suite, pull: await pullRequestNumber(env), head: await headOf(root),
     at: new Date().toISOString(),
   };
-  const since = env[SINCE];
-  const ranAt = env['VARIANCE_AUTHORITY_RAN_AT'];
   try {
-    const { reading } = await selectSuite({ root, suite, ...(since ? { since } : {}), ...(ranAt ? { ranAt } : {}) });
+    const { reading } = await selectSuite({ ...asked, root, suite });
     return { ...row, selection: jsonOf(reading) as TrialSelection };
   } catch (error) {
     return { ...row, refused: messageOf(error) };

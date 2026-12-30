@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 /** What a selection trial found, from its rows alone. */
 
-import { append } from '@variance-authority/core/append';
+import { groupBy } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
 import { ratio } from './coverage-summary.js';
@@ -16,7 +16,7 @@ export function trialReport(rows: readonly TrialRow[], notes: readonly string[] 
   const kept = inOrder.filter(isKept);
   const lines = [headOfReport(kept), ...unreadLines(inOrder), ...notes];
   if (kept.length === 0) return `${lines.join('\n')}\n`;
-  const pulls = groupedBy(kept, whoseOf);
+  const pulls = groupBy(kept, whoseOf);
   return `${[
     ...lines,
     '',
@@ -28,12 +28,6 @@ export function trialReport(rows: readonly TrialRow[], notes: readonly string[] 
     '',
     'To turn selection on, remove `variance trial run` and its `--` from the test command. A pull request then runs only the test files selection chooses, and a push to the mainline still runs every test.',
   ].join('\n')}\n`;
-}
-
-function groupedBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): ReadonlyMap<string, readonly Item[]> {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) append(groups, keyOf(item), item);
-  return groups;
 }
 
 const whoseOf = ({ pull, head }: TrialRow): string => (pull === undefined ? head?.slice(0, 9) ?? 'no commit' : `#${pull}`);

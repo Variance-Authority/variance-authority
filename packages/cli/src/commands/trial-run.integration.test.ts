@@ -54,6 +54,8 @@ describe('variance trial run', () => {
     [{ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_GRAIN: 'case' }, 'VARIANCE_AUTHORITY_GRAIN=case'],
     [{ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_AT_DISTANCE: '0-1' }, 'VARIANCE_AUTHORITY_AT_DISTANCE=0-1'],
     [{ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_BUDGET: '15' }, 'VARIANCE_AUTHORITY_BUDGET=15'],
+    [{ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_RAN_AT: 'abc' }, 'VARIANCE_AUTHORITY_RAN_AT=abc'],
+    [{ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_GRAIN: 'line' }, 'is not a grain'],
   ])('runs the command and keeps no row with %j', async (env, why) => {
     const { run } = await project();
     const { exit, ran, said, output } = await run(env);
@@ -68,6 +70,13 @@ describe('variance trial run', () => {
     const { exit, ran, said } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 0, 'nowhere');
     expect({ exit, ran }).toEqual({ exit: 0, ran: 'since unset' });
     expect(said).toMatch(/not counted, because .*nowhere/u);
+  });
+
+  it('computes the selection from the reading the run was handed, as the runner would', async () => {
+    const { cwd, run } = await project();
+    const handed = join(cwd, 'handed-reading.json');
+    const { row } = await run({ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_READING: handed });
+    expect(row).toMatchObject({ refused: expect.stringContaining(handed) });
   });
 
   it('refuses a command that does not exist', async () => {

@@ -2,6 +2,7 @@
 /** One run of a selection trial: what selection would have run, computed before the tests, and what the whole suite then did. */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { AskedEnvironment } from '@variance-authority/sense/selection-run';
 import type { TestSelection } from './select.js';
 
 /** The part of `select --format json` a trial reads. The row keeps the whole answer. */
@@ -48,21 +49,21 @@ export const isKept = (row: TrialRow): row is KeptRow => 'ran' in row;
 /** The variable that asks a runner for a selection. */
 export const SINCE = 'VARIANCE_AUTHORITY_SINCE';
 
-/** What would make a runner run less than the test files a selection chooses, and the value that does not. */
-const NARROWED = [['VARIANCE_AUTHORITY_GRAIN', 'file'], ['VARIANCE_AUTHORITY_AT_DISTANCE', undefined], ['VARIANCE_AUTHORITY_BUDGET', '']] as const;
+/** What makes a runner run less than the test files a selection chooses, and the variable that asks for it. */
+const NARROWED = [['grain', 'VARIANCE_AUTHORITY_GRAIN'], ['atDistance', 'VARIANCE_AUTHORITY_AT_DISTANCE'], ['budget', 'VARIANCE_AUTHORITY_BUDGET']] as const;
 
 /**
- * Why the trial does not count a run with this environment, and undefined when
- * it does. One that narrows the selection further is not counted: a failure in
- * a test cut that way would be counted as one selection runs, and the report
- * would say selection misses less than it does.
+ * Why the trial does not count a run that asks for this selection, and
+ * undefined when it does. One that narrows the selection further is not
+ * counted: a failure in a test cut that way would be counted as one selection
+ * runs, and the report would say selection misses less than it does.
  */
-export function uncounted(env: NodeJS.ProcessEnv): string | undefined {
-  if (env[SINCE] === undefined) return `selection is off: ${SINCE} is not set`;
+export function uncounted(asked: AskedEnvironment | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  if (asked === undefined) return `selection is off: ${SINCE} is not set`;
   const attempt = env['GITHUB_RUN_ATTEMPT'] ?? '1';
   if (attempt !== '1') return `it is attempt ${attempt}, which selects from a record that already holds the first attempt's failures`;
-  const cut = NARROWED.find(([name, whole]) => env[name] !== undefined && env[name] !== whole);
-  return cut === undefined ? undefined : `${cut[0]}=${env[cut[0]]} runs less than the test files selection chooses, and a trial counts whole files: unset it for the trial`;
+  const cut = NARROWED.find(([field]) => asked[field] !== undefined)?.[1];
+  return cut === undefined ? undefined : `${cut}=${env[cut]} runs less than the test files selection chooses, and a trial counts whole files: unset it for the trial`;
 }
 
 /** What the tests did, from what their record says ran and the exit of the command. */
