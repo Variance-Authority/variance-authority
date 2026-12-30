@@ -29,7 +29,7 @@ fn main() {
     let mut caught_up = None;
     answer_native(&args, &mut caught_up, true);
     if let Err(error) = forward(&args, caught_up) {
-        if error.kind() == io::ErrorKind::NotFound && args.first().is_some_and(|command| command == "select") {
+        if args.first().is_some_and(|command| command == "select") {
             answer_native(&args, &mut caught_up, false);
         }
         eprintln!("variance: {error}");

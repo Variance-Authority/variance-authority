@@ -186,6 +186,9 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
         mkdirSync(dirname(dirname(published)), { recursive: true });
         const emptyCache = native(args);
         expect([emptyCache.status, emptyCache.stdout, emptyCache.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+        writeFileSync(join(root, '.git', 'git-path', process.platform === 'win32' ? 'node.exe' : 'node'), '');
+        const unusableNode = native(args);
+        expect([unusableNode.status, unusableNode.stdout, unusableNode.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
       }
       if (edit === 'handed-no-commit') expect(actual.stderr).toContain('the journal names no commit');
       if (edit === 'handed') {
