@@ -9,10 +9,10 @@
 
 import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
 import { cacheRootFor, repositoryRoot } from '@variance-authority/sense/cache-root';
-import { rootConfig } from '@variance-authority/sense/record-location';
+import { CACHE_CONFIG, rootConfig } from '@variance-authority/sense/record-location';
 import { ConfigError } from './config-error.js';
 import { messageOf, optionalFlag, type ParseOptions } from './config-values.js';
 import { OperatorError } from './exit.js';
@@ -31,7 +31,7 @@ import { checkCarriers } from './config-placement.js';
 export async function loadConfig(path: string): Promise<Config> {
   const { value, source, baseDir } = await readConfig(path);
   const config = parseConfig(value, { source, baseDir });
-  const { cacheRoot, atRoot, suites, daemon } = rootAnswers(value as Record<string, unknown>, config.cacheRoot, { source, baseDir });
+  const { cacheRoot, atRoot, suites, daemon } = rootAnswers(value as Record<string, unknown>, config.cacheRoot, { source, baseDir }, basename(path));
   // Inherited like the suites: what every suite rests on is declared once, at the
   // root, and a member config runs those suites. `beforeOf` answers empty only
   // for a root that declares none, since a declared list is never empty.
@@ -60,7 +60,7 @@ export async function loadRenderless(path: string): Promise<Pick<Config, 'cacheR
   const settings = knownSettings(value, options);
   if (RENDER_SETTINGS.some((key) => key in settings)) return undefined;
   const { cacheRoot: named } = parseOptionalSettings(settings, options);
-  const { cacheRoot, daemon } = rootAnswers(settings, named, options);
+  const { cacheRoot, daemon } = rootAnswers(settings, named, options, basename(path));
   return { cacheRoot, ...(daemon === undefined ? {} : { daemon }) };
 }
 
@@ -85,6 +85,7 @@ function rootAnswers(
   settings: Record<string, unknown>,
   named: string | undefined,
   options: ParseOptions,
+  name: string,
 ): { cacheRoot: string; atRoot: boolean; suites: ReturnType<typeof declaredSuites>; daemon: boolean | undefined } {
   const { source, baseDir } = options;
   // The test runners find the cache from the repository alone, so a
@@ -100,8 +101,9 @@ function rootAnswers(
     );
   }
   // The same rule, compared by file rather than by value: two files declaring
-  // the same suites today are two places to change tomorrow.
-  const atRoot = realpathSync(baseDir) === realpathSync(repositoryRoot(baseDir));
+  // the same suites today are two places to change tomorrow. A second file in the
+  // root's own folder is refused too: every reader opens the one name.
+  const atRoot = name === CACHE_CONFIG && realpathSync(baseDir) === realpathSync(repositoryRoot(baseDir));
   for (const [key, why] of Object.entries(ROOT_ONLY)) {
     if (settings[key] !== undefined && !atRoot) {
       throw new ConfigError(source, key, `is read from the variance.config.json at the repository root, ${why}`);

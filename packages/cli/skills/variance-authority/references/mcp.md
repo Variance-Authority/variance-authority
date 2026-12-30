@@ -17,7 +17,8 @@ variance-authority-help [root] [--just-answer]      # @variance-authority/help: 
 ```
 
 `variance serve` reads the report the config names. Its `--just-answer`
-affects only the `docs_*` tools ([workspace API](workspace-api.md)). With a
+affects the `docs_*` tools ([workspace API](workspace-api.md)), and with it the
+server runs no daemon. With a
 config that renders nothing it serves the `docs_*` tools alone. With
 `"daemon": true` in the config it is also the only server that runs the daemon.
 

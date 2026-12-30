@@ -54,6 +54,14 @@ describe('the daemon field', () => {
     await expect(loadConfig(await configAt(member, { ...RENDERS, daemon: true }))).rejects.toThrow(/`daemon` is read from the variance\.config\.json at the repository root/);
   });
 
+  it('is refused in a second file beside the root config, which nothing reads for it', async () => {
+    const second = join(root, 'second.json');
+    await writeFile(second, JSON.stringify({ daemon: true }));
+    await expect(loadRenderless(second)).rejects.toThrow(/`daemon` is read from the variance\.config\.json at the repository root/);
+    await writeFile(second, JSON.stringify({ ...RENDERS, daemon: true }));
+    await expect(loadConfig(second)).rejects.toThrow(/`daemon` is read from the variance\.config\.json at the repository root/);
+  });
+
   it('is refused when it is neither true nor false, from below the root too', async () => {
     const refused = expect.objectContaining({ field: 'daemon' }) as Error;
     await expect(loadRenderless(await configAt(root, { daemon: 'on' }))).rejects.toThrow(refused);
