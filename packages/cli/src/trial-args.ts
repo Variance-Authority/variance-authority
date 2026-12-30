@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
-import { spanWindow } from '@variance-authority/core/span';
 import { noPositionals, type Flags } from './args.js';
 import { OperatorError } from './exit.js';
+import { windowOf } from './view-args.js';
 
 /** Two weeks: enough pull requests to judge by, and within the 90 days GitHub keeps an artifact by default. */
 const WINDOW = '14d';
@@ -25,9 +25,7 @@ export function parseTrialArgs(flags: Flags): ParsedTrial {
   if (verb === 'report') {
     if (row !== undefined) throw new OperatorError('`trial report` takes no --row: it downloads the rows the runs uploaded');
     const window = said ?? WINDOW;
-    const since = spanWindow(window, ['d', 'w']);
-    if (since === undefined) throw new OperatorError(`trial report: --since takes days or weeks, such as 14d or 2w, not ${window}`);
-    return { command: 'trial', verb, suite, since, window };
+    return { command: 'trial', verb, suite, since: windowOf(window, 'trial report'), window };
   }
   if (said !== undefined) throw new OperatorError(`\`trial ${verb}\` takes no --since: only \`trial report\` reads a window`);
   if (row === undefined) throw new OperatorError(`\`trial ${verb}\` needs --row: the file that holds this run of the trial`);

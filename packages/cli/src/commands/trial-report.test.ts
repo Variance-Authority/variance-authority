@@ -3,7 +3,7 @@ import { missBound, trialReport } from './trial-report.js';
 import type { TrialRow } from './trial-row.js';
 
 const row = (pull: number, over: Partial<TrialRow> = {}): TrialRow => ({
-  format: 1, version: '1.0.0', suite: 'unit', pull, run: String(pull), at: '2026-01-02T00:00:00.000Z',
+  format: 1, version: '1.0.0', suite: 'unit', pull, at: '2026-01-02T00:00:00.000Z',
   selection: { skip: ['b.test.ts'] },
   ran: { 'a.test.ts': 100, 'b.test.ts': 300 }, failed: [], ...over,
 });
@@ -26,7 +26,7 @@ describe('the trial report', () => {
   });
 
   it('counts a pull request once however many of its runs missed', () => {
-    const report = trialReport([row(1, { ...failing('b.test.ts'), run: '10' }), row(1, { ...failing('b.test.ts'), run: '11' })]);
+    const report = trialReport([row(1, { ...failing('b.test.ts') }), row(1, { ...failing('b.test.ts') })]);
     expect(report).toContain('1 pull request, 2 runs');
     expect(report).toContain('on 1 of the 1 pull request ');
     expect(report.match(/Missed: #1 b\.test\.ts/gu)).toHaveLength(1);
@@ -58,7 +58,7 @@ describe('the trial report', () => {
 
   it('counts apart the runs whose tests did not finish or left nothing to read', () => {
     const { ran: _, failed: __, ...unfinished } = row(2);
-    const report = trialReport([row(1), unfinished, { ...unfinished, pull: 3, run: '3', unread: 'no record' }]);
+    const report = trialReport([row(1), unfinished, { ...unfinished, pull: 3, unread: 'no record' }]);
     expect(report).toContain('1 pull request, 1 run,');
     expect(report).toContain('2 more runs are not counted: no record; the run ended before its tests did.');
     expect(trialReport([unfinished])).toMatch(/nothing to report\.\n1 more run is not counted/u);

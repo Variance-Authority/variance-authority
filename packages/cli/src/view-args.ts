@@ -26,12 +26,12 @@ export function parseViewArgs(flags: Flags): ParsedView {
   const suite = flags.values.get('--suite');
   const since = flags.values.get('--since');
   const from = flags.values.get('--from');
-  return { command, ...(suite === undefined ? {} : { suite }), ...(from === undefined ? {} : { from }), ...(since === undefined ? {} : { since: windowOf(since) }), ...(flags.present.has('--concurrent') ? { concurrent: true } : {}) };
+  return { command, ...(suite === undefined ? {} : { suite }), ...(from === undefined ? {} : { from }), ...(since === undefined ? {} : { since: windowOf(since, 'view') }), ...(flags.present.has('--concurrent') ? { concurrent: true } : {}) };
 }
 
 /** `14d` or `2w`: a window in days or weeks, as ms. A month has no fixed length, so `m` is refused, and history is kept by the day, so `h` is too. */
-function windowOf(value: string): number {
+export function windowOf(value: string, command: string): number {
   const window = spanWindow(value, ['d', 'w']);
-  if (window === undefined) throw new OperatorError(`view: --since takes days or weeks, such as 14d or 2w, not ${value}`);
+  if (window === undefined) throw new OperatorError(`${command}: --since takes days or weeks, such as 14d or 2w, not ${value}`);
   return window;
 }

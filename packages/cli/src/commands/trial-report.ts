@@ -5,7 +5,7 @@ import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
 import { ratio } from './coverage-summary.js';
-import { listed, many } from './prose-counts.js';
+import { listed, many, mostFirst } from './prose-counts.js';
 import { fellBack, isKept, missedIn, tallyOf, unknownIn, type KeptRow, type TrialRow } from './trial-row.js';
 
 const CONFIDENCE = 0.95;
@@ -55,9 +55,7 @@ function unreadLines(rows: readonly TrialRow[]): readonly string[] {
 
 /** Each reason once with how often it was given, the most given first. */
 function reasons(said: readonly string[]): string {
-  return [...groupedBy(said, (why) => why)]
-    .sort(([left, some], [right, more]) => more.length - some.length || codeUnitOrder(left, right))
-    .map(([why, { length }]) => (length === 1 ? why : `${why} (${length} times)`)).join('; ');
+  return mostFirst(said).map(([why, times]) => (times === 1 ? why : `${why} (${times} times)`)).join('; ');
 }
 
 function savedLine(kept: readonly KeptRow[]): string {
@@ -164,4 +162,16 @@ function atMost(missed: number, of: number, rate: number): number {
     sum += Math.exp(term);
   }
   return sum;
+}
+
+/** The one line a pull request sees. */
+export function trialLine(row: TrialRow): string {
+  if (!isKept(row)) return `Selection trial: this run is not counted, because ${row.unread ?? 'its tests did not finish'}. Every test was asked to run.`;
+  const fell = fellBack(row);
+  const { files, skipped, ms, skippedMs } = tallyOf(row);
+  if (fell?.to === 'suite') return `Selection trial: selection would have run the whole suite, because ${fell.why}.`;
+  const missed = missedIn(row).map(({ file }) => `\`${file}\``);
+  return `Selection trial: selection would have run ${files - skipped} of ${files} test files, ${durationText(ms - skippedMs)} of ${durationText(ms)}`
+    + `${fell === undefined ? '' : `, chosen by imports because ${fell.why}`}. All ${files} ran.`
+    + (missed.length === 0 ? '' : ` It would have skipped ${listed(missed)}, which failed.`);
 }

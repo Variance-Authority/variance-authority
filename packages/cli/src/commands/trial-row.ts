@@ -22,7 +22,6 @@ export interface TrialRow {
   /** The pull request, and absent outside one. */
   readonly pull?: number | undefined;
   readonly head?: string | undefined;
-  readonly run?: string | undefined;
   /** When the selection was computed, before any test ran. */
   readonly at: string;
   readonly selection?: TrialSelection;

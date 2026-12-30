@@ -61,7 +61,7 @@ describe('the review a CI run kept', () => {
       await writeFile(join(args[args.indexOf('--dir') + 1]!, 'review.json'), JSON.stringify({ files: [] }));
     });
     expect(answer).toEqual({ files: [] });
-    expect(calls).toEqual([['run', 'download', '7', '--name', 'variance-review', '--dir', expect.any(String), '--repo', 'acme/shop']]);
+    expect(calls).toEqual([['run', 'download', '7', '--repo', 'acme/shop', '--name', 'variance-review', '--dir', expect.any(String)]]);
   });
 
   it('reads a review.json past the longest string V8 holds, which `review --out` writes for a large change', async () => {

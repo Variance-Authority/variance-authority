@@ -427,6 +427,11 @@ start, so set `selection` to `shadow` beside it:
 Leave out any option that stops the run at its first failure, such as `--bail`:
 a skipped file that never finished can show no miss.
 
+Unset `VARIANCE_AUTHORITY_GRAIN`, `VARIANCE_AUTHORITY_AT_DISTANCE` and
+`VARIANCE_AUTHORITY_BUDGET` in the job as well. Each runs less than the test files
+selection chooses, and the trial counts whole files, so with one of them set the
+run warns and is not counted.
+
 Let the workflow run on your main branch once before you count: selection compares
 a pull request with the recording that run leaves. Until there is one, imports
 choose the tests, and the report counts those pull requests as having fallen back.

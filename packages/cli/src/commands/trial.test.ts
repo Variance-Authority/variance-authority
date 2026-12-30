@@ -11,7 +11,7 @@ import { runTrial } from './trial.js';
 const DAY = 86_400_000;
 const ago = (days: number): string => new Date(Date.now() - days * DAY).toISOString();
 const row = (pull: number) => ({
-  format: 1, version: '1.0.0', suite: 'unit', pull, run: String(pull), at: ago(1),
+  format: 1, version: '1.0.0', suite: 'unit', pull, at: ago(1),
   selection: { skip: [] }, ran: { 'a.test.ts': 1 }, failed: [],
 });
 
@@ -22,8 +22,8 @@ async function project() {
   git(cwd, ['add', '-A']);
   git(cwd, ['commit', '-qm', 'first']);
   let printed = '';
-  const trial = async (words: readonly string[], exec?: Gh) => {
-    await runTrial(parseArgs(['trial', ...words]) as ParsedTrial, { out: (text) => { printed += text; }, err: () => {} }, { cwd, env: {}, ...(exec === undefined ? {} : { exec }) });
+  const trial = async (words: readonly string[], exec?: Gh, env: NodeJS.ProcessEnv = {}) => {
+    await runTrial(parseArgs(['trial', ...words]) as ParsedTrial, { out: (text) => { printed += text; }, err: () => {} }, { cwd, env, ...(exec === undefined ? {} : { exec }) });
     return printed;
   };
   return { cwd, trial };
@@ -47,6 +47,16 @@ describe('variance trial', () => {
     const kept = JSON.parse(await readFile(join(cwd, 'out/row.json'), 'utf8')) as Record<string, unknown>;
     expect(kept).not.toHaveProperty('failed');
     expect(kept).toHaveProperty('unread');
+  });
+
+  it.each([
+    ['VARIANCE_AUTHORITY_GRAIN', 'case'],
+    ['VARIANCE_AUTHORITY_AT_DISTANCE', '0-1'],
+    ['VARIANCE_AUTHORITY_BUDGET', '15'],
+  ])('refuses to count a run %s=%s would narrow further, and keeps no row', async (name, value) => {
+    const { cwd, trial } = await project();
+    await expect(trial(['select', '--suite', 'unit', '--row', 'row.json'], undefined, { [name]: value })).rejects.toThrow(`${name}=${value}`);
+    await expect(readFile(join(cwd, 'row.json'))).rejects.toThrow('ENOENT');
   });
 
   it('refuses a file that is no row', async () => {

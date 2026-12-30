@@ -4,6 +4,7 @@
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pool } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 import { actions, downloadRun, type Gh } from './gh.js';
 import type { TrialRow } from './trial-row.js';
@@ -52,25 +53,21 @@ export async function downloadedRows({ root, artifact, after, window }: TrialWin
   try {
     const rows: TrialRow[] = [];
     const lost: string[] = [];
-    let next = 0;
-    const take = async (): Promise<void> => {
-      for (let run = runs[next++]; run !== undefined; run = runs[next++]) {
-        const into = join(dir, String(run));
-        const failed = await downloadRun({ root, flag: FLAG }, String(run), { name: artifact }, into, exec);
-        if (failed !== undefined) {
-          lost.push(failed);
-          continue;
-        }
-        try {
-          // bound: the one file an artifact of the trial holds.
-          rows.push(...await Promise.all((await readdir(into)).map((name) => rowAt(join(into, name)))));
-        } catch (error) {
-          if (!(error instanceof OperatorError)) throw error;
-          lost.push(error.message);
-        }
+    await pool(AT_ONCE, runs, async (run) => {
+      const into = join(dir, String(run));
+      const failed = await downloadRun({ root, flag: FLAG }, String(run), { name: artifact }, into, exec);
+      if (failed !== undefined) {
+        lost.push(failed);
+        return;
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(AT_ONCE, runs.length) }, take));
+      try {
+        // bound: the one file an artifact of the trial holds.
+        rows.push(...await Promise.all((await readdir(into)).map((name) => rowAt(join(into, name)))));
+      } catch (error) {
+        if (!(error instanceof OperatorError)) throw error;
+        lost.push(error.message);
+      }
+    });
     if (rows.length === 0) throw new OperatorError(`none of the ${runs.length} rows could be read. The first: ${lost[0]}`);
     return {
       rows,
