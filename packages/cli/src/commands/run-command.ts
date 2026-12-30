@@ -41,13 +41,12 @@ export async function runCommand(
     parsed.profile === undefined ? config : { ...config, profile: parsed.profile };
   requireSecondReading(effective, parsed.flakes);
   const plan = await planFor(effective);
-  // A run narrowed by the graph reads one of this checkout, and one that reads no graph leaves the index alone.
+  // A graph is read of this checkout, and a run that reads none leaves the index alone.
+  // `--against` alone needs no earlier step, so CI builds an index it was not given.
   let refused: Promise<string | undefined> | undefined;
-  const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
+  const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd(), parsed.since === undefined ? false : undefined));
   const scanRelations = async (dirs: readonly string[]) => {
-    if (parsed.since !== undefined) await upToCheckout();
-    // `--against` alone asks for no `relations`, so its pipeline may publish no index: CI builds it here.
-    else if (effective.source?.relations !== true) await indexUpToCheckout(process.cwd(), false);
+    await upToCheckout();
     const changed = [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])];
     return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed);
   };

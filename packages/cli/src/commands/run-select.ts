@@ -133,8 +133,8 @@ export async function selectionFor(
   if (config.source === undefined || scan === undefined) {
     throw new OperatorError(
       `${asked} reads a run against a diff, and needs to know where your components are ` +
-        'declared. Add `source: { dirs: [...] }` to the config. Narrowing without it would rule ' +
-        'out every subject in the suite.',
+        'declared. Add `source: { dirs: [...] }` to the config. Without it no changed file could ' +
+        'be matched to a component.',
     );
   }
 
@@ -153,12 +153,10 @@ export async function selectionFor(
 
   const source = await scan(config.source.dirs);
 
-  // `--against` alone narrows nothing and is answered by the graph, so it needs
-  // no `relations`. For `--since` both are optional and only ever *add*: the graph turns "a changed file
-  // declaring nothing" from a whole run into an exact answer, and the monorepo
-  // tool contributes the dependencies the scan cannot see because they run
-  // through built output no `tsconfig` maps back to source. Neither can rule
-  // anything out on its own.
+  // `--against` alone is answered by the graph. For `--since` the graph and the
+  // monorepo tool are optional and only ever *add*: the first answers a changed
+  // file declaring nothing exactly, the second the dependencies that run through
+  // built output no `tsconfig` maps back to source.
   const relations =
     (config.source.relations === true || options.since === undefined) && deps.scanRelations !== undefined
       ? await deps.scanRelations(config.source.dirs)

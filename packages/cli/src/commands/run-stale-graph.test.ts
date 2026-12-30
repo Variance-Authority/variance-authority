@@ -157,7 +157,7 @@ describe('`variance run --since` over a source index of an older commit', () => 
   });
 });
 
-describe('`variance run --against` with no `source.relations`', () => {
+describe('`variance run --against` without `--since`', () => {
   const DIRS = { dirs: ['src'] };
   const reached = (report: CliRunReport) => report.reach?.components.map(({ component }) => component).sort();
 
@@ -178,23 +178,28 @@ describe('`variance run --against` with no `source.relations`', () => {
     expect(reached(await ran({ against: 'HEAD' }, DIRS))).toEqual(['Label', 'Price']);
   });
 
-  it('leaves a config that asks for the graph refused in CI with no index published', async () => {
+  it('reads the same graph when the key is on, over an older index and in CI with none', async () => {
     const dir = await changed();
+    const keyed = { ...DIRS, relations: true };
+
+    expect(reached(await ran({ against: 'HEAD' }, keyed))).toEqual(['Label', 'Price']);
+
     await rm(sourceIndexPath(dir), { force: true });
     ci.isCI = true;
-
-    await expect(ran({ against: 'HEAD' }, { ...DIRS, relations: true })).rejects.toThrow(/no source index is published/u);
+    expect(reached(await ran({ against: 'HEAD' }, keyed))).toEqual(['Label', 'Price']);
   });
 
   it('is refused beside `--since`, whose narrowing would not have read the graph', async () => {
     await changed();
 
-    await expect(ran({ since: 'HEAD', against: 'HEAD' }, DIRS)).rejects.toThrow(/Add `source: \{ relations: true \}`/u);
+    await expect(ran({ since: 'HEAD', against: 'HEAD' }, DIRS)).rejects.toThrow(/Add `source: \{ relations: true \}` to the config, or pass `--against` without `--since`/u);
   });
 
   it('asks a config with no `source` for the directories alone', async () => {
     await changed();
 
-    await expect(ran({ against: 'HEAD' }, undefined)).rejects.toThrow(/Add `source: \{ dirs: \[\.\.\.\] \}` to the config/u);
+    const refused = await ran({ against: 'HEAD' }, undefined).then(() => '', (error: Error) => error.message);
+    expect(refused).toContain('Add `source: { dirs: [...] }` to the config');
+    expect(refused).not.toContain('relations');
   });
 });
