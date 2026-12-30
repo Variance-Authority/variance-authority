@@ -91,11 +91,47 @@ PR nobody reviewed against the whole, and each can leave `main` red.
 
 Work the task needs for its sentence of done to hold is the task's too,
 wherever the code is: a refactor it stands on, a neighbour's defect it cannot
-pass, and, when the task fixes a defect, every other place that defect lives. A finding the
+pass, and, when the task fixes a defect, every other place that defect lives. It
+stops being the task's where it becomes a change of its own, below. A finding the
 task neither needs nor wrote — dead code, a stale doc, a defect in a neighbour
 the task works without — is outside the task: it goes on its own branch cut from
 `origin/main`, with its own PR. Folded into this one, it hides in a diff nobody
 reviews for it.
+
+**Is it still the change that was reviewed?** Ask it at every commit, because
+each step can be needed by the one before while the sum is a change nobody
+reviewed. Needed work is a change of its own when the issue's Change and
+Affected, or the task sentence where the kind has no issue, do not name it and
+it does either of these:
+
+- gives a `.compass/` block an answer it does not own today;
+- changes a public contract, a persisted format or an established invariant.
+
+Then stop building and go back to [refine](refine.md). Either the needed work
+gets its own issue, which blocks this one and lands first on its own branch, or
+the brief is edited to name it and reviewed again. Size does not decide it: a
+rename across a hundred files is one change. The loop answers, so nobody is
+waited for.
+
+**Is an easy task taking the hard way?** A structure is judged by whether simple
+changes stay simple as the repository grows, since a hard one can be made in any
+structure with enough time. When a boundary forces a simple task into edits
+unrelated to its sentence, the obstacle is a finding, even when the task gets
+past it: file it as its own issue, naming the boundary and the edits it forced.
+A rename, or the same defect fixed in every place it lives, is not one. What of
+the obstacle this task removes is decided by the question above, and by nothing
+here.
+
+**Is it a port or a migration?** It moves one behaviour to a pull request, and
+the next starts when that one has merged. The old copy is deleted in the same
+pull request, for every caller. The cut follows the shared rule, not the
+command, so no rule is left with two copies. A behaviour that has to change is
+changed before the move or after it, never in it; a difference the move turns up
+is classified, as [positions](positions.md) says. A list of cases in an issue is
+the order of those pull requests. Each is a whole task whose sentence of done is
+its one behaviour, and is reviewed against that; it says `Part of` the issue,
+and the one that finishes the issue says `Closes`, as [refine](refine.md) draws
+it when a measurement is still due after the merge.
 
 A merged task is closed. A defect found in its code afterwards is fixed like any
 other, in a new change cut from `origin/main`, its body quoting the PR that
