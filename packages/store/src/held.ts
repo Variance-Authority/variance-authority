@@ -89,7 +89,7 @@ export async function held(root: string, query: HeldQuery): Promise<readonly str
         if (!isRecord(record)) continue;
         const leaf = record.name.slice(0, -'.json'.length);
         if (query.planned.has(`${path}/${leaf}`)) continue;
-        found.push(under === '' ? decoded(leaf) : `${under}/${decoded(leaf)}`);
+        found.push(beneath(under, decoded(leaf)));
       }
     }
   }

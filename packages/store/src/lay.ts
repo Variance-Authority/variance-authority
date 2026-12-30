@@ -1,7 +1,5 @@
 // compass: variance-authority.retention
 
-import { readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { orAbsent } from './absent.js';
 import { heldByAnother, placedForIn } from './claims.js';
 import { holdsAny, recordPaths } from './held.js';
 import { copyPair, placesUnder, rawRecord } from './pair.js';
@@ -11,8 +9,8 @@ export interface Laid {
   /** How many baselines went in. */
   readonly laid: number;
   /**
-   * Whether the store held any baseline of its own: one an earlier run laid
-   * there is not. Absent when that could not be told.
+   * Whether the store held any baseline before the first one went in, one an
+   * earlier lay left there included. Absent when that could not be told.
    */
   readonly overAny?: boolean;
 }
@@ -37,44 +35,11 @@ export async function layBaselines(layer: string, root: string, recordRoot: stri
   let over: { readonly any?: boolean } | undefined;
   for await (const path of recordPaths(layer)) {
     // Asked before the first one goes in, and only when there is one.
-    over ??= await heldItsOwn(recordRoot, layer).then((any) => ({ any }), () => ({}));
+    over ??= await holdsAny(recordRoot).then((any) => ({ any }), () => ({}));
     const placed = placedForIn(await rawRecord(accepted(path)));
     if (placed !== undefined && heldByAnother(placedForIn(await rawRecord(stored(path))), placed)) continue;
     await copyPair(accepted(path), stored(path));
     laid += 1;
   }
   return over === undefined ? undefined : { laid, ...(over.any === undefined ? {} : { overAny: over.any }) };
-}
-
-/**
- * Whether the store held a baseline of its own before this lay.
- *
- * Two runs in one checkout lay the same baselines twice, and the second must
- * not read the first one's copies as a store that was restored. A restored
- * baseline can equal the accepted one, so the records alone do not say which
- * they are: a lay over an empty store leaves a mark beside the layer, outside
- * what is carried with it, and only under that mark is a copy not the store's.
- */
-async function heldItsOwn(recordRoot: string, layer: string): Promise<boolean> {
-  const mark = `${layer}.laid-over-nothing`;
-  if (!(await holdsAny(recordRoot))) {
-    await writeFile(mark, '');
-    return false;
-  }
-  if ((await orAbsent(() => stat(mark), mark)) === null) return true;
-  if (!(await holdsMoreThan(layer, recordRoot))) return false;
-  await rm(mark, { force: true });
-  return true;
-}
-
-/** Whether any record under `recordRoot` is not a copy of the layer's. */
-async function holdsMoreThan(layer: string, recordRoot: string): Promise<boolean> {
-  const text = (root: string, path: string): Promise<string | null> => {
-    const record = `${placesUnder(root)(path).record}.json`;
-    return orAbsent(() => readFile(record, 'utf8'), record);
-  };
-  for await (const path of recordPaths(recordRoot)) {
-    if ((await text(recordRoot, path)) !== (await text(layer, path))) return true;
-  }
-  return false;
 }
