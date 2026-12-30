@@ -46,17 +46,6 @@ function taken(addon: NativeScanner, path: string, holder: string): { release():
   }
 }
 
-/** Make `folder` for the index. Throws where it cannot be, and where the index's own was deleted and only the daemon may make it. */
-export function makeCacheFolder(folder: string): void {
-  addon().makeCacheFolder(folder);
-}
-
-function addon(): NativeScanner {
-  const loaded = native();
-  if (loaded === undefined) throw new Error(`the native addon did not load: ${nativeRefusal()}`);
-  return loaded;
-}
-
 /** A file this process holds. */
 export interface HeldFile {
   /** Who the file names now: this process, another that took it since, or nobody, because it was deleted. */
@@ -70,7 +59,9 @@ export interface HeldFile {
  * died, so nothing is left to judge or take away.
  */
 export function holdFile(path: string): HeldFile | undefined {
-  const held = taken(addon(), path, JSON.stringify({ pid: process.pid }));
+  const addon = native();
+  if (addon === undefined) throw new Error(`the native addon did not load: ${nativeRefusal()}`);
+  const held = taken(addon, path, JSON.stringify({ pid: process.pid }));
   if (typeof held === 'string') throw new Error(`cannot hold ${path}: ${held}`);
   if (held === null) return undefined;
   return {

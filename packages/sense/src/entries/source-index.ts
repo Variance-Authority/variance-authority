@@ -23,7 +23,8 @@
 export { memoryParseCache, type ParseCache, type Parsed, type SourceSize } from '../cache.js';
 export { seedPaths } from '../files.js';
 export { daemonCaughtUp, daemonPlaces, daemonRuns, filesSeen, gitState, indexReads, ruledFolder, snapshotLine, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type DaemonPlaces, type GitState, type Question, type TreeTold, type TreeWatch, type WatchmanMoved } from '../index-daemon.js';
-export { holdFile, inIndexTurn, indexTurnPath, makeCacheFolder, type HeldFile, type IndexTurnHolder } from '../index-turn.js';
+export { makeCacheFolder } from '../cache-folder.js';
+export { holdFile, inIndexTurn, indexTurnPath, type HeldFile, type IndexTurnHolder } from '../index-turn.js';
 export { processAlive } from '../process-alive.js';
 export { readySourceIndex } from '../ready-index.js';
 export { decidesResolution, treeShapeOf, type TreeShape } from '../reuse.js';

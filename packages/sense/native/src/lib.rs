@@ -95,8 +95,8 @@ mod change_tree;
 mod held;
 mod file_stamp;
 mod files_seen;
-#[cfg(unix)]
 mod cache_folder;
+#[cfg(unix)]
 mod held_listing;
 mod help;
 use help::*;

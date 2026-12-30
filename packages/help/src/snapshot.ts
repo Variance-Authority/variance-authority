@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile as readFileAt, readFileSync, realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { publishedTreeOf, treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
@@ -13,7 +13,7 @@ import {
   restampHelpStore,
   sourcePublicationIdentity,
 } from '@variance-authority/sense/names';
-import { readSourceRecords, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { makeCacheFolder, readSourceRecords, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { scopeSourceIndexPath } from './scan-scope.js';
 import { openHelpStore, type OpenedStore, type SearchIndex } from './search-index.js';
 import { lazily } from './store-decoders.js';
@@ -268,7 +268,7 @@ export async function publishStore(index: string, store: Uint8Array, head: Uint8
   searches.set(help, () => opened.search);
   try {
     const at = workspaceSnapshotPath(index);
-    await mkdir(dirname(at), { recursive: true });
+    makeCacheFolder(dirname(at));
     const graph = workspaceTreePath(index, graphDigest);
     if ((await stat(graph).catch(() => undefined))?.size !== tree.length) await writeReplacing(graph, tree);
     publishedRows.set(help, publishHelpStore(at, store, head));

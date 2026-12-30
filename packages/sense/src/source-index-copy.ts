@@ -25,7 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, link, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
-import { makeCacheFolder } from './index-turn.js';
+import { makeCacheFolder } from './cache-folder.js';
 import { digestPieces, sha256Hex } from './digest.js';
 import { decodeManifest, segmentDirectory, segmentPath, type SegmentReference } from './immutable-log.js';
 import { processAlive } from './process-alive.js';
