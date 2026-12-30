@@ -14,29 +14,23 @@
 
 // compass: variance-authority.reach
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { CACHE_CONFIG } from '@variance-authority/sense/record-location';
+import { inline, schemaSettings, type Setting } from '../config-schema.js';
 import { OperatorError } from '../exit.js';
 import { said } from '../here.js';
 
 /** The settings most projects meet first, in the order the file holds them. */
 const COMMENTED = ['$schema', 'suites', 'before', 'typescript'] as const;
 
-interface Setting {
-  readonly description: string;
-  readonly default?: unknown;
-  readonly examples?: readonly unknown[];
-}
-
 type Settings = Readonly<Record<'daemon' | (typeof COMMENTED)[number], Setting>>;
 
 /** Write the config at the root of the repository `from` is in, and say so; one that is there already is refused and left as it was. */
 export function initOutput(from: string): string {
   const file = join(repositoryRoot(from), CACHE_CONFIG);
-  const schema = JSON.parse(readFileSync(new URL('../../schema/variance.config.schema.json', import.meta.url), 'utf8')) as { readonly properties: Settings };
-  const text = configText(schema.properties);
+  const text = configText(schemaSettings() as Settings);
   try {
     writeFileSync(file, text, { flag: 'wx' });
   } catch (error) {
@@ -65,11 +59,4 @@ function explained({ description, default: value }: Setting): string[] {
   const lines = description.split(/(?<=\.) /u);
   if (value !== undefined) lines.push(`Default: ${inline(value)}`);
   return lines.map((line) => `  // ${line}`);
-}
-
-/** A value as JSON on one line, spaced as a person writes it. */
-function inline(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(inline).join(', ')}]`;
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  return `{ ${Object.entries(value).map(([key, held]) => `${JSON.stringify(key)}: ${inline(held)}`).join(', ')} }`;
 }

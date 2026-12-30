@@ -129,6 +129,27 @@ Run this in the same machine or CI image that will execute `variance run`.
 Doctor reports what can be checked locally and labels remote renderer checks as
 not performed, instead of pretending a network endpoint is healthy.
 
+Doctor starts with the config: the file it read, or `none`, and each setting
+that has a default, with the value in force and whether a file set it. This is
+a repository whose file holds `"daemon": false`:
+
+```text
+config: variance.config.json
+  daemon: false, set in variance.config.json
+  conventions.next: true, the default
+  conventions.react-router: true, the default
+  conventions.tanstack-router: true, the default
+  typescript.tsconfig: "auto", the default
+```
+
+A config that renders also lists the defaults a render uses, such as `browser`
+and `locale`. A setting without a default is not listed, and a section that does
+nothing until it is written, such as `share`, is listed once a file writes it.
+With no config, doctor shows the defaults and exits `0`; a missing file that
+`--config` names is refused with exit `2`. In a folder with no config of its own,
+below a root that has one, it says `none in this folder` and shows the settings
+only the root config may hold: `daemon`, `conventions` and `typescript`.
+
 When the root config declares `suites`, doctor ends with each suite: its kind,
 and whether a run has recorded it, read without fetching anything — this
 checkout's own record, the mainline's as last fetched, or the primary

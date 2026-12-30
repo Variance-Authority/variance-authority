@@ -3,10 +3,9 @@
 // compass: variance-authority.report.agent-surface
 
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
 import { rootConfig } from '@variance-authority/sense/record-location';
 import { isCI } from 'ci-info';
-import { daemonIn, loadConfig, loadRenderless } from '../config-load.js';
+import { daemonIn, findConfig } from '../config-load.js';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
 import { daemonFor } from './daemon.js';
 import type { Launch } from './daemon-run.js';
@@ -26,8 +25,7 @@ export async function serveConnection(
 ): Promise<ExitCode> {
   const justAnswer = parsed.justAnswer === true;
   // An agent that connects needs nothing written first, but a file it was pointed at has to be there.
-  const written = parsed.configNamed === true || existsSync(parsed.config);
-  const config = written && (await loadRenderless(parsed.config)) === undefined ? await loadConfig(parsed.config) : undefined;
+  const { config } = await findConfig(parsed.config, parsed.configNamed === true);
   // Asked of the checkout the daemon would keep, which need not be the one the config is in.
   const root = process.cwd();
   const setting = daemonIn(rootConfig(root));

@@ -21,10 +21,7 @@ export async function typescriptFinding(root: string): Promise<TypescriptFinding
 
 export function formatTypescript(finding: TypescriptFinding): readonly string[] {
   if ('refused' in finding) return ['typescript: REFUSED', `  ${finding.refused}`];
-  const lines = [`typescript: tsconfig ${headline(finding.declared)}`];
-  if (finding.configs === undefined) {
-    return [...lines, '  git gave no listing here, so no config was read'];
-  }
+  if (finding.configs === undefined) return ['typescript: git gave no listing here, so no config was read'];
   const { under, configs, conditioned, mapped, based } = finding;
   const governing = new Set(finding.governing ?? configs);
   const conditions = new Set(conditioned);
@@ -37,7 +34,7 @@ export function formatTypescript(finding: TypescriptFinding): readonly string[] 
     return `${adding} ${adding === 1 ? 'adds' : 'add'} conditions, ${mapping} ${mapping === 1 ? 'maps' : 'map'} paths, ` +
       `${basing} ${basing === 1 ? 'sets' : 'set'} baseUrl`;
   };
-  lines.push(`  ${configs.length} tsconfig ${configs.length === 1 ? 'file' : 'files'} in the repository; ${counted(configs)}`);
+  const lines = [`typescript: ${configs.length} tsconfig ${configs.length === 1 ? 'file' : 'files'} in the repository; ${counted(configs)}`];
   if (under !== '') lines.push(`  ${governing.size} of them can govern ${under}; ${counted([...governing])}`);
   // Show the configs that can govern this directory first.
   const asking = [...configs.filter((file) => governing.has(file)), ...configs.filter((file) => !governing.has(file))]
@@ -64,8 +61,3 @@ export function formatTypescript(finding: TypescriptFinding): readonly string[] 
 
 /** The configs named one per line; a monorepo has thousands, and the count says the rest. */
 const LISTED = 10;
-
-function headline(declared: TsconfigUse['declared']): string {
-  if (declared === undefined) return 'auto, the default';
-  return declared === false ? 'off' : declared;
-}

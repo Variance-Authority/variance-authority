@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { loadConfig, loadRenderless } from './config-load.js';
+import { loadConfig } from './config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, onGitHub, reported, sideJob, type ExitCode } from './exit.js';
 import type { Configless } from './commands/configless.js';
 import type { Launch } from './commands/daemon-run.js';
@@ -39,13 +39,7 @@ export async function dispatch(
     if (suite !== undefined) return (await import('./commands/journeys-command.js')).runJourneys({ ...parsed, suite }, streams);
   }
 
-  const renderless = parsed.command === 'doctor' && parsed.baselines !== true ? await loadRenderless(parsed.config) : undefined;
-  if (renderless !== undefined) {
-    const [{ formatRenderless }, { renderlessDoctor }] = await Promise.all([import('./commands/doctor-report.js'), import('./commands/doctor.js')]);
-    streams.out(`${formatRenderless(await renderlessDoctor(renderless, await configRepository(parsed.config)))}\n`);
-    return EXIT_CLEAN;
-  }
-
+  if (parsed.command === 'doctor') return (await import('./commands/doctor-command.js')).runDoctor(parsed, streams);
   if (parsed.command === 'serve') return (await import('./commands/serve-connection.js')).serveConnection(parsed, streams);
 
   const config = await loadConfig(parsed.config);
@@ -273,25 +267,6 @@ export async function dispatch(
       return EXIT_CLEAN;
     }
 
-    case 'doctor': {
-      const [{ doctor }, { baselineFinding }, { machineProbes }, { exitForBaselines, exitForDiagnosis, formatBaselines, formatDiagnosis }] = await Promise.all([
-        import('./commands/doctor.js'),
-        import('./commands/doctor-baselines.js'),
-        import('./commands/doctor-probes.js'),
-        import('./commands/doctor-report.js'),
-      ]);
-      // The store alone: no browser launched, no font measured, so the action
-      // can ask it before every run for the price of reading the store's heads.
-      if (parsed.baselines === true) {
-        const finding = await baselineFinding(config, machineProbes(config));
-        streams.out(`${formatBaselines(finding)}\n`);
-        return exitForBaselines(finding);
-      }
-      const diagnosis = await doctor(config, machineProbes(config), await configRepository(parsed.config));
-      streams.out(`${formatDiagnosis(diagnosis)}\n`);
-      return exitForDiagnosis(diagnosis);
-    }
-
     case 'share': {
       streams.out(`${(await (await import('./commands/share-output.js')).shareOutput(config, parsed)).join('\n')}\n`);
       return EXIT_CLEAN;
@@ -353,10 +328,4 @@ function selectionOf(parsed: Extract<Parsed, { command: 'accept' }>): ChangelogS
   if (parsed.all) return 'all';
   if (parsed.shapes.length > 0) return 'shape';
   return 'named';
-}
-
-/** The repository a config file is in: where doctor reads the suites its root config declares. */
-async function configRepository(config: string): Promise<string> {
-  const { repositoryRoot } = await import('@variance-authority/sense/cache-root');
-  return repositoryRoot(dirname(resolve(config)));
 }
