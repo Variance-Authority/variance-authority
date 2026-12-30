@@ -4,6 +4,7 @@
 // compass: variance-authority.reach.source-index
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use napi::bindgen_prelude::AsyncTask;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
@@ -132,19 +133,48 @@ pub fn beyond_checkout(root: String, paths: Vec<String>) -> AsyncTask<OffThread<
     off_thread_on_libuv(move || Ok(crate::git::worktree_moved::beyond(Path::new(&root), &paths)))
 }
 
-/// How each of `paths`, relative to `root`, looks on disk, a link as itself; `null` for one that is not there.
-///
-/// bound: the paths that differ from git's index, and those the last answer named
-#[napi(ts_return_type = "Promise<(string | null)[]>")]
-pub fn file_stamps(root: String, paths: Vec<String>) -> AsyncTask<OffThread<Vec<Option<String>>>> {
-    off_thread_on_libuv(move || Ok(crate::file_stamp::looks(Path::new(&root), &paths)))
+/// How every file git tracks in a checkout looked when it was last seen.
+#[napi]
+pub struct FilesSeen(Arc<Mutex<crate::files_seen::FilesSeen>>);
+
+#[napi]
+impl FilesSeen {
+    #[napi(constructor)]
+    pub fn new(root: String) -> FilesSeen {
+        FilesSeen(Arc::new(Mutex::new(crate::files_seen::FilesSeen::new(root.into()))))
+    }
+
+    /// `paths`, relative to the checkout, are seen as they look now; without them, every file git tracks.
+    ///
+    /// bound: the paths heard between two looks of `variance daemon`, and those the last answer named
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn saw(&self, paths: Option<Vec<String>>) -> AsyncTask<OffThread<()>> {
+        let files = self.0.clone();
+        off_thread_on_libuv(move || {
+            let mut files = files.lock().unwrap_or_else(PoisonError::into_inner);
+            match paths {
+                Some(paths) => files.saw(paths),
+                None => files.all(),
+            }
+            Ok(())
+        })
+    }
+
+    /// Of the tracked files and `known`, those that moved since they were seen; `null` until all were seen once.
+    ///
+    /// bound: `known` is what the last answer named
+    #[napi(ts_return_type = "Promise<string[] | null>")]
+    pub fn moved(&self, known: Vec<String>) -> AsyncTask<OffThread<Option<Vec<String>>>> {
+        let files = self.0.clone();
+        off_thread_on_libuv(move || Ok(files.lock().unwrap_or_else(PoisonError::into_inner).moved(known)))
+    }
 }
 
 /// A question left beside an index.
 #[napi(object, object_from_js = false)]
 pub struct Question {
-    /// What it waits for: the index, or the changed files as well.
-    #[napi(ts_type = "'index' | 'selection'")]
+    /// What it waits for: the index and what follows it, the source index alone, or the list of changed files.
+    #[napi(ts_type = "'index' | 'source' | 'selection'")]
     pub kind: String,
     /// The file it left in the folder of its kind.
     pub name: String,

@@ -48,19 +48,6 @@ export function* statusWithin(names: readonly string[], options: readonly string
 const EVERY_PATH = ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'];
 
 /**
- * The tracked files of the checkout at `root` whose size or times are not what git's index holds, read from the disk
- * for every one of them. `undefined` when git cannot answer. A file rewritten with the bytes it had is among them.
- */
-export async function statChanges(root: string): Promise<readonly string[] | undefined> {
-  try {
-    const { stdout } = await run('git', ['--no-optional-locks', 'diff-files', '--name-only', '-z', '--ignore-submodules=dirty'], { cwd: root, maxBuffer: MAX_OUTPUT });
-    return stdout.includes('\uFFFD') ? undefined : stdout.split('\0').filter((path) => path !== '');
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * Asks for changes another process can stage exactly, at the top of a checkout: `names` alone, or every path without
  * them. Nothing is answered for a name in a repository inside this one or beyond a link, nor where such a repository
  * is no submodule: a commit in it is no edit here. Nor where a path is not UTF-8: its name is lost in reading it.

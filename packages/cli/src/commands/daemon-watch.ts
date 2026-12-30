@@ -6,8 +6,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { statChanges } from '@variance-authority/sense/checkout';
-import { fileStamps, gitState, ruledFolder, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type Question, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { filesSeen, gitState, ruledFolder, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type Question, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
 import { questions, type Moved as MovedPath } from './daemon.js';
 
@@ -133,36 +132,19 @@ export interface Unheard {
    * after that is found by the next question.
    */
   before<T extends { readonly changed: readonly string[] }>(told: readonly string[] | undefined, read: () => Promise<T | undefined>): Promise<T | undefined>;
-  /** Of the tracked files and `known`, those that moved since they were seen. Undefined when git cannot say. */
+  /** Of the tracked files and `known`, those that moved since they were seen. Undefined until all were seen once, or when git's index cannot be read. */
   found(known: readonly string[]): Promise<readonly string[] | undefined>;
 }
 
 export function unheard(root: string): Unheard {
-  // A file that is gone is kept with no stamp, so it is told once.
-  let seen = new Map<string, string | undefined>();
-  const stamps = async (paths: readonly string[]): Promise<(readonly [string, string | undefined])[]> => {
-    const now = await fileStamps(root, paths);
-    return paths.map((path, at) => [path, now[at]] as const);
-  };
-  const saw = async (paths: readonly string[]): Promise<void> => {
-    for (const [path, stamp] of await stamps(paths)) seen.set(path, stamp);
-  };
-  const found = async (known: readonly string[]): Promise<readonly string[] | undefined> => {
-    const tracked = await statChanges(root);
-    if (tracked === undefined) return undefined;
-    const now = await stamps([...new Set([...tracked, ...known])]);
-    const moved = now.filter(([path, stamp]) => !seen.has(path) || seen.get(path) !== stamp).map(([path]) => path);
-    seen = new Map(now);
-    return moved;
-  };
+  const files = filesSeen(root);
   return {
-    found,
+    found: async (known) => await files.moved([...known]) ?? undefined,
     before: async (told, read) => {
-      if (told === undefined) await found([]);
-      else await saw(told);
+      await files.saw(told && [...told]);
       const changes = await read();
       // Git told of these just now, and each stays in the list that the next question has git read.
-      if (told === undefined && changes !== undefined) await saw(changes.changed);
+      if (told === undefined && changes !== undefined) await files.saw([...changes.changed]);
       return changes;
     },
   };

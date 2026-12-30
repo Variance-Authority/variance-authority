@@ -92,6 +92,8 @@ it('finds a file that moved unheard once, and again when it is edited while git 
   git('add', '-A');
   git('commit', '-qm', 'base');
   const silent = unheard(folder);
+  expect(await silent.found([])).toBeUndefined();
+  await silent.before(undefined, async () => undefined);
   expect(await silent.found([])).toEqual([]);
   edit('22');
   expect(await silent.found([])).toEqual(['a.ts']);
@@ -121,6 +123,7 @@ it('finds each commit of a submodule, whose folder looks the same after it', asy
   git(folder, 'add', 'sub');
   git(folder, 'commit', '-qm', 'base');
   const silent = unheard(folder);
+  await silent.before(undefined, async () => undefined);
   expect(await silent.found([])).toEqual([]);
   commit('one');
   expect(await silent.found([])).toEqual(['sub']);
@@ -131,7 +134,9 @@ it('finds each commit of a submodule, whose folder looks the same after it', asy
 });
 
 it('cannot say what moved where git cannot', async () => {
-  expect(await unheard(folder).found([])).toBeUndefined();
+  const silent = unheard(folder);
+  await silent.before(undefined, async () => undefined);
+  expect(await silent.found([])).toBeUndefined();
 });
 
 it('takes everything as moved once for each time git moved, and never outside a repository', async () => {

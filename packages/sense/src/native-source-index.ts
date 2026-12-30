@@ -7,7 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { FileEdge } from '@variance-authority/core/relate';
-import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved } from './index-daemon.js';
+import type { DaemonPlaces, FilesSeen, GitState, TreeTold, TreeWatch, WatchmanMoved } from './index-daemon.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -45,8 +45,8 @@ export interface NativeSourceIndexes {
   /** Whether any of `paths`, relative to the top of the checkout at `root`, lies in a repository inside it or beyond a link (`native/src/worktree_moved.rs`). */
   beyondCheckout(root: string, paths: string[]): Promise<boolean>;
   /** Whether git ignores every one of `paths`, relative to `root`, and tracks none; false when git cannot say (`native/src/worktree_moved.rs`). */
-  /** How each of `paths`, relative to `root`, looks on disk, a link as itself; `null` for one that is not there (`native/src/file_stamp.rs`). */
-  fileStamps(root: string, paths: string[]): Promise<(string | null)[]>;
+  /** How every file git tracks in the checkout at `root` looked when it was last seen (`native/src/files_seen.rs`). */
+  FilesSeen: new (root: string) => FilesSeen;
   /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */
   watchmanMoved(root: string, index: string, since: string | undefined): Promise<WatchmanMoved | null>;
   /** `watchmanMoved`, once Watchman has seen every change made before the call. */

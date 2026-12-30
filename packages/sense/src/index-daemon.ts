@@ -98,16 +98,22 @@ export async function indexReads(root: string, index: string, paths: readonly st
   return await native()?.indexReads(root, index, paths?.filter((path) => !writtenByRun(root, path))) ?? true;
 }
 
+/** How every file git tracks in a checkout looked when it was last seen. */
+export interface FilesSeen {
+  /** `paths`, relative to the checkout, are seen as they look now; without them, every file git tracks. */
+  saw(paths?: string[]): Promise<void>;
+  /** Of the tracked files and `known`, those that moved since they were seen; `null` until all were seen once. */
+  moved(known: string[]): Promise<string[] | null>;
+}
+
 /**
- * How each of `paths`, relative to `root`, looks on disk now, a link as itself:
- * equal while the file is not written, replaced or moved. A folder git names is
- * a submodule, which looks like the commit it has checked out. Undefined for a
- * path that is not there.
+ * How every file git tracks in the checkout at `root` looked when it was last seen, a link as itself: equal while the
+ * file is not written, replaced or moved. A submodule looks like the commit it has checked out.
  */
-export async function fileStamps(root: string, paths: readonly string[]): Promise<readonly (string | undefined)[]> {
+export function filesSeen(root: string): FilesSeen {
   const addon = native();
   if (addon === undefined) throw new Error(`\`variance daemon\` needs the native addon, which did not load: ${nativeRefusal()}`);
-  return (await addon.fileStamps(root, [...paths])).map((stamp) => stamp ?? undefined);
+  return new addon.FilesSeen(root);
 }
 
 /** What Watchman says moved below a checkout. */
