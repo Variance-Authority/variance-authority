@@ -89,6 +89,16 @@ describe('laying accepted baselines over a store', () => {
     expect(JSON.parse(await readFile(join(root, record!), 'utf8'))).toMatchObject({ documentDigest: 'v1:accepted' });
   });
 
+  it('does not take what an earlier run laid for a baseline the store held', async () => {
+    await createDurableStore(layer).put(named('button'), raster('v1:accepted', BLUE));
+
+    expect(await layBaselines(layer, root)).toEqual({ laid: 1, overAny: false });
+    expect(await layBaselines(layer, root)).toEqual({ laid: 1, overAny: false });
+
+    await createDurableStore(root).put(named('card', 'Card'), raster('v1:card', RED));
+    expect(await layBaselines(layer, root)).toEqual({ laid: 1, overAny: true });
+  });
+
   it('lays nothing from a directory nobody wrote', async () => {
     expect(await layBaselines(layer, root)).toBeUndefined();
   });

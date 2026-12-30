@@ -1,15 +1,20 @@
 // compass: variance-authority.retention
 
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { orAbsent } from './absent.js';
 import { heldByAnother, placedForIn } from './claims.js';
-import { holdsAny, isRecord, walk } from './held.js';
+import { isRecord, walk } from './held.js';
 import { copyPair, rawRecord, type Places } from './pair.js';
 
 /** What {@link layBaselines} did. */
 export interface Laid {
   /** How many baselines went in. */
   readonly laid: number;
-  /** Whether the store held any baseline before they did. Absent when it could not be listed. */
+  /**
+   * Whether the store held any baseline of its own: one an earlier run laid
+   * there is not. Absent when it could not be listed.
+   */
   readonly overAny?: boolean;
 }
 
@@ -33,7 +38,7 @@ export async function layBaselines(layer: string, root: string, recordRoot: stri
     for (const entry of entries) {
       if (!isRecord(entry)) continue;
       // Asked before the first one goes in, and only when there is one.
-      over ??= await holdsAny(recordRoot).then((any) => ({ any }), () => ({}));
+      over ??= await holdsItsOwn(recordRoot, layer).then((any) => ({ any }), () => ({}));
       const leaf = entry.name.slice(0, -'.json'.length);
       const from: Places = { image: join(directory, leaf), record: join(directory, leaf) };
       const to: Places = { image: join(root, under, leaf), record: join(recordRoot, under, leaf) };
@@ -44,4 +49,20 @@ export async function layBaselines(layer: string, root: string, recordRoot: stri
     }
   }
   return over === undefined ? undefined : { laid, ...(over.any === undefined ? {} : { overAny: over.any }) };
+}
+
+/**
+ * Whether any record under `recordRoot` is not a copy of the layer's. Two runs
+ * in one checkout lay the same baselines twice, and the second must not read
+ * the first one's copies as a store that was restored.
+ */
+async function holdsItsOwn(recordRoot: string, layer: string): Promise<boolean> {
+  const text = (path: string): Promise<string | null> => orAbsent(() => readFile(path, 'utf8'), path);
+  for await (const { directory, under, entries } of walk(recordRoot, () => true)) {
+    for (const entry of entries) {
+      if (!isRecord(entry)) continue;
+      if ((await text(join(directory, entry.name))) !== (await text(join(layer, under, entry.name)))) return true;
+    }
+  }
+  return false;
 }
