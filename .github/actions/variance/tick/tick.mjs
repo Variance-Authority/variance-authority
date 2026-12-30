@@ -204,9 +204,9 @@ async function read() {
   try {
     const by = await tickedBy(pull.number, pull.head.sha, marker);
     if (!by) return;
-    // The rerun replays the event of its first attempt, so the head there is the
-    // one ticked and not always the one the branch is on.
-    if (!(await currentHead(pull.number, pull.head.sha))) return note(stale(pull.head.sha));
+    // A store in the checkout is committed to the branch, so the rerun checked the
+    // branch out, and renders its newest commit and not always the one ticked.
+    if (process.env.VARIANCE_TICK_COMMITS === 'true' && !(await currentHead(pull.number, pull.head.sha))) return note(stale(pull.head.sha));
     output('accept', 'true');
     output('by', by);
     output('intent', `${pull.title} — accepted: ticked by @${by}`);

@@ -397,14 +397,16 @@ describe('the run a tick restarted', () => {
     }
   });
 
-  it('accepts nothing when the pull request moved on or closed after the tick', async () => {
+  it('accepts nothing into git when the pull request moved on or closed after the tick', async () => {
     for (const since of [{ head: OLD }, { state: 'closed' }]) {
       const repo = await github({ comment: { id: 9, body: record(1), user: { type: 'Bot' } }, ...since });
 
-      const { out, outputs } = await tick(repo, read, pull, env(2));
+      const { out, outputs } = await tick(repo, read, pull, { ...env(2), VARIANCE_TICK_COMMITS: 'true' });
 
       expect(outputs).not.toContain('accept<<');
       expect(out).toContain('the pull request has moved on or closed; nothing accepted.');
+      // The cache keeps what was ticked under the commit it was ticked on.
+      expect((await tick(repo, read, pull, env(2))).outputs).toContain('accept<<');
     }
   });
 

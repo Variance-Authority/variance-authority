@@ -399,6 +399,7 @@ runs:
         VARIANCE_COMMAND: ${{ inputs.command }}
         VARIANCE_CONFIG: ${{ inputs.config }}
         VARIANCE_TICK_JOB: ${{ job.check_run_id }}
+        VARIANCE_TICK_COMMITS: ${{ steps.carry.outputs.baselines-root != '' && steps.carry.outputs.baselines-key == '' }}
       run: |
         set -euo pipefail
 
