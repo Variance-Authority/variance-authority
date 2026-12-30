@@ -97,6 +97,8 @@ it('a first run under other probes than the mainline record, of one test file, s
   answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');
   // The question wrote nothing: the next run under the new probes lands on the checkout's record.
   await ranOther(own, worktree, first, 'next-probes');
+  answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');
+  expect(await asked(worktree, 'src/probed.ts')).toMatchObject({ at: first });
   answered(await asked(worktree), ['test/total.test.ts'], { mainline: first });
 });
 

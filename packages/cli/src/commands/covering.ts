@@ -266,18 +266,22 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   let where: CoveringWhere | undefined;
   let reached: readonly ExecutionTest[] | undefined;
   const reader: IndexReader = async (from, changed) => {
-    const read = beside === undefined ? await readIndex(from, changed) : besideIndex(await readIndex(from, changed), beside.held, request.root);
-    whole = read.index;
-    let index = read.index;
+    const read = await readIndex(from, changed);
+    // Another record answers the test files `beside` holds: the rest is this one's.
+    const recorded = beside === undefined ? read.index : besideIndex(read.index, beside.held, request.root);
+    whole = recorded;
+    let index = recorded;
     if (request.cases !== undefined) {
-      ({ index, scope } = await scopeCases((full = read.index), from, request.cases, request.root));
+      ({ index, scope } = await scopeCases((full = recorded), from, request.cases, request.root));
     }
     asked = index;
-    if (request.where === undefined && request.read === undefined) return { index, files: read.files, recorded: read.index.tests };
+    const narrowed = beside !== undefined || request.cases !== undefined || request.where !== undefined || request.read !== undefined
+      ? { narrowed: true as const } : {};
+    if (request.where === undefined && request.read === undefined) return { index, files: read.files, recorded: recorded.tests, ...narrowed };
     const kept = whereCases(index, request.where ?? [], request.read ?? []);
     where = kept.where;
     asked = kept.index;
-    return { index: kept.index, files: read.files, recorded: read.index.tests, before: index };
+    return { index: kept.index, files: read.files, recorded: recorded.tests, before: index, ...narrowed };
   };
   let answer: Covering;
   let record: Awaited<ReturnType<typeof recordOf>>;
@@ -396,16 +400,17 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   };
 }
 
-/** The mainline record a question reads in place of a checkout's own, and the test files the own record holds. */
+/** The mainline record a question reads in place of a checkout's own, and the test files the own record answers. */
 interface Beside {
   readonly found: FoundRecord;
   readonly held: ReadonlySet<string>;
 }
 
 /**
- * The answer of the mainline record `mainlineBeside` gives, to a file the
- * checkout's own record `found`, which keeps no ledger, never loaded; absent
- * when it gives none, or refuses the file too, so the own refusal stands.
+ * The answer of the mainline record `mainlineBeside` gives beside the
+ * checkout's own record `found`, which keeps no ledger, to a file the own one
+ * never loaded. Absent when there is none, when it refuses the file too, and
+ * when it names no test the own record does not hold: the own refusal stands.
  */
 async function askedBeside(
   request: CoveringQuestion,
@@ -420,8 +425,7 @@ async function askedBeside(
   const held = new Set(own.tests.map((test) => test.file));
   try {
     const answer = await covering(request, graph, { found: instead, held });
-    // A precondition the mainline names in a test file the own record holds was not one here: that file ran and did not load it.
-    return answer.preconditionOf === undefined ? answer : { ...answer, preconditionOf: answer.preconditionOf.filter((file) => !held.has(file)) };
+    return (answer.files?.length ?? 0) + (answer.preconditionOf?.length ?? 0) > 0 ? answer : undefined;
   } catch (error) {
     if (error instanceof OperatorError) return undefined;
     throw error;
