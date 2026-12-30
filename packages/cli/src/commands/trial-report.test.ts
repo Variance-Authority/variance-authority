@@ -31,6 +31,10 @@ describe('what a run did', () => {
   it('is an unfinished file where the command failed', () => {
     expect(outcomeOf({ ran, failed: [unfinished] }, 1)).toMatchObject({ failed: [unfinished] });
   });
+
+  it('is not known where the command failed and the record names no failure', () => {
+    expect(outcomeOf({ ran, failed: [] }, 3)).toEqual({ unread: 'the test command ended with exit code 3 and the record names no test that failed' });
+  });
 });
 
 describe('the line of one run', () => {
@@ -39,6 +43,18 @@ describe('the line of one run', () => {
     const line = trialLine(row(1, { ran: { 'a.test.ts': 100 }, ...failing('a.test.ts') }));
     expect(line).not.toContain('All');
     expect(line).toContain('did not finish 1 test file that selection would have skipped');
+  });
+
+  it('names every failure selection would have skipped, in one order, and why imports chose', () => {
+    const failed = ['c.test.ts', 'b.test.ts'].map((file) => ({ file, cases: ['works'] }));
+    const selection = {
+      skip: ['b.test.ts', 'c.test.ts'],
+      fell: { rung: 'importers', from: 'no recording', left: [], selected: [] },
+    } as const;
+    const line = trialLine(row(1, { failed, selection, ran: { 'a.test.ts': 100, 'b.test.ts': 300, 'c.test.ts': 300 } }));
+    expect(line).toContain('1 of 3 test files');
+    expect(line).toContain(', chosen by imports because no recording. ');
+    expect(line).toContain('It would have skipped `b.test.ts` and `c.test.ts`, which failed.');
   });
 });
 

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -122,6 +122,13 @@ it('reads what ran at a commit since an instant, with no time where none was rec
   expect(failed).toMatchObject([{ file: 'test/broken.test.ts', cases: ['holds'] }]);
   expect(await recordedSince(at, COMMIT, 1)).toEqual({ ran: new Map(), failed: [] });
   expect((await recordedSince(at, 'e'.repeat(40), 0)).ran.size).toBe(0);
+});
+
+it('refuses a run whose record is gone, rather than reading it as one that ran nothing', async () => {
+  const at = await recorded(['test/broken.test.ts']);
+  rmSync(at);
+
+  await expect(recordedSince(at, COMMIT, 0)).rejects.toThrow('nothing is recorded there');
 });
 
 it('reads nothing from a run over uncommitted edits, which is not a run of the commit', async () => {

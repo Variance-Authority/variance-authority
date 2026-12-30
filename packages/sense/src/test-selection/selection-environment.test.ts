@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { runNodeTest } from './node-test.js';
 import { takeReadFor } from './record-base.js';
 import { writeFetchedMainline } from './mainline-layer.js';
@@ -37,15 +37,15 @@ describe('the selection the environment asks for', () => {
     expect(selectionFrom({}, { root: '/checkout' }, () => {})).toBeUndefined();
   });
 
-  it('says once that a distance without a base selects nothing', () => {
-    const lines: string[] = [];
-    const say = (line: string) => lines.push(line);
+  it('says once on stderr that a distance without a base selects nothing', () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    onTestFinished(() => stderr.mockRestore());
 
-    expect(selectionFrom({ VARIANCE_AUTHORITY_AT_DISTANCE: '0-2' }, { root: '/checkout' }, say)).toBeUndefined();
-    selectionFrom({ VARIANCE_AUTHORITY_AT_DISTANCE: '0-2' }, { root: '/checkout' }, say);
+    expect(selectionFrom({ VARIANCE_AUTHORITY_AT_DISTANCE: '0-2' }, { root: '/checkout' })).toBeUndefined();
+    selectionFrom({ VARIANCE_AUTHORITY_AT_DISTANCE: '0-2' }, { root: '/checkout' });
 
-    expect(lines).toEqual([
-      'variance-authority: VARIANCE_AUTHORITY_AT_DISTANCE is read beside VARIANCE_AUTHORITY_SINCE, which is not set, so every file runs',
+    expect(stderr.mock.calls).toEqual([
+      ['variance-authority: VARIANCE_AUTHORITY_AT_DISTANCE is read beside VARIANCE_AUTHORITY_SINCE, which is not set, so every file runs\n'],
     ]);
   });
 

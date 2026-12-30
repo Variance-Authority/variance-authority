@@ -5,6 +5,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pool } from '@variance-authority/sense/suites';
+import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { actions, downloadRun, type Gh } from './gh.js';
 import type { TrialRow } from './trial-row.js';
@@ -26,7 +27,7 @@ export async function rowAt(path: string): Promise<TrialRow> {
   try {
     row = JSON.parse(await readFile(path, 'utf8')) as Partial<TrialRow> | null;
   } catch (error) {
-    throw new OperatorError(`${path} could not be read as a row of a selection trial: ${error instanceof Error ? error.message : String(error)}`);
+    throw new OperatorError(`${path} could not be read as a row of a selection trial: ${messageOf(error)}`);
   }
   if (row?.format !== 1 || typeof row.at !== 'string') throw new OperatorError(`${path} holds no row of a selection trial this version reads`);
   return row as TrialRow;
@@ -64,8 +65,7 @@ export async function downloadedRows({ root, artifact, after, window }: TrialWin
         // bound: the one file an artifact of the trial holds.
         rows.push(...await Promise.all((await readdir(into)).map((name) => rowAt(join(into, name)))));
       } catch (error) {
-        if (!(error instanceof OperatorError)) throw error;
-        lost.push(error.message);
+        lost.push(messageOf(error));
       }
     });
     if (rows.length === 0) throw new OperatorError(`none of the ${runs.length} rows could be read. The first: ${lost[0]}`);

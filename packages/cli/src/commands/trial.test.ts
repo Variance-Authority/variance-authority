@@ -47,16 +47,23 @@ describe('variance trial', () => {
     await expect(trial(['report'])).rejects.toThrow('`trial report` needs --suite');
   });
 
-  it('refuses to report when every downloaded row is unreadable, and says why the first was', async () => {
+  it.each([
+    ['holds another shape', '{}', /holds no row of a selection trial/u],
+    ['is not JSON', 'not a row', /could not be read as a row of a selection trial/u],
+    ['is not there', undefined, /ENOENT/u],
+  ])('refuses to report when the one downloaded row %s, and says why', async (_what, text, why) => {
     const { trial } = await project();
     const exec: Gh = async (args) => {
       if (args[0] === 'api') return { stdout: JSON.stringify({ artifacts: [{ expired: false, created_at: ago(1), workflow_run: { id: 1 } }] }) };
       const into = args[args.indexOf('--dir') + 1]!;
+      if (text === undefined) return { stdout: '' };
       await mkdir(into, { recursive: true });
-      await writeFile(join(into, 'row.json'), '{}');
+      await writeFile(join(into, 'row.json'), text);
       return { stdout: '' };
     };
-    await expect(trial(['report'], exec)).rejects.toThrow(/none of the 1 rows could be read\. The first: .*holds no row of a selection trial/u);
+    const refusal = trial(['report'], exec);
+    await expect(refusal).rejects.toThrow('none of the 1 rows could be read. The first: ');
+    await expect(refusal).rejects.toThrow(why);
   });
 
   it('downloads the rows of the window, and says which expired or could not be read', async () => {

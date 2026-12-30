@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { describe, expect, it } from 'vitest';
+import { main } from '../bin.js';
+import { EXIT_OPERATOR } from '../exit.js';
 import { parseArgs } from '../parse.js';
 import type { ParsedTrial } from '../trial-args.js';
 import { git } from './review-fixture.js';
@@ -109,6 +111,23 @@ describe('variance trial run', () => {
     const handed = join(cwd, 'handed-reading.json');
     const { row } = await run({ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_READING: handed });
     expect(row).toMatchObject({ refused: expect.stringContaining(handed) });
+  });
+
+  it('keeps the selection computed before the tests ran', async () => {
+    const { cwd, run } = await project();
+    await writeFile(join(cwd, 'changed.ts'), 'export const changed = 1;\n');
+    git(cwd, ['add', '-A']);
+    git(cwd, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'second']);
+    const { row } = await run({ VARIANCE_AUTHORITY_SINCE: 'HEAD~1' });
+    expect(row).not.toHaveProperty('refused');
+    expect(row).toMatchObject({ suite: 'unit', selection: { skip: [] } });
+  });
+
+  it('is what the program runs for `trial`', async () => {
+    let said = '';
+    const exit = await main(['trial', 'run', '--', 'no-such-command-here'], { out: () => {}, err: (text) => { said += text; } });
+    expect(exit).toBe(EXIT_OPERATOR);
+    expect(said).toContain('`no-such-command-here` could not be started');
   });
 
   it('refuses a command that does not exist', async () => {
