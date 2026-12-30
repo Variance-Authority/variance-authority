@@ -3069,8 +3069,8 @@ It exits with the command's own code, and a trial that fails is reported in that
 line and never stops the tests.
 
 In a GitHub Actions step, `run` also keeps the run in a file and sets three
-outputs: `trial` is the path of that file, `trial-artifact` the name to upload it under, and `trial-line`
-the line it printed. The [review action](review-coverage.md#add-the-job) uploads
+outputs: `trial` is the path of that file, `trial-artifact` the name to upload it
+under, and `trial-line` the line it printed. The [review action](review-coverage.md#add-the-job) uploads
 the file and adds the line to its review.
 
 `report`'s `--since` takes days or weeks and is `14d` when left out. The command downloads
@@ -3090,8 +3090,9 @@ finish is listed as `Not known`, since the record cannot say whether it fails. A
 file that throws in a hook or while it loads is one of these, so read its run: it
 may be a missed failure. Its pull request is left out of the share of misses,
 unless another file was missed.
-Run the suite without a stop at the first failure, such as `--bail`, while you try
-selection.
+Run the whole suite while you try selection, without a stop at the first failure
+such as `--bail` and without a list of files: a skipped file the command never
+started is `Not known` as well.
 
 The share of misses is counted over pull requests, because the failures of one
 pull request share one change. Only those that failed a test and had tests to

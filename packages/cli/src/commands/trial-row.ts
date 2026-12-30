@@ -71,7 +71,9 @@ export function uncounted(asked: AskedEnvironment | undefined, env: NodeJS.Proce
 export function outcomeOf({ ran, failed }: { readonly ran: ReadonlyMap<string, number | null>; readonly failed: readonly TrialFailure[] }, exit: number): TrialOutcome {
   if (ran.size === 0) return { unread: 'the tests left no record of this run at its commit; a run over uncommitted edits is not one' };
   if (exit !== 0 && failed.length === 0) return { unread: `the test command ended with exit code ${exit} and the record names no test that failed` };
-  return { ran: Object.fromEntries(ran), failed: failed.map(({ file, cases }) => ({ file, cases })) };
+  // A filter by name leaves a file unfinished too, and a command that passed over no failed test says that is all it was.
+  const passed = exit === 0 && failed.every(({ cases }) => cases.length === 0);
+  return { ran: Object.fromEntries(ran), failed: passed ? [] : failed.map(({ file, cases }) => ({ file, cases })) };
 }
 
 /** The artifact a run keeps its row in. */

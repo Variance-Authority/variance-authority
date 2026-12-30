@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { missBound, trialReport } from './trial-report.js';
-import type { KeptRow, TrialRow } from './trial-row.js';
+import { outcomeOf, type KeptRow, type TrialRow } from './trial-row.js';
 
 const row = (pull: number, over: Partial<KeptRow> = {}): TrialRow => ({
   format: 1, version: '1.0.0', suite: 'unit', pull, at: '2026-01-02T00:00:00.000Z',
@@ -12,6 +12,24 @@ const failing = (file: string): Partial<KeptRow> => ({ failed: [{ file, cases: [
 describe('the bound on the miss rate', () => {
   it.each([[0, 1, 0.95], [0, 59, 0.0495], [0, 10_000, 0.0003], [1, 20, 0.2161], [3, 3, 1]])('is exact for %i of %i', (missed, of, bound) => {
     expect(missBound(missed, of)).toBeCloseTo(bound, 4);
+  });
+});
+
+describe('what a run did', () => {
+  const ran = new Map([['a.test.ts', 1], ['b.test.ts', 1]]);
+  const unfinished = { file: 'a.test.ts', cases: [] };
+
+  it('is no failure where the command passed and a filter by name left a case out', () => {
+    expect(outcomeOf({ ran, failed: [unfinished] }, 0)).toMatchObject({ failed: [] });
+  });
+
+  it('is what the record names where the command passed over a failed test', () => {
+    const failed = [unfinished, { file: 'b.test.ts', cases: ['works'] }];
+    expect(outcomeOf({ ran, failed }, 0)).toMatchObject({ failed });
+  });
+
+  it('is an unfinished file where the command failed', () => {
+    expect(outcomeOf({ ran, failed: [unfinished] }, 1)).toMatchObject({ failed: [unfinished] });
   });
 });
 
