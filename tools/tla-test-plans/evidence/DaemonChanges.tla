@@ -18,6 +18,7 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC, Json
 \*   `starts-clean`: a daemon that has just started takes the checkout for unchanged.
 \*   `silence-is-clean`: a file nobody was told of is taken for unchanged. A write through a memory
 \*      map is told only when the map is closed, and Watchman may never tell of it.
+\*   `found-is-read`: the times are read while git reads, and a file found moved is taken for one git read.
 \*   `seen-once-read`: the stamp is taken after git read the file, and an edit in between is lost.
 \*   `loss-is-nothing`: the system says that it lost events, and git is asked about the known files.
 \*   `rule-is-one-file`: an edited ignore rule is one file, and not all the files it speaks of.
@@ -39,7 +40,7 @@ Toggle(path) == /\ differs' = IF path \in differs THEN differs \ {path} ELSE dif
                 /\ was' = IF asked /\ path \notin differs THEN was \cup {path} ELSE was
                 /\ wasnt' = IF asked /\ path \in differs THEN wasnt \cup {path} ELSE wasnt
 Change == spent.changes < Changes /\ spent' = [spent EXCEPT !.changes = @ + 1]
-NoCheck == [on |-> "no", asks |-> FALSE, names |-> {}]
+NoCheck == [on |-> "no", asks |-> FALSE, names |-> {}, swept |-> TRUE, moved |-> {}]
 Took(step) == steps' = Append(steps, step)
 
 \* `edits` counts the writes of `a`, whose size and times tell them apart, and `stamp` is the last one the
@@ -84,20 +85,26 @@ Look(asks) ==
   /\ IF asks THEN events # <<>> /\ Head(events) = "asked" /\ events' = Tail(events)
              ELSE (seen # {} \/ git) /\ UNCHANGED events
   /\ LET compared == git /\ Policy # "commits-unseen"
-         \* A question has the times of every tracked file read. `b` differs by its rule or its commit.
-         silent == IF asks /\ Policy # "silence-is-clean" /\ stamp # edits THEN {"a"} ELSE {}
-         told == seen \cup silent \cup IF compared THEN {"all"} ELSE {}
+         told == seen \cup IF compared THEN {"all"} ELSE {}
          now == IF "all" \in told THEN Unknown
                 ELSE may \cup (told \cap Paths) \cup IF "rule" \in told /\ Policy # "rule-is-one-file" THEN {"b"} ELSE {}
          asksGit == asks \/ "all" \in told
      IN /\ git' = FALSE /\ may' = now
-        /\ stamp' = IF "a" \in told /\ Policy # "seen-once-read" THEN edits ELSE stamp
-        /\ check' = IF asksGit THEN [on |-> "asked", asks |-> asks, names |-> now \cap Paths] ELSE NoCheck
+        /\ stamp' = IF told \cap {"a", "all"} # {} /\ Policy # "seen-once-read" THEN edits ELSE stamp
+        \* A question has the times of every tracked file read too, unless all were just taken.
+        /\ check' = IF asksGit THEN [on |-> "asked", asks |-> asks, names |-> now \cap Paths,
+                                    swept |-> ~asks \/ "all" \in told, moved |-> {}] ELSE NoCheck
         /\ seen' = IF Policy = "heard-meanwhile-is-checked" /\ asksGit THEN told ELSE {}
-        /\ steps' = steps \o (IF git THEN <<"commit">> ELSE <<>>) \o (IF silent # {} THEN <<"stat-a">> ELSE <<>>)
-                   \o <<IF asks THEN "asked" ELSE "look">>
+        /\ steps' = steps \o (IF git THEN <<"commit">> ELSE <<>>) \o <<IF asks THEN "asked" ELSE "look">>
         /\ whole' = whole + IF asksGit /\ "all" \in now THEN 1 ELSE 0
   /\ UNCHANGED <<edits, differs, asked, was, wasnt, said, list, spent>>
+
+\* The times are read beside git, before or after it read the files. `b` differs by its rule or its commit.
+Sweep == /\ check.on # "no" /\ ~check.swept
+         /\ LET moved == IF Policy # "silence-is-clean" /\ stamp # edits THEN {"a"} ELSE {}
+            IN /\ check' = [check EXCEPT !.swept = TRUE, !.moved = moved]
+               /\ stamp' = IF moved = {} THEN stamp ELSE edits
+         /\ UNCHANGED <<edits, differs, events, git, seen, may, asked, was, wasnt, said, list, steps, whole, spent>>
 
 \* Git reads the files, and its answer arrives later: a file may move in between.
 Read == /\ check.on = "asked" /\ check' = [check EXCEPT !.on = "read", !.names = differs \cap @]
@@ -105,18 +112,24 @@ Read == /\ check.on = "asked" /\ check' = [check EXCEPT !.on = "read", !.names =
                   [] differs = {"a"} -> "differs-a" [] OTHER -> "differs-b")
         /\ UNCHANGED <<edits, stamp, differs, events, git, seen, may, asked, was, wasnt, said, list, whole, spent>>
 Checked(good) ==
-  /\ check.on = "read" /\ (good \/ Once("failure"))
+  /\ check.on = "read" /\ check.swept /\ (good \/ Once("failure"))
   /\ IF good THEN UNCHANGED spent ELSE Spend("failure")
   /\ LET found == check.names
-     IN /\ may' = IF good THEN found ELSE IF Policy = "failed-is-clean" THEN {} ELSE Unknown
-        /\ check' = NoCheck
+         moved == IF Policy = "found-is-read" THEN {} ELSE check.moved
+         now == IF good THEN found \cup moved ELSE IF Policy = "failed-is-clean" THEN {} ELSE Unknown
+         \* What moved unheard is read by git after it was seen to move, beside all that may differ.
+         again == moved # {}
+     IN /\ may' = now
+        /\ check' = IF again THEN [on |-> "asked", asks |-> TRUE, names |-> now \cap Paths, swept |-> TRUE, moved |-> {}]
+                    ELSE NoCheck
         \* What git found stays in `may`, so its stamp may be a later one.
         /\ stamp' = IF good /\ ("a" \in found \/ Policy = "seen-once-read") THEN edits ELSE stamp
         /\ seen' = IF Policy = "heard-meanwhile-is-checked" THEN {} ELSE seen
-        /\ Took(IF good THEN "checked" ELSE "failed")
+        /\ steps' = steps \o <<IF good THEN "checked" ELSE "failed">> \o IF again THEN <<"found-a">> ELSE <<>>
+        /\ whole' = whole + IF again /\ "all" \in now THEN 1 ELSE 0
         \* The question's own answer waits for nothing more: not for the index, nor for what moves next.
-        /\ IF check.asks THEN list' = found /\ said' = (IF good THEN "list" ELSE "none") ELSE UNCHANGED <<said, list>>
-  /\ UNCHANGED <<edits, differs, events, git, asked, was, wasnt, whole>>
+        /\ IF check.asks /\ ~again THEN list' = found /\ said' = (IF good THEN "list" ELSE "none") ELSE UNCHANGED <<said, list>>
+  /\ UNCHANGED <<edits, differs, events, git, asked, was, wasnt>>
 
 \* The wrong one: what the daemon holds when the question comes is given, and git is not asked.
 Early == /\ Policy = "answered-before-git" /\ check.on = "no" /\ events # <<>> /\ Head(events) = "asked"
@@ -126,7 +139,7 @@ Early == /\ Policy = "answered-before-git" /\ check.on = "no" /\ events # <<>> /
 \* The history ends with the answer.
 Next == /\ said = "nothing"
         /\ \/ Edit \/ Silent \/ Rule \/ Commit \/ Lose \/ Ask \/ HearMove
-           \/ Look(TRUE) \/ Look(FALSE) \/ Read \/ Checked(TRUE) \/ Checked(FALSE) \/ Early
+           \/ Look(TRUE) \/ Look(FALSE) \/ Sweep \/ Read \/ Checked(TRUE) \/ Checked(FALSE) \/ Early
 
 Finding(path, outcome) == [subject |-> path, scope |-> "when asked", question |-> "differs", outcome |-> outcome]
 pending == asked /\ said = "nothing"

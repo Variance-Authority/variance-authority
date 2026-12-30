@@ -195,9 +195,9 @@ export function tracking(partial: boolean) {
       sourceOnly = runnerAskedLast && ordinary.size === 0;
       return sourceOnly ? '--fast-index' : '--wait';
     },
-    /** What the watcher `told` since the last look, and what was `found` moved whoever told it. Undefined where either cannot say. */
-    unheard(told: readonly string[] | undefined, found: readonly string[] | undefined) {
-      listAgain ||= told === undefined || found === undefined || found.some((path) => raced || !told.includes(path));
+    /** Of what the watcher told since the last look, what `moved`, and what was `found` moved untold. Undefined where either cannot say. */
+    unheard(moved: readonly string[] | undefined, found: readonly string[] | undefined) {
+      listAgain ||= moved === undefined || found === undefined || found.length > 0 || (raced && moved.length > 0);
       raced = updating;
     },
     /** An update begins. Whether git must list every file for it, not only what Watchman says moved. */

@@ -144,19 +144,19 @@ impl FilesSeen {
         FilesSeen(Arc::new(Mutex::new(crate::files_seen::FilesSeen::new(root.into()))))
     }
 
-    /// `paths`, relative to the checkout, are seen as they look now; without them, every file git tracks.
+    /// `paths`, relative to the checkout, are seen as they look now; without them, every file git tracks. Of `paths`,
+    /// those that were seen before and moved since are returned.
     ///
     /// bound: the paths heard between two looks of `variance daemon`, and those the last answer named
-    #[napi(ts_return_type = "Promise<void>")]
-    pub fn saw(&self, paths: Option<Vec<String>>) -> AsyncTask<OffThread<()>> {
+    #[napi(ts_return_type = "Promise<string[]>")]
+    pub fn saw(&self, paths: Option<Vec<String>>) -> AsyncTask<OffThread<Vec<String>>> {
         let files = self.0.clone();
         off_thread_on_libuv(move || {
             let mut files = files.lock().unwrap_or_else(PoisonError::into_inner);
-            match paths {
+            Ok(match paths {
                 Some(paths) => files.saw(paths),
-                None => files.all(),
-            }
-            Ok(())
+                None => { files.all(); Vec::new() }
+            })
         })
     }
 

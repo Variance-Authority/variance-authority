@@ -100,8 +100,8 @@ export async function indexReads(root: string, index: string, paths: readonly st
 
 /** How every file git tracks in a checkout looked when it was last seen. */
 export interface FilesSeen {
-  /** `paths`, relative to the checkout, are seen as they look now; without them, every file git tracks. */
-  saw(paths?: string[]): Promise<void>;
+  /** `paths`, relative to the checkout, are seen as they look now; without them, every file git tracks. Returns those of `paths` that were seen before and moved since. */
+  saw(paths?: string[]): Promise<string[]>;
   /** Of the tracked files and `known`, those that moved since they were seen; `null` until all were seen once. */
   moved(known: string[]): Promise<string[] | null>;
 }

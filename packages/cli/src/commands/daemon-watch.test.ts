@@ -92,25 +92,27 @@ it('finds a file that moved unheard once, and again when it is edited while git 
   git('add', '-A');
   git('commit', '-qm', 'base');
   const silent = unheard(folder);
-  expect(await silent.found([])).toBeUndefined();
-  await silent.before(undefined, async () => undefined);
-  expect(await silent.found([])).toEqual([]);
+  const found = async (known: string[]) => (await silent.read([], known, async () => undefined)).found;
+  expect(await found([])).toBeUndefined();
+  await silent.read(undefined, undefined, async () => undefined);
+  expect(await found([])).toEqual([]);
   edit('22');
-  expect(await silent.found([])).toEqual(['a.ts']);
-  expect(await silent.found(['a.ts'])).toEqual([]);
+  expect(await found([])).toEqual(['a.ts']);
+  expect(await found(['a.ts'])).toEqual([]);
   edit('333');
-  await silent.before(['a.ts'], async () => { edit('4444'); return undefined; });
-  expect(await silent.found([])).toEqual(['a.ts']);
+  // Told, it is stamped before git reads it, and what moved is said once, as told.
+  expect(await silent.read(['a.ts'], undefined, async () => { edit('4444'); return undefined; })).toEqual({ changes: undefined, moved: ['a.ts'], found: [] });
+  expect(await found([])).toEqual(['a.ts']);
   // The whole checkout was read: what git told of is no news to the next question.
   edit('55555');
-  await silent.before(undefined, async () => ({ changed: ['a.ts'] }));
-  expect(await silent.found([])).toEqual([]);
+  await silent.read(undefined, undefined, async () => ({ changed: ['a.ts'] }));
+  expect(await found([])).toEqual([]);
   // Rewritten with the bytes git has: its times differ, so it is listed, and git tells of no change.
   edit('1');
-  await silent.before(undefined, async () => ({ changed: [] }));
-  expect(await silent.found([])).toEqual([]);
+  await silent.read(undefined, undefined, async () => ({ changed: [] }));
+  expect(await found([])).toEqual([]);
   rmSync(join(folder, 'a.ts'));
-  expect(await silent.found([])).toEqual(['a.ts']);
+  expect(await found([])).toEqual(['a.ts']);
 });
 
 it('finds each commit of a submodule, whose folder looks the same after it', async () => {
@@ -123,20 +125,22 @@ it('finds each commit of a submodule, whose folder looks the same after it', asy
   git(folder, 'add', 'sub');
   git(folder, 'commit', '-qm', 'base');
   const silent = unheard(folder);
-  await silent.before(undefined, async () => undefined);
-  expect(await silent.found([])).toEqual([]);
+  const found = async (known: string[]) => (await silent.read([], known, async () => undefined)).found;
+  await silent.read(undefined, undefined, async () => undefined);
+  expect(await found([])).toEqual([]);
   commit('one');
-  expect(await silent.found([])).toEqual(['sub']);
-  expect(await silent.found([])).toEqual([]);
+  expect(await found([])).toEqual(['sub']);
+  expect(await found([])).toEqual([]);
   git(sub, 'reset', '-q', '--hard', 'HEAD~1');
   commit('two');
-  expect(await silent.found([])).toEqual(['sub']);
+  expect(await found([])).toEqual(['sub']);
 });
 
 it('cannot say what moved where git cannot', async () => {
   const silent = unheard(folder);
-  await silent.before(undefined, async () => undefined);
-  expect(await silent.found([])).toBeUndefined();
+  const found = async (known: string[]) => (await silent.read([], known, async () => undefined)).found;
+  await silent.read(undefined, undefined, async () => undefined);
+  expect(await found([])).toBeUndefined();
 });
 
 it('takes everything as moved once for each time git moved, and never outside a repository', async () => {

@@ -36,15 +36,15 @@ impl FilesSeen {
         self.tracked = tracked(root).map(|paths| on_pool(&self.pool, || paths.into_par_iter().map(|path| { let now = look(root, &path); (path, now) }).collect()));
     }
 
-    /// `paths` are seen as they look now.
-    pub(crate) fn saw(&mut self, paths: Vec<String>) {
-        for path in paths {
-            let now = look(&self.root, &path);
-            match held(&mut self.tracked, &path) {
-                Some(seen) => *seen = now,
-                None => { self.others.insert(path, now); }
+    /// `paths` are seen as they look now. Those that were seen before and moved since are returned.
+    pub(crate) fn saw(&mut self, paths: Vec<String>) -> Vec<String> {
+        paths.into_iter().filter(|path| {
+            let now = look(&self.root, path);
+            match held(&mut self.tracked, path) {
+                Some(seen) => std::mem::replace(seen, now.clone()) != now,
+                None => self.others.insert(path.clone(), now.clone()).is_some_and(|seen| seen != now),
             }
-        }
+        }).collect()
     }
 
     /// Of the tracked files and `known`, those that moved since they were seen; all are seen as they look now.

@@ -125,27 +125,34 @@ export async function hearGit(root: string): Promise<GitHeard> {
   };
 }
 
+/** What git read, and what moved beside it. */
+export interface Read<T> {
+  readonly changes: T | undefined;
+  /** Of the files told, those that moved since they were last seen. */
+  readonly moved: readonly string[];
+  /** The files that moved and nobody told: git may have read each before that. Undefined where nobody can say. */
+  readonly found: readonly string[] | undefined;
+}
+
 /** What moved and no watcher told: a write through a memory map is told once the map is closed. */
 export interface Unheard {
   /**
    * What git says about `told`, or about everything without it. A file is stamped before git reads it, so an edit
-   * after that is found by the next question.
+   * after that is found by the next question. With `known`, every tracked file and those are looked at beside git,
+   * unless all were stamped just now.
    */
-  before<T extends { readonly changed: readonly string[] }>(told: readonly string[] | undefined, read: () => Promise<T | undefined>): Promise<T | undefined>;
-  /** Of the tracked files and `known`, those that moved since they were seen. Undefined until all were seen once, or when git's index cannot be read. */
-  found(known: readonly string[]): Promise<readonly string[] | undefined>;
+  read<T extends { readonly changed: readonly string[] }>(told: readonly string[] | undefined, known: readonly string[] | undefined, git: () => Promise<T | undefined>): Promise<Read<T>>;
 }
 
 export function unheard(root: string): Unheard {
   const files = filesSeen(root);
   return {
-    found: async (known) => await files.moved([...known]) ?? undefined,
-    before: async (told, read) => {
-      await files.saw(told && [...told]);
-      const changes = await read();
+    read: async (told, known, git) => {
+      const moved = await files.saw(told && [...told]);
+      const [changes, found] = await Promise.all([git(), told && known ? files.moved([...known]) : []]);
       // Git told of these just now, and each stays in the list that the next question has git read.
       if (told === undefined && changes !== undefined) await files.saw([...changes.changed]);
-      return changes;
+      return { changes, moved, found: found ?? undefined };
     },
   };
 }

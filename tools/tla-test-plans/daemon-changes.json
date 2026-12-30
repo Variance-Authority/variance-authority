@@ -26,7 +26,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/daemon-changes.cases.json",
-        "count": 430
+        "count": 387
       }
     },
     {
@@ -41,6 +41,14 @@
       "name": "silence is clean",
       "config": [
         "CONSTANTS Policy = \"silence-is-clean\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "found is read",
+      "config": [
+        "CONSTANTS Policy = \"found-is-read\" Changes = 2",
         "VIEW State"
       ],
       "violates": "Grounded"

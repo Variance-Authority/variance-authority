@@ -221,11 +221,11 @@ it('has git list again what no watcher told, or told before an update that may h
   state.unheard([], []);
 
   // Told, and no update read it yet: the next one is named the file.
-  state.unheard(['a.ts'], ['a.ts']);
+  state.unheard(['a.ts'], []);
   expect(state.begins()).toBe(false);
   // Told, read by this update, then written again through a memory map.
   state.ends(false, true);
-  state.unheard(['a.ts'], ['a.ts']);
+  state.unheard(['a.ts'], []);
   expect(state.begins()).toBe(true);
 
   // A failed update leaves it to the next one.

@@ -105,6 +105,28 @@
   },
   {
     "question": {
+      "steps": "asked differs-a heard-rule checked"
+    },
+    "answers": {
+      "list": [
+        "a"
+      ],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "asked differs-a heard-rule failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
       "steps": "asked differs-ab checked"
     },
     "answers": {
@@ -142,6 +164,29 @@
   {
     "question": {
       "steps": "asked differs-ab heard-a failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "asked differs-ab heard-rule checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "asked differs-ab heard-rule failed"
     },
     "answers": {
       "list": [],
@@ -217,6 +262,26 @@
   },
   {
     "question": {
+      "steps": "asked heard-a differs- checked"
+    },
+    "answers": {
+      "list": [],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "asked heard-a differs- failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
       "steps": "asked heard-a differs-a checked"
     },
     "answers": {
@@ -282,6 +347,29 @@
   },
   {
     "question": {
+      "steps": "asked heard-rule differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "asked heard-rule differs-ab failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
       "steps": "asked heard-rule differs-b checked"
     },
     "answers": {
@@ -315,6 +403,29 @@
   {
     "question": {
       "steps": "commit asked differs- failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "commit asked differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "commit asked differs-ab failed"
     },
     "answers": {
       "list": [],
@@ -399,7 +510,7 @@
   },
   {
     "question": {
-      "steps": "commit look differs-ab failed stat-a asked differs-ab checked"
+      "steps": "commit look differs-ab failed asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -446,7 +557,49 @@
   },
   {
     "question": {
-      "steps": "commit stat-a asked differs-ab checked"
+      "steps": "heard-a asked differs- checked"
+    },
+    "answers": {
+      "list": [],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "heard-a asked differs- failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "heard-a asked differs-a checked"
+    },
+    "answers": {
+      "list": [
+        "a"
+      ],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "heard-a asked differs-a failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "heard-a asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -459,7 +612,7 @@
   },
   {
     "question": {
-      "steps": "commit stat-a asked differs-ab failed"
+      "steps": "heard-a asked differs-ab failed"
     },
     "answers": {
       "list": [],
@@ -569,7 +722,7 @@
   },
   {
     "question": {
-      "steps": "heard-a stat-a asked differs- checked"
+      "steps": "heard-rule asked differs- checked"
     },
     "answers": {
       "list": [],
@@ -579,7 +732,7 @@
   },
   {
     "question": {
-      "steps": "heard-a stat-a asked differs- failed"
+      "steps": "heard-rule asked differs- failed"
     },
     "answers": {
       "list": [],
@@ -589,29 +742,7 @@
   },
   {
     "question": {
-      "steps": "heard-a stat-a asked differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "heard-a stat-a asked differs-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "heard-a stat-a asked differs-ab checked"
+      "steps": "heard-rule asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -624,27 +755,7 @@
   },
   {
     "question": {
-      "steps": "heard-a stat-a asked differs-ab failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "heard-rule asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "heard-rule asked differs- failed"
+      "steps": "heard-rule asked differs-ab failed"
     },
     "answers": {
       "list": [],
@@ -729,7 +840,7 @@
   },
   {
     "question": {
-      "steps": "heard-rule look differs-ab failed stat-a asked differs-ab checked"
+      "steps": "heard-rule look differs-ab failed asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -772,29 +883,6 @@
       ],
       "said": "list",
       "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "heard-rule stat-a asked differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "heard-rule stat-a asked differs-ab failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
     }
   },
   {
@@ -939,6 +1027,26 @@
   },
   {
     "question": {
+      "steps": "look differs- checked asked heard-a differs- checked"
+    },
+    "answers": {
+      "list": [],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs- checked asked heard-a differs- failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
       "steps": "look differs- checked asked heard-a differs-a checked"
     },
     "answers": {
@@ -1041,6 +1149,48 @@
   },
   {
     "question": {
+      "steps": "look differs- checked heard-a asked differs- checked"
+    },
+    "answers": {
+      "list": [],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs- checked heard-a asked differs- failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs- checked heard-a asked differs-a checked"
+    },
+    "answers": {
+      "list": [
+        "a"
+      ],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs- checked heard-a asked differs-a failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
       "steps": "look differs- checked heard-a look asked differs- checked"
     },
     "answers": {
@@ -1074,48 +1224,6 @@
   {
     "question": {
       "steps": "look differs- checked heard-a look asked differs-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked heard-a stat-a asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked heard-a stat-a asked differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked heard-a stat-a asked differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked heard-a stat-a asked differs-a failed"
     },
     "answers": {
       "list": [],
@@ -1209,132 +1317,6 @@
   },
   {
     "question": {
-      "steps": "look differs- checked stat-a asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked differs- heard-a checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked differs- heard-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked differs-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked differs-a heard-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked differs-a heard-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked heard-a differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked heard-a differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked heard-a differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- checked stat-a asked heard-a differs-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
       "steps": "look differs- failed asked differs- checked"
     },
     "answers": {
@@ -1413,6 +1395,16 @@
   },
   {
     "question": {
+      "steps": "look differs- failed asked heard-a differs- checked"
+    },
+    "answers": {
+      "list": [],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
       "steps": "look differs- failed asked heard-a differs-a checked"
     },
     "answers": {
@@ -1469,7 +1461,7 @@
   },
   {
     "question": {
-      "steps": "look differs- failed heard-a look asked differs- checked"
+      "steps": "look differs- failed heard-a asked differs- checked"
     },
     "answers": {
       "list": [],
@@ -1479,7 +1471,7 @@
   },
   {
     "question": {
-      "steps": "look differs- failed heard-a look asked differs-a checked"
+      "steps": "look differs- failed heard-a asked differs-a checked"
     },
     "answers": {
       "list": [
@@ -1491,7 +1483,7 @@
   },
   {
     "question": {
-      "steps": "look differs- failed heard-a stat-a asked differs- checked"
+      "steps": "look differs- failed heard-a look asked differs- checked"
     },
     "answers": {
       "list": [],
@@ -1501,7 +1493,7 @@
   },
   {
     "question": {
-      "steps": "look differs- failed heard-a stat-a asked differs-a checked"
+      "steps": "look differs- failed heard-a look asked differs-a checked"
     },
     "answers": {
       "list": [
@@ -1557,68 +1549,44 @@
   },
   {
     "question": {
-      "steps": "look differs- failed stat-a asked differs- checked"
+      "steps": "look differs- heard-a checked asked differs- checked"
     },
     "answers": {
       "list": [],
       "said": "list",
-      "whole": 2
+      "whole": 1
     }
   },
   {
     "question": {
-      "steps": "look differs- failed stat-a asked differs- heard-a checked"
+      "steps": "look differs- heard-a checked asked differs- failed"
     },
     "answers": {
       "list": [],
-      "said": "list",
-      "whole": 2
+      "said": "none",
+      "whole": 1
     }
   },
   {
     "question": {
-      "steps": "look differs- failed stat-a asked differs-a checked"
+      "steps": "look differs- heard-a checked asked differs-a checked"
     },
     "answers": {
       "list": [
         "a"
       ],
       "said": "list",
-      "whole": 2
+      "whole": 1
     }
   },
   {
     "question": {
-      "steps": "look differs- failed stat-a asked differs-a heard-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- failed stat-a asked heard-a differs- checked"
+      "steps": "look differs- heard-a checked asked differs-a failed"
     },
     "answers": {
       "list": [],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- failed stat-a asked heard-a differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 2
+      "said": "none",
+      "whole": 1
     }
   },
   {
@@ -1665,44 +1633,24 @@
   },
   {
     "question": {
-      "steps": "look differs- heard-a checked stat-a asked differs- checked"
+      "steps": "look differs- heard-a failed asked differs- checked"
     },
     "answers": {
       "list": [],
       "said": "list",
-      "whole": 1
+      "whole": 2
     }
   },
   {
     "question": {
-      "steps": "look differs- heard-a checked stat-a asked differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- heard-a checked stat-a asked differs-a checked"
+      "steps": "look differs- heard-a failed asked differs-a checked"
     },
     "answers": {
       "list": [
         "a"
       ],
       "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- heard-a checked stat-a asked differs-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
+      "whole": 2
     }
   },
   {
@@ -1718,28 +1666,6 @@
   {
     "question": {
       "steps": "look differs- heard-a failed look asked differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- heard-a failed stat-a asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs- heard-a failed stat-a asked differs-a checked"
     },
     "answers": {
       "list": [
@@ -2200,26 +2126,6 @@
   },
   {
     "question": {
-      "steps": "look differs-a checked heard-a stat-a asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a checked heard-a stat-a asked differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
       "steps": "look differs-a checked heard-rule asked differs-ab checked"
     },
     "answers": {
@@ -2266,72 +2172,151 @@
   },
   {
     "question": {
-      "steps": "look differs-a checked stat-a asked differs- checked"
+      "steps": "look differs-a failed asked differs- checked"
     },
     "answers": {
       "list": [],
       "said": "list",
-      "whole": 1
+      "whole": 2
     }
   },
   {
     "question": {
-      "steps": "look differs-a checked stat-a asked differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a checked stat-a asked differs- heard-a checked"
+      "steps": "look differs-a failed asked differs- heard-a checked"
     },
     "answers": {
       "list": [],
       "said": "list",
-      "whole": 1
+      "whole": 2
     }
   },
   {
     "question": {
-      "steps": "look differs-a checked stat-a asked differs- heard-a failed"
+      "steps": "look differs-a failed asked differs-a checked"
     },
     "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a checked stat-a asked heard-a differs- checked"
-    },
-    "answers": {
-      "list": [],
+      "list": [
+        "a"
+      ],
       "said": "list",
-      "whole": 1
+      "whole": 2
     }
   },
   {
     "question": {
-      "steps": "look differs-a checked stat-a asked heard-a differs- failed"
+      "steps": "look differs-a failed asked differs-a heard-a checked"
     },
     "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
+      "list": [
+        "a"
+      ],
+      "said": "list",
+      "whole": 2
     }
   },
   {
     "question": {
-      "steps": "look differs-a failed commit stat-a asked differs-ab checked"
+      "steps": "look differs-a failed asked differs-a heard-rule checked"
+    },
+    "answers": {
+      "list": [
+        "a"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a failed asked differs-ab checked"
     },
     "answers": {
       "list": [
         "a",
         "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a failed asked differs-ab heard-rule checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a failed asked heard-a differs- checked"
+    },
+    "answers": {
+      "list": [],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a failed asked heard-a differs-a checked"
+    },
+    "answers": {
+      "list": [
+        "a"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a failed asked heard-rule differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a failed commit asked differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a failed heard-a asked differs- checked"
+    },
+    "answers": {
+      "list": [],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a failed heard-a asked differs-a checked"
+    },
+    "answers": {
+      "list": [
+        "a"
       ],
       "said": "list",
       "whole": 2
@@ -2361,29 +2346,7 @@
   },
   {
     "question": {
-      "steps": "look differs-a failed heard-a stat-a asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed heard-a stat-a asked differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed heard-rule stat-a asked differs-ab checked"
+      "steps": "look differs-a failed heard-rule asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -2396,111 +2359,7 @@
   },
   {
     "question": {
-      "steps": "look differs-a failed stat-a asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked differs- heard-a checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked differs-a heard-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked differs-a heard-rule checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked differs-ab heard-rule checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked heard-a differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked heard-a differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-a failed stat-a asked heard-rule differs-ab checked"
+      "steps": "look differs-a failed heard-rule look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -2597,7 +2456,7 @@
   },
   {
     "question": {
-      "steps": "look differs-a heard-a failed look asked differs- checked"
+      "steps": "look differs-a heard-a failed asked differs- checked"
     },
     "answers": {
       "list": [],
@@ -2607,7 +2466,7 @@
   },
   {
     "question": {
-      "steps": "look differs-a heard-a failed look asked differs-a checked"
+      "steps": "look differs-a heard-a failed asked differs-a checked"
     },
     "answers": {
       "list": [
@@ -2619,7 +2478,7 @@
   },
   {
     "question": {
-      "steps": "look differs-a heard-a failed stat-a asked differs- checked"
+      "steps": "look differs-a heard-a failed look asked differs- checked"
     },
     "answers": {
       "list": [],
@@ -2629,7 +2488,7 @@
   },
   {
     "question": {
-      "steps": "look differs-a heard-a failed stat-a asked differs-a checked"
+      "steps": "look differs-a heard-a failed look asked differs-a checked"
     },
     "answers": {
       "list": [
@@ -2687,7 +2546,20 @@
   },
   {
     "question": {
-      "steps": "look differs-a heard-rule failed stat-a asked differs-ab checked"
+      "steps": "look differs-a heard-rule failed asked differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-a heard-rule failed look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -2930,7 +2802,85 @@
   },
   {
     "question": {
-      "steps": "look differs-ab failed commit stat-a asked differs-ab checked"
+      "steps": "look differs-ab failed asked differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-ab failed asked differs-ab heard-a checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-ab failed asked differs-ab heard-rule checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-ab failed asked heard-a differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-ab failed asked heard-rule differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-ab failed commit asked differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-ab failed heard-a asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -2956,7 +2906,7 @@
   },
   {
     "question": {
-      "steps": "look differs-ab failed heard-a stat-a asked differs-ab checked"
+      "steps": "look differs-ab failed heard-rule asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -2969,72 +2919,7 @@
   },
   {
     "question": {
-      "steps": "look differs-ab failed heard-rule stat-a asked differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-ab failed stat-a asked differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-ab failed stat-a asked differs-ab heard-a checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-ab failed stat-a asked differs-ab heard-rule checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-ab failed stat-a asked heard-a differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-ab failed stat-a asked heard-rule differs-ab checked"
+      "steps": "look differs-ab failed heard-rule look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -3093,7 +2978,7 @@
   },
   {
     "question": {
-      "steps": "look differs-ab heard-a failed look asked differs-ab checked"
+      "steps": "look differs-ab heard-a failed asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -3106,7 +2991,7 @@
   },
   {
     "question": {
-      "steps": "look differs-ab heard-a failed stat-a asked differs-ab checked"
+      "steps": "look differs-ab heard-a failed look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -3165,7 +3050,20 @@
   },
   {
     "question": {
-      "steps": "look differs-ab heard-rule failed stat-a asked differs-ab checked"
+      "steps": "look differs-ab heard-rule failed asked differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-ab heard-rule failed look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -3434,6 +3332,29 @@
   },
   {
     "question": {
+      "steps": "look differs-b checked heard-a asked differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "look differs-b checked heard-a asked differs-ab failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
       "steps": "look differs-b checked heard-a look asked differs-ab checked"
     },
     "answers": {
@@ -3448,29 +3369,6 @@
   {
     "question": {
       "steps": "look differs-b checked heard-a look asked differs-ab failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b checked heard-a stat-a asked differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b checked heard-a stat-a asked differs-ab failed"
     },
     "answers": {
       "list": [],
@@ -3555,75 +3453,6 @@
   {
     "question": {
       "steps": "look differs-b checked heard-rule look asked differs-b failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b checked stat-a asked differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b checked stat-a asked differs-ab failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b checked stat-a asked differs-ab heard-a checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b checked stat-a asked differs-ab heard-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b checked stat-a asked heard-a differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b checked stat-a asked heard-a differs-ab failed"
     },
     "answers": {
       "list": [],
@@ -3772,7 +3601,7 @@
   },
   {
     "question": {
-      "steps": "look differs-b failed heard-a look asked differs-ab checked"
+      "steps": "look differs-b failed heard-a asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -3785,7 +3614,7 @@
   },
   {
     "question": {
-      "steps": "look differs-b failed heard-a stat-a asked differs-ab checked"
+      "steps": "look differs-b failed heard-a look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -3842,7 +3671,7 @@
   },
   {
     "question": {
-      "steps": "look differs-b failed stat-a asked differs-ab checked"
+      "steps": "look differs-b heard-a checked asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -3850,33 +3679,17 @@
         "b"
       ],
       "said": "list",
-      "whole": 2
+      "whole": 1
     }
   },
   {
     "question": {
-      "steps": "look differs-b failed stat-a asked differs-ab heard-a checked"
+      "steps": "look differs-b heard-a checked asked differs-ab failed"
     },
     "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b failed stat-a asked heard-a differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 2
+      "list": [],
+      "said": "none",
+      "whole": 1
     }
   },
   {
@@ -3904,30 +3717,7 @@
   },
   {
     "question": {
-      "steps": "look differs-b heard-a checked stat-a asked differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b heard-a checked stat-a asked differs-ab failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look differs-b heard-a failed look asked differs-ab checked"
+      "steps": "look differs-b heard-a failed asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -3940,7 +3730,7 @@
   },
   {
     "question": {
-      "steps": "look differs-b heard-a failed stat-a asked differs-ab checked"
+      "steps": "look differs-b heard-a failed look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -4081,6 +3871,26 @@
   },
   {
     "question": {
+      "steps": "look heard-a differs- checked asked differs- checked"
+    },
+    "answers": {
+      "list": [],
+      "said": "list",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
+      "steps": "look heard-a differs- checked asked differs- failed"
+    },
+    "answers": {
+      "list": [],
+      "said": "none",
+      "whole": 1
+    }
+  },
+  {
+    "question": {
       "steps": "look heard-a differs- checked look asked differs- checked"
     },
     "answers": {
@@ -4101,27 +3911,7 @@
   },
   {
     "question": {
-      "steps": "look heard-a differs- checked stat-a asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look heard-a differs- checked stat-a asked differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "look heard-a differs- failed look asked differs- checked"
+      "steps": "look heard-a differs- failed asked differs- checked"
     },
     "answers": {
       "list": [],
@@ -4131,7 +3921,7 @@
   },
   {
     "question": {
-      "steps": "look heard-a differs- failed stat-a asked differs- checked"
+      "steps": "look heard-a differs- failed look asked differs- checked"
     },
     "answers": {
       "list": [],
@@ -4185,7 +3975,7 @@
   },
   {
     "question": {
-      "steps": "look heard-a differs-a failed look asked differs-a checked"
+      "steps": "look heard-a differs-a failed asked differs-a checked"
     },
     "answers": {
       "list": [
@@ -4197,7 +3987,7 @@
   },
   {
     "question": {
-      "steps": "look heard-a differs-a failed stat-a asked differs-a checked"
+      "steps": "look heard-a differs-a failed look asked differs-a checked"
     },
     "answers": {
       "list": [
@@ -4255,7 +4045,7 @@
   },
   {
     "question": {
-      "steps": "look heard-a differs-ab failed look asked differs-ab checked"
+      "steps": "look heard-a differs-ab failed asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -4268,7 +4058,7 @@
   },
   {
     "question": {
-      "steps": "look heard-a differs-ab failed stat-a asked differs-ab checked"
+      "steps": "look heard-a differs-ab failed look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -4387,7 +4177,20 @@
   },
   {
     "question": {
-      "steps": "look heard-rule differs-ab failed stat-a asked differs-ab checked"
+      "steps": "look heard-rule differs-ab failed asked differs-ab checked"
+    },
+    "answers": {
+      "list": [
+        "a",
+        "b"
+      ],
+      "said": "list",
+      "whole": 2
+    }
+  },
+  {
+    "question": {
+      "steps": "look heard-rule differs-ab failed look asked differs-ab checked"
     },
     "answers": {
       "list": [
@@ -4464,269 +4267,6 @@
       ],
       "said": "list",
       "whole": 2
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs- heard-a checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs- heard-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-a heard-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-a heard-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-a heard-rule checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-a heard-rule failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-ab failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-ab heard-a checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-ab heard-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-ab heard-rule checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked differs-ab heard-rule failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked heard-a differs- checked"
-    },
-    "answers": {
-      "list": [],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked heard-a differs- failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked heard-a differs-a checked"
-    },
-    "answers": {
-      "list": [
-        "a"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked heard-a differs-a failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked heard-a differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked heard-a differs-ab failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked heard-rule differs-ab checked"
-    },
-    "answers": {
-      "list": [
-        "a",
-        "b"
-      ],
-      "said": "list",
-      "whole": 1
-    }
-  },
-  {
-    "question": {
-      "steps": "stat-a asked heard-rule differs-ab failed"
-    },
-    "answers": {
-      "list": [],
-      "said": "none",
-      "whole": 1
     }
   }
 ]

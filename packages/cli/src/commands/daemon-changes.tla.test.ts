@@ -13,17 +13,14 @@ replays('gives a list of what changed only when git read it after the question: 
   const seen = moves();
   const tracked = tracking(false);
   const hear = seen.heard;
-  let silent: readonly string[] = [];
   let whole = 0;
   let checking: ReturnType<typeof tracked.look> | undefined;
   let answer: string | undefined;
   let said = 'nothing';
   let asks = false;
-  const look = (asked?: typeof question): void => {
+  const look = (asked?: typeof question, told = seen.since()): void => {
     asks = asked !== undefined;
-    const told = seen.since();
-    const looked = tracked.look(asked, withRules(told && [...told, ...silent]), 0);
-    silent = [];
+    const looked = tracked.look(asked, withRules(told), 0);
     if (looked.names === null) whole += 1;
     checking = looked.names === undefined ? undefined : looked;
   };
@@ -47,7 +44,8 @@ replays('gives a list of what changed only when git read it after the question: 
     'heard-b': () => hear([files.b]),
     'heard-rule': () => hear([files.rule]),
     commit: () => hear(undefined),
-    'stat-a': () => { silent = [files.a]; },
+    // The answer that git just gave is not the one the run gets.
+    'found-a': () => { said = 'nothing'; look(question, [files.a]); },
     look: () => look(),
     asked: () => look(question),
     checked,
@@ -58,8 +56,8 @@ replays('gives a list of what changed only when git read it after the question: 
     'differs-ab': () => read([files.a, files.b]),
   };
   for (const step of steps.split(' ')) {
-    // The answer is the last thing in a history.
-    if (said !== 'nothing') throw new Error(`answered before ${step}`);
+    // The answer is the last thing in a history, but for a file found moved while git read.
+    if (said !== 'nothing' && step !== 'found-a') throw new Error(`answered before ${step}`);
     take[step]!();
   }
   const listed = answer === undefined ? [] : (JSON.parse(answer) as { changed: string[] }).changed;
