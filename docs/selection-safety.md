@@ -488,6 +488,49 @@ What this path cannot tell you:
   skipped test files keep the record of the main branch's run, so the first push of
   a pull request is the closest to real use.
 
+### Without the review action
+
+Where the review action does not run, as on another CI, keep running the whole
+suite, ask `variance select` what it would have run for the same change, and
+compare the answer with the test files that failed. It answers one change, so
+saving each answer and counting over a window is yours to do.
+
+Ask first, then run. A run that records lays its own record over the checkout
+([each run moves the starting point](test-an-edit.md#each-run-moves-the-starting-point)),
+and an answer asked afterwards reads that record, not the mainline's it would
+have skipped against. A fresh CI checkout has no record of its own; with the
+suite set to share, `variance select` reads the one your mainline
+[published](sharing.md#a-suite-your-checkout-has-not-recorded), so nothing needs
+restoring by hand:
+
+```bash
+variance select --suite unit --format json > "${TMPDIR:-/tmp}/selection.json" || rm -f "${TMPDIR:-/tmp}/selection.json"
+# then your whole suite, as it runs today, with your runner's report of failed files
+```
+
+Write the answer outside the checkout, as above: a file inside it is read as part
+of the change. Selection can refuse, for instance when a record exists and cannot
+be read; the `|| rm -f` keeps the whole suite running and leaves that pull
+request out of the comparison. The checkout needs the history the record is
+found by, as [what a CI checkout needs](selecting.md#what-a-ci-checkout-needs)
+says.
+
+Then read the two together, for each test file that failed in the whole run.
+**A failed file in `skip` is a miss**: selection would have left it out, so keep
+the pull request, the file and the diff that did it. A failed file anywhere else
+in the answer, or in none of it, is one selection would have run. When `widened`
+is set, the diff moved a file the suite declares in `before`: the first line on
+stderr reads `skipping nothing: <why>.`, `skip` is empty, and nothing can be a
+miss.
+
+The first line tells three answers apart. `<why>, so imports chose: …` means the
+record could not answer, and [every doubt](#every-doubt-about-the-record-is-named-first)
+is named there; `--format json` then carries `fell`. `skipping nothing: <why>.`
+means a `before` file changed. `skipping N of M test files recorded whole: none
+covered a changed line` means the record answered. Count how often each appears:
+a team whose pull requests mostly change `before` files would save little,
+however few misses it sees.
+
 ## What each doubt prints
 
 Look a message up here when a run prints it.

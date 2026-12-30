@@ -157,6 +157,10 @@ variance reach --since origin/main              # files a diff reaches over impo
   report --suite <name>` says what selection would have skipped, each failure it
   would have missed, and the bound on the miss rate
   ([what a trial says](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
+  Without that action, ask `select` first in a job that still runs the whole suite,
+  keep its `--format json`, and check each failed test file against `skip`: a
+  failure in `skip` is a miss, and `widened` set means a `before` file changed and
+  everything runs. The run records itself, so ask before it.
 - **`select` flags.** `--suite <name>` names the record, and is required when
   the root config declares more than one suite. `--since <ref>` is the base when
   the recording names no commit. `--execution <journey file>` reads that file
