@@ -278,6 +278,16 @@ describe('the commit message is the store', () => {
     expect(parsed).toEqual(later);
   });
 
+  it('calls a component that is not a cause collateral, and a shape no component owns nothing', () => {
+    if (!isRecorded(record)) throw new Error(record.because);
+    const { component: _, file: __, ...entry } = { ...record.entries[0]!, cause: false };
+    const line = (one: typeof entry & { readonly component?: string }): string =>
+      renderCommitMessage({ message: 'chore', record: { ...record, entries: [one] } });
+
+    expect(line(entry)).toMatch(/unnamed v1:aaaaaaaaa 1$/m);
+    expect(line({ ...entry, component: 'Stack' })).toMatch(/ Stack 1 collateral$/m);
+  });
+
   it('survives a squash merge, where the trailers stop being the last paragraph', () => {
     if (!isRecorded(record)) throw new Error(record.because);
     const message = renderCommitMessage({ message: 'chore(variance): regenerate baselines', record });
