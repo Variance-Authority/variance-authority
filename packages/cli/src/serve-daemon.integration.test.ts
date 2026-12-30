@@ -77,6 +77,11 @@ function connectFrom(cwd: string, ...args: string[]) {
     list: () => request('tools/list'),
     log: () => log,
     keeps: () => vi.waitFor(() => expect(log).toContain(KEEPING), { timeout: 15_000 }),
+    // The first answer comes before a daemon would start, and closing then would stop one that should not have been.
+    keepsNone: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      expect(log).not.toContain(KEEPING);
+    },
     close: async () => {
       child.stdin.end();
       await ended;
@@ -229,6 +234,7 @@ it.each([[false, true], [true, false]])('reads `daemon: %s` of the checkout it k
   try {
     expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
     if (here) await server.keeps();
+    else await server.keepsNone();
   } finally {
     await server.close();
   }
@@ -242,10 +248,10 @@ it('obeys the root\'s `daemon: false` from a folder that has no config', async (
   const server = connectFrom(below);
   try {
     expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
+    await server.keepsNone();
   } finally {
     await server.close();
   }
-  expect(server.log()).not.toContain(KEEPING);
 }, 20_000);
 
 it('keeps the checkout for a config that renders, beside its report tools', async () => {
@@ -271,11 +277,11 @@ it.each([
   const server = connect(...args);
   try {
     expect(await server.list()).toMatchObject({ result: { tools: expect.arrayContaining([expect.objectContaining({ name: 'docs_symbol' })]) } });
+    await server.keepsNone();
     expect(await kept()).toBeUndefined();
   } finally {
     await server.close();
   }
-  expect(server.log()).not.toContain(KEEPING);
 }, 20_000);
 
 it('keeps the checkout again after another process replaced its claim and released it', async () => {
