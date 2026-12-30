@@ -2,6 +2,7 @@
 /** The red run `culprit` is asked about, and the last green run before it, from the GitHub CLI and git. */
 
 import { rm } from 'node:fs/promises';
+import { relative } from 'node:path';
 import { firstParentChangesBetween, type CommitChange } from '@variance-authority/sense/checkout';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { recordedFailures, type RecordedFailure } from '@variance-authority/sense/recorded';
@@ -100,7 +101,6 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   if ('none' in got) throw new OperatorError(got.none);
   const byFile = new Map<string, RecordedFailure>();
   let others = 0;
-  const unread: string[] = [];
   try {
     for (const file of got.files) {
       // Suites, their names and the directories an artifact keeps all vary: only the record itself says which commit ran.
@@ -109,10 +109,9 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
         others += 1;
         continue;
       }
-      // A record made where git gave no commit is read. A file this build cannot read, such as one another version fetched, is not.
+      // A record made where git gave no commit is read. One that cannot be read may hold failures, so no answer is made without it.
       const failures = await recordedFailures(file).catch((error: Error) => {
-        unread.push(error.message);
-        return [];
+        throw new OperatorError(`run ${id}'s record ${relative(got.dir, file)} cannot be read: ${error.message}`);
       });
       for (const failure of failures) {
         const held = byFile.get(failure.file);
@@ -122,8 +121,7 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   } finally {
     await rm(got.dir, { recursive: true, force: true });
   }
-  const over = [...(others === 0 ? [] : [`${others} of another commit`]), ...(unread.length === 0 ? [] : [`${unread.length} that cannot be read: ${unread[0]!}`])];
-  const beside = over.length === 0 ? '' : ` (passed over ${over.join(' and ')})`;
+  const beside = others === 0 ? '' : ` (passed over ${others} of another commit)`;
   const read = going === true ? `run ${id} still goes, and no test failed in the records named \`${pattern}\` it has so far${beside}: upload the failed job's record first, or give` : `run ${id} failed, and no test failed in its records named \`${pattern}\`${beside}: give`;
   if (byFile.size === 0) throw new OperatorError(`${read} the command that failed after \`--\`, without --records and {files}`);
   return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));

@@ -59,6 +59,8 @@ export interface Over extends Partial<ParsedCulprit> {
   readonly unrecorded?: boolean;
   /** The run's tests ran where git gave no commit, such as a container without the checkout's `.git`. */
   readonly uncommitted?: boolean;
+  /** Whether a second shard's record was cut short. */
+  readonly truncated?: boolean;
   /** The first word of the `gh` call that fails. */
   readonly down?: string;
 }
@@ -125,7 +127,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, layout, leftover, unrecorded, uncommitted, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, layout, leftover, unrecorded, uncommitted, truncated, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -138,6 +140,11 @@ export function culpritFixture() {
         await writeFile(join(dir, 'notes.txt'), '');
         if (unrecorded !== true) await recorded(dir, uncommitted === true ? undefined : commits.at(-1)!, cases, { crashed, layout });
         if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, { shard: 1, layout });
+        if (truncated === true) {
+          const cut = join(dir, 'variance-shard-unit-1', 'key', layout ?? 'suites/unit', 'coverage.bin');
+          await mkdir(dirname(cut), { recursive: true });
+          await writeFile(cut, 'unreadable');
+        }
         for (const old of leftover === undefined ? [] : ['', 'suites/unit']) await recorded(dir, commits[0]!, leftover!, { shard: 2, layout: old });
         if (leftover !== undefined) {
           // A record of main another version of the CLI fetched into the same cache.

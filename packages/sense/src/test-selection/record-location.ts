@@ -94,9 +94,13 @@ export function cachedRecord(file: string, root: string, cacheRoot?: string): st
   return inside === 'coverage.bin' || /^suites\/[^/]+\/coverage\.bin$/u.test(inside) ? inside : undefined;
 }
 
-/** Whether `file` is a record, by its path inside a layer or a copied cache: a suite's, the one of no suite, or one fetched for reading. */
+/**
+ * Whether a run wrote `file` as its record, a suite's or the one of no suite, by
+ * its path inside a layer or a copied cache. A mainline's record fetched into
+ * the same cache (`mainlineReadRoot`) is another run's.
+ */
 export function isRecordFile(file: string): boolean {
-  return basename(file) === 'coverage.bin';
+  return basename(file) === 'coverage.bin' && !/(?:^|\/)share\/read\/[^/]+\/[^/]+\/[^/]+$/u.test(file.split(sep).join('/'));
 }
 
 /** The suite whose run wrote `file`, inside a layer or a copied cache (a CI artifact): none for the one record. */

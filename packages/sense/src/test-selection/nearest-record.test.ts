@@ -75,11 +75,11 @@ describe('the suite of a cached record', () => {
   });
 });
 
-describe('a record in a copied cache', () => {
-  it('is known in every layout a cache keeps, and nothing beside it is one', () => {
+describe('a record the runs of a copied cache wrote', () => {
+  it('is known with a suite and without one, and a mainline record fetched beside it is none', () => {
     expect(isRecordFile('variance-shard-1/key/coverage.bin')).toBe(true);
     expect(isRecordFile('variance-shard-1/key/suites/unit/coverage.bin')).toBe(true);
-    expect(isRecordFile('variance-shard-1/key/share/read/unit/0a1b2c/coverage.bin')).toBe(true);
+    expect(isRecordFile('variance-shard-1/key/share/read/unit/0a1b2c/coverage.bin')).toBe(false);
     expect(isRecordFile('variance-shard-1/key/suites/unit/runs.json')).toBe(false);
     expect(isRecordFile('variance-shard-1/key/old-coverage.bin')).toBe(false);
   });
