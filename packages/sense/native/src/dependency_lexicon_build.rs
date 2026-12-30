@@ -1,8 +1,9 @@
 //! A catalogue made from the owners, the requests the sites file holds now, and the resolver.
 //!
-//! Every pair is resolved again; an entry whose resolution and digested sources are where the last catalogue
-//! left them is carried from it rather than read. Pairs that resolve to one install share it, and its offers are
-//! every specifier its manifest opens and every one a pair imports.
+//! A pair or an entry that read nothing that moved is carried from the last catalogue ([`super::carry`]). Every
+//! other pair is resolved again, and its entry kept where its resolution and digested sources are as they were. Pairs
+//! that resolve to one install share it, and its offers are every specifier its manifest opens and every one a pair
+//! imports.
 
 // compass: variance-authority.reach.relations
 
@@ -14,9 +15,10 @@ use rayon::prelude::*;
 
 use super::catalogue::{Catalogue, Made, MadeInstall, MadePair};
 use super::finds;
-use super::codec::{api as encoded, read_api};
+use super::carry::Carry;
+use super::codec::api as encoded;
 use super::sites::State;
-use super::{entry, files::Files, relative, stamps, wanted, Api, Owner};
+use super::{entry, files::Files, looked::Looked, relative, stamps, wanted, Api, Owner};
 use crate::package_owners::is_manifest;
 use crate::publication_inputs::{Seen, State as Observed};
 use crate::resolve::{Resolvers, Tsconfig};
@@ -97,32 +99,36 @@ fn used(root: &Path, resolved: &Seen, failed: &Seen, scopes: &HashSet<&str>, see
     used
 }
 
+/// The file an owner's packages are resolved from, which need not exist.
+pub(super) fn importer(root: &Path, owner: &Owner) -> PathBuf {
+    root.join(&owner.directory).join("__variance_dependency__.ts")
+}
+
 /// The conditions a pair is resolved under: its declarations first.
 fn conditions() -> Vec<String> {
     vec!["types".to_owned(), "import".to_owned(), "default".to_owned()]
 }
 
-/// One pair's reading: its install, issues, and each specifier with whether the install opens it, its entry
-/// id, its reading and whether that was carried.
-type Read = (String, Vec<String>, Vec<(String, bool, String, Arc<Api>, bool)>);
+/// How an entry came from the last catalogue: not at all, by its bytes being what they were, or unread because
+/// nothing it read moved.
+#[derive(Clone, Copy, PartialEq)]
+enum Carried { No, Settled, Whole }
 
-/// The catalogue, how many of its entries were carried, and how many resolved to no entrypoint. `held` is what the
-/// last catalogue saw at each path where that still stood when the refresh began.
+/// One pair's reading: its install, issues, and each specifier with whether the install opens it, its entry
+/// id, its reading and how that was carried.
+type Read = (String, Vec<String>, Vec<(String, bool, String, Arc<Api>, Carried)>);
+
+/// The catalogue, how many of its entries were carried, and how many resolved to no entrypoint. `moved`
+/// is the paths where what the last catalogue saw no longer stood when the refresh began.
 pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, sites: Option<&State>,
-    prior: Option<(&Catalogue, Vec<(String, String)>)>, held: &HashMap<&str, &str>, tsconfig: Tsconfig) -> (Made, u32, u32) {
+    prior: Option<(&Catalogue, Vec<(String, String)>)>, moved: &[&str], tsconfig: Tsconfig) -> (Made, u32, u32) {
     let (prior, prior_inputs) = prior.unzip();
     let wanted = wanted::of(&owners, sites);
-    // The last catalogue's reading of each (owner manifest, specifier).
-    let prior_owners = prior.map(Catalogue::owners).unwrap_or_default();
-    let mut prior_entries = HashMap::<(&str, &str), u32>::new();
-    if let Some(prior) = prior {
-        for pair in 0..prior.pairs() {
-            let (owner, _, install) = prior.pair(pair);
-            for (specifier, entry, _) in prior.offers(install as usize) {
-                prior_entries.entry((prior_owners[owner as usize].manifest.as_str(), specifier)).or_insert(entry);
-            }
-        }
-    }
+    let carry = prior.map(|prior| {
+        let wanted = wanted.keys().map(|(manifest, package)| (manifest.as_str(), package.as_str())).collect();
+        let mapping = Resolvers::over(tsconfig.clone(), Some(conditions()), crate::emitted::Emitted::default());
+        Carry::of(root, prior, moved, &owners, &wanted, &mapping)
+    });
     let owner_rows: HashMap<&str, u32> = owners.iter().enumerate().map(|(at, owner)| (owner.manifest.as_str(), at as u32)).collect();
     let owner_of = |manifest: &str| &owners[owner_rows[manifest] as usize];
     let (emitted, projects) = crate::emitted::Emitted::observing_projects(root);
@@ -130,18 +136,23 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     let resolved = Arc::new(Seen::default());
     let emitted = emitted.seeing(Arc::clone(&resolved));
     let resolver = Resolvers::over(tsconfig.clone(), Some(conditions()), emitted);
-    let importer_of = |manifest: &str| root.join(&owner_of(manifest).directory).join("__variance_dependency__.ts");
+    let importer_of = |manifest: &str| importer(root, owner_of(manifest));
     // A pair is resolved for its runtime first, then for its declarations, and whether the runtime failed is kept beside the answer.
-    let resolve = |manifest: &str, package: &str| {
+    let resolve = |manifest: &str, package: &str, mut probed: Option<&mut Vec<PathBuf>>| {
         let importer = importer_of(manifest);
-        let runtime = resolver.resolution(root, &importer, package);
+        let runtime = resolver.resolution(root, &importer, package, probed.as_deref_mut());
         let failed = runtime.is_none();
-        (runtime.or_else(|| resolver.declaration_resolution(&importer, package)), failed)
+        (runtime.or_else(|| resolver.declaration_resolution(&importer, package, probed)), failed)
     };
     let pairs: Vec<_> = wanted.iter().collect();
-    let (keys, runtime_failed): (Vec<String>, Vec<bool>) = pairs.par_iter().map(|((manifest, package), _)| {
-        let (answer, failed) = resolve(manifest, package);
-        (wanted::install_key(manifest, answer.as_ref()), failed)
+    let (keys, (resolutions, pairs_looked)): (Vec<String>, (Vec<Option<bool>>, Vec<Vec<String>>)) = pairs.par_iter().map(|((manifest, package), _)| {
+        if let Some((key, looked)) = carry.as_ref().and_then(|carry| carry.install(manifest, package)) {
+            return (key.to_owned(), (None, looked.into_iter().map(str::to_owned).collect()));
+        }
+        let (mut looked, mut probed) = (Looked::new(root, &resolver), Vec::new());
+        let (answer, failed) = resolve(manifest, package, Some(&mut probed));
+        looked.probed(probed, None);
+        (wanted::install_key(root, manifest, answer.as_ref()), (Some(failed), looked.held()))
     }).unzip();
     // Pairs that resolve to one install share a reading, and the one they share is read from the first of them in
     // key order, so which owner's neighbours (`@types/react` beside one, another copy beside the next) a reading
@@ -150,28 +161,34 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     for (((manifest, _), _), key) in pairs.iter().zip(&keys) { home.entry(key.as_str()).or_insert(manifest.as_str()); }
     let groups = by_install(&keys);
     let mut read: Vec<Option<Read>> = (0..pairs.len()).map(|_| None).collect();
-    let done: Vec<(Vec<(usize, Read)>, Vec<(PathBuf, Observed)>)> = groups.par_iter().map(|group| {
+    let done: Vec<(Vec<(usize, Read)>, Vec<(PathBuf, Observed)>, Vec<String>)> = groups.par_iter().map(|group| {
         let key = &keys[group[0]];
         let shared = importer_of(home[key.as_str()]);
         let files = Files::default();
-        let mut parsed = HashMap::<String, (Arc<Api>, bool)>::new();
+        let mut carried_reads = Vec::new();
+        let mut parsed = HashMap::<String, (Arc<Api>, Carried)>::new();
         let readings = group.iter().map(|&pair| {
             let ((manifest, package), imported) = pairs[pair];
-            let importer = importer_of(manifest);
             let mut issues = Vec::new();
-            let opened = resolve(manifest, package).0.as_ref().and_then(|answer| answer.package_json())
-                .and_then(|package_json| files.manifest(package_json.path()))
-                .map(|value| openings(package, &value));
-            let opened = opened.unwrap_or_else(|| {
-                issues.push(format!("the project resolver could not locate `{package}` from {}", relative(root, &importer)));
-                BTreeSet::from([package.clone()])
-            });
+            let stood = carry.as_ref().filter(|_| resolutions[pair].is_none()).and_then(|carry| carry.opened(manifest, package));
+            let opened = if let Some((opened, held)) = stood { issues = held; opened } else {
+                resolve(manifest, package, None).0.as_ref().and_then(|answer| answer.package_json())
+                    .and_then(|package_json| files.manifest(package_json.path()))
+                    .map(|value| openings(package, &value)).unwrap_or_else(|| {
+                        issues.push(format!("the project resolver could not locate `{package}` from {}", relative(root, &importer_of(manifest))));
+                        BTreeSet::from([package.clone()])
+                    })
+            };
             let offered: BTreeSet<&String> = opened.iter().chain(imported).collect();
             let offers = offered.into_iter().map(|specifier| {
                 let (api, reused) = parsed.entry(specifier.clone()).or_insert_with(|| {
-                    let held = prior_entries.get(&(manifest.as_str(), specifier.as_str())).and_then(|&entry| prior.and_then(|prior| read_api(prior.entry_blob(entry as usize))));
-                    let (api, reused) = entry::api(root, &shared, specifier, &resolver, &files, held.as_ref());
-                    (Arc::new(api), reused)
+                    if let Some((api, read)) = carry.as_ref().and_then(|carry| carry.entry(root, key, home[key.as_str()], package, specifier)) {
+                        carried_reads.extend(read);
+                        return (api, Carried::Whole);
+                    }
+                    let held = carry.as_ref().and_then(|carry| carry.held(manifest, package, specifier));
+                    let (api, reused) = entry::api(root, &shared, specifier, &resolver, &files, held.map(Arc::as_ref));
+                    (Arc::new(api), if reused { Carried::Settled } else { Carried::No })
                 }).clone();
                 let id = format!("{}\0{}", api.runtime.as_ref().or(api.declarations.as_ref())
                     .map_or_else(|| format!("unresolved:{manifest}"), |identity| identity.manifest.clone()),
@@ -182,22 +199,26 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
             issues.dedup();
             (pair, (key.clone(), issues, offers))
         }).collect::<Vec<_>>();
-        (readings, files.observed())
+        (readings, files.observed(), carried_reads)
     }).collect();
     // What each read saw. Two installs that read one path and saw it differently leave it unknown, so the next
     // refresh reads it again.
     let mut seen = HashMap::<String, Observed>::new();
-    for (path, state) in done.iter().flat_map(|(_, observed)| observed) {
+    for (path, state) in done.iter().flat_map(|(_, observed, _)| observed) {
         seen.entry(relative(root, path)).and_modify(|held| if held != state { *held = Observed::Unknown; }).or_insert_with(|| state.clone());
     }
-    for (pair, reading) in done.into_iter().flat_map(|(readings, _)| readings) { read[pair] = Some(reading); }
+    let mut carried_reads = Vec::new();
+    for (readings, _, carried) in done {
+        carried_reads.extend(carried);
+        for (pair, reading) in readings { read[pair] = Some(reading); }
+    }
     let read: Vec<Read> = read.into_iter().map(|reading| reading.expect("every pair is in one install")).collect();
     // Every resolution from an owner's importer that failed: a pair's, and an entry's either way.
     let mut asked = BTreeSet::<(PathBuf, String)>::new();
-    for ((((manifest, package), _), (key, _, offers)), runtime_failed) in pairs.iter().zip(&read).zip(&runtime_failed) {
-        if *runtime_failed { asked.insert((importer_of(manifest), package.clone())); }
-        for (specifier, _, _, api, _) in offers {
-            if api.runtime.is_none() || api.declarations.is_none() { asked.insert((importer_of(home[key.as_str()]), specifier.clone())); }
+    for ((((manifest, package), _), (key, _, offers)), runtime_failed) in pairs.iter().zip(&read).zip(&resolutions) {
+        if *runtime_failed == Some(true) { asked.insert((importer_of(manifest), package.clone())); }
+        for (specifier, _, _, api, carried) in offers {
+            if *carried != Carried::Whole && (api.runtime.is_none() || api.declarations.is_none()) { asked.insert((importer_of(home[key.as_str()]), specifier.clone())); }
         }
     }
     // Asked again by a resolver of its own: the one above read each importer's manifest as a scope first and answers
@@ -205,24 +226,31 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     let failed = Arc::new(Seen::default());
     let again = Resolvers::over(tsconfig, Some(conditions()), crate::emitted::Emitted::default().seeing(Arc::clone(&failed)));
     asked.par_iter().for_each(|(importer, specifier)| {
-        let _ = again.resolution(root, importer, specifier);
-        let _ = again.declaration_resolution(importer, specifier);
+        let _ = again.resolution(root, importer, specifier, None);
+        let _ = again.declaration_resolution(importer, specifier, None);
     });
 
     // Specifiers that resolve to one entrypoint share an id, and the first one's reading is kept.
-    let mut entries = BTreeMap::<String, (Arc<Api>, bool)>::new();
+    let mut entries = BTreeMap::<String, (Arc<Api>, Carried)>::new();
     let mut installs = BTreeMap::<&str, (&str, BTreeMap<String, (String, bool)>)>::new();
     for (((_, package), _), (key, _, offers)) in pairs.iter().zip(&read) {
         let install = installs.entry(key.as_str()).or_insert((package.as_str(), BTreeMap::new()));
         for (specifier, opened, id, api, reused) in offers {
-            entries.entry(id.clone()).or_insert_with(|| (api.clone(), *reused));
+            entries.entry(id.clone()).and_modify(|(kept, _)| {
+                // What it was looked up from is every specifier's: a move that changes one of them is a move of the entry.
+                let missing: Vec<String> = api.looked.iter().filter(|at| kept.looked.binary_search(at).is_err()).cloned().collect();
+                if missing.is_empty() { return; }
+                let kept = Arc::make_mut(kept);
+                kept.looked.extend(missing);
+                kept.looked.sort_unstable();
+            }).or_insert_with(|| (api.clone(), *reused));
             install.1.entry(specifier.clone()).and_modify(|held| held.1 |= opened).or_insert((id.clone(), *opened));
         }
     }
     let entry_rows: HashMap<&str, u32> = entries.keys().enumerate().map(|(at, id)| (id.as_str(), at as u32)).collect();
     let install_rows: HashMap<&str, u32> = installs.keys().enumerate().map(|(at, key)| (*key, at as u32)).collect();
-    let made_pairs: Vec<MadePair> = pairs.iter().zip(&read).map(|(((manifest, package), _), (key, issues, _))| MadePair {
-        owner: owner_rows[manifest.as_str()], package: package.clone(), install: install_rows[key.as_str()], issues: issues.clone(),
+    let made_pairs: Vec<MadePair> = pairs.iter().zip(&read).zip(pairs_looked).map(|((((manifest, package), _), (key, issues, _)), looked)| MadePair {
+        owner: owner_rows[manifest.as_str()], package: package.clone(), install: install_rows[key.as_str()], issues: issues.clone(), looked,
     }).collect();
     let made_installs: Vec<MadeInstall> = installs.iter().map(|(key, (package, offers))| MadeInstall {
         key: (*key).to_owned(), package: (*package).to_owned(),
@@ -230,11 +258,15 @@ pub(super) fn made(root: &Path, owners: Vec<Owner>, manifests: Vec<String>, site
     }).collect();
     let apis: Vec<&Api> = entries.values().map(|(api, _)| api.as_ref()).collect();
     let scopes: HashSet<&str> = pairs.iter().map(|((manifest, _), _)| manifest.as_str()).collect();
-    let used = used(root, &resolved, &failed, &scopes, &seen, &apis);
-    let stamps = stamps::of(root, &apis, &owners, &manifests, &seen, held, &used);
-    let reused = entries.values().filter(|(_, reused)| *reused).count() as u32;
+    let mut used = used(root, &resolved, &failed, &scopes, &seen, &apis);
+    used.extend(carried_reads);
+    let looked: BTreeSet<&str> = made_pairs.iter().flat_map(|pair| &pair.looked).map(String::as_str).collect();
+    used.extend(looked.iter().map(|at| (*at).to_owned()));
+    let held = prior.map(|prior| stamps::standing(prior, moved)).unwrap_or_default();
+    let stamps = stamps::of(root, &apis, &looked, &owners, &manifests, &seen, &held, &used);
+    let reused = entries.values().filter(|(_, carried)| *carried != Carried::No).count() as u32;
     // A carried entry was read under the previous project's inputs, even if this resolver sees a later edit.
-    let mut project_inputs = prior_inputs.filter(|_| reused > 0).unwrap_or_default();
+    let mut project_inputs = prior_inputs.filter(|_| reused > 0 || resolutions.contains(&None)).unwrap_or_default();
     project_inputs.extend(projects.iter().map(|path| (relative(root, path.key()), path.value().clone())));
     project_inputs.sort_unstable_by(|a, b| crate::order::code_unit(&a.0, &b.0).then_with(|| crate::order::code_unit(&a.1, &b.1)));
     // Two readings of the same bytes under the same name, stamped in two checkouts, are one reading.
@@ -275,17 +307,17 @@ mod tests {
         ] { fs::write(root.join(path), text).unwrap(); }
         let shared = root.join("shared.json");
         fs::write(&shared, mapped("alpha")).unwrap();
-        let build = |previous| {
+        let build = |previous, moved: &[&str]| {
             let manifests = vec!["package.json".to_owned()];
             let (owners, _) = wanted::owners(&root, &manifests);
-            made(&root, owners, manifests, None, previous, &Default::default(), Tsconfig::Named(root.join("named.json")))
+            made(&root, owners, manifests, None, previous, moved, Tsconfig::Named(root.join("named.json")))
         };
         let project = "file:named.json";
-        let (first, _, _) = build(None);
+        let (first, _, _) = build(None, &[]);
         let bytes = first.encode(project);
         let catalogue = Catalogue::open(&bytes).unwrap();
         let inputs = stamps::matching_project(&root, project, catalogue.project).unwrap();
-        let (stable, reused, _) = build(Some((&catalogue, inputs.clone())));
+        let (stable, reused, _) = build(Some((&catalogue, inputs.clone())), &[]);
         assert_eq!(reused, 1);
         assert_eq!(stable.project_inputs, first.project_inputs);
 
@@ -293,7 +325,7 @@ mod tests {
         let before = stamp();
         fs::write(&shared, mapped("beta")).unwrap();
         let after = stamp();
-        let (mixed, reused, _) = build(Some((&catalogue, inputs)));
+        let (mixed, reused, _) = build(Some((&catalogue, inputs)), &["node_modules/kit/entry.d.ts"]);
         assert_eq!(reused, 1);
         assert_ne!(before, after);
         assert!(mixed.project_inputs.contains(&before));

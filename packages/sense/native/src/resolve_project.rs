@@ -38,6 +38,15 @@ impl FileRequests {
     }
 }
 
+/// The request that types `request`: `@s/n` is typed by `@types/s__n`. None for one that is itself of that scope.
+pub(crate) fn typed_by(request: &str) -> Option<String> {
+    if request.starts_with("@types/") { return None; }
+    Some(match request.strip_prefix('@') {
+        Some(scoped) => { let (scope, name) = scoped.split_once('/')?; format!("@types/{scope}__{name}") }
+        None => format!("@types/{request}"),
+    })
+}
+
 impl Resolvers {
     /// Type requests and explicitly named projects use the importing file's compiler paths.
     pub(super) fn project_for(&self, from: &Path, kind: ResolutionKind) -> (Option<Arc<TsConfig>>, Arc<Resolver>) {
@@ -63,6 +72,15 @@ impl Resolvers {
             held.insert(path.to_owned(), Arc::clone(&resolver));
         }
         (Some(tsconfig), resolver)
+    }
+
+    /// The projects whose `paths` and `baseUrl` a package request from `from` may be mapped through: its own, and
+    /// the checkout root's, which runtime requests fall back to. None when its own does not read.
+    pub(crate) fn projects_over(&self, root: &Path, from: &Path) -> Option<Vec<Arc<TsConfig>>> {
+        let Some(discovery) = &self.options.tsconfig else { return Some(Vec::new()) };
+        let own = self.modules.find_tsconfig(from).ok()?;
+        let at_root = matches!(discovery, TsconfigDiscovery::Auto).then(|| self.exact.resolve_tsconfig(root).ok()).flatten();
+        Some(own.into_iter().chain(at_root).collect())
     }
 
     /// What every request written in `from` resolves under, found once per file.
@@ -99,9 +117,9 @@ impl Resolvers {
     /// The same runtime order supplies both a landed repository path and the
     /// raw entry with its provider manifest. An ordinary file outside the scan
     /// is a settled answer in both cases.
-    pub(super) fn runtime_target<T>(
+    pub(super) fn runtime_target<T, W: Witness>(
         &self, root: &Path, from: &Path, request: &str, modules: &Resolver,
-        mut candidates: Option<&mut Vec<String>>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
+        mut candidates: Option<&mut W>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
@@ -186,27 +204,19 @@ impl Resolvers {
     }
 
     /// The install's declaration answer for a request, including its provider manifest.
-    pub fn declaration_resolution(&self, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
+    pub fn declaration_resolution(&self, from: &Path, request: &str, mut probed: Option<&mut Vec<PathBuf>>) -> Option<oxc_resolver::Resolution> {
         let request = request_of(request)?;
         // Only project-selected conditions can change the declaration resolver.
         // A named project's declaration mappings are read by resolve_dts itself.
         let modules = if self.governs { self.project_for(from, ResolutionKind::Type).1 } else { Arc::clone(&self.modules) };
-        let direct = modules.resolve_dts(from, request).ok().filter(|answer| {
+        let direct = self.declarations_probed(&modules, from, request, probed.as_deref_mut()).filter(|answer| {
             let path = answer.path().to_string_lossy();
             path.ends_with(".ts") || path.ends_with(".mts") || path.ends_with(".cts")
                 || path.ends_with(".tsx")
         });
-        if direct.is_some() || request.starts_with('.') || request.starts_with("@types/") { return direct; }
-        let typed = if let Some(scoped) = request.strip_prefix('@') {
-            let mut parts = scoped.splitn(3, '/');
-            let scope = parts.next()?;
-            let name = parts.next()?;
-            let rest = parts.next().map_or(String::new(), |rest| format!("/{rest}"));
-            format!("@types/{scope}__{name}{rest}")
-        } else {
-            format!("@types/{request}")
-        };
-        modules.resolve_dts(from, &typed).ok().filter(|answer| {
+        if direct.is_some() || request.starts_with('.') { return direct; }
+        let typed = typed_by(request)?;
+        self.declarations_probed(&modules, from, &typed, probed).filter(|answer| {
             is_declaration(answer.path())
         })
     }
