@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ObservationRecord } from '@variance-authority/report';
 import { bulkBlocks } from './comment-blocks.js';
-import { DEFAULT_LIMITS } from './comment.js';
+import { DEFAULT_LIMITS, renderComment } from './comment.js';
 import type { CliRunReport } from './run-report.js';
 
 const SHAPE = 'v1:brand-accent';
@@ -52,6 +52,7 @@ describe('bulkBlocks', () => {
         changed('story:unread'),
       ]),
       DEFAULT_LIMITS,
+      false,
     ).join('\n');
 
     // An ephemeral run whose collector gave a snapshot has shapes, and this one
@@ -63,5 +64,17 @@ describe('bulkBlocks', () => {
         'accessibility tree changed',
     );
     expect(body).not.toContain('without a document');
+  });
+
+  it('offers the bulk accept only beside a link to the report', () => {
+    // `accept` reads the run's files, which a reviewer on a pull request does
+    // not have. That one decision covers both subjects is said either way.
+    const report = reportOf([changed('story:primary', SHAPE), changed('story:secondary', SHAPE)]);
+    const unlinked = renderComment({ report, project: 'shop' });
+    expect(unlinked).toContain('Settles 2 subject(s)');
+    expect(unlinked).not.toContain('variance accept');
+
+    const linked = renderComment({ report, project: 'shop', runUrl: 'https://example.invalid/page' });
+    expect(linked).toContain(`variance accept --shape ${SHAPE}`);
   });
 });

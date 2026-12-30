@@ -67,9 +67,15 @@ export function metaBlocks(report: CliRunReport): readonly string[] {
  *
  * Only changes that settle *every* subject they reach get a command. Where a
  * shape appears beside something else, `accept --shape` refuses by name, and
- * printing the command anyway would be advertising an action that fails.
+ * printing the command anyway would be advertising an action that fails. Without
+ * a report to link (`linked`) no change gets one: `accept` reads the run's files,
+ * which a reviewer on a pull request does not have.
  */
-export function bulkBlocks(report: CliRunReport, limits: CommentLimits): readonly string[] {
+export function bulkBlocks(
+  report: CliRunReport,
+  limits: CommentLimits,
+  linked: boolean,
+): readonly string[] {
   const { changes, ungrouped } = clusterChanges(report.observations);
   const changed = report.observations.filter((o) => o.verdict === 'changed').length;
 
@@ -86,7 +92,7 @@ export function bulkBlocks(report: CliRunReport, limits: CommentLimits): readonl
     `${changed} changed subject(s) are ${changes.length} distinct change(s). ` +
       `Accepting the ${count(shown.length, 'shape')} below settles ` +
       `${count(settled.size, 'subject')}.`,
-    shown.map(bulkItem).join('\n\n'),
+    shown.map((change) => bulkItem(change, linked)).join('\n\n'),
     ...(bulk.length > shown.length
       ? [
           `${count(bulk.length - shown.length, 'more shape')} acceptable in bulk in the run report.`,
@@ -102,7 +108,7 @@ export function bulkBlocks(report: CliRunReport, limits: CommentLimits): readonl
   ];
 }
 
-function bulkItem(change: Change): string {
+function bulkItem(change: Change, linked: boolean): string {
   const who = change.component ?? 'no component';
   const partial =
     change.subjects.length === change.settles.length
@@ -112,8 +118,9 @@ function bulkItem(change: Change): string {
 
   return (
     `- **${who}**${change.file === undefined ? '' : ` — ${code(change.file)}`}\n` +
-    `  Settles ${count(change.settles.length, 'subject')} (${change.pixels}px).\n` +
-    `  ${code(`variance accept --shape ${change.fingerprint}`)}${partial}`
+    `  Settles ${count(change.settles.length, 'subject')} (${change.pixels}px).` +
+    (linked ? `\n  ${code(`variance accept --shape ${change.fingerprint}`)}` : '') +
+    partial
   );
 }
 

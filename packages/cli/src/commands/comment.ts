@@ -200,7 +200,7 @@ export function renderComment(options: CommentOptions): string {
     ...coverageBlocks(report, docket, limits),
     ...foldBlocks([
       ...causeBlocks(docket, limits, pictures),
-      ...bulkBlocks(report, limits),
+      ...bulkBlocks(report, limits, options.runUrl !== undefined),
       ...withoutCauseBlocks(docket, limits),
       ...skippedBlocks(docket),
       ...metaBlocks(report),
