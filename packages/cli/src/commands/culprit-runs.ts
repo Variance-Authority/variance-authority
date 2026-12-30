@@ -110,10 +110,9 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
         others += 1;
         continue;
       }
-      // No commit is a record made where git gave none, or a file this build cannot read, such as one another version fetched.
-      const failures = await recordedFailures(file).catch((error: unknown) => {
-        if (at !== undefined) throw error;
-        unread.push(error instanceof Error ? error.message : String(error));
+      // A record made where git gave no commit is read. A file this build cannot read, such as one another version fetched, is not.
+      const failures = await recordedFailures(file).catch((error: Error) => {
+        unread.push(error.message);
         return [];
       });
       for (const failure of failures) {
