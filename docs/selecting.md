@@ -232,9 +232,8 @@ test/cart.test.ts: only the pull request reaches it; `--ran-at` names its tree 3
 test/total.test.ts: only the mainline reaches it; `--since` names its tree 8e41d07a5c22 as tested
 ```
 
-Nothing checks that either run passed: the skip rests on your word. While the
-mainline is red, leave `--ran-at` out: a test only the mainline reaches may be
-failing there, and the queue would skip it. `--ran-at`
+Nothing checks that either run passed: the skip rests on your word. A red
+mainline did not pass, so leave `--ran-at` out until it does. `--ran-at`
 must name the commit whose run of the suite passed, and `--since` the mainline
 commit the queue merges onto, whose run passed too — never the base of a queue
 that stacks one group on another, which no run tested.
