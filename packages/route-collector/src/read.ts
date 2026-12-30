@@ -143,12 +143,8 @@ export async function readRoute(
     // resizing a wider one is therefore not the page a visitor at that width
     // gets, and the difference is invisible in the result — which is the
     // direction this project never accepts.
-    if (page.url() !== url || resized || journeyed) {
-      // Cleared before the navigation, not after: a route run visits one page
-      // per subject, so what this page fetches *is* this subject's asset set.
-      // Reusing one page across subjects would make it the union, which
-      // over-invalidates rather than under-invalidates.
-      network?.reset();
+    if (world.loaded !== url || page.url() !== url || resized || journeyed) {
+      world.loaded = undefined;
       // Any response counts, a redirect to an address that is down included.
       if (!reading.served.answered) {
         page.once('response', () => {
@@ -157,7 +153,22 @@ export async function readRoute(
       }
       // `goto` navigates even when the address is unchanged, which is what makes
       // a width change a *load* rather than a reflow.
-      await steps.time('navigate', async () => page.goto(url, { waitUntil: 'load' }));
+      const answer = await steps.time('navigate', async () => {
+        // Left first, or the browser stays on the page and there is no answer.
+        if (onlyFragmentDiffers(page.url(), url)) await page.goto('about:blank');
+        // Cleared before the navigation, not after: a route run visits one page
+        // per subject, so what this page fetches *is* this subject's asset set.
+        // Reusing one page across subjects would make it the union, which
+        // over-invalidates rather than under-invalidates.
+        network?.reset();
+        return page.goto(url, { waitUntil: 'load' });
+      });
+      // Before the readiness marker, which an error page does not have.
+      if (answer !== null && answer.status() >= 400) {
+        await noted(false);
+        return { ok: false, because: `the server answered ${url} with status ${answer.status()}` };
+      }
+      world.loaded = url;
     }
 
     // Keyed by route, with the widened id winning when it is named. A readiness
@@ -463,4 +474,9 @@ function hydrationNotes(settlement: HydrationSettlement, subjectId: string): Dia
     });
   }
   return notes;
+}
+
+/** Whether a browser on `current` goes to `next` without loading it: the same address, up to the `#` that `next` has. */
+function onlyFragmentDiffers(current: string, next: string): boolean {
+  return next.includes('#') && new URL(next).href.split('#')[0] === current.split('#')[0];
 }

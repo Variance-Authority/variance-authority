@@ -2089,12 +2089,10 @@
     21
   ],
   "packages/route-collector/src/index.ts block": [
-    9,
-    7,
-    6
+    9
   ],
   "packages/route-collector/src/index.ts docblock": [
-    20,
+    16,
     11
   ],
   "packages/route-collector/src/index.ts overview": [

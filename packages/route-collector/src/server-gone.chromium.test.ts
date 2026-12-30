@@ -99,18 +99,12 @@ afterAll(async () => {
 const chromium_ = BROWSER_AVAILABLE ? describe : describe.skip;
 
 chromium_('a run whose server refuses the connection', () => {
-  it('ends with an error the operator can act on when nothing listens at the address', async () => {
+  it.each([
+    ['a run', () => ({})],
+    ['a run that records tests', recorded],
+  ])('ends %s with an error the operator can act on when nothing listens at the address', async (_, options) => {
     const base = await deadAddress();
-
-    await expect(collectorOver({ home: `${base}/`, cart: `${base}/cart` })).rejects.toMatchObject({
-      varianceOperatorError: true,
-      message: expect.stringContaining(`nothing is listening at ${base}`),
-    });
-  }, 60_000);
-
-  it('ends with the same error when the run records tests', async () => {
-    const base = await deadAddress();
-    const collector = await collectorOver({ home: `${base}/`, cart: `${base}/cart` }, recorded());
+    const collector = await collectorOver({ home: `${base}/`, cart: `${base}/cart` }, options());
     const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 
     try {
@@ -126,16 +120,21 @@ chromium_('a run whose server refuses the connection', () => {
     }
   }, 60_000);
 
-  it('ends with the same error when the server stops before a second worker opens', async () => {
+  it('ends with the same error in a second worker when the server stops before any route is read', async () => {
     const { base, stop } = await listen();
     const collector = await collectorOver({ home: `${base}/`, cart: `${base}/cart` });
 
     try {
       await stop();
-      await expect(collector.openWorker!()).rejects.toMatchObject({
-        varianceOperatorError: true,
-        message: expect.stringContaining(`nothing is listening at ${base}`),
-      });
+      const worker = await collector.openWorker!();
+      try {
+        await expect(worker.collect(route('cart'))).rejects.toMatchObject({
+          varianceOperatorError: true,
+          message: expect.stringContaining(`nothing is listening at ${base}`),
+        });
+      } finally {
+        await worker.close();
+      }
     } finally {
       await collector.close();
     }
