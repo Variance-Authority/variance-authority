@@ -1,22 +1,27 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { daemonPlaces } from '@variance-authority/sense/source-index';
+import { daemonPlaces, type Question } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { answer, claim, questionsAt } from './daemon-files.js';
+import { claim, giveList, letGo, questionsAt, sayFailed } from './daemon-files.js';
 
 let cache: string;
 let index: string;
 let hold: string;
 let holder: string;
 let questions: string;
+let sources: string;
+let selections: string;
 beforeEach(() => {
   cache = mkdtempSync(join(tmpdir(), 'va-daemon-'));
   index = join(cache, 'source-index.bin');
-  ({ hold, questions } = daemonPlaces(index));
+  ({ hold, questions, sources, selections } = daemonPlaces(index));
   holder = `${hold}.holder`;
 });
 afterEach(() => { rmSync(cache, { recursive: true, force: true }); });
+
+const asked = (name: string): Question => ({ kind: 'index', name });
+const asking = (name: string): Question => ({ kind: 'selection', name });
 
 it('refuses a checkout another daemon keeps, and takes it once that one is gone, whatever files it left', () => {
   const held = claim(index, cache)!;
@@ -61,15 +66,19 @@ it('says the checkout is gone, and does not make it again', () => {
 it('takes an answered question away, and writes in one whose update failed', () => {
   const held = claim(index, cache)!;
   for (const name of ['a', 'b']) writeFileSync(join(questions, name), '');
-  expect([...questionsAt(index)].sort()).toEqual(['a', 'b']);
-  answer(index, 'a', true);
-  answer(index, 'b', false);
+  writeFileSync(join(selections, 'a'), '');
+  expect(questionsAt(index)).toHaveLength(3);
+  expect(questionsAt(index)).toEqual(expect.arrayContaining([asked('a'), asked('b'), asking('a')]));
+  letGo(index, asked('a'));
+  expect(readdirSync(selections)).toEqual(['a']);
+  letGo(index, asking('a'));
+  sayFailed(index, asked('b'));
   expect(readdirSync(questions).sort()).toEqual(['b']);
   expect(readFileSync(join(questions, 'b'), 'utf8')).not.toBe('');
   // Whoever asked may have given up and taken its question away.
-  answer(index, 'gone', false);
-  answer(index, 'gone', true);
-  expect(questionsAt(index)).toEqual(['b']);
+  sayFailed(index, asked('gone'));
+  letGo(index, asked('gone'));
+  expect(questionsAt(index)).toEqual([asked('b')]);
   held.release();
 });
 
@@ -79,6 +88,19 @@ it('stops on a file it cannot read or write, rather than taking it for one that 
   mkdirSync(holder);
   mkdirSync(join(questions, 'a'));
   expect(() => held.keep()).toThrow();
-  expect(() => answer(index, 'a', false)).toThrow();
+  expect(() => sayFailed(index, asked('a'))).toThrow();
   held.release();
+});
+
+it('takes away a question for the changed paths that it cannot write in, so whoever asked reads them itself', () => {
+  const target = join(cache, 'target');
+  for (const folder of [questions, sources, selections]) mkdirSync(folder, { recursive: true });
+  writeFileSync(target, '');
+  // No user can write in a directory, and root can in a read-only file.
+  mkdirSync(join(selections, '1-1'));
+  symlinkSync(target, join(selections, '1-2'));
+  giveList(index, asking('1-1'), 'paths');
+  giveList(index, asking('1-2'), 'paths');
+  expect(questionsAt(index)).toEqual([]);
+  expect(readFileSync(target, 'utf8')).toBe('');
 });

@@ -3,11 +3,12 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { stageableChanges, stageableChangesAmong } from '@variance-authority/sense/checkout';
+import { daemonPlaces, indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { machine, moves, type Step } from './daemon.js';
-import { answer, claim } from './daemon-files.js';
-import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
+import { machine, moves, tracking, type Look, type Looked, type Step } from './daemon.js';
+import { claim, giveList, letGo, sayFailed } from './daemon-files.js';
+import { hearGit, hearTree, unheard, withRules, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -23,15 +24,20 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     return EXIT_OPERATOR;
   }
   const seen = moves();
-  const git = await hearGit(root, seen.heard);
+  const git = await hearGit(root);
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
+  const tracked = tracking();
+  const silent = unheard(root);
 
   const update = async (): Promise<boolean> => {
     const started = Date.now();
-    const { code, said } = await indexed(root, launch, (spawned) => { child = spawned; });
+    const again = tracked.begins();
+    const { code, said } = await indexed(root, tracked.update(), again, launch, (spawned) => { child = spawned; });
     child = undefined;
+    tracked.ends(again, code === 0);
+    await git.compared(seen.heard);
     if (stopping) return false;
     updates += 1;
     streams.out(`update ${updates}: ${code === 0 ? 'done' : 'failed'} in ${Date.now() - started} ms\n`);
@@ -41,25 +47,42 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
   const take = ({ answer: done, next }: Step): void => {
-    if (done !== undefined) for (const question of done.questions) answer(index, question, done.updated);
-    if (next === undefined || stopping) return;
+    if (stopping) return;
+    for (const question of done?.questions ?? []) {
+      tracked.answered(question);
+      (done!.updated ? letGo : sayFailed)(index, question);
+    }
+    if (next === undefined) return;
     clearTimeout(rest);
     if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now())));
     else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
   };
 
-  const look = async (): Promise<void> => {
+  const see = async (look: Look): Promise<Looked> => {
+    const { names, paths, known } = look;
+    const ask = async () => names === undefined ? undefined : names === null ? stageableChanges(root) : stageableChangesAmong(root, names);
+    const saw = await (known === undefined ? silent.read(paths, ask) : silent.sweep(paths ?? [], known, ask));
+    return tracked.checked(look, { ...saw, found: withRules(saw.found) }, Date.now());
+  };
+  const look = async (question?: Question): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    await git.compared();
-    if (await indexReads(root, index, seen.since())) take(states.changed(Date.now()));
+    await git.compared(seen.heard);
+    // What is heard from here on moved after the question, and is for the next look.
+    let looked = await see(tracked.look(question, withRules(seen.since()), git.partial, Date.now()));
+    while (looked.again !== undefined) looked = await see(looked.again);
+    if (stopping) return;
+    for (const { question: asked, list } of looked.lists) giveList(index, asked, list);
+    for (const asked of looked.without) letGo(index, asked);
+    if (looked.followUps || await indexReads(root, index, looked.paths)) take(states.changed(Date.now()));
+    for (const asked of looked.waits) take(states.asked(asked, Date.now()));
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
   let soon: NodeJS.Timeout | undefined;
-  const lookNow = (then?: () => void): void => {
+  const lookNow = (question?: Question): void => {
     clearTimeout(soon);
     soon = undefined;
-    looks = looks.then(look).then(then);
+    looks = looks.then(() => look(question));
   };
   const tell = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);
@@ -68,7 +91,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   let tree: Watcher;
   try {
-    tree = await hearTree(root, index, git, { moved: tell, asked: (question) => lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); }) }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;
@@ -99,11 +122,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   return EXIT_CLEAN;
 }
 
-/** `variance index --wait` as a process of its own. */
-function indexed(root: string, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
+/** Update the source index and, for ordinary questions, the follow-ups too. With `again`, git lists every file, not only what Watchman says moved. */
+function indexed(root: string, mode: string, again: boolean, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
   return new Promise((resolve) => {
     let said = '';
-    const child = launch(['index', '--wait'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = launch(['index', mode], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: again ? { ...process.env, VARIANCE_AUTHORITY_LIST_AGAIN: '1' } : process.env });
     started(child);
     // Which of the two carries the reason depends on what failed.
     for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', (text: string) => { said += text; });

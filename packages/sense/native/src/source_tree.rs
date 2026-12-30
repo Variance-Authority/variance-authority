@@ -144,8 +144,13 @@ fn additions<'l>(layers: &'l [Layer], folded: &HashMap<&'l str, (usize, usize)>,
         .collect()
 }
 
+/// The graph described by the current index.
+pub(crate) fn tree(layers: &[Layer], mocking: &Mocking) -> Vec<u8> {
+    tree_with_globs(layers, mocking, &[])
+}
+
 /// `globbed` are edges by a pattern to files a change took away, which the index no longer holds.
-pub(crate) fn tree(layers: &[Layer], mocking: &Mocking, globbed: &[GlobImport]) -> Vec<u8> {
+pub(crate) fn tree_with_globs(layers: &[Layer], mocking: &Mocking, globbed: &[GlobImport]) -> Vec<u8> {
     let folded = fold(layers);
     let added = additions(layers, &folded, mocking);
     let mut files: Collected = Collected::default();

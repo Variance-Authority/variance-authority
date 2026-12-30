@@ -7,7 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::change_tree::change_tree;
+use crate::cli::daemon::{self, DaemonChanges};
+use crate::file_stamp::Stamp;
 use crate::index_chain::{read_chain, OpenedChain};
+use crate::off_thread::{off_thread_on_libuv, OffThread};
+use napi_derive::napi;
 use crate::resolve::Tsconfig;
 use crate::source_query::{RuntimeTree, SourceTree};
 use crate::source_tree::{self, Mocking};
@@ -23,19 +27,23 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, changed: &[Str
     let published = crate::published_index::source_index(root)?;
     let root = root.to_str()?;
     let index = published.to_str()?;
-    let updated = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])
-        .and_then(|request| super::super::source::refresh(&request, root, index, &tsconfig, no_git, None));
-    let refused = match updated {
-        Some(Ok(fresh)) => fresh.refused,
-        Some(Err(error)) => Some(error.to_string()),
-        None => Some("nothing listed the source files".to_owned()),
+    let refused = if !no_git && matches!(daemon::caught_up(&published, daemon::Kind::Source), Some(Ok(()))) {
+        None
+    } else {
+        match change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])
+            .and_then(|request| super::super::source::refresh(&request, root, index, &tsconfig, no_git, None))
+        {
+            Some(Ok(fresh)) => fresh.refused,
+            Some(Err(error)) => Some(error.to_string()),
+            None => Some("nothing listed the source files".to_owned()),
+        }
     };
     let stale = refused.map(|why| format!("the source index at {index} could not be updated to the checkout: {why}"));
     // A recovered prefix can answer browsing questions, but cannot justify skipping a test.
     let chain = OpenedChain::whole(read_chain(index).ok()??).ok()?;
     let mocking = Mocking::at(root, tsconfig.clone(), super::super::source::code_extensions());
     let globbed = crate::glob_importers::matching(chain.layers(), changed, &mocking.code);
-    let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking, &globbed), "").ok()?;
+    let tree = SourceTree::read(&source_tree::tree_with_globs(chain.layers(), &mocking, &globbed), "").ok()?;
     let cuts = source_tree::mock_cuts(chain.layers(), root, tsconfig);
     let tree = RuntimeTree::new(tree, &cuts).with_uses(chain);
     Some(Indexed { tree, stale })
@@ -46,68 +54,137 @@ pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, changed: &[Str
 pub(super) struct Worktree {
     root: PathBuf,
     borrowing: OsString,
+    /// Whether the names were enough, and nothing else in the checkout was looked at.
+    #[cfg(test)]
+    by_name: bool,
+    beside: Option<String>,
     tree: String,
-    _scratch: tempfile::TempDir,
-    unread: Option<String>,
+    scratch: tempfile::TempDir,
+}
+
+/// JavaScript owns the private tree until it closes the snapshot.
+#[napi(object, object_from_js = false)]
+pub struct PrivateTree {
+    pub tree: String,
+    pub alternate: String,
+    pub scratch: String,
+    pub beside: Option<String>,
+}
+
+/// Wait for the daemon off the JavaScript thread before capturing the checkout.
+/// bound: one private index and the paths that differ from HEAD
+#[napi(ts_return_type = "Promise<PrivateTree>")]
+pub fn selection_tree(root: String, no_git: bool) -> napi::bindgen_prelude::AsyncTask<OffThread<PrivateTree>> {
+    off_thread_on_libuv(move || Worktree::capture(Path::new(&root), no_git).and_then(Worktree::into_snapshot).map_err(napi::Error::from_reason))
+}
+
+/// A synchronous snapshot for a reader that has no daemon barrier.
+/// bound: one private index and the paths that differ from HEAD
+#[napi]
+pub fn snapshot_tree(root: String) -> napi::Result<PrivateTree> {
+    Worktree::capture(Path::new(&root), true).and_then(Worktree::into_snapshot).map_err(napi::Error::from_reason)
+}
+
+/// Where git keeps `name` for the checkout at `root`.
+fn private_path(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let at = root.to_str().ok_or("invalid checkout path")?;
+    let bytes = crate::git::answer(at, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
+    Ok(root.join(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?.trim_end_matches(['\r', '\n'])))
 }
 
 impl Worktree {
+    fn into_snapshot(self) -> Result<PrivateTree, String> {
+        let alternate = self.borrowing.into_string().map_err(|_| "invalid alternate object path")?;
+        let scratch = self.scratch.path().to_str().ok_or("invalid temporary directory")?.to_owned();
+        let _ = self.scratch.keep();
+        Ok(PrivateTree { tree: self.tree, alternate, scratch, beside: self.beside })
+    }
+
     pub(super) fn notes(&self) -> impl Iterator<Item = String> {
         self.beside().into_iter()
     }
 
     pub(super) fn beside(&self) -> Option<String> {
-        self.unread.as_ref().map(|why| format!("git could not read part of the working state, which selects no test file: {why}"))
+        self.beside.as_ref().map(|why| format!("git could not read part of the working state, which selects no test file: {why}"))
     }
 
-    pub(super) fn take(root: &Path, _no_git: bool) -> Option<Self> {
+    pub(super) fn take(root: &Path, no_git: bool) -> Option<Self> {
+        Self::capture(root, no_git).ok()
+    }
+
+    fn capture(root: &Path, no_git: bool) -> Result<Self, String> {
+        let index = private_path(root, "index")?;
+        let asked = crate::file_stamp::stamp(&index);
+        let changes = if no_git { None } else { crate::published_index::source_index(root).and_then(|at| daemon::changes(&at)) };
+        Self::staged(root, &index, asked, changes)
+    }
+
+    /// The tree of `root` with `changes` staged, or everything that differs where no daemon named them.
+    /// They are what differs from git's `index` as it was `asked`, so another index by now is staged whole.
+    fn staged(root: &Path, real_index: &Path, asked: Option<Stamp>, changes: Option<DaemonChanges>) -> Result<Self, String> {
         use std::fs::{self, File, FileTimes};
 
-        let root_text = root.to_str()?;
-        let git_path = |name: &str| {
-            let bytes = crate::git::git(root_text, &["rev-parse", "--path-format=absolute", "--git-path", name], None)?;
-            Some(root.join(std::str::from_utf8(&bytes).ok()?.trim_end_matches(['\r', '\n'])))
-        };
-        let real_index = git_path("index")?;
-        let real_objects = git_path("objects")?;
-        let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().ok()?;
+        let real_objects = private_path(root, "objects")?;
+        let io = |e: std::io::Error| e.to_string();
+        let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().map_err(io)?;
         let objects = scratch.path().join("objects");
         let index = scratch.path().join("index");
-        let stamp = fs::metadata(&real_index).ok()?;
-        fs::create_dir(&objects).ok()?;
-        fs::copy(real_index, &index).ok()?;
-        File::options()
-            .write(true)
-            .open(&index)
-            .ok()?
-            .set_times(FileTimes::new().set_accessed(stamp.accessed().ok()?).set_modified(stamp.modified().ok()?))
-            .ok()?;
+        let stamp = fs::metadata(real_index).map_err(io)?;
+        fs::create_dir(&objects).map_err(io)?;
+        fs::copy(real_index, &index).map_err(io)?;
+        File::options().write(true).open(&index).map_err(io)?
+            .set_times(FileTimes::new().set_accessed(stamp.accessed().map_err(io)?).set_modified(stamp.modified().map_err(io)?))
+            .map_err(io)?;
+        let changes = changes.filter(|_| asked.is_some() && asked == crate::file_stamp::stamp(real_index));
         let inherited = std::env::var_os("GIT_ALTERNATE_OBJECT_DIRECTORIES");
         let alternate = |first: &Path| {
-            std::env::join_paths(
-                std::iter::once(first.to_owned()).chain(inherited.as_ref().into_iter().flat_map(std::env::split_paths)),
-            )
-            .ok()
+            std::env::join_paths(std::iter::once(first.to_owned()).chain(inherited.as_ref().into_iter().flat_map(std::env::split_paths)))
+                .map_err(|e| e.to_string())
         };
         let writing = alternate(&real_objects)?;
         let borrowing = alternate(&objects)?;
-        let mut unread = None;
-        let mut git = |args: &[&str]| {
+        let mut beside = None;
+        let mut git = |args: &[&str], stdin: Stdio| {
             let mut command = Command::new("git");
-            command.current_dir(root).args(args).stdin(Stdio::null());
+            command.current_dir(root).args(args).stdin(stdin);
             command.env("GIT_INDEX_FILE", &index).env("GIT_OBJECT_DIRECTORY", &objects);
-            let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().ok()?;
+            let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().map_err(io)?;
             if !out.status.success() {
+                let said = String::from_utf8_lossy(&out.stderr).lines().collect::<Vec<_>>().join("; ");
                 if args[0] != "add" || out.status.code() != Some(1) {
-                    return None;
+                    return Err(said);
                 }
-                unread = Some(String::from_utf8_lossy(&out.stderr).lines().collect::<Vec<_>>().join("; "));
+                beside = Some(said);
             }
-            Some(out.stdout)
+            Ok(out.stdout)
         };
-        git(&["add", "-A", "--ignore-errors"])?;
-        let tree = String::from_utf8(git(&["write-tree"])?).ok()?.trim().to_owned();
-        Some(Self { root: root.to_owned(), borrowing, tree, _scratch: scratch, unread })
+        // By path rather than `git add`, which matches each name against the whole index and loses to adding everything.
+        let mut named = |changes: DaemonChanges| -> Result<(), String> {
+            let mut stage = |names: Vec<String>, how: &[&str]| -> Result<(), String> {
+                if names.is_empty() { return Ok(()); }
+                let list = scratch.path().join("names");
+                fs::write(&list, names.join("\0")).map_err(io)?;
+                git(&[&["update-index", "-z"], how, &["--stdin"]].concat(), File::open(&list).map_err(io)?.into()).map(drop)
+            };
+            // What went comes first, so a folder can take the place of a file. It leaves the index though git may ignore a file still there.
+            stage(changes.gone, &["--force-remove"])?;
+            // A nested repository is listed with a slash.
+            stage(changes.changed.into_iter().map(|name| name.trim_end_matches('/').to_owned()).collect(), &["--add", "--remove"])
+        };
+        let by_name = changes.is_some_and(|changes| named(changes).is_ok());
+        if !by_name {
+            git(&["add", "-A", "--ignore-errors"], Stdio::null())?;
+        }
+        let tree = String::from_utf8(git(&["write-tree"], Stdio::null())?).map_err(|e| e.to_string())?.trim().to_owned();
+        Ok(Self {
+            root: root.to_owned(),
+            borrowing,
+            #[cfg(test)]
+            by_name,
+            tree,
+            scratch,
+            beside,
+        })
     }
 
     /// `git diff-tree` between two trees, the checkout's own where `to` names none.

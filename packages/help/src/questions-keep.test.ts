@@ -95,6 +95,20 @@ describe('keeping the questions over a listing of the checkout', () => {
     expect(help.readWorkspaceManifests).not.toHaveBeenCalled();
   });
 
+  it('keeps them after an edit was published over them, and still asks every path the manifests were read at', async () => {
+    write('packages/a/src/index.ts', 'export const see = 2;\nexport const seen = 3;\n');
+    expect(await indexed()).toMatchObject({ kept: false });
+    expect(await published()).toEqual(await cold());
+    vi.mocked(help.readWorkspaceManifests).mockClear();
+
+    expect(await indexed()).toMatchObject({ kept: true });
+    expect(help.readWorkspaceManifests).not.toHaveBeenCalled();
+
+    write('packages/b/gen/index.d.ts', 'export declare const generated: number;\n');
+    expect(await indexed()).toMatchObject({ kept: false });
+    expect(await published()).toEqual(await cold());
+  });
+
   it.each([
     ['a manifest', () => write('packages/b/package.json', JSON.stringify({ name: 'b', exports: { '.': './src/index.ts', './again': './src/index.ts' } }))],
     ['the members', () => write('packages/c/package.json', JSON.stringify({ name: 'c', exports: './src/index.ts' }))],

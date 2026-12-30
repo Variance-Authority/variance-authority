@@ -107,11 +107,10 @@ export interface StoreMeta {
   readonly packagesDigest?: string;
 }
 
-/** A store's rows and its head, and the digest of the export list it was encoded from. */
+/** A store's rows and its head. */
 export interface EncodedStore {
   readonly bytes: Uint8Array;
   readonly head: Uint8Array;
-  readonly exported: string;
 }
 
 /** One opening the workspace publishes: its `<package> .<subpath>` key, and the repo-relative file its entry is read from. */
@@ -159,8 +158,6 @@ export interface HelpPublish {
    * resolves — kept beside the READMEs, so a keep asks the disk the same rather than read the manifests.
    */
   readonly observed?: readonly CheckoutLook[];
-  /** Where the store will be published: a small change since the rows standing there is encoded as a layer over them. */
-  readonly over?: string;
 }
 
 /** The store's rows and head, and the tree's bytes when the reading drew it, under its digest. */
@@ -169,8 +166,10 @@ export interface HelpEncoded {
   readonly head: Uint8Array;
   readonly tree?: Uint8Array | null;
   readonly graphDigest: string;
-  /** When `store` is a layer rather than rows: the digest of the rows at `over` it lies over, which `layerHelpStore` takes. */
+  /** When `store` is a layer rather than rows: the digest of the rows it lies over, which `layerHelpStore` takes. */
   readonly base?: string | null;
+  /** What an index prints once this is published, with why the whole index was read where it says so; none for a value no index published. */
+  readonly line?: string | null;
 }
 
 /** The chain's answer for a Help value; nothing it holds crosses into JavaScript. */
@@ -180,7 +179,9 @@ export interface HelpReading {
    * each hands out, their uses and what a README says of them, and encoded.
    * Throws with the first export whose declaration the reading cannot say: a
    * name nothing in its file binds, or one the file it leads to does not hand out.
+   * The tree is there unless `graphDigest` names one the caller publishes.
    */
+  publish(options: HelpPublish & { readonly graphDigest?: undefined }): Promise<HelpEncoded & { readonly tree: Uint8Array }>;
   publish(options: HelpPublish): Promise<HelpEncoded>;
 }
 
@@ -220,6 +221,7 @@ export interface NativeHelp {
   /** The chain at `index`, read and checked once, for the readers below to share. */
   openIndex?(index: string): OpenedIndex;
   readHelp?(root: string, index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], drawn: boolean, tsconfig: string | boolean | null, code: string[]): Promise<HelpReading | null>;
+  publishIndexHelp?(index: string, entries: HelpEntry[], published: string[], unentered: string[], declared: string[], tsconfig: string | boolean | null, code: string[], over: string, options: HelpPublish): Promise<(HelpEncoded & { readonly tree: Uint8Array }) | null>;
   encodeHelpStore?(store: HelpStore, exported: NamedExport[], meta: StoreMeta | null): EncodedStore;
   publishHelpStore?(at: string, rows: Uint8Array, head: Uint8Array): string;
   restampHelpStore?(at: string, rows: string, generatedAt: string): Uint8Array | null;
@@ -308,7 +310,22 @@ export function readHelp(
   return entry('readHelp')(root, index, [...entries], [...targets.published], [...targets.unentered], [...targets.declared], drawn, ...mocking(root));
 }
 
-/** The store of `store` and `exported`, stamped with `meta` when it is published, and the digest of `exported`. */
+/**
+ * The store and the graph of the index at `index`, for `entries` and `targets` as {@link readHelp} takes them: a layer
+ * over the store published at `over` that reads what moved since its rows were written, where they allow one,
+ * and otherwise rows of its own; `null` when no index was published.
+ */
+export function publishIndexHelp(
+  index: string,
+  over: string,
+  entries: readonly HelpEntry[],
+  targets: { readonly published: Iterable<string>; readonly unentered: Iterable<string>; readonly declared: Iterable<string> },
+  options: HelpPublish,
+): Promise<(HelpEncoded & { readonly tree: Uint8Array }) | null> {
+  return entry('publishIndexHelp')(index, [...entries], [...targets.published], [...targets.unentered], [...targets.declared], ...mocking(options.readmeRoot), over, options);
+}
+
+/** The store of `store` and `exported`, stamped with `meta` when it is published. */
 export function encodeHelpStore(store: HelpStore, exported: readonly NamedExport[], meta?: StoreMeta): EncodedStore {
   return entry('encodeHelpStore')(store, [...exported], meta ?? null);
 }

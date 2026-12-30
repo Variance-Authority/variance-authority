@@ -9,7 +9,7 @@ replays('lets a question go when the index holds its edits: $steps', cases, asyn
   const states = machine();
   const take: Readonly<Record<string, () => Step>> = {
     moved: () => states.changed(0),
-    asked: () => states.asked('q', 0),
+    asked: () => states.asked({ kind: 'index', name: 'q' }, 0),
     rested: () => states.rested(false, 0),
     updated: () => states.ended(true, 0),
     failed: () => states.ended(false, 0),
@@ -25,7 +25,7 @@ replays('lets a question go when the index holds its edits: $steps', cases, asyn
       due = undefined;
     }
     const { answer, next } = take[step]!();
-    if (answer?.questions.includes('q') === true) said = answer.updated ? 'current' : 'failed';
+    if (answer?.questions.some(({ name }) => name === 'q') === true) said = answer.updated ? 'current' : 'failed';
     if (next === 'update') updates += 1;
     if (next !== undefined) due = next === 'update' ? 'update' : 'rest';
   }

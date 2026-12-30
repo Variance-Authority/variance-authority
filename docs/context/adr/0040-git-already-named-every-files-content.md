@@ -115,8 +115,10 @@ moved reported as still. `ls-tree` plus a porcelain overlay says what is on disk
 and a class of bug where the answer depends on what the process saw while it was
 running. CI has no previous process, and CI is where this has to be fast.
 `variance daemon` ([spec 0056](../../specs/0056-a-session-daemon-keeps-the-index-current.md))
-does not reopen this: its watcher says when to update, the update still asks git
-what moved, and CI runs none.
+does not reopen this: its watcher says when to update and which paths to ask git
+about, git still says what moved, and CI runs none. A test run takes the daemon's
+list only when git read it after the question; in any other case it asks git
+about the whole checkout itself.
 
 **One cache keyed by digest for everything, records included.** Rejected, and it
 was the first draft: it is wrong. Two runs where the same file has the same bytes

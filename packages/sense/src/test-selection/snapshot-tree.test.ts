@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { snapshotTree, workingTree } from './own-layer.js';
+import { describe, expect, it, vi } from 'vitest';
+import * as addon from '../addon.js';
+import { stageableChanges, stageableChangesAmong, workingTreeChanges } from '../working-tree-changes.js';
+import { selectionTree, snapshotTree, workingTree } from './own-layer.js';
 
 /**
  * The tree of the working state is written through a copy of the index, so
@@ -12,6 +14,57 @@ import { snapshotTree, workingTree } from './own-layer.js';
  * changed within the same tick, and git reads its content.
  */
 describe('the tree of the working state', () => {
+  it('checks literal candidates and refuses a partial answer for an embedded repository', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+    try {
+      git('init', '--quiet');
+      writeFileSync(join(root, '.gitattributes'), '*.ts text eol=lf\n');
+      writeFileSync(join(root, 'old.ts'), 'old\n');
+      writeFileSync(join(root, 'data.json'), '{}');
+      git('add', '-A');
+      git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base');
+      git('rm', '-q', 'data.json');
+      writeFileSync(join(root, 'data.json'), '[]');
+      rmSync(join(root, 'old.ts'));
+      mkdirSync(join(root, 'old.ts'));
+      writeFileSync(join(root, '[new].ts'), 'new\r\n');
+      const paths = await stageableChangesAmong(root, ['old.ts', 'data.json', '[new].ts']);
+      expect(paths).toEqual({ changed: ['[new].ts', 'data.json'], gone: ['old.ts'] });
+      // A run told by the daemon and one that looks for itself land the same names.
+      expect(await workingTreeChanges(root, '')).toEqual(paths);
+      expect(await stageableChangesAmong(root, [])).toEqual({ changed: [], gone: [] });
+      git('init', '-q', 'sub');
+      git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'base');
+      expect(await stageableChangesAmong(root, ['sub'])).toBeUndefined();
+      expect(await stageableChanges(root)).toBeUndefined();
+      git('add', 'sub');
+      git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'track sub', '--', 'sub');
+      git('-C', 'sub', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '--allow-empty', '-qm', 'move');
+      expect(await stageableChangesAmong(root, ['sub/file'])).toBeUndefined();
+      git('config', 'diff.ignoreSubmodules', 'all');
+      expect((await stageableChanges(root))?.changed).toContain('sub');
+      expect(await stageableChangesAmong(root, ['sub'])).toEqual({ changed: ['sub'], gone: [] });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('names no changes where a path is not text', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
+    const git = (args: string[], input?: Buffer) => execFileSync('git', args, { cwd: root, encoding: 'utf8', input }).trim();
+    try {
+      git(['init', '--quiet']);
+      const blob = git(['hash-object', '-w', '--stdin'], Buffer.from('export {};\n'));
+      // Not every file system takes the name, so git's index alone holds the file, and the checkout lacks it.
+      git(['update-index', '-z', '--index-info'], Buffer.from(`100644 ${blob}\tna\xffme.ts\0`, 'latin1'));
+      git(['-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base']);
+      expect(await stageableChanges(root)).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('holds an edit of the same size made in the second the file was staged', () => {
     const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -127,12 +180,24 @@ describe('the tree of the working state', () => {
     expect(snapshot.beside).toContain("'vendor/empty/' does not have a commit checked out");
   });
 
-  it('says what git said when it cannot write the tree at all', () => {
+  it('says what git said when it cannot write the tree at all', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
     execFileSync('git', ['init', '--quiet'], { cwd: root });
     writeFileSync(join(root, '.git', 'index'), 'no index');
 
     expect((snapshotTree(root) as { unwritten: string }).unwritten).toContain('index file');
+    await expect(selectionTree(root, false)).resolves.toMatchObject({ unwritten: expect.stringContaining('index file') });
+  });
+
+  it('reports why the scanner could not capture the checkout', async () => {
+    const loader = vi.spyOn(addon, 'native').mockReturnValue(undefined);
+    const refusal = vi.spyOn(addon, 'nativeRefusal').mockReturnValue('unsupported platform');
+    try {
+      await expect(selectionTree('.', false)).resolves.toEqual({ unwritten: 'unsupported platform' });
+    } finally {
+      loader.mockRestore();
+      refusal.mockRestore();
+    }
   });
 
   it('is absent in a directory git does not hold', () => {

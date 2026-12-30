@@ -60,7 +60,7 @@ fn snapshot_of(root: &str, compared: bool, before: Option<&worktree_moved::Befor
     if index_stamp.is_none() && checkout.index.try_exists().ok()? { return None; }
     let (inventory, listed) = std::thread::scope(|scope| {
         let listed = scope.spawn(|| configured(root));
-        (summed(Sum::Inventory, || inventory::read(&checkout)), listed.join().ok())
+        (summed(Sum::Inventory, || inventory::read(&checkout, false)), listed.join().ok())
     });
     let inventory = inventory?;
     let listed = listed?;
@@ -494,4 +494,4 @@ pub(crate) mod worktree_untracked;
 mod tests;
 
 #[path = "git_inventory.rs"]
-mod inventory;
+pub(crate) mod inventory;

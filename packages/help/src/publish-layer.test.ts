@@ -107,6 +107,26 @@ describe('publishing the questions after a one-file edit', () => {
     expect(await readWorkspaceSnapshot(root, { index })).toEqual(layered);
   });
 
+  it('is a layer when a manifest changed in nothing it offers', async () => {
+    const listed = async () => {
+      const { listing } = await updateSourceIndex(root, { index });
+      expect(listing).toBeDefined();
+      return publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN, listing: listing! });
+    };
+    write(`packages/${name(7)}/src/index.ts`, 'export const widget7 = 7;\n');
+    await listed();
+    write(`packages/${name(9)}/package.json`, JSON.stringify({ name: name(9), exports: { '.': './src/index.ts' }, scripts: { test: 'vitest' } }));
+    write(`packages/${name(7)}/src/index.ts`, "export const widget7 = 7;\nexport const added7 = 'added';\n");
+
+    expect(await listed()).toMatchObject({ kept: false, line: `questions: published at ${workspaceSnapshotPath(index)}` });
+
+    expect((await published()).layer).toBeDefined();
+    const layered = await readWorkspaceSnapshot(root, { index });
+    rmSync(workspaceSnapshotPath(index));
+    await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
+    expect(await readWorkspaceSnapshot(root, { index })).toEqual(layered);
+  });
+
   it('answers a name question over the layer as over a store published whole, and merges nothing', async () => {
     await edited();
     const answers = async () => {

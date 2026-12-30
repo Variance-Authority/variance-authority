@@ -7,6 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import { native, nativeRefusal } from './addon.js';
+import { writtenByRun } from './test-selection/seam-files.js';
 
 /** Where the daemon of the index at `index` keeps its files; native names them, because it asks with them too. */
 export function daemonPlaces(index: string): DaemonPlaces {
@@ -20,8 +21,24 @@ export interface DaemonPlaces {
   readonly hold: string;
   /** The file it holds locked for questions to find. */
   readonly runs: string;
-  /** The folder questions leave their files in. */
+  /** The folder questions for the index leave their files in. */
   readonly questions: string;
+  /** The folder questions for the index without its follow-ups leave theirs in. */
+  readonly sources: string;
+  /** The folder runners leave theirs in, for the changed files. */
+  readonly selections: string;
+}
+
+/** A question left for the daemon: what it waits for, and the name of its file in the folder of that kind. */
+export interface Question {
+  /** The index and its follow-ups, the index alone, or the changed files for a selection, which wait for no index. */
+  readonly kind: 'index' | 'source' | 'selection';
+  readonly name: string;
+}
+
+/** The folder a list of ignore rules or attributes at `path` is about, empty at the top; undefined for any other file. */
+export function ruledFolder(path: string): string | undefined {
+  return native()!.ruledFolder(path) ?? undefined;
 }
 
 /** Tell questions that this process keeps the index at `index`, until it lets go or ends. Only for the one that holds `DaemonPlaces.hold`. */
@@ -71,11 +88,31 @@ export async function gitState(root: string): Promise<GitState | undefined> {
 
 /**
  * Whether the index at `index` is read from any of `paths`, relative to `root`:
- * the checkout's own files, the installed packages, and what decides which files
- * git lists. Undefined paths, and what nobody can say, count as read.
+ * the checkout's own files, which packages are installed, and what decides
+ * which files git lists. Nothing else git ignores is read. Undefined paths, and
+ * what nobody can say, count as read. What a test run writes for itself is not
+ * read, so the run does not wait for it.
  */
 export async function indexReads(root: string, index: string, paths: readonly string[] | undefined): Promise<boolean> {
-  return await native()?.indexReads(root, index, paths && [...paths]) ?? true;
+  return await native()?.indexReads(root, index, paths?.filter((path) => !writtenByRun(root, path))) ?? true;
+}
+
+/** How every file git tracks in a checkout looked when it was last seen. */
+export interface FilesSeen {
+  /** `paths`, relative to the checkout, are seen as they look now; without them, every file git tracks. Returns those of `paths` that were seen before and moved since. */
+  saw(paths?: string[]): Promise<string[]>;
+  /** Of the tracked files and `known`, those that moved since they were seen; `null` until all were seen once. */
+  moved(known: string[]): Promise<string[] | null>;
+}
+
+/**
+ * How every file git tracks in the checkout at `root` looked when it was last seen, a link as itself: equal while the
+ * file is not written, replaced or moved. A submodule looks like the commit it has checked out.
+ */
+export function filesSeen(root: string): FilesSeen {
+  const addon = native();
+  if (addon === undefined) throw new Error(`\`variance daemon\` needs the native addon, which did not load: ${nativeRefusal()}`);
+  return new addon.FilesSeen(root);
 }
 
 /** What Watchman says moved below a checkout. */
@@ -104,7 +141,7 @@ export interface TreeTold {
   /** The files that moved, relative to the checkout; absent when nobody can say which. */
   readonly files?: readonly string[];
   /** The questions left after they moved. */
-  readonly asked: readonly string[];
+  readonly asked: readonly Question[];
   /** Why the checkout is not watched, the first time. */
   readonly said?: string;
 }

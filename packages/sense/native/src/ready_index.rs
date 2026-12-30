@@ -55,7 +55,7 @@ pub(crate) fn readied(index: &str) -> Result<bool, String> {
 }
 
 /// Whether a layer of `over` beside a base of `under` is folded into it: the questions' store weighs its layer by
-/// the same share (`help_store::encode_over`).
+/// the same share (`help_store::outgrown`).
 pub(crate) fn worth_folding(over: usize, under: usize) -> bool {
     over as f64 >= SHARE * under as f64
 }

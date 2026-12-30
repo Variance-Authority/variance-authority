@@ -6,9 +6,9 @@
 
 // compass: variance-authority.reach.source-index
 
-import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { filesSeen, gitState, ruledFolder, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type Question, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
-import { questions } from './daemon.js';
+import { questions, type Moved as MovedPath } from './daemon.js';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
 export type Moved = (paths: readonly string[] | undefined) => void;
@@ -16,7 +16,7 @@ export type Moved = (paths: readonly string[] | undefined) => void;
 export interface Heard {
   readonly moved: Moved;
   /** Somebody asked, and every change made before the question has been told. Once for each question. */
-  readonly asked: (question: string) => void;
+  readonly asked: (question: Question) => void;
 }
 
 export interface Watcher {
@@ -45,11 +45,11 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   // From the loss of Watchman until the system's own watch is set, nobody says what moved.
   let unwatched = false;
 
-  const ask = (question: string): void => {
+  const ask = (question: Question): void => {
     if (unwatched || partial) heard.moved(undefined);
     heard.asked(question);
   };
-  const hear = (question: string): void => {
+  const hear = (question: Question): void => {
     if (!known.first(question)) return;
     if (teller === undefined) ask(question);
     else void teller.settled().then(() => ask(question));
@@ -97,6 +97,10 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   };
 }
 
+/** Each of `paths` with the folder whose files git lists by the rules in it. */
+export const withRules = (paths: readonly string[] | undefined): readonly MovedPath[] | undefined =>
+  paths?.map((path) => ({ path, rules: ruledFolder(path) }));
+
 /** What git reads before it lists the checkout at `root`. */
 export interface GitHeard {
   /** Whether the checkout is one folder of a repository. */
@@ -104,19 +108,62 @@ export interface GitHeard {
   /** Whether git is rewriting the checkout now. */
   busy(): boolean;
   /** Tells that something moved, when it did since the last comparison. What git could not read counts as moved. */
-  compared(): Promise<void>;
+  compared(moved: Moved): Promise<void>;
 }
 
-export async function hearGit(root: string, moved: Moved): Promise<GitHeard> {
+export async function hearGit(root: string): Promise<GitHeard> {
   let state = await gitState(root);
   const repository = state !== undefined;
   return {
     partial: state?.partial === true,
     busy: () => state?.busy() === true,
-    compared: async () => {
+    compared: async (moved) => {
       if (!repository || state?.moved() === false) return;
-      state = await gitState(root);
       moved(undefined);
+      state = await gitState(root);
+    },
+  };
+}
+
+/** What git says differs from the commit. */
+interface Listed {
+  readonly changed: readonly string[];
+}
+
+/** What git read, and what moved beside it. */
+export interface Read<T> {
+  readonly changes: T | undefined;
+  /** Of the files told, those that moved since they were last seen. */
+  readonly moved: readonly string[];
+  /** The files that moved and nobody told: git may have read each before that. Undefined where nobody can say. */
+  readonly found: readonly string[] | undefined;
+}
+
+/** What moved and no watcher told: a write through a memory map is told once the map is closed. */
+export interface Unheard {
+  /**
+   * What git says about `told`, or about everything without it. A file is stamped before git reads it, so an edit
+   * after that is found by the next question.
+   */
+  read<T extends Listed>(told: readonly string[] | undefined, git: () => Promise<T | undefined>): Promise<Read<T>>;
+  /** The same, and every tracked file and those `known` are looked at beside git, for what moved and was not told. */
+  sweep<T extends Listed>(told: readonly string[], known: readonly string[], git: () => Promise<T | undefined>): Promise<Read<T>>;
+}
+
+export function unheard(root: string): Unheard {
+  const files = filesSeen(root);
+  return {
+    read: async (told, git) => {
+      const moved = await files.saw(told && [...told]);
+      const changes = await git();
+      // Git told of these just now, and each stays in the list that the next question has git read.
+      if (told === undefined && changes !== undefined) await files.saw([...changes.changed]);
+      return { changes, moved, found: [] };
+    },
+    sweep: async (told, known, git) => {
+      const moved = await files.saw([...told]);
+      const [changes, found] = await Promise.all([git(), files.moved([...known])]);
+      return { changes, moved, found: found ?? undefined };
     },
   };
 }

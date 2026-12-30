@@ -95,6 +95,7 @@ mod change_names;
 mod change_tree;
 mod held;
 mod file_stamp;
+mod files_seen;
 #[cfg(unix)]
 mod held_listing;
 mod help;
