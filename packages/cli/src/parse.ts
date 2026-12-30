@@ -226,6 +226,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   // `run --subject` would run the whole suite and report success.
   const flags = readFlags(argv.slice(1), first, flagsFor(first), synopsisFor(first), first === 'ask' ? 'keep' : 'refuse', first === 'ask' ? PATTERNED : undefined);
   const config = resolve(flags.values.get('--config') ?? DEFAULT_CONFIG);
+  const named = { config, ...(flags.values.has('--config') ? { configNamed: true } : {}) };
 
   switch (first) {
     case 'run': {
@@ -305,7 +306,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     case 'reach': return parseReachArgs(flags);
     case 'trace': return parseTraceArgs(flags);
     case 'view': return parseViewArgs(flags);
-    case 'share': return parseShareArgs(flags, config);
+    case 'share': return parseShareArgs(flags, named);
     case 'collect': return parseCollectArgs(flags, config);
     case 'carry': return parseCarryArgs(flags);
     case 'job': return parseJobArgs(flags);
@@ -428,8 +429,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
       noPositionals(flags.positionals, 'serve');
       return {
         command: 'serve',
-        config,
-        ...(flags.values.has('--config') ? { configNamed: true } : {}),
+        ...named,
         ...(flags.present.has('--just-answer') ? { justAnswer: true as const } : {}),
       };
 

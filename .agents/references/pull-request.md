@@ -143,7 +143,8 @@ a blocking finding. A finding still marked blocking after the second round is yo
 decide: fix it, or set it aside. An Alignment finding is set aside only with a
 measurement or a failing case in the body that shows why the rule does not
 hold here: CodeRabbit judges the pushed diff by the same rules, and a reason
-without one fails the `alignment` check. Every finding not fixed is named in the body
+without one fails the `alignment` check. That holds for a second computation or a
+one-caller function even where the reviewer marked it not blocking. Every finding not fixed is named in the body
 with the reason it was set aside.
 
 A diff-mode rejection that the idea review could have seen is an escape: it
