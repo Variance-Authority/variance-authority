@@ -41,6 +41,9 @@ selects less than an import graph. [How test selection works](selecting.md)
 sets it up in CI, and [What a skipped test promises](selection-safety.md) says
 exactly when a test is left out.
 
+To see what it would leave out of your own pull requests while the whole suite
+still runs, [try it before it skips anything](selection-safety.md#try-it-before-it-skips-anything).
+
 ## 3. Let the next push run only what it changed
 
 Each push to a pull request lands on a fresh CI machine, so measured from main's
