@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { routeCollector, type Collector, type Plan } from './index.js';
+import { routeCollector, type Collected, type Collector, type Plan } from './index.js';
 
 /**
  * The `list` arm, driven against pages a real server served.
@@ -39,6 +39,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/prose': `<!doctype html><html><body>
       <article data-variance-exclude="a long markdown document"></article>
       <main id="app"><p>Prose</p></main></body></html>`,
+  '/rootless': `<!doctype html><html><body><h1>Another layout</h1></body></html>`,
 };
 
 let server: Server | undefined;
@@ -98,6 +99,29 @@ afterAll(async () => {
   server?.closeAllConnections();
   if (server !== undefined) await new Promise<void>((resolve) => server!.close(() => resolve()));
 });
+
+/** What a collector with these roots answers for each route, in order. A route is `page/<path>`. */
+async function collectWithRoots(roots: readonly string[], ids: readonly string[]) {
+  const own = await routeCollector({
+    routes: Object.fromEntries(ids.map((id) => [id, `${base}/${id.slice('page/'.length)}`])),
+    roots,
+  })({
+    config: {
+      viewport: { width: 800, height: 600, deviceScaleFactor: 1, colorScheme: 'light' },
+    },
+    plan: { subjects: ids.map((id) => ({ subject: { id, kind: 'route' } })), notObserved: [], warnings: [] },
+  });
+
+  try {
+    const answers: PromiseSettledResult<Collected>[] = [];
+    for (const planned of (await own.plan()).subjects) {
+      answers.push(...(await Promise.allSettled([own.collect(planned)])));
+    }
+    return answers;
+  } finally {
+    await own.close();
+  }
+}
 
 const chromium_ = BROWSER_AVAILABLE ? describe : describe.skip;
 
@@ -276,6 +300,28 @@ chromium_('a run over routes', () => {
       ok: false,
       excluded: true,
       because: 'the page excludes itself (`data-variance-exclude`): a long markdown document',
+    });
+  });
+
+  it('refuses a page that holds none of the roots, naming them and the address, and observes the next route', async () => {
+    const [bare, ready] = await collectWithRoots(['#app', 'main'], ['page/rootless', 'page/ready']);
+
+    expect(bare).toEqual({
+      status: 'fulfilled',
+      value: {
+        ok: false,
+        because: `no element on the page at ${base}/rootless matches \`roots\`: \`#app\`, \`main\``,
+      },
+    });
+    expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('still throws when the page fails for a reason that is not a missing root', async () => {
+    const [invalid] = await collectWithRoots(['#['], ['page/ready']);
+
+    expect(invalid).toMatchObject({
+      status: 'rejected',
+      reason: { message: expect.stringContaining('not a valid selector') },
     });
   });
 });

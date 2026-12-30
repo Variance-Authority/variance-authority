@@ -1,6 +1,6 @@
 import { AGENT_GLOBAL, type CaptureRequest } from '@variance-authority/playwright/agent';
 import { tapCommits, type CommitTap } from '@variance-authority/react';
-import { AGENT_VERSION, acquire, declared, type AcquireRequest } from './page-agent.js';
+import { AGENT_VERSION, acquire, declared, type Acquired, type AcquireRequest, type Rootless } from './page-agent.js';
 
 /**
  * The bundle's entry point, and the only module here with a side effect.
@@ -58,6 +58,9 @@ async function acquireFor(request: CaptureRequest): Promise<string> {
   version: AGENT_VERSION,
   declared,
   acquire: (request: AcquireRequest) => acquire(tap, request),
-  capture: async (request: CaptureRequest) =>
-    JSON.stringify(JSON.parse(await acquireFor(request)).capture),
+  capture: async (request: CaptureRequest) => {
+    const answer = JSON.parse(await acquireFor(request)) as Acquired | Rootless;
+    if ('rootless' in answer) throw new Error('the document has no `body` to capture');
+    return JSON.stringify(answer.capture);
+  },
 };
