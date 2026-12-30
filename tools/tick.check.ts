@@ -50,6 +50,8 @@ interface Repo {
   refusals?: number;
   /** A pull request whose every page of comments is full. */
   endless?: boolean;
+  /** The default branch's workflow files by name, `null` for no such folder, or how GitHub does not say. */
+  workflows: Record<string, string | null> | null | 'unreadable' | 'refused' | 'down';
   calls: string[];
   url: string;
 }
@@ -71,6 +73,7 @@ async function github(overrides: Partial<Repo> = {}): Promise<Repo> {
     statuses: ['completed'],
     attempt: 1,
     latestJob: JOB,
+    workflows: { 'variance.yml': 'on: pull_request\n', 'variance-tick.yml': 'on:\n  issue_comment:\n    types: [edited]\n' },
     calls: [],
     url: '',
     ...overrides,
@@ -88,6 +91,16 @@ async function github(overrides: Partial<Repo> = {}): Promise<Repo> {
         response.writeHead(status, { 'content-type': 'application/json' });
         response.end(payload === undefined ? undefined : JSON.stringify(payload));
       };
+      if (path === '/graphql') {
+        const { workflows } = repo;
+        if (workflows === 'down') return reply(502, { message: 'Bad Gateway' });
+        if (workflows === 'refused') {
+          return reply(200, { data: { repository: { object: null } }, errors: [{ message: 'Resource not accessible by integration' }] });
+        }
+        if (workflows === 'unreadable') return reply(200, { data: { repository: { head: null, object: null } } });
+        const entries = Object.entries(workflows ?? {}).map(([name, body]) => ({ name, object: { text: body } }));
+        return reply(200, { data: { repository: { head: { oid: OLD }, object: workflows && { entries } } } });
+      }
       if (path === '/repos/o/r/pulls/7') return reply(200, { state: repo.state, head: { sha: repo.head } });
       if (path.startsWith('/repos/o/r/collaborators/')) return reply(200, { permission: repo.permission });
       if (path === `/repos/o/r/actions/jobs/${JOB}` && request.method === 'GET') return reply(200, { run_id: RUN, name: 'gate (tribunal)' });
@@ -143,6 +156,7 @@ async function tick(
     env: {
       PATH: process.env['PATH'],
       GITHUB_API_URL: repo.url,
+      GITHUB_GRAPHQL_URL: `${repo.url}/graphql`,
       GITHUB_REPOSITORY: 'o/r',
       GITHUB_TOKEN: 'token',
       GITHUB_EVENT_PATH: eventPath,
@@ -383,13 +397,40 @@ describe('the run a tick restarted', () => {
     }
   });
 
-  it('asks nothing of GitHub on a first attempt, and offers a box bound to its head and job', async () => {
+  const offered = `box<<__variance__\n- [ ] Accept this change <!-- variance-tick head=${HEAD} job=56 -->\n`;
+
+  it('asks GitHub one question on a first attempt, and offers a box bound to its head and job', async () => {
     const repo = await github();
 
     const { outputs } = await tick(repo, read, pull, env(1));
 
-    expect(repo.calls).toEqual([]);
-    expect(outputs).toContain(`box<<__variance__\n- [ ] Accept this change <!-- variance-tick head=${HEAD} job=56 -->\n`);
+    expect(repo.calls).toEqual(['POST /graphql']);
+    expect(outputs).toBe(`${offered}__variance__\n`);
+  });
+
+  it('says beside the box that no workflow on the default branch listens for the tick', async () => {
+    const check = 'on: pull_request\n';
+    for (const workflows of [null, {}, { 'variance.yml': check }, { 'variance.yml': check, 'notes.md': 'issue_comment' }]) {
+      const repo = await github({ workflows });
+
+      const { code, outputs } = await tick(repo, read, pull, env(1));
+
+      expect(code).toBe(0);
+      expect(outputs).toContain(`${offered}\nWhen this check ran, the default branch had no workflow`);
+      expect(outputs).toContain('https://variance-authority.dev/docs/placement#the-whole-job');
+    }
+  });
+
+  it('offers the box alone when any workflow listens to a comment, or GitHub does not say', async () => {
+    const other = { 'bot.yaml': 'on: [issue_comment]\n' };
+    for (const workflows of [other, { 'large.yml': null }, 'unreadable', 'refused', 'down'] as const) {
+      const repo = await github({ workflows });
+
+      const { code, outputs } = await tick(repo, read, pull, env(1));
+
+      expect(code).toBe(0);
+      expect(outputs).toBe(`${offered}__variance__\n`);
+    }
   });
 
   it('offers no box when the job has no id to rerun', async () => {
@@ -400,13 +441,13 @@ describe('the run a tick restarted', () => {
     expect(outputs).not.toContain('box<<');
   });
 
-  it('writes a box that survives the docket and that the answer recognises', async () => {
-    const repo = await github();
+  it('writes a box that survives the docket and that the answer recognises, with the sentence under it', async () => {
+    const repo = await github({ workflows: null });
     const { outputs } = await tick(repo, read, pull, { ...env(1), VARIANCE_TICK_JOB: String(JOB) });
-    const line = /^- \[ \].*$/m.exec(outputs)?.[0] ?? '';
+    const offer = /^box<<__variance__\n([^]*?)\n__variance__$/m.exec(outputs)?.[1] ?? '';
     const before = renderComment({
       project: 'tribunal',
-      toAccept: `tick the box below.\n\n${line}`,
+      toAccept: `tick the box below.\n\n${offer}`,
       report: {
         runVersion: 1,
         at: '2026-08-01T10:00:00.000Z',
@@ -417,6 +458,7 @@ describe('the run a tick restarted', () => {
       },
     });
 
+    expect(before).toContain('When this check ran, the default branch had no workflow');
     repo.comment.body = before.replace('- [ ]', '- [x]');
     await tick(repo, ['answer'], edited(repo, before));
 
