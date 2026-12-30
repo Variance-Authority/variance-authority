@@ -6,4 +6,4 @@ A route that the server answers with a status of 400 or above is listed as not o
 
 Two routes that differ only after the `#` are now each loaded. Before, the second was read from the page the first had left, so its baseline can change once.
 
-A run no longer waits without end on a page with no React when the browser never reports that page as idle, which Chromium on Linux can do. The wait now ends after half a second.
+A run no longer waits without end when the browser never reports a loaded page as idle, which Chromium on Linux can do. After half a second the collector asks for a background task instead, which runs when the page has no other task queued. A page that is still at work is waited for, as before.
