@@ -130,7 +130,9 @@ async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<{ re
   if (id === undefined) return { none: witness.missing };
   const proof = witness.prove === undefined ? undefined : await witness.prove(id);
   if (proof !== undefined && 'none' in proof) return proof;
-  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue', declared: declaredSuites(asked.root) }, exec);
+  // `share` publishes suites' records alone, so a project that declares none has no record to take.
+  const declared = declaredSuites(asked.root) ?? [];
+  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue', declared }, exec);
   if ('none' in got) return got;
   try {
     const refused = proof === undefined ? undefined : await restated(got.dir, got.files, id, proof, asked.commit);

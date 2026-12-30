@@ -17,7 +17,7 @@ export interface RunArtifacts {
   readonly pattern: string;
   /** The option that asked, which a refusal names. */
   readonly flag: string;
-  /** The suites declared at the commit the run tested, which say where it kept its records. */
+  /** The suites whose records to take, or undefined for the one record of a project that declares none. */
   readonly declared: readonly DeclaredSuite[] | undefined;
 }
 
