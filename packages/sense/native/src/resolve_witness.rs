@@ -15,11 +15,13 @@ pub(super) trait Witness {
     fn keep(&mut self, resolvers: &Resolvers, root: &Path, context: oxc_resolver::ResolveContext);
 }
 
-/// Every path as it was probed, found or not. A manifest is left out: the resolver names one only on its first
-/// read of a directory, so which lookup reports it depends on which came first.
+/// Every path as it was probed, found or not, and every manifest that was read. A manifest that was not there is left
+/// out: the resolver names it only on its first look at a directory, so which lookup reports it depends on which came
+/// first.
 impl Witness for Vec<PathBuf> {
     fn keep(&mut self, _: &Resolvers, _: &Path, context: oxc_resolver::ResolveContext) {
-        self.extend(context.file_dependencies.into_iter().chain(context.missing_dependencies).filter(|path| !path.ends_with("package.json")));
+        self.extend(context.file_dependencies);
+        self.extend(context.missing_dependencies.into_iter().filter(|path| !path.ends_with("package.json")));
     }
 }
 
@@ -79,6 +81,7 @@ impl Resolvers {
         let Some(probed) = probed else { return resolver.resolve_dts(from, request).ok() };
         let mut context = oxc_resolver::ResolveContext::default();
         let answer = resolver.resolve_dts_with_context(from, request, &mut context);
+        // Paths are kept as probed, so the root this asks for is never read.
         probed.keep(self, from, context);
         answer.ok()
     }

@@ -52,7 +52,7 @@ fn made() -> Made {
         finds: finds::Made::of(readings.iter().map(Option::as_ref)),
         owners: owners.to_vec(),
         manifests: owners.iter().map(|owner| owner.manifest.clone()).collect(),
-        pairs: (0..2).flat_map(|owner| (0..packages.len() as u32).map(move |install| MadePair { owner, package: packages[install as usize].to_owned(), install, issues: Vec::new() })).collect(),
+        pairs: (0..2).flat_map(|owner| (0..packages.len() as u32).map(move |install| MadePair { owner, package: packages[install as usize].to_owned(), install, issues: Vec::new(), looked: Vec::new() })).collect(),
         installs: packages.iter().enumerate().map(|(at, package)| MadeInstall { key: format!("{package}@1.0.0"), package: package.to_string(),
             offers: vec![(package.to_string(), at as u32, true)] }).collect(),
         entries: packages.iter().zip(entries).map(|(package, bytes)| (format!("{package}@1.0.0"), bytes)).collect(),

@@ -179,12 +179,15 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   line says so, as `dependency lexicon: kept: …`, and names the manifests whose
   edit it took in: `dependency lexicon: kept, 1 edited manifest stamped again: …`.
   Where the dependencies cannot be kept, `variance index` resolves again the
-  dependencies, and reads again the entry points, whose answer came from a file
-  or a directory that changed. A dependency linked to a directory of the
-  checkout, or that the tsconfig's `paths` or `baseUrl` may answer, is resolved
-  again every time. The line counts the entry points whose last answer it kept, as
-  `2029 reused`. When the project's tsconfig, or a file it extends, changed,
-  every one is read again.
+  dependencies, and reads again the entry points, whose last answer came from a
+  file or a directory that changed. A package installed or removed changes its
+  `node_modules` directory, so every dependency looked up through that directory
+  is resolved again. Some are resolved every time: a dependency linked to a
+  directory of the checkout, one that was not found, and one that the tsconfig's
+  `paths` or `baseUrl` may answer. The `dependency lexicon:` line counts the
+  entry points whose last answer it kept, as `2029 reused`. When the project's
+  tsconfig, or a file it extends, changed, every dependency is resolved and every
+  entry point is read again.
 - **The grep index, on Unix.** Where a Watchman server already watches the
   checkout and has caught up, a last line follows a questions line that
   published or kept them: `grep index: prepared, <n> of <m> files signed; live

@@ -34,10 +34,13 @@ const PROJECT: u8 = 7;
 /// alone; and an owner row holds the name the package owner reads, so the internal names are made from the rows.
 /// 11: a `node_modules` and its scope directories are held by their packages, so names beginning with `.` move nothing.
 /// 12: an owner row holds one name, since the package owner reads a manifest as the lexicon does.
-/// 13: an install's key names its manifest from the checkout, and an entry holds the directories its lookups chose from.
+/// 13: an install's key names its manifest from the checkout, and an entry and a pair each hold the directories and
+/// the manifests their lookups chose from.
 const VERSION: u8 = 13;
 /// The version that first wrote the stamps so. An older catalogue's are not read: a refresh reuses nothing in it.
 const SETTLED: u8 = 10;
+/// The version that first wrote what a pair looked at. An older catalogue's pairs are resolved again.
+const LOOKED: u8 = 13;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.
 const STEMS: u8 = 2;
 /// The version that first wrote the tables a question finds its entries by. They are made from the readings the
@@ -48,7 +51,9 @@ const FINDS: u8 = 4;
 const OLDEST: u8 = 1;
 const KINDS: [&str; 4] = ["dependency", "optional", "peer", "dev"];
 
-pub(super) struct MadePair { pub owner: u32, pub package: String, pub install: u32, pub issues: Vec<String> }
+pub(super) struct MadePair { pub owner: u32, pub package: String, pub install: u32, pub issues: Vec<String>,
+    /// What its own resolution looked at, each a path of [`Made::stamps`].
+    pub looked: Vec<String> }
 pub(super) struct MadeInstall { pub key: String, pub package: String, pub offers: Vec<(String, u32, bool)> }
 
 /// A catalogue as a refresh made it, before it is written.
@@ -81,9 +86,15 @@ impl Made {
         // Kept apart from the query dictionary, so a resolver probe never renumbers a published name.
         let inputs = serde_json::to_vec(&(project, &self.project_inputs)).expect("project inputs are strings");
         columns.push(u8s("project", inputs));
+        columns.push(u32s("pairs.looked", offsets(&self.pairs, |pair| pair.looked.len())));
+        columns.push(u32s("looked", self.pairs.iter().flat_map(|pair| &pair.looked).map(|at| self.stamp_row(at)).collect()));
         let read = self.stamps.iter().map(|(_, _, read)| u8::from(*read)).collect();
         columns.extend(stamp_columns(self.stamps.iter().map(|(at, seen, _)| (at.as_str(), seen.as_str())), read));
         encode_as(FORMAT, VERSION, columns)
+    }
+
+    fn stamp_row(&self, path: &str) -> u32 {
+        self.stamps.binary_search_by(|(at, _, _)| crate::order::code_unit(at, path)).expect("what a pair looked at is stamped") as u32
     }
 
     /// Every column, the finds tables only when `finds`.
@@ -162,6 +173,8 @@ pub(super) struct Catalogue<'a> {
     manifests: U32s<'a>,
     pairs: [U32s<'a>; 4],
     issues: U32s<'a>,
+    /// Each pair's range of rows, and the rows of `stamps` it names. Absent before [`LOOKED`].
+    looked: Option<[U32s<'a>; 2]>,
     installs: [U32s<'a>; 3],
     offers: (U32s<'a>, U32s<'a>, &'a [u8]),
     entries: (U32s<'a>, U32s<'a>, &'a [u8]),
@@ -191,6 +204,7 @@ impl<'a> Catalogue<'a> {
             pairs: [stored.u32s("pairs.owner")?, stored.u32s("pairs.package")?, stored.u32s("pairs.install")?,
                 stored.offsets("pairs.issues", pair_rows, issues.len())?],
             issues,
+            looked: if written >= LOOKED { let rows = stored.u32s("looked")?; Some([stored.offsets("pairs.looked", pair_rows, rows.len())?, rows]) } else { None },
             installs: [stored.u32s("installs.key")?, stored.u32s("installs.package")?,
                 stored.offsets("installs.offers", install_rows, offers.len())?],
             offers: (offers, stored.u32s("offers.entry")?, stored.u8s("offers.opened")?),
@@ -209,7 +223,8 @@ impl<'a> Catalogue<'a> {
         same_length(c.offers.0.len(), &[("offers.entry", c.offers.1.len()), ("offers.opened", c.offers.2.len())])?;
         same_length(4, &[("summary", c.summary.len())])?;
         let refers = (0..pair_rows).all(|row| (c.pairs[0].at(row) as usize) < owner_rows && (c.pairs[2].at(row) as usize) < install_rows)
-            && (0..c.offers.1.len()).all(|row| (c.offers.1.at(row) as usize) < entry_rows);
+            && (0..c.offers.1.len()).all(|row| (c.offers.1.at(row) as usize) < entry_rows)
+            && c.looked.as_ref().is_none_or(|[_, rows]| rows.iter().all(|row| c.stamps.as_ref().is_some_and(|stamps| (row as usize) < stamps.read.len())));
         if !refers { return Err("a row that names a row past its table".to_owned()); }
         Ok(catalogue)
     }
@@ -253,6 +268,12 @@ impl<'a> Catalogue<'a> {
 
     pub fn issues(&self, pair: usize) -> impl Iterator<Item = &'a str> + '_ {
         self.pairs[3].range(pair).map(|at| self.text(&self.issues, at))
+    }
+
+    /// What a pair's own resolution looked at; none from a catalogue older than [`LOOKED`].
+    pub fn pair_looked(&self, pair: usize) -> Option<Vec<&'a str>> {
+        let ([ranges, rows], stamps) = (self.looked.as_ref()?, self.stamps.as_ref()?);
+        Some(ranges.range(pair).map(|at| stamps.at(2 * rows.at(at) as usize)).collect())
     }
 
     /// An install's offers: each specifier, its entry row, and whether the manifest opens it.

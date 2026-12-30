@@ -191,18 +191,15 @@ pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Reso
         return (Api { runtime, declarations, entrypoint: None, names: None, sources: None, unavailable: Some(reason), readme, purpose, skills, looked: looked.held() }, false);
     };
     let entrypoint = relative(root, declaration.path());
-    if let Some(prior) = previous.filter(|prior| unchanged(root, prior, &runtime, &declarations, &entrypoint, files)) {
+    if let Some(prior) = previous.filter(|prior| looked.are_in(&prior.looked) && unchanged(root, prior, &runtime, &declarations, &entrypoint, files)) {
         // A README is not among the digested sources, so an entry that publishes no names reads it again.
         let readme = prior.unavailable.is_some().then(|| readme(root, &runtime, files)).flatten();
         // Nor is it: the words a package says about itself are read again, so a README edit reaches the next refresh.
         // Nor are its skills: a `SKILL.md` is read again on every refresh.
         let skills = skills(root, &runtime, &declarations);
         let purpose = purpose(root, &runtime, &declarations, prior.names.as_deref(), files);
-        // Its re-exports were looked up by the last reading, whose directories stand.
-        let mut looked = [looked.held(), prior.looked.clone()].concat();
-        looked.sort_unstable();
-        looked.dedup();
-        return (Api { readme, purpose, skills, looked, ..prior.clone() }, true);
+        // Its re-exports were looked up by the last reading, and what that looked at stands.
+        return (Api { readme, purpose, skills, ..prior.clone() }, true);
     }
     let within = declaration.package_json().and_then(|manifest| Some(resolver.canonical_if_present(manifest.path())?.parent()?.to_owned()));
     let mut reader = Reader { root, package: declaration.package_json().map(|manifest| manifest.path().to_owned()), resolver, files, cache: HashMap::new(), stack: HashSet::new(), sources: BTreeSet::new(), looked, within };

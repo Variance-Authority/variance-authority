@@ -15,6 +15,7 @@
 // compass: variance-authority.reach.relations
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
@@ -28,6 +29,9 @@ use crate::publication_inputs::{names_without, observed, stands, State};
 /// scope name beginning with `.`, so such a name is a tool's cache or a package manager's state file.
 const NO_PACKAGE: &str = ".";
 
+/// Whether a directory of this name in a `node_modules` holds the packages of a scope.
+pub(super) fn is_scope(name: &OsStr) -> bool { name.to_string_lossy().starts_with('@') }
+
 /// The `node_modules` directories an owner's specifiers resolve through: its own and each ancestor's up to
 /// the root, and the scope directories inside them.
 pub(super) fn directories(root: &Path, owners: &[Owner]) -> BTreeSet<String> {
@@ -39,7 +43,7 @@ pub(super) fn directories(root: &Path, owners: &[Owner]) -> BTreeSet<String> {
             if found.insert(modules.to_string_lossy().into_owned()) {
                 if let Ok(listing) = fs::read_dir(root.join(&modules)) {
                     for child in listing.flatten() {
-                        if child.file_name().to_string_lossy().starts_with('@') {
+                        if is_scope(&child.file_name()) {
                             found.insert(modules.join(child.file_name()).to_string_lossy().into_owned());
                         }
                     }
@@ -100,11 +104,12 @@ pub(super) fn standing<'a>(catalogue: &Catalogue<'a>, moved: &[&str]) -> HashMap
     catalogue.stamps().into_iter().filter(|(at, _)| !moved.contains(at)).collect()
 }
 
-/// Every path a catalogue over `apis` and `owners` was read from, each with what was seen there, in code-unit
+/// Every path a catalogue over `apis` and `owners`, whose pairs looked at `looked`, was read from, each with what was seen there, in code-unit
 /// order: what the refresh's own read saw, or else what the last catalogue saw where that still stood when the
 /// refresh began, or else what is there now; and whether it is among `used`, the paths a reading used.
-pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[String], read: &HashMap<String, State>, held: &HashMap<&str, &str>, used: &HashSet<String>) -> Vec<(String, String, bool)> {
+pub(super) fn of(root: &Path, apis: &[&Api], looked: &BTreeSet<&str>, owners: &[Owner], manifests: &[String], read: &HashMap<String, State>, held: &HashMap<&str, &str>, used: &HashSet<String>) -> Vec<(String, String, bool)> {
     let mut paths: BTreeSet<String> = apis.par_iter().flat_map_iter(|api| reading(root, api)).collect();
+    paths.extend(looked.iter().map(|at| (*at).to_owned()));
     let modules = directories(root, owners);
     paths.extend(modules.iter().cloned());
     paths.extend(manifests.iter().cloned());

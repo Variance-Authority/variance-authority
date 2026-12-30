@@ -213,3 +213,83 @@ fn a_file_that_appears_in_a_types_package_linked_into_the_checkout_is_found_by_t
     fixture.refresh().unwrap();
     as_cold(&fixture);
 }
+
+/// Refresh past an edit nothing else shows, and past one to `kit`, which a refresh always reads for.
+fn refreshed_past_a_kit_edit(fixture: &Fixture) {
+    fixture.refresh().unwrap();
+    fixture.write("node_modules/kit/index.d.ts", "export declare const other: number;\n");
+    fixture.refresh().unwrap();
+    as_cold(fixture);
+}
+
+#[test]
+fn a_types_package_whose_manifest_named_a_missing_file_is_found_once_it_names_one() {
+    let fixture = beside_plain("carry-types-repaired");
+    fixture.write("node_modules/@types/plain/package.json", r#"{"name":"@types/plain","version":"1.0.0","types":"gone.d.ts"}"#);
+    fixture.write("node_modules/@types/plain/real.d.ts", "export declare const plain: number;\n");
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+    fixture.write("node_modules/@types/plain/package.json", r#"{"name":"@types/plain","version":"1.0.0","types":"real.d.ts"}"#);
+
+    refreshed_past_a_kit_edit(&fixture);
+}
+
+#[test]
+fn a_manifest_without_a_version_is_read_again_when_it_gains_one() {
+    let fixture = beside_plain("carry-versionless");
+    fixture.write("node_modules/plain/package.json", r#"{"name":"plain","main":"index.js"}"#);
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+    fixture.write("node_modules/plain/package.json", r#"{"name":"plain","version":"1.0.0","description":"Plain","main":"index.js"}"#);
+
+    refreshed_past_a_kit_edit(&fixture);
+}
+
+#[test]
+fn a_package_put_into_an_empty_directory_nearer_one_owner_is_resolved_for_it() {
+    let fixture = beside_plain("carry-emptied");
+    fixture.write("also/package.json", r#"{"name":"also","dependencies":{"plain":"1"}}"#);
+    fixture.git(&["add", "also/package.json"]);
+    fs::create_dir_all(fixture.root.join("lib/node_modules/plain")).unwrap();
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+    fixture.write("lib/node_modules/plain/package.json", r#"{"name":"plain","version":"2.0.0","main":"index.js"}"#);
+    fixture.write("lib/node_modules/plain/index.js", "");
+
+    refreshed_past_a_kit_edit(&fixture);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_leads_nowhere_in_one_workspace_leaves_the_others_carried() {
+    let fixture = beside_plain("carry-dangling");
+    fixture.write("zed/package.json", r#"{"name":"zed"}"#);
+    fixture.git(&["add", "zed/package.json"]);
+    fs::create_dir_all(fixture.root.join("zed/node_modules")).unwrap();
+    std::os::unix::fs::symlink("gone", fixture.root.join("zed/node_modules/plain")).unwrap();
+    fixture.refresh().unwrap();
+    fixture.write("node_modules/kit/index.d.ts", "export declare const other: number;\n");
+
+    assert_eq!(fixture.refresh().unwrap().reused, 1);
+    as_cold(&fixture);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_led_to_another_copy_with_the_same_manifest_is_followed_again() {
+    let fixture = beside_plain("carry-retargeted");
+    for copy in ["a", "b"] {
+        fixture.write(&format!("node_modules/.store/typed-{copy}/node_modules/typed/package.json"), r#"{"name":"typed","version":"1.0.0","main":"index.js","types":"index.d.ts"}"#);
+        fixture.write(&format!("node_modules/.store/typed-{copy}/node_modules/typed/index.js"), "");
+        fixture.write(&format!("node_modules/.store/typed-{copy}/node_modules/typed/index.d.ts"), &format!("export declare const {copy}: number;\n"));
+    }
+    let link = fixture.root.join("node_modules/typed");
+    std::os::unix::fs::symlink(".store/typed-a/node_modules/typed", &link).unwrap();
+    fixture.write("lib/package.json", r#"{"name":"lib","dependencies":{"plain":"1","typed":"1"}}"#);
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(".store/typed-b/node_modules/typed", &link).unwrap();
+
+    refreshed_past_a_kit_edit(&fixture);
+}
