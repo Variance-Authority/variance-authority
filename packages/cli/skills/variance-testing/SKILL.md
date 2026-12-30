@@ -1,6 +1,6 @@
 ---
 name: variance-testing
-description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, when measuring performance, to start from a failing test, when a pull request's test check is red, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you test behaviour with TLA+. Not for visual review.
+description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, when measuring performance, to start from a failing test, when a pull request's test check is red, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you hold a revert opened for a red main branch, or when you test behaviour with TLA+. Not for visual review.
 ---
 
 # Testing with Variance Authority
@@ -505,6 +505,8 @@ without `--records` and `{files}`.
 failed, while the rest of the run goes on, and opens the revert as a pull request; its
 [README](https://github.com/Variance-Authority/action#reverting-a-break) holds
 the workflow.
+When you hold a revert it opened, [answer it](references/answer-a-revert.md): what
+to check before you merge, how to know it worked, and when to stop.
 
 ## Read a test file's cases as one plan
 
