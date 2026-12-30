@@ -25,7 +25,11 @@ export async function runCulprit(parsed: ParsedCulprit, streams: Pick<Streams, '
   const root = repositoryRoot(cwd);
   const run = await redRun(root, parsed.id, exec);
   if (parsed.records === undefined) await hasFailed(root, run, exec);
-  const failed = parsed.records === undefined ? [{ file: WHOLE, cases: [], beside: [] }] : await failuresOf(root, run, parsed.records, exec);
+  const { failures: failed, others } = parsed.records === undefined
+    ? { failures: [{ file: WHOLE, cases: [], beside: [] }], others: 0 }
+    : await failuresOf(root, run, parsed.records, exec);
+  // A job that tested another commit leaves the same trace as a restored cache, so the verdict says what it is without.
+  if (others > 0) streams.err(`run ${run.id}: passed over ${others} record${others === 1 ? '' : 's'} made at another commit\n`);
   const asked = { run, failures: new Map(failed.map((failure) => [failure.file, failure])) };
   const trees = await openTrees(root, parsed, streams.err);
   try {

@@ -73,6 +73,39 @@ describe('recordsFromQueue', () => {
     await expect(stat(into!)).rejects.toThrow('ENOENT');
   });
 
+  it.each([['no suite', ''], ['a suite the checkout does not declare', 'suites/retired']])("goes on to the pull request's run when the queue's artifacts hold only a record of %s, which `share` publishes none of", async (_, layout) => {
+    const got = await recordsFromQueue({ root: '.', pattern: 'p', commit: SHA, env: ENV }, async (args) => {
+      if (args[0] === 'api') return { stdout: JSON.stringify({ workflow_runs: [green] }) };
+      const layer = join(args[args.indexOf('--dir') + 1]!, 'variance-shard-unit-1', 'key', layout);
+      await mkdir(layer, { recursive: true });
+      await writeFile(join(layer, 'coverage.bin'), '');
+      return { stdout: '' };
+    });
+
+    expect(got).toEqual({ none: `run 7 kept no record in its artifacts named p; ${NO_MERGE}` });
+  });
+
+  it("takes the one record of a checkout that declares no suites, and does not ask for the pull request's run", async () => {
+    const root = await mkdtemp(join(tmpdir(), 'variance-no-suites-'));
+    const calls: Call[] = [];
+    try {
+      const got = await recordsFromQueue({ root, pattern: 'p', commit: SHA, env: ENV }, async (args) => {
+        calls.push({ args });
+        if (args[0] === 'api') return { stdout: JSON.stringify({ workflow_runs: [green] }) };
+        const layer = join(args[args.indexOf('--dir') + 1]!, 'variance-shard-1-0', 'key');
+        await mkdir(layer, { recursive: true });
+        await writeFile(join(layer, 'coverage.bin'), '');
+        return { stdout: '' };
+      });
+
+      if (!('dir' in got)) throw new Error(got.none);
+      await rm(got.dir, { recursive: true, force: true });
+      expect(calls.map(({ args }) => args[0])).toEqual(['api', 'run']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('refuses outside a GitHub Actions run, which names the repository and the workflow', async () => {
     const got = await recordsFromQueue({ root: '.', pattern: 'p', commit: SHA, env: {} }, gh([green]));
 

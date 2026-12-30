@@ -2998,6 +2998,7 @@
         "selectionJourneyConversion": "function",
         "shardArgument": "function",
         "shardOf": "function",
+        "suitesIn": "function",
         "testPlaces": "function"
       },
       "./record-location": {
@@ -3012,6 +3013,7 @@
         "cachedRecord": "function",
         "cachedSuite": "function",
         "directoriesIn": "function",
+        "isRecordFile": "function",
         "layeredFiles": "function",
         "markCarriedOwnStates": "function",
         "readOwnLayer": "function",
@@ -3143,6 +3145,7 @@
         "readTestCoverage": "function",
         "recordBase": "function",
         "recordDigestAt": "function",
+        "recordMadeAt": "function",
         "recordedCommit": "function",
         "recordedProbeRecipe": "function",
         "sourceCut": "function",

@@ -199,7 +199,7 @@ they return are the ones this page describes.
 | `@variance-authority/sense/record-location` | `testCoverageFile`, `writeCoverageBytes`, `cacheLayers`, `CACHE_CONFIG`, `repositoryLayers`, `layeredFiles`; types `CacheLayers` |
 | `@variance-authority/sense/cache-root` | `cacheRootFor` |
 | `@variance-authority/sense/mainline` | `readableTestCoverage`, `seedTestCoverage`, `prepareRecord` |
-| `@variance-authority/sense/coverage` | `readTestCoverage`, `writeTestCoverage`, `openCoverageFile`, `askCoverageFile`, `recordedCommit`; types `CoverageFile`, `TestCoverage`, `CoverageModule`, `CoverageBlock`, `CoverageTest`, `CoveragePrecondition` |
+| `@variance-authority/sense/coverage` | `readTestCoverage`, `writeTestCoverage`, `openCoverageFile`, `askCoverageFile`, `recordedCommit`, `recordMadeAt`; types `CoverageFile`, `TestCoverage`, `CoverageModule`, `CoverageBlock`, `CoverageTest`, `CoveragePrecondition` |
 | `@variance-authority/sense/record` | `BLOCK_KINDS`, `openSetColumns`; types `SetColumns`, `TestColumns` |
 | `@variance-authority/sense/cases` | `caseSectionsAt`; types `CombinedRecord`, `CombinedShard` |
 | `@variance-authority/sense/selection` | `selectTestFiles`, `narrowByExecution` |
