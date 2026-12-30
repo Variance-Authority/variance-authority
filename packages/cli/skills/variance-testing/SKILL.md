@@ -255,19 +255,21 @@ other: open the place it names. What differs between readings of one side is
 counted on the last line and is not the cause.
 [story](../variance-authority/references/story.md)
 
-## A flaky test is fixed: repeat it until luck is unlikely
+## A flaky test is fixed: how many repeats show it
 
 One green run does not show that a flake is fixed: a test that fails 1 run in 20
 passes the other 19 with nothing changed.
 
 1. Before the fix, repeat the test under the conditions that made it fail: the
-   same files beside it, the same order and number of workers, and retries off.
-   Do not stop at the first failure: count the runs until several have failed,
-   because one failure can come early or late. If none fails, the conditions are
-   not the same yet. When the fix is already in, count with it undone.
-2. After the fix, repeat it under the same conditions, three times as many runs
-   as one failure took on average. For a test that failed 1 run in 20, that is 60
-   runs: with nothing fixed, all 60 pass by luck less than 1 time in 20.
+   same files beside it, the same order and number of workers, the same machine
+   or load, and retries off. Go on until several runs have failed: the more
+   failures you count, the closer the rate is. If none fails, make more runs
+   before you look for a condition that differs. When the fix is already in,
+   count with it undone.
+2. After the fix, repeat it under the same conditions. Divide the runs you
+   counted by the failures and multiply by three: 5 failures in 100 runs is 60
+   repeats. A test that really fails 1 run in 20 passes all 60 less than 1 time
+   in 20.
 3. If one run fails, the fix is not complete: compare that failure with a pass,
    as the table above says.
 
