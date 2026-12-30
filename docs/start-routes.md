@@ -2,7 +2,8 @@
 
 Capture one route from a running application, inspect the image and approve
 it as the baseline. Run the same comparison again to verify that the route
-returns `unchanged`.
+returns `unchanged`. Then [run it in CI](#run-it-in-ci), where a pull request
+shows a reviewer the change and lets them accept it.
 
 Use the [route collector](../packages/route-collector/README.md) for a URL
 the browser can load directly. If a test already handles login or navigation,
@@ -115,7 +116,7 @@ The run writes approved images under `.variance/baselines`: a `.webp` and a
 The next run and CI must find them there.
 
 On GitHub, let the CI cache keep them, so a reviewer accepts a change
-[in the pull request](#run-it-in-ci) and no image enters git. Add `carry` to
+[in the pull request](#run-it-in-ci) and no baseline enters git. Add `carry` to
 `baselines` in the config:
 
 ```json
@@ -338,7 +339,8 @@ collector serves itself.
 **Let CI paint the baselines.** The runner's browser and fonts are not your
 laptop's, so an image you approved on the laptop can differ from the one CI
 paints. The whole job keeps the baselines in the CI cache, and the first push to
-`main` records them there. The images on your laptop stay on your laptop.
+`main` records them there. An image you approve on your laptop does not change
+what a pull request is compared with.
 
 On another CI system, `variance run` gives the exit code and the files. `0` means
 nothing needs review, and a run with only new routes can exit `0`. `1` means a

@@ -297,6 +297,11 @@ The push needs a token whose push starts a workflow. With a review service, a
 
 ### The CI cache
 
+A pull request that changes a picture gets a red check and a comment with the
+pictures and a box that accepts them. To set that up, copy
+[the whole job](#the-whole-job). The rest of this part says how long the
+baselines last and what an accept does.
+
 The baseline root is ignored by git on purpose, and the CI job restores it from
 the runner's cache before every run, so the cache decides how long the baselines
 last. Without the restore, a run starts with an empty root and reports every
@@ -342,14 +347,12 @@ Nothing lands in git history, and approval is a tick rather than a review of a
 diff. A push after an accept does not dismiss a reviewer's approval of the pull
 request, and it does not need to: a push that changes a pixel turns the check
 red again. The store lasts as long as GitHub keeps the cache entry. GitHub
-removes an entry nothing has restored for seven days, so the job below also runs
-on a schedule, and each scheduled run restores the store. If the entry is lost
-anyway, the next pull request has nothing to compare against, and its check goes
-red and says so. Dispatch the workflow on `main` with **accept** ticked to
-record the store again, then re-run the check. A pull request from a fork runs
-with a read-only token, so it gets no comment and no box: its change is accepted
-by the push to `main` after the merge, and a required `variance` check that is
-red blocks that merge.
+removes an entry nothing has restored for seven days. The next pull request then
+has nothing to compare against, so its check goes red and says so. Dispatch the
+workflow on `main` with **accept** ticked to record the store again, then re-run
+the check. A pull request from a fork runs with a read-only token, so it gets no
+comment and no box: its change is accepted by the push to `main` after the
+merge, and a required `variance` check that is red blocks that merge.
 
 #### The whole job
 
@@ -358,8 +361,8 @@ comment shows the leading change before and after, links the full report with
 every image, and ends with a box. A reviewer ticks the box, and the check runs
 again and goes green. The next push is compared again.
 
-You add three workflow files and two config keys. Leave one out and a reviewer
-loses a part of that:
+You add three workflow files and set `retention` and `carry` in the config. Leave
+a file or `carry` out and a reviewer loses a part of that:
 
 | You add | Without it |
 |---|---|
@@ -398,8 +401,6 @@ on:
     branches: [main]
   pull_request:
   merge_group: # a merge queue's own commit
-  schedule:
-    - cron: '17 4 * * 1,4' # GitHub removes a cache entry nothing restored for seven days
   workflow_dispatch: # Run workflow, in the Actions tab
     inputs:
       accept:
@@ -421,7 +422,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # the action reads the config of the base branch
+          fetch-depth: 0 # the action reads the base branch's config, and cannot fetch it without the token
           persist-credentials: false # git keeps no token for the install and the build
       - uses: actions/setup-node@v7
         with:
@@ -494,7 +495,7 @@ fork's pull request is skipped with a line, since its run could push nothing.
 
 To see it work, merge the three files, wait for the run on `main` to finish, then
 open a pull request that changes one color. Expect a red `variance` check and a
-comment with the two pictures, the report link and the box.
+comment with the picture before and after, the report link and the box.
 
 `report-page` uploads the report as an artifact of the run, so a reviewer opens it
 from the comment before ticking the box. The images are pixels of your product,
@@ -522,8 +523,8 @@ cancels the run still going for the commit before it: its report is of a head
 nobody reviews, and its box would accept nothing. A run the tick started is
 cancelled the same way, and the push brings a new box. On `main` a running push
 finishes, so each one records what `main` renders. A run that is still waiting
-gives way to a newer one in its group, as GitHub does for every group, and on
-`main` that newer run accepts as well.
+gives way to a newer one in its group, as GitHub does for every group. On `main` a
+newer push accepts as well, and a dispatch accepts only with **accept** ticked.
 
 A [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
 waits for the required check, `variance` here, on its own commit, and only
@@ -625,7 +626,7 @@ would push the images to `main` itself.
 
 The job is [the whole job](#the-whole-job) with the pull request's branch checked
 out, and the action's commit in place of `accept` and the tick. It needs no
-schedule and no `variance-tick.yml`:
+`variance-tick.yml`:
 
 ```yaml
 permissions:
