@@ -20,9 +20,10 @@ import { withTestSelection } from '@variance-authority/sense/vitest';
 export default withTestSelection(defineConfig({ test: { include: ['src/**/*.test.ts'] } }));
 ```
 
-Run `npx vitest run` once, as you always do, and that run writes the record.
-Your plugins, setup files, reporters and classic coverage setup stay as they
-are. Change a source file and run again with one variable set:
+Commit this setup, then run `npx vitest run` once, as you always do. That run
+writes the record; one made before the commit is not used to select. Your
+plugins, setup files, reporters and classic coverage setup stay as they are.
+Change a source file and run again with one variable set:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npx vitest run
