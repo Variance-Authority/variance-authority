@@ -29,11 +29,9 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { ShareEntry } from '@variance-authority/core/share';
-import { askCoverageFile } from '@variance-authority/sense/coverage';
+import { recordMadeAt } from '@variance-authority/sense/coverage';
 import {
-  caseSectionsAt,
   caseSectionsOf,
-  lastCaseRunOf,
   sharedRecord,
   withoutCoverage,
 } from '@variance-authority/sense/cases';
@@ -187,7 +185,7 @@ export async function suiteEntryOf(
   const uncovered = withoutCoverage(coverage);
   let recorded: string | undefined;
   try {
-    recorded = uncovered ? lastCaseRunOf(caseSectionsAt(coverage))?.commit : askCoverageFile(coverage, (view) => view.commit);
+    recorded = await recordMadeAt(coverage);
   } catch (error) {
     return { unpublished: `its record at ${coverage} does not read: ${error instanceof Error ? error.message : String(error)}` };
   }

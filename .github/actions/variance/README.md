@@ -501,7 +501,8 @@ jobs:
 
 `records` names the artifact this job uploaded its
 [suite's record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite)
-as, and `{files}` then stands for the test files that failed. For a suite that
+as, and `{files}` then stands for the test files that failed. A project that
+declares no suites uploads its one record the same way. For a suite that
 records nothing, leave out the upload, `records` and `{files}`. The whole command
 then runs on every tree the search tries. Give it without `--shard`, because the
 same shard of another commit can hold other files, and the search would blame the
