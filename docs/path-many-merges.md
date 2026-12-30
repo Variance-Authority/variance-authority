@@ -2,8 +2,8 @@
 
 When agents open pull requests faster than people can review them, a full test
 run before every merge becomes a queue. This path runs fewer tests before the
-merge and every test after it. When a merge breaks your main branch, CI finds
-that merge and opens the pull request that reverts it. An agent or a person
+merge and every test after it. When one merge breaks your main branch, CI finds
+it and normally opens the pull request that reverts it. An agent or a person
 then checks the revert and merges it.
 
 [Variance Authority](README.md) chooses the tests from a recorded run, and names
@@ -13,7 +13,7 @@ it. This page orders the steps and links the page that owns each one.
 | Where | What runs | What it can miss |
 |---|---|---|
 | Pull request | the tests that ran the changed code | a break that needs another merge to appear, and a test that selection left out by mistake |
-| Merge queue | the tests the group's changes reach; for one pull request alone, only those that new commits on main reach too | a break main already has, and a test that selection left out by mistake |
+| Merge queue | the tests the group's changes reach; for one pull request alone, only those that new commits on main reach too | a break main already has and has not recorded yet, and a test that selection left out by mistake |
 | Main branch | every test | only what your suite does not test, but it finds a break after the merge |
 
 ## 1. On the pull request, run the tests the change reaches
@@ -43,9 +43,12 @@ main one of them failed. Leave it out too while main's run is still going on the
 commit the queue builds on. The queue then runs every test the pull request
 reaches, as in step 1.
 
-With or without the flag, the queue does not look for a break that main already
-has: a test that only main's commits reach is left to
-[main's own run](sharing.md#a-suite-your-checkout-has-not-recorded).
+With or without the flag, a test that only main's commits reach is left to
+[main's own run](sharing.md#a-suite-your-checkout-has-not-recorded). That
+changes once a failed run on main has published its record: the queue then runs
+[each test the record holds as
+failed](selection-safety.md#what-a-skip-promises), so a group can fail for
+main's break until the revert is merged and main passes.
 
 [A pull request in the merge queue](selecting.md#a-pull-request-in-the-merge-queue)
 
