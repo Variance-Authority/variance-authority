@@ -153,6 +153,19 @@ it('waits when only the cache folder went while its files were made', () => {
   held.release();
 });
 
+it('finds no question in a folder that was deleted, and refuses a file in its place', () => {
+  const at = join(cache, 'source-index.bin');
+  const held = claim(at, cache);
+  taken(held);
+  const { questions } = daemonPlaces(at);
+  rmSync(questions, { recursive: true });
+  expect(questionsAt(at)).toEqual([]);
+  writeFileSync(questions, '');
+  expect(() => questionsAt(at)).toThrow('ENOTDIR');
+  held.release();
+  expect(() => claim(at, cache).keep()).toThrow('exists');
+});
+
 it('takes an answered question away, and writes in one whose update failed', () => {
   const held = taken(claim(index, cache));
   for (const name of ['a', 'b']) writeFileSync(join(questions, name), '');

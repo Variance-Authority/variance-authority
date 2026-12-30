@@ -15,6 +15,8 @@ export interface Claim {
    * `gone`: the checkout itself was deleted.
    */
   keep(): 'kept' | 'away' | 'again' | 'taken' | 'gone';
+  /** Whether every file the daemon made is still there. */
+  whole(): boolean;
   release(): void;
 }
 
@@ -33,8 +35,6 @@ export function claim(index: string, root: string): Claim {
     const stat = statSync(join(root, top!), { throwIfNoEntry: false });
     return stat && `${stat.ino} ${stat.birthtimeMs}`;
   };
-  // What was deleted since it was looked at is not made again: the folder of the index, or the checkout.
-  const kept = (): string => existsSync(dirname(index)) ? dirname(index) : root;
   const take = (below: string): HeldFile | undefined => {
     for (const folder of [questions, sources, selections]) makeCacheFolder(folder, below);
     const checkout = holdFile(hold);
@@ -51,18 +51,21 @@ export function claim(index: string, root: string): Claim {
   // The first folder on the way to the index, as it was when this process last made its own there.
   let before: string | undefined;
   let tried = false;
+  const whole = (): boolean => [hold, runs, questions, sources, selections].every((path) => existsSync(path));
   const release = (): void => { held?.release(); held = undefined; };
   return {
     keep: () => {
       if (!existsSync(root)) return 'gone';
-      if (tried && !outside && !existsSync(dirname(index)) && [undefined, before].includes(made())) return 'away';
+      // Looked at once: what is there now is what may not be made again if it is deleted meanwhile.
+      const there = existsSync(dirname(index));
+      if (tried && !outside && !there && [undefined, before].includes(made())) return 'away';
       const holder = held?.holder();
       if (holder === 'another') return 'taken';
-      if (holder === 'this' && [hold, runs, questions, sources, selections].every((path) => existsSync(path))) return 'kept';
+      if (holder === 'this' && whole()) return 'kept';
       // A held file went with the cache, so what is held is no longer what another daemon would find.
       release();
       tried = true;
-      const below = kept();
+      const below = there ? dirname(index) : root;
       try {
         held = take(below);
       } catch (error) {
@@ -73,13 +76,24 @@ export function claim(index: string, root: string): Claim {
       before = made();
       return held === undefined ? 'taken' : 'again';
     },
+    whole,
     release,
   };
 }
 
 /** The questions left beside the index: every file there is one that still waits. */
 export function questionsAt(index: string): readonly Question[] {
-  return (['index', 'source', 'selection'] as const).flatMap((kind) => readdirSync(folderOf(index, kind)).map((name) => ({ kind, name })));
+  return (['index', 'source', 'selection'] as const).flatMap((kind) => namesIn(folderOf(index, kind)).map((name) => ({ kind, name })));
+}
+
+/** The files in `folder`: none once it was deleted, which `keep` finds and answers. */
+function namesIn(folder: string): string[] {
+  try {
+    return readdirSync(folder);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
 }
 
 function folderOf(index: string, kind: Question['kind']): string {

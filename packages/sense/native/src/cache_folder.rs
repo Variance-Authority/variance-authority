@@ -35,7 +35,7 @@ fn within(folder: &Path, kept: Option<&Path>) -> io::Result<()> {
         at.push(name);
         // One level at a time, so a folder deleted since it was looked at is refused by the system.
         match std::fs::create_dir(&at) {
-            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists || !at.is_dir() => return Err(error),
             _ => {}
         }
     }
@@ -56,6 +56,13 @@ mod tests {
         std::fs::create_dir_all(&kept).unwrap();
         for _ in 0..2 { within(&kept.join("a/b"), Some(&kept)).unwrap(); }
         assert!(kept.join("a/b").is_dir());
+    }
+
+    #[test]
+    fn refuses_a_file_where_the_folder_goes() {
+        let kept = tempfile::tempdir().unwrap();
+        std::fs::write(kept.path().join("a"), "").unwrap();
+        assert_eq!(within(&kept.path().join("a"), Some(kept.path())).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
     }
 
     #[test]

@@ -25,7 +25,8 @@ export interface DaemonStreams {
 
 /**
  * Keep the checkout at `root` until `lifetime` ends or the checkout is gone, both `ended`. `busy`: another daemon
- * keeps it already. `displaced`: another took it over. What it cannot go on after rejects, with the checkout let go.
+ * keeps it already. `displaced`: another took it over, or the daemon's files were deleted under it. What it cannot go
+ * on after rejects, with the checkout let go.
  */
 export function runDaemon(root: string, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'busy' | 'displaced'> {
   const index = sourceIndexPath(root);
@@ -53,14 +54,23 @@ export async function keepCheckout(root: string, launch: Launch, streams: Daemon
 
 async function keep(root: string, index: string, claimed: Claim, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'busy' | 'displaced'> {
   const how = claimed.keep();
-  if (how === 'gone') return 'ended';
+  if (how === 'gone') {
+    streams.err(gone(root));
+    return 'ended';
+  }
   if (how !== 'again') return 'busy';
   try {
     return await keeping(root, index, claimed, launch, streams, lifetime);
+  } catch (error) {
+    if (claimed.whole()) throw error;
+    streams.err(`The daemon's files beside ${index} were deleted; this daemon stops\n`);
+    return 'displaced';
   } finally {
     claimed.release();
   }
 }
+
+const gone = (root: string): string => `The checkout at ${root} is gone; its daemon stops\n`;
 
 async function keeping(root: string, index: string, claimed: Claim, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'displaced'> {
   const seen = moves();
@@ -139,7 +149,7 @@ async function keeping(root: string, index: string, claimed: Claim, launch: Laun
   const check = (): void => {
     const kept = claimed.keep();
     if (kept === 'taken' || kept === 'gone') {
-      streams.err(kept === 'gone' ? `The checkout at ${root} is gone; its daemon stops\n` : 'Another daemon keeps this checkout now; this one stops\n');
+      streams.err(kept === 'gone' ? gone(root) : 'Another daemon keeps this checkout now; this one stops\n');
       return stop(kept === 'gone' ? 'ended' : 'displaced');
     }
     if (kept === 'away') return;
