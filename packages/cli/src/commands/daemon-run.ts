@@ -4,7 +4,7 @@
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { setTimeout as pause } from 'node:timers/promises';
+import timers from 'node:timers/promises';
 import { stageableChanges, stageableChangesAmong } from '@variance-authority/sense/checkout';
 import { indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { machine, moves, tracking, type Look, type Looked, type Step } from './daemon.js';
@@ -45,7 +45,7 @@ export async function keepCheckout(root: string, launch: Launch, streams: Daemon
     if (await runDaemon(root, launch, streams, connection) === 'ended') return;
     // The system lets the claim go even when its holder is killed, and tells nobody. Waiting inside the lock call
     // instead could not be given up when the connection closes, so this asks again.
-    await pause(1_000, undefined, { signal: connection }).catch(() => undefined);
+    await timers.setTimeout(1_000, undefined, { signal: connection }).catch(() => undefined);
   }
 }
 
