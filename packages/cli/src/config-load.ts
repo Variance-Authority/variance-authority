@@ -7,7 +7,7 @@
  * parse, which are the only two steps that can fail before a rule ever runs.
  */
 
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
@@ -29,7 +29,10 @@ import { checkCarriers } from './config-placement.js';
  * observing nothing and reporting success.
  */
 export async function loadConfig(path: string): Promise<Config> {
-  const { value, source, baseDir } = await readConfig(path);
+  return configOf(await readConfig(path), path);
+}
+
+function configOf({ value, source, baseDir }: ConfigText, path: string): Config {
   const config = parseConfig(value, { source, baseDir });
   const { cacheRoot, atRoot, suites } = rootAnswers(value as Record<string, unknown>, config.cacheRoot, { source, baseDir }, basename(path));
   // Inherited like the suites: what every suite rests on is declared once, at the
@@ -48,18 +51,40 @@ export async function loadConfig(path: string): Promise<Config> {
  * What a file that renders nothing answers, or `undefined` for a file that
  * renders, or tries to: {@link loadConfig} is the one that answers those.
  *
- * For the commands that have an answer without a render: `doctor`, a suite's
- * record, and `serve`, which then serves the source questions alone. What the file
+ * For the commands that have an answer without a render, such as a suite's
+ * record; {@link findConfig} is for those that also answer with no file. What the file
  * does name is held to every rule it would meet beside the render settings: a typo
  * in `subjects` must not turn a file that renders into one that quietly does not.
  */
 export async function loadRenderless(path: string): Promise<Pick<Config, 'cacheRoot'> | undefined> {
-  const { value, source, baseDir } = await readConfig(path);
+  return renderlessOf(await readConfig(path), path);
+}
+
+function renderlessOf({ value, source, baseDir }: ConfigText, path: string): Pick<Config, 'cacheRoot'> | undefined {
   const options = { source, baseDir };
   const settings = knownSettings(value, options);
   if (RENDER_SETTINGS.some((key) => key in settings)) return undefined;
   const { cacheRoot: named } = parseOptionalSettings(settings, options);
   return { cacheRoot: rootAnswers(settings, named, options, basename(path)).cacheRoot };
+}
+
+/** What a command that also answers with no config was given to work from. */
+export interface ConfigFound extends Pick<Config, 'cacheRoot'> {
+  /** The file read, or `undefined` where there is none. */
+  readonly file: string | undefined;
+  /** What that file holds, as it is written. */
+  readonly settings: Readonly<Record<string, unknown>>;
+  /** Of a file that renders. */
+  readonly config?: Config;
+}
+
+/** The config at `path`. A file that is not there is refused when somebody named it, and is no config when nobody did. */
+export async function findConfig(path: string, named: boolean): Promise<ConfigFound> {
+  if (!named && !existsSync(path)) return { file: undefined, settings: {}, cacheRoot: cacheRootFor(dirname(path)) };
+  const read = await readConfig(path);
+  const renderless = renderlessOf(read, path);
+  const settings = read.value as Record<string, unknown>;
+  return renderless === undefined ? { file: path, settings, config: configOf(read, path) } : { ...renderless, file: path, settings };
 }
 
 /** The `daemon` that the config `root` states, or `undefined` where it says nothing. Refuses a value that is neither true nor false. */
@@ -68,7 +93,7 @@ export function daemonIn(root: ReturnType<typeof rootConfig>): boolean | undefin
 }
 
 /** The settings only the file at the repository root may hold, and how a refusal of one elsewhere ends. */
-const ROOT_ONLY = {
+export const ROOT_ONLY = {
   suites: 'where every test runner looks for it; this file is not that one, so declare them there',
   before: 'where `variance select` looks for it; this file is not that one, so declare it there',
   entrypoints: 'where `variance coverage --from` looks for it; this file is not that one, so declare them there',
@@ -128,7 +153,13 @@ function rootAnswers(
 }
 
 /** The file as JSON, with what a refusal of it says and what its paths resolve against. */
-async function readConfig(path: string): Promise<{ value: unknown; source: string; baseDir: string }> {
+interface ConfigText {
+  readonly value: unknown;
+  readonly source: string;
+  readonly baseDir: string;
+}
+
+async function readConfig(path: string): Promise<ConfigText> {
   // The path is held absolute and said from here: one spelling can only ever mean
   // one file, and the other is the one the reader typed and can type again.
   const source = said(path);

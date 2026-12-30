@@ -6,6 +6,7 @@ import {
   type Viewport,
 } from '@variance-authority/core/format';
 import { SUBJECT_PATH, type Renderer } from '@variance-authority/raster';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import type { Config } from '../config.js';
 import { RENDER_SETTINGS } from '../config-settings.js';
 import type { DoctorProbes } from './doctor-probes.js';
@@ -217,15 +218,16 @@ export async function doctor(config: Config, probes: DoctorProbes, root?: string
 
 /**
  * Doctor for a file that names no render settings, which is a valid file: there
- * is nothing to open a renderer for, so none is opened and that is said.
+ * is nothing to open a renderer for, so none is opened and that is said. A repository
+ * with no file at all renders nothing either.
  */
 export async function renderlessDoctor(config: Pick<Config, 'cacheRoot'>, root: string): Promise<RenderlessDiagnosis> {
-  const named = `${RENDER_SETTINGS.slice(0, -1).join(', ')} and ${RENDER_SETTINGS.at(-1)}`;
+  const named = `${RENDER_SETTINGS.slice(0, -1).join(', ')} or ${RENDER_SETTINGS.at(-1)}`;
   return {
     renderer: {
       available: false,
       checked: false,
-      because: `this config names none of ${named}, so no renderer was opened`,
+      because: `no config here names ${named}, so no renderer was opened`,
     },
     ...(await repositoryFindings(await readCache(config), root)),
   };
@@ -240,7 +242,8 @@ async function repositoryFindings(
   return {
     cache: cacheFinding(cache),
     skills: agentSkills(process.cwd()),
-    typescript: await typescriptFinding(process.cwd()),
+    // The folder asked from decides which tsconfig governs, unless the config is another repository's.
+    typescript: await typescriptFinding(root === undefined || repositoryRoot(process.cwd()) === root ? process.cwd() : root),
     ...(suites === undefined ? {} : { suites }),
   };
 }

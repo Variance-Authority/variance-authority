@@ -217,7 +217,7 @@ describe('formatDiagnosis', () => {
       typescript: { declared: false as const, under: '', configs: ['tsconfig.json'], conditioned: ['tsconfig.json'], mapped: [], based: [] },
     };
 
-    expect(formatDiagnosis(diagnosis)).toContain('typescript: tsconfig off\n  1 tsconfig file in the repository');
+    expect(formatDiagnosis(diagnosis)).toContain('typescript: 1 tsconfig file in the repository');
     expect(exitForDiagnosis(diagnosis)).toBe(exitForDiagnosis(await doctor(configOf(), probesWith([]))));
   });
 

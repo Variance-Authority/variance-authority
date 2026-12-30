@@ -241,8 +241,11 @@ it.each([[false, true], [true, false]])('reads `daemon: %s` of the checkout it k
   expect(server.log().includes(KEEPING)).toBe(here);
 }, 30_000);
 
-it('obeys the root\'s `daemon: false` from a folder that has no config', async () => {
-  configure({ daemon: false });
+it.each([
+  ['', {}],
+  [', and refuses no other setting there', { deamon: false }],
+])('obeys the root\'s `daemon: false` from a folder that has no config%s', async (_, others) => {
+  configure({ daemon: false, ...others });
   const below = join(root, 'packages', 'app');
   mkdirSync(below, { recursive: true });
   const server = connectFrom(below);
