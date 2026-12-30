@@ -62,13 +62,8 @@ export async function loadRenderless(path: string): Promise<Pick<Config, 'cacheR
   return { cacheRoot: rootAnswers(settings, named, options, basename(path)).cacheRoot };
 }
 
-/** What the root config of the checkout `folder` is in says of the daemon, or `undefined` where it says nothing. */
-export function daemonSetting(folder: string): boolean | undefined {
-  return daemonIn(rootConfig(folder));
-}
-
-/** The `daemon` that `root` states. Refuses a value that is neither true nor false. */
-function daemonIn(root: ReturnType<typeof rootConfig>): boolean | undefined {
+/** The `daemon` that the config `root` states, or `undefined` where it says nothing. Refuses a value that is neither true nor false. */
+export function daemonIn(root: ReturnType<typeof rootConfig>): boolean | undefined {
   return root === undefined ? undefined : optionalFlag(root.value['daemon'], 'daemon', { source: said(root.file), baseDir: dirname(root.file) });
 }
 

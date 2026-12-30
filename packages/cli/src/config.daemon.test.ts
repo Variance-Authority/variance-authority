@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { rootConfig } from '@variance-authority/sense/record-location';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { daemonSetting, loadConfig, loadRenderless } from './config-load.js';
+import { daemonIn, loadConfig, loadRenderless } from './config-load.js';
 
 /** The `daemon` setting, declared once at the repository root. */
 
@@ -39,19 +40,19 @@ describe('the daemon field', () => {
   it.each([true, false])('is read as %s from a root config, whether or not it renders', async (daemon) => {
     await loadRenderless(await configAt(root, { daemon }));
     await loadConfig(await configAt(root, { ...RENDERS, daemon }));
-    expect(daemonSetting(root)).toBe(daemon);
+    expect(daemonIn(rootConfig(root))).toBe(daemon);
   });
 
   it('says nothing when the root config leaves it out, and when there is no config', async () => {
-    expect(daemonSetting(member)).toBeUndefined();
+    expect(daemonIn(rootConfig(member))).toBeUndefined();
     await configAt(root, {});
-    expect(daemonSetting(root)).toBeUndefined();
+    expect(daemonIn(rootConfig(root))).toBeUndefined();
   });
 
   it.each([true, false])('is the root\'s %s for a config below it', async (daemon) => {
     await configAt(root, { daemon });
     await loadConfig(await configAt(member, RENDERS));
-    expect(daemonSetting(member)).toBe(daemon);
+    expect(daemonIn(rootConfig(member))).toBe(daemon);
   });
 
   it('is refused below the root, where no connection from the root would read it', async () => {

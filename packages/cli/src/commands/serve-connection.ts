@@ -4,8 +4,9 @@
 
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
+import { rootConfig } from '@variance-authority/sense/record-location';
 import { isCI } from 'ci-info';
-import { daemonSetting, loadConfig, loadRenderless } from '../config-load.js';
+import { daemonIn, loadConfig, loadRenderless } from '../config-load.js';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
 import { daemonFor } from './daemon.js';
 import type { Launch } from './daemon-run.js';
@@ -29,7 +30,7 @@ export async function serveConnection(
   const config = written && (await loadRenderless(parsed.config)) === undefined ? await loadConfig(parsed.config) : undefined;
   // Asked of the checkout the daemon would keep, which need not be the one the config is in.
   const root = process.cwd();
-  const setting = daemonSetting(root);
+  const setting = daemonIn(rootConfig(root));
   // Heard from before the server reads its input, or an end that comes early is missed.
   const connection = new AbortController();
   for (const over of ['end', 'close'] as const) process.stdin.once(over, () => connection.abort());
