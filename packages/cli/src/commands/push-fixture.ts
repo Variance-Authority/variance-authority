@@ -22,7 +22,7 @@ export function report(images?: Record<string, string>): CliRunReport {
   return {
     runVersion: 1,
     at: '2026-08-29T00:00:00.000Z',
-    identity: { engine: 'chromium', engineVersion: '1', platform: 'darwin', digest: 'd' },
+    identity: { engine: 'chromium', engineVersion: '1', platform: 'darwin', digest: 'd', fonts: [] },
     retention: 'durable',
     observations: [
       {
@@ -161,7 +161,7 @@ export function digestOf(text: string): string {
 export function options(overrides: Partial<PushOptions> = {}): PushOptions {
   return {
     report: report(),
-    reportDir: '/out',
+    reportDirOf: () => '/out',
     review: REVIEW,
     build: 'github-9-1',
     commit: 'abc123',

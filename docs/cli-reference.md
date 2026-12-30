@@ -2081,7 +2081,7 @@ wrote, so no title is sent and the build keeps its id as its name, unless
 
 It is separate from `run` on purpose. A sharded suite produces N reports and one build,
 so `push` takes the same report arguments `report` and `comment` take and pushes
-the merge; a service that was down does not turn a correct run red; and a build
+the merge, with each image read from beside the report that names it; a service that was down does not turn a correct run red; and a build
 that failed to post can be posted again from the artifact, on a machine that
 never opened a browser.
 
@@ -3733,6 +3733,9 @@ owns its own collector, renderer, storage, or review surface:
   `imageRoot` for where the report's images are published, and `limits` when a
   caller needs smaller docket bounds. Limits merge
   over `DEFAULT_LIMITS`; the renderer still states what it omitted.
+- `push` takes `reportDirOf`, which returns the directory a subject's images are
+  read from. Shards write their images in different directories, so it is given
+  the subject's id. For a single report, return that report's directory.
 - `suiteBase(root, { suite, cacheRoot, env, fetch, beneath })` answers which execution record a
   runner of your own measures a change from: the checkout's own, else the
   `suite-v1/<suite>` your mainline published to the share, or the one fetched on

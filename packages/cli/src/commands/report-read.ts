@@ -56,15 +56,35 @@ export async function reportWithPictures(
   const pictures = new Map<string, Picture>();
   const located = [];
   for (const shard of await shardsOf(paths, config)) {
-    located.push({ ...shard, report: await locatePictures(shard.report, dirname(shard.path), pictures) });
+    located.push({ ...shard, report: await locatePictures(shard.report, shard.imagesIn, pictures) });
   }
   return { report: mergeReports(located), pictures };
 }
 
+/**
+ * The report `push` sends, and the directory each subject's images are in.
+ *
+ * The directory is beside the report rather than in it: the report goes to the
+ * service, and no path of this disk belongs there.
+ */
+export async function reportToPush(
+  paths: readonly string[],
+  config: Config,
+): Promise<{ report: CliRunReport; reportDirOf: (subject: string) => string }> {
+  const shards = await shardsOf(paths, config);
+  // The merge refuses a subject two shards observed, so a subject has one directory.
+  const report = mergeReports(shards);
+  const dirs = new Map(
+    shards.flatMap(({ report: { observations }, imagesIn }) => observations.map(({ subject }) => [subject, imagesIn] as const)),
+  );
+  return { report, reportDirOf: (subject) => dirs.get(subject)! };
+}
+
+/** The reports named, each with the directory its image paths are relative to. */
 async function shardsOf(
   paths: readonly string[],
   config: Config,
-): Promise<{ path: string; report: CliRunReport }[]> {
+): Promise<{ path: string; report: CliRunReport; imagesIn: string }[]> {
   const named = paths.length === 0 ? [config.report] : paths;
   const shards = await Promise.all(
     named.map(async (path) => {
@@ -77,7 +97,7 @@ async function shardsOf(
           ? new AbsentReport(config, { cause: error })
           : new OperatorError(`${path} is not there: no run wrote it.`, { cause: error });
       });
-      return { path, report };
+      return { path, report, imagesIn: dirname(path) };
     }),
   );
   // Shards named are the suite, and a suite with a shard missing did not
