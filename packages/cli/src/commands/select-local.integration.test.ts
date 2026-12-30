@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordOfCases } from '@variance-authority/sense/cases';
+import { landRun } from '@variance-authority/sense/landing';
 import { npmLock } from './select-install-fixture.js';
 import { recorded } from './select-local.fixture.js';
 import { shared } from './select-regions.fixture.js';
@@ -23,6 +25,37 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
   const FAR = { 'src/shared.ts': shared('n + 2', 'n * 2') };
   const BOTH = { 'src/shared.ts': shared('n + 2', 'n * 3') };
   const BACK = { 'src/shared.ts': shared('n + 1', 'n * 2') };
+
+  it('says the only recorded run was over uncommitted files, and runs what imports choose without a record', async () => {
+    const repo = await recorded();
+    rmSync(repo.file);
+    repo.edit(FAR);
+    await repo.ran(ALL);
+    repo.edit(BOTH);
+    const local = repo.file.replace(/\.bin$/u, '.local.bin');
+    const [said, runs] = [repo.said(), repo.runs()];
+    expect(said).toContain(`every run recorded at ${local} was over uncommitted files, or git could not tell, and a record counts from its first run at a commit, so imports chose:`);
+    expect(said).not.toContain('no execution journal');
+
+    rmSync(local);
+    expect(repo.said()).toContain(`no execution journal at ${repo.file}, so imports chose:`);
+    expect([runs, repo.runs()]).toEqual([['far', 'near'], ['far', 'near']]);
+  });
+
+  it('says the same after a runner that lays its checks at the commits\' record, until that record holds cases', async () => {
+    const repo = await recorded();
+    rmSync(repo.file);
+    repo.edit(FAR);
+    await landRun(repo.file, repo.run(ALL), repo.root, undefined, Buffer.from('{}'));
+    repo.edit(BOTH);
+    const said = repo.said();
+    expect(said).toContain('was over uncommitted files, or git could not tell, and a record counts from its first run at a commit, so imports chose:');
+    expect(said).not.toContain('holds no coverage');
+    expect(repo.runs()).toEqual(['far', 'near']);
+
+    writeFileSync(repo.file, recordOfCases({ index: Buffer.from('cases') }));
+    expect(repo.said()).toContain(`the record at ${repo.file} holds no coverage, so imports chose:`);
+  });
 
   it('runs the test that entered an edited function, and nothing once that test passed', async () => {
     const repo = await recorded();
