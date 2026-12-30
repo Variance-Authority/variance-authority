@@ -97,8 +97,8 @@ export async function hasFailed(root: string, { id, repo, going }: RedRun, exec:
   }
 }
 
-/** What the records the run made say failed, one entry a file, in code-unit order. A cache the run restored can put an earlier commit's records beside them. */
-export async function failuresOf(root: string, { id, repo, red, going }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
+/** What the records the run made say failed, one entry a file, in code-unit order, and how many others were passed over. A cache the run restored can put an earlier commit's records beside them. */
+export async function failuresOf(root: string, { id, repo, red, going }: RedRun, pattern: string, exec: Gh): Promise<{ readonly failures: readonly RecordedFailure[]; readonly others: number }> {
   const point = await commitPoint(red, [], root);
   if (point === undefined) throw new OperatorError(`git could not read ${short(red)}, the commit run ${id} failed on`);
   // The checkout may stand on a later commit, which can declare other suites than the run recorded under.
@@ -131,7 +131,7 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   const beside = others === 0 ? '' : ` (passed over ${others} made at another commit)`;
   const read = going === true ? `run ${id} still goes, and no test failed in the records named \`${pattern}\` it has so far${beside}: upload the failed job's record first, or give` : `run ${id} failed, and no test failed in its records named \`${pattern}\`${beside}: give`;
   if (byFile.size === 0) throw new OperatorError(`${read} the command that failed after \`--\`, without --records and {files}`);
-  return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));
+  return { failures: [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file)), others };
 }
 
 /** What `file` was called before `commit`, when the commit renamed it; a copy is a file of its own. */

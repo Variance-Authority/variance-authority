@@ -3084,9 +3084,9 @@ run under it. A project that declares no suites has one record, and it is read
 the same way. The root `variance.config.json` at the commit the run tested says
 which records those are, and a record anywhere else in the artifact is not read,
 such as one kept from before the project declared its suites. Neither is a record
-made at another commit, which a restored cache can leave in the artifact. A
-record that cannot be read ends the command, which names it: it may hold a
-failure.
+made at another commit, which a restored cache can leave in the artifact, and
+stderr says how many were passed over. A record that cannot be read ends the
+command, which names it: it may hold a failure.
 
 A run with no record of its tests, such as a Rust one, takes the command whole,
 with neither:

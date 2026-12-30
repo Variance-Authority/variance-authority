@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -70,6 +70,11 @@ async function handedOn(job: string, suite: string, file: string, commit: string
   const coverage = { ...totalCoverage(commit, [file], blocks), instrumentation: instrumentationId() };
   await writeTestCoverage(record, coverage, ...(cases === undefined ? [] : [{ index: casesIndex(cases) }]));
   return record;
+}
+
+/** The records `handedOn` left under `dir`, as the queue's reader names them. */
+async function recordsIn(dir: string): Promise<string[]> {
+  return (await readdir(dir, { recursive: true })).filter((path) => path.endsWith('coverage.bin')).map((path) => join(dir, path));
 }
 
 /** One `<suite>.txt` per suite, each listing both test files. */
@@ -211,7 +216,7 @@ describe('`variance share --publish <records>`', () => {
       asked.push(`${pattern}@${commit}`);
       const dir = join(home, `downloaded-${asked.length}`);
       await cp(join(home, 'ran'), dir, { recursive: true });
-      return { dir };
+      return { dir, files: await recordsIn(dir) };
     };
 
     const done = await suitesShare(ci, { suite: 'unit', publish: true, records: [], fromQueue: 'variance-shard-*', collected: join(await collectedEach(), 'unit.txt') }, { env: PUSH }, queue);
@@ -234,7 +239,7 @@ describe('`variance share --publish <records>`', () => {
     const queue = async () => {
       const dir = join(home, 'downloaded-skip');
       await cp(join(home, 'ran'), dir, { recursive: true });
-      return { dir };
+      return { dir, files: await recordsIn(dir) };
     };
 
     const done = await suitesShare(ci, { publish: true, records: [], fromQueue: 'variance-shard-*', collected: await collectedEach() }, { env: PUSH }, queue);
@@ -251,7 +256,7 @@ describe('`variance share --publish <records>`', () => {
     const queue = async () => {
       const dir = join(home, 'downloaded-named');
       await cp(join(home, 'ran'), dir, { recursive: true });
-      return { dir };
+      return { dir, files: await recordsIn(dir) };
     };
 
     const done = await suitesShare(ci, { suite: 'integration', publish: true, records: [], fromQueue: 'variance-shard-*', collected: join(await collectedEach(), 'integration.txt') }, { env: PUSH }, queue);
@@ -269,7 +274,7 @@ describe('`variance share --publish <records>`', () => {
     const queue = async () => {
       const dir = join(home, 'downloaded-added');
       await cp(join(home, 'ran'), dir, { recursive: true });
-      return { dir };
+      return { dir, files: await recordsIn(dir) };
     };
 
     const done = await suitesShare(ci, { suite: 'unit', publish: true, records: [], fromQueue: 'variance-shard-*', collected: join(collected, 'unit.txt') }, { env: PUSH }, queue);
@@ -297,6 +302,24 @@ describe('`variance share --publish <records>`', () => {
     expect(asked).toContain(`api repos/owner/repo/actions/runs?head_sha=${await git(ci, 'rev-parse', 'HEAD^2')}&event=pull_request&per_page=100`);
     expect(await git(home, 'ls-remote', origin, 'refs/variance/mainline/main')).not.toBe(before);
     expect((await readTestCoverage(testCoverageFile(ci, { suite: 'unit' }))).commit).toBe(landed);
+  });
+
+  it("publishes the suites the checkout declares, and passes over a record of one it does not, from the run that tested the landed change", async () => {
+    const { ci, origin, tested } = await landedMerge();
+    await handedOn('variance-shard-unit-1', 'unit', 'test/total.test.ts', tested);
+    await handedOn('variance-shard-unit-1', 'retired', 'test/total.test.ts', tested);
+    const before = await git(home, 'ls-remote', origin, 'refs/variance/mainline/main');
+
+    const done = await suitesShare(
+      ci,
+      { publish: true, records: [], fromQueue: 'variance-shard-*', collected: await collectedEach() },
+      { env: ACTIONS },
+      (request) => recordsFromQueue(request, pullRequestRun([])),
+    );
+
+    expect(done.lines.join('\n')).toMatch(/wrote suite-v1\/unit to mainline main in /u);
+    expect(done.exit).toBe(EXIT_CLEAN);
+    expect(await git(home, 'ls-remote', origin, 'refs/variance/mainline/main')).not.toBe(before);
   });
 
   it("publishes nothing from a pull request's run whose records name another commit than the merge it would have made", async () => {

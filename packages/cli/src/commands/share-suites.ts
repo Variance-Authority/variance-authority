@@ -26,7 +26,7 @@ import { loadRenderless } from '../config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
 import { headOf } from '../share-lines.js';
 import { namedSuite } from './suite-record.js';
-import { recordsFromQueue, type QueueRequest } from './from-queue.js';
+import { recordsFromQueue, type QueueRecords, type QueueRequest } from './from-queue.js';
 import { suiteShare, type SuiteShare, type SuiteShareOptions } from './suite-share.js';
 import type { Here } from './share.js';
 
@@ -79,7 +79,7 @@ export async function suitesShare(
   root: string,
   options: SuitesShareOptions,
   here: Here = {},
-  queue: (request: QueueRequest) => Promise<{ readonly dir: string; readonly from?: string } | { readonly none: string }> = recordsFromQueue,
+  queue: (request: QueueRequest) => Promise<QueueRecords | { readonly none: string }> = recordsFromQueue,
 ): Promise<SuiteShare> {
   if (options.fromQueue === undefined) return sharedSuites(root, options, here);
   const commit = await headOf(root);
@@ -89,7 +89,10 @@ export async function suitesShare(
   // The queue's record only comes ahead of the whole run's, so finding none leaves the mainline to that run.
   if ('none' in found) return { lines: [`nothing published from the merge queue: ${found.none}; the whole run at this commit publishes its record.`], exit: EXIT_CLEAN };
   try {
-    const done = await sharedSuites(root, { ...options, records: [found.dir] }, here, true);
+    const { cachedSuite } = await import('@variance-authority/sense/record-location');
+    // A file named beside `--suite` is taken as that suite's, so only its own are named.
+    const records = options.suite === undefined ? found.files : found.files.filter((file) => cachedSuite(file) === options.suite);
+    const done = await sharedSuites(root, { ...options, records }, here, true);
     return found.from === undefined ? done : { ...done, lines: [found.from, ...done.lines] };
   } finally {
     await rm(found.dir, { recursive: true, force: true });

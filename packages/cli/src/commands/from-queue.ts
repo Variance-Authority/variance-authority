@@ -52,6 +52,15 @@ interface Proof {
   readonly from: string;
 }
 
+/** The records a run kept, and where they came from when it was not the queue. */
+export interface QueueRecords {
+  /** The directory holding them, which the caller removes. */
+  readonly dir: string;
+  /** Each record in it that is one of the checkout's. */
+  readonly files: readonly string[];
+  readonly from?: string;
+}
+
 /**
  * A run that may have tested the landed tree: the event and commit it ran at,
  * what to say when no green run did, and, when its records name a commit other
@@ -65,16 +74,15 @@ interface Witness {
 }
 
 /**
- * A directory holding the shards' records, which the caller removes, and where
- * they came from when it was not the queue; or why there is none. The runs
- * that may have tested the landed tree are read in turn: the merge queue's,
- * which tested the landed commit itself, then the pull request's at the
- * landed merge's head, whose records are stated at the landed commit.
+ * The shards' records, or why there are none. The runs that may have tested the
+ * landed tree are read in turn: the merge queue's, which tested the landed
+ * commit itself, then the pull request's at the landed merge's head, whose
+ * records are stated at the landed commit.
  */
 export async function recordsFromQueue(
   request: QueueRequest,
   exec: Gh = gh,
-): Promise<{ readonly dir: string; readonly from?: string } | { readonly none: string }> {
+): Promise<QueueRecords | { readonly none: string }> {
   const repo = request.env['GITHUB_REPOSITORY'];
   const ref = request.env['GITHUB_WORKFLOW_REF'];
   if (repo === undefined || ref === undefined || !ref.startsWith(`${repo}/`)) {
@@ -125,7 +133,7 @@ async function headWitness(asked: Asked): Promise<Witness | { readonly none: str
 }
 
 /** The records `witness`'s latest green run kept, stated at the landed commit, or why there are none. */
-async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<{ readonly dir: string; readonly from?: string } | { readonly none: string }> {
+async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<QueueRecords | { readonly none: string }> {
   const id = await greenRun(asked, witness.commit, witness.event, exec);
   if (id === undefined) return { none: witness.missing };
   const proof = witness.prove === undefined ? undefined : await witness.prove(id);
@@ -136,7 +144,7 @@ async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<{ re
   if ('none' in got) return got;
   try {
     const refused = proof === undefined ? undefined : await restated(got.dir, got.files, id, proof, asked.commit);
-    if (refused === undefined) return { dir: got.dir, ...(proof === undefined ? {} : { from: proof.from }) };
+    if (refused === undefined) return { ...got, ...(proof === undefined ? {} : { from: proof.from }) };
     await rm(got.dir, { recursive: true, force: true });
     return { none: refused };
   } catch (error) {

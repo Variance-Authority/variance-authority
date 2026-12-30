@@ -70,7 +70,7 @@ describe('variance culprit', () => {
     const made = await history({ ...FILES, ...config }, [note(1), { 'src/total.mjs': sum('a - b') }]);
     const { out, err, ran } = await ask(made, [failed], { leftover: [{ ...passed, ended: 'failed' }], casesOnly: true });
 
-    expect(err).toBe('');
+    expect(err).toBe('run 9: passed over 2 records made at another commit\n');
     expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
     expect(ran).not.toContain(OTHER);
   });
