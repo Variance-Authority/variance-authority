@@ -6,7 +6,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { stageableChanges, stageableChangesAmong } from '@variance-authority/sense/checkout';
 import { daemonPlaces, indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { machine, moves, tracking, type Step } from './daemon.js';
+import { machine, moves, tracking, type Look, type Looked, type Step } from './daemon.js';
 import { claim, giveList, letGo, sayFailed } from './daemon-files.js';
 import { hearGit, hearTree, unheard, withRules, type Watcher } from './daemon-watch.js';
 
@@ -58,31 +58,23 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
   };
 
+  const see = async (look: Look): Promise<Looked> => {
+    const { names, paths, known } = look;
+    const ask = async () => names === undefined ? undefined : names === null ? stageableChanges(root) : stageableChangesAmong(root, names);
+    const saw = await (known === undefined ? silent.read(paths, ask) : silent.sweep(paths ?? [], known, ask));
+    return tracked.checked(look, { ...saw, found: withRules(saw.found) }, Date.now());
+  };
   const look = async (question?: Question): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared(seen.heard);
-    const followUps = question !== undefined && tracked.asked(question);
-    const read = async (told: readonly string[] | undefined, again: boolean) => {
-      // What a folder of a repository imports from beside it is not in what git says of the folder, so nobody is given a list.
-      const { names, paths, sweep } = git.partial ? { names: undefined, paths: told, sweep: false } : tracked.look(question, withRules(told), Date.now());
-      const ask = async () => names === undefined ? undefined : names === null ? stageableChanges(root) : stageableChangesAmong(root, names);
-      // All were stamped just now where nobody can say what moved, and where this reads again.
-      const { changes, moved, found } = await (sweep && !again && paths !== undefined ? silent.sweep(paths, tracked.known(), ask) : silent.read(paths, ask));
-      return { paths, moved, found, list: tracked.checked(changes, names, Date.now()) };
-    };
     // What is heard from here on moved after the question, and is for the next look.
-    const first = await read(seen.since(), false);
-    tracked.unheard(first.paths && first.moved, first.found);
-    // Git may have read a file before it was found moved, so it reads that one again.
-    const last = first.found?.length === 0 ? first : await read(first.found, true);
-    const { list } = last;
-    const paths = last === first ? first.paths : first.paths && last.paths && [...first.paths, ...last.paths];
-    // Told before the index is looked at: what an update does moves nothing that git read.
-    if (question?.kind === 'selection' && !stopping) {
-      if (list === undefined) letGo(index, question);
-      else giveList(index, question, list);
-    }
-    if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));
+    let looked = await see(tracked.look(question, withRules(seen.since()), git.partial, Date.now()));
+    while (looked.again !== undefined) looked = await see(looked.again);
+    if (stopping) return;
+    for (const { question: asked, list } of looked.lists) giveList(index, asked, list);
+    for (const asked of looked.without) letGo(index, asked);
+    if (looked.followUps || await indexReads(root, index, looked.paths)) take(states.changed(Date.now()));
+    for (const asked of looked.waits) take(states.asked(asked, Date.now()));
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
@@ -90,9 +82,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const lookNow = (question?: Question): void => {
     clearTimeout(soon);
     soon = undefined;
-    looks = looks.then(() => look(question)).then(() => {
-      if (question !== undefined && question.kind !== 'selection' && !stopping) take(states.asked(question, Date.now()));
-    });
+    looks = looks.then(() => look(question));
   };
   const tell = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);

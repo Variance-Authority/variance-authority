@@ -17,4 +17,5 @@ Here:
 - "nobody looked" is that the update made for the question failed. The answer
   still comes, from the index as it was, and says that it may be old
 - a run that asks for the changed files gets the whole list or none. Without one
-  it scans the checkout itself
+  it scans the checkout itself. The list misses only a new file whose event was
+  lost, until the look at the whole checkout every ten minutes

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Question } from '@variance-authority/sense/source-index';
-import { machine, moves, questions, tracking, type Moves, type Step } from './daemon.js';
+import { machine, moves, questions, tracking, type Moves, type Saw, type Step } from './daemon.js';
 import { withRules } from './daemon-watch.js';
 
 const asking = (kind: Question['kind']): Record<'a' | 'b' | 'c', Question> => ({ a: { kind, name: 'a' }, b: { kind, name: 'b' }, c: { kind, name: 'c' } });
@@ -145,32 +145,61 @@ it('tries a failed update again when somebody asks, and not by itself', async ()
 });
 
 
+/** What a look saw where nothing moved but what was told. */
+const quiet = { moved: [], found: [] };
+type Tracked = ReturnType<typeof tracking>;
+/** `question` is asked, and git says `changes` of what it is asked. */
+const looks = (state: Tracked, question: Question | undefined, changes: Saw['changes'], at: number, paths: string[] | undefined = []) =>
+  state.checked(state.look(question, withRules(paths), false, at), { changes, ...quiet }, at);
+
 it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a large batch', () => {
   const state = tracking();
   const at = 1_000_000;
-  const ask = (paths: string[] | undefined, time = at) => state.look(runner.a, withRules(paths), time).names;
+  const ask = (paths: string[] | undefined, changes: Saw['changes'] = clean, time = at) => {
+    const look = state.look(runner.a, withRules(paths), false, time);
+    state.checked(look, { changes, ...quiet }, time);
+    return look;
+  };
   const clean = { changed: [], gone: [] };
-  expect(ask(undefined)).toBeNull();
-  expect(state.known()).toEqual([]);
-  state.checked({ changed: ['edit'], gone: ['gone'] }, null, at);
-  expect(state.known()).toEqual(['edit', 'gone']);
-  expect(ask(['.git/index', 'out/.gitignore', 'other/.gitattributes'])).toEqual(['edit', 'gone', 'out', 'other']);
-  state.checked(clean, ['edit', 'gone', 'out', 'other'], at);
-  expect(ask([])).toEqual([]);
-  expect(ask(['.gitignore'])).toBeNull();
-  state.checked(clean, null, at);
-  expect(ask([], at + 600_001)).toBeNull();
-  state.checked(clean, null, at);
-  expect(ask(Array.from({ length: 201 }, (_, i) => String(i)))).toBeNull();
+  // Every file is looked at once, so none is looked at beside it.
+  expect(ask(undefined, { changed: ['edit'], gone: ['gone'] })).toMatchObject({ names: null, known: undefined });
+  expect(ask(['.git/index', 'out/.gitignore', 'other/.gitattributes'])).toMatchObject({ names: ['edit', 'gone', 'out', 'other'], known: ['edit', 'gone', 'out', 'other'] });
+  expect(ask([])).toMatchObject({ names: [], known: [] });
+  expect(ask(['.gitignore']).names).toBeNull();
+  expect(ask([], clean, at + 600_001)).toMatchObject({ names: null, paths: undefined, known: undefined });
+  expect(ask(Array.from({ length: 201 }, (_, i) => String(i))).names).toBeNull();
+});
+
+it('looks again at what was found moved beside git, and answers only then', () => {
+  const state = tracking();
+  const none = { changed: [], gone: [] };
+  looks(state, undefined, none, 1, undefined);
+  const first = state.look(runner.a, withRules(['told']), false, 2);
+  const looked = state.checked(first, { changes: none, moved: ['told'], found: withRules(['found']) }, 2);
+  expect(looked).toMatchObject({ again: { names: ['found'], paths: ['found'], known: undefined }, lists: [], without: [] });
+  const changes = { changed: ['found'], gone: [] };
+  expect(state.checked(looked.again!, { changes, ...quiet }, 2)).toEqual({ lists: [{ question: runner.a, list: JSON.stringify(changes) }], without: [], waits: [], paths: ['told', 'found'], followUps: false });
+  // Nobody can say what moved: everything is read again.
+  const unsure = state.checked(state.look(runner.b, [], false, 3), { changes: none, moved: [], found: undefined }, 3);
+  expect(unsure.again).toMatchObject({ names: null, paths: undefined });
+});
+
+it('gives no list for one folder of a repository, and asks git nothing', () => {
+  const look = tracking().look(runner.a, withRules(['told']), true, 1);
+  expect(look).toMatchObject({ names: undefined, paths: ['told'], known: undefined });
+  // Even where nobody can say what moved.
+  const looked = tracking().checked(look, { changes: undefined, moved: [], found: undefined }, 1);
+  expect(looked).toMatchObject({ lists: [], without: [runner.a] });
+  expect(looked.again).toBeUndefined();
 });
 
 it('keeps follow-ups pending for a question across a concurrent run', () => {
   const state = tracking();
-  state.asked(source.a);
+  state.look(source.a, [], false, 0);
   expect(state.update()).toBe('--fast-index');
-  expect(state.asked(index.a)).toBe(true);
-  state.asked(runner.b);
-  state.asked(source.b);
+  expect(state.look(index.a, [], false, 0).followUps).toBe(true);
+  state.look(runner.b, [], false, 0);
+  state.look(source.b, [], false, 0);
   expect(state.update()).toBe('--wait');
   state.answered(index.a);
   expect(state.update()).toBe('--fast-index');
@@ -179,64 +208,68 @@ it('keeps follow-ups pending for a question across a concurrent run', () => {
 it('has a list for a runner as soon as git has read one, however long, and none where git failed', () => {
   const state = tracking();
   const changes = { changed: ['edit'], gone: [] };
-  state.look(runner.a, [], 1);
-  expect(state.checked(changes, null, 2)).toBe(JSON.stringify(changes));
-  expect(state.checked(undefined, ['edit'], 3)).toBeUndefined();
+  expect(looks(state, runner.a, changes, 2)).toMatchObject({ lists: [{ question: runner.a, list: JSON.stringify(changes) }], without: [] });
+  expect(looks(state, runner.a, undefined, 3)).toMatchObject({ lists: [], without: [runner.a] });
   // Withheld, a long list would have the runner read the whole checkout a second time.
   const long = { changed: Array.from({ length: 1_001 }, (_, i) => String(i)), gone: [] };
-  expect(state.checked(long, null, 4)).toBe(JSON.stringify(long));
+  expect(looks(state, runner.a, long, 4).lists).toEqual([{ question: runner.a, list: JSON.stringify(long) }]);
+  // Whoever asks about the code waits for the index.
+  expect(looks(state, index.a, undefined, 5)).toMatchObject({ lists: [], without: [], waits: [index.a] });
 });
 
 it('rechecks a failed scan on the next runner question', () => {
   const state = tracking();
-  state.checked(undefined, null, 1);
-  expect(state.look(undefined, [], 2).names).toBeUndefined();
-  expect(state.look(runner.a, [], 3).names).toBeNull();
+  looks(state, undefined, undefined, 1, undefined);
+  expect(state.look(undefined, [], false, 2).names).toBeUndefined();
+  expect(state.look(runner.a, [], false, 3).names).toBeNull();
 });
 
 it('leaves the follow-ups out of its updates only while a runner was the last to ask', () => {
   const state = tracking();
   expect(state.update()).toBe('--wait');
-  expect(state.asked(index.a)).toBe(false);
+  expect(state.look(index.a, [], false, 0).followUps).toBe(false);
   state.answered(index.a);
   expect(state.update()).toBe('--wait');
 
-  state.asked(runner.a);
+  state.look(runner.a, [], false, 0);
   expect(state.update()).toBe('--fast-index');
-  state.look(undefined, withRules(['edit']), 3);
+  state.look(undefined, withRules(['edit']), false, 3);
   expect(state.update()).toBe('--fast-index');
 
-  expect(state.asked(index.b)).toBe(true);
+  expect(state.look(index.b, [], false, 0).followUps).toBe(true);
   state.answered(index.b);
   expect(state.update()).toBe('--wait');
 });
 
 it('has git list again what no watcher told, or told before an update that may have read it too early', () => {
   const state = tracking();
+  const saw = (moved: string[] | undefined, found: string[] | undefined): void => {
+    state.checked(state.look(undefined, withRules(moved), false, 0), { changes: undefined, moved: moved ?? [], found: withRules(found) }, 0);
+  };
   // One may predate the daemon.
   expect(state.begins()).toBe(true);
   state.ends(true, true);
-  state.unheard([], []);
+  saw([], []);
   expect(state.begins()).toBe(false);
   state.ends(false, true);
-  state.unheard([], []);
+  saw([], []);
 
   // Told, and no update read it yet: the next one is named the file.
-  state.unheard(['a.ts'], []);
+  saw(['a.ts'], []);
   expect(state.begins()).toBe(false);
   // Told, read by this update, then written again through a memory map.
   state.ends(false, true);
-  state.unheard(['a.ts'], []);
+  saw(['a.ts'], []);
   expect(state.begins()).toBe(true);
 
   // A failed update leaves it to the next one.
   state.ends(true, false);
   expect(state.begins()).toBe(true);
   state.ends(true, true);
-  state.unheard([], []);
-  state.unheard([], ['a.ts']);
+  saw([], []);
+  saw([], ['a.ts']);
   expect(state.begins()).toBe(true);
   state.ends(true, true);
-  state.unheard(undefined, []);
+  saw(undefined, []);
   expect(state.begins()).toBe(true);
 });
