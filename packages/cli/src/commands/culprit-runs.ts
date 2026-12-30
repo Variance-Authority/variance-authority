@@ -5,15 +5,16 @@ import { rm } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { firstParentChangesBetween, type CommitChange } from '@variance-authority/sense/checkout';
 import { recordedCommit } from '@variance-authority/sense/coverage';
-import { cachedSuite } from '@variance-authority/sense/record-location';
 import { recordedFailures, type RecordedFailure } from '@variance-authority/sense/recorded';
+import { suitesIn } from '@variance-authority/sense/suites';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { OperatorError } from '../exit.js';
+import { asOperator } from '../as-operator.js';
 import { gitIn, short, type Git } from '../merge-spelling.js';
 import { ghFailed, type Gh } from './gh.js';
 import { runOf } from './review-from-run.js';
 import { recordsOfRun } from './run-records.js';
-import { renamedSince } from './since.js';
+import { commitPoint, renamedSince, rootConfigAt } from './since.js';
 
 /** A run and where it stands among the commits before it. */
 export interface RedRun {
@@ -98,17 +99,18 @@ export async function hasFailed(root: string, { id, repo, going }: RedRun, exec:
 
 /** What the records the run made say failed, one entry a file, in code-unit order. A cache the run restored can put an earlier commit's records beside them. */
 export async function failuresOf(root: string, { id, repo, red, going }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
-  const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records' }, exec);
+  const point = await commitPoint(red, [], root);
+  if (point === undefined) throw new OperatorError(`git could not read ${short(red)}, the commit run ${id} failed on`);
+  // The checkout may stand on a later commit, which can declare other suites than the run recorded under.
+  const suites = await asOperator(async () => suitesIn(await rootConfigAt(root, point)));
+  const got = await recordsOfRun({ root, id, repo, pattern, suites, flag: '--records' }, exec);
   if ('none' in got) throw new OperatorError(got.none);
   const byFile = new Map<string, RecordedFailure>();
   let others = 0;
   try {
-    // Suites, their names and the directories an artifact keeps all vary: only the record itself says which commit ran.
-    const records = await Promise.all(got.files.map(async (file) => ({ file, suite: cachedSuite(file), at: await recordedCommit(file) })));
-    // A project keeps a record a suite or one of no suite, never both: a suite's from this commit makes the other an earlier run's.
-    const suited = records.some(({ suite, at }) => suite !== undefined && at === red);
-    for (const { file, suite, at } of records) {
-      if (at === undefined ? suited && suite === undefined : at !== red) {
+    for (const file of got.files) {
+      const at = await recordedCommit(file);
+      if (at !== undefined && at !== red) {
         others += 1;
         continue;
       }
@@ -124,7 +126,7 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   } finally {
     await rm(got.dir, { recursive: true, force: true });
   }
-  const beside = others === 0 ? '' : ` (passed over ${others} of another run)`;
+  const beside = others === 0 ? '' : ` (passed over ${others} made at another commit)`;
   const read = going === true ? `run ${id} still goes, and no test failed in the records named \`${pattern}\` it has so far${beside}: upload the failed job's record first, or give` : `run ${id} failed, and no test failed in its records named \`${pattern}\`${beside}: give`;
   if (byFile.size === 0) throw new OperatorError(`${read} the command that failed after \`--\`, without --records and {files}`);
   return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));

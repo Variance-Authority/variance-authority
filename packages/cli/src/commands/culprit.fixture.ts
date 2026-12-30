@@ -25,6 +25,9 @@ appendFileSync(log, files.join(' ') + '\\n');
 for (const file of files) await import(pathToFileURL(file).href);
 `;
 
+/** Declares one suite, whose record is `suites/unit/coverage.bin`. */
+const UNIT = JSON.stringify({ suites: { unit: { kind: 'unit' } } });
+
 /** A case of the red run: its file, its name, how it ended, and the source files it entered. */
 export interface RanCase {
   readonly file: string;
@@ -51,15 +54,13 @@ export interface Over extends Partial<ParsedCulprit> {
   /** The run's jobs, a hundred of them to a page. */
   readonly jobs?: readonly object[];
   readonly shard?: readonly RanCase[];
-  /** Where the run's records sit in a layer: a suite's own directory unless given, the layer itself, `''`, for a project that declares no suites. */
-  readonly layout?: string;
   /** The cases of records an earlier commit's runs left in a restored cache: a suite's, and the one of a project that declares none. */
   readonly leftover?: readonly RanCase[];
   /** Whether the jobs stopped before they wrote a record. */
   readonly unrecorded?: boolean;
   /** The run's tests ran where git gave no commit, such as a container without the checkout's `.git`. */
   readonly uncommitted?: boolean;
-  /** What a cache kept from before the project declared suites holds as its one record: cases with no commit named, or a file that cannot be read. */
+  /** What a restored cache holds where the red commit's config places no record, a retired suite's or the one from before suites: cases with no commit named, or files that cannot be read. */
   readonly undeclared?: readonly RanCase[] | 'unreadable';
   /** Whether a second shard's record was cut short. */
   readonly truncated?: boolean;
@@ -78,9 +79,9 @@ export function culpritFixture() {
     return dir;
   };
 
-  /** A checkout whose first commit holds `files`, and one commit after it for each of `merges`, a file given `null` removed. */
+  /** A checkout that declares the suite `unit` unless `files` holds another config, whose first commit holds `files`, and one commit after it for each of `merges`, a file given `null` removed. */
   const history = async (files: Readonly<Record<string, string>>, merges: readonly Readonly<Record<string, string | null>>[]): Promise<{ root: string; commits: string[] }> => {
-    const root = await committedCheckout('va-culprit-', { 'run.mjs': RUNNER, ...files });
+    const root = await committedCheckout('va-culprit-', { 'run.mjs': RUNNER, 'variance.config.json': UNIT, ...files });
     made.push(root);
     const commits = [git(root, ['rev-parse', 'HEAD']).trim()];
     for (const [at, merge] of merges.entries()) {
@@ -129,7 +130,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, layout, leftover, unrecorded, uncommitted, undeclared, truncated, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, leftover, unrecorded, uncommitted, undeclared, truncated, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -139,6 +140,7 @@ export function culpritFixture() {
       if (args[0] === down) throw Object.assign(new Error('gh failed'), { stderr: 'HTTP 502' });
       if (args[0] === 'run') {
         const dir = args[args.indexOf('--dir') + 1]!;
+        const layout = git(root, ['show', `${commits.at(-1)}:variance.config.json`]) === UNIT ? 'suites/unit' : '';
         await writeFile(join(dir, 'notes.txt'), '');
         if (unrecorded !== true) await recorded(dir, uncommitted === true ? undefined : commits.at(-1)!, cases, { crashed, layout });
         if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, { shard: 1, layout });
@@ -146,9 +148,11 @@ export function culpritFixture() {
           await mkdir(join(dir, ...at), { recursive: true });
           await writeFile(join(dir, ...at, 'coverage.bin'), 'unreadable');
         };
-        if (truncated === true) await unreadable('variance-shard-unit-1', 'key', layout ?? 'suites/unit');
-        if (undeclared === 'unreadable') await unreadable('variance-shard-unit-0', 'key');
-        else if (undeclared !== undefined) await recorded(dir, undefined, undeclared, { layout: '' });
+        if (truncated === true) await unreadable('variance-shard-unit-1', 'key', layout);
+        for (const old of undeclared === undefined ? [] : ['', 'suites/retired'].filter((one) => one !== layout)) {
+          if (undeclared === 'unreadable') await unreadable('variance-shard-unit-0', 'key', old);
+          else await recorded(dir, undefined, undeclared!, { layout: old });
+        }
         for (const old of leftover === undefined ? [] : ['', 'suites/unit']) await recorded(dir, commits[0]!, leftover!, { shard: 2, layout: old });
         // A record of main another version of the CLI fetched into the same cache.
         if (leftover !== undefined) await unreadable('variance-shard-unit-2', 'key', 'share', 'read', 'unit', commits[0]!);

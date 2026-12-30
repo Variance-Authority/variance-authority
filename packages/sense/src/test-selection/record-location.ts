@@ -95,12 +95,14 @@ export function cachedRecord(file: string, root: string, cacheRoot?: string): st
 }
 
 /**
- * Whether a run wrote `file` as its record, a suite's or the one of no suite, by
- * its path inside a layer or a copied cache. A mainline's record fetched into
- * the same cache (`mainlineReadRoot`) is another run's.
+ * Whether `file` is where a checkout that declares `suites` keeps a record, by
+ * its path inside a layer or a copied cache: one a declared suite, or the one of
+ * no suite where none is declared.
  */
-export function isRecordFile(file: string): boolean {
-  return basename(file) === 'coverage.bin' && !/(?:^|\/)share\/read\/[^/]+\/[^/]+\/[^/]+$/u.test(file.split(sep).join('/'));
+export function isRecordFile(file: string, suites: readonly { readonly name: string }[] | undefined): boolean {
+  const suite = cachedSuite(file);
+  if (suites !== undefined) return suites.some(({ name }) => name === suite);
+  return suite === undefined && basename(file) === 'coverage.bin';
 }
 
 /** The suite whose run wrote `file`, inside a layer or a copied cache (a CI artifact): none for the one record. */

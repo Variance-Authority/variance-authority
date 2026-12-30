@@ -76,11 +76,20 @@ describe('the suite of a cached record', () => {
 });
 
 describe('a record the runs of a copied cache wrote', () => {
-  it('is known with a suite and without one, and a mainline record fetched beside it is none', () => {
-    expect(isRecordFile('variance-shard-1/key/coverage.bin')).toBe(true);
-    expect(isRecordFile('variance-shard-1/key/suites/unit/coverage.bin')).toBe(true);
-    expect(isRecordFile('variance-shard-1/key/share/read/unit/0a1b2c/coverage.bin')).toBe(false);
-    expect(isRecordFile('variance-shard-1/key/suites/unit/runs.json')).toBe(false);
-    expect(isRecordFile('variance-shard-1/key/old-coverage.bin')).toBe(false);
+  const unit = [{ name: 'unit', kind: 'unit' }] as const;
+
+  it.each([
+    ['suites/unit/coverage.bin', true, false],
+    ['coverage.bin', false, true],
+    ['suites/retired/coverage.bin', false, false],
+    ['suites/unit/runs.json', false, false],
+    ['old-coverage.bin', false, false],
+  ])('at %s is one with its suite declared: %s, and with no suites declared: %s', (inside, suited, alone) => {
+    expect(isRecordFile(`variance-shard-1/key/${inside}`, unit)).toBe(suited);
+    expect(isRecordFile(`variance-shard-1/key/${inside}`, undefined)).toBe(alone);
+  });
+
+  it('is not the mainline record fetched beside it', () => {
+    expect(isRecordFile(resolve(mainlineReadRoot('variance-shard-1/key', 'unit'), '0a1b2c', 'coverage.bin'), unit)).toBe(false);
   });
 });

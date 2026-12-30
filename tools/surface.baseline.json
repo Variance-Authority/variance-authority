@@ -2996,6 +2996,7 @@
         "selectionJourneyConversion": "function",
         "shardArgument": "function",
         "shardOf": "function",
+        "suitesIn": "function",
         "testPlaces": "function"
       },
       "./record-location": {
