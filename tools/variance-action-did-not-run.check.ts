@@ -266,5 +266,6 @@ describe('a tick that accepted', () => {
 
     expect(printed).not.toContain('::warning::');
     expect(pull.comments[0]?.body).toContain('A later run found nothing to review');
+    expect(pull.comments[0]?.body).not.toContain('ana');
   });
 });
