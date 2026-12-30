@@ -17,7 +17,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
-import { CACHE_CONFIG } from '@variance-authority/sense/record-location';
+import { CACHE_CONFIG, rootConfig, rootConfigOf } from '@variance-authority/sense/record-location';
 import { baseEdgesOf, undone, type BaseEdges, type ChangedText } from '@variance-authority/sense/mainline';
 import { beforeIn, beforeOf, type DeclaredSuite } from '@variance-authority/sense/suites';
 import { driftChange, driftFromWalk, type DriftChange } from '@variance-authority/sense/drift';
@@ -32,7 +32,7 @@ import { filesBetween } from './base-diff.js';
 import { installDiffBetween, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineMissed, type MainlineBase } from './mainline-base.js';
 import { restsUnder, treeAt } from './select-before.js';
-import { commitPoint, rootConfigAt } from './since.js';
+import { commitPoint } from './since.js';
 
 /** The drift a review reports: the shape change against the baseline, or why the first inclusion was not checked. */
 export type ReviewDrift =
@@ -147,8 +147,11 @@ async function movedUnder(under: (entries: readonly string[], files: readonly st
 /** The `before` the root config at `point` declares for `suite`, or why it is not known. */
 async function beforeAt(root: string, point: DiffPoint | undefined, suite: string | undefined, whose: string): Promise<readonly string[] | { readonly missing: string }> {
   if (point === undefined) return { missing: `${whose} could not be resolved here, so the \`before\` it declared is not known` };
+  const file = rootConfig(root)?.file ?? resolve(point.repository, CACHE_CONFIG);
   try {
-    return beforeIn(await rootConfigAt(root, point), suite);
+    const text = await point.at(relative(point.repository, file));
+    if (text === undefined) return [];
+    return beforeIn(rootConfigOf(file, text), suite);
   } catch (error) {
     return { missing: `${whose}'s ${CACHE_CONFIG} could not be read, so the \`before\` it declared is not known: ${error instanceof Error ? error.message : String(error)}` };
   }

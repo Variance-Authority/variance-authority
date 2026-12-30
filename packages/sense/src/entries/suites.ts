@@ -14,7 +14,7 @@ export {
   kept, placed, selectedLines, type SuiteSelection, type SuiteTimes,
 } from '../test-selection/suite-selection.js';
 export {
-  CARRIERS, SUITE_KINDS, SuitesError, beforeIn, beforeOf, declaredSuites, onlySuite, parseBefore, parseSuites, suitesIn,
+  CARRIERS, SUITE_KINDS, SuitesError, beforeIn, beforeOf, declaredSuites, onlySuite, parseBefore, parseSuites,
   type Carrier, type DeclaredSuite, type SuiteKind,
 } from '../test-selection/suites.js';
 export { assumedOf, lastRunsOf, testPlaces, type CasesLastRan, type TestPlace } from '../test-selection/test-places.js';

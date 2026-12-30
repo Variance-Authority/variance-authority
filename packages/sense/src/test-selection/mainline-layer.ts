@@ -20,7 +20,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { native } from '../addon.js';
 import { cacheRootFor, listWorktrees, primaryCacheRoot, primaryCheckout } from './cache-layers.js';
 import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
@@ -70,11 +70,6 @@ export interface LastFetched extends FetchedMainline {
 /** Where a fetch keeps one suite's mainline records: `<cacheRoot>/share/read/<suite>`. */
 export function mainlineReadRoot(cacheRoot: string, suite: string): string {
   return join(cacheRoot, 'share', 'read', suite);
-}
-
-/** Whether `file`, by its path inside a copied cache, sits under a {@link mainlineReadRoot}: a fetch kept it, and no run there wrote it. */
-export function isMainlineRead(file: string): boolean {
-  return /(?:^|\/)share\/read\/[^/]+\//u.test(file.split(sep).join('/'));
 }
 
 /**

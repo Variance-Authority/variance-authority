@@ -25,9 +25,6 @@ appendFileSync(log, files.join(' ') + '\\n');
 for (const file of files) await import(pathToFileURL(file).href);
 `;
 
-/** Declares one suite, whose record is `suites/unit/coverage.bin`. */
-export const UNIT = JSON.stringify({ suites: { unit: { kind: 'unit' } } });
-
 /** A case of the red run: its file, its name, how it ended, and the source files it entered. */
 export interface RanCase {
   readonly file: string;
@@ -54,7 +51,9 @@ export interface Over extends Partial<ParsedCulprit> {
   /** The run's jobs, a hundred of them to a page. */
   readonly jobs?: readonly object[];
   readonly shard?: readonly RanCase[];
-  /** The cases of two records still in the first shard's layer: one from before the project declared suites, one of a suite it declares no longer. */
+  /** Where the run's records sit in a layer: a suite's own directory unless given, the layer itself, `''`, for a project that declares no suites. */
+  readonly layout?: string;
+  /** The cases of records an earlier commit's runs left in a restored cache: a suite's, and the one of a project that declares none. */
   readonly leftover?: readonly RanCase[];
   /** Whether the jobs stopped before they wrote a record. */
   readonly unrecorded?: boolean;
@@ -73,9 +72,9 @@ export function culpritFixture() {
     return dir;
   };
 
-  /** A checkout that declares the suite `unit` unless `files` holds another config, whose first commit holds `files`, and one commit after it for each of `merges`, a file given `null` removed. */
+  /** A checkout whose first commit holds `files`, and one commit after it for each of `merges`, a file given `null` removed. */
   const history = async (files: Readonly<Record<string, string>>, merges: readonly Readonly<Record<string, string | null>>[]): Promise<{ root: string; commits: string[] }> => {
-    const root = await committedCheckout('va-culprit-', { 'run.mjs': RUNNER, 'variance.config.json': UNIT, ...files });
+    const root = await committedCheckout('va-culprit-', { 'run.mjs': RUNNER, ...files });
     made.push(root);
     const commits = [git(root, ['rev-parse', 'HEAD']).trim()];
     for (const [at, merge] of merges.entries()) {
@@ -124,7 +123,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, leftover, unrecorded, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, layout, leftover, unrecorded, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -134,11 +133,10 @@ export function culpritFixture() {
       if (args[0] === down) throw Object.assign(new Error('gh failed'), { stderr: 'HTTP 502' });
       if (args[0] === 'run') {
         const dir = args[args.indexOf('--dir') + 1]!;
-        const layout = git(root, ['show', `${commits.at(-1)}:variance.config.json`]) === UNIT ? 'suites/unit' : '';
         await writeFile(join(dir, 'notes.txt'), '');
         if (unrecorded !== true) await recorded(dir, commits.at(-1)!, cases, { crashed, layout });
         if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, { shard: 1, layout });
-        for (const old of leftover === undefined ? [] : ['', 'suites/retired']) await recorded(dir, commits.at(-1)!, leftover!, { layout: old });
+        for (const old of leftover === undefined ? [] : ['', 'suites/unit']) await recorded(dir, commits[0]!, leftover!, { shard: 2, layout: old });
         return { stdout: '' };
       }
       const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure', ...facts };

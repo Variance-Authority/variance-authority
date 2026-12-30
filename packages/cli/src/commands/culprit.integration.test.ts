@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN, EXIT_REVIEW } from '../exit.js';
 import { openTrees } from './culprit-trees.js';
-import { culpritFixture, UNIT } from './culprit.fixture.js';
+import { culpritFixture } from './culprit.fixture.js';
 import { git } from './review-fixture.js';
 
 const { history, ask, temporary } = culpritFixture();
@@ -54,8 +54,8 @@ describe('variance culprit', () => {
   });
 
   it('names the merge from the shards of a project that declares no suites', async () => {
-    const made = await history({ ...FILES, 'variance.config.json': '{}' }, [note(1), { 'src/total.mjs': sum('a - b') }, { [OTHER]: 'process.exit(1);\n' }]);
-    const { out, err, code } = await ask(made, [failed], { shard: [{ ...passed, ended: 'failed' }] });
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }, { [OTHER]: 'process.exit(1);\n' }]);
+    const { out, err, code } = await ask(made, [failed], { layout: '', shard: [{ ...passed, ended: 'failed' }] });
 
     expect(err).toBe('');
     expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
@@ -63,19 +63,12 @@ describe('variance culprit', () => {
     expect(code).toBe(EXIT_CLEAN);
   });
 
-  it("reads a declared suite's record alone beside those left from before the declaration changed", async () => {
+  it("reads the records the run made, and not one an earlier commit's run left beside them", async () => {
     const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
     const { out, ran } = await ask(made, [failed], { leftover: [{ ...passed, ended: 'failed' }] });
 
     expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
     expect(ran).not.toContain(OTHER);
-  });
-
-  it('reads the record as the red commit declares it, when the checkout has declared suites since', async () => {
-    const made = await history({ ...FILES, 'variance.config.json': '{}' }, [note(1), { 'src/total.mjs': sum('a - b') }, { 'variance.config.json': UNIT }]);
-    const { out } = await ask({ ...made, commits: made.commits.slice(0, 3) }, [failed]);
-
-    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
   });
 
   it('answers a run that still goes from the records it has', async () => {

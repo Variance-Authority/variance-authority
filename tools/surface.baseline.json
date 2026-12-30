@@ -2996,7 +2996,6 @@
         "selectionJourneyConversion": "function",
         "shardArgument": "function",
         "shardOf": "function",
-        "suitesIn": "function",
         "testPlaces": "function"
       },
       "./record-location": {
@@ -3010,7 +3009,6 @@
         "cacheLayers": "function",
         "cachedRecord": "function",
         "cachedSuite": "function",
-        "copiedRecord": "function",
         "directoriesIn": "function",
         "layeredFiles": "function",
         "markCarriedOwnStates": "function",
