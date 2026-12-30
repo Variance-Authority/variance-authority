@@ -69,8 +69,8 @@ your components live. An empty match is an error. Where the build exposes
 source locations, a report can identify the line that rendered a changed
 element. See [how attribution works](attribution.md).
 
-**A production build shortens component names.** A report on one lists `ne` where
-your source has `CheckoutPage`. In Vite 8, set
+**A production build shortens component names.** A report on one lists a name
+such as `ne` where your source has `CheckoutPage`. In Vite 8, set
 `build.rolldownOptions.output.keepNames` to `true` to keep them; [Vite 7 and
 below](framework-reference.md#in-a-minified-production-build) spell it
 differently.

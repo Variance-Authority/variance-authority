@@ -100,7 +100,7 @@ capture.
 `source.dirs` is what turns a component name into a `file:line`. It is optional;
 a path that matches no files is refused by name rather than producing a report
 where every component resolves to nothing. A production build shortens component
-names, so the report lists `ne` where your source has `CheckoutPage`, and `ne`
+names, so the report lists a name such as `ne` where your source has `CheckoutPage`, and `ne`
 has no declaration to find. [Keep the names in the
 build](https://variance-authority.dev/docs/framework-reference#in-a-minified-production-build).
 

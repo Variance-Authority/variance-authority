@@ -1340,8 +1340,8 @@ test. This happens in four ways:
   document read at build time runs the renderer, not the document, so the
   record lists nothing a change to the document could select.
 
-[The first run](#the-first-run) is the opposite case. Nothing is recorded, so
-nothing is skipped.
+[The first run](#the-first-run) has no record to read, so imports choose the
+tests.
 
 ### A branch no run has taken
 
@@ -1491,9 +1491,9 @@ site selects the four pages that render it.
 
 ### The first run
 
-No test has a record and no subject has a baseline yet, so nothing can be ruled
-out and the whole suite runs. Selection starts to skip tests from the second
-run.
+No test has a record yet, so [the test files that import a changed file
+run](selection-safety.md#before-the-first-recorded-run). No subject has a
+baseline yet, so every subject is captured.
 
 ---
 

@@ -13,10 +13,10 @@ the record, so your next edit is measured from what ran last.
 
 ## Try a recorded edit
 
-Wrap the runner configuration once and run the suite once. That run writes the
-[record](execution-record.md): which test file executed which lines of which
-module, at which commit, kept in [your cache](cache.md). By default the cache
-is inside the checkout under `node_modules/.cache/variance-authority`.
+Wrap the runner configuration once, commit it, and run the suite. That run
+writes the [record](execution-record.md): which test file executed which lines
+of which module, at which commit, kept in [your cache](cache.md). By default the
+cache is inside the checkout under `node_modules/.cache/variance-authority`.
 From then on, each edit costs one variable in front of the command you already
 run:
 

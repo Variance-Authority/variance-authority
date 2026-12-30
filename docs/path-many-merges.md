@@ -4,8 +4,7 @@ When agents open pull requests faster than people can review them, a full test
 run before every merge becomes a queue. This path runs fewer tests before the
 merge and every test after it. When one merge breaks your main branch, CI finds
 it and normally opens the pull request that reverts it. An agent or a person
-then checks the revert and merges it. If main is red now, [start at step
-4](#4-when-main-fails-open-the-revert-of-the-merge-that-broke-it).
+then checks the revert and merges it.
 
 [Variance Authority](README.md) chooses the tests from a recorded run, and names
 the merge that broke the branch by running the failed tests with it and without
@@ -87,17 +86,16 @@ holds it. Then name the last commit where it passed, and the test:
 npx variance covering --since 63fe485 --cases test/tax.test.ts
 ```
 
-The answer lists the changed files the test ran, with the merges that changed each:
+The answer lists the changed files the test ran, with the merges that changed
+each. Those merges are suspects, not a verdict:
 
 ```text
 src/tax.ts
   changed by 43a556fd91c4 Merge reduced-rate: change the tax rate
 ```
 
-If it lists several merges, run the test at each one, oldest first: the first
-that fails is the one to revert. [Asking from a failing
-test](cli-reference.md#asking-from-a-failing-test) explains the rest of the
-answer.
+[Asking from a failing test](cli-reference.md#asking-from-a-failing-test)
+explains the rest of the answer.
 
 ## 5. Check the revert, merge it, and wait for main to pass
 

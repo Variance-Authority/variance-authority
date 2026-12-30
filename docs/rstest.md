@@ -24,8 +24,8 @@ export default defineConfig(withTestSelection(
 ```
 
 Rstest does not say which config file it loaded, so the second argument names
-it: a change there runs every test. Run `npx rstest run` once to write the
-record, change a source file, and run again:
+it: a change there runs every test. Commit this setup, then run `npx rstest run`
+once to write the record, change a source file, and run again:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npx rstest run
