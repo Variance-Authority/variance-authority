@@ -25,7 +25,10 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
   const BACK = { 'src/shared.ts': shared('n + 1', 'n * 2') };
 
   it('says the only recorded run was over uncommitted files, and runs what imports choose without a record', async () => {
-    const repo = await recorded({}, FAR);
+    const repo = await recorded();
+    rmSync(repo.file);
+    repo.edit(FAR);
+    await repo.ran(ALL);
     repo.edit(BOTH);
     const local = repo.file.replace(/\.bin$/u, '.local.bin');
     const [said, runs] = [repo.said(), repo.runs()];

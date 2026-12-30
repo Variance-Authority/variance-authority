@@ -38,12 +38,11 @@ export interface Ran {
 }
 
 /**
- * A checkout whose four tests ran at its commit, or over the uncommitted edits `first` holds.
- * `edit` writes or, for `null`, removes files;
+ * A checkout whose four tests ran at its commit. `edit` writes or, for `null`, removes files;
  * `ran` lands a run of the tests named over what the disk then holds; `runs` names the tests a
  * selection leaves to run, as TypeScript and the native executable alone must both say.
  */
-export async function recorded(more: Readonly<Record<string, string>> = {}, first: Readonly<Record<string, string>> = {}) {
+export async function recorded(more: Readonly<Record<string, string>> = {}) {
   const repo = checkout();
   repo.commit({ ...FILES, ...more }, 'P');
   const { root } = repo;
@@ -78,7 +77,6 @@ export async function recorded(more: Readonly<Record<string, string>> = {}, firs
   const runs = (): readonly string[] => left(new Set(select().stdout.split('\n')));
   /** The tests a run with a budget of nothing is left with. */
   const budgeted = async (): Promise<readonly string[]> => left(new Set((await selectSuite({ root, budget: 0 })).skip));
-  edit(first);
   await ran(['far', 'near', 'pad', 'rate']);
   expect(oracle(['index', '--wait']).status).toBe(0);
   return { ...repo, root, edit, ran, run, runs, said: () => select().stderr, budgeted, land: (held: ReturnType<typeof run>) => landRun(repo.file, held, root) };
