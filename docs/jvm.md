@@ -31,8 +31,9 @@ Surefire, with `va.bin` set to that directory:
 Install the CLI, which needs Node 22.15 or newer, at the repository root with
 `npm install --save-dev @variance-authority/cli`. Declare `unit` in the root
 `variance.config.json`, as
-`{ "suites": { "unit": { "kind": "unit" } } }`. Run your tests once to write the
-record, change a source file, and ask:
+`{ "suites": { "unit": { "kind": "unit" } } }`. Commit this setup, `package.json`
+and the lockfile included: a run made before the commit is not used to select.
+Then run your tests once to write the record, change a source file, and ask:
 
 ```bash
 npm exec -- variance select --suite unit --since origin/main

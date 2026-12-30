@@ -22,8 +22,9 @@ in `before` are ones no test reads, so a change to any of them runs every test:
 { "suites": { "unit": { "kind": "unit", "before": ["pyproject.toml", "requirements.txt", "conftest.py"] } } }
 ```
 
-Record the whole suite once, from the directory pytest runs in. What follows
-`--` goes to pytest:
+Commit this setup, `package.json` and the lockfile included: a run made before
+the commit is not used to select. Then record the whole suite once, from the
+directory pytest runs in. What follows `--` goes to pytest:
 
 ```bash
 npm exec -- variance python --suite unit -- tests/ -q

@@ -77,6 +77,8 @@ choose. Neither needs the wrap.
 
 ## Go further
 
+- [A GitHub Actions workflow](review-coverage.md#add-the-job) that selects on pull requests and
+  records on main, and [where to keep the record](record-lifecycle.md#choose-by-your-situation).
 - [Run the tests an edit needs](test-an-edit.md), with `VARIANCE_AUTHORITY_AT_DISTANCE=0-1` for each edit.
 - [A record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file), for an Rstest run with `isolate: false`.
 - [What a skipped test promises](selection-safety.md): the rule behind each Rstest skip.

@@ -39,10 +39,11 @@ record, the test files that import a changed file run, and the output says so.
 [Coverage-based test selection](coverage-test-selection.md) says why this
 selects less than an import graph. [How test selection works](selecting.md)
 sets it up in CI, and [What a skipped test promises](selection-safety.md) says
-exactly when a test is left out. For Vitest, [a GitHub Actions
-workflow](cache.md#in-ci) is ready to copy. It keeps main's record in the runner
-cache; [Choose by your situation](record-lifecycle.md#choose-by-your-situation)
-says when to use a share instead.
+exactly when a test is left out. [A GitHub Actions
+workflow](review-coverage.md#add-the-job) is ready to copy, for Vitest, Jest,
+Rstest and Playwright. It keeps main's record in the runner cache; [Choose by
+your situation](record-lifecycle.md#choose-by-your-situation) says when to use a
+share instead.
 
 To see what it would leave out of your own pull requests while the whole suite
 still runs, [try it before it skips anything](selection-safety.md#try-it-before-it-skips-anything).
