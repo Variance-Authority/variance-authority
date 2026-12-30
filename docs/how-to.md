@@ -72,6 +72,8 @@ application, or a rendered interface, depending on your task.
   changed code, or [check an edit against intent](reasoning.md#start-from-the-decision-not-the-tool).
 - [Choose how each checkout gets its record](record-lifecycle.md) for a local
   or CI workflow.
+- [Merge many changes a day](path-many-merges.md): which tests run on the pull
+  request, in the merge queue and on main, and what reverts a break.
 - [Reuse a suite record in a fresh checkout](path-faster-ci.md#reuse-a-suite-record-from-a-fresh-checkout)
   when the mainline has published one.
 - [Share evidence](sharing.md) across the systems that need to read it.

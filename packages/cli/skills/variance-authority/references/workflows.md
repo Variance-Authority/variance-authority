@@ -26,6 +26,10 @@ latest release. Below, each path names the references that cover its steps.
   [stack](orient.md#stack), [packages](workspace-api.md#packages)
   and `variance layers` as needed. Before editing, ask
   [covering](covering.md) about the lines to change.
+- **Merge many changes a day** ([path](https://variance-authority.dev/docs/path-many-merges)):
+  select on a pull request ([selection wiring](selection-wiring.md)), narrow the
+  [merge queue](test-selection.md#hand-a-merge-queue-selection-to-its-shards), run
+  everything on main, then answer the revert with the `variance-testing` skill.
 - **Find out why a test failed or hangs** ([path](https://variance-authority.dev/docs/path-test-failure)):
   [story](story.md) from the wrapped suite's record (a visual run
   starts at [ask a run](ask-a-run.md)), then where it [parted from a passing test](https://variance-authority.dev/docs/journeys);
