@@ -71,6 +71,13 @@ describe('variance culprit', () => {
     expect(ran).not.toContain(OTHER);
   });
 
+  it('reads a record made where git gave no commit', async () => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const { out } = await ask(made, [failed], { uncommitted: true });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+  });
+
   it('answers a run that still goes from the records it has', async () => {
     const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
     const { out } = await ask(made, [failed, passed], { facts: { conclusion: null } });

@@ -57,6 +57,8 @@ export interface Over extends Partial<ParsedCulprit> {
   readonly leftover?: readonly RanCase[];
   /** Whether the jobs stopped before they wrote a record. */
   readonly unrecorded?: boolean;
+  /** The run's tests ran where git gave no commit, such as a container without the checkout's `.git`. */
+  readonly uncommitted?: boolean;
   /** The first word of the `gh` call that fails. */
   readonly down?: string;
 }
@@ -90,14 +92,14 @@ export function culpritFixture() {
   };
 
   /** Writes the record a red shard uploads under `dir`; a file of `crashed` ran and reported no case. */
-  const recorded = async (dir: string, commit: string, cases: readonly RanCase[], { crashed = [], shard = 0, layout = 'suites/unit' }: { crashed?: readonly string[] | undefined; shard?: number; layout?: string } = {}): Promise<void> => {
+  const recorded = async (dir: string, commit: string | undefined, cases: readonly RanCase[], { crashed = [], shard = 0, layout = 'suites/unit' }: { crashed?: readonly string[] | undefined; shard?: number; layout?: string } = {}): Promise<void> => {
     const at = join(dir, `variance-shard-unit-${shard}`, 'key', layout, 'coverage.bin');
     await mkdir(dirname(at), { recursive: true });
     const files = [...new Set([...cases.map(({ file }) => file), ...crashed])];
     const passed = (file: string) => !crashed.includes(file) && cases.every((one) => one.file !== file || one.ended === 'passed');
     const sources = [...new Set(cases.flatMap(({ entered = [] }) => entered))].sort();
     await writeTestCoverage(at, {
-      version: 3, instrumentation: 'fixture-instrumentation', commit,
+      version: 3, instrumentation: 'fixture-instrumentation', ...(commit === undefined ? {} : { commit }),
       modules: sources.map((file) => ({
         file, sourceDigest: 'v1:0', instrumented: true,
         blocks: [{ ordinal: 0, kind: 'module', name: '<module>', path: '', owner: undefined, digest: 'v1:0', startLine: 1, endLine: 1, source: true, testFiles: [...new Set(cases.filter(({ entered = [] }) => entered.includes(file)).map((one) => one.file))] }],
@@ -116,14 +118,14 @@ export function culpritFixture() {
       attempts: attemptsSection(cases.map(({ ended }, at) => ({ case: ids[at]!, attempt: 1, ended })), ids),
     }));
     const latest = new Date(0).toISOString();
-    await writeFile(commitRunsFile(at), commitRunsText({ commit, latest, runs: 1, landings: [{ files, first: latest, latest, runs: 1 }] }));
+    await writeFile(commitRunsFile(at), commitRunsText({ ...(commit === undefined ? {} : { commit }), latest, runs: 1, landings: [{ files, first: latest, latest, runs: 1 }] }));
   };
 
   /** Asks culprit of the red run 9 at the last of `commits`, the green run before it at the first. */
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, layout, leftover, unrecorded, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, layout, leftover, unrecorded, uncommitted, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -134,7 +136,7 @@ export function culpritFixture() {
       if (args[0] === 'run') {
         const dir = args[args.indexOf('--dir') + 1]!;
         await writeFile(join(dir, 'notes.txt'), '');
-        if (unrecorded !== true) await recorded(dir, commits.at(-1)!, cases, { crashed, layout });
+        if (unrecorded !== true) await recorded(dir, uncommitted === true ? undefined : commits.at(-1)!, cases, { crashed, layout });
         if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, { shard: 1, layout });
         for (const old of leftover === undefined ? [] : ['', 'suites/unit']) await recorded(dir, commits[0]!, leftover!, { shard: 2, layout: old });
         if (leftover !== undefined) {
