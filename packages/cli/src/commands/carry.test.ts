@@ -169,8 +169,10 @@ describe('what a pull request\'s last push ran', () => {
     expect(carryPlan({ direction: 'restore', root, suites: [{ name: 'unit', kind: 'unit' }], run: PULL, mainlines: MAIN }).pushed).toBeUndefined();
   });
 
-  it('is not carried by a run whose ref names no pull request, nor saved by one that names no attempt', () => {
+  it('is not carried by a run whose ref names no pull request or that names no commit, nor saved by one that names no attempt', () => {
     expect(carryPlan({ direction: 'restore', root, suites: SHARED, run: { ...PULL, ref: 'refs/heads/feat' }, mainlines: MAIN }).pushed).toBeUndefined();
+    const { sha: _sha, ...uncommitted } = PULL;
+    expect(carryPlan({ direction: 'restore', root, suites: SHARED, run: uncommitted, mainlines: MAIN }).pushed).toBeUndefined();
     const { attempt: _, ...unnumbered } = PULL;
     expect(carryPlan({ direction: 'save', root, suites: SHARED, run: unnumbered, mainlines: MAIN }).pushed).toBeUndefined();
   });
