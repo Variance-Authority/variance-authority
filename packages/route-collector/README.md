@@ -184,7 +184,7 @@ are separate. Reserve `--all` for a report you reviewed in full.
 
 The approved images are now under `.variance/baselines`, where the next run
 reads them. [Choose who keeps the
-baselines](https://variance-authority.dev/docs/start-routes#choose-who-keeps-the-baselines),
+baselines](https://variance-authority.dev/start/routes#choose-who-keeps-the-baselines),
 git or your CI cache, before you run this in CI.
 
 ### What you get
