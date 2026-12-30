@@ -29,9 +29,9 @@ not finished.
 **What kind is it, and is it whole?** The title's prefix names the PR's kind,
 in the form its commits already use: `fix(store): …`. The kind is the task's,
 and its row below says what the PR carries to be complete. Everything the task
-needs rides in its PR, whatever kind that part would be alone: the tests for the
-code it wrote, the writing that names it, a refactor it stands on in whatever
-code.
+needs, short of a [change of its own](change.md), rides in its PR, whatever kind
+that part would be alone: the tests for the code it wrote, the writing that
+names it, a refactor it stands on in whatever code.
 
 | Kind | The body shows | Complete when it carries | Never contains |
 |---|---|---|---|
