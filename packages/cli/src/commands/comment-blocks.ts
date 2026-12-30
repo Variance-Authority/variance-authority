@@ -318,6 +318,32 @@ export function coverageBlocks(
   ];
 }
 
+/**
+ * What subjects logged that holds the check red, above the fold: the pictures
+ * cannot show it, so nothing else in the comment says why the check failed.
+ * Messages are written as code because a page's own text can be in them.
+ */
+export function erroredBlocks(docket: Docket, limits: CommentLimits): readonly string[] {
+  if (docket.errored.length === 0) return [];
+
+  const shown = docket.errored.slice(0, limits.notObserved);
+  const hidden = docket.errored.length - shown.length;
+
+  return [
+    '### Errors',
+    [
+      'The check fails until these are fixed, and accepting a picture does not settle them:',
+      ...shown.map(({ messages, subjects }) => {
+        const named = subjects.slice(0, limits.subjects).map(code).join(', ');
+        const rest = subjects.length - Math.min(subjects.length, limits.subjects);
+        const more = rest === 0 ? '' : ` and ${count(rest, 'other')} not listed`;
+        return `- ${messages.map(code).join(', ')} — ${count(subjects.length, 'subject')}: ${named}${more}`;
+      }),
+      ...(hidden === 0 ? [] : [`- ${hidden} more in the run report.`]),
+    ].join('\n'),
+  ];
+}
+
 /** What the run chose not to render, counted: neither is a gap in the answer. */
 export function skippedBlocks(docket: Docket): readonly string[] {
   return [

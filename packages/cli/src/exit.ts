@@ -252,9 +252,18 @@ export function holeIn(report: ReviewableReport): boolean {
   // Undefined rather than empty: the writer never said. See the field's note.
   if (report.notObserved === undefined) return true;
   if (report.notObserved.some((entry) => entry.kind === 'failed')) return true;
-  return report.observations.some((observation) =>
-    (observation.diagnostics ?? []).some((diagnostic) => diagnostic.severity === 'error'),
-  );
+  return report.observations.some((observation) => errorsOf(observation).length > 0);
+}
+
+/**
+ * What a subject logged that holds the run open whatever its verdict. Asked here
+ * by {@link holeIn} and by the docket, so a check is never red over an error the
+ * comment does not name.
+ */
+export function errorsOf<Logged extends { readonly severity: 'warn' | 'error' }>(observation: {
+  readonly diagnostics?: readonly Logged[];
+}): readonly Logged[] {
+  return (observation.diagnostics ?? []).filter((diagnostic) => diagnostic.severity === 'error');
 }
 
 /**

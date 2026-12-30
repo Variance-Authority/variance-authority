@@ -42,7 +42,11 @@ export function leadBlocks(
   // nothing a reviewer decides about it settles it.
   const unstable =
     docket.unstable.length === 0 ? '' : `${docket.unstable.length} subject(s) unstable`;
-  const besides = [unstable, fresh].filter((part) => part !== '');
+  // An error is said apart from review too: it is about what the run could not
+  // read, and accepting a picture does not settle it.
+  const erring = docket.errored.reduce((sum, group) => sum + group.subjects.length, 0);
+  const errored = erring === 0 ? '' : `${erring} subject(s) logged an error`;
+  const besides = [errored, unstable, fresh].filter((part) => part !== '');
 
   const compared = docket.fresh < options.report.observations.length;
 
@@ -51,7 +55,7 @@ export function leadBlocks(
     needing > 0
       ? `${title} — ${[`${needing} subject(s) need review`, ...besides].join(', ')}`
       : besides.length > 0
-        ? `${title} — ${besides.join(', ')}${unstable !== '' ? '' : compared ? ', no change to review' : ', nothing was compared'}`
+        ? `${title} — ${besides.join(', ')}${unstable !== '' || errored !== '' ? '' : compared ? ', no change to review' : ', nothing was compared'}`
         : // Reachable, and the only way to reach it is the case worth naming: a run
           // whose observations are all `unchanged` and whose report never stated
           // what it skipped. `exitFor` calls that review, and a heading claiming

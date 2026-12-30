@@ -8,6 +8,7 @@ import {
   promotionOf,
   unstableOf,
 } from '@variance-authority/report';
+import { errorsOf } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 
 /**
@@ -73,6 +74,13 @@ export interface Group {
   readonly subjects: readonly string[];
 }
 
+/** Subjects that logged the same errors, whatever their verdicts. */
+export interface Errored {
+  /** Plain text, some of it from the page under test. */
+  readonly messages: readonly string[];
+  readonly subjects: readonly string[];
+}
+
 /**
  * Subjects painted under another identity than their baseline, grouped by what
  * moved: an upgrade, a recipe of this tool, another machine (ADR-0090).
@@ -132,6 +140,11 @@ export interface Docket {
    */
   readonly promotable: number;
   readonly failed: readonly NotObserved[];
+  /**
+   * Subjects that logged an `error`, which `exitFor` holds the run open over even
+   * when the images agree: they agree about less than the whole subject.
+   */
+  readonly errored: readonly Errored[];
   readonly excluded: number;
   /**
    * Subjects this change provably cannot reach.
@@ -172,6 +185,7 @@ export function docketOf(report: CliRunReport): Docket {
   const causes = new Map<string, CauseAccumulator>();
   const withoutRegion: { label: ObservationRecord['verdict']; because: string; subject: string }[] = [];
   const missingFonts = new Map<string, number>();
+  const errored = new Map<string, { messages: readonly string[]; subjects: string[] }>();
   const collateralComponents = new Set<string>();
   const collateralSubjects = new Set<string>();
   const moves = new Map<string, { identity: Move['identity']; moved: readonly string[]; changed: string[]; ignored: number; unchanged: number }>();
@@ -189,6 +203,14 @@ export function docketOf(report: CliRunReport): Docket {
 
     for (const font of observation.missingFonts ?? []) {
       missingFonts.set(font, (missingFonts.get(font) ?? 0) + 1);
+    }
+
+    const messages = [...new Set(errorsOf(observation).map((logged) => logged.message))];
+    if (messages.length > 0) {
+      const key = messages.join('\u0000');
+      const group = errored.get(key) ?? { messages, subjects: [] };
+      group.subjects.push(observation.subject);
+      errored.set(key, group);
     }
 
     const identity = observation.signals?.identity;
@@ -302,6 +324,7 @@ export function docketOf(report: CliRunReport): Docket {
     fresh,
     promotable,
     failed: notObserved.filter((entry) => entry.kind === 'failed'),
+    errored: [...errored.values()],
     excluded: notObserved.filter((entry) => entry.kind === 'excluded').length,
     unreached: notObserved.filter((entry) => entry.kind === 'unreached').length,
     missingFonts,
