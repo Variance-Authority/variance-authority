@@ -121,9 +121,9 @@ fn ask(index: &Path, kind: Kind) -> Option<Result<Vec<u8>, String>> {
             _ => {}
         }
         let why = if started.elapsed() > patience(kind) {
-            "is still at it after 30 s"
+            format!("is still at it after {} s", patience(kind).as_secs())
         } else if !alive(index) {
-            "stopped"
+            "stopped".to_owned()
         } else {
             thread::sleep(Duration::from_millis(5));
             continue;

@@ -71,7 +71,9 @@ pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<R
 pub(super) struct Worktree {
     root: PathBuf,
     borrowing: OsString,
-    confirmed: bool,
+    /// Whether the names were enough, and nothing else in the checkout was looked at.
+    #[cfg(test)]
+    by_name: bool,
     beside: Option<String>,
     tree: String,
     scratch: tempfile::TempDir,
@@ -83,7 +85,6 @@ pub struct PrivateTree {
     pub tree: String,
     pub alternate: String,
     pub scratch: String,
-    pub confirmed: bool,
     pub beside: Option<String>,
 }
 
@@ -113,7 +114,7 @@ impl Worktree {
         let alternate = self.borrowing.into_string().map_err(|_| "invalid alternate object path")?;
         let scratch = self.scratch.path().to_str().ok_or("invalid temporary directory")?.to_owned();
         let _ = self.scratch.keep();
-        Ok(PrivateTree { tree: self.tree, alternate, scratch, confirmed: self.confirmed, beside: self.beside })
+        Ok(PrivateTree { tree: self.tree, alternate, scratch, beside: self.beside })
     }
 
     pub(super) fn take(root: &Path, no_git: bool) -> Option<Self> {
@@ -185,12 +186,20 @@ impl Worktree {
             git(&["update-index", "-z", "--add", "--remove", "--stdin"], File::open(&list).map_err(io)?.into())?;
             Ok(())
         };
-        let confirmed = changes.is_some_and(|changes| named(changes).is_ok());
-        if !confirmed {
+        let by_name = changes.is_some_and(|changes| named(changes).is_ok());
+        if !by_name {
             git(&["add", "-A", "--ignore-errors"], Stdio::null())?;
         }
         let tree = String::from_utf8(git(&["write-tree"], Stdio::null())?).map_err(|e| e.to_string())?.trim().to_owned();
-        Ok(Self { root: root.to_owned(), borrowing, confirmed, tree, scratch, beside })
+        Ok(Self {
+            root: root.to_owned(),
+            borrowing,
+            #[cfg(test)]
+            by_name,
+            tree,
+            scratch,
+            beside,
+        })
     }
 
     /// `git diff-tree` between two trees, the checkout's own where `to` names none.

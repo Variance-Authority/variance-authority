@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { takenTree } from './daemon-tree.fixture.js';
 
 const bin = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
 
@@ -37,12 +38,10 @@ const matches = (expression: Expression | undefined, file: string): boolean => {
 };
 
 /** What a runner's tree holds that `HEAD` does not, where the daemon named the files to put in it. */
-const confirmed = async (): Promise<readonly string[]> => {
-  const { selectionTree } = await import('@variance-authority/sense/record-location');
-  const taken = await selectionTree(root, false);
-  if (!('tree' in taken)) throw new Error('no tree');
+const told = async (): Promise<readonly string[]> => {
+  const taken = await takenTree(root);
   try {
-    expect(taken).toHaveProperty('confirmed', true);
+    expect(taken.whole).toBe(false);
     const diff = spawnSync('git', ['diff', '--name-status', '--no-renames', 'HEAD', taken.tree], { cwd: root, env: { ...process.env, ...taken.env }, encoding: 'utf8' });
     expect(diff.status).toBe(0);
     return diff.stdout.split('\n').filter(Boolean);
@@ -188,63 +187,56 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(sockets, 'cache'));
   const trace = join(sockets, 'trace');
   vi.stubEnv('GIT_TRACE2_EVENT', trace);
-  const { selectionTree } = await import('@variance-authority/sense/record-location');
   writeFileSync(join(root, '.gitattributes'), '*.ts text eol=lf\n');
   writeFileSync(join(root, 'old.ts'), 'export const old = 1;\n');
   expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
   expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
   writeFileSync(join(root, 'old.ts'), 'export const old = 2;\n');
   await started();
-  expect(await confirmed()).toEqual(['M\told.ts']);
+  expect(await told()).toEqual(['M\told.ts']);
   write('old.ts', 'export const old = 1;\n');
   mkdirSync(join(root, 'out'));
   write('out/.gitignore', 'ignored');
   write('out/ignored', '');
   write('data [1].json', '{}');
-  expect(await confirmed()).toEqual(['A\tdata [1].json', 'A\tout/.gitignore']);
+  expect(await told()).toEqual(['A\tdata [1].json', 'A\tout/.gitignore']);
   rmSync(join(root, 'old.ts'));
   written.push({ at: written.length + 1, file: 'old.ts' });
-  expect(await confirmed()).toEqual(['A\tdata [1].json', 'D\told.ts', 'A\tout/.gitignore']);
+  expect(await told()).toEqual(['A\tdata [1].json', 'D\told.ts', 'A\tout/.gitignore']);
   write('line.ts', 'export const line = 1;\r\n');
-  const named = await selectionTree(root, false);
-  const full = await selectionTree(root, true);
+  const named = await takenTree(root);
+  const full = await takenTree(root, true);
   try {
-    expect(named).toHaveProperty('confirmed', true);
-    expect(named).not.toHaveProperty('note');
-    expect(full).toHaveProperty('confirmed', false);
-    expect(full).not.toHaveProperty('note');
-    expect(full).toHaveProperty('tree', 'tree' in named && named.tree);
+    expect(named.whole).toBe(false);
+    expect(full.whole).toBe(true);
+    expect(full).toHaveProperty('tree', named.tree);
   } finally {
-    if ('tree' in named) named.close();
-    if ('tree' in full) full.close();
+    named.close();
+    full.close();
   }
   const calls = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { argv?: string[] });
   expect(calls.filter(({ argv }) => argv?.includes('status') && !argv.includes('--'))).toHaveLength(1);
   write('price.ts', 'export const price = 1;');
-  expect(await confirmed()).toContain('A\tprice.ts');
+  expect(await told()).toContain('A\tprice.ts');
   expect(await symbol('price')).toContain('price.ts');
   if (process.getuid?.() === 0) return;
   write('blocked.txt', 'private');
   chmodSync(join(root, 'blocked.txt'), 0);
-  const partial = await selectionTree(root, false);
+  const partial = await takenTree(root);
   try {
     expect(partial).toHaveProperty('beside', expect.stringContaining('blocked.txt'));
-    expect(partial).toHaveProperty('confirmed', false);
-    expect(partial).not.toHaveProperty('note');
-    if ('tree' in partial) {
-      expect(spawnSync('git', ['show', partial.tree + ':price.ts'], { cwd: root, env: { ...process.env, ...partial.env }, encoding: 'utf8' }).stdout).toBe('export const price = 1;');
-    }
+    expect(partial.whole).toBe(true);
+    expect(spawnSync('git', ['show', partial.tree + ':price.ts'], { cwd: root, env: { ...process.env, ...partial.env }, encoding: 'utf8' }).stdout).toBe('export const price = 1;');
   } finally {
-    if ('tree' in partial) partial.close();
+    partial.close();
   }
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('a runner waits for no update of what git ignores or a test runner caches', async () => {
-  const { selectionTree } = await import('@variance-authority/sense/record-location');
   const select = async (): Promise<void> => {
-    const tree = await selectionTree(root, false);
-    if ('tree' in tree) tree.close();
-    expect(tree).toHaveProperty('confirmed', true);
+    const tree = await takenTree(root);
+    tree.close();
+    expect(tree.whole).toBe(false);
   };
   const updates = (): number => said.split('\n').filter((line) => line.startsWith('update ')).length;
   for (const folder of ['out', 'node_modules/.vite']) mkdirSync(join(root, folder), { recursive: true });
@@ -265,34 +257,30 @@ it.skipIf(process.platform === 'win32')('a runner waits for no update of what gi
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('a runner told of an edit that nobody heard reads an index that has it', async () => {
-  const { selectionTree } = await import('@variance-authority/sense/record-location');
   writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
   expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
   expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
   await started();
   for (const name of ['amount', 'total']) {
     writeFileSync(join(root, 'price.ts'), `export const ${name} = 1;\n`);
-    const captured = await selectionTree(root, false);
-    if (!('tree' in captured)) throw new Error('no tree');
+    const captured = await takenTree(root);
     captured.close();
-    expect(captured).toHaveProperty('confirmed', true);
+    expect(captured.whole).toBe(false);
     expect(await symbol(name)).toContain('price.ts');
   }
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('a runner is told of an edit that nobody heard, as of a file written through a memory map', async () => {
-  const { selectionTree } = await import('@variance-authority/sense/record-location');
   writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
   expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
   expect(spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'base'], { cwd: root }).status).toBe(0);
   await started();
-  expect(await confirmed()).toEqual([]);
+  expect(await told()).toEqual([]);
   for (const text of ['export const price = 22;\n', 'export const price = 333;\n']) {
     writeFileSync(join(root, 'price.ts'), text);
-    const captured = await selectionTree(root, false);
-    if (!('tree' in captured)) throw new Error('no tree');
+    const captured = await takenTree(root);
     try {
-      expect(captured).toHaveProperty('confirmed', true);
+      expect(captured.whole).toBe(false);
       expect(spawnSync('git', ['show', `${captured.tree}:price.ts`], { cwd: root, env: { ...process.env, ...captured.env }, encoding: 'utf8' }).stdout).toBe(text);
     } finally {
       captured.close();

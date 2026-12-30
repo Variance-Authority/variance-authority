@@ -89,7 +89,6 @@ describe('the tree of the working state', () => {
     const snapshot = snapshotTree(root);
 
     expect(snapshot).toHaveProperty('tree');
-    expect(snapshot).toHaveProperty('confirmed', false);
     const { tree, env, close } = snapshot as Extract<typeof snapshot, { tree: string }>;
     expect(tree).not.toBe(git('rev-parse', 'HEAD^{tree}'));
     expect(execFileSync('git', ['show', `${tree}:setup.ts`], { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' })).toBe('export const ready = 2;\n');

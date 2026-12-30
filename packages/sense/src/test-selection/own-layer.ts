@@ -230,7 +230,6 @@ function borrowed(held: PrivateTree | undefined): Snapshot {
   if (held === undefined) return { unwritten: nativeRefusal() ?? 'the native scanner could not be loaded' };
   return {
     tree: held.tree,
-    confirmed: held.confirmed,
     ...(held.beside === undefined ? {} : { beside: held.beside }),
     env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: held.alternate },
     close: () => rmSync(held.scratch, { recursive: true, force: true }),
@@ -257,12 +256,11 @@ export function workingTree(repository: string): string | undefined {
 /**
  * The working state written as one tree, readable until `close`: run git with
  * `env` to read it. `beside` is what git said of the files it could not write,
- * which the tree holds as the index does. `confirmed` says the daemon named
- * the changed paths; the source index may still be behind them. When Git cannot write a tree,
+ * which the tree holds as the index does. When Git cannot write a tree,
  * `unwritten` gives its reason on one line.
  */
 export type Snapshot =
-  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly confirmed?: boolean; readonly beside?: string }
+  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string }
   | { readonly unwritten: string };
 
 /**

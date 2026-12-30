@@ -60,13 +60,12 @@ update the index, or takes over 30 seconds, the answer comes from the last index
 For sandboxed tests, start `variance daemon` once at the repository root on the
 host and run tests as usual in the sandbox. They meet in the cache, which is in
 the checkout by default; where you set `VARIANCE_AUTHORITY_CACHE`, set it alike
-in both shells. Selection reports “the daemon checked
-the changed paths” when it used the reply.
+in both shells.
 
 The daemon checks the checkout at startup, after lost events or Git index
 changes, and every ten minutes. Between checks it asks Git about paths the
 watcher reported and paths still dirty. Before it answers a test run it also
-has Git compare the times and size of every tracked file, so the run is told of
+compares the times and size of every tracked file itself, so the run is told of
 a write the watcher missed, such as one through a memory map. `variance ask`
 can miss such a write until the file is closed or a run asks. Without a reply the runner
 scans locally.

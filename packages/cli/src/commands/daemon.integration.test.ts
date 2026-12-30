@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { daemonCaughtUp, daemonPlaces, daemonRuns, inIndexTurn, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { takenTree } from './daemon-tree.fixture.js';
 
 const manifest = new URL('../../package.json', import.meta.url);
 const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance: string } };
@@ -258,19 +259,17 @@ it('makes no update of files git ignores', async () => {
 });
 
 it('a runner that asks right after an edit is told what changed, though the update for it writes into the checkout', async () => {
-  const { selectionTree } = await import('@variance-authority/sense/record-location');
   await settled();
   for (const price of [1, 2, 3]) {
     write('src/edited.ts', `export const edited = ${price};\n`);
-    const tree = await selectionTree(root, false);
-    if ('tree' in tree) tree.close();
-    expect(tree).toHaveProperty('confirmed', true);
+    const tree = await takenTree(root);
+    tree.close();
+    expect(tree.whole).toBe(false);
   }
   rmSync(join(root, 'src/edited.ts'));
 });
 
 it('a runner is told what changed while the index is still being updated, and the index is waited for only when asked about', async () => {
-  const { selectionTree } = await import('@variance-authority/sense/record-location');
   await settled();
   const index = sourceIndexPath(root);
   let indexed: Promise<boolean | undefined> | undefined;
@@ -278,9 +277,9 @@ it('a runner is told what changed while the index is still being updated, and th
   await inIndexTurn(root, async () => {
     write('src/edited.ts', "import { price } from './price.js';\nexport const edited = price;\n");
     const run = async (): Promise<void> => {
-      const tree = await selectionTree(root, false);
-      if ('tree' in tree) tree.close();
-      expect(tree).toHaveProperty('confirmed', true);
+      const tree = await takenTree(root);
+      tree.close();
+      expect(tree.whole).toBe(false);
     };
     await run();
     let letGo = false;

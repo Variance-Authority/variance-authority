@@ -48,8 +48,9 @@ because each one leaves a small file there for the daemon to answer.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
-  Of the files git ignores, only an install causes an update: a package that
-  appears in `node_modules`, leaves it or gets another manifest. A test run that
+  Of the files git ignores, only installed packages cause an update: a change
+  in `node_modules`, outside folders there whose name starts with a dot, or in a
+  package linked from a folder git ignores. A test run that
   records which code each test ran causes none either, so `variance ask orient`
   may show the calls of the run before it until a file changes. When the system
   drops events, everything counts as changed. A checkout the system cannot

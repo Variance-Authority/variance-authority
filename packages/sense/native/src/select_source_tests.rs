@@ -34,7 +34,7 @@ fn stages_alike(root: &Path, changed: &[&str], gone: &[&str]) -> bool {
     let whole = Worktree::staged(root, &index, None, None).unwrap();
     assert_eq!(named.tree, whole.tree);
     assert_eq!(named.beside, whole.beside);
-    named.confirmed
+    named.by_name
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn a_new_file_outside_a_sparse_checkout_is_staged_by_name_where_the_whole_checko
     let index = root.join(".git/index");
     let listed = DaemonChanges { changed: vec!["out/new.ts".to_owned()], gone: vec![] };
     let named = Worktree::staged(&root, &index, crate::file_stamp::stamp(&index), Some(listed)).unwrap();
-    assert_eq!((named.confirmed, named.names("HEAD", None, false), &named.beside), (true, Some(vec!["out/new.ts".to_owned()]), &None));
+    assert_eq!((named.by_name, named.names("HEAD", None, false), &named.beside), (true, Some(vec!["out/new.ts".to_owned()]), &None));
     assert!(Worktree::staged(&root, &index, None, None).unwrap().beside.is_some_and(|said| said.contains("out/new.ts")));
 }
 
@@ -119,7 +119,7 @@ fn an_index_reset_since_the_daemon_was_asked_stages_the_whole_checkout() {
     git(&root, &["reset", "--quiet", "HEAD~1"]);
     let named = Worktree::staged(&root, &index, asked, Some(DaemonChanges { changed: vec![], gone: vec![] })).unwrap();
     assert_eq!(named.tree, Worktree::staged(&root, &index, None, None).unwrap().tree);
-    assert!(!named.confirmed);
+    assert!(!named.by_name);
 }
 
 #[test]

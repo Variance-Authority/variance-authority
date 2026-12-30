@@ -40,7 +40,7 @@ here is a scope decision of its own, not a step inside a feature.
 |---|---|
 | What a type is, whether code type-checks | TypeScript |
 | Which files exist, what changed, what was there before | git |
-| Which files moved since a clock | Watchman, where the adopter runs it. Where it does not, `variance daemon` hears the paths from the operating system, and uses them to schedule index updates and name paths for Git to check. Git decides which differ from HEAD |
+| Which files moved since a clock | Watchman, where the adopter runs it. Where it does not, `variance daemon` hears the paths from the operating system, and uses them to schedule index updates and name paths for Git to check. For a test run it also compares the times and size of every tracked file, which finds a write neither of them told of. Git decides which differ from HEAD |
 | What source text means as syntax | oxc |
 | What an import meant under test, how a case is collected and run | the test runner (Jest, Vitest, Rstest, Playwright) |
 | How a page paints | Chromium |
