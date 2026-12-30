@@ -319,6 +319,10 @@ them accept it there. On GitHub, add
 request then gets a red check and one comment, with the leading change before and
 after, a link to the full report and a box that accepts the change.
 
+If you [keep the baselines in git](#choose-who-keeps-the-baselines), use
+[the job for git](placement.md#git) instead. Its comment has the pictures and the
+report, and a reviewer accepts by running the workflow on the branch.
+
 Two things differ for a served route.
 
 **Start your application in the job.** Nothing in Variance starts it. In
@@ -338,8 +342,8 @@ collector serves itself.
 
 **Let CI paint the baselines.** The runner's browser and fonts are not your
 laptop's, so an image you approved on the laptop can differ from the one CI
-paints. The whole job keeps the baselines in the CI cache, and the first push to
-`main` records them there. An image you approve on your laptop does not change
+paints. With the whole job, the first push to `main` records the baselines in the
+CI cache. An image you approve on your laptop does not change
 what a pull request is compared with.
 
 On another CI system, `variance run` gives the exit code and the files. `0` means
