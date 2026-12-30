@@ -163,7 +163,9 @@ export function statusOf(status: string, prefix: string): { readonly changed: Se
     if (!entry.startsWith(prefix, 3)) continue;
     const path = entry.slice(3 + prefix.length);
 
-    if (codes.includes('D')) gone.add(path);
+    // One side of a merge deleted it and the other changed it: the merge left it on disk.
+    if (codes === 'UD' || codes === 'DU') changed.add(path);
+    else if (codes.includes('D')) gone.add(path);
     // A directory git did not descend: untracked, collapsed by
     // `--untracked-files=normal`, or a repository of its own. It has no blob,
     // and one in the batch fails `hash-object` for every file.

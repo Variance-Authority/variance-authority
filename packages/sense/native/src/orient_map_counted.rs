@@ -147,11 +147,12 @@ pub(super) fn marks(root: &str, paths: Option<&[&str]>) -> Option<Vec<u8>> {
     // An attribute pathspec costs git a lookup per indexed file per spec, so
     // paths are asked of `check-attr`, and git is asked which marked ones it tracks.
     let answered = crate::git::check_attr(std::path::Path::new(root), paths, ATTRIBUTES)?;
-    let set: Vec<String> = paths.iter().zip(&answered).filter(|(_, values)| values.iter().any(|value| value == "set")).map(|(path, _)| format!(":(literal){path}")).collect();
+    let set: Vec<&str> = paths.iter().zip(&answered).filter(|(_, values)| values.iter().any(|value| value == "set")).map(|(path, _)| *path).collect();
     let mut marked = Vec::new();
-    for chunk in crate::git_names::per_command(&set) {
+    for chunk in set.chunks(512) {
+        let specs: Vec<String> = chunk.iter().map(|path| format!(":(literal){path}")).collect();
         let mut args = vec!["ls-files", "-z", "--"];
-        args.extend(chunk.iter().map(String::as_str));
+        args.extend(specs.iter().map(String::as_str));
         marked.extend(crate::git::git(root, &args, None)?);
     }
     Some(marked)

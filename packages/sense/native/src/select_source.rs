@@ -9,7 +9,6 @@ use std::process::{Command, Stdio};
 use crate::change_tree::change_tree;
 use crate::cli::daemon::{self, DaemonChanges};
 use crate::file_stamp::Stamp;
-use crate::git_names::per_command;
 use crate::index_chain::{read_chain, OpenedChain};
 use crate::off_thread::{off_thread_on_libuv, OffThread};
 use napi_derive::napi;
@@ -170,21 +169,16 @@ impl Worktree {
         };
         // By path rather than `git add`, which matches each name against the whole index and loses to adding everything.
         let mut named = |changes: DaemonChanges| -> Result<(), String> {
-            // Gone from the index and still a file on disk is ignored by now, unless a conflict left it in both.
-            let (on_disk, mut names): (Vec<_>, Vec<_>) =
-                changes.gone.into_iter().partition(|name| fs::symlink_metadata(root.join(name)).is_ok_and(|at| !at.is_dir()));
-            for chunk in per_command(&on_disk) {
-                let mut args = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
-                args.extend(chunk.iter().map(String::as_str));
-                let held = String::from_utf8(git(&args, Stdio::null())?).map_err(|e| e.to_string())?;
-                names.extend(held.split('\0').filter(|name| !name.is_empty()).map(str::to_owned));
-            }
-            // What went comes first, so a folder can take the place of a file. A nested repository is listed with a slash.
-            names.extend(changes.changed.into_iter().map(|name| name.trim_end_matches('/').to_owned()));
-            let list = scratch.path().join("names");
-            fs::write(&list, names.join("\0")).map_err(io)?;
-            git(&["update-index", "-z", "--add", "--remove", "--stdin"], File::open(&list).map_err(io)?.into())?;
-            Ok(())
+            let mut stage = |names: Vec<String>, how: &[&str]| -> Result<(), String> {
+                if names.is_empty() { return Ok(()); }
+                let list = scratch.path().join("names");
+                fs::write(&list, names.join("\0")).map_err(io)?;
+                git(&[&["update-index", "-z"], how, &["--stdin"]].concat(), File::open(&list).map_err(io)?.into()).map(drop)
+            };
+            // What went comes first, so a folder can take the place of a file. It leaves the index though git may ignore a file still there.
+            stage(changes.gone, &["--force-remove"])?;
+            // A nested repository is listed with a slash.
+            stage(changes.changed.into_iter().map(|name| name.trim_end_matches('/').to_owned()).collect(), &["--add", "--remove"])
         };
         let by_name = changes.is_some_and(|changes| named(changes).is_ok());
         if !by_name {

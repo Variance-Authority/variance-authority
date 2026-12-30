@@ -77,7 +77,6 @@ mod git;
 #[cfg(test)]
 mod git_fixture;
 mod git_inputs;
-mod git_names;
 mod git_store;
 mod git_tree;
 mod glob_importers;

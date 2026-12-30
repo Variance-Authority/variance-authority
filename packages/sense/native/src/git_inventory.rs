@@ -13,14 +13,15 @@ pub(super) struct Listed {
 }
 
 /// Read native index formats directly; let Git expand a sparse index or answer a format it owns.
-pub(super) fn read(checkout: &Checkout) -> Option<Listed> {
+/// A submodule is a commit and no blob, so it is listed only `with_submodules`.
+pub(super) fn read(checkout: &Checkout, with_submodules: bool) -> Option<Listed> {
     if checkout.format != "sha1" { return None; }
     let index = gix_index::File::at_or_default(&checkout.index, gix_hash::Kind::Sha1, false, Default::default()).ok();
     let prefix = checkout.prefix.as_bytes();
     if let Some(index) = index.filter(|index| !index.is_sparse()) {
         let mut blobs = Vec::with_capacity(index.entries().len());
         for entry in index.entries() {
-            if !matches!(entry.mode, Mode::FILE | Mode::FILE_EXECUTABLE | Mode::SYMLINK) { continue; }
+            if !matches!(entry.mode, Mode::FILE | Mode::FILE_EXECUTABLE | Mode::SYMLINK) && !(with_submodules && entry.mode == Mode::COMMIT) { continue; }
             let Some(path) = entry.path(&index).strip_prefix(prefix) else { continue; };
             // Conflict stages name one working path; the overlay supplies its bytes.
             if blobs.last().is_some_and(|(last, _, _)| last == path) { continue; }
@@ -34,12 +35,17 @@ pub(super) fn read(checkout: &Checkout) -> Option<Listed> {
         let tab = entry.iter().position(|byte| *byte == b'\t')?;
         let mut fields = entry[..tab].split(|byte| *byte == b' ');
         let (mode, oid) = (fields.next()?, super::parse_oid(fields.next()?)?);
-        if !matches!(mode, b"100644" | b"100755" | b"120000") { continue; }
+        if !matches!(mode, b"100644" | b"100755" | b"120000") && !(with_submodules && mode == b"160000") { continue; }
         let Some(path) = entry[tab + 1..].strip_prefix(prefix) else { continue; };
         if blobs.last().is_some_and(|(last, _, _)| last == path) { continue; }
         blobs.push((path.to_vec(), ObjectId::from(oid), mode == b"120000"));
     }
     Some(Listed { index: None, blobs })
+}
+
+/// Every path git tracks in `checkout`, submodules included, in the order of its index.
+pub(crate) fn tracked(checkout: &Checkout) -> Option<Vec<Vec<u8>>> {
+    Some(read(checkout, true)?.blobs.into_iter().map(|(path, _, _)| path).collect())
 }
 
 #[cfg(all(test, unix))]

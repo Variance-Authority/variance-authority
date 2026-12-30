@@ -76,6 +76,21 @@ it('names no changes, rather than none, where git cannot answer', async () => {
   expect(await workingTreeChanges(folder, '')).toBeUndefined();
 });
 
+it('names a file one side of a merge deleted as changed, since the merge left it on disk', async () => {
+  const root = await repository(undefined);
+  await git(root, ['checkout', '--quiet', '-b', 'theirs']);
+  await write(root, 'src/Button.tsx', 'export const Button = 2\n');
+  await git(root, ['commit', '--quiet', '-am', 'edit']);
+  await git(root, ['checkout', '--quiet', '-']);
+  await git(root, ['rm', '--quiet', 'src/Button.tsx']);
+  await git(root, ['commit', '--quiet', '-m', 'delete']);
+  await expect(git(root, ['merge', '--quiet', 'theirs'])).rejects.toThrow();
+
+  const changes = await workingTreeChanges(root, '');
+  expect(changes?.changed).toContain('src/Button.tsx');
+  expect(changes?.gone).toEqual([]);
+});
+
 describe('the untracked files of a checkout that caches them', () => {
   for (const mode of ['all', undefined]) {
     const configured = mode === undefined ? 'with no mode configured' : `configured for \`${mode}\``;

@@ -78,10 +78,23 @@ fn held<'a>(tracked: &'a mut Option<Vec<Seen>>, path: &str) -> Option<&'a mut Op
 
 /// The paths in git's index, sorted. `None` where it cannot be read, a name is not UTF-8, or `root` is one folder of the checkout.
 fn tracked(root: &Path) -> Option<Vec<String>> {
-    let checkout = crate::git_store::checkout(root).filter(|checkout| checkout.prefix.is_empty() && checkout.format == "sha1")?;
-    let index = gix_index::File::at_or_default(&checkout.index, gix_hash::Kind::Sha1, false, Default::default()).ok()?;
-    let mut paths = index.entries().iter().map(|entry| std::str::from_utf8(entry.path(&index)).ok().map(str::to_owned)).collect::<Option<Vec<_>>>()?;
-    // An unmerged file is listed once for each side.
-    paths.dedup();
-    Some(paths)
+    let checkout = crate::git_store::checkout(root).filter(|checkout| checkout.prefix.is_empty())?;
+    crate::git::inventory::tracked(&checkout)?.into_iter().map(|path| String::from_utf8(path).ok()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::git_fixture::{git, repository, write};
+
+    #[test]
+    fn a_file_written_outside_a_sparse_checkout_is_told_by_its_own_name() {
+        let root = repository("seen-sparse", &[("in/a.ts", b"1\n"), ("out/b.ts", b"1\n")]);
+        git(&root, &["sparse-checkout", "set", "--cone", "--sparse-index", "in"]);
+        let mut seen = super::FilesSeen::new(root.clone());
+        seen.all();
+        assert_eq!(seen.moved(vec![]), Some(vec![]));
+        write(&root, "out/b.ts", b"2\n");
+        assert_eq!(seen.moved(vec![]), Some(vec!["out/b.ts".to_owned()]));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

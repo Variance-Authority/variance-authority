@@ -66,7 +66,7 @@ fn named_changes_stage_a_conflict_as_the_whole_checkout_does() {
     crate::git_fixture::commit(&root);
     let merged = Command::new("git").current_dir(&root).args(["merge", "--quiet", "@{-1}"]).output().unwrap();
     assert!(!merged.status.success());
-    assert!(stages_alike(&root, &["both.ts"], &["ours.ts"]));
+    assert!(stages_alike(&root, &["both.ts", "ours.ts"], &[]));
 }
 
 #[test]
