@@ -94,7 +94,7 @@ fn read(manifest: &str, bytes: &[u8]) -> Option<Owner> {
 }
 
 /// What a pair's readings are shared by: the installed manifest it resolved to, or the pair's own owner when nothing did.
-pub(super) fn install_key(owner: &str, resolution: Option<&oxc_resolver::Resolution>) -> String {
-    resolution.and_then(|answer| answer.package_json()).map(|manifest| manifest.path().to_string_lossy().into_owned())
+pub(super) fn install_key(root: &Path, owner: &str, resolution: Option<&oxc_resolver::Resolution>) -> String {
+    resolution.and_then(|answer| answer.package_json()).map(|manifest| super::relative(root, manifest.path()))
         .unwrap_or_else(|| format!("unresolved:{owner}"))
 }

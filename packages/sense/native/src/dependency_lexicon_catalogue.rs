@@ -34,7 +34,7 @@ const PROJECT: u8 = 7;
 /// alone; and an owner row holds the name the package owner reads, so the internal names are made from the rows.
 /// 11: a `node_modules` and its scope directories are held by their packages, so names beginning with `.` move nothing.
 /// 12: an owner row holds one name, since the package owner reads a manifest as the lexicon does.
-const VERSION: u8 = 12;
+const VERSION: u8 = 13;
 /// The version that first wrote the stamps so. An older catalogue's are not read: a refresh reuses nothing in it.
 const SETTLED: u8 = 10;
 /// The version whose stems this release compares: a catalogue written before it answers no described question.
@@ -260,6 +260,9 @@ impl<'a> Catalogue<'a> {
     }
 
     pub fn entries(&self) -> usize { self.entries.0.len() }
+
+    /// The installed manifest an install was read from, relative to the checkout, or the owner nothing resolved for.
+    pub fn install_key(&self, row: usize) -> &'a str { self.text(&self.installs[0], row) }
 
     pub fn entry_id(&self, row: usize) -> &'a str { self.text(&self.entries.0, row) }
 

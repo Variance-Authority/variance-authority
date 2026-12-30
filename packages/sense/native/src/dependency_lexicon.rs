@@ -19,6 +19,11 @@ use serde::Serialize;
 #[cfg(test)]
 #[path = "dependency_lexicon_finds_tests.rs"]
 mod finds_tests;
+#[path = "dependency_lexicon_carry.rs"]
+mod carry;
+#[cfg(test)]
+#[path = "dependency_lexicon_carry_tests.rs"]
+mod carry_tests;
 #[cfg(test)]
 #[path = "dependency_lexicon_keep_tests.rs"]
 mod keep_tests;
@@ -273,7 +278,7 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
         Wrote::Rebuilt(bytes, _) => Some(bytes.clone()),
     };
     let now_state = if matches!(wrote, Wrote::Held) { state } else { now.as_deref().and_then(State::read) };
-    let (made, reused, unresolved) = build::made(root_path, owners, listed, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), &standing, tsconfig);
+    let (made, reused, unresolved) = build::made(root_path, owners, listed, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), &standing, &moved, tsconfig);
     let _writing = writing(&index)?;
     sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?;
     written(&wrote, sites_file, seen_end, source.as_deref())?;

@@ -16,7 +16,7 @@ use crate::log::{LogSegment, Over};
 use crate::resolve::Tsconfig;
 
 /// A checkout that imports `kit`, installed and ignored, with its source index beside it.
-struct Fixture { root: PathBuf, index: String, catalogue: String, sites: String, tsconfig: std::cell::Cell<bool> }
+pub(super) struct Fixture { pub(super) root: PathBuf, index: String, catalogue: String, sites: String, pub(super) tsconfig: std::cell::Cell<bool> }
 
 impl Drop for Fixture {
     fn drop(&mut self) {
@@ -26,7 +26,7 @@ impl Drop for Fixture {
 }
 
 impl Fixture {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let root = repository(&format!("lexicon-{name}"), &[
             (".gitignore", b"node_modules/\nstore/\n"),
             ("notes.txt", b"notes\n"),
@@ -43,7 +43,7 @@ impl Fixture {
         fixture
     }
 
-    fn write(&self, path: &str, text: &str) {
+    pub(super) fn write(&self, path: &str, text: &str) {
         crate::git_fixture::write(&self.root, path, text.as_bytes());
     }
 
@@ -56,23 +56,23 @@ impl Fixture {
     }
 
     /// The source index brought to the checkout as git lists it.
-    fn update(&self) {
+    pub(super) fn update(&self) {
         let root = self.root.to_string_lossy().into_owned();
         crate::git_tree(root).unwrap().update_index(update_options(&self.root, Path::new(&self.index))).unwrap();
     }
 
-    fn refresh(&self) -> napi::Result<LexiconRefresh> {
+    pub(super) fn refresh(&self) -> napi::Result<LexiconRefresh> {
         let tsconfig = if self.tsconfig.get() { Tsconfig::Auto } else { Tsconfig::Off };
         super::refresh(self.root.to_string_lossy().into_owned(), self.index.clone(), self.catalogue.clone(), self.sites.clone(), tsconfig)
     }
 
     /// Whether a refresh kept the lexicon, or why it failed.
-    fn kept(&self) -> Result<bool, String> {
+    pub(super) fn kept(&self) -> Result<bool, String> {
         self.refresh().map(|refreshed| refreshed.outcome == "unchanged").map_err(|error| error.reason)
     }
 
 
-    fn git(&self, args: &[&str]) {
+    pub(super) fn git(&self, args: &[&str]) {
         crate::git_fixture::git(&self.root, args);
     }
 
@@ -240,7 +240,7 @@ fn a_package_linked_to_another_install_of_the_same_manifest_is_read_again() {
 
 impl Fixture {
     /// Whether the catalogue on disk is the one a refresh from nothing writes, byte for byte.
-    fn answers_as_cold(&self) -> bool {
+    pub(super) fn answers_as_cold(&self) -> bool {
         let warm = fs::read(&self.catalogue).unwrap();
         fs::remove_file(&self.catalogue).unwrap();
         fs::remove_file(&self.sites).unwrap();

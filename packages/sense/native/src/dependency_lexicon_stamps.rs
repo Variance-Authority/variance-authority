@@ -76,7 +76,7 @@ pub(super) fn read_by(api: &Api) -> Vec<String> {
 
 /// A `SKILL.md` for every folder under the entry's `skills/`, read or not: one written into a folder that
 /// held none is no longer missing, which the names of the folder above it do not show.
-fn skill_files(root: &Path, api: &Api) -> Vec<String> {
+pub(super) fn skill_files(root: &Path, api: &Api) -> Vec<String> {
     skill_homes(api).flat_map(|home| {
         fs::read_dir(root.join(&home)).into_iter().flatten().flatten()
             .filter(|child| child.file_type().is_ok_and(|kind| kind.is_dir() || kind.is_symlink()))

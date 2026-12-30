@@ -65,6 +65,15 @@ impl Resolvers {
         (Some(tsconfig), resolver)
     }
 
+    /// The projects whose `paths` and `baseUrl` a package request from `from` may be mapped through: its own, and
+    /// the checkout root's, which runtime requests fall back to. None when its own does not read.
+    pub(crate) fn projects_over(&self, root: &Path, from: &Path) -> Option<Vec<Arc<TsConfig>>> {
+        let Some(discovery) = &self.options.tsconfig else { return Some(Vec::new()) };
+        let own = self.modules.find_tsconfig(from).ok()?;
+        let at_root = matches!(discovery, TsconfigDiscovery::Auto).then(|| self.exact.resolve_tsconfig(root).ok()).flatten();
+        Some(own.into_iter().chain(at_root).collect())
+    }
+
     /// What every request written in `from` resolves under, found once per file.
     fn governing(&self, from: &Path, kind: ResolutionKind) -> Governing {
         let (tsconfig, modules) = self.project_for(from, kind);
