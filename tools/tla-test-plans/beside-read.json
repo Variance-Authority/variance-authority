@@ -1,0 +1,23 @@
+{
+  "model": "tools/tla-test-plans/evidence/BesideRead.tla",
+  "replays": ["packages/cli/src/commands/covering-beside.tla.test.ts"],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded",
+    "INVARIANT Accounted"
+  ],
+  "checks": [
+    {
+      "name": "a file a run in part never loaded is answered from the mainline's record beside it",
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Export"],
+      "cases": { "file": "packages/cli/src/commands/__fixtures__/beside-read.cases.json", "count": 5 }
+    },
+    { "name": "refuse", "config": ["CONSTANT Policy = \"refuse\""], "violates": "Accounted" },
+    { "name": "no-ledger-is-part", "config": ["CONSTANT Policy = \"no-ledger-is-part\""], "violates": "Grounded" },
+    { "name": "credit-held-loaders", "config": ["CONSTANT Policy = \"credit-held-loaders\""], "violates": "Grounded" },
+    { "name": "drop-crossed-modules", "config": ["CONSTANT Policy = \"drop-crossed-modules\""], "violates": "Accounted" },
+    { "name": "keep-deleted", "config": ["CONSTANT Policy = \"keep-deleted\""], "violates": "Grounded" }
+  ]
+}

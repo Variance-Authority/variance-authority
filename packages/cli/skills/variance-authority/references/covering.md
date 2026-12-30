@@ -16,6 +16,14 @@ here answers and the line says why. A suite not given to the share has the neare
 record this machine holds, and no such line. `--execution` reads the record it
 names and asks the share nothing.
 
+When the checkout's own record holds part of a suite (its first run, and every
+run since, left test files out and said so, as a shard, a `--subjects` cut or a
+runner's file filter does), a file none of those runs loaded is answered from the
+mainline's record this machine holds, and the `record of` line says so. The test
+files the checkout ran, and those no longer on disk, are left out of that answer.
+A record of the whole suite, or one whose runner did not say what it left out,
+refuses the file as never loaded.
+
 ```bash
 variance covering --file src/checkout/total.ts --line 48
 variance covering --file src/checkout/total.ts --line 40-60

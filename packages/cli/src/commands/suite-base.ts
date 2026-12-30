@@ -184,17 +184,21 @@ function mainlineFound(read: MainlineRecord, selected: Pick<FoundRecord, 'suite'
 
 /**
  * The mainline record a question asks instead of this checkout's own, when
- * `found` is a record of the checkout's own that keeps no ledger: its first run
- * was laid on no base, so it holds only the test files that ran here, and a file
- * none of them loaded is the mainline's to answer. It is the record `suiteBase`
+ * `found` is a record of the checkout's own whose runs record says it holds
+ * part of the suite (`CommitRuns.part`): it was laid on no base, and every run
+ * since left test files out, so a file none of them loaded is the mainline's
+ * to answer. A record that does not say so may hold the whole suite, and its
+ * silence is its answer. It is the record `suiteBase`
  * would have read had this checkout run nothing, as this machine holds it:
  * nothing is fetched for it. Absent for any other record, and when the machine
  * holds no mainline record of the suite.
  */
 export async function mainlineBeside(root: string, found: FoundRecord): Promise<FoundRecord | undefined> {
   if (found.origin !== 'own' || found.suite === undefined) return undefined;
-  const { readOwnLayer, testCoverageFile } = await import('@variance-authority/sense/record-location');
-  if ((await readOwnLayer(testCoverageFile(root, { suite: found.suite }))) !== undefined) return undefined;
+  const { testCoverageFile } = await import('@variance-authority/sense/record-location');
+  const { readCommitRuns } = await import('@variance-authority/sense/commit-runs');
+  const runs = await readCommitRuns(testCoverageFile(root, { suite: found.suite })).catch(() => undefined);
+  if (runs?.part !== true) return undefined;
   const { declared } = await namedSuite(root, found.suite);
   const read = await mainlineBase(root, declared, { fetch: 'never' });
   if (read === undefined || 'miss' in read) return undefined;

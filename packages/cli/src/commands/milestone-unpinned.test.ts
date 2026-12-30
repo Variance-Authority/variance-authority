@@ -41,10 +41,13 @@ async function worktreeOf(origin: string) {
 
 const ALONE = { id: 'test/other.test.ts > stands alone', file: 'test/other.test.ts', name: 'stands alone', stopped: false };
 
-/** One run of `test/other.test.ts` alone, under `instrumentation`, entering `src/probed.ts` and nothing else. */
-async function ranOther(own: string, worktree: string, commit: string, instrumentation: string) {
+/**
+ * One run of `test/other.test.ts` alone, under `instrumentation`, entering `src/probed.ts` and nothing else: a
+ * run that left `test/total.test.ts` out, and says so, unless `whole` says it was the whole suite.
+ */
+async function ranOther(own: string, worktree: string, commit: string, instrumentation: string, whole?: 'whole') {
   const crossings = [{ test: 0, distance: 0 }];
-  await landRun(own, { ...ranAlone(commit, ALONE.file), instrumentation }, worktree, {
+  await landRun(own, { ...ranAlone(commit, ALONE.file), instrumentation, ...(whole === undefined ? { part: true } : {}) }, worktree, {
     fresh: encodeAsSetExecutionIndex({
       tests: [ALONE],
       modules: [{ file: 'src/probed.ts', blocks: [{ kind: 'module', name: '', path: '', startLine: 1, endLine: 1, source: true, crossings }] }],
@@ -75,7 +78,7 @@ function answered(answer: Awaited<ReturnType<typeof asked>>, tests: readonly str
     return;
   }
   expect(answer).toMatchObject({ at: by.mainline, source: { from: 'mainline' } });
-  expect(answer.source?.says).toContain(`at ${by.mainline.slice(0, 12)}, because this checkout's own, which keeps no ledger, never loaded the file`);
+  expect(answer.source?.says).toContain(`at ${by.mainline.slice(0, 12)}, because this checkout's own holds part of the suite and no test it ran loaded the file`);
 }
 
 it('a first run under other probes than the mainline record, of one test file, still leaves the mainline answering the files it did not load', async () => {
@@ -125,7 +128,7 @@ it('a first run before any mainline record is kept, of one test file, still leav
   answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');
 });
 
-it('a test file the mainline record holds and this checkout deleted is not named, and a file no record holds is still refused as unloaded', async () => {
+it('a run of the whole suite here, which deleted a test file the mainline record holds, refuses a file it never loaded as unloaded', async () => {
   const { origin, first } = await gitPublished(home);
   const { worktree, own } = await worktreeOf(origin);
   await git(worktree, 'rm', '--quiet', 'test/total.test.ts');
@@ -134,7 +137,7 @@ it('a test file the mainline record holds and this checkout deleted is not named
   expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
   expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });
   // The whole suite here is the one test file left.
-  await ranOther(own, worktree, head, 'next-probes');
+  await ranOther(own, worktree, head, 'next-probes', 'whole');
 
   expect(await asked(worktree)).toMatchObject({ refused: expect.stringMatching(/is not in the index at/) });
   answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');

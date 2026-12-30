@@ -48,7 +48,7 @@ import { nothingChanged } from './covering-since.js';
 import { listedIn, whereCases, whereOver, type CoveringWhere } from './covering-where.js';
 import { heldText, placementFor, type recordOf, type CoveringRange } from './covering-frame.js';
 import { foundToRead, missedSaid, recordAt } from './covering-read.js';
-import { besideIndex } from './covering-beside.js';
+import { answersBeside, besideIndex } from './covering-beside.js';
 import { ranOf, type CoveringRan, type RanQuestion } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
@@ -265,10 +265,11 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   let asked: ExecutionIndex | undefined;
   let where: CoveringWhere | undefined;
   let reached: readonly ExecutionTest[] | undefined;
+  // Another record answers the test files `beside` holds: the rest is this one's.
+  const answers = beside === undefined ? undefined : answersBeside(beside.held, request.root);
   const reader: IndexReader = async (from, changed) => {
     const read = await readIndex(from, changed);
-    // Another record answers the test files `beside` holds: the rest is this one's.
-    const recorded = beside === undefined ? read.index : besideIndex(read.index, beside.held, request.root);
+    const recorded = answers === undefined ? read.index : besideIndex(read.index, answers);
     whole = recorded;
     let index = recorded;
     if (request.cases !== undefined) {
@@ -410,10 +411,9 @@ interface Beside {
 
 /**
  * The answer of the mainline record `mainlineBeside` gives beside the
- * checkout's own record `found`, which keeps no ledger, to a file the own one
- * never loaded. Absent when there is none, when it refuses the file too, and
- * when it names the file a precondition only of test files the own record
- * holds: the own refusal stands.
+ * checkout's own record `found`, which holds part of the suite, to a file the
+ * own one never loaded. Absent when there is none and when it refuses the file
+ * too: the own refusal stands.
  */
 async function askedBeside(
   request: CoveringQuestion,
@@ -427,8 +427,7 @@ async function askedBeside(
     // Read bare: the runs this checkout made over uncommitted edits are of test files the own record holds, so none is laid over it.
     const instead = await mainlineBeside(request.root, found);
     if (instead === undefined) return undefined;
-    const answer = await covering(request, graph, { found: instead, held });
-    return answer.preconditionOf?.length === 0 ? undefined : answer;
+    return await covering(request, graph, { found: instead, held });
   } catch (error) {
     if (error instanceof OperatorError) return undefined;
     throw error;

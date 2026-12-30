@@ -7,9 +7,10 @@
  *
  * The record's ledger (`own-layer.ts` in sense) holds both. A record with
  * no ledger holds neither: its first run was laid on no base, or before
- * checkouts kept one. The note then says only whose record it is; a file
- * such a record never loaded is asked of the mainline's instead
- * (`covering-beside.ts`), and {@link besideRead} says so.
+ * checkouts kept one. The note then says only whose record it is. When it
+ * says it holds part of the suite (`CommitRuns.part`), a file it never loaded
+ * is asked of the mainline's instead (`covering-beside.ts`), and
+ * {@link besideRead} says so.
  */
 
 import type { OwnLayer, OwnState } from '@variance-authority/sense/record-location';
@@ -50,10 +51,10 @@ export async function checkoutRead(
     statesRead(layer.ran, offHead) + casedRead;
 }
 
-/** The note for a file asked of the mainline record `beside`, because this checkout's own, which keeps no ledger, never loaded it. */
+/** The note for a file asked of the mainline record `beside`, because this checkout's own holds part of the suite and nothing of the file. */
 export function besideRead(suite: string, beside: Pick<MainlineRecord, 'mainline' | 'commit'>): string {
-  return `record of "${suite}": read from mainline ${beside.mainline} at ${short(beside.commit)}, because this checkout's own, ` +
-    'which keeps no ledger, never loaded the file; the test files the own record ran here are not read from it';
+  return `record of "${suite}": read from mainline ${beside.mainline} at ${short(beside.commit)}, because this checkout's own ` +
+    'holds part of the suite and no test it ran loaded the file; the test files it ran here, and those no longer on disk, are not read from it';
 }
 
 /**
