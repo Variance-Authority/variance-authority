@@ -7,9 +7,11 @@ import { existsSync } from 'node:fs';
 import timers from 'node:timers/promises';
 import { stageableChanges, stageableChangesAmong } from '@variance-authority/sense/checkout';
 import { indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
+import { messageOf } from '../config-values.js';
 import { machine, moves, tracking, type Look, type Looked, type Step } from './daemon.js';
 import { claim, giveList, letGo, sayFailed, type Claim } from './daemon-files.js';
 import { hearGit, hearTree, unheard, withRules } from './daemon-watch.js';
+import { topLevel } from './since.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -39,8 +41,21 @@ export async function runDaemon(root: string, launch: Launch, streams: DaemonStr
   }
 }
 
-/** Keep the checkout at `root` for as long as `connection` lasts, waiting while another daemon does. */
+/**
+ * Keep the checkout at `root` for as long as `connection` lasts, waiting while another daemon does. Why none keeps
+ * it is said and never thrown, because the server the connection is for goes on answering without one.
+ */
 export async function keepCheckout(root: string, launch: Launch, streams: DaemonStreams, connection: AbortSignal): Promise<void> {
+  try {
+    // A client set up for every project may start the server in a home folder, and nobody asked to have that indexed.
+    if (await topLevel(root) === undefined) streams.err(`variance: ${root} is not in a git checkout, so no daemon keeps it\n`);
+    else await keepInTurn(root, launch, streams, connection);
+  } catch (error) {
+    streams.err(`variance: no daemon keeps this checkout: ${messageOf(error)}\n`);
+  }
+}
+
+async function keepInTurn(root: string, launch: Launch, streams: DaemonStreams, connection: AbortSignal): Promise<void> {
   while (!connection.aborted) {
     if (await runDaemon(root, launch, streams, connection) === 'ended') return;
     // The system lets the claim go even when its holder is killed, and tells nobody. Waiting inside the lock call

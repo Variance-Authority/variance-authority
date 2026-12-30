@@ -55,6 +55,11 @@ export function moves(): Moves {
   };
 }
 
+/** Whether a connection of `variance serve` keeps a daemon: unless the checkout says no, the server is only to answer, or it is in CI, where no edit follows. */
+export function connectionKeeps(asked: { readonly setting: boolean | undefined; readonly justAnswer: boolean; readonly ci: boolean }): boolean {
+  return asked.setting !== false && !asked.justAnswer && !asked.ci;
+}
+
 /** What to do now. */
 export interface Step {
   /** These questions are let go, told whether the index was brought up to date. */

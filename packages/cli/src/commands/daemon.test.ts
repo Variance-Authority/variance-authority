@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Question } from '@variance-authority/sense/source-index';
-import { machine, moves, questions, tracking, type Moves, type Saw, type Step } from './daemon.js';
+import { connectionKeeps, machine, moves, questions, tracking, type Moves, type Saw, type Step } from './daemon.js';
 import { withRules } from './daemon-watch.js';
 
 const asking = (kind: Question['kind']): Record<'a' | 'b' | 'c', Question> => ({ a: { kind, name: 'a' }, b: { kind, name: 'b' }, c: { kind, name: 'c' } });
@@ -272,4 +272,14 @@ it('has git list again what no watcher told, or told before an update that may h
   state.ends(true, true);
   saw(undefined, []);
   expect(state.begins()).toBe(true);
+});
+
+it.each([
+  { setting: undefined, justAnswer: false, ci: false, keeps: true },
+  { setting: true, justAnswer: false, ci: false, keeps: true },
+  { setting: false, justAnswer: false, ci: false, keeps: false },
+  { setting: true, justAnswer: true, ci: false, keeps: false },
+  { setting: true, justAnswer: false, ci: true, keeps: false },
+])('a connection keeps a daemon unless told not to: %o', ({ keeps, ...asked }) => {
+  expect(connectionKeeps(asked)).toBe(keeps);
 });

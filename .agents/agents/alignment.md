@@ -58,6 +58,9 @@ next, so the design can be read apart from what the diff made of it:
    string packs, where a field or an input of its own would say it. How a
    storage format encodes its own columns is not a finding, and how an
    adopter spelled a path or a specifier is theirs, and reading it is not one.
+   For each shell the diff touches, list the conditions it branches on: two or
+   more that decide one thing together are a decision, and a default argument
+   that says what a missing file means is a flag its caller should have settled.
    Whether the change should happen at all is the `occam` reviewer's question, not
    yours. What `tools/owners.check.ts` and `yarn restrictions` already fail is not
    a finding; say only when the diff gets past them.

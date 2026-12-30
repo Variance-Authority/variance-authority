@@ -7,7 +7,7 @@
  * parse, which are the only two steps that can fail before a rule ever runs.
  */
 
-import { existsSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
@@ -52,14 +52,9 @@ export async function loadConfig(path: string): Promise<Config> {
  * record, and `serve`, which then serves the source questions alone. What the file
  * does name is held to every rule it would meet beside the render settings: a typo
  * in `subjects` must not turn a file that renders into one that quietly does not.
- *
- * `unwritten` answers a file that is not there as one that sets nothing, for a
- * caller whose reader named no file.
  */
-export async function loadRenderless(path: string, unwritten = false): Promise<Pick<Config, 'cacheRoot'> | undefined> {
-  const { value, source, baseDir } = unwritten && !existsSync(path)
-    ? { value: {}, source: said(path), baseDir: dirname(resolve(path)) }
-    : await readConfig(path);
+export async function loadRenderless(path: string): Promise<Pick<Config, 'cacheRoot'> | undefined> {
+  const { value, source, baseDir } = await readConfig(path);
   const options = { source, baseDir };
   const settings = knownSettings(value, options);
   if (RENDER_SETTINGS.some((key) => key in settings)) return undefined;
@@ -67,10 +62,10 @@ export async function loadRenderless(path: string, unwritten = false): Promise<P
   return { cacheRoot: rootAnswers(settings, named, options, basename(path)).cacheRoot };
 }
 
-/** Whether `variance serve` keeps a daemon for the checkout `folder` is in: unless that checkout's own root config says `daemon: false`. */
-export function keepsDaemon(folder: string): boolean {
+/** What the root config of the checkout `folder` is in says of the daemon, or `undefined` where it says nothing. */
+export function daemonSetting(folder: string): boolean | undefined {
   const root = rootConfig(folder);
-  return root === undefined || optionalFlag(root.value['daemon'], 'daemon', { source: said(root.file), baseDir: dirname(root.file) }) !== false;
+  return root === undefined ? undefined : optionalFlag(root.value['daemon'], 'daemon', { source: said(root.file), baseDir: dirname(root.file) });
 }
 
 /** The settings only the file at the repository root may hold, and how a refusal of one elsewhere ends. */
@@ -129,7 +124,7 @@ function rootAnswers(
       { source: said(root.file), baseDir: dirname(root.file) },
     );
   }
-  keepsDaemon(baseDir); // Refuses a value that is neither true nor false, whichever command reads the file.
+  daemonSetting(baseDir); // Refuses a value that is neither true nor false, whichever command reads the file.
   return { cacheRoot, atRoot, suites };
 }
 
