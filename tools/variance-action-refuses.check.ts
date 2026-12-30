@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { ACTION, actionAt, envOf, expressions, runScript } from './variance-action-steps.ts';
 
 /**
- * A job that merges the shards' reports restores no baselines and renders
- * nothing, so an accept there would take every subject as new. The action's
- * first step is run as a runner runs it, before any step can restore, render or
- * keep anything.
+ * A job that merges the shards' reports restores no baselines, renders nothing
+ * and writes no run report, so an accept there would take every subject as new,
+ * or promote the report of an older run. The action's first step is run as a
+ * runner runs it, before any step can restore, render or keep anything.
  */
 
 let at = '';
@@ -30,7 +30,7 @@ async function first(inputs: Readonly<Record<string, string>>) {
 const reports = 'shards/*/report.json';
 
 describe('a job that merges shard reports', () => {
-  it.each(['accept', 'tick-to-accept'])('is refused when it is also told to accept, naming `%s`', async (input) => {
+  it.each(['accept', 'tick-to-accept', 'commit-baselines'])('is refused when it is also told to accept, naming `%s`', async (input) => {
     const { status, printed } = await first({ reports, [input]: 'true' });
 
     expect(status).toBe(1);
@@ -39,15 +39,16 @@ describe('a job that merges shard reports', () => {
 
   it('is refused for `True`, which the steps that accept read as on', async () => {
     expect((await first({ reports, accept: 'True', 'tick-to-accept': 'TRUE' })).status).toBe(1);
+    expect((await first({ reports, 'commit-baselines': 'True' })).status).toBe(1);
   });
 
-  it('is told of both inputs at once', async () => {
-    const { printed } = await first({ reports, accept: 'true', 'tick-to-accept': 'true' });
+  it('is told of every such input at once', async () => {
+    const { printed } = await first({ reports, accept: 'true', 'tick-to-accept': 'true', 'commit-baselines': 'true' });
 
-    expect(printed.match(/^::error::/gmu)).toHaveLength(2);
+    expect(printed.match(/^::error::/gmu)).toHaveLength(3);
   });
 
-  it.each([{ reports }, { accept: 'true' }, { 'tick-to-accept': 'true' }, {}])('goes on with %o', async (given) => {
+  it.each([{ reports }, { accept: 'true' }, { 'tick-to-accept': 'true' }, { 'commit-baselines': 'true' }, {}])('goes on with %o', async (given) => {
     expect(await first(given)).toEqual({ status: 0, printed: '' });
   });
 });
