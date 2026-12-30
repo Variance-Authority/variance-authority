@@ -132,7 +132,8 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
         ]);
       }
     }
-    return { ...last, kept: envOf(stepOf('verdict'), (text) => (text.includes('steps.') ? job(text) : ''))['KEPT'] ?? '' };
+    const told = (id: string, name: string) => envOf(stepOf(id), (text) => (text.includes('steps.') ? job(text) : ''))[name] ?? '';
+    return { ...last, kept: told('verdict', 'KEPT'), asksForTheHead: told('tick', 'VARIANCE_TICK_COMMITS') };
   }
 
   const committed = () => git(origin, 'log', '--format=%an%n%B', `${tip}..feature`);
@@ -142,7 +143,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
       .map((file) => git(origin, 'show', `feature:${file}`)).join('\n');
 
   it('commits the images it accepted to the head branch, naming who ticked', async () => {
-    const { status, printed, kept } = await rerun({ tickedBy: 'ana' });
+    const { status, printed, kept, asksForTheHead } = await rerun({ tickedBy: 'ana' });
 
     expect(printed).not.toContain('::error::');
     expect(status).toBe(0);
@@ -152,6 +153,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     // The gate compares against the accept. What it rendered, nobody accepted.
     expect(sidecars()).not.toContain('sha256-the gate');
     expect(kept).toBe('true');
+    expect(asksForTheHead).toBe('true');
   });
 
   it('commits what it accepted when the comment could not be posted', async () => {
@@ -175,9 +177,10 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
   });
 
   it('commits nothing when the Actions cache keeps the baselines', async () => {
-    await rerun({ tickedBy: 'ana', store: { carry: 'actions-cache' } });
+    const { asksForTheHead } = await rerun({ tickedBy: 'ana', store: { carry: 'actions-cache' } });
 
     expect(git(origin, 'rev-parse', 'feature')).toBe(tip);
+    expect(asksForTheHead).toBe('false');
   });
 
   it('commits nothing, and fails, when the branch moved while the job ran', async () => {
