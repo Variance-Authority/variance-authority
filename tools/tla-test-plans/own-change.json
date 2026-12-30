@@ -42,6 +42,13 @@
       "violates": "Grounded"
     },
     {
+      "name": "follow-new-imports-only",
+      "config": [
+        "CONSTANT Policy = \"follow-new-imports-only\""
+      ],
+      "violates": "Grounded"
+    },
+    {
       "name": "forget-install",
       "config": [
         "CONSTANT Policy = \"forget-install\""

@@ -7,7 +7,7 @@
 \* If wrong: the third push skips a test whose edit was taken back, or runs tests again that an
 \*   earlier push already answered for.
 \* Leaves out: records that cannot be read (TopUp), parts that do not belong together
-\*   (ShardFold), and the merge queue (QueueChain).
+\*   (ShardFold), the merge queue (QueueChain), and a pull request into another's branch.
 \* Held by: `takePushed` and `keepPushed` in `packages/cli/src/commands/carry-pushed.ts` and
 \*   `landSuite` in `journeys-command.ts`, through `carry-lifecycle.tla.integration.test.ts`
 \*   beside them, with real Vitest runs. The replay always has one of the two "B" cases

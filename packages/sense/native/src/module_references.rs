@@ -11,9 +11,13 @@
 //! Shadowing is not resolved, so a parameter named like an import counts as a
 //! reference to it; that charges an import more, never less.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use napi_derive::napi;
+use oxc_ast::ast::{ClassElement, Expression};
+use oxc_ast::AstKind;
+use oxc_semantic::{NodeId, SemanticBuilder};
+use oxc_span::{GetSpan, Span};
 
 use crate::module_shape::Lines;
 
@@ -94,3 +98,51 @@ pub fn module_references(file: String, text: String) -> Option<ModuleReferences>
     let program = crate::module_shape::parse(&allocator, &file, &text, true)?;
     Some(references_in(&reading_of(&program, &Lines::new(&text))))
 }
+
+/// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use
+/// in turn: a function they call, a value they read, a member of their own class. Nothing when the text does not
+/// parse.
+pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -> Option<Vec<[u32; 2]>> {
+    let allocator = oxc_allocator::Allocator::default();
+    let program = crate::module_shape::parse(&allocator, file, text, true)?;
+    let lines = Lines::new(text);
+    let semantic = SemanticBuilder::new().with_build_nodes(true).build(&program).semantic;
+    let (nodes, scoping) = (semantic.nodes(), semantic.scoping());
+    let member = |at: NodeId, name: &str, private: bool| -> Vec<Span> {
+        let class = nodes.ancestors(at).find_map(|node| match node.kind() { AstKind::Class(class) => Some(class), _ => None });
+        let named = |element: &&ClassElement| element.property_key().is_some_and(|key| {
+            key.is_private_identifier() == private && key.name().is_some_and(|key| key == name)
+        });
+        class.into_iter().flat_map(|class| class.body.body.iter().filter(named).map(GetSpan::span)).collect()
+    };
+    let mut uses: Vec<(u32, Vec<Span>)> = Vec::new();
+    for node in nodes.iter() {
+        let held = match node.kind() {
+            AstKind::IdentifierReference(it) => {
+                let Some(symbol) = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()) else { continue };
+                let given = scoping.get_resolved_references(symbol).filter(|one| one.is_write()).map(|one| nodes.parent_node(one.node_id()).span());
+                std::iter::once(nodes.get_node(scoping.symbol_declaration(symbol)).span()).chain(given).collect()
+            }
+            AstKind::StaticMemberExpression(it) if matches!(it.object, Expression::ThisExpression(_)) => member(node.id(), &it.property.name, false),
+            AstKind::PrivateFieldExpression(it) => member(node.id(), &it.field.name, true),
+            _ => continue,
+        };
+        uses.push((lines.at(node.kind().span().start), held));
+    }
+    let mut taken = HashSet::new();
+    let mut found: Vec<[u32; 2]> = Vec::new();
+    let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span]| {
+        found.extend(spans.iter().filter(|span| taken.insert(**span)).map(|span| [lines.at(span.start), lines.at(span.end.saturating_sub(1))]));
+    };
+    uses.iter().filter(|(line, _)| wrote(*line)).for_each(|(_, spans)| take(&mut found, spans));
+    let mut next = 0;
+    while let Some(&[first, last]) = found.get(next) {
+        uses.iter().filter(|(line, _)| (first..=last).contains(line)).for_each(|(_, spans)| take(&mut found, spans));
+        next += 1;
+    }
+    Some(found)
+}
+
+#[cfg(test)]
+#[path = "module_references_tests.rs"]
+mod tests;

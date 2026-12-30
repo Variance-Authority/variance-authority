@@ -496,7 +496,7 @@ parent has rows: child rows for parent `i` are `[off[i], off[i + 1])`.
 | snapshot | `snapshot.instrumentation` | one string id, the instrumentation the whole file was produced under |
 | snapshot | `snapshot.commit` | zero or one string id, the commit the record describes |
 | tests | `tests.path` | the test file path, sorted by code unit |
-| tests | `tests.complete` | one byte, `1` when every case in the file ran and passed |
+| tests | `tests.complete` | one byte: `1` when every case in the file ran and passed, `2` when that was so and another file's run has since recorded a region it entered under other text, every such region still naming it, `0` otherwise |
 | tests | `tests.duration` | the whole milliseconds the test runner reported for the file, `0xffffffff` when it reported none |
 | tests | `tests.phases` | five words a file, the whole milliseconds of its prepare, environment, setup, collect and cases phases, `0xffffffff` for a phase the runner did not time |
 | tests | `tests.start` | two words a file, the epoch milliseconds the runner started it at, low word then high, `0xffffffff` in both when it gave none |

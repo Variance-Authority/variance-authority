@@ -57,8 +57,14 @@ untracked files included. The diff starts where the record was written, so
 it also holds what landed on your mainline between that run and your merge
 base. A test that only those commits reach is
 [left to the mainline](sharing.md#a-suite-your-checkout-has-not-recorded), whose
-own run has it, and the output counts it. A test your change reaches runs,
-however old the record is.
+own run has it, and the output counts it. In a
+[stack](selecting.md#stacked-pull-requests), the tests that only the pull requests
+below reach are left to them. A test runs when the record or the imports of
+the code as it stands now lead it to your change. One case is missed: a commit
+below yours changes only a value, such as a flag, and so sends a test into code
+you edited, through a call that was already there. The base branch's own run has
+that commit without your edit, so the test first meets both when the record is
+next taken on the mainline.
 
 Precision decides what "a region your diff changed" means. At the default,
 `region-use`, a changed function body charges the tests that ran that body; a

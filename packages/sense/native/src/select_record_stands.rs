@@ -32,16 +32,43 @@ pub(super) struct Lost {
     pub(super) why: Option<String>,
 }
 
-/// What this checkout changed, since `since`, else its fork from the mainline, else `HEAD`, and that commit.
-pub(super) fn own_change(root: &Path, since: Option<&str>, ci: bool) -> Option<(Vec<String>, String)> {
-    let read = |base: String| Some((source::changed_names(root, &base)?, base));
-    match since {
-        Some(since) => read(since.to_owned()),
-        None => mainline_fork::fork(root.to_str()?, root_config(root)?.as_ref())
-            .and_then(read)
-            // CI's change is committed, so `HEAD` would read as no change there.
-            .or_else(|| (!ci).then(|| read("HEAD".to_owned())).flatten()),
+/// What this checkout changed, and since when.
+pub(super) struct OwnChange {
+    pub(super) names: Vec<String>,
+    pub(super) base: String,
+    /// The base branch, no mainline, that what changed before `base` is left to.
+    pub(super) onto: Option<String>,
+    /// Why the base branch could not be told apart.
+    pub(super) missed: Option<String>,
+}
+
+/// What this checkout changed since it left the base branch of its pull request in a stack, unless `since` is nearer,
+/// else since `since`, else since it left the mainline, else since `HEAD`.
+pub(super) fn own_change(root: &Path, since: Option<&str>, ci: bool) -> Option<OwnChange> {
+    let text = root.to_str()?;
+    let read = |base: String, onto, missed| Some(OwnChange { names: source::changed_names(root, &base)?, base, onto, missed });
+    let mainline_fork::Forked { mut fork, mut missed } = mainline_fork::fork(text, root_config(root)?.as_ref());
+    if let Some(since) = since {
+        fork = fork.filter(|fork| fork.onto.is_some() && reaches_past(text, since, &fork.commit));
+        // A change that holds no commit holds none of the base branch's.
+        missed = missed.filter(|_| shared(text, since, "HEAD") != mainline_fork::said(text, &["rev-parse", "HEAD"]));
     }
+    match (fork, since) {
+        (Some(fork), _) => read(fork.commit, fork.onto, missed),
+        (None, Some(since)) => read(since.to_owned(), None, missed),
+        // CI's change is committed, so `HEAD` would read as no change there.
+        (None, None) if ci => None,
+        (None, None) => read("HEAD".to_owned(), None, missed),
+    }
+}
+
+/// Whether the change since `since` holds commits `fork` already has.
+fn reaches_past(root: &str, since: &str, fork: &str) -> bool {
+    shared(root, since, "HEAD").is_some_and(|from| from != fork && shared(root, &from, fork).as_ref() == Some(&from))
+}
+
+fn shared(root: &str, one: &str, other: &str) -> Option<String> {
+    mainline_fork::said(root, &["merge-base", "--end-of-options", one, other])
 }
 
 /// What changed since each stand, those no commit answers for first. A file that did not move between the
@@ -88,10 +115,11 @@ pub(super) fn since<'p>(
         }
     }
     let own = if gone.is_empty() { None } else { own_change(root, None, ci) };
-    let base = own.as_ref().and_then(|(_, base)| Some((mainline_fork::said(text, &["merge-base", base, "HEAD"])?, base.clone())));
+    notes.extend(own.as_ref().and_then(|own| own.missed.clone()));
+    let base = own.as_ref().and_then(|own| Some((mainline_fork::said(text, &["merge-base", &own.base, "HEAD"])?, own.base.clone())));
     let lost = gone.into_iter().map(|stand| {
         let files = match &own {
-            Some((names, _)) => names.iter().map(|name| patch::File::part(name.clone(), Vec::new())).collect(),
+            Some(own) => own.names.iter().map(|name| patch::File::part(name.clone(), Vec::new())).collect(),
             None => full.iter().map(patch::File::again).collect(),
         };
         Since { stand, files, ignored: Vec::new(), lost: Some(Lost { base: base.clone(), why: None }) }
@@ -178,21 +206,22 @@ pub(super) fn whole(journal: &Hit, stood: &[Hit]) -> Hit {
 
 /// Why each group whose `before` moved runs, while another group does not, how each lost stand's tests were chosen, and
 /// what `doubt` says of an install that cannot be compared, a group at a time.
-/// `own` says the branch's own change is read, which no `before` moved.
+/// `parted` says whether a group is read by the branch's own change, which no `before` moved.
 pub(super) fn hits<'s>(
     journal: &Hit,
     since: impl Iterator<Item = (&'s Since<'s>, &'s Hit)>,
     commit: &str,
-    (job, own): (bool, bool),
+    job: bool,
+    parted: &dyn Fn(Option<usize>) -> bool,
     doubt: impl Fn(Option<usize>) -> Option<String>,
 ) -> Vec<String> {
     let from = match journal {
-        Some((why, _)) => (!own).then(|| format!("{why}, so every test file read from the journal's commit {} runs", &commit[..12])),
+        Some((why, _)) => (!parted(None)).then(|| format!("{why}, so every test file read from the journal's commit {} runs", &commit[..12])),
         None => doubt(None),
     };
     let stood = since.enumerate().filter_map(|(stand, (one, hit))| {
         let Some((why, _)) = hit else { return one.says(commit, job).or_else(|| doubt(Some(stand))) };
-        if own {
+        if parted(Some(stand)) {
             return None;
         }
         Some(match one.stand.tests.len() {

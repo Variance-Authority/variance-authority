@@ -155,8 +155,8 @@ its default. The job's code can then read the token, so give that job a token
 that can only read, such as `permissions: contents: read`.
 
 **On a pull request, two commits are enough for `run --since`.** The
-`pull_request` event checks out the merge of your branch into the mainline,
-and that commit's first parent is the mainline's tip. With `fetch-depth: 2`,
+`pull_request` event checks out the merge of your branch into its base branch,
+and that commit's first parent is the base branch's tip. With `fetch-depth: 2`,
 `variance run --since HEAD^1` diffs exactly your branch's changes. On Kibana
 that checkout fetches 8 MB in 3.2 s. It has no merge base and no record's
 commit, so it cannot use a published record.
@@ -173,6 +173,48 @@ other ways to fetch less give a wrong answer or cost more:
 - **Deepening until the merge base appears** is correct only when it also
   checks that no shallow cut hides a newer common ancestor. On Kibana it took 4
   to 13 fetches and 13 to 62 s.
+
+### Stacked pull requests
+
+A stacked pull request merges into another pull request's branch instead of the
+mainline. It runs the tests that its own change needs, and leaves the rest to the
+pull requests below.
+
+The job needs two things:
+
+- **The checkout with `fetch-depth: 0` and `filter: tree:0`**, shown above. It also
+  brings the base branch.
+- **The mainline's record**, which `select` reads as in
+  [any other pull request](sharing.md#a-suite-your-checkout-has-not-recorded).
+  The branches between need none: `select` never reads another branch's record.
+  Without the mainline's, it runs
+  [the test files that import a changed file](selection-safety.md#before-the-first-recorded-run).
+
+For test files, the command is the same as in any other pull request:
+
+```bash
+variance select --suite unit --since origin/main
+```
+
+Keep `origin/main` there. `--since` only says where to diff from when the record
+does not name its commit. `select` takes your base branch from `GITHUB_BASE_REF`,
+which GitHub Actions sets, and your own change starts at the merge base with that
+branch. The output counts the tests it left, and names the range of the base
+branch's commits that needed them:
+
+```text
+12 test files are left to the base branch `settings-form`, whose commits from 3f1c9a2be041 to 8d04b7e6c512 selected them: as recorded, they reach nothing this checkout changed since then
+```
+
+The base branch needs a run of its own. Commits pushed straight to a branch that
+has no pull request and no run, such as a long-lived release branch, are left to
+that branch, and nothing tests them there.
+
+If the base branch is not in the checkout, `select` cannot tell its changes from
+yours. It then runs the tests of the whole stack and names the branch to fetch.
+
+[Visual review](path-visual-review.md) has its own command. `variance run` diffs from
+the ref you give it, so give it the base branch: `variance run --since "origin/$GITHUB_BASE_REF"`.
 
 ## A pull request's next push
 

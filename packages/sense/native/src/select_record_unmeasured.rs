@@ -85,7 +85,7 @@ fn baseless(from: &str, ci: bool) -> Answered {
 
 /// The answer without a record: the imports choose, and a job runs.
 pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, missing: Missing<'_>) -> Option<Answered> {
-    let source: Vec<_> = request.source.map(str::to_owned).into_iter().collect();
+    let mut source: Vec<_> = request.source.map(str::to_owned).into_iter().collect();
     if held.job {
         return render::unmeasured(at, request.format, &missing, request.leg, &source).map(Ok);
     }
@@ -95,7 +95,15 @@ pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at
             None => return Some(unparsed()),
         },
         (None, since) => match stands::own_change(root, since, request.ci) {
-            Some((names, base)) => (names.into_iter().map(|name| patch::File::part(name, Vec::new())).collect(), Some(base)),
+            Some(own) => {
+                source.extend(own.missed);
+                let instead = since.map_or_else(String::new, |since| format!(", not since `{since}`"));
+                source.extend(own.onto.map(|onto| format!(
+                    "what its commits up to {} changed is left to the base branch `{onto}`, so only what this checkout changed since is read{instead}",
+                    &own.base[..12]
+                )));
+                (own.names.into_iter().map(|name| patch::File::part(name, Vec::new())).collect(), Some(own.base))
+            }
             None => return Some(since.map_or_else(|| baseless(&missing.from, request.ci), unsince)),
         },
     };

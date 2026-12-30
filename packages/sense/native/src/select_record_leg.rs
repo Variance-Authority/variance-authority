@@ -200,10 +200,12 @@ impl Place {
 }
 
 /// How many tests an uncut selection holds.
-pub(super) struct Counts {
+pub(super) struct Counts<'t> {
     pub(super) skipped: usize,
     pub(super) whole: usize,
     pub(super) to_mainline: usize,
+    /// Who those are left to.
+    pub(super) to: &'t str,
     pub(super) added: usize,
 }
 
@@ -363,8 +365,8 @@ impl Leg {
     }
 
     /// Why the tests outside the leg are skipped, over `skipped` in all.
-    pub(super) fn because(self, on: &Counts, left: usize, skipped: usize) -> String {
-        let to_mainline = if on.to_mainline == 0 { String::new() } else { format!("{} left to the mainline, ", on.to_mainline) };
+    pub(super) fn because(self, on: &Counts<'_>, left: usize, skipped: usize) -> String {
+        let to_mainline = if on.to_mainline == 0 { String::new() } else { format!("{} left to {}, ", on.to_mainline, on.to) };
         format!(
             "skipping {}: {} of {} recorded whole covered no changed line, {to_mainline}and {left} {} outside {}; every other test file runs",
             many(skipped - on.added, "test file"),

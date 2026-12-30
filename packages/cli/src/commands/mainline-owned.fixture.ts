@@ -222,14 +222,13 @@ export function leftToMainline(
   const added = files.filter((file) => !held.has(file));
   if (tests.length === 0 && added.length === 0) return undefined;
   const commits = `from ${fork.slice(0, 12)} to ${base.slice(0, 12)}`;
-  const why = 'nothing this checkout changed since then reaches';
-  const [count, them] = tests.length === 1 ? ['1 test file is', 'it'] : [`${tests.length} test files are`, 'them'];
+  const [count, them, reach] = tests.length === 1 ? ['1 test file is', 'it', 'it reaches'] : [`${tests.length} test files are`, 'them', 'they reach'];
   return {
     tests,
     added,
     says: [
-      ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: ${why} ${them}`]),
-      ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: ${why} it`]),
+      ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: as recorded, ${reach} nothing this checkout changed since then`]),
+      ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: nothing this checkout changed since then reaches it`]),
     ],
   };
 }
