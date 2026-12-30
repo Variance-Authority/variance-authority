@@ -26,7 +26,6 @@ import { fail, object, type ParseOptions } from './config-values.js';
  * command would refuse later.
  */
 export function parseDeclaredAt(root: Record<string, unknown>, options: ParseOptions): void {
-  parseDaemon(root['daemon'], options);
   if (root['grow'] !== undefined) parseGrowPolicy(root['grow'], options);
   if (root['view'] !== undefined) parseViewLenses(root['view'], options);
   try {
@@ -46,12 +45,6 @@ export function parseDeclaredAt(root: Record<string, unknown>, options: ParseOpt
     if (error instanceof TypescriptError) fail(error.field, error.said, options);
     throw error;
   }
-}
-
-/** Whether `variance serve` keeps this checkout's daemon, or undefined when the file does not say. */
-export function parseDaemon(value: unknown, options: ParseOptions): boolean | undefined {
-  if (value !== undefined && typeof value !== 'boolean') fail('daemon', 'must be true or false', options);
-  return value;
 }
 
 /** The `tiers` the root config declares, or undefined when it declares none; a value its rules refuse stops the command. */

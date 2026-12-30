@@ -9,7 +9,7 @@
  */
 
 import { ConfigError } from './config-error.js';
-import { object, type ParseOptions } from './config-values.js';
+import { object, optionalFlag, type ParseOptions } from './config-values.js';
 
 export interface SourceConfig {
   /** Directories your components are declared in. */
@@ -94,10 +94,7 @@ export function parseSource(value: unknown, options: ParseOptions): SourceConfig
     );
   }
 
-  const relations = root['relations'];
-  if (relations !== undefined && typeof relations !== 'boolean') {
-    throw new ConfigError(options.source, 'source.relations', 'must be true or false');
-  }
+  const relations = optionalFlag(root['relations'], 'source.relations', options);
 
   const taints = root['taints'];
   if (taints !== undefined && (!Array.isArray(taints) || taints.some((file) => typeof file !== 'string'))) {

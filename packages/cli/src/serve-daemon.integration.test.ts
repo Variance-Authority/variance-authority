@@ -178,20 +178,21 @@ it('still answers when the daemon fails after it started, and says why', async (
   }
 }, 40_000);
 
-it('starts no daemon below the repository root, where its answers come from another index, and says so', async () => {
+it('keeps the index its answers come from when it starts below the repository root', async () => {
   const below = join(root, 'packages', 'app');
   mkdirSync(below, { recursive: true });
   writeFileSync(join(below, 'package.json'), '{"name":"app","type":"module","exports":"./c.ts"}');
   writeFileSync(join(below, 'c.ts'), 'export const c = 3;\n');
   const server = connectFrom(below, '--config', join(root, 'variance.config.json'));
   try {
-    await vi.waitFor(() => expect(server.log()).toContain(`no daemon keeps this checkout: start \`variance serve\` at ${root}`), { timeout: 10_000 });
-    expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
-    expect(await kept()).toBeUndefined();
+    await vi.waitFor(() => expect(server.log()).toContain('update 1: done'), { timeout: 15_000 });
+    expect(server.log()).toContain(`Keeping the index of ${below} current`);
+    writeFileSync(join(below, 'c.ts'), 'export const c = 4;\n');
+    await vi.waitFor(() => expect(server.log()).toContain('update 2: done'), { timeout: 15_000 });
   } finally {
     await server.close();
   }
-}, 20_000);
+}, 40_000);
 
 it('leaves a deleted checkout deleted while another connection waits to keep it', async () => {
   // The cache is in the checkout, as it is by default, so a claim would create the checkout again.

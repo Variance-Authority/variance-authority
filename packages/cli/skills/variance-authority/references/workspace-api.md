@@ -59,7 +59,7 @@ update the index, or takes over 30 seconds, the answer comes from the last index
 
 `"daemon": true` in the root `variance.config.json` runs that daemon while an MCP
 client is connected to `variance serve`, so nobody starts it by hand; not in CI,
-not with `--just-answer`, and not when the server starts below the root. It saves a test run time in a large repository; in a
+and not with `--just-answer`. It saves a test run time in a large repository; in a
 small one the run finds its changed files faster alone.
 
 For sandboxed tests, start `variance daemon` once at the repository root on the

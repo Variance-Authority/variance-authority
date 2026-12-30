@@ -14,12 +14,11 @@ import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
 import { cacheRootFor, repositoryRoot } from '@variance-authority/sense/cache-root';
 import { rootConfig } from '@variance-authority/sense/record-location';
 import { ConfigError } from './config-error.js';
-import { messageOf, type ParseOptions } from './config-values.js';
+import { messageOf, optionalFlag, type ParseOptions } from './config-values.js';
 import { OperatorError } from './exit.js';
 import { said } from './here.js';
 import { parseConfig, parseOptionalSettings, type Config } from './config.js';
 import { knownSettings, RENDER_SETTINGS } from './config-settings.js';
-import { parseDaemon } from './config-declared.js';
 import { checkCarriers } from './config-placement.js';
 
 /**
@@ -74,7 +73,7 @@ const ROOT_ONLY = {
   tiers: 'where `variance layers` and every `maxTier` rule look for it; this file is not that one, so declare them there',
   typescript: 'where every scan looks for it; this file is not that one, so declare it there',
   conventions: 'where `variance ask orient --roles` looks for it; this file is not that one, so set it there',
-  daemon: 'because one daemon keeps the whole checkout; this file is not that one, so set it there',
+  daemon: 'so that every folder of the repository has one answer; this file is not that one, so set it there',
 } as const;
 
 /**
@@ -119,7 +118,7 @@ function rootAnswers(
       { source: said(root.file), baseDir: dirname(root.file) },
     );
   }
-  const daemon = root === undefined ? undefined : parseDaemon(root.value['daemon'], { source: said(root.file), baseDir: dirname(root.file) });
+  const daemon = root === undefined ? undefined : optionalFlag(root.value['daemon'], 'daemon', { source: said(root.file), baseDir: dirname(root.file) });
   return { cacheRoot, atRoot, suites, daemon };
 }
 

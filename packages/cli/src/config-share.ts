@@ -5,6 +5,7 @@ import {
   kindOf,
   nonEmpty,
   object,
+  optionalFlag,
   optionalText,
   quote,
   resolveFrom,
@@ -101,8 +102,7 @@ export function parseShare(value: unknown, options: ParseOptions): ShareConfig {
       fail('share.mainlines', 'must name at least one branch; leave it out to let git answer', options);
     }
     const remote = optionalText(source, 'remote', options, 'share.remote');
-    const sourceIndex = source['sourceIndex'];
-    if (sourceIndex !== undefined && typeof sourceIndex !== 'boolean') fail('share.sourceIndex', 'must be true or false', options);
+    const sourceIndex = optionalFlag(source['sourceIndex'], 'share.sourceIndex', options);
     return {
       ...(mainlines !== undefined ? { mainlines } : {}),
       ...(remote !== undefined ? { remote } : {}),

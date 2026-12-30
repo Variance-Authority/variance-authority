@@ -254,6 +254,12 @@ export function integer(
   return value;
 }
 
+/** A setting that is on or off, or undefined when the file does not say. */
+export function optionalFlag(value: unknown, field: string, options: ParseOptions): boolean | undefined {
+  if (value !== undefined && typeof value !== 'boolean') fail(field, 'must be true or false', options);
+  return value;
+}
+
 export function url(
   source: Record<string, unknown>,
   key: string,

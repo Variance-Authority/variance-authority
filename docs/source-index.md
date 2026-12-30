@@ -20,8 +20,8 @@ that record to find a name inside one import neighbourhood. Test selection reads
 the same relations to decide what a change can affect. This page owns the index
 itself: how it is produced, cached, invalidated and read.
 
-Read this page to keep the index current, to cache it in CI, to predict what a
-change to your tree costs, or to read the bytes from another language.
+Read this page to cache the index in CI, to predict what a change to your tree
+costs, or to read the bytes from another language.
 
 ## Keeping it current
 
@@ -32,7 +32,7 @@ files:
 variance daemon
 ```
 
-It runs until you stop it with Ctrl-C, one per checkout, and needs no config; to have it
+It runs until you stop it, one per checkout, and needs no config; to have it
 run with your agent instead, [turn it on in the config](#running-it-with-your-agent).
 While it runs
 you never need `variance index`: it updates the index once when it starts and
@@ -75,8 +75,9 @@ and [connect your agent to `variance serve`](agent-workspace-api.md#add-the-mcp-
 or reconnect it if it already is. The daemon runs while that connection is open
 and stops with it. With several
 agents in one checkout, one connection runs it, and when that one closes another
-takes over. None is started in CI, with `--just-answer`, or when the server starts
-below the repository root.
+takes over. None is started in CI or with `--just-answer`.
+Start the server at the repository root: it keeps the index of the folder it
+starts in, and test runs ask the daemon of the root what changed.
 
 To turn it off, remove the key or set it to `false`, and reconnect the agent.
 Then a daemon runs only where somebody types `variance daemon`.
