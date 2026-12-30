@@ -16,7 +16,7 @@ use crate::log::{LogSegment, Over};
 use crate::resolve::Tsconfig;
 
 /// A checkout that imports `kit`, installed and ignored, with its source index beside it.
-pub(super) struct Fixture { pub(super) root: PathBuf, index: String, catalogue: String, sites: String, pub(super) tsconfig: std::cell::Cell<bool> }
+pub(super) struct Fixture { pub(super) root: PathBuf, index: String, catalogue: String, sites: String, pub(super) tsconfig: std::cell::RefCell<Tsconfig> }
 
 impl Drop for Fixture {
     fn drop(&mut self) {
@@ -37,7 +37,7 @@ impl Fixture {
         let _ = fs::remove_dir_all(&beside);
         fs::create_dir_all(&beside).unwrap();
         let at = |name: &str| beside.join(name).to_string_lossy().into_owned();
-        let fixture = Fixture { index: at("index.bin"), catalogue: at("lexicon"), sites: at("sites"), root, tsconfig: std::cell::Cell::new(false) };
+        let fixture = Fixture { index: at("index.bin"), catalogue: at("lexicon"), sites: at("sites"), root, tsconfig: std::cell::RefCell::new(Tsconfig::Off) };
         fixture.install("node_modules/kit", "1.0.0", "make");
         fixture.update();
         fixture
@@ -62,7 +62,7 @@ impl Fixture {
     }
 
     pub(super) fn refresh(&self) -> napi::Result<LexiconRefresh> {
-        let tsconfig = if self.tsconfig.get() { Tsconfig::Auto } else { Tsconfig::Off };
+        let tsconfig = self.tsconfig.borrow().clone();
         super::refresh(self.root.to_string_lossy().into_owned(), self.index.clone(), self.catalogue.clone(), self.sites.clone(), tsconfig)
     }
 
@@ -290,7 +290,7 @@ fn a_tracked_manifest_a_failed_resolution_read_is_read_again_when_edited() {
 #[test]
 fn an_owner_manifest_a_mapped_specifier_failed_to_resolve_through_is_read_again_when_edited() {
     let fixture = Fixture::new("mapped-into-owner");
-    fixture.tsconfig.set(true);
+    fixture.tsconfig.replace(Tsconfig::Auto);
     // `ext` is mapped onto the owner's own directory, whose entry points at files that are not there: they are in `out/`.
     fixture.write("tsconfig.json", r#"{"compilerOptions":{"baseUrl":".","paths":{"ext":["./"]}}}"#);
     fixture.write("package.json", r#"{"name":"app","main":"dist/main.js","types":"dist/main.d.ts","dependencies":{"ext":"1","kit":"1"}}"#);
@@ -311,7 +311,7 @@ fn an_owner_manifest_a_mapped_specifier_failed_to_resolve_through_is_read_again_
 #[test]
 fn an_owner_manifest_an_offered_subpath_failed_to_resolve_through_is_read_again_when_edited() {
     let fixture = Fixture::new("subpath-into-owner");
-    fixture.tsconfig.set(true);
+    fixture.tsconfig.replace(Tsconfig::Auto);
     // `ext` resolves from `node_modules` and offers `ext/sub`, which is mapped onto the owner's own directory, whose
     // entry points at files that are not there: they are in `out/`.
     fixture.write("node_modules/ext/package.json", r#"{"name":"ext","version":"1.0.0","exports":{".":{"types":"./index.d.ts","default":"./index.js"},"./sub":{"types":"./sub.d.ts","default":"./sub.js"}}}"#);

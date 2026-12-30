@@ -5,6 +5,7 @@
 use std::fs;
 
 use super::keep_tests::Fixture;
+use crate::resolve::Tsconfig;
 
 /// `kit` beside `plain`, which declares nothing, so its entry is unavailable, and which has words and a skill of its own.
 fn beside_plain(name: &str) -> Fixture {
@@ -113,7 +114,7 @@ fn an_unavailable_entry_is_read_again_when_the_owner_it_names_goes() {
 #[test]
 fn a_failing_specifier_mapped_onto_another_workspace_is_read_again_with_its_manifest() {
     let fixture = beside_plain("carry-mapped");
-    fixture.tsconfig.set(true);
+    fixture.tsconfig.replace(Tsconfig::Auto);
     // `plain/sub` is no file of the package, and is mapped onto a workspace whose entry is not there: it is in `out/`.
     fixture.write("tsconfig.json", r#"{"compilerOptions":{"paths":{"plain/sub":["./target"]}}}"#);
     fixture.write("target/package.json", r#"{"name":"target","main":"dist/main.js","types":"dist/main.d.ts"}"#);
@@ -308,4 +309,19 @@ fn declarations_installed_above_the_checkout_are_found_by_the_next_refresh_that_
     fs::remove_dir_all(above).unwrap();
     assert_eq!(refreshed.unavailable, 0);
     assert!(cold);
+}
+
+#[test]
+fn declarations_a_project_maps_the_types_request_onto_are_found_by_the_next_refresh_that_reads() {
+    let fixture = beside_plain("carry-mapped-types");
+    fixture.write("tsconfig.json", r#"{"compilerOptions":{"paths":{"@types/*":["./typings/*"]}}}"#);
+    fixture.tsconfig.replace(Tsconfig::Named(fixture.root.join("tsconfig.json")));
+    fixture.git(&["add", "tsconfig.json"]);
+    fixture.update();
+    assert_eq!(fixture.refresh().unwrap().unavailable, 1);
+    fixture.write("typings/plain.d.ts", "export declare const plain: number;\n");
+    fixture.write("node_modules/kit/index.d.ts", "export declare const other: number;\n");
+
+    assert_eq!(fixture.refresh().unwrap().unavailable, 0);
+    as_cold(&fixture);
 }

@@ -184,7 +184,8 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   `node_modules` directory, so every dependency looked up through that directory
   is resolved again. Some are resolved every time: a dependency linked to a
   directory of the checkout, one that was not found, and one that the tsconfig's
-  `paths` or `baseUrl` may answer. The `dependency lexicon:` line counts the
+  `paths` or `baseUrl` may answer. An entry point imported under two names is
+  read again too. The `dependency lexicon:` line counts the
   entry points whose last answer it kept, as `2029 reused`. When the project's
   tsconfig, or a file it extends, changed, every dependency is resolved and every
   entry point is read again.

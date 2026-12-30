@@ -130,7 +130,9 @@ impl<'a> Carry<'a> {
     /// its runtime, and for its declarations where `typed`.
     fn stands(&self, manifest: &str, package: &str, specifier: &str, typed: bool, answered: &Answered) -> bool {
         if self.moved.contains(manifest) { return false; }
-        if self.mappings.get(manifest).is_none_or(|mapping| mapping.leads(specifier)) { return false; }
+        // Declarations are asked for by the name that types the specifier too, and a project maps that one by itself.
+        let asked = [Some(specifier.to_owned()), typed_by(specifier).filter(|_| typed)];
+        if self.mappings.get(manifest).is_none_or(|mapping| asked.iter().flatten().any(|asked| mapping.leads(asked))) { return false; }
         let types = typed_by(package).filter(|_| typed);
         let scope = package.split_once('/').map(|(scope, _)| scope);
         let (mut runtime, mut declarations) = (false, !typed);
