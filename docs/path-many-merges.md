@@ -1,0 +1,88 @@
+# Merge many changes a day
+
+When agents open pull requests faster than people can review them, a full test
+run before every merge becomes a queue. This path runs fewer tests before the
+merge and every test after it. When a merge breaks your main branch, CI finds
+that merge and opens the pull request that reverts it. An agent or a person
+then checks the revert and merges it.
+
+[Variance Authority](README.md) chooses the tests from a recorded run, and names
+the merge that broke the branch by running the failed tests with it and without
+it. This page orders the steps and links the page that owns each one.
+
+| Where | What runs | What it can miss |
+|---|---|---|
+| Pull request | the tests that ran the changed code | a break that needs another merge to appear, and a test that selection left out by mistake |
+| Merge queue | the tests the group's changes reach; for one pull request alone, only those that new commits on main reach too | a test that selection left out by mistake |
+| Main branch | every test | only what your suite does not test, but it finds a break after the merge |
+
+## 1. On the pull request, run the tests the change reaches
+
+The pull request reads the record your main branch published and leaves out each
+test file that ran none of the changed code. A test that depends on a file the
+record does not show, such as a fixture it reads from disk, can be left out by
+mistake. You can compare the choice with your full runs before you let it skip
+anything.
+
+[How test selection works](selecting.md) sets it up, and
+[What a skipped test promises](selection-safety.md) lists what it cannot see and
+[how to try it first](selection-safety.md#try-it-before-it-skips-anything).
+
+## 2. In the merge queue, run the tests both sides reach
+
+A queue that tests two or more pull requests together runs the tests their
+changes reach, chosen as in step 1. A queue that tests one pull request at a time
+can run fewer. A test that only the pull request reaches passed in the pull
+request's own run, and a test that only the new commits on main reach passed on
+main. What is left is the tests both reach. `--ran-at` names the commit the pull
+request passed at, and `variance select` leaves out the rest.
+
+**Leave `--ran-at` out while main is red**, and whenever main's own run has not
+passed on the commit the queue builds on. The flag skips the tests that only
+main's commits reach because main passed them. Nothing checks that it did, so on
+a red main the queue skips a test that may be failing.
+
+[A pull request in the merge queue](selecting.md#a-pull-request-in-the-merge-queue)
+
+## 3. On the main branch, run every test
+
+This run asks for no selection. It finds the break that the two runs before it
+missed, and it publishes the complete record that the next pull requests read.
+Let it finish when a newer merge starts another one: a run you cancel finds
+nothing and publishes nothing.
+
+[The whole run on main catches what a skip hid](selection-safety.md#the-whole-run-on-main-catches-what-a-skip-hid),
+and [publishing](sharing.md#publishing) its record.
+
+## 4. When main fails, open the revert of the merge that broke it
+
+The last step of the failed job runs the failed tests again, on that commit and
+on earlier ones back to the last green run. When one merge broke them, the step
+opens the pull request that reverts it, with the names of the tests. When the
+cause is a flaky test, the order of the tests or the environment, it opens none,
+and the job's summary says which. The summary also says when the search could not
+decide. That failure needs somebody to look at it.
+
+[Add the step to your workflow](https://github.com/Variance-Authority/action#reverting-a-break),
+and [what each verdict means](cli-reference.md#culprit-why-a-run-on-a-branch-went-red).
+
+## 5. Check the revert, merge it, and wait for main to pass
+
+The step never merges the revert. The agent or person who answers it checks that
+main still fails for this reason, that nobody is already fixing it, and that no
+later change uses what the revert removes. After the merge, the next run of main
+that includes the revert shows whether the failed tests pass. The author's change
+can then come back, with its fix, as an ordinary pull request.
+
+[Answer the revert](https://github.com/Variance-Authority/action#answer-the-revert)
+links the full steps for an agent, which come with `@variance-authority/cli` in
+its `variance-testing` skill.
+
+## What your queue, runner and CI still do
+
+- **Your merge queue** decides how many pull requests it tests together, and
+  splits a group that fails.
+- **Your test runner or CI** keeps the list of quarantined tests, the flaky ones
+  whose failure does not stop a merge.
+- **Your branch rules** decide who may merge a revert, and whether it needs an
+  approval.
