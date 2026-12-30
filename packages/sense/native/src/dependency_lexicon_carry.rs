@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use oxc_resolver::TsConfig;
@@ -24,18 +24,9 @@ use super::catalogue::Catalogue;
 use super::codec::read_api;
 use super::{relative, stamps, Api, Owner};
 use crate::emitted::published;
-use crate::resolve::Resolvers;
+use crate::resolve::{typed_by, Resolvers};
 
 const MODULES: &str = "node_modules";
-
-/// The package that types `package`: `@s/n` is typed by `@types/s__n`. None for one that is itself of that scope.
-fn typed_by(package: &str) -> Option<String> {
-    if package.starts_with("@types/") { return None; }
-    Some(match package.strip_prefix('@').and_then(|scoped| scoped.split_once('/')) {
-        Some((scope, name)) => format!("@types/{scope}__{name}"),
-        None => format!("@types/{package}"),
-    })
-}
 
 /// Where each wanted package, or the one that types it, is installed: `<node_modules>/<package>` → its real directory,
 /// or None where it leads out of every `node_modules`, or nowhere.
@@ -100,6 +91,8 @@ pub(super) struct Carry<'a> {
     installs: HashMap<&'a str, (usize, u32)>,
     moved: HashSet<String>,
     places: HashMap<String, Option<String>>,
+    /// The `node_modules` directories over the checkout, which no stamp names and a lookup that fails in it asks.
+    above: Vec<PathBuf>,
     mappings: HashMap<String, Mapping>,
 }
 
@@ -126,10 +119,11 @@ impl<'a> Carry<'a> {
         let packages: HashSet<&str> = wanted.iter().map(|(_, package)| *package).collect();
         let places = places(root, &stamps::directories(root, owners), &packages);
         let moved: HashSet<String> = moved.iter().map(|at| (*at).to_owned()).collect();
+        let above = root.ancestors().skip(1).map(|at| at.join(MODULES)).filter(|at| at.is_dir()).collect();
         let importing: HashSet<&str> = wanted.iter().map(|(manifest, _)| *manifest).collect();
         let mappings = owners.par_iter().filter(|owner| importing.contains(owner.manifest.as_str()))
             .map(|owner| (owner.manifest.clone(), Mapping::of(resolvers, root, &super::build::importer(root, owner)))).collect();
-        Self { prior, alone: reached.into_iter().map(|count| count == 1).collect(), apis, owners: held, pairs, offers, installs, moved, places, mappings }
+        Self { prior, alone: reached.into_iter().map(|count| count == 1).collect(), apis, owners: held, pairs, offers, installs, moved, places, above, mappings }
     }
 
     /// Whether a lookup of `specifier`, of `package`, from the owner at `manifest` still finds what it `answered`: for
@@ -162,7 +156,10 @@ impl<'a> Carry<'a> {
             }
             if runtime && declarations { return true; }
         }
-        // Asked for all the way up: a failure stands, and an answer no place holds came from where nothing here looks.
+        // Asked for all the way up: a failure stands where nothing over the checkout answers it either, and an answer no
+        // place holds came from where nothing here looks.
+        let answers = |at: &PathBuf| at.join(package).exists() || types.as_deref().is_some_and(|types| at.join(types).exists());
+        if self.above.iter().any(answers) { return false; }
         (runtime || answered.runtime.is_none()) && (declarations || answered.declarations.is_none())
     }
 

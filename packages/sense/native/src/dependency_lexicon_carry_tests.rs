@@ -293,3 +293,19 @@ fn a_link_led_to_another_copy_with_the_same_manifest_is_followed_again() {
 
     refreshed_past_a_kit_edit(&fixture);
 }
+
+#[test]
+fn declarations_installed_above_the_checkout_are_found_by_the_next_refresh_that_reads() {
+    let fixture = beside_plain(&format!("carry-above-{}/inner", std::process::id()));
+    let above = fixture.root.parent().unwrap().to_owned();
+    crate::git_fixture::write(&above, "node_modules/@types/plain/package.json", br#"{"name":"@types/plain","version":"1.0.0","types":"index.d.ts"}"#);
+    crate::git_fixture::write(&above, "node_modules/@types/plain/index.d.ts", b"export declare const plain: number;\n");
+    fixture.write("node_modules/kit/index.d.ts", "export declare const other: number;\n");
+
+    let refreshed = fixture.refresh().unwrap();
+    let cold = fixture.answers_as_cold();
+    drop(fixture);
+    fs::remove_dir_all(above).unwrap();
+    assert_eq!(refreshed.unavailable, 0);
+    assert!(cold);
+}

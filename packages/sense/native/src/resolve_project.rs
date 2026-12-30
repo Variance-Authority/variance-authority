@@ -38,6 +38,15 @@ impl FileRequests {
     }
 }
 
+/// The request that types `request`: `@s/n` is typed by `@types/s__n`. None for one that is itself of that scope.
+pub(crate) fn typed_by(request: &str) -> Option<String> {
+    if request.starts_with("@types/") { return None; }
+    Some(match request.strip_prefix('@') {
+        Some(scoped) => { let (scope, name) = scoped.split_once('/')?; format!("@types/{scope}__{name}") }
+        None => format!("@types/{request}"),
+    })
+}
+
 impl Resolvers {
     /// Type requests and explicitly named projects use the importing file's compiler paths.
     pub(super) fn project_for(&self, from: &Path, kind: ResolutionKind) -> (Option<Arc<TsConfig>>, Arc<Resolver>) {
@@ -205,16 +214,8 @@ impl Resolvers {
             path.ends_with(".ts") || path.ends_with(".mts") || path.ends_with(".cts")
                 || path.ends_with(".tsx")
         });
-        if direct.is_some() || request.starts_with('.') || request.starts_with("@types/") { return direct; }
-        let typed = if let Some(scoped) = request.strip_prefix('@') {
-            let mut parts = scoped.splitn(3, '/');
-            let scope = parts.next()?;
-            let name = parts.next()?;
-            let rest = parts.next().map_or(String::new(), |rest| format!("/{rest}"));
-            format!("@types/{scope}__{name}{rest}")
-        } else {
-            format!("@types/{request}")
-        };
+        if direct.is_some() || request.starts_with('.') { return direct; }
+        let typed = typed_by(request)?;
         self.declarations_probed(&modules, from, &typed, probed).filter(|answer| {
             is_declaration(answer.path())
         })

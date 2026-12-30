@@ -18,7 +18,7 @@ use variance_sense_instrument::native::declaration_stem;
 
 use crate::emitted::{Emitted, Origin};
 
-pub(crate) use project::{FileRequests, ResolutionKind};
+pub(crate) use project::{typed_by, FileRequests, ResolutionKind};
 
 type Resolver = ResolverGeneric<Emitted>;
 
