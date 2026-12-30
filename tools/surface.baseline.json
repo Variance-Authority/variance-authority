@@ -3010,6 +3010,7 @@
         "cachedRecord": "function",
         "cachedSuite": "function",
         "directoriesIn": "function",
+        "isRecordFile": "function",
         "layeredFiles": "function",
         "markCarriedOwnStates": "function",
         "readOwnLayer": "function",
