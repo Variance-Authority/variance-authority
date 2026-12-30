@@ -90,7 +90,7 @@ export function bulkBlocks(
   return [
     '### One decision, several subjects',
     `${changed} changed subject(s) are ${changes.length} distinct change(s). ` +
-      `Accepting the ${count(shown.length, 'shape')} below settles ` +
+      `Accepting the ${count(shown.length, 'change')} below settles ` +
       `${count(settled.size, 'subject')}.`,
     shown.map((change) => bulkItem(change, linked)).join('\n\n'),
     ...(bulk.length > shown.length
