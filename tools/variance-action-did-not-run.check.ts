@@ -5,7 +5,7 @@ import { commentMarker } from '@variance-authority/cli';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CANDIDATE } from '../packages/cli/src/commands/accept.fixture.js';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
-import { ACTION, actionAt, conditionOf, ROOT, runBlock, runScript, stepOf, WORKSPACE } from './variance-action-steps.ts';
+import { conditionOf, envOf, expressions, ROOT, runBlock, runScript, stepOf, WORKSPACE } from './variance-action-steps.ts';
 
 /**
  * What the pull request says after a run that did not happen, and after a tick
@@ -26,12 +26,6 @@ interface Job {
   readonly refuses?: '--did-not-run' | '--by';
   /** Who ticked the box, when this job is the rerun a tick started. */
   readonly tickedBy?: string;
-}
-
-/** Whether GitHub's `==` holds: two types are compared as numbers, so an output no step wrote equals `'0'`. */
-function same(left: unknown, right: unknown): boolean {
-  if (typeof left === 'string' && typeof right === 'string') return left.toLowerCase() === right.toLowerCase();
-  return Number(left) === Number(right);
 }
 
 const MARKER = commentMarker('shop');
@@ -66,8 +60,6 @@ afterEach(async () => {
 
 /** Runs the action's run step, when the job reached it, and the steps that render and post the comment. */
 async function comment(job: Job): Promise<string> {
-  const action = actionAt(ACTION);
-  const { steps } = action.runs;
   const command = join(at, 'variance');
   const refused = job.refuses === undefined ? '' : `[[ "$1" != comment || " $* " != *" ${job.refuses} "* ]] || exit 2\n`;
   await writeFile(command, `#!/bin/bash\n[ "$1" != run ] || exit ${job.run ?? 0}\n${refused}exec node "${join(ROOT, 'packages/cli/dist/bin.js')}" "$@"\n`, { mode: 0o755 });
@@ -77,28 +69,9 @@ async function comment(job: Job): Promise<string> {
     tick: { box: BOX, ...(job.tickedBy === undefined ? {} : { accept: 'true', by: job.tickedBy }) },
   };
   const inputs: Record<string, string> = { comment: 'true', command, config: 'variance.config.json', 'github-token': 'token' };
-  /** One name in a GitHub expression, `null` for an output no step wrote. GitHub reads an undeclared name as `null` too, which would hide a typo here. */
-  const read = (path: string): string | null => {
-    const [context, name = '', kind, output = ''] = path.split('.');
-    if (path === 'job.check_run_id') return CHECK_RUN;
-    if (context === 'inputs' && action.inputs[name] !== undefined) return inputs[name] ?? action.inputs[name].default ?? '';
-    if (context === 'steps' && steps.some((step) => step.id === name)) {
-      if (kind === 'outputs') return outputs[name]?.[output] ?? null;
-      if (kind === 'outcome') return outputs[name] === undefined ? 'skipped' : 'success';
-    }
-    throw new Error(`the action reads ${path}, which it does not declare`);
-  };
-  const evaluate = (text: string): unknown => {
-    const value = String.raw`("(?:[^"\\]|\\.)*"|'[^']*'|null)`;
-    const js = text
-      .replace(/^\$\{\{|\}\}$/gu, '')
-      .replace(/\b(?:inputs|steps|github|job)\.[\w.-]+/gu, (path) => JSON.stringify(read(path)))
-      .replace(new RegExp(String.raw`${value}\s*([=!])=\s*${value}`, 'gu'), (_, left, sign, right) => `${sign === '!' ? '!' : ''}same(${left}, ${right})`);
-    return new Function('same', 'cancelled', 'success', `return ${js}`)(same, () => false, () => !failed);
-  };
-
   let printed = '';
   let failed = job.failed === true;
+  const evaluate = expressions({ inputs, outputs, checkRun: CHECK_RUN, failed: () => failed });
   for (const id of ['promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post']) {
     const step = stepOf(id);
     // What the accept left is what the gate's run compares against.
@@ -108,16 +81,13 @@ async function comment(job: Job): Promise<string> {
       if (failed && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
       if (evaluate(condition) !== true) continue;
     }
-    const env = Object.fromEntries(
-      Object.entries(step.env ?? {}).map(([name, value]) => [name, value.startsWith('${{') ? String(evaluate(value) ?? '') : value]),
-    );
     const output = join(at, 'output');
     await writeFile(output, '');
     const ran = await runScript(runBlock(id), {
       cwd: at,
       env: {
         PATH: process.env['PATH'],
-        ...env,
+        ...envOf(step, evaluate),
         GITHUB_API_URL: pull.url,
         GITHUB_EVENT_PATH: join(at, 'event.json'),
         GITHUB_OUTPUT: output,

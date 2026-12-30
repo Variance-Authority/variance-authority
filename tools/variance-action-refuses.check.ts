@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ACTION, actionAt, runScript } from './variance-action-steps.ts';
+import { ACTION, actionAt, envOf, expressions, runScript } from './variance-action-steps.ts';
 
 /**
  * A job that merges the shards' reports restores no baselines and renders
@@ -19,22 +19,12 @@ afterEach(async () => {
   await rm(at, { recursive: true, force: true });
 });
 
-/** The first step, over these inputs and the action's defaults for the rest. */
-async function first(given: Readonly<Record<string, string>>) {
-  const { inputs, runs } = actionAt(ACTION);
-  const [step] = runs.steps;
-  // A condition would be a second place the refusal could be lost, and nothing here evaluates one.
-  expect(step!.if).toBeUndefined();
-  const env = Object.fromEntries(
-    Object.entries(step!.env ?? {}).map(([name, value]) => {
-      const [, input, compared] = /^\$\{\{ inputs\.([\w-]+)( == 'true')? \}\}$/u.exec(value) ?? [];
-      if (input === undefined || inputs[input] === undefined) throw new Error(`${name} reads ${value}, which is no input`);
-      const held = given[input] ?? inputs[input].default ?? '';
-      // GitHub compares two strings without regard to case.
-      return [name, compared === undefined ? held : String(held.toLowerCase() === 'true')];
-    }),
-  );
-  return runScript(step!.run!, { cwd: at, env: { PATH: process.env['PATH'], ...env } });
+/** The first step, over these inputs and the action's defaults for the rest. A step whose `if:` does not hold does nothing. */
+async function first(inputs: Readonly<Record<string, string>>) {
+  const step = actionAt(ACTION).runs.steps[0]!;
+  const evaluate = expressions({ inputs });
+  if (step.if !== undefined && evaluate(step.if) !== true) return { status: 0, printed: '' };
+  return runScript(step.run!, { cwd: at, env: { PATH: process.env['PATH'], ...envOf(step, evaluate) } });
 }
 
 const reports = 'shards/*/report.json';
