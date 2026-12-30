@@ -56,14 +56,15 @@ and [publishing](sharing.md#publishing) its record.
 
 ## 4. When main fails, open the revert of the merge that broke it
 
-The last step of the failed job runs the failed tests again, on that commit and
-on earlier ones back to the last green run. When one merge broke them, the step
+On GitHub Actions, the last step of the failed job runs the failed tests again,
+on that commit and on earlier ones back to the last green run. When one merge broke them, the step
 opens the pull request that reverts it, with the names of the tests. When the
 cause is a flaky test, the order of the tests or the environment, it opens none,
 and the job's summary says which. The summary also says when the search could not
 decide. That failure needs somebody to look at it.
 
 [Add the step to your workflow](https://github.com/Variance-Authority/action#reverting-a-break),
+[every reason it opens no revert](https://github.com/Variance-Authority/action#when-no-revert-is-opened),
 and [what each verdict means](cli-reference.md#culprit-why-a-run-on-a-branch-went-red).
 
 ## 5. Check the revert, merge it, and wait for main to pass
