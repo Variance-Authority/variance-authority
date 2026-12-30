@@ -70,7 +70,7 @@ export async function distillFiles(options: DistillOptions): Promise<Distillatio
   const record = options.execution ?? (await recordedExecutionFile(options.root, options.suite));
   // One read: the index and the journals are then one run's, whatever lands between.
   const bytes = await recordAt(record);
-  try {
+  return asOperator(async () => {
     if (options.test === undefined && file !== undefined) {
       // The addon reads the record's cases and the regions a charge asks; no region of the case index is decoded but those.
       const input = { file, record: coverageOf(bytes, record) };
@@ -94,10 +94,7 @@ export async function distillFiles(options: DistillOptions): Promise<Distillatio
       execution,
       ...(section === undefined ? {} : { eyes: journalsOf(section.journals), watched: section.watched }),
     });
-  } catch (error) {
-    if (error instanceof OperatorError) throw error;
-    throw new OperatorError(error instanceof Error ? error.message : String(error));
-  }
+  });
 }
 
 /**

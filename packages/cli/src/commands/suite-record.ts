@@ -6,7 +6,6 @@ import type { RecordOrigin } from '@variance-authority/sense/mainline';
 import type { Unmeasured } from '@variance-authority/sense/narrowing';
 import { asOperator } from '../as-operator.js';
 import { OperatorError } from '../exit.js';
-import { messageOf } from '../config-values.js';
 import { selectedMainline, selectedRecordOf } from './mainline-selected.js';
 
 /**
@@ -44,13 +43,7 @@ export async function suiteRecord(root: string, suite?: string): Promise<string>
 export async function refiningRecord(root: string, suite?: string): Promise<string | undefined> {
   if (suite === undefined) {
     const { declaredSuites } = await import('@variance-authority/sense/suites');
-    let several: boolean;
-    try {
-      several = (declaredSuites(root)?.length ?? 0) > 1;
-    } catch (error) {
-      throw new OperatorError(messageOf(error), { cause: error });
-    }
-    if (several) return undefined;
+    if ((asOperator(() => declaredSuites(root))?.length ?? 0) > 1) return undefined;
   }
   return suiteRecord(root, suite);
 }
