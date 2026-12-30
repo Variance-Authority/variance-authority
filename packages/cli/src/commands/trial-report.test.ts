@@ -104,12 +104,12 @@ describe('the trial report', () => {
     expect(report).toContain('50.0% of the test files that ran (1 of 2). 2 test files recorded no time');
   });
 
-  it('counts apart the runs whose tests did not finish or left nothing to read', () => {
+  it('counts apart the runs whose tests did not finish or left nothing to read, and names the pull requests of each reason', () => {
     const { ran: _, failed: __, ...start } = row(2) as KeptRow;
     const unfinished = { ...start, unread: 'the tests left no record of this run' };
-    const report = trialReport([row(1), unfinished, { ...unfinished, pull: 3, unread: 'no record' }]);
+    const report = trialReport([row(1), unfinished, unfinished, { ...unfinished, pull: 4 }, { ...unfinished, pull: 3, unread: 'no record' }]);
     expect(report).toContain('1 pull request, 1 run,');
-    expect(report).toContain('2 more runs are not counted: no record; the tests left no record of this run.');
+    expect(report).toContain('4 more runs are not counted:\n  #2, #4: the tests left no record of this run\n  #3: no record\n');
     expect(trialReport([unfinished])).toMatch(/nothing to report\.\n1 more run is not counted/u);
   });
 

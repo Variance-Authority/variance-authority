@@ -3076,14 +3076,15 @@ the file and adds the line to its review.
 `report`'s `--since` takes days or weeks and is `14d` when left out. The command downloads
 the artifacts named `variance-trial-<suite>` that the repository's runs uploaded
 in that time, with the GitHub CLI signed in. A run that left no record is
-counted apart and named in the report. When you start a run again, only its first
+counted apart, and the report gives the reason and the pull request. When you start a run again, only its first
 attempt counts: a later one selects from a record that already holds the first
 one's failures.
 
 When no selection can be computed, the report counts the run as one of the whole
 suite, with the reason. When the test command exits with an error and the record
 names no test that failed, the run is not counted, because the runner may have
-stopped before it reached every test.
+stopped before it reached every test. The report names its pull request, so you
+can open the run and see what failed.
 
 A test file that selection would have skipped and that a failed run did not
 finish is listed as `Not known`, since the record cannot say whether it fails. A

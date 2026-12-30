@@ -41,10 +41,15 @@ function headOfReport(kept: readonly KeptRow[]): string {
     + (versions.length === 1 ? '' : ` Versions ${versions.join(', ')} computed the selections.`);
 }
 
+/** The runs left out, by reason, each with whose they are: one may hide a failure, so a reader opens it. */
 function unreadLines(rows: readonly TrialRow[]): readonly string[] {
   const unread = rows.flatMap((row) => (isKept(row) ? [] : [row]));
   if (unread.length === 0) return [];
-  return [`${many(unread.length, 'more run')} ${unread.length === 1 ? 'is' : 'are'} not counted: ${reasons(unread.map((row) => row.unread))}.`];
+  const by = groupBy(unread, (row) => row.unread);
+  return [
+    `${many(unread.length, 'more run')} ${unread.length === 1 ? 'is' : 'are'} not counted:`,
+    ...mostFirst(unread.map((row) => row.unread)).map(([why]) => `  ${[...new Set(by.get(why)!.map(whoseOf))].join(', ')}: ${why}`),
+  ];
 }
 
 /** Each reason once with how often it was given, the most given first. */
