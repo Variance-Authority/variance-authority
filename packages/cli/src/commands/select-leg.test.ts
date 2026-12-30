@@ -9,18 +9,13 @@ import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { parseArgs } from '../parse.js';
 import { followUpsLogPath, holdFollowUps, releaseFollowUps } from './index-follow-ups.js';
-import { inLeg, parseAtDistance } from './select-leg.js';
-import { suiteOf } from './select-suite.js';
-import { formatSelection, selectionNotes, skippableTests, type SelectInput } from './select.js';
+import { parseAtDistance } from './select-leg.js';
+import { inLeg } from './select-leg.fixture.js';
+import { suiteOf } from './select-suite.fixture.js';
+import { formatSelection, selectionNotes } from './select.js';
+import { skippableTests, type SelectInput } from './select-reading.fixture.js';
 
-/**
- * `variance select --at-distance`: one leg of the selection, as a skip list.
- *
- * The leg is the same one a seam runs under `VARIANCE_AUTHORITY_AT_DISTANCE`, so the
- * cases below hold the two together on the property that makes a loop of legs
- * safe: `0-2` and then `3-` run every selected file, and a selection that
- * declines to narrow skips nothing whichever leg was asked.
- */
+// The CLI and runner use the same cuts. Together, 0-2 and 3- run each selected test once.
 
 const NEAR = 'test/near.test.ts';
 const MID = 'test/mid.test.ts';
@@ -75,6 +70,14 @@ describe('--at-distance on the command line', () => {
 });
 
 describe('one leg of the selection', () => {
+  it('passes parsed hop counts to the cut without parsing their printed form', () => {
+    const input = read();
+    const range = parseAtDistance('1000000000000000000000')!;
+    const selection = inLeg(skippableTests(input), input, range);
+    expect(selection.leg).toEqual({ from: 1e21, to: 1e21 });
+    expect(selection.skip).toEqual(WHOLE);
+  });
+
   it('leaves the selection alone when no leg is asked', () => {
     const input = read();
     expect(inLeg(skippableTests(input), input, undefined)).toEqual(skippableTests(input));

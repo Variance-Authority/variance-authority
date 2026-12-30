@@ -674,9 +674,6 @@
   "packages/cli/src/commands/runs-base.ts overview": [
     19
   ],
-  "packages/cli/src/commands/select-command.ts overview": [
-    30
-  ],
   "packages/cli/src/commands/select.ts block": [
     6
   ],
@@ -2326,15 +2323,6 @@
   ],
   "packages/sense/src/lock/lockfile.ts overview": [
     19
-  ],
-  "packages/sense/src/lock/pnpm.ts overview": [
-    16
-  ],
-  "packages/sense/src/lock/yaml.ts overview": [
-    16
-  ],
-  "packages/sense/src/lock/yarn.ts docblock": [
-    11
   ],
   "packages/sense/src/read.ts docblock": [
     14

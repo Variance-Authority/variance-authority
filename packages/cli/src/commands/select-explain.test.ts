@@ -172,6 +172,10 @@ describe('select --format explain', () => {
     expect(out).toContain(`\n  ${SELF}, 1.0 s: nearer, and the run that landed at HEAD left it unrun\n\n2 hops: 2 test files, 4.0 s recorded`);
     expect(out).not.toContain(IDLE);
     expect(out).not.toContain('also runs any nearer test file');
+
+    const leg = explainOf(selection, new Set(WHOLE), { recording: 'r', times: new Map(Object.entries(TIMES)) }, 'variance select', { from: 2, to: 2 });
+
+    expect(leg).toContain('the change selects 2 of 4 recorded test files, 4.0 s recorded.');
   });
 
   it('names on each test line the changed file and the trail `--format json` measured', async () => {

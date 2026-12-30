@@ -15,23 +15,20 @@ anything, go to [try it before it skips anything](#try-it-before-it-skips-anythi
 
 ## One edit and its answer
 
-Here is one edit, in this repository, and the answer `variance select` gives
-for it. The edit changes one line inside `unreadNotes` in
-`packages/cli/src/commands/select-notes.ts`:
+Two test files import `src/subject.ts`. `test/first.test.ts` calls `first`, and
+`test/second.test.ts` calls `second`. After an edit inside `first`, the selector
+uses the recorded run to decide which test file can be skipped.
 
 ```console
 $ yarn variance select --suite unit --format json > selection.json
-skipping 902 of 910 test files recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file.
+skipping 1 of 2 test files recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file.
 …
-read packages/cli/src/commands/select-notes.ts: bodies — the changed regions are charged, not the whole module
+read src/subject.ts: bodies — the changed regions are charged, not the whole module
 ```
 
-The `…` stands for notes about where this checkout's record came from; the
-sections below say what each kind means. In `selection.json`,
-`packages/cli/src/commands/select.test.ts` is under `selected`, and its reason
-is the region of `unreadNotes` at lines 18–22 that its last run executed.
-`packages/cli/src/commands/select-before.test.ts` imports the same package and
-is under `skip`: its last run never entered that function.
+In `selection.json`, `selected` lists `test/first.test.ts` with the region of
+`first` that its last run executed. `skip` lists `test/second.test.ts` because
+its last run never entered that region.
 
 That is the whole contract. The rest of this page is about what happens when
 the record cannot answer that cleanly, and what it cannot see at all.

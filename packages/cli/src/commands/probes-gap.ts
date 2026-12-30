@@ -24,7 +24,8 @@
  * otherwise it names the gap and stops.
  */
 
-import { INSTRUMENTATION_ID, instrumentModeOf } from '@variance-authority/sense/instrument';
+import { askCoverageFile, formatProbeNote, recordedProbeRecipe, type ProbeCutGap } from '@variance-authority/sense/coverage';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import type { ExecutionBlock } from '@variance-authority/sense/execution';
 import { selectedMainline } from './mainline-selected.js';
 import { namedSuite } from './suite-record.js';
@@ -41,22 +42,27 @@ export interface ProbesGap {
   readonly current?: { readonly commit: string; readonly coverage: string };
 }
 
-/** How one file's regions in the record stand against the regions this build cuts in the same text. */
-export type CutGap =
-  | { readonly file: string; readonly same: number }
-  | { readonly file: string; readonly unrecorded: readonly string[]; readonly uncut: readonly string[] }
-  | { readonly file: string; readonly unread: string };
-
 /**
  * The gap between the record at `record` and this build's probes, or
  * `undefined` when there is none: the record names a recipe this build emits,
  * or holds no coverage of ours to name one (an index a foreign tool wrote).
  */
 export async function probesGap(record: string, root: string, suite?: string): Promise<ProbesGap | undefined> {
-  const { askCoverageFile } = await import('@variance-authority/sense/coverage');
+  const recipe = recordedProbeRecipe(record);
+  if (recipe === undefined || recipe.current) return undefined;
+  try {
+    // The recipe can outlive damaged coverage. Readers may still answer from the case index.
+    askCoverageFile(record, () => undefined);
+  } catch {
+    return undefined;
+  }
+  const current = await currentProbeRecord(record, root, suite);
+  return { record, recordedUnder: recipe.name, places: INSTRUMENTATION_ID, ...(current === undefined ? {} : { current }) };
+}
+
+/** A different record of this suite fetched with this build's probes. */
+export async function currentProbeRecord(record: string, root: string, suite?: string): Promise<ProbesGap['current']> {
   const { lastFetchedMainline } = await import('@variance-authority/sense/mainline');
-  const under = identityOf(askCoverageFile, record);
-  if (under === undefined || instrumentModeOf(under) !== undefined) return undefined;
   let fetched: ReturnType<typeof lastFetchedMainline>;
   try {
     const { name, declared } = await namedSuite(root, suite);
@@ -64,20 +70,10 @@ export async function probesGap(record: string, root: string, suite?: string): P
   } catch {
     fetched = undefined;
   }
-  const current = fetched !== undefined && fetched.coverage !== record &&
-      instrumentModeOf(identityOf(askCoverageFile, fetched.coverage) ?? '') !== undefined
+  return fetched !== undefined && fetched.coverage !== record &&
+      recordedProbeRecipe(fetched.coverage)?.current === true
     ? { commit: fetched.commit, coverage: fetched.coverage }
     : undefined;
-  return { record, recordedUnder: under, places: INSTRUMENTATION_ID, ...(current === undefined ? {} : { current }) };
-}
-
-/** The identity a coverage record names, or nothing for a file that is not one. */
-function identityOf(ask: (file: string, question: (view: { readonly instrumentation: string }) => string) => string, file: string): string | undefined {
-  try {
-    return ask(file, (coverage) => coverage.instrumentation);
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -93,7 +89,7 @@ function identityOf(ask: (file: string, question: (view: { readonly instrumentat
  * the default, because a recipe this build does not emit does not say which
  * mode cut it, and the note says which walk it compared against.
  */
-export async function cutGap(root: string, commit: string | undefined, file: string, blocks: readonly ExecutionBlock[]): Promise<CutGap> {
+export async function cutGap(root: string, commit: string | undefined, file: string, blocks: readonly ExecutionBlock[]): Promise<ProbeCutGap> {
   if (commit === undefined) return { file, unread: 'the record names no commit, so the text it was made over is not known' };
   const { sourceCut } = await import('@variance-authority/sense/coverage');
   const { textAtRecording } = await import('@variance-authority/sense/change');
@@ -141,47 +137,12 @@ function counted(blocks: readonly Cut[]): Map<string, number> {
   return counts;
 }
 
-/** At most this many regions are named in a note; the rest are counted. */
-const NAMED = 5;
-
 /**
  * The note a reader gives beside an answer read from a record with a probes
  * gap: both recipes, what the answer is, what is left open, and, for one file,
  * what the record and this build make of it. `reads` is the flag the reader
  * names a record by, when it has one.
  */
-export function probesNote(gap: ProbesGap, cut?: CutGap, reads?: string): string {
-  const opening = `\`${gap.record}\` was cut under the probes \`${gap.recordedUnder}\`, and this build places \`${gap.places}\`: ` +
-    'what ran and which cases ran it is read from the record as it holds it, at its own commit';
-  const open = cut === undefined
-    ? '; a region this build cuts that those probes did not is not in it, so whether such a region ran is not answered, ' +
-      'and `variance covering --file <path>` names any such region in one file'
-    : cutText(cut);
-  const elsewhere = gap.current === undefined
-    ? ''
-    : `. The mainline's record published at ${gap.current.commit} is cut under this build's probes and is on this machine at \`${gap.current.coverage}\`, ` +
-      "beneath this checkout's own, which is read first" + (reads === undefined ? '' : `; \`${reads}\` with that path reads it`);
-  return `${opening}${open}${elsewhere}.`;
-}
-
-function cutText(cut: CutGap): string {
-  // A recipe also changes when what a hit means changes, and an equal cut does not show that it did not.
-  if ('same' in cut) {
-    return `; in ${cut.file} this build's presence walk cuts the same ${cut.same} regions, at the same lines, that the record holds; ` +
-      'whether a hit means the same under both probes is not compared';
-  }
-  if ('unread' in cut) return `; whether this build cuts ${cut.file} as the record does is not answered: ${cut.unread}`;
-  const parts: string[] = [];
-  if (cut.unrecorded.length > 0) {
-    parts.push(`this build's presence walk cuts ${listed(cut.unrecorded)} in ${cut.file}, which the record has no region for, so whether ${cut.unrecorded.length === 1 ? 'it' : 'they'} ran is not answered`);
-  }
-  if (cut.uncut.length > 0) {
-    parts.push(`the record holds ${listed(cut.uncut)}, which this build does not cut, so the lines of ${cut.uncut.length === 1 ? 'that region' : 'those regions'} belong in this build to the region around them`);
-  }
-  return `; ${parts.join('; ')}`;
-}
-
-function listed(regions: readonly string[]): string {
-  const named = regions.slice(0, NAMED).join(', ');
-  return regions.length > NAMED ? `${named} and ${regions.length - NAMED} more` : named;
+export function probesNote(gap: ProbesGap, cut?: ProbeCutGap, reads?: string): string {
+  return `${formatProbeNote(gap.record, gap.recordedUnder, gap.current, cut, reads)}.`;
 }

@@ -14,8 +14,7 @@ import { recordedTimes } from '@variance-authority/sense/recorded';
 import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 import { mainlineMissed } from './mainline-base.js';
-import { sharedWithMainline } from './mainline-selected.js';
-import { mainlineFork } from './select-fallback.js';
+import { selectMainline, sharedWithMainline } from './mainline-selected.js';
 import { recordedOrMainline } from './suite-base.js';
 
 /** The misses every shard reads alike: nothing published, or no share configured. */
@@ -51,4 +50,10 @@ export async function suiteTimes(request: TimesRequest): Promise<SuiteTimes> {
 export async function changeStart(request: { readonly root: string; readonly commit: string }): Promise<string | undefined> {
   const fork = await mainlineFork(request.root);
   return fork === undefined ? undefined : sharedWithMainline(request.root, request.commit, fork);
+}
+
+/** `HEAD`'s merge base with the mainline selected for this checkout, when one is. */
+async function mainlineFork(root: string): Promise<string | undefined> {
+  const chosen = await selectMainline(root);
+  return 'unconfigured' in chosen ? undefined : chosen.named?.base;
 }

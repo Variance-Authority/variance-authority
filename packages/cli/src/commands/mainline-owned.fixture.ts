@@ -25,10 +25,9 @@ import { lineOfReader } from '../share-lines.js';
 import { installDiffs } from './installed.js';
 import { selectMainline, sharedWithMainline } from './mainline-selected.js';
 import { blobs } from './patch-blobs.js';
-import type { recordAgainst } from './resources.js';
 import { restingOf } from './select-before.js';
 import { beyondOf } from './select-beyond.js';
-import type { Group } from './select-groups.js';
+import type { Group } from './select-groups.fixture.js';
 import { commitPoint, diffToTree, gitIn } from './since.js';
 
 /** Both sides of a checkout whose merge base is past its record. */
@@ -232,29 +231,5 @@ export function leftToMainline(
       ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: ${why} ${them}`]),
       ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: ${why} it`]),
     ],
-  };
-}
-
-/** What a change was read to enter, as `recordAgainst` answers it. */
-type Charged = NonNullable<Awaited<ReturnType<typeof recordAgainst>>>;
-
-/**
- * `charged` without the tests `left` names. A test both changes enter is
- * explained and placed by `mine`, the checkout's own, since that is why it runs.
- * One only `mine` enters ran over the text it reads now, so it has no row.
- */
-export function withoutLeft(charged: Charged, mine: Charged, left: LeftToMainline): Charged {
-  const gone = new Set(left.tests);
-  const entered = new Set(charged.narrowing.entered);
-  const ours = new Set(mine.narrowing.entered.filter((test) => entered.has(test)));
-  const merged = <Row extends { readonly test: string }>(all: readonly Row[] | undefined, own: readonly Row[] | undefined) =>
-    [...(own ?? []).filter(({ test }) => ours.has(test)), ...(all ?? []).filter(({ test }) => !ours.has(test) && !gone.has(test))];
-  return {
-    narrowing: {
-      ...charged.narrowing,
-      entered: charged.narrowing.entered.filter((test) => !gone.has(test)),
-      because: merged(charged.narrowing.because, mine.narrowing.because),
-    },
-    ...(charged.distances === undefined ? {} : { distances: merged(charged.distances, mine.distances) }),
   };
 }

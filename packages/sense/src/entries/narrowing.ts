@@ -6,7 +6,7 @@
 // compass: variance-authority.reach
 
 export {
-  atDistance, distanceRange, groupByDistance, remaining, type DistanceGroup,
+  atDistance, distanceRange, groupByDistance, overdueMeasuredTests, remaining, type DistanceGroup,
 } from '../test-selection/at-distance.js';
 export {
   distanceFromView, nearestFirst, preconditionDistance, type Bearing, type DistanceOptions, type TestDistance,

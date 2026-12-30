@@ -8,8 +8,8 @@ import type {
 } from '@variance-authority/sense/narrowing';
 import { withinBudget } from './select-budget.js';
 import type { Leg } from './select-leg.js';
-import { suiteOf } from './select-suite.js';
-import { withEdits, type SelectInput } from './select.js';
+import { suiteOf } from './select-suite.fixture.js';
+import { withEdits, type SelectInput } from './select-reading.fixture.js';
 
 /**
  * `VARIANCE_AUTHORITY_BUDGET`: the edit loop's ceiling of recorded test time.

@@ -6,7 +6,7 @@ import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
-import { DEV, written } from './select-tested.fixture.js';
+import { DEV, blockIndexUpdate, written } from './select-tested.fixture.js';
 
 type Coverage = Parameters<typeof writeTestCoverage>[1];
 
@@ -36,6 +36,7 @@ export async function indexedAt(
   await written(root, later);
   await commit('later');
   if (index === 'current') await indexOutput({ cwd: root });
+  if (index === 'old') await blockIndexUpdate(root);
   return git(root, 'rev-parse', 'HEAD');
 }
 

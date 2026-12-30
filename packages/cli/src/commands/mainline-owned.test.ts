@@ -6,7 +6,7 @@ import { relationsOf } from '@variance-authority/core/relate';
 import { snapshotTree } from '@variance-authority/sense/record-location';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PUSH } from './mainline-fixture.js';
-import { leftToMainline, ownChange, pastRecord } from './mainline-owned.js';
+import { leftToMainline, ownChange, pastRecord } from './mainline-owned.fixture.js';
 
 let dir: string;
 const git = (...args: string[]) =>

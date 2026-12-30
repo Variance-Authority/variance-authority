@@ -1,19 +1,9 @@
-/**
- * The one answer every caller of the selection reads: `variance select`, which
- * formats it, and a runner's seam, which drops what it may skip.
- *
- * The reading is the decision in [`select.ts`](./select.ts), cut to a leg by
- * [`select-leg.ts`](./select-leg.ts). The answer a runner acts on is that
- * reading as sets of repository-relative test files: which the record holds
- * whole, and which of those no changed line reached. How a runner names,
- * matches or shards a file is its seam's question, never this one's.
- */
+/** The request and the selection each runner receives, in checkout-relative paths. */
 
 import type { Relations } from '@variance-authority/core/relate';
 import type { SuiteSelection } from '@variance-authority/sense/suites';
-import { inLeg, type Leg } from './select-leg.js';
-import { fellTo } from './select-fallback.js';
-import { skippableTests, type SelectInput, type TestSelection } from './select.js';
+import type { Leg } from './select-leg.js';
+import type { TestSelection } from './select.js';
 
 /** What `selectSuite` is asked: the checkout, the base, the suite and the leg. */
 export interface SuiteRequest {
@@ -87,7 +77,7 @@ export interface SuiteRequest {
   readonly collected?: readonly string[];
 }
 
-function placingOf(span: TestSelection): NonNullable<SuiteSelection['placing']> {
+export function placingOf(span: Pick<TestSelection, 'skip' | 'only'>): NonNullable<SuiteSelection['placing']> {
   return { skip: new Set(span.skip), ...(span.only === undefined ? {} : { only: new Set(span.only) }) };
 }
 
@@ -99,20 +89,6 @@ export interface SuiteReading extends SuiteSelection {
    * those it collects, in a readable reading or a `before` one.
    */
   readonly changed?: readonly string[];
-}
-
-/** The reading, fallen to `fell` when it widened and one is given, cut to the leg asked for, as sets. */
-export function suiteOf(input: SelectInput, atDistance: Leg | undefined): SuiteReading {
-  const read = skippableTests(input);
-  const base = input.fell !== undefined && read.widened !== undefined ? fellTo(read, input.fell) : read;
-  const reading = inLeg(base, input, atDistance);
-  const edited = reading.distances !== undefined || input.ground.kind === 'before' ? input.edited : undefined;
-  const whole = input.ground.kind === 'read' ? input.ground.narrowing.whole : [];
-  return {
-    ...suiteAnswer(reading, whole, edited),
-    // The waves the shard was told it runs read one selection, and place it as one.
-    ...(atDistance?.placing === undefined ? {} : { placing: placingOf(inLeg(base, input, { ...atDistance.placing, partition: true })) }),
-  };
 }
 
 /** The planner's answer as the sets the runner uses for admission. */

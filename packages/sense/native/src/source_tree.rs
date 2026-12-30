@@ -24,6 +24,7 @@ use rayon::prelude::*;
 use regex::Regex;
 
 use crate::chain_lookup::fold;
+use crate::glob_importers::GlobImport;
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::NO_OWNER;
 use crate::resolve::{Resolvers, MODULE_EXTENSIONS};
@@ -143,7 +144,13 @@ fn additions<'l>(layers: &'l [Layer], folded: &HashMap<&'l str, (usize, usize)>,
         .collect()
 }
 
+/// The graph described by the current index.
 pub(crate) fn tree(layers: &[Layer], mocking: &Mocking) -> Vec<u8> {
+    tree_with_globs(layers, mocking, &[])
+}
+
+/// `globbed` are edges by a pattern to files a change took away, which the index no longer holds.
+pub(crate) fn tree_with_globs(layers: &[Layer], mocking: &Mocking, globbed: &[GlobImport]) -> Vec<u8> {
     let folded = fold(layers);
     let added = additions(layers, &folded, mocking);
     let mut files: Collected = Collected::default();
@@ -153,6 +160,11 @@ pub(crate) fn tree(layers: &[Layer], mocking: &Mocking) -> Vec<u8> {
         if let Some(edges) = records.edges_of(stored, row) {
             files.extend(edges.map(|(to, _)| to));
         }
+    }
+    files.extend(globbed.iter().map(|edge| edge.to.as_str()));
+    let mut patterns: HashMap<&str, Vec<&GlobImport>> = HashMap::new();
+    for edge in globbed {
+        patterns.entry(&edge.file).or_default().push(edge);
     }
     // A file only a test's load names is one nothing read, the way
     // `taintRecords` brings it in: unknown, and edgeless.
@@ -207,7 +219,8 @@ pub(crate) fn tree(layers: &[Layer], mocking: &Mocking) -> Vec<u8> {
         let (stored, records) = (&layers[layer].stored, &layers[layer].records);
         row_edges.clear();
         let loaded = added.get(path).into_iter().flat_map(|added| added.edges.iter().map(|(to, kind)| (to.as_str(), *kind)));
-        for (to, kind) in records.edges_of(stored, row).into_iter().flatten().chain(loaded) {
+        let matched = patterns.get(path).into_iter().flatten().map(|edge| (edge.to.as_str(), edge.kind.as_str()));
+        for (to, kind) in records.edges_of(stored, row).into_iter().flatten().chain(loaded).chain(matched) {
             let (Some(&target), Some(kind)) = (at.get(to), EDGE_KINDS.iter().position(|known| *known == kind)) else { continue };
             row_edges.push((target, kind as u8));
         }

@@ -5,6 +5,9 @@ import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
 import { landRun } from '@variance-authority/sense/landing';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { mainlineReadRoot, writeFetchedMainline } from '@variance-authority/sense/mainline';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { recordOfCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
@@ -15,12 +18,18 @@ import { commands } from './select-native.fixture.js';
 it.each([
   { format: 'plain', edit: 'handed' },
   { format: 'json', edit: 'handed' },
+  { format: 'json', edit: 'stdin' },
   { format: 'plain', edit: 'body' },
   { format: 'json', edit: 'comment' },
   { format: 'plain', edit: 'loaded' },
   { format: 'json', edit: 'since' },
   { format: 'plain', edit: 'declared' },
   { format: 'json', edit: 'load' },
+  { format: 'json', edit: 'ignore-install' },
+  { format: 'plain', edit: 'paths' },
+  { format: 'plain', edit: 'unified' },
+  { format: 'plain', edit: 'empty' },
+  { format: 'plain', edit: 'since-empty' },
 ])('selects a $edit patch from a journey in $format with Node absent from PATH', ({ format, edit }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/choose.ts';
@@ -29,6 +38,11 @@ it.each([
   const root = checkout({
     [file]: source,
     [tests[0]!]: "import '../packages/lib/src/choose.js';\n",
+    ...(edit === 'ignore-install' ? {
+      'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ignore: ['yarn.lock'] } } }),
+      'yarn.lock': '# yarn lockfile v1\n\nwidget@^1:\n  version "1.0.0"\n',
+      [file]: "import 'widget';\n" + source,
+    } : {}),
     ...(edit === 'declared' ? { [tests[1]!]: '/// <depends path="../packages/lib/src/choose.ts" />\n' } : {}),
     ...(edit === 'since' ? { 'yarn.lock': '# yarn lockfile v1\n' } : {}),
   });
@@ -54,15 +68,30 @@ it.each([
       writeFileSync(file, revised);
     }
     const patch = '.git/change.patch';
-    const change = edit === 'since' ? ['--since', 'HEAD'] : ['--diff', patch];
-    if (edit !== 'since') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
+    const since = edit === 'since' || edit === 'since-empty';
+    const change = since ? ['--since', 'HEAD'] : ['--diff', edit === 'stdin' || edit === 'empty' ? '-' : patch];
+    if (edit === 'ignore-install') {
+      writeFileSync('yarn.lock', '# yarn lockfile v1\n\nwidget@^1:\n  version "1.1.0"\n');
+      writeFileSync(patch, execFileSync('git', ['diff', '--', 'yarn.lock']));
+    } else if (edit === 'paths') writeFileSync(patch, `${file}\n`);
+    else if (edit === 'unified') writeFileSync(patch, handed.slice(handed.indexOf('\n') + 1));
+    else if (!since && edit !== 'stdin' && edit !== 'empty') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
     const args = ['select', '--execution', execution, ...change, '--format', format];
     const { native, oracle } = commands(root);
-    const actual = native(args);
-    const expected = oracle(args);
+    const input = edit === 'stdin' ? handed : edit === 'empty' ? '' : undefined;
+    const actual = native(args, input);
+    const expected = oracle(args, input);
+    if (edit === 'paths' || edit === 'unified' || edit === 'empty' || edit === 'since-empty') {
+      expect(expected.status, expected.stderr).toBe(2);
+      const refusal = expected.stderr.split('\n')[0]!;
+      expect(refusal).toContain(edit === 'unified' ? 'plain unified diff' : 'list of paths');
+      expect([actual.status, actual.stdout, actual.stderr.split('\n')[0]]).toEqual([2, '', refusal]);
+      expect(actual.stderr.split(refusal)).toHaveLength(2);
+      return;
+    }
     expect(expected.status, expected.stderr).toBe(0);
     if (format === 'plain') expect(expected.stdout).toBe(edit === 'declared' ? '' : `${tests[1]}\n`);
-    else expect(JSON.parse(expected.stdout)).toMatchObject({ ground: 'read', skip: edit === 'comment' ? tests : [tests[1]] });
+    else expect(JSON.parse(expected.stdout)).toMatchObject({ ground: 'read', skip: edit === 'comment' ? tests : edit === 'ignore-install' ? [] : [tests[1]] });
     expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
   } finally {
     process.chdir(previous);
@@ -70,31 +99,47 @@ it.each([
   }
 });
 
-it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked'] as const)(
-  'reads the named suite coverage against a %s change with Node absent from PATH',
+it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance', 'distance-bom', 'ignore-lockfile', 'ignore-exception', 'ignore-dot', 'ignore-globstar-root', 'ignore-globstar-after-star', 'ignore-hidden', 'handed-manifest', 'external-record', 'local-record', 'retired-probes', 'load-probes', 'handed-no-commit', 'named-shared-current', 'named-shared-retired', 'named-shared-retired-uncached'] as const)(
+  'reads the named suite coverage against a %s change',
   async (edit) => {
     const previous = process.cwd();
     const file = 'src/widget.ts';
     const source = 'export function first() {\n  return 1;\n}\nexport function second() {\n  return 2;\n}\n';
     const tests = ['test/first.test.ts', 'test/incomplete.test.ts', 'test/second.test.ts'] as const;
+    const handed = edit === 'handed' || edit === 'handed-manifest' || edit === 'handed-no-commit';
+    const shared = edit.startsWith('named-shared-');
+    const suite = shared ? edit : 'unit';
+    const explicit = shared || edit === 'external-record' || edit === 'local-record';
     const before = edit === 'before-read' || edit === 'before-clear' ? ['src/setup.ts'] : undefined;
+    const ignore = edit === 'ignore-lockfile' ? ['yarn.lock'] : edit === 'ignore-exception' ? ['src/*.ts', '!src/@(widget|other).ts']
+      : edit === 'ignore-dot' ? ['src/*', '!./src/widget.ts']
+      : edit === 'ignore-globstar-root' ? ['src/*', '!src/widget.ts/**/**']
+      : edit === 'ignore-globstar-after-star' ? ['src/wid*/**']
+      : edit === 'ignore-hidden' ? ['**/*.*', '!*/widget.ts'] : undefined;
+    const lockfile = (version: string) => `# yarn lockfile v1\n\nwidget@^1:\n  version "${version}"\n`;
     const root = checkout({
       'variance.config.json': JSON.stringify({
-        suites: { unit: { kind: 'unit', before, ...(edit === 'file-use' ? { precision: 'file-use' } : {}) }, ...(edit === 'handed' ? {} : { other: { kind: 'integration' } }) },
+        suites: { [suite]: { kind: 'unit', before, ignore, ...(shared ? { carry: 'share' } : {}), ...(edit === 'file-use' ? { precision: 'file-use' } : {}) }, ...(handed || explicit ? {} : { other: { kind: 'integration' } }) },
       }),
       [file]: source,
+      ...(edit === 'ignore-hidden' ? { 'src/.hidden.ts': 'export const hidden = 1;\n' } : {}),
+      ...(edit === 'ignore-lockfile' ? { 'yarn.lock': lockfile('1.0.0') } : {}),
       ...(before === undefined ? {} : { 'src/setup.ts': edit === 'before-read' ? "import './widget.js';\n" : 'export const setup = 1;\n' }),
       ...Object.fromEntries(tests.map((test, index) => [
         test,
-        "import '../src/widget.js';\n" + (edit === 'mocked' && index === 0 ? "vi.mock('../src/widget.js');\n" : ''),
+        "import '../src/widget.js';\n" + (edit === 'mocked' && index === 0 ? "vi.mock('../src/widget.js');\n" : '') +
+          (edit === 'ignore-lockfile' && index === 0 ? "import 'widget';\n" : ''),
       ])),
     });
     try {
       const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-      const journal = testCoverageFile(root, { suite: 'unit' });
+      const journal = explicit ? join(root, '.git', edit === 'local-record' ? 'coverage.local.bin' : 'coverage.va')
+        : testCoverageFile(root, { suite });
       mkdirSync(dirname(journal), { recursive: true });
+      const retired = edit === 'retired-probes' || edit.startsWith('named-shared-retired');
       const coverage: TestCoverage = {
-        version: 3, instrumentation: INSTRUMENTATION_ID, commit,
+        version: 3, instrumentation: retired ? 'sense:instrument/presence-v5' : edit === 'load-probes' ? 'sense:instrument/loads-v1' : INSTRUMENTATION_ID,
+        ...(edit === 'handed-no-commit' ? {} : { commit }),
         tests: tests.map((file, index) => ({
           file, complete: index !== 1,
           preconditions: edit === 'precondition' && index === 2 ? [{ name: 'src/widget.ts', digest: digestString(source) }] : [],
@@ -111,15 +156,28 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       if (edit === 'case-only') writeFileSync(journal, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [], modules: [] }) }));
       else if (edit === 'landed') await landRun(journal, coverage, root);
       else if (edit !== 'missing') await writeTestCoverage(journal, coverage);
-      const { native, oracle } = commands(root);
-      if (edit !== 'clean' && edit !== 'missing' && edit !== 'case-only') writeFileSync(file, source.replace('return 1;', edit === 'comment' ? 'return 1; // same' : 'return 9;'));
+      if (explicit) writeFileSync(commitRunsFile(journal), JSON.stringify({ commit, files: tests }));
+      const published = join(mainlineReadRoot(cacheRootFor(root), suite), commit, 'coverage.bin');
+      if (shared && edit !== 'named-shared-retired-uncached') {
+        await writeTestCoverage(published, { ...coverage, instrumentation: INSTRUMENTATION_ID });
+        await writeFetchedMainline(cacheRootFor(root), suite, { mainline: 'main', commit, fetched: new Date().toISOString() });
+      }
+      const { native, oracle, withNode, nodeCli } = commands(root);
+      if (edit === 'ignore-hidden') writeFileSync('src/.hidden.ts', 'export const hidden = 2;\n');
+      if (edit === 'ignore-lockfile') writeFileSync('yarn.lock', lockfile('1.1.0'));
+      else if (edit === 'handed-manifest') {
+        writeFileSync('src/package.json', '{"type":"module"}\n');
+        execFileSync('git', ['add', '--', 'src/package.json']);
+      } else if (edit !== 'clean' && edit !== 'missing' && edit !== 'case-only') writeFileSync(file, source.replace('return 1;', edit === 'comment' ? 'return 1; // same' : 'return 9;'));
       const patch = '.git/change.patch';
-      if (edit === 'handed') writeFileSync(patch, execFileSync('git', ['diff', '--', file]));
+      if (handed) writeFileSync(patch, execFileSync('git', edit === 'handed-manifest' ? ['diff', '--cached', '--', 'src/package.json'] : ['diff', '--', file]));
       if (edit !== 'case-only' && edit !== 'missing') {
         const indexed = oracle(['index', '--wait']);
         expect(indexed.status, indexed.stderr).toBe(0);
       }
-      const args = ['select', '--format', 'json', ...(edit === 'handed' ? ['--execution', journal, '--diff', patch] : ['--suite', 'unit'])];
+      const args = ['select', '--format', 'json', ...(handed ? ['--execution', journal, '--diff', patch] : explicit ? ['--execution', journal] : ['--suite', suite])];
+      if (edit === 'distance' || edit === 'retired-probes') args.push('--at-distance', '0-');
+      if (edit === 'distance-bom') args.push('--at-distance', '\uFEFF0-');
       const expected = oracle(args);
       expect(expected.status, expected.stderr).toBe(0);
       if (edit === 'missing' || edit === 'case-only') {
@@ -129,12 +187,46 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       } else {
         expect(JSON.parse(expected.stdout)).toMatchObject({
           ground: 'read',
-          skip: edit === 'clean' || edit === 'comment' || edit === 'mocked' ? [tests[0], tests[2]] : edit === 'stale' || edit === 'precondition' || edit === 'file-use' ? [] : [tests[2]],
-          journal: { at: journal, commit },
+          skip: edit === 'clean' || edit === 'comment' || edit === 'mocked' ? [tests[0], tests[2]] : edit === 'stale' || edit === 'precondition' || edit === 'file-use' || edit === 'handed-manifest' || edit === 'handed-no-commit' ? [] : [tests[2]],
+          journal: { at: journal, ...(edit === 'handed-no-commit' ? {} : { commit }) },
         });
       }
-      const actual = native(args);
+      const actual = edit === 'ignore-exception' || edit === 'named-shared-retired' ? withNode(args) : native(args);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+      if (edit === 'ignore-hidden' || edit === 'ignore-globstar-after-star') {
+        const node = nodeCli(args);
+        expect([node.status, node.stdout, node.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+        expect(JSON.parse(actual.stdout).ignored).toEqual(edit === 'ignore-hidden' ? ['src/.hidden.ts'] : []);
+      }
+      if (edit === 'distance-bom') {
+        const large = [...args.slice(0, -1), '1152921504606847000'];
+        const [expectedLarge, actualLarge] = [oracle(large), native(large)];
+        expect(expectedLarge.status, expectedLarge.stderr).toBe(0);
+        expect([actualLarge.status, actualLarge.stdout, actualLarge.stderr]).toEqual([expectedLarge.status, expectedLarge.stdout, expectedLarge.stderr]);
+      }
+      if (edit === 'ignore-lockfile') expect(JSON.parse(actual.stdout).install).toMatchObject({ packages: ['widget'] });
+      if (edit === 'ignore-exception' || edit === 'ignore-dot' || edit === 'ignore-globstar-root') expect(JSON.parse(actual.stdout).ignored).toEqual([]);
+      if (edit === 'handed-manifest') expect(JSON.parse(actual.stdout).install).toMatchObject({ moved: ['src/package.json'] });
+      if (edit === 'external-record') expect(actual.stderr).not.toContain('no runs record lies beside the snapshot');
+      if (edit === 'local-record') expect(actual.stderr).toContain('no runs record lies beside the snapshot');
+      if (edit === 'retired-probes') expect(actual.stderr).toContain('was cut under the probes `sense:instrument/presence-v5`');
+      if (edit === 'load-probes') expect(actual.stderr).not.toContain('was cut under the probes');
+      if (edit === 'named-shared-retired') expect(actual.stderr).toContain(`is on this machine at \`${published}\``);
+      if (edit === 'named-shared-retired-uncached') {
+        expect(actual.stderr).toContain('was cut under the probes');
+        mkdirSync(dirname(dirname(published)), { recursive: true });
+        const emptyCache = native(args);
+        expect([emptyCache.status, emptyCache.stdout, emptyCache.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+        writeFileSync(join(root, '.git', 'git-path', process.platform === 'win32' ? 'node.exe' : 'node'), '');
+        const unusableNode = native(args);
+        expect([unusableNode.status, unusableNode.stdout, unusableNode.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+      }
+      if (edit === 'handed-no-commit') expect(actual.stderr).toContain('the journal names no commit');
+      if (edit === 'handed') {
+        const conflict = native([...args, '--suite', 'unit']);
+        expect([conflict.status, conflict.stdout]).toEqual([2, '']);
+        expect(conflict.stderr.split('\n')[0]).toBe('--suite and --execution both name the record; pass one');
+      }
     } finally {
       process.chdir(previous);
       rmSync(root, { recursive: true, force: true });
