@@ -132,3 +132,84 @@ fn a_failing_specifier_mapped_onto_another_workspace_is_read_again_with_its_mani
     fixture.refresh().unwrap();
     as_cold(&fixture);
 }
+
+#[test]
+fn a_declaration_file_that_appears_beside_an_unavailable_package_is_found_by_the_next_refresh_that_reads() {
+    let fixture = beside_plain("carry-appears");
+    fixture.write("node_modules/plain/index.d.ts", "export declare const plain: number;\n");
+    fixture.write("node_modules/kit/index.d.ts", "export declare const other: number;\n");
+
+    assert_eq!(fixture.refresh().unwrap().unavailable, 0);
+    as_cold(&fixture);
+}
+
+#[test]
+fn a_package_whose_only_file_goes_is_no_longer_located() {
+    let fixture = beside_plain("carry-gone");
+    fixture.write("node_modules/typed/package.json", r#"{"name":"typed","version":"1.0.0","types":"index.d.ts"}"#);
+    fixture.write("node_modules/typed/index.d.ts", "export declare const typed: number;\n");
+    fixture.write("lib/package.json", r#"{"name":"lib","dependencies":{"plain":"1","typed":"1"}}"#);
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+    fs::remove_file(fixture.root.join("node_modules/typed/index.d.ts")).unwrap();
+
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+}
+
+#[test]
+fn a_subpath_opened_by_a_directly_declared_types_package_is_found_when_its_own_manifest_moves() {
+    let fixture = beside_plain("carry-types-opened");
+    fixture.write("node_modules/@types/view/package.json", r#"{"name":"@types/view","version":"1.0.0","exports":{".":"./index.js"}}"#);
+    fixture.write("node_modules/@types/view/index.js", "");
+    fixture.write("node_modules/@types/view/extra.js", "");
+    fixture.write("lib/package.json", r#"{"name":"lib","dependencies":{"plain":"1","@types/view":"1"}}"#);
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+    fixture.write("node_modules/@types/view/package.json", r#"{"name":"@types/view","version":"1.0.0","exports":{".":"./index.js","./extra":"./extra.js"}}"#);
+
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+}
+
+#[test]
+fn a_runtime_file_that_goes_is_missed_by_a_refresh_that_reads_for_another_package() {
+    let fixture = beside_plain("carry-runtime-gone");
+    fs::remove_file(fixture.root.join("node_modules/kit/index.js")).unwrap();
+    fixture.write("node_modules/plain/README.md", "# Plain\n\nIt does more.\n");
+
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+}
+
+#[test]
+fn a_re_exported_file_that_appears_is_read_by_a_refresh_that_reads_for_another_package() {
+    let fixture = beside_plain("carry-re-export");
+    fixture.write("node_modules/kit/index.d.ts", "export declare const kit: number;\nexport * from './deep/more';\n");
+    fixture.write("node_modules/kit/deep/other.d.ts", "export {};\n");
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+    fixture.write("node_modules/kit/deep/more.d.ts", "export declare const more: number;\n");
+    fixture.write("node_modules/plain/README.md", "# Plain\n\nIt does more.\n");
+
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_that_appears_in_a_types_package_linked_into_the_checkout_is_found_by_the_next_refresh_that_reads() {
+    let fixture = beside_plain("carry-types-linked");
+    fixture.write("types/view/package.json", r#"{"name":"@types/view","version":"1.0.0","main":"index.js","types":"view.d.ts"}"#);
+    fixture.write("types/view/index.js", "");
+    fs::create_dir_all(fixture.root.join("node_modules/@types")).unwrap();
+    std::os::unix::fs::symlink(fixture.root.join("types/view"), fixture.root.join("node_modules/@types/view")).unwrap();
+    fixture.write("lib/package.json", r#"{"name":"lib","dependencies":{"plain":"1","@types/view":"1"}}"#);
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+    fixture.write("types/view/view.d.ts", "export declare const view: number;\n");
+    fixture.write("node_modules/plain/README.md", "# Plain\n\nIt does more.\n");
+
+    fixture.refresh().unwrap();
+    as_cold(&fixture);
+}

@@ -34,6 +34,7 @@ const PROJECT: u8 = 7;
 /// alone; and an owner row holds the name the package owner reads, so the internal names are made from the rows.
 /// 11: a `node_modules` and its scope directories are held by their packages, so names beginning with `.` move nothing.
 /// 12: an owner row holds one name, since the package owner reads a manifest as the lexicon does.
+/// 13: an install's key names its manifest from the checkout, and an entry holds the directories its lookups chose from.
 const VERSION: u8 = 13;
 /// The version that first wrote the stamps so. An older catalogue's are not read: a refresh reuses nothing in it.
 const SETTLED: u8 = 10;

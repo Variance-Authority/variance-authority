@@ -27,6 +27,7 @@ mod carry_tests;
 #[cfg(test)]
 #[path = "dependency_lexicon_keep_tests.rs"]
 mod keep_tests;
+#[path = "dependency_lexicon_looked.rs"] mod looked;
 #[path = "dependency_lexicon_sites.rs"] mod sites;
 #[path = "dependency_lexicon_stamps.rs"] mod stamps;
 #[path = "dependency_lexicon_view.rs"] mod view;
@@ -75,6 +76,8 @@ struct Api {
     purpose: Option<Purpose>,
     /// The agent skills the package ships in `skills/`, read from the installed package at refresh.
     skills: Option<Vec<Skill>>,
+    /// The directories its lookups chose from ([`looked`]), which no question reads.
+    looked: Vec<String>,
 }
 /// A tracked manifest that reads as JSON: what it declares, and its `name`, empty where it gives none.
 #[derive(Clone, PartialEq, Eq)]
@@ -256,14 +259,13 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
             state.files().map(|(file, rows)| (file, sites::sites(rows).map(|site| (site.package, site.specifier)).collect())))),
         (Wrote::Held | Wrote::None, Some(_)) => true,
     };
-    let standing: std::collections::HashMap<&str, &str> = held_stamps.iter().copied().filter(|(at, _)| !moved.contains(at)).collect();
     // Manifests no reading used leave every row as it was, so only their stamps are taken again.
     let settled = kept.filter(|catalogue| covered && !moved.is_empty() && only_manifests && moved.iter().all(|at| catalogue.read(at) == Some(false)));
     if covered && kept.is_some() && (moved.is_empty() || settled.is_some()) {
         let _writing = writing(&index)?;
         if let Some(catalogue) = settled {
             let paths = held_stamps.iter().map(|(at, _)| (*at).to_owned()).collect();
-            let stamped = stamps::held_as(root_path, paths, &compared, &standing, &stamps::directories(root_path, &owners));
+            let stamped = stamps::held_as(root_path, paths, &compared, &stamps::standing(catalogue, &moved), &stamps::directories(root_path, &owners));
             sites::publish(Path::new(&path), &catalogue.restamped(&stamped)).map_err(failed)?;
         }
         written(&wrote, sites_file, seen_end, source.as_deref())?;
@@ -278,7 +280,7 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
         Wrote::Rebuilt(bytes, _) => Some(bytes.clone()),
     };
     let now_state = if matches!(wrote, Wrote::Held) { state } else { now.as_deref().and_then(State::read) };
-    let (made, reused, unresolved) = build::made(root_path, owners, listed, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), &standing, &moved, tsconfig);
+    let (made, reused, unresolved) = build::made(root_path, owners, listed, now_state.as_ref(), catalogue.as_ref().zip(project_inputs), &moved, tsconfig);
     let _writing = writing(&index)?;
     sites::publish(Path::new(&path), &made.encode(&project)).map_err(failed)?;
     written(&wrote, sites_file, seen_end, source.as_deref())?;

@@ -29,7 +29,7 @@ fn told(package: &str, names: Option<Vec<Name>>, unavailable: Option<&str>, says
     api(&Api {
         runtime: Some(Identity { name: package.to_owned(), version: "1.0.0".to_owned(), manifest: format!("node_modules/{package}/package.json") }),
         declarations: None, entrypoint: None, names, sources: None, unavailable: unavailable.map(str::to_owned), readme,
-        purpose: (!says.is_empty()).then(|| Purpose { said: said(says), ..Purpose::default() }), skills: None,
+        purpose: (!says.is_empty()).then(|| Purpose { said: said(says), ..Purpose::default() }), skills: None, looked: Vec::new(),
     })
 }
 

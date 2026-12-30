@@ -178,10 +178,13 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   `node_modules` holding no package counts as none at all. A kept
   line says so, as `dependency lexicon: kept: …`, and names the manifests whose
   edit it took in: `dependency lexicon: kept, 1 edited manifest stamped again: …`.
-  When more than that moved, only the dependencies and entries that read
-  something that moved are read again, and `reused` counts the entries that were
-  not. They are all read again when the project's tsconfig, or a file it is
-  built from, moved.
+  Where the dependencies cannot be kept, `variance index` resolves again the
+  dependencies, and reads again the entry points, whose answer came from a file
+  or a directory that changed. A dependency linked to a directory of the
+  checkout, or that the tsconfig's `paths` or `baseUrl` may answer, is resolved
+  again every time. The line counts the entry points whose last answer it kept, as
+  `2029 reused`. When the project's tsconfig, or a file it extends, changed,
+  every one is read again.
 - **The grep index, on Unix.** Where a Watchman server already watches the
   checkout and has caught up, a last line follows a questions line that
   published or kept them: `grep index: prepared, <n> of <m> files signed; live

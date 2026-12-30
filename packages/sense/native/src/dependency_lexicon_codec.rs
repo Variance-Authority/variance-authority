@@ -57,6 +57,7 @@ pub(super) fn api(api: &Api) -> Vec<u8> {
         out.opt(skill.description.as_deref(), Out::str);
         out.opt(skill.unreadable.as_deref(), Out::str);
     }));
+    strings(&mut out, &api.looked);
     out.bytes
 }
 
@@ -82,6 +83,7 @@ pub(super) fn read_api(bytes: &[u8]) -> Option<Api> {
         skills: input.opt(|input| input.list(|input| Some(Skill {
             name: input.string()?, at: input.string()?, description: input.opt(In::string)?, unreadable: input.opt(In::string)?,
         })))?,
+        looked: read_strings(input)?,
     };
     input.done().then_some(api)
 }

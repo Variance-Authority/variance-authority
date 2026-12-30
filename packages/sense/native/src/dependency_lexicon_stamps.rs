@@ -20,6 +20,7 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
+use super::catalogue::Catalogue;
 use super::{Api, Owner};
 use crate::publication_inputs::{names_without, observed, stands, State};
 
@@ -59,7 +60,8 @@ fn skill_homes(api: &Api) -> impl Iterator<Item = std::path::PathBuf> + '_ {
         .filter_map(|identity| Path::new(&identity.manifest).parent().map(|parent| parent.join("skills")))
 }
 
-/// What one entry read: its digested sources, the manifests and README its purpose came from, and its skills.
+/// What one entry read: its digested sources, the manifests and README its purpose came from, its skills, and the
+/// directories its lookups chose from.
 pub(super) fn read_by(api: &Api) -> Vec<String> {
     let mut paths: Vec<String> = api.sources.iter().flatten().map(|source| source.at.clone()).collect();
     for identity in [&api.runtime, &api.declarations].into_iter().flatten() {
@@ -71,12 +73,13 @@ pub(super) fn read_by(api: &Api) -> Vec<String> {
     // The directory's names change when a skill folder is added or removed; each file's bytes when one is edited.
     paths.extend(skill_homes(api).map(|home| home.to_string_lossy().into_owned()));
     paths.extend(api.skills.iter().flatten().map(|skill| skill.at.clone()));
+    paths.extend(api.looked.iter().cloned());
     paths
 }
 
 /// A `SKILL.md` for every folder under the entry's `skills/`, read or not: one written into a folder that
 /// held none is no longer missing, which the names of the folder above it do not show.
-pub(super) fn skill_files(root: &Path, api: &Api) -> Vec<String> {
+fn skill_files(root: &Path, api: &Api) -> Vec<String> {
     skill_homes(api).flat_map(|home| {
         fs::read_dir(root.join(&home)).into_iter().flatten().flatten()
             .filter(|child| child.file_type().is_ok_and(|kind| kind.is_dir() || kind.is_symlink()))
@@ -84,12 +87,24 @@ pub(super) fn skill_files(root: &Path, api: &Api) -> Vec<String> {
     }).collect()
 }
 
+/// Every path one entry's reading depends on: [`read_by`], and what its skills folders would hold.
+pub(super) fn reading(root: &Path, api: &Api) -> Vec<String> {
+    let mut paths = read_by(api);
+    paths.extend(skill_files(root, api));
+    paths
+}
+
+/// What `catalogue` saw at each path that is not in `moved`.
+pub(super) fn standing<'a>(catalogue: &Catalogue<'a>, moved: &[&str]) -> HashMap<&'a str, &'a str> {
+    let moved: HashSet<&str> = moved.iter().copied().collect();
+    catalogue.stamps().into_iter().filter(|(at, _)| !moved.contains(at)).collect()
+}
+
 /// Every path a catalogue over `apis` and `owners` was read from, each with what was seen there, in code-unit
 /// order: what the refresh's own read saw, or else what the last catalogue saw where that still stood when the
 /// refresh began, or else what is there now; and whether it is among `used`, the paths a reading used.
 pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[String], read: &HashMap<String, State>, held: &HashMap<&str, &str>, used: &HashSet<String>) -> Vec<(String, String, bool)> {
-    let mut paths: BTreeSet<String> = apis.iter().flat_map(|api| read_by(api)).collect();
-    paths.extend(apis.par_iter().flat_map_iter(|api| skill_files(root, api)).collect::<Vec<_>>());
+    let mut paths: BTreeSet<String> = apis.par_iter().flat_map_iter(|api| reading(root, api)).collect();
     let modules = directories(root, owners);
     paths.extend(modules.iter().cloned());
     paths.extend(manifests.iter().cloned());

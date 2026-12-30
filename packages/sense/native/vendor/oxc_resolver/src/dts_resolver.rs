@@ -14,7 +14,7 @@
 use std::{borrow::Cow, path::Path};
 
 use crate::{
-    CachedPath, PackageJson, ResolveError, ResolverImpl,
+    CachedPath, PackageJson, ResolveContext, ResolveError, ResolverImpl,
     context::ResolveContext as Ctx,
     resolution::{ModuleType, Resolution},
     specifier::Specifier,
@@ -84,11 +84,38 @@ impl ResolverImpl {
         containing_file: P,
         specifier: &str,
     ) -> Result<Resolution, ResolveError> {
-        let containing_file = containing_file.as_ref();
+        self.resolve_dts_tracing(containing_file.as_ref(), specifier, &mut Ctx::default())
+    }
+
+    /// [`Self::resolve_dts`], with every path it found or missed added to `resolve_context`.
+    ///
+    /// # Errors
+    ///
+    /// * See [ResolveError]
+    pub fn resolve_dts_with_context<P: AsRef<Path>>(
+        &self,
+        containing_file: P,
+        specifier: &str,
+        resolve_context: &mut ResolveContext,
+    ) -> Result<Resolution, ResolveError> {
+        let mut ctx = Ctx::default();
+        ctx.init_file_dependencies();
+        let result = self.resolve_dts_tracing(containing_file.as_ref(), specifier, &mut ctx);
+        resolve_context.file_dependencies.extend(ctx.file_dependencies.into_iter().flatten());
+        resolve_context.missing_dependencies.extend(ctx.missing_dependencies.into_iter().flatten());
+        result
+    }
+
+    fn resolve_dts_tracing(
+        &self,
+        containing_file: &Path,
+        specifier: &str,
+        ctx: &mut Ctx,
+    ) -> Result<Resolution, ResolveError> {
         let span =
             tracing::debug_span!("resolve_dts", file = ?containing_file, specifier = specifier);
         let _enter = span.enter();
-        let result = self.resolve_dts_impl(containing_file, specifier);
+        let result = self.resolve_dts_impl(containing_file, specifier, ctx);
         match &result {
             Ok(r) => tracing::debug!(ret = ?r.path),
             Err(err) => tracing::debug!(?err),
@@ -100,9 +127,8 @@ impl ResolverImpl {
         &self,
         containing_file: &Path,
         specifier: &str,
+        ctx: &mut Ctx,
     ) -> Result<Resolution, ResolveError> {
-        let mut ctx = Ctx::default();
-
         let containing_dir = containing_file.parent().unwrap_or(containing_file);
         let cached_dir = self.cache.value(containing_dir);
 
@@ -117,19 +143,19 @@ impl ResolverImpl {
         // 1. tsconfig paths (non-relative only)
         if !specifier.starts_with('.')
             && !specifier.starts_with('/')
-            && let Some(path) = self.dts_resolve_tsconfig_paths(specifier, &mut ctx)?
+            && let Some(path) = self.dts_resolve_tsconfig_paths(specifier, ctx)?
         {
-            return self.dts_finalize(&path, &mut ctx);
+            return self.dts_finalize(&path, ctx);
         }
 
         // 2. Route by specifier type
         let result = if specifier.starts_with('.') || specifier.starts_with('/') {
             // Relative or absolute
             let candidate = cached_dir.normalize_with(specifier, &self.cache);
-            self.dts_resolve_relative(extensions, &candidate, &mut ctx)?
+            self.dts_resolve_relative(extensions, &candidate, ctx)?
         } else if specifier.starts_with('#') {
             // Package imports
-            self.dts_resolve_package_imports(&cached_dir, specifier, &mut ctx)?
+            self.dts_resolve_package_imports(&cached_dir, specifier, ctx)?
         } else if specifier.contains(':') {
             // URI scheme (node:fs, etc.)
             None
@@ -138,7 +164,7 @@ impl ResolverImpl {
             let (package_name, rest) = Self::parse_package_specifier(specifier);
 
             // Try self-referencing first
-            if let Some(path) = self.dts_resolve_package_self(&cached_dir, specifier, &mut ctx)? {
+            if let Some(path) = self.dts_resolve_package_self(&cached_dir, specifier, ctx)? {
                 Some(path)
             } else {
                 self.dts_resolve_node_modules(
@@ -147,14 +173,14 @@ impl ResolverImpl {
                     package_name,
                     rest,
                     &cached_dir,
-                    &mut ctx,
+                    ctx,
                 )?
             }
         };
 
         result.map_or_else(
             || Err(ResolveError::NotFound(specifier.to_string())),
-            |path| self.dts_finalize(&path, &mut ctx),
+            |path| self.dts_finalize(&path, ctx),
         )
     }
 

@@ -12,6 +12,7 @@ use crate::harvest::SourceSymbol;
 use crate::resolve::Resolvers;
 use super::purposes::purpose;
 use super::files::Files;
+use super::looked::Looked;
 use super::skilled::skills;
 use super::{boundary, relative, Api, Identity, Name, Readme, Source};
 
@@ -51,6 +52,7 @@ struct Reader<'a> {
     cache: HashMap<PathBuf, Vec<Name>>,
     stack: HashSet<PathBuf>,
     sources: BTreeSet<PathBuf>,
+    looked: Looked<'a>, within: Option<PathBuf>,
 }
 
 impl Reader<'_> {
@@ -160,15 +162,21 @@ impl Reader<'_> {
     }
 
     fn target(&mut self, from: &Path, specifier: &str) -> Option<PathBuf> {
-        let answer = self.resolver.declaration_resolution(from, specifier)?;
+        let mut probed = Vec::new();
+        let answer = self.resolver.declaration_resolution(from, specifier, Some(&mut probed));
+        // An answer in another package is refused below, so only this package's directories can change it.
+        if let Some(within) = &self.within { self.looked.probed(probed, Some(within)); }
+        let answer = answer?;
         if !boundary::permits(self.resolver, self.package.as_deref(), answer.package_json().map(|manifest| manifest.path()), answer.path(), specifier) { return None; }
         if let Some(manifest) = answer.package_json() { self.sources.insert(manifest.path().to_owned()); }
         Some(answer.path().to_owned())
     }
 }
 pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Resolvers, files: &Files, previous: Option<&Api>) -> (Api, bool) {
-    let runtime_resolution = resolver.resolution(root, importer, specifier);
-    let declaration_resolution = resolver.declaration_resolution(importer, specifier);
+    let (mut looked, mut probed) = (Looked::new(root, resolver), Vec::new());
+    let runtime_resolution = resolver.resolution(root, importer, specifier, Some(&mut probed));
+    let declaration_resolution = resolver.declaration_resolution(importer, specifier, Some(&mut probed));
+    looked.probed(probed, None);
     let runtime = runtime_resolution.as_ref().and_then(|resolution| identity(root, resolution, files));
     let declarations = declaration_resolution.as_ref().and_then(|resolution| identity(root, resolution, files));
     let Some(declaration) = declaration_resolution else {
@@ -180,7 +188,7 @@ pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Reso
         let readme = readme(root, &runtime, files);
         let skills = skills(root, &runtime, &declarations);
         let purpose = purpose(root, &runtime, &declarations, None, files);
-        return (Api { runtime, declarations, entrypoint: None, names: None, sources: None, unavailable: Some(reason), readme, purpose, skills }, false);
+        return (Api { runtime, declarations, entrypoint: None, names: None, sources: None, unavailable: Some(reason), readme, purpose, skills, looked: looked.held() }, false);
     };
     let entrypoint = relative(root, declaration.path());
     if let Some(prior) = previous.filter(|prior| unchanged(root, prior, &runtime, &declarations, &entrypoint, files)) {
@@ -190,9 +198,14 @@ pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Reso
         // Nor are its skills: a `SKILL.md` is read again on every refresh.
         let skills = skills(root, &runtime, &declarations);
         let purpose = purpose(root, &runtime, &declarations, prior.names.as_deref(), files);
-        return (Api { readme, purpose, skills, ..prior.clone() }, true);
+        // Its re-exports were looked up by the last reading, whose directories stand.
+        let mut looked = [looked.held(), prior.looked.clone()].concat();
+        looked.sort_unstable();
+        looked.dedup();
+        return (Api { readme, purpose, skills, looked, ..prior.clone() }, true);
     }
-    let mut reader = Reader { root, package: declaration.package_json().map(|manifest| manifest.path().to_owned()), resolver, files, cache: HashMap::new(), stack: HashSet::new(), sources: BTreeSet::new() };
+    let within = declaration.package_json().and_then(|manifest| Some(resolver.canonical_if_present(manifest.path())?.parent()?.to_owned()));
+    let mut reader = Reader { root, package: declaration.package_json().map(|manifest| manifest.path().to_owned()), resolver, files, cache: HashMap::new(), stack: HashSet::new(), sources: BTreeSet::new(), looked, within };
     if let Some(resolution) = runtime_resolution.as_ref() {
         if let Some(manifest) = resolution.package_json() { reader.sources.insert(manifest.path().to_owned()); }
     }
@@ -204,7 +217,7 @@ pub(super) fn api(root: &Path, importer: &Path, specifier: &str, resolver: &Reso
     let readme = unavailable.is_some().then(|| readme(root, &runtime, files)).flatten();
     let skills = skills(root, &runtime, &declarations);
     let purpose = purpose(root, &runtime, &declarations, Some(&names), files);
-    (Api { runtime, declarations, entrypoint: Some(entrypoint), names: Some(names), sources: Some(sources), unavailable, readme, purpose, skills }, false)
+    (Api { runtime, declarations, entrypoint: Some(entrypoint), names: Some(names), sources: Some(sources), unavailable, readme, purpose, skills, looked: reader.looked.held() }, false)
 }
 
 #[cfg(test)]

@@ -108,9 +108,9 @@ impl Resolvers {
     /// The same runtime order supplies both a landed repository path and the
     /// raw entry with its provider manifest. An ordinary file outside the scan
     /// is a settled answer in both cases.
-    pub(super) fn runtime_target<T>(
+    pub(super) fn runtime_target<T, W: Witness>(
         &self, root: &Path, from: &Path, request: &str, modules: &Resolver,
-        mut candidates: Option<&mut Vec<String>>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
+        mut candidates: Option<&mut W>, allow_root_paths: &mut bool, project: impl Fn(Spelling, Resolution) -> Target<T>,
     ) -> Option<T> {
         let package = package_request(request);
         let mut attempt = |resolver: &Resolver, conditions: &Resolver| {
@@ -195,12 +195,12 @@ impl Resolvers {
     }
 
     /// The install's declaration answer for a request, including its provider manifest.
-    pub fn declaration_resolution(&self, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
+    pub fn declaration_resolution(&self, from: &Path, request: &str, mut probed: Option<&mut Vec<PathBuf>>) -> Option<oxc_resolver::Resolution> {
         let request = request_of(request)?;
         // Only project-selected conditions can change the declaration resolver.
         // A named project's declaration mappings are read by resolve_dts itself.
         let modules = if self.governs { self.project_for(from, ResolutionKind::Type).1 } else { Arc::clone(&self.modules) };
-        let direct = modules.resolve_dts(from, request).ok().filter(|answer| {
+        let direct = self.declarations_probed(&modules, from, request, probed.as_deref_mut()).filter(|answer| {
             let path = answer.path().to_string_lossy();
             path.ends_with(".ts") || path.ends_with(".mts") || path.ends_with(".cts")
                 || path.ends_with(".tsx")
@@ -215,7 +215,7 @@ impl Resolvers {
         } else {
             format!("@types/{request}")
         };
-        modules.resolve_dts(from, &typed).ok().filter(|answer| {
+        self.declarations_probed(&modules, from, &typed, probed).filter(|answer| {
             is_declaration(answer.path())
         })
     }
