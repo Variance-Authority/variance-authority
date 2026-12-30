@@ -14,7 +14,9 @@ export function selectionJourneyConversion(
   since: boolean,
   atDistance: boolean,
 ): { readonly needed: boolean; readonly refused?: string } {
-  return native()?.selectionJourneyConversion?.(file, patch, since, atDistance) ?? { needed: false };
+  const conversion = native()?.selectionJourneyConversion;
+  if (conversion === undefined) throw new Error(`selecting tests requires the Sense native addon: ${nativeRefusal() ?? 'it lacks `selectionJourneyConversion`'}`);
+  return conversion(file, patch, since, atDistance);
 }
 
 /** `undefined` where the record cannot be read natively. */
