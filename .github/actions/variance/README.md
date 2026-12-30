@@ -15,26 +15,42 @@ A project with only unit tests has nothing to observe, and
 [`Variance-Authority/action/review`](#reviewing-a-project-with-only-unit-tests)
 posts its coverage review instead.
 
+These steps give a reviewer the leading change before and after, the full report
+and a box that accepts the change:
+
 ```yaml
 permissions:
-  contents: read # the checkout: a declared block sets the rest to none
+  contents: write # the checkout, and the pictures in the comment
   pull-requests: write # the comment
 
 steps:
   - uses: actions/checkout@v7
+    with:
+      fetch-depth: 0 # the action reads the config of the base branch
+      persist-credentials: false
   - run: npm ci
   - uses: Variance-Authority/action@v1
     with:
       config: variance.config.json
       github-token: ${{ secrets.GITHUB_TOKEN }}
+      report-page: true # the full report, linked from the comment
+      image-ref-prefix: refs/variance/project # the pictures in the comment
+      tick-to-accept: 'true' # the box
+      to-accept: 'check the report, then tick the box below'
 ```
+
+These steps are not the whole setup. The box also needs
+[the tick workflow](#accepting-with-a-tick) on your default branch and
+`"carry": "actions-cache"` in the config's `baselines`. The pictures need a
+workflow that deletes them when the pull request closes.
+[The whole job](https://variance-authority.dev/docs/placement#the-whole-job)
+prints all three files, with Node, the browser and the accept on `main`. Copy it
+from there.
 
 `v1` is the major of the action's inputs and outputs, and every release that
 keeps them compatible moves it. The action calls the CLI from your
 `node_modules`, whatever version your lockfile holds, and downloads nothing
-during the run. These steps are the action alone:
-[the whole job](https://variance-authority.dev/docs/placement#the-whole-job)
-adds Node, the browser and the accept.
+during the run.
 
 Every input is described in [`action.yml`](action.yml). The
 [CLI reference](https://variance-authority.dev/docs/cli-reference#run-it-in-ci) covers

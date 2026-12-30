@@ -3881,22 +3881,30 @@ is the major of its inputs and outputs:
 
 ```yaml
 permissions:
-  contents: read # the checkout: a declared block sets the rest to none
+  contents: write # the checkout, and the pictures in the comment
   pull-requests: write # the comment
 
 steps:
   - uses: actions/checkout@v7
+    with:
+      fetch-depth: 0 # the action reads the config of the base branch
+      persist-credentials: false
   - run: npm ci
   - uses: Variance-Authority/action@v1
     with:
       config: variance.config.json
       github-token: ${{ secrets.GITHUB_TOKEN }}
+      report-page: true # the full report, linked from the comment
+      image-ref-prefix: refs/variance/project # the pictures in the comment
+      tick-to-accept: 'true' # the box
+      to-accept: 'check the report, then tick the box below'
 ```
 
 It runs the CLI from your `node_modules`, whatever version your lockfile holds,
 and downloads nothing during the run.
-[The whole job](placement.md#the-whole-job)
-adds Node, the browser and the accept.
+These steps are not the whole setup: the box and the pictures each need a second
+workflow. [The whole job](placement.md#the-whole-job) prints all three files.
+Copy it from there.
 Its inputs are in its
 [`action.yml`](https://github.com/Variance-Authority/action/blob/main/action.yml).
 
