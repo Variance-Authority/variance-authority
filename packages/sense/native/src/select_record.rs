@@ -120,7 +120,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let mut opened = match (opened, &held.unnamed) {
         (Ok(Some(opened)), _) => opened,
         (_, Some(why)) => return Some(Err(why.clone())),
-        (Ok(None), _) => return unmeasured(root, &request, &held, at, Missing::journal(at, &held.local(request.execution.map(|_| file.as_path())))),
+        (Ok(None), _) => return unmeasured(root, &request, &held, at, Missing::journal(at)),
         (Err(why), _) => return torn(why.to_string()),
     };
     if let Some(why) = held.unnamed {

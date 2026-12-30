@@ -10,7 +10,7 @@ fn tree() -> RuntimeTree {
 }
 
 fn fell(format: Option<&str>) -> Fell<'_> {
-    Fell { missing: Missing::journal("x", std::path::Path::new("x.local.bin")), at: "x", format, leg: None, stale: None, source: Vec::new() }
+    Fell { missing: Missing::journal("x"), at: "x", format, leg: None, stale: None, source: Vec::new() }
 }
 
 #[test]

@@ -22,14 +22,21 @@ pub(super) struct Missing<'a> {
 }
 
 impl<'a> Missing<'a> {
-    /// No run at a commit is recorded at `at`. Where `local`, the local record, reads, its runs are named instead:
-    /// they choose no test until a run at a commit is recorded.
-    pub(super) fn journal(at: &str, local: &Path) -> Self {
-        let from = match local::failed(local) {
-            Some(_) => format!("every run recorded at {} was over uncommitted files, and a record counts from its first run at a commit", local.display()),
-            None => format!("no execution journal at {at}"),
-        };
-        Missing { ground: "no-journal", from, commit: None, tests: Vec::new() }
+    pub(super) fn journal(at: &str) -> Self {
+        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None, tests: Vec::new() }
+    }
+
+    /// With the local record at `local` there, a missing journal is no missing record: its runs choose no test until one
+    /// at a commit is recorded.
+    fn beside(self, local: &Path) -> Self {
+        if self.ground != "no-journal" {
+            return self;
+        }
+        let from = format!(
+            "every run recorded at {} was over uncommitted files, or git could not tell, and a record counts from its first run at a commit",
+            local.display()
+        );
+        Missing { from, ..self }
     }
 
     pub(super) fn coverage(at: &str) -> Self {
@@ -91,6 +98,9 @@ fn baseless(from: &str, ci: bool) -> Answered {
 
 /// The answer without a record: the imports choose, and a job runs.
 pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, missing: Missing<'_>) -> Option<Answered> {
+    let local = held.local(request.execution.map(|_| Path::new(at)));
+    let failed = local::failed(&local);
+    let missing = if failed.is_some() { missing.beside(&local) } else { missing };
     let mut source: Vec<_> = request.source.map(str::to_owned).into_iter().collect();
     if held.job {
         return render::unmeasured(at, request.format, &missing, request.leg, &source).map(Ok);
@@ -130,6 +140,5 @@ pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at
         return Some(Err(format!("the recorded execution journal at {at} could not be read: no execution journal exists at this path")));
     }
     let fell = imports::Fell { missing, at, format: request.format, leg: request.leg, stale: stale.as_deref(), source };
-    let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
-    imports::fallback(&tree, &changed, &failed, &install, fell).map(Ok)
+    imports::fallback(&tree, &changed, &failed.unwrap_or_default(), &install, fell).map(Ok)
 }

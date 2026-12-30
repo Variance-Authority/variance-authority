@@ -25,17 +25,16 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
   const BACK = { 'src/shared.ts': shared('n + 1', 'n * 2') };
 
   it('says the only recorded run was over uncommitted files, and runs what imports choose without a record', async () => {
-    const edits = await recorded({}, FAR);
-    edits.edit(BOTH);
-    const said = edits.said();
-    expect(said).toContain(`every run recorded at ${edits.file.replace(/\.bin$/u, '.local.bin')} was over uncommitted files`);
-    expect(said).toContain('a record counts from its first run at a commit, so imports chose:');
+    const repo = await recorded({}, FAR);
+    repo.edit(BOTH);
+    const local = repo.file.replace(/\.bin$/u, '.local.bin');
+    const [said, runs] = [repo.said(), repo.runs()];
+    expect(said).toContain(`every run recorded at ${local} was over uncommitted files, or git could not tell, and a record counts from its first run at a commit, so imports chose:`);
     expect(said).not.toContain('no execution journal');
 
-    const none = await recorded({}, null);
-    none.edit(BOTH);
-    expect(none.said()).toContain(`no execution journal at ${none.file}, so imports chose:`);
-    expect([edits.runs(), none.runs()]).toEqual([['far', 'near'], ['far', 'near']]);
+    rmSync(local);
+    expect(repo.said()).toContain(`no execution journal at ${repo.file}, so imports chose:`);
+    expect([runs, repo.runs()]).toEqual([['far', 'near'], ['far', 'near']]);
   });
 
   it('runs the test that entered an edited function, and nothing once that test passed', async () => {
