@@ -11,7 +11,7 @@ import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
-import { collectedBoth, gitPublished, PUSH } from './mainline-fixture.js';
+import { collectedBoth, DISCOUNTS, gitPublished, PUSH } from './mainline-fixture.js';
 import { git, LOCAL, ranAlone } from './milestone-pin.fixture.js';
 import { suiteBase } from './suite-base.js';
 import { publishSuite } from './suite-share.js';
@@ -131,6 +131,19 @@ it('a test file the mainline record holds and this checkout deleted is not named
 
   expect(await asked(worktree)).toMatchObject({ refused: expect.stringMatching(/is not in the index at/) });
   answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');
+});
+
+it('a file the mainline\'s tests only load, which the first run here did not load, is the mainline\'s to answer and not refused', async () => {
+  const { origin, first } = await gitPublished(home, { loaded: true });
+  const { worktree, own } = await worktreeOf(origin);
+  expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
+  expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });
+  await ranOther(own, worktree, first, 'next-probes');
+
+  const answer = await asked(worktree);
+  expect(answer).not.toHaveProperty('refused');
+  // The mainline's one case ran the file only while it loaded: no test file calls into it.
+  expect(answer).toMatchObject({ at: first, source: { from: 'mainline' }, files: [], tests: [{ id: DISCOUNTS.id, loaded: true }] });
 });
 
 it('a file the first run did not load, edited here since the mainline ran it, is framed by the mainline record\'s own text of it', async () => {

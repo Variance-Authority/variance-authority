@@ -151,7 +151,13 @@ export async function originAndCi(home: string): Promise<{ origin: string; ci: s
  */
 export async function gitPublished(
   home: string,
-  options: { readonly publish?: boolean; readonly instrumentation?: string; readonly suites?: Readonly<Record<string, unknown>>; readonly readings?: Uint8Array } = {},
+  options: {
+    readonly publish?: boolean;
+    readonly instrumentation?: string;
+    readonly suites?: Readonly<Record<string, unknown>>;
+    readonly readings?: Uint8Array;
+    readonly loaded?: true;
+  } = {},
 ): Promise<{ ci: string; origin: string; first: string; record: Buffer }> {
   const { origin, ci } = await originAndCi(home);
   await mkdir(join(ci, 'src'));
@@ -170,7 +176,7 @@ export async function gitPublished(
   await git(ci, 'fetch', '--quiet', 'origin');
 
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
-  await recordIn(ci, first, ['test/total.test.ts'], [DISCOUNTS], options.instrumentation, options.readings);
+  await recordIn(ci, first, ['test/total.test.ts'], [DISCOUNTS], options.instrumentation, options.readings, options.loaded);
   await ranWhole(testCoverageFile(ci, { suite: 'unit' }), first);
   const record = await readFile(testCoverageFile(ci, { suite: 'unit' }));
   if (options.publish !== false) {
@@ -333,6 +339,7 @@ export async function recordIn(
   cases: readonly (typeof DISCOUNTS)[],
   instrumentation = 'fixture',
   readings?: Uint8Array,
+  loaded?: true,
 ): Promise<void> {
   const record = testCoverageFile(dir, { suite: 'unit' });
   await mkdir(dirname(record), { recursive: true });
@@ -341,7 +348,7 @@ export async function recordIn(
     startLine: 1, endLine: 3, source: true, testFiles: [...covering],
   }];
   await writeTestCoverage(record, { ...totalCoverage(commit, ['test/total.test.ts', 'test/other.test.ts'], blocks), instrumentation });
-  await keepCases(record, casesIndex(cases), readings);
+  await keepCases(record, casesIndex(cases, loaded), readings);
 }
 
 /** What a run of `tests`, each whole, records at `commit` over `src/total.ts` as `BEFORE` holds it: `blocks`, the module first. */
@@ -448,11 +455,11 @@ async function keepCases(record: string, index: Uint8Array, readings?: Uint8Arra
   await writeFile(record, withCaseSections(await readFile(record), { index, ...(readings === undefined ? {} : { readings }) }));
 }
 
-/** The case index a run that ran `tests` keeps, each entering `applyDiscount`. */
-export function casesIndex(tests: readonly (typeof DISCOUNTS)[]): Uint8Array {
+/** The case index a run that ran `tests` keeps, each entering `applyDiscount`, or only running it while the module loaded. */
+export function casesIndex(tests: readonly (typeof DISCOUNTS)[], loaded?: true): Uint8Array {
   const block: ExecutionBlock = {
     kind: 'function', name: 'applyDiscount', path: 'applyDiscount', startLine: 1, endLine: 3, source: true,
-    crossings: [{ test: 0, distance: 0 }],
+    crossings: [{ test: 0, distance: 0, ...(loaded === undefined ? {} : { loaded }) }],
   };
   return encodeAsSetExecutionIndex({ tests, modules: [{ file: 'src/total.ts', blocks: [block] }] });
 }
