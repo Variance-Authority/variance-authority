@@ -6,6 +6,7 @@ import { originOf, type SubjectOrigin } from '@variance-authority/report';
 import { storySubjectId, toSubjects } from '@variance-authority/storybook';
 import { readStoryIndex } from '@variance-authority/storybook/read';
 import type { Config } from '../config.js';
+import { asOperator } from '../as-operator.js';
 import type { Plan, PlannedSubject } from './collector.js';
 
 /**
@@ -21,7 +22,8 @@ export async function planStorybook(
   viewport: Viewport,
   excludeTags?: readonly string[],
 ): Promise<Plan> {
-  const index = await readStoryIndex(indexPath);
+  // An index that is missing or malformed is a fact about the project's Storybook.
+  const index = await asOperator(() => readStoryIndex(indexPath));
   const plan = toSubjects(index, {
     viewport,
     ...(excludeTags !== undefined ? { excludeTags } : {}),

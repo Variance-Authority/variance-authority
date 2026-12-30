@@ -204,7 +204,7 @@ describe('the items packed around a line', () => {
     const ask = (journeys: readonly JourneysAround[]): readonly string[] | undefined => budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys)[0]?.notes;
 
     expect(ask([])).toEqual(['no recorded neighbour or case is packed: nothing is recorded']);
-    expect(ask([{ suite: 'unit', answer: { cases: 0, files: [], notPrepared: 'the journeys were not prepared' } }])).toEqual(['no recorded neighbour or case is packed: unit: not prepared: the journeys were not prepared']);
+    expect(ask([{ suite: 'unit', answer: { cases: 0, files: [], notPrepared: 'the journeys were not prepared' } }])).toEqual(['no recorded neighbour or case is packed: unit: not prepared: the journeys were not prepared. `variance index` prepares them from the latest recording.']);
     expect(ask([{ answer: { cases: 9, files: [{ ...unfocused, writtenSince: true }] } }])).toEqual(['no recorded neighbour or case is packed: the line was written after the recording, so no recorded case ran it']);
     expect(ask([{ answer: { cases: 9, files: [unfocused] } }])).toEqual(['no recorded neighbour or case is packed: no recorded case entered a function holding the line']);
   });

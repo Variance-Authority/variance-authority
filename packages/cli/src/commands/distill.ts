@@ -26,13 +26,13 @@ import { isEncodedExecutionIndex } from '@variance-authority/sense/execution';
 import { RecordWithoutCoverage } from '@variance-authority/sense/record';
 import { recordedEyesOf } from '@variance-authority/sense/cases';
 import { mayMock, shadowReach } from '@variance-authority/sense/taint';
-import { messageOf } from '../config-values.js';
 import { checkoutFile } from '../checkout-file.js';
+import { asOperator } from '../as-operator.js';
 import { OperatorError } from '../exit.js';
 import { jsonPieces } from '../json-pieces.js';
 import { executionIndexOf, recordedExecutionFile } from './execution-input.js';
 import { relationsFor } from './source-graph.js';
-import { asOperator, nothingRecorded } from './suite-record.js';
+import { nothingRecorded } from './suite-record.js';
 
 export interface DistillOptions {
   /** The case's id, or its whole title. */
@@ -70,7 +70,7 @@ export async function distillFiles(options: DistillOptions): Promise<Distillatio
   const record = options.execution ?? (await recordedExecutionFile(options.root, options.suite));
   // One read: the index and the journals are then one run's, whatever lands between.
   const bytes = await recordAt(record);
-  try {
+  return asOperator(async () => {
     if (options.test === undefined && file !== undefined) {
       // The addon reads the record's cases and the regions a charge asks; no region of the case index is decoded but those.
       const input = { file, record: coverageOf(bytes, record) };
@@ -94,10 +94,7 @@ export async function distillFiles(options: DistillOptions): Promise<Distillatio
       execution,
       ...(section === undefined ? {} : { eyes: journalsOf(section.journals), watched: section.watched }),
     });
-  } catch (error) {
-    if (error instanceof OperatorError) throw error;
-    throw new OperatorError(error instanceof Error ? error.message : String(error));
-  }
+  });
 }
 
 /**
@@ -165,11 +162,7 @@ async function scopeOf(options: Omit<DistillOptions, 'test' | 'file'>): Promise<
 /** A record's bytes, or the operator's refusal when nothing is recorded there. */
 async function recordAt(record: string): Promise<Buffer> {
   if (!existsSync(record)) throw new OperatorError(`distill reads a record, and nothing is recorded at ${record}`);
-  try {
-    return await readFile(record);
-  } catch (error) {
-    throw new OperatorError(messageOf(error), { cause: error });
-  }
+  return asOperator(() => readFile(record));
 }
 
 /** The declared suites' names, or none when the repository records once. */

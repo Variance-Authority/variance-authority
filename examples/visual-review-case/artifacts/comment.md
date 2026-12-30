@@ -6,8 +6,6 @@ Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`
 
 <img src="https://raw.githubusercontent.com/Variance-Authority/variance-authority/main/examples/visual-review-case/artifacts/images/pricing-plans.change.png" alt="pricing-plans: before beside after, the change marked">
 
-Per subject: `variance report --subject <id>`
-
 <details><summary>Causes, coverage and what painted the images</summary>
 
 ### Causes
