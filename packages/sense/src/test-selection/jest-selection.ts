@@ -36,6 +36,8 @@ interface Handed {
   readonly unfound: () => boolean;
   /** What every project's filter left a shard to place (`placed`), by absolute path; `undefined` when it places what it runs. */
   readonly placing: () => readonly string[] | undefined;
+  /** Whether a filter, the selection's or the project's own, kept fewer test files than it was handed. */
+  readonly leftFilesOut: () => boolean;
 }
 
 type Filtered = { readonly filtered: ReadonlyArray<string | { readonly test: string }> };
@@ -97,6 +99,7 @@ export function selectingFilter(
   let seen = 0;
   const cut = new Map<string, readonly string[]>();
   let placing: string[] | undefined;
+  let leftOut = false;
   const filter = async (testPaths: readonly string[]): Promise<{ filtered: string[] }> => {
     const found = own === undefined ? [...testPaths] : await own(testPaths);
     seen += found.length;
@@ -105,6 +108,7 @@ export function selectingFilter(
     for (const line of told ? lines.slice(0, 1) : lines) say(line);
     told = true;
     const filtered = [...kept(selection, found, (path) => projectPath(options.root, path))];
+    if (filtered.length < testPaths.length) leftOut = true;
     if (selection.placing !== undefined) (placing ??= []).push(...placed(selection, found, (path) => projectPath(options.root, path)));
     // Called once per project: what each keeps is added to the one cut, which
     // is on disk, and named in the environment, before any worker forks.
@@ -116,7 +120,7 @@ export function selectingFilter(
     }
     return { filtered };
   };
-  (globalThis as { [HANDED]?: Handed })[HANDED] = { filter, unfound: () => seen === 0 && !passes, placing: () => placing };
+  (globalThis as { [HANDED]?: Handed })[HANDED] = { filter, unfound: () => seen === 0 && !passes, placing: () => placing, leftFilesOut: () => leftOut };
   return { filter: SELECTION_FILTER, passWithNoTests: !replaced || config.passWithNoTests === true };
 }
 
@@ -127,6 +131,11 @@ export function selectingFilter(
  */
 export function placingPaths(): readonly string[] | undefined {
   return (globalThis as { [HANDED]?: Handed })[HANDED]?.placing();
+}
+
+/** Whether the run's filter left a test file it was handed out of the run; `false` when the run did not select. */
+export function selectionLeftFilesOut(): boolean {
+  return (globalThis as { [HANDED]?: Handed })[HANDED]?.leftFilesOut() === true;
 }
 
 /** What Jest's frozen global configuration says about a run with no file to run. */

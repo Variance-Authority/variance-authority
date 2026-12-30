@@ -88,7 +88,7 @@ describe('the configuration a selection hands Rstest', () => {
   writeFileSync(join(root, 'src', 'plain.ts'), '');
 
   /** The configuration Rstest plans with once the plugin has run on `include` under `at`, skipping `skip`, under `argv`. */
-  async function planned(include: string[], skip: string[], argv: string[] = [], at = root, more: { includeSource?: string[]; cases?: Set<string> } = {}) {
+  async function planned(include: string[], skip: string[], argv: string[] = [], at = root, more: { includeSource?: string[]; cases?: Set<string>; leftFilesOut?: () => void } = {}) {
     const config = { root: at, include, includeSource: more.includeSource, exclude: { patterns: [] as string[] } } as {
       root: string;
       include: string[];
@@ -97,7 +97,7 @@ describe('the configuration a selection hands Rstest', () => {
     };
     let modify: ((config: never) => Promise<void>) | undefined;
     const selection = async () => ({ whole: new Set(['test/alpha.test.ts', 'test/beta.test.ts']), skip: new Set(skip), notes: [], ...(more.cases === undefined ? {} : { cases: more.cases }) });
-    selectingPlugin(selection, at, ['node', 'rstest', 'run', ...argv]).setup({
+    selectingPlugin(selection, at, ['node', 'rstest', 'run', ...argv], more.leftFilesOut).setup({
       useExposed: () => ({ modifyRstestConfig: (callback) => void (modify = callback as never) }),
     });
     await modify!(config as never);
@@ -116,6 +116,16 @@ describe('the configuration a selection hands Rstest', () => {
     'passes a run %j narrows to files the selection may all have skipped',
     async (argv) => {
       expect((await planned(['test/*.test.ts'], ['test/beta.test.ts'], argv)).passWithNoTests).toBe(true);
+    },
+  );
+
+  it.each([[[], false], [['test/beta.test.ts'], true]])(
+    'tells the run it left a file of the suite out when it skips %j: %s',
+    async (skip, told) => {
+      let said = false;
+      await planned(['test/*.test.ts'], skip, [], root, { leftFilesOut: () => void (said = true) });
+
+      expect(said).toBe(told);
     },
   );
 

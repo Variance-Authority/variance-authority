@@ -202,6 +202,8 @@ export interface Collector {
   /**
    * `costs` is what the run timed for each page, first collection to decision,
    * by subject id; the execution record carries it as each page's duration.
+   * `run.part` says the run left subjects of the suite out, and the record says
+   * it holds part of the suite.
    */
-  close(costs?: ReadonlyMap<string, number>): Promise<void>;
+  close(costs?: ReadonlyMap<string, number>, run?: { readonly part?: true }): Promise<void>;
 }

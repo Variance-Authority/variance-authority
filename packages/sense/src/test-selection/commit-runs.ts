@@ -131,6 +131,13 @@ export interface CommitRuns {
    * a reader that falls back, to `over` or to `commit`, says it did.
    */
   readonly standing?: readonly StandingEntry[];
+  /**
+   * The record was laid on nothing, and every run since left test files of the
+   * suite out: it holds part of the suite, and a reader may answer for the
+   * rest from another record (`mainlineBeside`). A run not known to have left
+   * files out clears it, and nothing sets it again over a record.
+   */
+  readonly part?: true;
 }
 
 /** Tests that last ran at one commit, or were assumed to have when no record could say. */
@@ -316,7 +323,7 @@ export async function laidOnto(
   const ranOver = ranOverTexts(on.tree, current, installed);
   // A run whose cases are not in the record laid none.
   const ranCases = cases === undefined || laid.index === undefined ? 'none' : casesRan(laid);
-  const ran: RanTests = { instrumentation: current.instrumentation, ...(current.commit === undefined ? {} : { commit: current.commit }), tests: current.tests, laid: ranCases, ...(storyRun === undefined ? {} : { storyRun }), ...(current.machine === undefined ? {} : { machines: () => current.machine }) };
+  const ran: RanTests = { instrumentation: current.instrumentation, ...(current.commit === undefined ? {} : { commit: current.commit }), tests: current.tests, laid: ranCases, ...(storyRun === undefined ? {} : { storyRun }), ...(current.machine === undefined ? {} : { machines: () => current.machine }), ...(current.part === undefined ? {} : { part: current.part }) };
   const record = commitRunsAfter(before, held, ran, installed, ranOver);
   return { bytes, tests: current.tests, runs: { ...record, ...(storySnapshot === undefined ? {} : { storySnapshot }) } };
 }
@@ -438,6 +445,8 @@ export function commitRunsAfter(
   const landings = landingsAfter(again ? held.landings : [], observedBy(prior, current), at, installed, texts);
   const ran = whatLanded(landings).files;
   const standing = current.commit === undefined ? undefined : standingAfter(prior, held, retried ? held.commit : stood, ran);
+  // Part of the suite only while nothing but runs that left files out was ever laid.
+  const part = current.part === true && (before === undefined || held?.part === true);
   return {
     ...(current.commit === undefined ? {} : { commit: current.commit }),
     ...(over === undefined ? {} : { over }),
@@ -445,6 +454,7 @@ export function commitRunsAfter(
     runs: again ? held.runs + 1 : 1,
     ...(standing === undefined ? {} : { standing }),
     landings,
+    ...(part ? { part: true } : {}),
   };
 }
 

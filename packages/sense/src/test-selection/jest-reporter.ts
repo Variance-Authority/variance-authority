@@ -37,6 +37,7 @@ import { noteABusyIndex, withIndexLock } from './index-lock.js';
 import { heldToLeftOut, laidProbes } from './commit-runs.js';
 import { landRun } from './landing.js';
 import { configuredWorkers } from './machine.js';
+import { selectionLeftFilesOut } from './jest-selection.js';
 import { readMachine } from './machine-read.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
@@ -113,6 +114,30 @@ interface JourneyReporterConfig {
 
 type JestReporterConfig = SelectionReporterConfig | JourneyReporterConfig;
 
+/** The part of Jest's frozen global configuration the reporter reads. */
+interface JestGlobalConfig {
+  readonly rootDir?: string;
+  readonly shard?: unknown;
+  readonly testNamePattern?: string;
+  readonly maxWorkers?: unknown;
+  readonly nonFlagArgs?: readonly string[];
+  readonly onlyChanged?: boolean;
+  readonly findRelatedTests?: boolean;
+  readonly changedSince?: string;
+  readonly lastCommit?: boolean;
+  /** Jest 29 keeps one pattern, Jest 30 the patterns it was handed. */
+  readonly testPathPattern?: string;
+  readonly testPathPatterns?: { readonly patterns?: readonly string[] };
+}
+
+/** Whether Jest's command line narrowed the test files it runs: paths or path patterns, or a run of changed or related files. */
+function filtersFiles(config: JestGlobalConfig | undefined): boolean {
+  if (config === undefined) return false;
+  return (config.nonFlagArgs?.length ?? 0) > 0 || config.onlyChanged === true || config.findRelatedTests === true ||
+    (config.changedSince ?? '') !== '' || config.lastCommit === true || (config.testPathPattern ?? '') !== '' ||
+    (config.testPathPatterns?.patterns?.length ?? 0) > 0;
+}
+
 class JestCoverageReporter {
   readonly #config: JestReporterConfig;
   #run: SelectionRun | undefined;
@@ -139,8 +164,11 @@ class JestCoverageReporter {
   /** Where Jest runs from, so where its own packages are found. */
   readonly #rootDir: string | undefined;
 
+  /** Whether the command line left test files out: a shard, paths or patterns, or a run of changed files. */
+  readonly #filtered: boolean;
+
   constructor(
-    globalConfig: { readonly rootDir?: string; readonly shard?: unknown; readonly testNamePattern?: string; readonly maxWorkers?: unknown } | undefined,
+    globalConfig: JestGlobalConfig | undefined,
     config: JestReporterConfig,
   ) {
     this.#config = config;
@@ -149,6 +177,7 @@ class JestCoverageReporter {
     this.#named = (globalConfig?.testNamePattern ?? '') !== '';
     const selected = 'selected' in config && config.selected === true;
     const sharded = globalConfig?.shard != null;
+    this.#filtered = sharded || filtersFiles(globalConfig);
     this.#alone = recordsAlone(sharded, selected, 'coverageFile' in config && readsHanded(sharded, config.root, config.coverageFile));
   }
 
@@ -295,7 +324,9 @@ class JestCoverageReporter {
       // onto nothing. A no-op in the primary checkout and after the first run,
       // and not asked by a shard that is a part of one whole run.
       await prepareRecord(lock, root, laidProbes(current), { alone: this.#alone });
-      const laid = await heldToLeftOut(coverageFile, current, cases, leftOut);
+      // A project left out leaves its test files out of the suite too.
+      const part = this.#filtered || leftOut.size > 0 || selectionLeftFilesOut() ? { part: true as const } : {};
+      const laid = await heldToLeftOut(coverageFile, { ...current, ...part }, cases, leftOut);
       await landRun(coverageFile, laid.current, root, laid.cases);
       markCheckout(repositoryRoot(root));
     });

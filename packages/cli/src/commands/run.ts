@@ -330,7 +330,10 @@ async function observeAll(
   // Closed here rather than by the caller: a Storybook collector writes the
   // journal as it closes, and `journeys` below reads that journal. Closed after
   // the report, the report carried the run before this one, or nothing at all.
-  await deps.collector.close(costsOf({ observations }));
+  // A shard, a `--subjects` cut or a `--since` skip leaves subjects of the suite
+  // out, and the record says it holds part of it.
+  const leftOut = options.shard !== undefined || isSlice({ notObserved }) || (selected?.skipped.size ?? 0) > 0;
+  await deps.collector.close(costsOf({ observations }), leftOut ? { part: true } : {});
 
   const intent = options.intent ?? config.intent;
   const at = deps.now();

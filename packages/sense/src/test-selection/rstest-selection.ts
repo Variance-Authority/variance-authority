@@ -28,6 +28,8 @@ interface SelectingContext {
   readonly argv?: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
   readonly say?: (line: string) => void;
+  /** Told when the selection leaves a file of the suite out of the run, so the record says it holds part of it. */
+  readonly leftFilesOut?: () => void;
 }
 
 /** One read per run: each project of a `projects` configuration asks for the same selection. */
@@ -46,7 +48,7 @@ export function selectionPlugins(
   configRoot: string,
   context: SelectingContext = {},
 ) {
-  const { argv = process.argv, env = process.env, say = (line: string) => process.stderr.write(`${line}\n`) } = context;
+  const { argv = process.argv, env = process.env, say = (line: string) => process.stderr.write(`${line}\n`), leftFilesOut } = context;
   const sharded = shardArgument(argv) !== undefined;
   const request = { root, from: configRoot, sharded: () => sharded, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   // Rstest shares one selection across project planning hooks, so no hook supplies the run’s full collection.
@@ -64,7 +66,7 @@ export function selectionPlugins(
     if (read === undefined) reads.set(key, read = asked());
     return read;
   };
-  return [selectingPlugin(selection, root, argv)];
+  return [selectingPlugin(selection, root, argv, leftFilesOut)];
 }
 
 /** `-w`, alone, with a value, or among other short flags, as in `-uw`. */
@@ -134,9 +136,10 @@ interface SelectingApi {
  *
  * `root` is the checkout the selection names files against. A selection that
  * names cases is refused: a kept file runs whole here, and a run that asked
- * for less would read as having had it.
+ * for less would read as having had it. `leftFilesOut` is told when a project
+ * skips a file.
  */
-export function selectingPlugin(selection: () => Promise<SuiteSelection>, root: string, argv: readonly string[]) {
+export function selectingPlugin(selection: () => Promise<SuiteSelection>, root: string, argv: readonly string[], leftFilesOut?: () => void) {
   return {
     name: 'variance-authority:selection',
     setup(api: SelectingApi): void {
@@ -148,6 +151,7 @@ export function selectingPlugin(selection: () => Promise<SuiteSelection>, root: 
         const runs = new Set(kept(asked, found, name));
         for (const line of selectedLines(asked, found.map(name))) console.error(line);
         const skipped = found.filter((file) => !runs.has(file));
+        if (skipped.length > 0) leftFilesOut?.();
         config.exclude.patterns.push(...excluded(config.root, skipped));
         // Rstest plans a literal `include` that names no file on disk whatever `exclude` says.
         const gone = new Set(skipped);

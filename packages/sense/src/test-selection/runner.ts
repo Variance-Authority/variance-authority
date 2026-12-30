@@ -148,10 +148,20 @@ interface Carried {
  * call records into it, and clears it again in `finish`.
  */
 export function startRecording(options: RecordingOptions = {}): Recording {
+  return recordingOf(options, false);
+}
+
+/**
+ * {@link startRecording}, for a seam of ours that knows whether the run leaves
+ * test files of the suite out: `part` says so in the record. A runner we do not
+ * own cannot tell us, so its record says nothing either way.
+ */
+export function recordingOf(options: RecordingOptions, part: boolean): Recording {
   const root = repositoryRoot(resolve(options.root ?? '.'));
   const coverageFile = recordFileFor(root, process.cwd(), options);
   const mode = options.mode ?? 'presence';
   const run = newRun(coverageFile, root, mode);
+  run.part = part;
   prepareStoryRun(run);
   const { story } = run;
   for (const file of options.preconditions ?? []) run.preconditions.add(resolve(file));

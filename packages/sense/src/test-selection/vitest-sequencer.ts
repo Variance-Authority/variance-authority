@@ -42,12 +42,16 @@ export interface SequencerContext {
     readonly root?: string;
     readonly watch?: boolean;
     readonly shard?: unknown;
+    readonly related?: readonly string[] | string;
+    readonly changed?: boolean | string;
     readonly sequence?: { readonly shuffle?: unknown; seed?: number };
     /** Read by Vitest 3 and 4 when the run ends; set here when the selection leaves the run nothing. */
     passWithNoTests?: boolean;
   };
   readonly cache?: ResultCache;
   readonly state?: { readonly getPaths?: () => readonly string[] };
+  /** The file filters the command line named, as Vitest keeps them. */
+  readonly filenamePattern?: readonly string[];
   /** Vitest's logger, which {@link seedInBanner} marks once its banner names the seed. */
   readonly logger?: object;
   /** The command line as Vitest 3 and 4 parsed it, before it was merged over the configuration file. */
@@ -104,6 +108,12 @@ export interface SelectingOptions {
    * command-line `--reporter` replaces the seam's.
    */
   readonly sharded?: (asked: boolean) => void;
+  /**
+   * Told when the run leaves test files of the suite out other than by
+   * `--shard`: file filters on the command line, `--related` or `--changed`,
+   * or a selection that dropped a file it was handed.
+   */
+  readonly leftFilesOut?: () => void;
   /**
    * Handed the cases the selection skips in the files it kept, keyed by the
    * absolute path the run knows each by, when it skips any. It may be handed
@@ -172,6 +182,7 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
     constructor(ctx: SequencerContext) {
       this.#ctx = ctx;
       options.sharded?.(shardAsked(ctx.config.shard) !== undefined);
+      if (filtersFiles(ctx)) options.leftFilesOut?.();
       const seed = Selecting[SEED](ctx);
       const banner = (ctx.logger as { [BANNER]?: true } | undefined)?.[BANNER] === true;
       if (seed === undefined || banner || seeded) return;
@@ -256,13 +267,25 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
       }
       const selection = await asked;
       const runs = [...kept(selection, files, (file) => name(moduleOf(file)))];
-      if (runs.length < files.length) this.#dropped = true;
+      if (runs.length < files.length) {
+        this.#dropped = true;
+        options.leftFilesOut?.();
+      }
       const cut = cutOf(selection, runs.map(moduleOf), options.root);
       if (cut.size > 0) options.cut?.(cut);
       return runs;
     }
   }
   return Selecting;
+}
+
+/**
+ * Whether the run's command line narrowed its test files: file filters, which
+ * Vitest keeps as `filenamePattern`, and `--related` or `--changed`.
+ */
+function filtersFiles(ctx: SequencerContext): boolean {
+  const { related, changed } = ctx.config;
+  return (ctx.filenamePattern?.length ?? 0) > 0 || (related?.length ?? 0) > 0 || (changed !== undefined && changed !== false);
 }
 
 /**

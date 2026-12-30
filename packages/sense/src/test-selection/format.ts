@@ -63,6 +63,12 @@ export type RunCoverage = TestCoverage & {
   readonly machine?: Machine;
   /** The recording cycle the run's stories belong to. Kept in the runs record. */
   readonly storyRun?: string;
+  /**
+   * The run left test files of the suite out, as its seam knew it: a file
+   * filter, a shard, a selection that skipped files. A name filter leaves no
+   * file out. Absent when the seam does not know. Kept in the runs record.
+   */
+  readonly part?: true;
 };
 
 /** `coverage` as the columns the addon reads it from. */

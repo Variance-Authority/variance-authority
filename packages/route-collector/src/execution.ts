@@ -36,7 +36,7 @@ export interface RouteRecorder {
    * `complete` is false for a page this run refused.
    */
   readonly note: (page: Page, subjectId: string, complete: boolean, roots: readonly string[]) => Promise<void>;
-  readonly close: (costs?: ReadonlyMap<string, number>) => Promise<void>;
+  readonly close: (costs?: ReadonlyMap<string, number>, run?: { readonly part?: true }) => Promise<void>;
 }
 
 export function createRouteRecorder(options: RouteExecutionOptions): RouteRecorder {

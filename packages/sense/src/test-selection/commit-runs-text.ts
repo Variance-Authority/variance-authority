@@ -95,6 +95,7 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
     landings: (landings as Fields[]).map(known),
     ...(storySnapshot === undefined ? {} : { storySnapshot }),
     ...(snapshot === undefined ? {} : { snapshot }),
+    ...(parsed.part === true ? { part: true } : {}),
   } as unknown as CommitRuns;
 }
 

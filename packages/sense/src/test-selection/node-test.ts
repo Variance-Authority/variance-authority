@@ -15,7 +15,7 @@ import { run } from 'node:test';
 import { projectPath } from './instrumented-modules.js';
 import { recordFileFor } from './record-location.js';
 import { repositoryRoot } from './repository-root.js';
-import { startRecording, type RecordingOptions } from './runner.js';
+import { recordingOf, type RecordingOptions } from './runner.js';
 import { runOrder } from './run-order.js';
 import { changeHops } from './change-hops.js';
 import { askedSelection, handedReadingFile, orderingTimes } from './selection-environment.js';
@@ -45,7 +45,8 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
   }
   const running = selection === undefined ? all : kept(selection, all, name);
   if (selection !== undefined) for (const line of selectedLines(selection, collected)) say(line);
-  const recording = startRecording(recordingOptions);
+  // A selection that skipped a file leaves it out of the record; `files` itself is the caller's word for the suite.
+  const recording = recordingOf(recordingOptions, running.length < all.length);
 
   // One `run()` per file: a case is declared from the wrapper, so Node names the wrapper as the file of a failing case, and only the stream that holds one file can say whose it was.
   const failed = new Set<string>();

@@ -346,6 +346,8 @@ export default class implements Reporter {
         ...(this.#config === undefined ? {} : { workers: this.#config.workers }),
         started: await startedByPath(directory, this.#root, attemptedFiles(this.#suite)),
         checks,
+        // A shard and a selection that skipped files left test files out; a grep leaves none.
+        ...(this.#covered.shard !== undefined || (this.#covered.skipped ?? 0) > 0 ? { part: true as const } : {}),
       });
       if (!record.recorded) {
         process.stderr.write(

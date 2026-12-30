@@ -371,8 +371,8 @@ export function storybookCollector(
       // The route collector closes in the same order, recorder first, so every
       // head's account is in before the world that drove it goes.
       // FIXME: one collector shell for both; until then they are kept in step by hand.
-      async close(costs?: ReadonlyMap<string, number>): Promise<void> {
-        await recorder?.close(costs);
+      async close(costs?: ReadonlyMap<string, number>, run?: { readonly part?: true }): Promise<void> {
+        await recorder?.close(costs, run);
         await declared.close();
         // Only the run's own world. An isolated one is opened and closed inside
         // `collectAlone`, and a worker's by the run before this is called.

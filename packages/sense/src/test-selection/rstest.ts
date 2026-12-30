@@ -45,6 +45,7 @@ import { buildingPlugin, buildsTestFile, declareEntries, isBuilding, joinEntries
 import { governingPreconditions } from './governing-config.js';
 import { limitAcross } from './execution-set-columns.js';
 import { rootSelection, selectionPlugins } from './rstest-selection.js';
+import { shardArgument } from './shard-placement.js';
 import { captureRstestSetup, recordRstestSetupInputs, type RstestHost } from './rstest-global-setup.js';
 import type { SuiteSelection } from './suite-selection.js';
 
@@ -235,6 +236,8 @@ export function withTestSelection(
   const coverageFile = recordFileFor(root, configRoot, options);
   const mode = options.mode ?? 'presence';
   const run = runFor(coverageFile, root, mode);
+  // A shard leaves the other shards' files out of this run's record.
+  if (shardArgument(process.argv) !== undefined) run.part = true;
 
   const setupId = seamModuleId(configRoot, run, 'setup');
   run.shims.add(setupId);
@@ -363,7 +366,7 @@ export function withTestSelection(
     // First, so a setup file of the project's that loads an instrumented
     // module finds the probe log its header resolves.
     setupFiles: [seam, ...setupFiles],
-    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries, loaded), ...selectionPlugins(options, coverageFile, root, configRoot)],
+    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries, loaded), ...selectionPlugins(options, coverageFile, root, configRoot, { leftFilesOut: () => { run.part = true; } })],
     reporters: [...reporters, reporter],
     tools: {
       ...config.tools,
