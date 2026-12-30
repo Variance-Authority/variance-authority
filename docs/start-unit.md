@@ -240,19 +240,21 @@ export default captureCollector({ directory: CAPTURES });
 | `viewport` | `width` and `height` in CSS pixels, plus optional `deviceScaleFactor` (default `1`) and `colorScheme`, `light` or `dark` (default `light`). Every capture records its own viewport and that is the one used for its subject; this value is the fallback for a subject that arrives without one. Keep it equal to the viewport your tests capture at. |
 | `retention` | `durable` compares against an image a previous run stored, and requires `baselines`. That is why the first run reports `new`: nothing is stored yet, so there is nothing to compare against and the candidate is waiting for you to accept it. `ephemeral` renders both sides inside one run and keeps neither, and then `baselines` must be absent — a config that sets both is refused rather than silently storing nothing. |
 | `subjects.kind` | Where the run gets its subject list. `collector` is a module like the one above. The alternatives are `storybook`, which reads a built story index, and `list`, where you write the ids down yourself. |
-| `baselines.kind` | Where approved images live: `directory` is files you commit, `lfs` is the same files through the Git LFS filter, `remote` is a deployment and a token with nothing in the repository. No default — see [baseline placement](placement.md). |
+| `baselines.kind` | Where approved images live: `directory` is a folder of files that you commit or your CI cache keeps, `lfs` is files you commit through the Git LFS filter, `remote` is a deployment and a token with nothing in the repository. No default — see [baseline placement](placement.md). |
 | `fonts` | Fonts this machine is asserted to have, each as `family/weight/style/hash`. The hash is of the font bytes and is yours to supply, because a page can ask whether a family resolves and can never read the file behind it. Defaults to `[]`, which asserts nothing: two machines with different cuts of Inter then produce the same identity, compare, and report the difference as a component change. Naming them makes the fonts the named cause instead. |
 | `report` | Where `run` writes, and where `report` and `accept` read. Defaults to `.variance/report.json`. |
 
-### Commit the approved images
+### Where the approved images live
 
-Track and push `.variance/baselines` so the next checkout can read your
-approvals. A missing baseline gives `new` and leaves the candidate awaiting
+If you commit the approved images, track and push `.variance/baselines` so the
+next checkout can read your approvals. If your CI cache keeps them, git ignores
+that folder instead, and [baseline placement](placement.md) has the config and
+the workflows. A missing baseline gives `new` and leaves the candidate awaiting
 approval. If the store cannot be read, fix that error before accepting
 anything. An unexpected set of new subjects is a reason to check the path
 and the checkout.
 
-The trap is the wildcard. `.variance/` also stores captures, a report and
+If you commit them, the trap is the wildcard. `.variance/` also stores captures, a report and
 candidate images that genuinely are per-run junk, and a repository that ignores
 the whole directory ignores the approved images under it too. Exclude the
 contents, so git still descends:
