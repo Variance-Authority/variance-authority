@@ -233,7 +233,9 @@ caught.
 **Structure.** Describes by how the subject was asked for. The status rows stay
 with `promotionOf`.
 
-## `cases/page-broker-case/src/spec/broker.spec.ts`
+## The page-broker spike's `broker.spec.ts`
+
+Deleted with the spike when the package replaced it; read it at `git show 0433b98d6:cases/page-broker-case/src/spec/broker.spec.ts`.
 
 **From names.** Two charts and a remainder. The first is the shop: form, sign-in,
 paid, search. The second is a page handle: live, covered, departed. Four
