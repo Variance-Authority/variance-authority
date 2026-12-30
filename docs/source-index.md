@@ -359,9 +359,8 @@ When a reader finds no index, or one it can read only up to a bad segment, the
 answer depends on where it runs. In CI it exits with an error that names
 `variance index` as the step the pipeline lacks, because building the index
 there would hide a cache that never arrived. Add the step, or fix the restore.
-`variance select` is an exception: it builds the index it lacks, in CI too, so
-a selection needs no earlier step. So is `variance run --against <ref>` without
-`--since`.
+`variance select` is the exception: it builds the index it lacks, in CI too, so
+a selection needs no earlier step.
 Anywhere else it updates the index once, prints that in one line on stderr, and
 reads it. CI is decided from the runner's own environment variables, the same
 way Jest decides it.

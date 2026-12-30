@@ -42,9 +42,8 @@ export async function runCommand(
   requireSecondReading(effective, parsed.flakes);
   const plan = await planFor(effective);
   // A graph is read of this checkout, and a run that reads none leaves the index alone.
-  // `--against` alone needs no earlier step, so CI builds an index it was not given.
   let refused: Promise<string | undefined> | undefined;
-  const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd(), parsed.since === undefined ? false : undefined));
+  const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
   const scanRelations = async (dirs: readonly string[]) => {
     await upToCheckout();
     const changed = [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])];

@@ -170,23 +170,28 @@ describe('`variance run --against` without `--since`', () => {
     expect(observed(report)).toEqual(SUBJECTS);
   });
 
-  it('builds the index CI never published', async () => {
-    const dir = await changed();
-    await rm(sourceIndexPath(dir), { force: true });
+  it('reads the same graph when the key is on, over an older index', async () => {
+    await changed();
+
+    expect(reached(await ran({ against: 'HEAD' }, { ...DIRS, relations: true }))).toEqual(['Label', 'Price']);
+  });
+
+  it('brings an older index up to the checkout in CI too', async () => {
+    await changed();
     ci.isCI = true;
 
     expect(reached(await ran({ against: 'HEAD' }, DIRS))).toEqual(['Label', 'Price']);
   });
 
-  it('reads the same graph when the key is on, over an older index and in CI with none', async () => {
+  it.each([
+    ['alone', { against: 'HEAD' }, DIRS],
+    ['as `--since` implies it', { since: 'HEAD' }, { ...DIRS, relations: true }],
+  ])('names the `variance index` step in CI when no index is published: %s', async (_how, flags, source) => {
     const dir = await changed();
-    const keyed = { ...DIRS, relations: true };
-
-    expect(reached(await ran({ against: 'HEAD' }, keyed))).toEqual(['Label', 'Price']);
-
     await rm(sourceIndexPath(dir), { force: true });
     ci.isCI = true;
-    expect(reached(await ran({ against: 'HEAD' }, keyed))).toEqual(['Label', 'Price']);
+
+    await expect(ran(flags, source)).rejects.toThrow(/no source index is published at .* run `variance index` before this command/u);
   });
 
   it.each([
