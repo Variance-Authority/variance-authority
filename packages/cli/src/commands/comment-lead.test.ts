@@ -88,7 +88,7 @@ describe('a subject that logged an error, which holds the check red whatever its
   it('shares one line with every subject that logged the same, and says how many it does not name', () => {
     const body = render(reportOf(['a', 'b', 'c', 'd', 'e'].map((id) => logging(`story:${id}`, 'error', sheet))));
 
-    expect(body).toContain(`- \`${sheet}\` — 5 subject(s): \`story:a\`, \`story:b\`, \`story:c\` and 2 other(s) not listed`);
+    expect(body).toContain(`- \`${sheet}\` — 5 subject(s): \`story:a\`, \`story:b\`, \`story:c\` and 2 other subject(s) not listed`);
   });
 
   it('is counted beside a NEW one, over a heading that does not say there is nothing left to do', () => {

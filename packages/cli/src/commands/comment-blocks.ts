@@ -2,7 +2,7 @@ import { clusterChanges, type Change } from '@variance-authority/report';
 import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Collateral, Docket } from './docket.js';
-import { code, count } from './comment-text.js';
+import { cappedItems, code, count } from './comment-text.js';
 import type { Pictures } from './comment-images.js';
 
 /**
@@ -160,7 +160,7 @@ function causeItem(
     ...locationLine(entry.wheres, 'in ', 'place'),
   ];
 
-  const subjects = `seen in ${namedSubjects(entry.subjects, limits, 'other subject')}`;
+  const subjects = `seen in ${namedSubjects(entry.subjects, limits)}`;
 
   // The first entry's pictures are already above the fold, under the lead line.
   const [example] = entry.subjects;
@@ -178,10 +178,10 @@ function causeItem(
 }
 
 /** The first subjects by name, and a count of those it leaves out. */
-function namedSubjects(subjects: readonly string[], limits: CommentLimits, noun = 'other'): string {
+function namedSubjects(subjects: readonly string[], limits: CommentLimits): string {
   const named = subjects.slice(0, limits.subjects).map(code).join(', ');
   const rest = subjects.length - Math.min(subjects.length, limits.subjects);
-  return rest === 0 ? named : `${named} and ${count(rest, noun)} not listed`;
+  return rest === 0 ? named : `${named} and ${count(rest, 'other subject')} not listed`;
 }
 
 /**
@@ -299,16 +299,16 @@ export function coverageBlocks(
 
   if (docket.failed.length === 0) return [];
 
-  const shown = docket.failed.slice(0, limits.notObserved);
-  const hidden = docket.failed.length - shown.length;
-
   return [
     '### Not observed',
     [
       `${count(docket.failed.length, 'subject')} the run meant to observe and could not — ` +
         'not a pass:',
-      ...shown.map((entry) => `- ${code(entry.subject)} — ${entry.because}`),
-      ...(hidden === 0 ? [] : [`- ${hidden} more in the run report.`]),
+      ...cappedItems(
+        docket.failed,
+        limits.notObserved,
+        (entry) => `- ${code(entry.subject)} — ${entry.because}`,
+      ),
     ].join('\n'),
   ];
 }
@@ -321,18 +321,16 @@ export function coverageBlocks(
 export function erroredBlocks(docket: Docket, limits: CommentLimits): readonly string[] {
   if (docket.errored.length === 0) return [];
 
-  const shown = docket.errored.slice(0, limits.causes);
-  const hidden = docket.errored.length - shown.length;
-
   return [
     '### Errors',
     [
       'The check fails until these are fixed, and accepting a picture does not settle them:',
-      ...shown.map(
+      ...cappedItems(
+        docket.errored,
+        limits.causes,
         ({ message, subjects }) =>
           `- ${code(message)} — ${count(subjects.length, 'subject')}: ${namedSubjects(subjects, limits)}`,
       ),
-      ...(hidden === 0 ? [] : [`- ${count(hidden, 'more message')} in the run report.`]),
     ].join('\n'),
   ];
 }
