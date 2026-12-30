@@ -27,9 +27,11 @@ async function first(given: Readonly<Record<string, string>>) {
   expect(step!.if).toBeUndefined();
   const env = Object.fromEntries(
     Object.entries(step!.env ?? {}).map(([name, value]) => {
-      const input = /^\$\{\{ inputs\.([\w-]+) \}\}$/u.exec(value)?.[1];
+      const [, input, compared] = /^\$\{\{ inputs\.([\w-]+)( == 'true')? \}\}$/u.exec(value) ?? [];
       if (input === undefined || inputs[input] === undefined) throw new Error(`${name} reads ${value}, which is no input`);
-      return [name, given[input] ?? inputs[input].default ?? ''];
+      const held = given[input] ?? inputs[input].default ?? '';
+      // GitHub compares two strings without regard to case.
+      return [name, compared === undefined ? held : String(held.toLowerCase() === 'true')];
     }),
   );
   return runScript(step!.run!, { cwd: at, env: { PATH: process.env['PATH'], ...env } });
@@ -43,6 +45,10 @@ describe('a job that merges shard reports', () => {
 
     expect(status).toBe(1);
     expect(printed).toMatch(new RegExp(`^::error::\`${input}\` cannot be used beside \`reports\``, 'mu'));
+  });
+
+  it('is refused for `True`, which the steps that accept read as on', async () => {
+    expect((await first({ reports, accept: 'True', 'tick-to-accept': 'TRUE' })).status).toBe(1);
   });
 
   it('is told of both inputs at once', async () => {

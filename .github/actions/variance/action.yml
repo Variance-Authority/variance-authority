@@ -302,8 +302,9 @@ runs:
       env:
         VARIANCE_IMAGE_REF: ${{ inputs.image-ref }}
         VARIANCE_REPORTS: ${{ inputs.reports }}
-        VARIANCE_ACCEPT: ${{ inputs.accept }}
-        VARIANCE_TICK_TO_ACCEPT: ${{ inputs.tick-to-accept }}
+        # Compared as the steps that accept compare them, where `True` is on too.
+        VARIANCE_ACCEPT: ${{ inputs.accept == 'true' }}
+        VARIANCE_TICK_TO_ACCEPT: ${{ inputs.tick-to-accept == 'true' }}
       run: |
         refused=0
         refuse() { echo "::error::$1"; refused=1; }
