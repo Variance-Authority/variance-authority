@@ -59,24 +59,39 @@ function folderOf(index: string, kind: Question['kind']): string {
   return { index: questions, source: sources, selection: selections }[kind];
 }
 
-/** Let a question go: its file away, or written in when the update failed. */
-export function answer(index: string, question: Question, updated: boolean, changes?: string): void {
+/** Let a question go: its file away. */
+export function letGo(index: string, question: Question): void {
+  rmSync(join(folderOf(index, question.kind), question.name), { force: true });
+}
+
+/** Say in a question's file that the update failed. Whoever asked reads a file taken away as a current index, so where nothing can be written the error stands. */
+export function sayFailed(index: string, question: Question): void {
+  write(join(folderOf(index, question.kind), question.name), 'failed\n');
+}
+
+/** Give a test run the `list` of what changed. Where it cannot be written the question is taken away, and the run asks git itself. */
+export function giveList(index: string, question: Question, list: string): void {
   const path = join(folderOf(index, question.kind), question.name);
-  if (updated && changes === undefined) return rmSync(path, { force: true });
   try {
-    // Never made here: the question that wrote it may have given up and taken it away.
-    const fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const file = fstatSync(fd);
-      if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, updated ? changes! : 'failed\n');
-    } finally {
-      closeSync(fd);
-    }
+    write(path, list);
+  } catch {
+    rmSync(path, { recursive: true, force: true });
+  }
+}
+
+/** Write in the question at `path`. Never made here: the question that wrote it may have given up and taken it away. */
+function write(path: string, text: string): void {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-    // Taken away, a question for the changed paths has no list, and whoever asked reads them itself. Any other question
-    // taken away is an index that is current, so there the error stands.
-    if (question.kind !== 'selection') throw error;
-    rmSync(path, { recursive: true, force: true });
+    throw error;
+  }
+  try {
+    const file = fstatSync(fd);
+    if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, text);
+  } finally {
+    closeSync(fd);
   }
 }

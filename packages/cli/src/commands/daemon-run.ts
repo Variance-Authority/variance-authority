@@ -7,7 +7,7 @@ import { stageableChanges, stageableChangesAmong } from '@variance-authority/sen
 import { daemonPlaces, indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, tracking, type Step } from './daemon.js';
-import { answer, claim } from './daemon-files.js';
+import { claim, giveList, letGo, sayFailed } from './daemon-files.js';
 import { hearGit, hearTree, unheard, withRules, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
@@ -28,7 +28,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
-  const tracked = tracking(git.partial);
+  const tracked = tracking();
   const silent = unheard(root);
 
   const update = async (): Promise<boolean> => {
@@ -50,7 +50,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     if (stopping) return;
     for (const question of done?.questions ?? []) {
       tracked.answered(question);
-      answer(index, question, done!.updated);
+      (done!.updated ? letGo : sayFailed)(index, question);
     }
     if (next === undefined) return;
     clearTimeout(rest);
@@ -61,20 +61,27 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const look = async (question?: Question): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared(seen.heard);
+    const followUps = question !== undefined && tracked.asked(question);
     const read = async (told: readonly string[] | undefined, again: boolean) => {
-      const { names, paths, followUps, sweep } = tracked.look(question, withRules(told), Date.now());
-      const { changes, moved, found } = await silent.read(paths, sweep && !again ? tracked.known() : undefined, async () => names === undefined ? undefined : names === null ? stageableChanges(root) : stageableChangesAmong(root, names));
-      return { paths, followUps, moved, found, list: tracked.checked(changes, names, Date.now()) };
+      // What a folder of a repository imports from beside it is not in what git says of the folder, so nobody is given a list.
+      const { names, paths, sweep } = git.partial ? { names: undefined, paths: told, sweep: false } : tracked.look(question, withRules(told), Date.now());
+      const ask = async () => names === undefined ? undefined : names === null ? stageableChanges(root) : stageableChangesAmong(root, names);
+      // All were stamped just now where nobody can say what moved, and where this reads again.
+      const { changes, moved, found } = await (sweep && !again && paths !== undefined ? silent.sweep(paths, tracked.known(), ask) : silent.read(paths, ask));
+      return { paths, moved, found, list: tracked.checked(changes, names, Date.now()) };
     };
     // What is heard from here on moved after the question, and is for the next look.
     const first = await read(seen.since(), false);
     tracked.unheard(first.paths && first.moved, first.found);
     // Git may have read a file before it was found moved, so it reads that one again.
     const last = first.found?.length === 0 ? first : await read(first.found, true);
-    const { list, followUps } = last;
+    const { list } = last;
     const paths = last === first ? first.paths : first.paths && last.paths && [...first.paths, ...last.paths];
     // Told before the index is looked at: what an update does moves nothing that git read.
-    if (question?.kind === 'selection' && !stopping) answer(index, question, true, list);
+    if (question?.kind === 'selection' && !stopping) {
+      if (list === undefined) letGo(index, question);
+      else giveList(index, question, list);
+    }
     if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));
   };
   // One look at a time and in order, so a question is asked after the edits made before it.

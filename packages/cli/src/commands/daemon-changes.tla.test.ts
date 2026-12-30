@@ -11,7 +11,7 @@ const named = { [files.a]: 'a', [files.b]: 'b' };
 replays('gives a list of what changed only when git read it after the question: $steps', cases, ({ steps }) => {
   const question = { kind: 'selection', name: 'q' } as const;
   const seen = moves();
-  const tracked = tracking(false);
+  const tracked = tracking();
   const hear = seen.heard;
   let whole = 0;
   let checking: ReturnType<typeof tracked.look> | undefined;

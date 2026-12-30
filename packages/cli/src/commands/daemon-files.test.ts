@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { daemonPlaces, type Question } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { answer, claim, questionsAt } from './daemon-files.js';
+import { claim, giveList, letGo, questionsAt, sayFailed } from './daemon-files.js';
 
 let cache: string;
 let index: string;
@@ -69,15 +69,15 @@ it('takes an answered question away, and writes in one whose update failed', () 
   writeFileSync(join(selections, 'a'), '');
   expect(questionsAt(index)).toHaveLength(3);
   expect(questionsAt(index)).toEqual(expect.arrayContaining([asked('a'), asked('b'), asking('a')]));
-  answer(index, asked('a'), true);
+  letGo(index, asked('a'));
   expect(readdirSync(selections)).toEqual(['a']);
-  answer(index, asking('a'), true);
-  answer(index, asked('b'), false);
+  letGo(index, asking('a'));
+  sayFailed(index, asked('b'));
   expect(readdirSync(questions).sort()).toEqual(['b']);
   expect(readFileSync(join(questions, 'b'), 'utf8')).not.toBe('');
   // Whoever asked may have given up and taken its question away.
-  answer(index, asked('gone'), false);
-  answer(index, asked('gone'), true);
+  sayFailed(index, asked('gone'));
+  letGo(index, asked('gone'));
   expect(questionsAt(index)).toEqual([asked('b')]);
   held.release();
 });
@@ -88,7 +88,7 @@ it('stops on a file it cannot read or write, rather than taking it for one that 
   mkdirSync(holder);
   mkdirSync(join(questions, 'a'));
   expect(() => held.keep()).toThrow();
-  expect(() => answer(index, asked('a'), false)).toThrow();
+  expect(() => sayFailed(index, asked('a'))).toThrow();
   held.release();
 });
 
@@ -96,13 +96,11 @@ it('takes away a question for the changed paths that it cannot write in, so whoe
   const target = join(cache, 'target');
   for (const folder of [questions, sources, selections]) mkdirSync(folder, { recursive: true });
   writeFileSync(target, '');
-  for (const updated of [true, false]) {
-    // No user can write in a directory, and root can in a read-only file.
-    mkdirSync(join(selections, '1-1'));
-    symlinkSync(target, join(selections, '1-2'));
-    answer(index, asking('1-1'), updated, 'paths');
-    answer(index, asking('1-2'), updated, 'paths');
-    expect(questionsAt(index)).toEqual([]);
-  }
+  // No user can write in a directory, and root can in a read-only file.
+  mkdirSync(join(selections, '1-1'));
+  symlinkSync(target, join(selections, '1-2'));
+  giveList(index, asking('1-1'), 'paths');
+  giveList(index, asking('1-2'), 'paths');
+  expect(questionsAt(index)).toEqual([]);
   expect(readFileSync(target, 'utf8')).toBe('');
 });

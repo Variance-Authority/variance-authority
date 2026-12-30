@@ -63,6 +63,13 @@ const started = async (): Promise<void> => {
   await vi.waitFor(() => expect(said).toContain('update 1: done'), { timeout: 30_000 });
 };
 
+const stopped = async (): Promise<void> => {
+  if (daemon.exitCode !== null || daemon.signalCode !== null) return;
+  const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
+  daemon.kill('SIGTERM');
+  await ended;
+};
+
 beforeAll(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'variance-daemon-')));
   cacheAt(join(root, 'node_modules/.cache/variance-authority'));
@@ -373,12 +380,6 @@ it('a question sees the installed packages replaced by a rename', async () => {
 }, 45_000);
 
 it('test runs stop making updates once an edit is indexed, though git lists the cache an update writes', async () => {
-  const stopped = async (): Promise<void> => {
-    if (daemon.exitCode !== null || daemon.signalCode !== null) return;
-    const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
-    daemon.kill('SIGTERM');
-    await ended;
-  };
   await stopped();
   cacheAt(join(root, 'cache'));
   await started();
@@ -399,6 +400,23 @@ it('test runs stop making updates once an edit is indexed, though git lists the 
   await stopped();
   rmSync(join(root, 'cache'), { recursive: true });
 }, 60_000);
+
+it('a runner in one folder of a repository is given no list by the daemon of that folder, and asks git itself', async () => {
+  await stopped();
+  const top = root;
+  root = join(top, 'src');
+  cacheAt(join(top, 'node_modules/.cache/folder'));
+  try {
+    await started();
+    write('price.ts', 'export const price = 4;\n');
+    const taken = await takenTree(root);
+    expect(taken.whole).toBe(true);
+    taken.close();
+  } finally {
+    await stopped();
+    root = top;
+  }
+}, 45_000);
 
 it('sees the edit before a question, and stops when the checkout is deleted, with its cache outside it', async () => {
   cacheAt(elsewhere);

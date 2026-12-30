@@ -145,7 +145,7 @@ export function questions(): Questions {
 }
 
 /** Decisions about the paths to check and the work each question must wait for. */
-export function tracking(partial: boolean) {
+export function tracking() {
   // Git is given at most this many names; past it, it reads the whole checkout.
   // Git takes longer for each name the more files it tracks. Naming 200 costs what a whole look does, 0.2 s, on 100,000 files, and a third of it on Kibana.
   const limit = 200;
@@ -165,14 +165,16 @@ export function tracking(partial: boolean) {
   return {
     /** The files known to differ from the commit, or that moved since that was checked. */
     known: (): readonly string[] => [...candidates ?? []],
+    /** Somebody asked `question`. Whether it waits for follow-ups that the last update left out. */
+    asked(question: Question): boolean {
+      runnerAskedLast = question.kind !== 'index';
+      if (question.kind === 'index') ordinary.add(question);
+      return question.kind === 'index' && sourceOnly;
+    },
+    /** What git is to be asked, for `question` or for none, once `paths` moved. */
     look(question: Question | undefined, paths: readonly Moved[] | undefined, at: number) {
-      const kind = question?.kind;
-      const runner = kind === 'selection';
-      if (question !== undefined) runnerAskedLast = kind !== 'index';
-      if (question !== undefined && kind === 'index') ordinary.add(question);
-      const followUps = kind === 'index' && sourceOnly;
       // Git's look at tracked files finds an unheard edit, and never an unheard new file: only a full listing does.
-      const due = !partial && at - reconciled > 600_000;
+      const due = at - reconciled > 600_000;
       if (paths === undefined || due) candidates = undefined;
       else for (const { path, rules } of paths) {
         if (gitInternal(path)) continue;
@@ -182,11 +184,11 @@ export function tracking(partial: boolean) {
         else candidates?.add(scope);
       }
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
-      const check = !partial && (runner || due || paths === undefined);
+      const check = question?.kind === 'selection' || due || paths === undefined;
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
       // A run is answered from what git tracks as it is on the disk, whatever a watcher told.
-      const sweep = !partial && question !== undefined && kind !== 'index';
-      return { names, followUps, sweep, paths: due ? undefined : paths?.map(({ path }) => path) };
+      const sweep = question !== undefined && question.kind !== 'index';
+      return { names, sweep, paths: due ? undefined : paths?.map(({ path }) => path) };
     },
     /** What git said of `names`: the list to give the runner that asked, undefined where git gave none. */
     checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number): string | undefined {

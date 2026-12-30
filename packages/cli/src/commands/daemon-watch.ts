@@ -125,6 +125,11 @@ export async function hearGit(root: string): Promise<GitHeard> {
   };
 }
 
+/** What git says differs from the commit. */
+interface Listed {
+  readonly changed: readonly string[];
+}
+
 /** What git read, and what moved beside it. */
 export interface Read<T> {
   readonly changes: T | undefined;
@@ -138,20 +143,26 @@ export interface Read<T> {
 export interface Unheard {
   /**
    * What git says about `told`, or about everything without it. A file is stamped before git reads it, so an edit
-   * after that is found by the next question. With `known`, every tracked file and those are looked at beside git,
-   * unless all were stamped just now.
+   * after that is found by the next question.
    */
-  read<T extends { readonly changed: readonly string[] }>(told: readonly string[] | undefined, known: readonly string[] | undefined, git: () => Promise<T | undefined>): Promise<Read<T>>;
+  read<T extends Listed>(told: readonly string[] | undefined, git: () => Promise<T | undefined>): Promise<Read<T>>;
+  /** The same, and every tracked file and those `known` are looked at beside git, for what moved and was not told. */
+  sweep<T extends Listed>(told: readonly string[], known: readonly string[], git: () => Promise<T | undefined>): Promise<Read<T>>;
 }
 
 export function unheard(root: string): Unheard {
   const files = filesSeen(root);
   return {
-    read: async (told, known, git) => {
+    read: async (told, git) => {
       const moved = await files.saw(told && [...told]);
-      const [changes, found] = await Promise.all([git(), told && known ? files.moved([...known]) : []]);
+      const changes = await git();
       // Git told of these just now, and each stays in the list that the next question has git read.
       if (told === undefined && changes !== undefined) await files.saw([...changes.changed]);
+      return { changes, moved, found: [] };
+    },
+    sweep: async (told, known, git) => {
+      const moved = await files.saw([...told]);
+      const [changes, found] = await Promise.all([git(), files.moved([...known])]);
       return { changes, moved, found: found ?? undefined };
     },
   };

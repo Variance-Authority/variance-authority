@@ -146,7 +146,7 @@ it('tries a failed update again when somebody asks, and not by itself', async ()
 
 
 it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a large batch', () => {
-  const state = tracking(false);
+  const state = tracking();
   const at = 1_000_000;
   const ask = (paths: string[] | undefined, time = at) => state.look(runner.a, withRules(paths), time).names;
   const clean = { changed: [], gone: [] };
@@ -162,23 +162,22 @@ it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a l
   expect(ask([], at + 600_001)).toBeNull();
   state.checked(clean, null, at);
   expect(ask(Array.from({ length: 201 }, (_, i) => String(i)))).toBeNull();
-  expect(tracking(true).look(runner.a, undefined, at).names).toBeUndefined();
 });
 
 it('keeps follow-ups pending for a question across a concurrent run', () => {
-  const state = tracking(false);
-  state.look(source.a, [], 1);
+  const state = tracking();
+  state.asked(source.a);
   expect(state.update()).toBe('--fast-index');
-  expect(state.look(index.a, [], 2).followUps).toBe(true);
-  state.look(runner.b, [], 3);
-  state.look(source.b, [], 4);
+  expect(state.asked(index.a)).toBe(true);
+  state.asked(runner.b);
+  state.asked(source.b);
   expect(state.update()).toBe('--wait');
   state.answered(index.a);
   expect(state.update()).toBe('--fast-index');
 });
 
 it('has a list for a runner as soon as git has read one, however long, and none where git failed', () => {
-  const state = tracking(false);
+  const state = tracking();
   const changes = { changed: ['edit'], gone: [] };
   state.look(runner.a, [], 1);
   expect(state.checked(changes, null, 2)).toBe(JSON.stringify(changes));
@@ -189,31 +188,31 @@ it('has a list for a runner as soon as git has read one, however long, and none 
 });
 
 it('rechecks a failed scan on the next runner question', () => {
-  const state = tracking(false);
+  const state = tracking();
   state.checked(undefined, null, 1);
   expect(state.look(undefined, [], 2).names).toBeUndefined();
   expect(state.look(runner.a, [], 3).names).toBeNull();
 });
 
 it('leaves the follow-ups out of its updates only while a runner was the last to ask', () => {
-  const state = tracking(false);
+  const state = tracking();
   expect(state.update()).toBe('--wait');
-  expect(state.look(index.a, [], 1).followUps).toBe(false);
+  expect(state.asked(index.a)).toBe(false);
   state.answered(index.a);
   expect(state.update()).toBe('--wait');
 
-  state.look(runner.a, [], 2);
+  state.asked(runner.a);
   expect(state.update()).toBe('--fast-index');
   state.look(undefined, withRules(['edit']), 3);
   expect(state.update()).toBe('--fast-index');
 
-  expect(state.look(index.b, [], 4).followUps).toBe(true);
+  expect(state.asked(index.b)).toBe(true);
   state.answered(index.b);
   expect(state.update()).toBe('--wait');
 });
 
 it('has git list again what no watcher told, or told before an update that may have read it too early', () => {
-  const state = tracking(false);
+  const state = tracking();
   // One may predate the daemon.
   expect(state.begins()).toBe(true);
   state.ends(true, true);
