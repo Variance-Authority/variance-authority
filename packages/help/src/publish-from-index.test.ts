@@ -173,7 +173,8 @@ describe('publishing the questions from the index', () => {
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
     write('packages/b/package.json', JSON.stringify({ name: 'b', exports: { '.': './src/index.ts', './again': './src/index.ts' } }));
 
-    expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN })).toMatchObject({ kept: false });
+    expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN }))
+      .toMatchObject({ kept: false, whole: "a package's manifest changed, or a package was added, removed or moved" });
   });
 
   it('publishes again for another checkout asking at the same index', async () => {

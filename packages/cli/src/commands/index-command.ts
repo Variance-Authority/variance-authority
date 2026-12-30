@@ -257,7 +257,7 @@ async function answerable(root: string, { path: index, readStartedAt, listing }:
     if (published === undefined || await publishedGeneration(root, index) !== published.generation) {
       return unmade(failed, `questions: not published: the value read back from ${at} is not the one this run wrote`);
     }
-    return `questions: published at ${at}`;
+    return `questions: published at ${at}${published.whole === undefined ? '' : ` (read whole: ${published.whole})`}`;
   } catch (error) {
     return unmade(failed, `questions: not published: ${error instanceof Error ? error.message : String(error)}`);
   }

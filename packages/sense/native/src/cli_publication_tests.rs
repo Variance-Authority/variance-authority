@@ -337,14 +337,15 @@ fn questions_over_a_layer_answer_as_a_cold_store_of_the_same_tree() {
     assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_some());
     assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
 
-    // A package gone and one come are a layer too: the order names the one, the masks the other.
+    // A package gone and one come are read whole: what the rows below answered for is another workspace.
     fs::remove_dir_all(Path::new(&fixture.root).join("packages/p20")).unwrap();
     fs::create_dir_all(Path::new(&fixture.root).join("packages/p00/src")).unwrap();
     edit("packages/p00/package.json", r#"{"name":"@fixture/p00","exports":"./src/index.ts"}"#);
     edit("packages/p00/src/index.ts", "import { seven } from '@fixture/p7';\n/** Reads the widget number twenty. */\nexport function widget20(): number { return seven; }\n");
     fixture.refresh();
-    fixture.publish();
-    assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_some());
+    let said = fixture.publish();
+    assert!(said.contains("read whole: a package's manifest changed, or a package was added, removed or moved"), "{said}");
+    assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_none());
     let names = ["widget20", "seven", "label20", "shared"];
     assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
 }
@@ -436,3 +437,6 @@ fn a_launcher_lists_again_where_another_writer_published_the_index_while_it_wait
     assert_eq!(waited, ["@fx/a"]);
     assert_eq!(names(&current), ["@fx/a", "@fx/b"]);
 }
+
+#[path = "help_update_tests.rs"]
+mod help_update;

@@ -438,11 +438,11 @@ fn publish(
         packages: manifests.packages.clone(),
         graph_digest: None,
         observed: None,
-        over: Some(at.clone()),
     };
     let mocking = Mocking::at(root, tsconfig, source::code_extensions());
     let encoded = help_publish::publish_index(
         index,
+        &at,
         options,
         &manifests.entries,
         manifests.targets.each_ref().map(Vec::as_slice),
@@ -468,7 +468,8 @@ fn publish(
         return Err(missing());
     }
     let grep = SourceTree::read(&tree, "").ok().and_then(|tree| grep_prepared(root, index, &tree));
-    Ok(format!("questions: published at {at}{}", grep.map_or_else(String::new, |line| format!("\n{line}"))))
+    let whole = encoded.whole.map_or_else(String::new, |why| format!(" (read whole: {why})"));
+    Ok(format!("questions: published at {at}{whole}{}", grep.map_or_else(String::new, |line| format!("\n{line}"))))
 }
 
 fn grep_prepared(root: &str, index: &str, tree: &SourceTree) -> Option<String> {

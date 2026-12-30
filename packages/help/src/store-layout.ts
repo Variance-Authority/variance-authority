@@ -15,7 +15,7 @@ import type { UseKind } from '@variance-authority/package/help';
 
 /** `FORMAT` and `VERSION` in `help_store.rs`. */
 const FORMAT = 'variance-authority-help-store';
-const VERSION = 12;
+const VERSION = 13;
 const WHAT = 'help store';
 
 export const USE_KINDS: readonly UseKind[] = ['source', 'test', 'story'];
@@ -37,7 +37,7 @@ export interface StoreHead {
    * is taken after the read, so it says neither.
    */
   readonly readStartedAt: string;
-  /** The export list as a set, as `encodeHelpStore` states it. */
+  /** Names the export list. Over a layer, a digest of the one under it and of the layer's rows, so equal lists published differently may differ. */
   readonly exportedDigest: string;
   /** The source manifest the value describes; absent when the value was read another way. */
   readonly indexDigest?: string;
