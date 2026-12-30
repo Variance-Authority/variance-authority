@@ -99,7 +99,10 @@ capture.
 
 `source.dirs` is what turns a component name into a `file:line`. It is optional;
 a path that matches no files is refused by name rather than producing a report
-where every component resolves to nothing.
+where every component resolves to nothing. A production build shortens component
+names, so the report lists a name such as `ne` where your source has `CheckoutPage`, and `ne`
+has no declaration to find. [Keep the names in the
+build](https://variance-authority.dev/docs/framework-reference#in-a-minified-production-build).
 
 ### 4. Write the run config
 
@@ -179,15 +182,10 @@ variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[
 fingerprints. [Selection and approval checks](https://variance-authority.dev/docs/ignores#accepting-a-shape-instead-of-silencing-it)
 are separate. Reserve `--all` for a report you reviewed in full.
 
-With `baselines.kind: "directory"`, commit the approved `.webp` and
-`.json` files under `.variance/baselines` after checking them. If your
-repository ignores `.variance/`, exclude its contents while keeping the
-baseline directory.
-
-```gitignore
-.variance/*
-!.variance/baselines/
-```
+The approved images are now under `.variance/baselines`, where the next run
+reads them. [Choose who keeps the
+baselines](https://variance-authority.dev/start/routes#choose-who-keeps-the-baselines),
+git or your CI cache, before you run this in CI.
 
 ### What you get
 

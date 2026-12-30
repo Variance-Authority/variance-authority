@@ -65,9 +65,9 @@ one answers.
   body edit marks the tests on the regions it moved; an edit to what the module
   does as it loads marks every test that loaded it. A marked test is partial,
   and a partial observation never justifies a skip.
-- **Whole, only by being unreadable.** A missing, corrupt or foreign-layout
-  recording is treated as absent, and the suite runs whole, which cannot produce
-  a wrong skip.
+- **Whole, only by being unreadable.** A recording that cannot be read stops the
+  command with an error; delete it and record again. With no recording, the test
+  files that import a changed file run.
 
 ## Combine CI shard records
 

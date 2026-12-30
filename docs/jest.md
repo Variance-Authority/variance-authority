@@ -28,8 +28,8 @@ Jest does not say which config file it loaded, so name it as a precondition:
 { "suites": { "unit": { "kind": "unit", "before": ["jest.config.mjs"] } } }
 ```
 
-Save that as `variance.config.json`, run `npx jest` once to write the record,
-change a source file, and run again:
+Save that as `variance.config.json` and commit this setup. Then run `npx jest`
+once to write the record, change a source file, and run again:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npx jest
@@ -97,6 +97,7 @@ have](start-unit.md) sets it up, with no wrap needed.
 
 ## Go further
 
+- [Select in GitHub Actions](review-coverage.md#add-the-job), with `test: npx jest`.
 - [Record Jest journeys without selecting tests](../packages/sense/README.md#record-jest-journeys-without-selecting-tests), with `withJourneyCoverage`.
 - [A result a cache returned](selecting.md#a-result-a-cache-returned): the one gap inside a Jest file.
 - [What a skipped test promises](selection-safety.md): the rule behind each Jest skip.

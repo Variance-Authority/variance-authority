@@ -78,6 +78,25 @@ at it.
 [every reason it opens no revert](https://github.com/Variance-Authority/action#when-no-revert-is-opened),
 and [what each verdict means](cli-reference.md#culprit-why-a-run-on-a-branch-went-red).
 
+At your own checkout, run the failing test once with your [wrapped
+runner](test-an-edit.md#wrap-once-then-set-one-variable), so that the record
+holds it. Then name the last commit where it passed, and the test:
+
+```bash
+npx variance covering --since 63fe485 --cases test/tax.test.ts
+```
+
+The answer lists the changed files the test ran, with the merges that changed
+each. Those merges are suspects, not a verdict:
+
+```text
+src/tax.ts
+  changed by 43a556fd91c4 Merge reduced-rate: change the tax rate
+```
+
+[Asking from a failing test](cli-reference.md#asking-from-a-failing-test)
+explains the rest of the answer.
+
 ## 5. Check the revert, merge it, and wait for main to pass
 
 The step never merges the revert. The agent or person who answers it checks that

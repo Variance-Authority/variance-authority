@@ -20,9 +20,10 @@ import { withTestSelection } from '@variance-authority/sense/vitest';
 export default withTestSelection(defineConfig({ test: { include: ['src/**/*.test.ts'] } }));
 ```
 
-Run `npx vitest run` once, as you always do, and that run writes the record.
-Your plugins, setup files, reporters and classic coverage setup stay as they
-are. Change a source file and run again with one variable set:
+Commit this setup, then run `npx vitest run` once, as you always do. That run
+writes the record; one made before the commit is not used to select. Your
+plugins, setup files, reporters and classic coverage setup stay as they are.
+Change a source file and run again with one variable set:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npx vitest run
@@ -91,6 +92,8 @@ to a Vitest browser-mode test](start-vitest-browser.md). Neither needs the wrap.
 
 ## Go further
 
+- [Select on pull requests in GitHub Actions](review-coverage.md#add-the-job), with `test: npx vitest run`, and
+  [choose where to keep the record](record-lifecycle.md#choose-by-your-situation).
 - [Options on the Vitest seam](../packages/sense/README.md#options-on-the-vitest-seam): every option of the wrap.
 - [A record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file), for `isolate: false`.
 - [What a skipped test promises](selection-safety.md): the rule behind each Vitest skip.

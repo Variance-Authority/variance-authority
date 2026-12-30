@@ -13,10 +13,10 @@ the record, so your next edit is measured from what ran last.
 
 ## Try a recorded edit
 
-Wrap the runner configuration once and run the suite once. That run writes the
-[record](execution-record.md): which test file executed which lines of which
-module, at which commit, kept in [your cache](cache.md). By default the cache
-is inside the checkout under `node_modules/.cache/variance-authority`.
+Wrap the runner configuration once, commit it, and run the suite. That run
+writes the [record](execution-record.md): which test file executed which lines
+of which module, at which commit, kept in [your cache](cache.md). By default the
+cache is inside the checkout under `node_modules/.cache/variance-authority`.
 From then on, each edit costs one variable in front of the command you already
 run:
 
@@ -57,8 +57,9 @@ starts any of them, and print one line to stderr first:
 - `selected 12 of 340` — twelve test files run.
 - `selected none of 340, so none of them runs: the change reached none of
   them` — your edit reached no recorded test.
-- `declined:` and a reason — the record could not answer this edit, and every
-  file runs.
+- `declined:` and a reason — the edit changed a file the suite names in
+  `before`, or a package that file loads, and [every file
+  runs](#when-the-record-cannot-answer).
 
 To check the wrap took, run `variance doctor --config variance.config.json`
 after one run. For each of the
@@ -223,7 +224,7 @@ ways:
 - **Some tests run.** The run prints `selected 1 of 340`, runs that file, and
   exits with its result.
 - **Every test runs.** The run prints `declined:` and a reason: the edit
-  changed a file the suite names in `before`, as
+  changed a file the suite names in `before`, or a package that file loads, as
   [below](#when-the-record-cannot-answer).
 
 When a run keeps or leaves out a test you did not expect, ask why.
@@ -295,8 +296,8 @@ changed file, and is left out otherwise. The same holds for the whole suite
 [before the first recorded run](selection-safety.md#before-the-first-recorded-run)
 and when the record cannot be used; the first line names the reason. Only a
 change to a file the suite names in
-[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
-prints `declined:` and runs every file.
+[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
+or to a package that file loads, prints `declined:` and runs every file.
 [What a skipped test promises](selection-safety.md) lists each doubt, and the
 changed files that keep no test. If a test reads a fixture with `fs`, name it in
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs

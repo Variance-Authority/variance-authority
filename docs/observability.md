@@ -419,10 +419,10 @@ next job something to read:
   that path in git. The record carries the run's cases too, so there is no
   second file to upload.
 
-A missing, foreign or corrupt file is read as an absent record rather than an
-empty one, so a job that restored nothing runs the whole suite. Deleting the
+A job that restored nothing runs [the test files that import a changed
+file](selection-safety.md#before-the-first-recorded-run). Deleting the
 directory is the whole recovery procedure, for a stale record and a corrupt one
-alike, and costs one full run.
+alike; the next full run writes the record again.
 
 ## What the suite is for afterwards
 

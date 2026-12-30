@@ -78,8 +78,9 @@ export default withTestSelection(
 );
 ```
 
-Run the suite once as you normally would. That run writes a **snapshot**: a
-binary record of which test file covered which probed region of which module.
+Commit this setup, then run the suite once as you normally would. That run
+writes a **snapshot**: a binary record of which test file covered which probed
+region of which module. One made before the commit is not used to select.
 From then on, the runner can skip what a diff cannot reach.
 
 ### Let the runner skip them
@@ -372,9 +373,9 @@ cannot be read, every test on a moved region is marked. An observation is comple
 passes; a focused, skipped, or failed run is partial, contributes its
 crossings, and can never justify a skip.
 
-**Invalidated whole** only by being unreadable: a missing, corrupt, or
-foreign-layout snapshot is treated as absent, which costs a full suite and
-cannot produce a wrong skip. Delete the digest directory to force that.
+**Invalidated whole** only by being unreadable, which stops the selection with
+an error. Delete the digest directory to start again: until a run writes the next snapshot, [the test files that import a
+changed file run](https://variance-authority.dev/docs/selection-safety#before-the-first-recorded-run).
 
 ## What selects what
 
