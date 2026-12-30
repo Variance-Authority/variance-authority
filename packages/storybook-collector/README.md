@@ -475,10 +475,6 @@ same story shown again at another size.
 - **The index cannot be read:** build Storybook first and check
   `subjects.index`. The collector reads `index.json`; it does not discover a
   `.storybook` directory.
-- **The Storybook at `baseUrl` does not answer:** when nothing listens at that
-  address, `variance run` prints `nothing is listening at <origin>` and exits
-  `2`. Start Storybook before the run, or leave `baseUrl` out to have the built
-  directory served.
 - **A story times out:** verify the `ready` key is the Storybook story id and
   that the selector is attached only after the intended UI is complete.
 - **A story is refused as still waiting:** the named Suspense boundary never
