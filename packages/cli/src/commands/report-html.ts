@@ -410,8 +410,11 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
         `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects where this shape is the whole change, and a single decision settles them.">${settles}<em>/${touches}</em></span>` +
         '</div>' +
         `<div class="fp">${copy(change.fingerprint)}</div>` +
+        (settles === 0
+          ? '<p class="note">Something else moved in every subject here too: accept each one by name.</p>'
+          : '') +
         '<div class="cmds">' +
-        cmd(`variance accept --shape ${change.fingerprint}`) +
+        (settles === 0 ? '' : cmd(`variance accept --shape ${change.fingerprint}`)) +
         cmd(ignoreSnippet(change), 'ignore rule') +
         '</div>' +
         `<div class="subs">${change.subjects
