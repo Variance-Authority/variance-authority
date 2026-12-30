@@ -272,7 +272,8 @@ question refuses in one line that names `variance index`. Of a file written
 after the generation's read, an answer gives what the generation recorded: its
 names, and none of its text.
 
-While `variance daemon` runs in the checkout, a question first waits until the
+While a daemon runs in the checkout, started by `variance daemon` or by
+[`daemon` in the config](source-index.md#running-it-with-your-agent), a question first waits until the
 index covers every change made before it, and then answers. You run nothing
 after an edit. [Keeping it current](source-index.md#keeping-it-current) says
 how, and what a question does when the daemon stops.
@@ -3839,6 +3840,7 @@ The remaining top-level keys:
 | `typescript.tsconfig` | `"auto"` (default) resolves runtime imports through files and package manifests. An unresolved package can use `customConditions` from the checkout's root `tsconfig.json`, then an explicit matching `paths` entry if the package still has no target. Both settings can come from `extends`. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to both kinds of import. `false` disables project mappings and custom conditions. `variance doctor` lists configs with `paths`, `baseUrl` or `customConditions`. Read only from the root `variance.config.json` |
 | `conventions.next` | `true` (default) names routes in `variance ask orient --roles` by the Next.js file convention, in packages that depend on `next` or `vinext`; `false` names none. Read only from the file at the repository root |
 | `conventions.react-router`, `conventions.tanstack-router` | `true` (default) names routes in `variance ask orient --roles` by the table an application gives its router, in packages that depend on `react-router` or `react-router-dom`, and on `@tanstack/react-router`; `false` names none. Read only from the file at the repository root |
+| `daemon` | `true` runs [the daemon that keeps the source index current](source-index.md#running-it-with-your-agent) while an agent is connected to `variance serve`, except in CI and with `--just-answer`. `false` (default) starts none. `variance daemon` works with either. Read only from the file at the repository root |
 | `alone.limit` | how many changed subjects a run re-collects to investigate a change. Zero disables second readings and conflicts with `run --flakes`. A positive value enables sweeps over their full scope. |
 
 `history.token`, and `baselines.token` on a remote store, take either a literal

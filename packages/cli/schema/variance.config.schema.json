@@ -240,6 +240,11 @@
         }
       }
     },
+    "daemon": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether `variance serve` runs the daemon that keeps the source index current while an agent is connected. None is started in CI or with `--just-answer`. Read only from the variance.config.json at the repository root."
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,

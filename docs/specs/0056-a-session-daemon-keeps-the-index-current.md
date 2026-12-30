@@ -2,7 +2,8 @@
 
 **Built:** `variance daemon`, in `packages/cli/src/commands/daemon*.ts`, and the
 wait of a question, in `packages/sense/native/src/cli_daemon.rs`.
-**Missing:** anything that starts the daemon with an agent's session.
+`daemon: true` in the root config runs it with an agent's session, in
+`packages/cli/src/commands/serve-connection.ts`.
 
 ## 1. The promise
 
@@ -138,4 +139,4 @@ it. An agent's shell that starts it in the background exits at once.
 
 - A second way to update an index: the daemon only schedules `variance index`.
 - Holding an index in the daemon's memory.
-- Starting the daemon from a question.
+- Starting the daemon from a question, or where the config does not ask for it.

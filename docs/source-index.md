@@ -32,7 +32,9 @@ files:
 variance daemon
 ```
 
-It runs until you stop it, one per checkout, and needs no config. While it runs
+It runs until you stop it, one per checkout, and needs no config; to have it
+run with your agent instead, [turn it on in the config](#running-it-with-your-agent).
+While it runs
 you never need `variance index`: it updates the index once when it starts and
 again after files change, and prints a line such as `update 3: done in 240 ms`
 each time. A question from `variance ask` or from an MCP server in the same
@@ -47,6 +49,37 @@ The daemon can run outside an agent's sandbox while the agent's questions and
 test runs stay inside it. The sandbox has to let them write in the cache folder
 that holds the index, `node_modules/.cache/variance-authority` unless you moved
 it, because each one leaves a small file there for the daemon to answer.
+
+### Running it with your agent
+
+Nothing starts the daemon by itself. To have it run whenever an agent works in
+the checkout, set `daemon` in the `variance.config.json` at the repository root:
+
+```json
+{ "daemon": true }
+```
+
+and [connect your agent to `variance serve`](agent-workspace-api.md#add-the-mcp-server).
+The daemon runs while that connection is open and stops with it. With several
+agents in one checkout, one connection runs it, and when that one closes another
+takes over. None is started in CI or with `--just-answer`.
+
+`false` means the same as leaving the key out: only `variance daemon`, typed by
+somebody, runs one.
+
+Turn it on for a repository of tens of thousands of files, where looking
+through the checkout is slow, or where agents ask `variance ask` right after an
+edit. This is how long a test run takes to learn which files changed:
+
+| Files in the repository | Looking through the checkout | Asking the daemon |
+|---|---|---|
+| 134,816 | 1,030 ms | 102 ms |
+| 100,084 | 290 ms | 94 ms |
+| 3,084 | 10 ms | 38 ms |
+
+Leave it off in a small repository, where asking costs more than looking.
+
+### How it behaves
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.

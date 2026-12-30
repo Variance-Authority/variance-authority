@@ -4,11 +4,10 @@
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { stageableChanges, stageableChangesAmong } from '@variance-authority/sense/checkout';
-import { daemonPlaces, indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
-import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
+import { indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { machine, moves, tracking, type Look, type Looked, type Step } from './daemon.js';
-import { claim, giveList, letGo, sayFailed } from './daemon-files.js';
-import { hearGit, hearTree, unheard, withRules, type Watcher } from './daemon-watch.js';
+import { claim, giveList, letGo, sayFailed, type Claim } from './daemon-files.js';
+import { hearGit, hearTree, unheard, withRules } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -16,15 +15,34 @@ const BATCH = 100;
 /** Start this program again with `argv`. Only the program can hand this over, because only it knows what to run. */
 export type Launch = (argv: readonly string[], options: SpawnOptions) => ChildProcess;
 
-export async function runDaemon(root: string, launch: Launch, streams: { readonly out: (text: string) => void; readonly err: (text: string) => void }): Promise<ExitCode> {
+export interface DaemonStreams {
+  readonly out: (text: string) => void;
+  readonly err: (text: string) => void;
+}
+
+/**
+ * Keep the checkout at `root` until `lifetime` ends or the checkout is gone, both `ended`. `busy`: another daemon
+ * keeps it already. `displaced`: another took it over. What it cannot go on after rejects, with the checkout let go.
+ */
+export async function runDaemon(root: string, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'busy' | 'displaced'> {
   const index = sourceIndexPath(root);
   const claimed = claim(index, root);
-  if (claimed === undefined) {
-    streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).hold}\n`);
-    return EXIT_OPERATOR;
+  if (claimed === undefined) return 'busy';
+  try {
+    return await keep(root, index, claimed, launch, streams, lifetime);
+  } finally {
+    claimed.release();
   }
+}
+
+async function keep(root: string, index: string, claimed: Claim, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'displaced'> {
   const seen = moves();
   const git = await hearGit(root);
+  let stop!: (how: 'ended' | 'displaced') => void;
+  let fail!: (error: unknown) => void;
+  const stopped = new Promise<'ended' | 'displaced'>((resolve, reject) => { stop = resolve; fail = reject; });
+  // A failure before the wait below is still thrown there.
+  stopped.catch(() => undefined);
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
@@ -54,7 +72,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     }
     if (next === undefined) return;
     clearTimeout(rest);
-    if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now())));
+    if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now()))).catch(fail);
     else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
   };
 
@@ -82,27 +100,20 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const lookNow = (question?: Question): void => {
     clearTimeout(soon);
     soon = undefined;
-    looks = looks.then(() => look(question));
+    looks = looks.then(() => look(question)).catch(fail);
   };
   const tell = (paths: readonly string[] | undefined): void => {
     seen.heard(paths);
     soon ??= setTimeout(() => lookNow(), BATCH);
   };
 
-  let tree: Watcher;
-  try {
-    tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
-  } catch (error) {
-    claimed.release();
-    throw error;
-  }
+  const tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
   lookNow();
-  let stop = (): void => undefined;
   const beat = setInterval(() => {
     const kept = claimed.keep();
     if (kept === 'taken' || kept === 'gone') {
       streams.err(kept === 'gone' ? `The checkout at ${root} is gone; its daemon stops\n` : 'Another daemon keeps this checkout now; this one stops\n');
-      return stop();
+      return stop(kept === 'gone' ? 'ended' : 'displaced');
     }
     tree.beat(kept === 'again');
     // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
@@ -111,15 +122,20 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
 
-  await new Promise<void>((resolve) => { stop = resolve; for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()); });
-  stopping = true;
-  tree.close();
-  clearTimeout(soon);
-  clearInterval(beat);
-  clearTimeout(rest);
-  child?.kill();
-  claimed.release();
-  return EXIT_CLEAN;
+  const end = (): void => stop('ended');
+  lifetime.addEventListener('abort', end, { once: true });
+  if (lifetime.aborted) end();
+  try {
+    return await stopped;
+  } finally {
+    lifetime.removeEventListener('abort', end);
+    stopping = true;
+    tree.close();
+    clearTimeout(soon);
+    clearInterval(beat);
+    clearTimeout(rest);
+    child?.kill();
+  }
 }
 
 /** Update the source index and, for ordinary questions, the follow-ups too. With `again`, git lists every file, not only what Watchman says moved. */

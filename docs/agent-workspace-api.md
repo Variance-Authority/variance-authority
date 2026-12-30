@@ -95,7 +95,20 @@ path twice: `"args": ["--prefix", "/path/to/repo", "variance-authority-help",
 If you have `variance.config.json` and a readable report, `variance serve`
 offers these workspace tools alongside the report tools. At startup it reads
 the configured report or a [shared report](sharing.md#a-checkout-with-no-run-of-its-own).
-Use the workspace server above for a checkout without a report.
+If your config names no report and nothing to render, `variance serve` offers the
+workspace tools alone.
+
+Where the config sets [`"daemon": true`](source-index.md#running-it-with-your-agent),
+connect `variance serve` and not the workspace server above: `variance serve`
+is the one that runs the daemon. It needs `@variance-authority/cli` installed:
+
+```json
+{
+  "mcpServers": {
+    "variance": { "command": "npx", "args": ["variance", "serve"] }
+  }
+}
+```
 
 Check the entry before you open the client. This launches it from the same
 file and asks for the tools. It starts the server in the directory you run it

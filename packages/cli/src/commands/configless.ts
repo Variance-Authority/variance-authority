@@ -170,9 +170,14 @@ export async function answerConfigless(
     // About a checkout, not a project: the index it keeps is read by questions
     // that need no config either.
     case 'daemon': {
-      const { runDaemon } = await import('./daemon-run.js');
       if (streams.launch === undefined) throw new OperatorError('`variance daemon` runs from the command line only');
-      return await runDaemon(process.cwd(), streams.launch, streams);
+      const { runDaemon } = await import('./daemon-run.js');
+      const lifetime = new AbortController();
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => lifetime.abort());
+      if (await runDaemon(process.cwd(), streams.launch, streams, lifetime.signal) !== 'busy') return EXIT_CLEAN;
+      const { daemonPlaces, sourceIndexPath } = await import('@variance-authority/sense/source-index');
+      streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(sourceIndexPath(process.cwd())).hold}\n`);
+      return EXIT_OPERATOR;
     }
 
     // Evidence named on the command line, and nothing else consulted: the paths

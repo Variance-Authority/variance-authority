@@ -19,6 +19,7 @@ import { OperatorError } from './exit.js';
 import { said } from './here.js';
 import { parseConfig, parseOptionalSettings, type Config } from './config.js';
 import { knownSettings, RENDER_SETTINGS } from './config-settings.js';
+import { parseDaemon } from './config-declared.js';
 import { checkCarriers } from './config-placement.js';
 
 /**
@@ -31,7 +32,7 @@ import { checkCarriers } from './config-placement.js';
 export async function loadConfig(path: string): Promise<Config> {
   const { value, source, baseDir } = await readConfig(path);
   const config = parseConfig(value, { source, baseDir });
-  const { cacheRoot, atRoot, suites } = rootAnswers(value as Record<string, unknown>, config.cacheRoot, { source, baseDir });
+  const { cacheRoot, atRoot, suites, daemon } = rootAnswers(value as Record<string, unknown>, config.cacheRoot, { source, baseDir });
   // Inherited like the suites: what every suite rests on is declared once, at the
   // root, and a member config runs those suites. `beforeOf` answers empty only
   // for a root that declares none, since a declared list is never empty.
@@ -40,26 +41,28 @@ export async function loadConfig(path: string): Promise<Config> {
     ...config,
     cacheRoot,
     ...(suites === undefined ? {} : { suites }),
+    ...(daemon === undefined ? {} : { daemon }),
     ...(before === undefined || before.length === 0 ? {} : { before }),
   };
 }
 
 /**
- * The cache of a file that renders nothing, or `undefined` for a file that
+ * What a file that renders nothing answers, or `undefined` for a file that
  * renders, or tries to: {@link loadConfig} is the one that answers those.
  *
- * Only `doctor` asks. Every other command that reads a project needs the render
- * settings, and the ones that do not read no project file at all. What the file
+ * For the commands that have an answer without a render: `doctor`, a suite's
+ * record, and `serve`, which then serves the source questions alone. What the file
  * does name is held to every rule it would meet beside the render settings: a typo
  * in `subjects` must not turn a file that renders into one that quietly does not.
  */
-export async function loadRenderless(path: string): Promise<Pick<Config, 'cacheRoot'> | undefined> {
+export async function loadRenderless(path: string): Promise<Pick<Config, 'cacheRoot' | 'daemon'> | undefined> {
   const { value, source, baseDir } = await readConfig(path);
   const options = { source, baseDir };
   const settings = knownSettings(value, options);
   if (RENDER_SETTINGS.some((key) => key in settings)) return undefined;
   const { cacheRoot: named } = parseOptionalSettings(settings, options);
-  return { cacheRoot: rootAnswers(settings, named, options).cacheRoot };
+  const { cacheRoot, daemon } = rootAnswers(settings, named, options);
+  return { cacheRoot, ...(daemon === undefined ? {} : { daemon }) };
 }
 
 /**
@@ -71,7 +74,7 @@ function rootAnswers(
   settings: Record<string, unknown>,
   named: string | undefined,
   options: ParseOptions,
-): { cacheRoot: string; atRoot: boolean; suites: ReturnType<typeof declaredSuites> } {
+): { cacheRoot: string; atRoot: boolean; suites: ReturnType<typeof declaredSuites>; daemon: boolean | undefined } {
   const { source, baseDir } = options;
   // The test runners find the cache from the repository alone, so a
   // `cacheRoot` in any other file would be a second answer only this command
@@ -85,7 +88,7 @@ function rootAnswers(
         'looks for it; this file is not that one, so set it there',
     );
   }
-  // The same rule for `suites`, `before`, `entrypoints`, `tiers`, `typescript` and `conventions`, compared by file rather than
+  // The same rule for `suites`, `before`, `entrypoints`, `tiers`, `typescript`, `conventions` and `daemon`, compared by file rather than
   // by value: two files declaring the same suites today are two places to
   // change tomorrow.
   const atRoot = realpathSync(baseDir) === realpathSync(repositoryRoot(baseDir));
@@ -144,6 +147,14 @@ function rootAnswers(
         'looks for it; this file is not that one, so set it there',
     );
   }
+  if (settings['daemon'] !== undefined && !atRoot) {
+    throw new ConfigError(
+      source,
+      'daemon',
+      'is read from the variance.config.json at the repository root, because one daemon keeps the whole ' +
+        'checkout; this file is not that one, so set it there',
+    );
+  }
   const suites = declaredSuites(baseDir);
   // Again once the root's suites are in, against the file they came from: a
   // suite carries to the root's `share`, which `share --suite` and `select` read
@@ -155,7 +166,8 @@ function rootAnswers(
       { source: said(root.file), baseDir: dirname(root.file) },
     );
   }
-  return { cacheRoot, atRoot, suites };
+  const daemon = root === undefined ? undefined : parseDaemon(root.value['daemon'], { source: said(root.file), baseDir: dirname(root.file) });
+  return { cacheRoot, atRoot, suites, daemon };
 }
 
 /** The file as JSON, with what a refusal of it says and what its paths resolve against. */

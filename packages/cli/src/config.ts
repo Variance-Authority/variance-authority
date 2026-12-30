@@ -186,6 +186,9 @@ export interface Config extends RestsOn, PageRegion {
   /** The cache directory; `loadConfig` always sets it, from `cacheRootFor`. */
   readonly cacheRoot?: string;
 
+  /** Whether `variance serve` keeps this checkout's daemon; `loadConfig` sets it, from the repository root's file. */
+  readonly daemon?: boolean;
+
   readonly alone?: AloneConfig;
 
   /**

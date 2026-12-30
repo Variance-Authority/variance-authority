@@ -57,8 +57,13 @@ MCP waits until the index covers every change made before it. When the daemon ca
 update the index, or takes over 30 seconds, the answer comes from the last index. Over MCP its
 `Snapshot` line says why, and `variance ask` says it on stderr.
 
+`"daemon": true` in the root `variance.config.json` runs that daemon while an MCP
+client is connected to `variance serve`, so nobody starts it by hand; not in CI,
+and not with `--just-answer`. It pays in a repository of tens of thousands of
+files. In one of a few thousand a test run finds its changed files faster alone.
+
 For sandboxed tests, start `variance daemon` once at the repository root on the
-host and run tests as usual in the sandbox. They meet in the cache, which is in
+host, or set `daemon` where the client runs MCP servers outside the sandbox, and run tests as usual in the sandbox. They meet in the cache, which is in
 the checkout by default; where you set `VARIANCE_AUTHORITY_CACHE`, set it alike
 in both shells.
 
