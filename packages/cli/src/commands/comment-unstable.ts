@@ -1,7 +1,7 @@
 import type { CommentLimits } from './comment.js';
 import { NO_RECORD, type UnstableSubject } from '@variance-authority/report';
 import type { Docket } from './docket.js';
-import { code, count } from './comment-text.js';
+import { cappedItems, code, count } from './comment-text.js';
 
 /**
  * The subjects that disagreed with themselves, above the fold.
@@ -16,8 +16,6 @@ import { code, count } from './comment-text.js';
 export function unstableBlocks(docket: Docket, limits: CommentLimits): readonly string[] {
   if (docket.unstable.length === 0) return [];
 
-  const shown = docket.unstable.slice(0, limits.causes);
-  const hidden = docket.unstable.length - shown.length;
   // Said once when no subject has a record; per subject only when some do.
   const unrecorded = docket.unstable.every((entry) => entry.record === undefined);
 
@@ -28,8 +26,7 @@ export function unstableBlocks(docket: Docket, limits: CommentLimits): readonly 
         'between, and the two readings disagreed. Neither a change nor a pass, and `accept` ' +
         'refuses it: make it read the same way twice, or exclude it.' +
         (unrecorded ? ` ${NO_RECORD}.` : ''),
-      ...shown.map((entry) => unstableItem(entry, unrecorded)),
-      ...(hidden === 0 ? [] : [`- ${hidden} more in the run report.`]),
+      ...cappedItems(docket.unstable, limits.causes, (entry) => unstableItem(entry, unrecorded)),
     ].join('\n'),
   ];
 }
