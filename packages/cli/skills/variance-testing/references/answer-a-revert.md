@@ -1,8 +1,8 @@
 # Answer a revert opened for a red main branch
 
 `Variance-Authority/action/revert` opened a pull request that reverts one merge,
-and its text names the tests that fail with the merge and pass without it. The
-action never merges it. These steps decide whether to, and prove that it worked.
+and its text names the tests that fail with the merge, and says whether each one
+passes without it or is not there without it. The action never merges the revert. These steps decide whether to, and prove that it worked.
 They have not been followed from start to end on a real repository.
 
 Nobody can approve their own pull request, so where your main branch requires an
@@ -27,16 +27,17 @@ approval, the account or app you approve with is not the one that opened the rev
    open a revert of one merge: close one of them. If a fix is open, leave the choice
    to its author.
 3. **The change can be taken out.** Read `gh pr diff <revert>`, and the commits that
-   came after the merge with `git log <merge>..origin/main -- <its files>`. Stop, and
-   give the revert to a person, when:
-   - it deletes a migration: the revert removes the file, and leaves the data as
-     the migration made it
-   - later work uses what it removes. `variance ask uses --name <name>` lists the
-     files that import a name
+   came after the merge with `git log <merge>..origin/main -- <its files>`.
+   - When later work uses what the revert removes, do not merge it. Open a pull request
+     that fixes the test instead. `variance ask uses --name <name>` lists the files that
+     import a name.
+   - When the revert deletes a migration, give it to a person. The data stays as the
+     migration made it, and the repository does not show whether it ran.
 4. **Its own checks passed, and one of them ran the test.** Wait for
    `gh pr checks <revert> --watch`, then find the test's file in the log of the job that
    runs it. A selection can leave the file out, and a check that did not run it
-   shows nothing about it. Checks that wait for an approval have not run: somebody
+   shows nothing about it. When the merge added the test, the revert removes it, so
+   look for the job that ran it on `main`, and that it passes. Checks that wait for an approval have not run: somebody
    with write access approves them first.
 
 ## Merge it
@@ -51,37 +52,46 @@ gh pr merge <revert> --squash
 Use the merge method the repository allows: `--squash`, `--merge` or `--rebase`. On
 a branch with a merge queue, leave it out, and the command puts the pull request in
 the queue. Never pass `--admin`, which skips the checks and the queue. When GitHub
-refuses, give the revert to a person.
+refuses because you lack a permission, give the revert to a person who has it.
 
 ## After it is merged
 
 Wait until the revert is merged, then for the first finished run of `main` whose commit
 contains it. A merge queue can land several pull requests in one run. Find the test in
-its log:
+its log. A run that was cancelled, or did not run the test, shows nothing: take the next
+one.
 
 ```bash
 gh pr view <revert> --json state,mergeCommit
 gh run list --branch main --workflow <workflow> --limit 20
 ```
 
-- **The test passes.** Tell the author, on the pull request that was reverted: the
-  test, the command that runs it, and the revert. To land the change again, the
-  author runs `gh pr revert <revert>`, pushes the fix to the branch that makes, and
-  merges it once the test passes.
-- **The test still fails.** Keep the revert: the test failed with that change and passed
+- **The test passes, or the revert removed it and its job passes.** Tell the author, on
+  the pull request that was reverted: the test, the command that runs it, and the
+  revert. Then the change can come back, fixed, as an ordinary pull request:
+  `gh pr revert <revert>` makes its branch, and the fix goes on top. Do that yourself
+  when you can fix it and the author has not started.
+- **The test still fails.** Keep the revert: the search ran the test with that change and
   without it, and a later red run does not undo that. The action searched the new run
   too, so read its verdict in the summary of the failed job:
-  - `flake`: run the failed job again.
-  - `commit`, and it names another merge: the action opened a revert of that one, or the
-    summary says why not. Start again from the first step.
+  - `flake`: run the failed job again, once. If it fails again, the test is flaky: fix it
+    in a pull request of its own.
+  - `commit`, and it names another merge: answer the revert the action opened, from the
+    first step. When the summary says why it opened none, fix the test in a pull
+    request.
   - `commit`, and it names the merge you reverted: a later merge breaks the test too,
-    and the search cannot name it. Give the failure to a person.
-  - anything else, or no verdict: give the failure to a person.
+    and the search cannot name it. Run the test on the commits between the two, find that
+    merge, and fix it in a pull request.
+  - `environment`, `order`, `undecided`, or no verdict: read the log, and fix the cause
+    when it is in the repository.
+
+  Give the failure to a person when you cannot make the test fail yourself, or when the
+  cause is outside the repository. Say what you ran and what it showed.
 
 ## When to stop
 
 - **After one failure you gave to a person.** Merge no other revert until they have
-  answered. Whether to put the change back is theirs to decide.
+  answered, because the branch is red for a reason you could not find.
 - **When somebody switches you off.** They revoke every token you can merge with, or
   suspend its app. Revoking only the one that approves is not enough on a branch that
   requires no approval. The action still opens reverts, with its own token, and each one
