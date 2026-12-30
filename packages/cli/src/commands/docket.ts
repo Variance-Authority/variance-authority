@@ -74,10 +74,10 @@ export interface Group {
   readonly subjects: readonly string[];
 }
 
-/** Subjects that logged one error, whatever their verdicts. A subject is in one for each error it logged. */
+/** Subjects that logged the same errors, whatever their verdicts. A subject is in one of these at most. */
 export interface Errored {
-  /** Plain text, some of it from the page under test. */
-  readonly message: string;
+  /** The messages, plain text that can hold text from the page under test. */
+  readonly because: string;
   readonly subjects: readonly string[];
 }
 
@@ -145,8 +145,6 @@ export interface Docket {
    * when the images agree: they agree about less than the whole subject.
    */
   readonly errored: readonly Errored[];
-  /** Subjects in {@link Docket.errored}, each counted once. */
-  readonly erring: number;
   readonly excluded: number;
   /**
    * Subjects this change provably cannot reach.
@@ -195,7 +193,6 @@ export function docketOf(report: CliRunReport): Docket {
   let reviewable = 0;
   let fresh = 0;
   let promotable = 0;
-  let erring = 0;
   let collateralRegions = 0;
   let collateralPixels = 0;
   let unrecorded = 0;
@@ -209,8 +206,7 @@ export function docketOf(report: CliRunReport): Docket {
     }
 
     const messages = new Set(errorsOf(observation).map((logged) => logged.message));
-    if (messages.size > 0) erring += 1;
-    for (const because of messages) errors.push({ label: 'error', because, subject: observation.subject });
+    if (messages.size > 0) errors.push({ label: 'error', because: [...messages].join('; '), subject: observation.subject });
 
     const identity = observation.signals?.identity;
     if (identity !== undefined) {
@@ -323,8 +319,7 @@ export function docketOf(report: CliRunReport): Docket {
     fresh,
     promotable,
     failed: notObserved.filter((entry) => entry.kind === 'failed'),
-    errored: byReason(errors).map(({ because, subjects }) => ({ message: because, subjects })),
-    erring,
+    errored: byReason(errors),
     excluded: notObserved.filter((entry) => entry.kind === 'excluded').length,
     unreached: notObserved.filter((entry) => entry.kind === 'unreached').length,
     missingFonts,

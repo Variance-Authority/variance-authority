@@ -73,16 +73,7 @@ describe('a subject that logged an error, which holds the check red whatever its
 
     expect(exitFor(report)).toBe(EXIT_REVIEW);
     expect(body).toContain('## Visual variance in project `shop` — 1 subject(s) logged an error\n');
-    expect(body.slice(0, body.indexOf('<details>'))).toContain(
-      `- \`${sheet}\` — 1 subject: \`story:a\`\n- \`the page threw\` — 1 subject: \`story:a\``,
-    );
-  });
-
-  it('shares the line of a message with subjects that logged others beside it, and is counted once', () => {
-    const body = render(reportOf([logging('story:a', 'error', sheet, 'x', sheet), logging('story:b', 'error', 'y', sheet)]));
-
-    expect(body).toContain('2 subject(s) logged an error\n');
-    expect(body).toContain(`- \`${sheet}\` — 2 subject(s): \`story:a\`, \`story:b\`\n`);
+    expect(body.slice(0, body.indexOf('<details>'))).toContain(`- \`${sheet}; the page threw\` — 1 subject: \`story:a\``);
   });
 
   it('shares one line with every subject that logged the same, and says how many it does not name', () => {

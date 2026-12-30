@@ -248,7 +248,10 @@ export function moveBlocks(docket: Docket, limits: CommentLimits): readonly stri
     const what = move.moved.map((field) => `**${field}**`).join(', ');
     const masked = move.ignored === 0 ? '' : `; ${move.ignored} ignored by an ignore or a sensitivity`;
     if (move.changed.length === 0) return `- ${what} — none of ${count(total, 'subject')} changed${masked}`;
-    return `- ${what} — ${move.changed.length} of ${count(total, 'subject')} changed: ${namedSubjects(move.changed, limits)}${masked}`;
+    const named = move.changed.slice(0, limits.subjects).map(code).join(', ');
+    const rest = move.changed.length - Math.min(move.changed.length, limits.subjects);
+    const more = rest === 0 ? '' : ` and ${count(rest, 'other')} not listed`;
+    return `- ${what} — ${move.changed.length} of ${count(total, 'subject')} changed: ${named}${more}${masked}`;
   });
 
   return ['### Painted under another identity', items.join('\n')];
@@ -265,11 +268,15 @@ export function moveBlocks(docket: Docket, limits: CommentLimits): readonly stri
 export function withoutCauseBlocks(docket: Docket, limits: CommentLimits): readonly string[] {
   if (docket.withoutCause.length === 0) return [];
 
-  const items = docket.withoutCause.map(
-    (group) =>
+  const items = docket.withoutCause.map((group) => {
+    const named = group.subjects.slice(0, limits.subjects).map(code).join(', ');
+    const rest = group.subjects.length - Math.min(group.subjects.length, limits.subjects);
+
+    return (
       `- **${group.verdict}** — ${count(group.subjects.length, 'subject')}: ${group.because}\n` +
-      `    ${namedSubjects(group.subjects, limits)}`,
-  );
+      `    ${named}${rest === 0 ? '' : ` and ${count(rest, 'other')} not listed`}`
+    );
+  });
 
   return ['### Nothing to point at', items.join('\n')];
 }
@@ -316,7 +323,6 @@ export function coverageBlocks(
 /**
  * What subjects logged that holds the check red, above the fold: the pictures
  * cannot show it, so nothing else in the comment says why the check failed.
- * Messages are written as code because a page's own text can be in them.
  */
 export function erroredBlocks(docket: Docket, limits: CommentLimits): readonly string[] {
   if (docket.errored.length === 0) return [];
@@ -328,8 +334,8 @@ export function erroredBlocks(docket: Docket, limits: CommentLimits): readonly s
       ...cappedItems(
         docket.errored,
         limits.causes,
-        ({ message, subjects }) =>
-          `- ${code(message)} — ${count(subjects.length, 'subject')}: ${namedSubjects(subjects, limits)}`,
+        ({ because, subjects }) =>
+          `- ${code(because)} — ${count(subjects.length, 'subject')}: ${namedSubjects(subjects, limits)}`,
       ),
     ].join('\n'),
   ];
