@@ -98,8 +98,9 @@ on stderr names the doubt, and the test files that import a changed file run:
 run](#before-the-first-recorded-run) shows that answer. It is the same at a gate
 and in an edit loop.
 
-Only a change to a file named in `before`, or to anything it
-imports, runs every test file for the whole diff. The first line then reads `skipping nothing: <why>.`, or
+Only a change to a file named in `before`, to anything it imports, or to a
+`package.json` above one of them, in a field that could change how it loads, runs
+every test file for the whole diff. The first line then reads `skipping nothing: <why>.`, or
 `variance-authority: declined: <why>` through a runner's seam.
 
 In short: for each test and each part of a change, where the record cannot

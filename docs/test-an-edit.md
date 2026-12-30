@@ -294,7 +294,7 @@ the change needs, and prints how many it kept. [Set up the CI workflow](cache.md
 A test file the record does not hold runs when it is changed or imports a
 changed file, and is left out otherwise. The same holds for the whole suite
 [before the first recorded run](selection-safety.md#before-the-first-recorded-run)
-and when the record cannot be used; the first line names the reason. Only a
+and when the record cannot be used; the first line names the reason. A
 change to a file named in
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
 or to anything it imports, prints `declined:` and runs every file.

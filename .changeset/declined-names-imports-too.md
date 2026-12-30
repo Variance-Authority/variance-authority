@@ -3,4 +3,4 @@
 "@variance-authority/cli": patch
 ---
 
-The README of `@variance-authority/sense` and the CLI's skill say that a run prints `declined:` and runs every test file when something imported by a file named in `before` changed, such as a helper or a package, as well as when the file itself did.
+The CLI's skill says that `declined:` also answers a change to anything a file named in `before` imports, and the README of `@variance-authority/sense` says the line names the file the suite rests on and the `before` entry that reaches it.

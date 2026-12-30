@@ -149,7 +149,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   which select none. A package the lockfile moved counts its importers as changed.
 - **Each part of a change is answered by itself**: a lockfile that cannot be
   compared selects no test and is named, and the rest of the change selects as it
-  would without it. Only a changed `before` file runs the
+  would without it. Only a change that reaches `before` runs the
   whole suite.
 - **To try selection before it skips anything**, write the review action's
   `test` as `npx --no-install variance trial run --suite <name> -- <test command>`: pull requests
