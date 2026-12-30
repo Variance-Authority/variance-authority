@@ -54,6 +54,53 @@ export function runBlock(step: string, file: string = ACTION): string {
   return run.replaceAll('${{ github.action_path }}', dirname(file)).replaceAll('${{ github.workspace }}', WORKSPACE);
 }
 
+/** What a job has when a step's expressions are read. */
+export interface JobSoFar {
+  /** The inputs the workflow set. The rest hold the defaults the action declares. */
+  readonly inputs: Readonly<Record<string, string>>;
+  /** What each step that ran wrote, under its `id:`. */
+  readonly outputs?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly checkRun?: string;
+  readonly failed?: () => boolean;
+}
+
+/** Whether GitHub's `==` holds: two types are compared as numbers, so an output no step wrote equals `'0'`. */
+function same(left: unknown, right: unknown): boolean {
+  if (typeof left === 'string' && typeof right === 'string') return left.toLowerCase() === right.toLowerCase();
+  return Number(left) === Number(right);
+}
+
+/** Reads the action's `${{ }}` expressions as GitHub does, over a job as it stands at each call. */
+export function expressions({ inputs, outputs = {}, checkRun, failed = () => false }: JobSoFar): (text: string) => unknown {
+  const action = actionAt(ACTION);
+  /** One name in a GitHub expression, `null` for an output no step wrote. GitHub reads an undeclared name as `null` too, which would hide a typo here. */
+  const read = (path: string): string | null => {
+    const [context, name = '', kind, output = ''] = path.split('.');
+    if (path === 'job.check_run_id' && checkRun !== undefined) return checkRun;
+    if (context === 'inputs' && action.inputs[name] !== undefined) return inputs[name] ?? action.inputs[name].default ?? '';
+    if (context === 'steps' && action.runs.steps.some((step) => step.id === name)) {
+      if (kind === 'outputs') return outputs[name]?.[output] ?? null;
+      if (kind === 'outcome') return outputs[name] === undefined ? 'skipped' : 'success';
+    }
+    throw new Error(`the action reads ${path}, which it does not declare`);
+  };
+  return (text) => {
+    const value = String.raw`("(?:[^"\\]|\\.)*"|'[^']*'|null)`;
+    const js = text
+      .replace(/^\$\{\{|\}\}$/gu, '')
+      .replace(/\b(?:inputs|steps|github|job)\.[\w.-]+/gu, (path) => JSON.stringify(read(path)))
+      .replace(new RegExp(String.raw`${value}\s*([=!])=\s*${value}`, 'gu'), (_, left, sign, right) => `${sign === '!' ? '!' : ''}same(${left}, ${right})`);
+    return new Function('same', 'cancelled', 'success', `return ${js}`)(same, () => false, () => !failed());
+  };
+}
+
+/** The step's `env:`, each expression in it read by `evaluate`. */
+export function envOf(step: Step, evaluate: (text: string) => unknown): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(step.env ?? {}).map(([name, value]) => [name, value.startsWith('${{') ? String(evaluate(value) ?? '') : value]),
+  );
+}
+
 /** Runs one step's script as a runner does. Asynchronous, because the GitHub a step talks to answers from this process. */
 export async function runScript(script: string, options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }): Promise<{ readonly status: number; readonly printed: string }> {
   const step = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
