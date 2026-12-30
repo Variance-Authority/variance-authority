@@ -268,7 +268,9 @@ What the task needs, and a defect in its own diff, are fixed on its branch
 before it merges; a finding it neither needs nor wrote goes on its own branch,
 as [change](.agents/references/change.md) draws the line. At every commit, ask
 whether this is still the change that was reviewed: needed work that is a change
-of its own stops the build and goes back to refine.
+of its own stops the build and goes back to refine. Easy tasks are done the easy
+way: when a simple one turns out hard, what made it hard is filed as its own
+issue.
 
 ### 4. Pre-verify — [pre-verify](.agents/references/pre-verify.md)
 

@@ -113,6 +113,15 @@ the brief is edited to name it and reviewed again. Size does not decide it: a
 rename across a hundred files is one change. The loop answers, so nobody is
 waited for.
 
+**Is an easy task taking the hard way?** A structure is judged by whether simple
+changes stay simple as the repository grows, since a hard one can be made in any
+structure with enough time. When a task that is simple to state needs edits in
+places its sentence does not name, the obstacle is a finding: file it as its own
+issue, naming the boundary in the way and the edits it forced. The task goes on
+at its reviewed size when it can be finished without a workaround. When it
+cannot, that issue blocks it and lands first, and the task is then the easy
+change it should have been.
+
 **Is it a port or a migration?** It moves one behaviour to a pull request, and
 the next starts when that one has merged. The old copy is deleted in the same
 pull request, for every caller. The cut follows the shared rule, not the
