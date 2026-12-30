@@ -53,23 +53,11 @@ export function metaBlocks(report: CliRunReport): readonly string[] {
  * padding change and stopped before reaching the token that caused it.
  */
 /**
- * What one command would settle, before the reviewer starts clicking.
+ * The changes one accept settles in several subjects, after the causes: a
+ * reviewer reads what happened before being offered a way to approve it at once.
  *
- * The docket answers *what changed*. This answers *how many decisions is that*,
- * and the two are different numbers whenever one edit reaches more than one
- * subject — which is the normal case for a design system and the case where
- * review actually breaks down. Forty screenshots presented as forty questions
- * get thirty-nine glances and one look.
- *
- * Placed after the causes rather than before them on purpose. A reviewer must
- * read what happened before being offered a way to approve it in bulk; leading
- * with the shortcut is how a gate becomes a recorder.
- *
- * Only changes that settle *every* subject they reach get a command. Where a
- * shape appears beside something else, `accept --shape` refuses by name, and
- * printing the command anyway would be advertising an action that fails. Without
- * a report to link (`linked`) no change gets one: `accept` reads the run's files,
- * which a reviewer on a pull request does not have.
+ * The command reads the run's files, so it is printed only beside a link to the
+ * report (`linked`). A subject it would refuse is counted under it.
  */
 export function bulkBlocks(
   report: CliRunReport,
