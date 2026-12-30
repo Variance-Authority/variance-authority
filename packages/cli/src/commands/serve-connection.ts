@@ -7,8 +7,9 @@ import { existsSync } from 'node:fs';
 import { isCI } from 'ci-info';
 import { daemonSetting, loadConfig, loadRenderless } from '../config-load.js';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
-import { connectionKeeps } from './daemon.js';
+import { daemonFor } from './daemon.js';
 import type { Launch } from './daemon-run.js';
+import { topLevel } from './since.js';
 
 /**
  * Serve until the input ends. A config that renders nothing has no report, so
@@ -27,19 +28,20 @@ export async function serveConnection(
   const written = parsed.configNamed === true || existsSync(parsed.config);
   const config = written && (await loadRenderless(parsed.config)) === undefined ? await loadConfig(parsed.config) : undefined;
   // Asked of the checkout the daemon would keep, which need not be the one the config is in.
-  const keeps = connectionKeeps({ setting: daemonSetting(process.cwd()), justAnswer, ci: isCI });
+  const root = process.cwd();
+  const setting = daemonSetting(root);
   // Heard from before the server reads its input, or an end that comes early is missed.
   const connection = new AbortController();
   for (const over of ['end', 'close'] as const) process.stdin.once(over, () => connection.abort());
 
   if (config !== undefined) await (await import('./serve.js')).serve(config, justAnswer ? { justAnswer } : {});
-  else (await import('@variance-authority/help')).serveWorkspace(process.cwd(), { justAnswer });
+  else (await import('@variance-authority/help')).serveWorkspace(root, { justAnswer });
 
-  if (keeps && streams.launch !== undefined) {
-    const { launch, err } = streams;
-    // The folder the tools answer from, as `variance daemon` keeps it. Every line goes to stderr: stdout is the protocol.
-    await (await import('./daemon-run.js')).keepCheckout(process.cwd(), launch, { out: err, err }, connection.signal);
-  }
+  const inGit = (await topLevel(root)) !== undefined;
+  const { launch, why } = daemonFor({ setting, justAnswer, ci: isCI, launch: streams.launch, inGit });
+  if (why !== undefined) streams.err(`variance: ${root} ${why}\n`);
+  // The folder the tools answer from, as `variance daemon` keeps it. Every line goes to stderr: stdout is the protocol.
+  if (launch !== undefined) await (await import('./daemon-run.js')).keepCheckout(root, launch, { out: streams.err, err: streams.err }, connection.signal);
   if (!connection.signal.aborted) await once(connection.signal, 'abort');
   return EXIT_CLEAN;
 }

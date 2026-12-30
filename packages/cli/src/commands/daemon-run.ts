@@ -11,7 +11,6 @@ import { messageOf } from '../config-values.js';
 import { machine, moves, tracking, type Look, type Looked, type Step } from './daemon.js';
 import { claim, giveList, letGo, sayFailed, type Claim } from './daemon-files.js';
 import { hearGit, hearTree, unheard, withRules } from './daemon-watch.js';
-import { topLevel } from './since.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -47,20 +46,14 @@ export async function runDaemon(root: string, launch: Launch, streams: DaemonStr
  */
 export async function keepCheckout(root: string, launch: Launch, streams: DaemonStreams, connection: AbortSignal): Promise<void> {
   try {
-    // A client set up for every project may start the server in a home folder, and nobody asked to have that indexed.
-    if (await topLevel(root) === undefined) streams.err(`variance: ${root} is not in a git checkout, so no daemon keeps it\n`);
-    else await keepInTurn(root, launch, streams, connection);
+    while (!connection.aborted) {
+      if (await runDaemon(root, launch, streams, connection) === 'ended') return;
+      // The system lets the claim go even when its holder is killed, and tells nobody. Waiting inside the lock call
+      // instead could not be given up when the connection closes, so this asks again.
+      await timers.setTimeout(1_000, undefined, { signal: connection }).catch(() => undefined);
+    }
   } catch (error) {
     streams.err(`variance: no daemon keeps this checkout: ${messageOf(error)}\n`);
-  }
-}
-
-async function keepInTurn(root: string, launch: Launch, streams: DaemonStreams, connection: AbortSignal): Promise<void> {
-  while (!connection.aborted) {
-    if (await runDaemon(root, launch, streams, connection) === 'ended') return;
-    // The system lets the claim go even when its holder is killed, and tells nobody. Waiting inside the lock call
-    // instead could not be given up when the connection closes, so this asks again.
-    await timers.setTimeout(1_000, undefined, { signal: connection }).catch(() => undefined);
   }
 }
 

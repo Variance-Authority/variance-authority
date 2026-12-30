@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Question } from '@variance-authority/sense/source-index';
-import { connectionKeeps, machine, moves, questions, tracking, type Moves, type Saw, type Step } from './daemon.js';
+import { daemonFor, machine, moves, questions, tracking, type Moves, type Saw, type Step } from './daemon.js';
 import { withRules } from './daemon-watch.js';
 
 const asking = (kind: Question['kind']): Record<'a' | 'b' | 'c', Question> => ({ a: { kind, name: 'a' }, b: { kind, name: 'b' }, c: { kind, name: 'c' } });
@@ -274,12 +274,17 @@ it('has git list again what no watcher told, or told before an update that may h
   expect(state.begins()).toBe(true);
 });
 
+const WANTED = { setting: undefined, justAnswer: false, ci: false, launch: 'start', inGit: true };
+
 it.each([
-  { setting: undefined, justAnswer: false, ci: false, keeps: true },
-  { setting: true, justAnswer: false, ci: false, keeps: true },
-  { setting: false, justAnswer: false, ci: false, keeps: false },
-  { setting: true, justAnswer: true, ci: false, keeps: false },
-  { setting: true, justAnswer: false, ci: true, keeps: false },
-])('a connection keeps a daemon unless told not to: %o', ({ keeps, ...asked }) => {
-  expect(connectionKeeps(asked)).toBe(keeps);
+  ['nothing says otherwise', {}, { launch: 'start' }],
+  ['the config says so', { setting: true }, { launch: 'start' }],
+  ['the config says no', { setting: false }, {}],
+  ['the server is only to answer', { justAnswer: true }, {}],
+  ['it is in CI', { ci: true }, {}],
+  ['there is nothing to start it with', { launch: undefined }, {}],
+  ['the folder is outside git', { inGit: false }, { why: 'is not in a git checkout, so no daemon keeps it' }],
+  ['the config says no outside git, which needs no word', { setting: false, inGit: false }, {}],
+])('decides on a daemon for a connection when %s', (_when, but, decided) => {
+  expect(daemonFor({ ...WANTED, ...but })).toEqual(decided);
 });

@@ -55,9 +55,26 @@ export function moves(): Moves {
   };
 }
 
-/** Whether a connection of `variance serve` keeps a daemon: unless the checkout says no, the server is only to answer, or it is in CI, where no edit follows. */
-export function connectionKeeps(asked: { readonly setting: boolean | undefined; readonly justAnswer: boolean; readonly ci: boolean }): boolean {
-  return asked.setting !== false && !asked.justAnswer && !asked.ci;
+/** What decides whether a connection of `variance serve` keeps a daemon. */
+export interface Connection<Launch> {
+  /** The checkout's own `daemon`, `undefined` where nothing says. */
+  readonly setting: boolean | undefined;
+  readonly justAnswer: boolean;
+  readonly ci: boolean;
+  /** What starts the daemon's updates. A library that calls the program has none to give. */
+  readonly launch: Launch | undefined;
+  readonly inGit: boolean;
+}
+
+/**
+ * What the connection keeps a daemon with, or nothing where it keeps none. `why` is there only when the reader would
+ * expect one: CI, where no edit follows, and a refusal somebody typed need no word.
+ */
+export function daemonFor<Launch>(asked: Connection<Launch>): { readonly launch?: Launch; readonly why?: string } {
+  if (asked.setting === false || asked.justAnswer || asked.ci || asked.launch === undefined) return {};
+  // A client set up for every project may start the server in a home folder, and nobody asked to have that indexed.
+  if (!asked.inGit) return { why: 'is not in a git checkout, so no daemon keeps it' };
+  return { launch: asked.launch };
 }
 
 /** What to do now. */
