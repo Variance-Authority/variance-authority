@@ -75,7 +75,7 @@ replays('$verdict on a $kind merge, its revert $revert, $meanwhile meanwhile', c
     if (reverts(merge)) return 'opened';
     if (said('passes again', 'The search named no merge', `so ${merge.slice(0, 12)} waits`) || (merge === broke && said('/pull/12 already', '/pull/12 was'))) return 'needless';
     if (said('could not decide', 'gave no answer')) return 'unsettled';
-    if (merge === broke) return said('a person has to decide') ? 'unsettled' : 'silent';
+    if (merge === broke) return said('No revert was opened. Left to judge: ') ? 'unsettled' : 'silent';
     // The search names every merge at fault, and `after` is not one of them.
     return said(`commit: ${broke.slice(0, 12)}`) && !said(`commit: ${after.slice(0, 12)}`) ? 'needless' : 'silent';
   };
