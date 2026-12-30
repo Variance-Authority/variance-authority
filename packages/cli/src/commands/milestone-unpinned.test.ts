@@ -11,7 +11,7 @@ import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
-import { collectedBoth, gitPublished, PUSH } from './mainline-fixture.js';
+import { collectedBoth, DISCOUNTS, gitPublished, PUSH, recordIn } from './mainline-fixture.js';
 import { git, LOCAL, ranAlone } from './milestone-pin.fixture.js';
 import { suiteBase } from './suite-base.js';
 import { publishSuite } from './suite-share.js';
@@ -134,7 +134,10 @@ it('a test file the mainline record holds and this checkout deleted is not named
 });
 
 it('a file the mainline\'s tests only load, which the first run here did not load, is the mainline\'s to answer and not refused', async () => {
-  const { origin, first } = await gitPublished(home, { loaded: true });
+  const { ci, origin, first } = await gitPublished(home, { publish: false });
+  // CI's run at the first commit, its one case running `src/total.ts` only while the module loaded.
+  await recordIn(ci, first, ['test/total.test.ts'], [DISCOUNTS], 'fixture', undefined, true);
+  expect(await publishSuite(ci, 'unit', { env: PUSH }, { collected: await collectedBoth(home) })).toHaveProperty('published');
   const { worktree, own } = await worktreeOf(origin);
   expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
   expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });

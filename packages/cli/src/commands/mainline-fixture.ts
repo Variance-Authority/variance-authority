@@ -151,13 +151,7 @@ export async function originAndCi(home: string): Promise<{ origin: string; ci: s
  */
 export async function gitPublished(
   home: string,
-  options: {
-    readonly publish?: boolean;
-    readonly instrumentation?: string;
-    readonly suites?: Readonly<Record<string, unknown>>;
-    readonly readings?: Uint8Array;
-    readonly loaded?: true;
-  } = {},
+  options: { readonly publish?: boolean; readonly instrumentation?: string; readonly suites?: Readonly<Record<string, unknown>>; readonly readings?: Uint8Array } = {},
 ): Promise<{ ci: string; origin: string; first: string; record: Buffer }> {
   const { origin, ci } = await originAndCi(home);
   await mkdir(join(ci, 'src'));
@@ -176,7 +170,7 @@ export async function gitPublished(
   await git(ci, 'fetch', '--quiet', 'origin');
 
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
-  await recordIn(ci, first, ['test/total.test.ts'], [DISCOUNTS], options.instrumentation, options.readings, options.loaded);
+  await recordIn(ci, first, ['test/total.test.ts'], [DISCOUNTS], options.instrumentation, options.readings);
   await ranWhole(testCoverageFile(ci, { suite: 'unit' }), first);
   const record = await readFile(testCoverageFile(ci, { suite: 'unit' }));
   if (options.publish !== false) {
