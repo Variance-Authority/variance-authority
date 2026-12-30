@@ -37,8 +37,8 @@ approval, the account or app you approve with is not the one that opened the rev
    `gh pr checks <revert> --watch`, then find the test's file in the log of the job that
    runs it. A selection can leave the file out, and a check that did not run it
    shows nothing about it. When the merge added the test, the revert removes it, so
-   look for the job that ran it on `main`, and that it passes. Checks that wait for an approval have not run: somebody
-   with write access approves them first.
+   look for the job that ran it on `main`, and that it passes. Checks that wait
+   for an approval have not run: somebody with write access approves them first.
 
 ## Merge it
 
@@ -53,13 +53,14 @@ Use the merge method the repository allows: `--squash`, `--merge` or `--rebase`.
 a branch with a merge queue, leave it out, and the command puts the pull request in
 the queue. Never pass `--admin`, which skips the checks and the queue. When GitHub
 refuses because you lack a permission, give the revert to a person who has it.
+When the revert conflicts with later work, fix the test in a pull request instead.
 
 ## After it is merged
 
 Wait until the revert is merged, then for the first finished run of `main` whose commit
 contains it. A merge queue can land several pull requests in one run. Find the test in
-its log. A run that was cancelled, or did not run the test, shows nothing: take the next
-one.
+its log. A run that was cancelled shows nothing, and nor does one that left the test out:
+take the next one.
 
 ```bash
 gh pr view <revert> --json state,mergeCommit
