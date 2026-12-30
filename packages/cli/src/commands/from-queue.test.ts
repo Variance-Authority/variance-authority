@@ -73,10 +73,10 @@ describe('recordsFromQueue', () => {
     await expect(stat(into!)).rejects.toThrow('ENOENT');
   });
 
-  it("goes on to the pull request's run when the queue's artifacts hold only a record of no suite, which `share` publishes none of", async () => {
+  it.each([['no suite', ''], ['a suite the checkout does not declare', 'suites/retired']])("goes on to the pull request's run when the queue's artifacts hold only a record of %s, which `share` publishes none of", async (_, layout) => {
     const got = await recordsFromQueue({ root: '.', pattern: 'p', commit: SHA, env: ENV }, async (args) => {
       if (args[0] === 'api') return { stdout: JSON.stringify({ workflow_runs: [green] }) };
-      const layer = join(args[args.indexOf('--dir') + 1]!, 'variance-shard-unit-1', 'key');
+      const layer = join(args[args.indexOf('--dir') + 1]!, 'variance-shard-unit-1', 'key', layout);
       await mkdir(layer, { recursive: true });
       await writeFile(join(layer, 'coverage.bin'), '');
       return { stdout: '' };
