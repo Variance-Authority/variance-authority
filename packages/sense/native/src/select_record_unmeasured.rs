@@ -19,15 +19,17 @@ pub(super) struct Missing<'a> {
     pub(super) commit: Option<&'a str>,
     /// The test files the record holds, which count whatever their names say.
     pub(super) tests: Vec<&'a str>,
+    /// Whether the record holds something of a run at a commit. A run over uncommitted files lays its checks there too.
+    pub(super) committed: bool,
 }
 
 impl<'a> Missing<'a> {
     pub(super) fn journal(at: &str) -> Self {
-        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None, tests: Vec::new() }
+        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None, tests: Vec::new(), committed: false }
     }
 
-    /// With the local record at `local` there, a missing journal is no missing record: its runs choose no test until one
-    /// at a commit is recorded.
+    /// Where only the local record at `local` holds runs, they are named: they choose no test until one at a commit is
+    /// recorded.
     fn beside(self, local: &Path) -> Self {
         let from = format!(
             "every run recorded at {} was over uncommitted files, or git could not tell, and a record counts from its first run at a commit",
@@ -36,13 +38,13 @@ impl<'a> Missing<'a> {
         Missing { from, ..self }
     }
 
-    pub(super) fn coverage(at: &str) -> Self {
-        Missing { ground: "no-coverage", from: format!("the record at {at} holds no coverage"), commit: None, tests: Vec::new() }
+    pub(super) fn coverage(at: &str, committed: bool) -> Self {
+        Missing { ground: "no-coverage", from: format!("the record at {at} holds no coverage"), commit: None, tests: Vec::new(), committed }
     }
 
     /// The record is there, and what changed since it cannot be read.
     pub(super) fn diff(from: String, commit: Option<&'a str>) -> Self {
-        Missing { ground: "no-diff", from, commit, tests: Vec::new() }
+        Missing { ground: "no-diff", from, commit, tests: Vec::new(), committed: true }
     }
 }
 
@@ -97,7 +99,7 @@ fn baseless(from: &str, ci: bool) -> Answered {
 pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, missing: Missing<'_>) -> Option<Answered> {
     let local = held.local(request.execution.map(|_| Path::new(at)));
     let failed = local::failed(&local);
-    let missing = if missing.ground == "no-journal" && failed.is_some() { missing.beside(&local) } else { missing };
+    let missing = if !missing.committed && failed.is_some() { missing.beside(&local) } else { missing };
     let mut source: Vec<_> = request.source.map(str::to_owned).into_iter().collect();
     if held.job {
         return render::unmeasured(at, request.format, &missing, request.leg, &source).map(Ok);
