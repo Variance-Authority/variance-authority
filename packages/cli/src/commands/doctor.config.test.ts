@@ -181,6 +181,17 @@ describe('the settings of a config that renders', () => {
     expect((await shown()).join('\n')).not.toContain('browser:');
   });
 
+  it('answers `--baselines` from the store alone, without the settings', async () => {
+    standIn({ 'variance.config.json': { ...RENDERS, retention: 'durable', baselines: { kind: 'directory', root: 'baselines' } } });
+
+    const { code, out } = await doctor('--baselines');
+
+    expect(code).toBe(0);
+    expect(out).toContain('\n  baselines does not exist yet');
+    // Each section of the page opens on an unindented line, so this is the only one.
+    expect(out.split('\n').filter((line) => /^\S/.test(line))).toEqual(['baselines: directory']);
+  });
+
   it('shows where baselines are kept once the file says what keeps them', async () => {
     standIn({ 'variance.config.json': { ...RENDERS, retention: 'durable', baselines: { kind: 'directory', root: 'baselines' } } });
 
