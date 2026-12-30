@@ -3121,6 +3121,7 @@
         "JourneyDivergence": "interface",
         "JourneyDivergenceOptions": "interface",
         "JourneyRegion": "interface",
+        "ProbeCutGap": "type",
         "TestCoverage": "interface",
         "TestDeviation": "interface",
         "VariationDeviation": "interface",

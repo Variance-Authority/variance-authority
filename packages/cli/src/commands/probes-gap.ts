@@ -24,7 +24,7 @@
  * otherwise it names the gap and stops.
  */
 
-import { formatProbeNote } from '@variance-authority/sense/coverage';
+import { formatProbeNote, type ProbeCutGap } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID, instrumentModeOf } from '@variance-authority/sense/instrument';
 import type { ExecutionBlock } from '@variance-authority/sense/execution';
 import { selectedMainline } from './mainline-selected.js';
@@ -41,12 +41,6 @@ export interface ProbesGap {
   /** A mainline record of the same suite on this machine, cut under this build's probes, which is not the one read. */
   readonly current?: { readonly commit: string; readonly coverage: string };
 }
-
-/** How one file's regions in the record stand against the regions this build cuts in the same text. */
-export type CutGap =
-  | { readonly file: string; readonly same: number }
-  | { readonly file: string; readonly unrecorded: readonly string[]; readonly uncut: readonly string[] }
-  | { readonly file: string; readonly unread: string };
 
 /**
  * The gap between the record at `record` and this build's probes, or
@@ -100,7 +94,7 @@ function identityOf(ask: (file: string, question: (view: { readonly instrumentat
  * the default, because a recipe this build does not emit does not say which
  * mode cut it, and the note says which walk it compared against.
  */
-export async function cutGap(root: string, commit: string | undefined, file: string, blocks: readonly ExecutionBlock[]): Promise<CutGap> {
+export async function cutGap(root: string, commit: string | undefined, file: string, blocks: readonly ExecutionBlock[]): Promise<ProbeCutGap> {
   if (commit === undefined) return { file, unread: 'the record names no commit, so the text it was made over is not known' };
   const { sourceCut } = await import('@variance-authority/sense/coverage');
   const { textAtRecording } = await import('@variance-authority/sense/change');
@@ -148,37 +142,12 @@ function counted(blocks: readonly Cut[]): Map<string, number> {
   return counts;
 }
 
-/** At most this many regions are named in a note; the rest are counted. */
-const NAMED = 5;
-
 /**
  * The note a reader gives beside an answer read from a record with a probes
  * gap: both recipes, what the answer is, what is left open, and, for one file,
  * what the record and this build make of it. `reads` is the flag the reader
  * names a record by, when it has one.
  */
-export function probesNote(gap: ProbesGap, cut?: CutGap, reads?: string): string {
-  return `${formatProbeNote(gap.record, gap.recordedUnder, gap.current, cut === undefined ? undefined : cutText(cut), reads)}.`;
-}
-
-function cutText(cut: CutGap): string {
-  // A recipe also changes when what a hit means changes, and an equal cut does not show that it did not.
-  if ('same' in cut) {
-    return `; in ${cut.file} this build's presence walk cuts the same ${cut.same} regions, at the same lines, that the record holds; ` +
-      'whether a hit means the same under both probes is not compared';
-  }
-  if ('unread' in cut) return `; whether this build cuts ${cut.file} as the record does is not answered: ${cut.unread}`;
-  const parts: string[] = [];
-  if (cut.unrecorded.length > 0) {
-    parts.push(`this build's presence walk cuts ${listed(cut.unrecorded)} in ${cut.file}, which the record has no region for, so whether ${cut.unrecorded.length === 1 ? 'it' : 'they'} ran is not answered`);
-  }
-  if (cut.uncut.length > 0) {
-    parts.push(`the record holds ${listed(cut.uncut)}, which this build does not cut, so the lines of ${cut.uncut.length === 1 ? 'that region' : 'those regions'} belong in this build to the region around them`);
-  }
-  return `; ${parts.join('; ')}`;
-}
-
-function listed(regions: readonly string[]): string {
-  const named = regions.slice(0, NAMED).join(', ');
-  return regions.length > NAMED ? `${named} and ${regions.length - NAMED} more` : named;
+export function probesNote(gap: ProbesGap, cut?: ProbeCutGap, reads?: string): string {
+  return `${formatProbeNote(gap.record, gap.recordedUnder, gap.current, cut, reads)}.`;
 }

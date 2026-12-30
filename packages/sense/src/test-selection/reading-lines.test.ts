@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingLines } from './reading-lines.js';
+import { formatProbeNote, readingLines } from './reading-lines.js';
 
 /**
  * The lines every selector prints about how it read each changed file. The
@@ -74,4 +74,24 @@ describe('what a selector prints about each changed file', () => {
       'read src/rules.ts: unread (its rows, its preconditions, its importers or the install comparison answer for it)',
     ]);
   });
+});
+
+it('counts additional probe regions without reading their labels', () => {
+  const regions = ['a', 'b', 'c', 'd', 'e', 'f'];
+  let omittedReads = 0;
+  Object.defineProperty(regions, 5, {
+    get() {
+      omittedReads += 1;
+      return 'f';
+    },
+  });
+  const note = formatProbeNote('coverage.va', 'old', undefined, {
+    file: 'subject.ts',
+    unrecorded: regions,
+    uncut: regions,
+  });
+
+  expect(note).toContain('cuts a, b, c, d, e and 1 more in subject.ts');
+  expect(note).toContain('the record holds a, b, c, d, e and 1 more, which this build does not cut');
+  expect(omittedReads).toBe(0);
 });

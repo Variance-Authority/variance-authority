@@ -21,3 +21,4 @@ export { decodeTestCoverage, encodeTestCoverage } from '../test-selection/format
 export { recordBase } from '../test-selection/record-base.js';
 export { recordDigestAt } from '../test-selection/record-digest.js';
 export { formatProbeNote } from '../test-selection/reading-lines.js';
+export type { ProbeCutGap } from '../native-reading-lines.js';

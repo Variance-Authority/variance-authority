@@ -15,6 +15,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native, nativeRefusal } from '../addon.js';
+import type { ProbeCutGap } from '../native-reading-lines.js';
 import { isUnasked, type ExecutionNarrowing, type Unasked } from './narrowing.js';
 import type { FileReading } from './reading.js';
 
@@ -87,7 +88,7 @@ export function formatProbeNote(
   record: string,
   recordedUnder: string,
   current?: { readonly commit: string; readonly coverage: string },
-  cut?: string,
+  cut?: ProbeCutGap,
   readerFlag?: string,
 ): string {
   const addon = native();
