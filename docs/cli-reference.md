@@ -3614,6 +3614,8 @@ owns its own collector, renderer, storage, or review surface:
 - `accept` receives the report directory as `reportDir`, the baseline `store`,
   and a candidate `read` function. `all` selects every observation and evaluates
   promotion eligibility for each one; individual candidates can still be refused.
+  `layer` is a second store that also receives each accepted subject, which is
+  how a pull request keeps its own accepts apart from its base's baselines.
   Explicit subjects make the intended scope clear. `shapes` selects a fingerprint only when it is
   the whole change. `project` scopes optional history rows; omit it when no
   history store is supplied.

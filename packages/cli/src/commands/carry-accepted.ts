@@ -52,6 +52,7 @@ export async function layAccepted(store: RasterStore, config: Config, run: HostR
 
   let files: ReadonlySet<string>;
   try {
+    // bound: the records and images of the subjects accepted on one pull request.
     files = new Set(await readdir(layer, { recursive: true }));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return store;

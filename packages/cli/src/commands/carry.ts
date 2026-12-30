@@ -4,22 +4,19 @@
  * The config says where each artifact lives and who carries it (ADR-0077).
  * For `actions-cache`, the host moves the bytes, and this file answers the
  * three things `actions/cache` asks for: the paths, the key and the restore
- * keys. Before this, every workflow spelled those itself, as literals that
- * restated paths the config owns and a renderer the store already partitions
- * by. `share` is not answered here, because `variance share` moves those bytes
- * itself.
+ * keys. `share` is not answered here, because `variance share` moves those
+ * bytes itself.
  *
  * A key is `variance-<artifact>:<line>:<commit>`, and a save appends the run
  * and its attempt, because an Actions cache key is never overwritten.
  * - `<artifact>` is `<project>-baselines`, `<project>-accepted`,
- *   `<project>-report` or `suite-<name>-<layer>`. Only a recording carries the layer, which is the
- *   digest of the checkout path its directory is keyed by: a recording
- *   restored to another path lands in a directory nobody reads. Baselines and
- *   reports hold no path, so they carry none.
+ *   `<project>-report` or `suite-<name>-<layer>`. Only a recording carries
+ *   the layer, which is the digest of the checkout path its directory is keyed
+ *   by: restored to another path, it lands in a directory nobody reads.
  * - `<line>` is the branch a pull request targets, or the branch a push
  *   lands on. What a pull request accepted is under `pr-<n>` instead, and has
- *   no other line to fall back to. The colons around it are there because git refuses a colon in a
- *   ref name, so `main` never matches a key of `main-2`.
+ *   no other line to fall back to. The colons are there because git refuses one
+ *   in a ref name, so `main` never matches a key of `main-2`.
  *
  * A restore looks under the line, then under each other mainline, so a line
  * that saves nothing, such as the branch a stacked pull request targets,
