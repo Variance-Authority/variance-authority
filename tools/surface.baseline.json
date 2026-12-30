@@ -239,6 +239,7 @@
       },
       "./append": {
         "append": "function",
+        "groupBy": "function",
         "include": "function"
       },
       "./nearest": {
@@ -3354,7 +3355,9 @@
         "testsLoadingFromView": "function"
       },
       "./selection-run": {
+        "AskedEnvironment": "type",
         "ChangeHops": "type",
+        "askedOf": "function",
         "askedSelection": "function",
         "changeHops": "function",
         "handHops": "function",
