@@ -1,11 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
-import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { join } from 'node:path';
 import { jsoncOf, rootConfig } from '@variance-authority/sense/record-location';
 import { parseTypescript } from '@variance-authority/sense/typescript';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { loadRenderless } from '../config-load.js';
@@ -24,7 +23,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   process.chdir(cwd);
-  vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -35,7 +33,7 @@ async function init(): Promise<{ code: number; out: string; err: string }> {
   return { code, out, err };
 }
 
-const SETTINGS = ['$schema', 'suites', 'before', 'cacheRoot', 'typescript'];
+const SETTINGS = ['$schema', 'suites', 'before', 'typescript'];
 
 /** A line that holds a setting under comment marks, and the setting's name. */
 const COMMENTED = /^ {2}\/\/ "([^"]+)": /u;
@@ -67,6 +65,16 @@ describe('variance init', () => {
     expect(await readFile(file, 'utf8')).toBe('{ "daemon": false }');
   });
 
+  // A superuser may write in any folder.
+  it.skipIf(process.getuid?.() === 0)('says which file it could not write, as nothing wrong with the tool', async () => {
+    await chmod(root, 0o555);
+    const { code, out, err } = await init();
+    await chmod(root, 0o755);
+    expect({ code, out }).toEqual({ code: EXIT_OPERATOR, out: '' });
+    expect(err).toMatch(/cannot write variance\.config\.json: EACCES/u);
+    expect(err).not.toContain('defect in the tool');
+  });
+
   it('says above `daemon` what it does, what it costs and when to turn it off', async () => {
     await init();
     const above = (await readFile(file, 'utf8')).split('"daemon": true')[0]!.replace(/\n\s*\/\/ /gu, ' ');
@@ -89,12 +97,10 @@ describe('variance init', () => {
   });
 
   it('prints the default the code applies where a setting is left out', async () => {
-    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', '');
     await init();
     const written = await readFile(file, 'utf8');
     const { typescript } = jsoncOf(file, uncommented(written, ['typescript'])) as { typescript: unknown };
 
     expect(typescript).toEqual(parseTypescript({}, file));
-    expect(written).toContain(relative(root, cacheRootFor(root)));
   });
 });

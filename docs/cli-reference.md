@@ -87,8 +87,8 @@ npx --no-install variance init
 
 `init` writes the file at the repository root, whichever folder you run it in.
 In it `daemon` is on, as it is with no file, and the settings most projects meet
-first are comments: each says what it does and what holds without it, and
-becomes valid when you remove the `//` before its name. A file that is there
+first are comments: each says what it does, and becomes valid when you remove
+the `//` before its name. A file that is there
 already is left unchanged, and `init` exits 2. No other command writes the file.
 
 The settings that render your interface are not in it, because a config that

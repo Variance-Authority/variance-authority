@@ -8,7 +8,8 @@
  * is one line, so taking its comment marks off is the whole edit.
  *
  * A setting that makes a config render is not among them: one such setting
- * asks for all the others, so no single line of them would be valid alone.
+ * asks for all the others, so no single line of them would be valid alone. Nor is
+ * `cacheRoot`: a folder it names has to be one git ignores, which no line here does.
  */
 
 // compass: variance-authority.reach
@@ -21,10 +22,7 @@ import { OperatorError } from '../exit.js';
 import { said } from '../here.js';
 
 /** The settings most projects meet first, in the order the file holds them. */
-const COMMENTED = ['$schema', 'suites', 'before', 'cacheRoot', 'typescript'] as const;
-
-/** How wide a comment line may be. */
-const WIDTH = 88;
+const COMMENTED = ['$schema', 'suites', 'before', 'typescript'] as const;
 
 interface Setting {
   readonly description: string;
@@ -41,8 +39,10 @@ export function initOutput(from: string): string {
   try {
     writeFileSync(file, configText(schema.properties), { flag: 'wx' });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    throw new OperatorError(`${said(file)} is there already, so \`variance init\` left it unchanged`);
+    const { code, message } = error as NodeJS.ErrnoException;
+    throw new OperatorError(code === 'EEXIST'
+      ? `${said(file)} is there already, so \`variance init\` left it unchanged`
+      : `cannot write ${said(file)}: ${message}`);
   }
   return `wrote ${said(file)}: \`daemon\` is on, and each other setting is a comment that says what it does\n`;
 }
@@ -59,14 +59,9 @@ function configText(settings: Settings): string {
   ].join('\n');
 }
 
-/** What a setting does as comment lines, and its default where it has a value to give: on a line of its own, so that no comment but a setting opens with a quote. */
+/** What a setting does, a comment line to a sentence, and its default where it has a value to give. */
 function explained({ description, default: value }: Setting): string[] {
-  const lines = [''];
-  for (const word of description.split(' ')) {
-    const line = lines.at(-1)!;
-    if (line !== '' && line.length + word.length >= WIDTH) lines.push(word);
-    else lines[lines.length - 1] = line === '' ? word : `${line} ${word}`;
-  }
+  const lines = description.split(/(?<=\.) /u);
   if (value !== undefined) lines.push(`Default: ${inline(value)}`);
   return lines.map((line) => `  // ${line}`);
 }
