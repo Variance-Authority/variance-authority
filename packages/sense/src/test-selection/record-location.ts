@@ -13,6 +13,7 @@
 
 import { basename, relative, resolve, sep } from 'node:path';
 import { repositoryLayers } from './cache-layers.js';
+import { isMainlineRead } from './mainline-layer.js';
 import { declaredSuite, type DeclaredSuite } from './suites.js';
 
 export interface RecordLocationOptions {
@@ -95,7 +96,7 @@ export function cachedRecord(file: string, root: string, cacheRoot?: string): st
 }
 
 /**
- * Whether `file`, inside a copied cache (a CI artifact), is a record of a
+ * Whether `file`, by its path inside a copied cache (a CI artifact), is a record of a
  * repository that declares `declared`: a suite's, or the one record when it
  * declares none. A cache may still hold the other kind, from before the
  * declaration changed, and a record fetched from the mainline, which no run
@@ -103,8 +104,7 @@ export function cachedRecord(file: string, root: string, cacheRoot?: string): st
  */
 export function copiedRecord(file: string, declared: readonly DeclaredSuite[] | undefined): boolean {
   if (declared !== undefined) return cachedSuite(file) !== undefined;
-  const path = file.split(sep).join('/');
-  return basename(path) === 'coverage.bin' && cachedSuite(path) === undefined && !/(?:^|\/)share\/read\//u.test(path);
+  return basename(file) === 'coverage.bin' && cachedSuite(file) === undefined && !isMainlineRead(file);
 }
 
 /** The suite whose run wrote `file`, inside a layer or a copied cache (a CI artifact): none for the one record. */

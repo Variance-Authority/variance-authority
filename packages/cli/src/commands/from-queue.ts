@@ -15,7 +15,6 @@
  */
 
 import { rm } from 'node:fs/promises';
-import { declaredSuites } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 import type { Env } from '../share-lines.js';
 import { gitIn, short, spelling } from '../merge-spelling.js';
@@ -130,9 +129,10 @@ async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<{ re
   if (id === undefined) return { none: witness.missing };
   const proof = witness.prove === undefined ? undefined : await witness.prove(id);
   if (proof !== undefined && 'none' in proof) return proof;
-  // `share` publishes suites' records alone, so a project that declares none has no record to take.
-  const declared = declaredSuites(asked.root) ?? [];
-  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue', declared }, exec);
+  const { cachedSuite } = await import('@variance-authority/sense/record-location');
+  // `share` publishes suites' records alone.
+  const isRecord = (path: string): boolean => cachedSuite(path) !== undefined;
+  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue', isRecord }, exec);
   if ('none' in got) return got;
   try {
     const refused = proof === undefined ? undefined : await restated(got.dir, got.files, id, proof, asked.commit);

@@ -100,7 +100,8 @@ export async function failuresOf(root: string, { id, repo, going, red }: RedRun,
   if (point === undefined) throw new OperatorError(`git could not read ${short(red)}, the commit run ${id} failed on`);
   // The checkout may stand on a later commit, whose declaration need not be the one the run recorded under.
   const declared = suitesIn(await rootConfigAt(root, point));
-  const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records', declared }, exec);
+  const { copiedRecord } = await import('@variance-authority/sense/record-location');
+  const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records', isRecord: (path) => copiedRecord(path, declared) }, exec);
   if ('none' in got) throw new OperatorError(got.none);
   const byFile = new Map<string, RecordedFailure>();
   try {

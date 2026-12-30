@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
@@ -68,7 +68,8 @@ describe('whose record answers a worktree', () => {
 });
 
 describe('which files of a copied cache are its repository\'s records', () => {
-  const files = ['run/key/coverage.bin', 'run/key/suites/unit/coverage.bin', 'run/share/read/unit/4f1c/coverage.bin', 'run/key/coverage.bin.runs'];
+  const fetched = join(mainlineReadRoot('run', 'unit'), '4f1c', 'coverage.bin');
+  const files = ['run/key/coverage.bin', 'run/key/suites/unit/coverage.bin', fetched, 'run/key/coverage.bin.runs'];
 
   it('takes the one record where no suite is declared', () => {
     expect(files.filter((file) => copiedRecord(file, undefined))).toEqual(['run/key/coverage.bin']);
