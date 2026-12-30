@@ -4,7 +4,7 @@
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { workingTreeChanges } from '@variance-authority/sense/checkout';
-import { daemonPlaces, gitIgnoresAll, indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
+import { daemonPlaces, indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, tracking, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
@@ -30,10 +30,6 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let updates = 0;
   const tracked = tracking(git.partial);
   const silent = unheard(root);
-  const heard = (paths: readonly string[] | undefined): void => {
-    seen.heard(paths);
-    tracked.moved(withRules(paths));
-  };
 
   const update = async (): Promise<boolean> => {
     const started = Date.now();
@@ -41,7 +37,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     const { code, said } = await indexed(root, tracked.update(), again, launch, (spawned) => { child = spawned; });
     child = undefined;
     tracked.ends(again, code === 0);
-    await git.compared(heard);
+    await git.compared(seen.heard);
     if (stopping) return false;
     updates += 1;
     streams.out(`update ${updates}: ${code === 0 ? 'done' : 'failed'} in ${Date.now() - started} ms\n`);
@@ -50,18 +46,13 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   };
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
-  const give = async (question: Question, updated: boolean): Promise<void> => {
-    // Once for what was heard while the answer waited, and once for what was heard while git was asked about that.
-    for (let round = 0; round < 2; round += 1) {
-      const paths = tracked.heard(question);
-      if (paths.length === 0 || !await gitIgnoresAll(root, paths)) break;
-      tracked.ignored(question, paths);
-    }
-    if (!stopping) answer(index, question, updated, tracked.answered(question));
-  };
   const take = ({ answer: done, next }: Step): void => {
-    for (const question of done?.questions ?? []) void give(question, done!.updated);
-    if (next === undefined || stopping) return;
+    if (stopping) return;
+    for (const question of done?.questions ?? []) {
+      tracked.answered(question);
+      answer(index, question, done!.updated);
+    }
+    if (next === undefined) return;
     clearTimeout(rest);
     if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now())));
     else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
@@ -69,15 +60,16 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   const look = async (question?: Question): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    await git.compared(heard);
-    const found = question?.kind === 'selection' && !git.partial ? await silent.found(tracked.known()) : [];
-    if (found?.length !== 0) tracked.moved(withRules(found));
-    // Nothing waits between these two: what is heard from here on is for the next look, and takes this answer back.
+    await git.compared(seen.heard);
+    const found = question !== undefined && question.kind !== 'index' && !git.partial ? await silent.found(tracked.known()) : [];
+    // What is heard from here on moved after the question, and is for the next look.
     const told = seen.since();
-    const { names, reply, paths, followUps } = tracked.look(question, withRules(told && found && [...told, ...found]), Date.now());
+    const { names, paths, followUps } = tracked.look(question, withRules(told && found && [...told, ...found]), Date.now());
     tracked.unheard(paths && told, found);
     const changes = await silent.before(paths, async () => names === undefined ? undefined : workingTreeChanges(root, '', names === null ? {} : { names }));
-    tracked.checked(changes, names, Date.now(), reply);
+    const list = tracked.checked(changes, names, Date.now());
+    // Told before the index is looked at: what an update does moves nothing that git read.
+    if (question?.kind === 'selection' && !stopping) answer(index, question, true, list);
     if (followUps || await indexReads(root, index, paths)) take(states.changed(Date.now()));
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
@@ -87,11 +79,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     clearTimeout(soon);
     soon = undefined;
     looks = looks.then(() => look(question)).then(() => {
-      if (question !== undefined && !stopping) take(states.asked(question, Date.now()));
+      if (question !== undefined && question.kind !== 'selection' && !stopping) take(states.asked(question, Date.now()));
     });
   };
   const tell = (paths: readonly string[] | undefined): void => {
-    heard(paths);
+    seen.heard(paths);
     soon ??= setTimeout(() => lookNow(), BATCH);
   };
 

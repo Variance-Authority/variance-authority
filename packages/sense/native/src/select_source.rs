@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::change_tree::change_tree;
-use crate::cli::daemon::DaemonChanges;
+use crate::cli::daemon::{self, DaemonChanges};
 use crate::file_stamp::Stamp;
 use crate::git_names::per_command;
 use crate::index_chain::{read_chain, OpenedChain};
@@ -44,16 +44,13 @@ pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
     String::from_utf8(patch).ok()
 }
 
+/// The index with every edit made before this call, brought there by the daemon or, where none did it, here.
+/// Asked for after a capture, it holds all that the captured tree does.
 pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<RuntimeTree> {
-    read(root, no_git, tsconfig, None)
-}
-
-/// A captured tree already waited for its daemon. Asking again could pair two different edits.
-pub(super) fn read(root: &Path, no_git: bool, tsconfig: Tsconfig, now: Option<&Worktree>) -> Option<RuntimeTree> {
     let index = crate::published_index::source_index(root)?;
     let index = index.to_str()?;
     let root = root.to_str()?;
-    if no_git || !now.map_or_else(|| crate::cli::daemon::changes(Path::new(index)).is_some(), |tree| tree.confirmed) {
+    if no_git || !matches!(daemon::caught_up(Path::new(index), daemon::Kind::Source), Some(Ok(()))) {
         let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;
         use super::super::source as index_source;
         let updated = index_source::refresh(&tree, root, index, &tsconfig, no_git, None)?.ok()?;
@@ -133,7 +130,7 @@ impl Worktree {
     fn capture(root: &Path, no_git: bool) -> Result<Self, String> {
         let index = private_path(root, "index")?;
         let asked = crate::file_stamp::stamp(&index);
-        let changes = if no_git { None } else { crate::published_index::source_index(root).and_then(|at| crate::cli::daemon::changes(&at)) };
+        let changes = if no_git { None } else { crate::published_index::source_index(root).and_then(|at| daemon::changes(&at)) };
         Self::staged(root, &index, asked, changes)
     }
 

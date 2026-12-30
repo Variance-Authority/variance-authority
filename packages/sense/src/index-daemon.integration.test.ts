@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { gitIgnoresAll, gitState } from './index-daemon.js';
+import { gitState } from './index-daemon.js';
 
 let root: string;
 const git = (...args: string[]): void => { execFileSync('git', ['-C', root, '-c', 'user.name=a', '-c', 'user.email=a@a', ...args], { stdio: 'ignore' }); };
@@ -47,13 +47,4 @@ it('is busy while git holds a lock', async () => {
   expect(state.busy()).toBe(false);
   writeFileSync(join(root, '.git/index.lock'), '');
   expect(state.busy()).toBe(true);
-});
-
-it('says git ignores a set of paths only when it ignores every one, and never for a tracked file', async () => {
-  git('init', '-b', 'main');
-  for (const name of ['.gitignore', 'kept.log', 'one.log', 'two.log', 'a.ts']) writeFileSync(join(root, name), '*.log\n');
-  git('add', '-f', '.gitignore', 'kept.log');
-  expect(await gitIgnoresAll(root, ['one.log', 'two.log'])).toBe(true);
-  expect(await gitIgnoresAll(root, ['one.log', 'a.ts'])).toBe(false);
-  expect(await gitIgnoresAll(root, ['one.log', 'kept.log'])).toBe(false);
 });

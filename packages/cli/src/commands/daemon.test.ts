@@ -5,6 +5,7 @@ import { withRules } from './daemon-watch.js';
 
 const asking = (kind: Question['kind']): Record<'a' | 'b' | 'c', Question> => ({ a: { kind, name: 'a' }, b: { kind, name: 'b' }, c: { kind, name: 'c' } });
 const index = asking('index');
+const source = asking('source');
 const runner = asking('selection');
 
 /** An update takes a second here, and ends as `outcomes` says: true when none is left. */
@@ -164,37 +165,32 @@ it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a l
   expect(tracking(true).look(runner.a, undefined, at).names).toBeUndefined();
 });
 
-it('keeps follow-ups pending for a source question across a concurrent selection', () => {
+it('keeps follow-ups pending for a question across a concurrent run', () => {
   const state = tracking(false);
-  state.look(runner.a, [], 1);
+  state.look(source.a, [], 1);
   expect(state.update()).toBe('--fast-index');
   expect(state.look(index.a, [], 2).followUps).toBe(true);
   state.look(runner.b, [], 3);
+  state.look(source.b, [], 4);
   expect(state.update()).toBe('--wait');
   state.answered(index.a);
   expect(state.update()).toBe('--fast-index');
 });
 
-it('keeps each runner’s answer until delivery and leaves failed checks unanswered', () => {
+it('has a list for a runner as soon as git has read one, and none where git failed or the list is long', () => {
   const state = tracking(false);
   const changes = { changed: ['edit'], gone: [] };
-  const first = state.look(runner.a, [], 1);
-  state.checked(changes, null, 2, first.reply);
-  const second = state.look(runner.b, [], 3);
-  state.checked(undefined, ['edit'], 4, second.reply);
-  expect(state.answered(runner.b)).toBeUndefined();
-  expect(state.answered(runner.a)).toBe(JSON.stringify(changes));
-  expect(state.answered(runner.a)).toBeUndefined();
+  state.look(runner.a, [], 1);
+  expect(state.checked(changes, null, 2)).toBe(JSON.stringify(changes));
+  expect(state.checked(undefined, ['edit'], 3)).toBeUndefined();
+  expect(state.checked({ changed: Array.from({ length: 1_001 }, (_, i) => String(i)), gone: [] }, null, 4)).toBeUndefined();
 });
 
-it('rechecks a failed scan on the next runner question and leaves large replies to full staging', () => {
+it('rechecks a failed scan on the next runner question', () => {
   const state = tracking(false);
   state.checked(undefined, null, 1);
   expect(state.look(undefined, [], 2).names).toBeUndefined();
-  const next = state.look(runner.a, [], 3);
-  expect(next.names).toBeNull();
-  state.checked({ changed: Array.from({ length: 1_001 }, (_, i) => String(i)), gone: [] }, null, 4, next.reply);
-  expect(state.answered(runner.a) === undefined).toBe(true);
+  expect(state.look(runner.a, [], 3).names).toBeNull();
 });
 
 it('leaves the follow-ups out of its updates only while a runner was the last to ask', () => {
@@ -205,7 +201,6 @@ it('leaves the follow-ups out of its updates only while a runner was the last to
   expect(state.update()).toBe('--wait');
 
   state.look(runner.a, [], 2);
-  state.answered(runner.a);
   expect(state.update()).toBe('--fast-index');
   state.look(undefined, withRules(['edit']), 3);
   expect(state.update()).toBe('--fast-index');
@@ -213,56 +208,6 @@ it('leaves the follow-ups out of its updates only while a runner was the last to
   expect(state.look(index.b, [], 4).followUps).toBe(true);
   state.answered(index.b);
   expect(state.update()).toBe('--wait');
-});
-
-it('declines paths if another edit arrives during the Git check or index update', () => {
-  const state = tracking(false);
-  const a = { changed: ['a.ts'], gone: [] };
-  const b = { changed: ['a.ts', 'b.ts'], gone: [] };
-  const first = state.look(runner.a, undefined, 1_000_000);
-  state.checked(a, null, 1_000_001, first.reply);
-  state.moved(withRules(['b.ts']));
-  expect(state.answered(runner.a)).toBeUndefined();
-
-  const second = state.look(runner.b, withRules(['b.ts']), 1_000_002);
-  state.moved(undefined);
-  state.checked(b, ['a.ts', 'b.ts'], 1_000_003, second.reply);
-  expect(state.answered(runner.b)).toBeUndefined();
-
-  const third = state.look(runner.c, withRules(['c.ts']), 1_000_004);
-  state.moved(withRules(['.git']));
-  const all = { changed: ['a.ts', 'b.ts', 'c.ts'], gone: [] };
-  state.checked(all, ['a.ts', 'b.ts', 'c.ts'], 1_000_005, third.reply);
-  expect(state.answered(runner.c)).toBe(JSON.stringify(all));
-});
-
-it('keeps a waiting list while git ignores everything heard since its check', () => {
-  const state = tracking(false);
-  const changes = { changed: ['a.ts'], gone: [] };
-  const asked = (question: Question): void => {
-    state.checked(changes, null, 2, state.look(question, undefined, 1).reply);
-  };
-
-  // An update writes into a cache that git ignores.
-  asked(runner.a);
-  expect(state.heard(runner.a)).toEqual([]);
-  state.moved(withRules(['cache/parses']));
-  expect(state.heard(runner.a)).toEqual(['cache/parses']);
-  state.ignored(runner.a, ['cache/parses']);
-  expect(state.answered(runner.a)).toBe(JSON.stringify(changes));
-
-  // An edit heard while git is asked about the cache.
-  asked(runner.b);
-  state.moved(withRules(['cache/parses']));
-  state.moved(withRules(['b.ts']));
-  state.ignored(runner.b, ['cache/parses']);
-  expect(state.answered(runner.b)).toBeUndefined();
-
-  // A rule that ignores itself still decides what git lists.
-  asked(runner.c);
-  state.moved(withRules(['.gitignore']));
-  expect(state.heard(runner.c)).toEqual([]);
-  expect(state.answered(runner.c)).toBeUndefined();
 });
 
 it('has git list again what no watcher told, or told before an update that may have read it too early', () => {

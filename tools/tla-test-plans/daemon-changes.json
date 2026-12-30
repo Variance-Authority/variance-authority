@@ -11,7 +11,7 @@
   ],
   "checks": [
     {
-      "name": "a run is told what git read after its question, unless something moved since",
+      "name": "a run is told what git read after its question",
       "config": [
         "CONSTANTS Policy = \"checked-once-asked\" Changes = 2",
         "VIEW State"
@@ -26,7 +26,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/daemon-changes.cases.json",
-        "count": 437
+        "count": 430
       }
     },
     {
@@ -94,28 +94,12 @@
       "violates": "Grounded"
     },
     {
-      "name": "kept whatever moved",
+      "name": "answered before git",
       "config": [
-        "CONSTANTS Policy = \"kept-whatever-moved\" Changes = 2",
+        "CONSTANTS Policy = \"answered-before-git\" Changes = 2",
         "VIEW State"
       ],
       "violates": "Grounded"
-    },
-    {
-      "name": "commits unseen at the end",
-      "config": [
-        "CONSTANTS Policy = \"commits-unseen-at-the-end\" Changes = 2",
-        "VIEW State"
-      ],
-      "violates": "Grounded"
-    },
-    {
-      "name": "own writes are edits",
-      "config": [
-        "CONSTANTS Policy = \"own-writes-are-edits\" Changes = 2",
-        "VIEW State"
-      ],
-      "violates": "Accounted"
     }
   ]
 }

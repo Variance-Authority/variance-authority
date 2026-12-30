@@ -12,20 +12,15 @@ replays('gives a list of what changed only when git read it after the question: 
   const question = { kind: 'selection', name: 'q' } as const;
   const seen = moves();
   const tracked = tracking(false);
-  const hear = (paths: readonly string[] | undefined): void => {
-    seen.heard(paths);
-    tracked.moved(withRules(paths));
-  };
+  const hear = seen.heard;
   let silent: readonly string[] = [];
   let whole = 0;
   let checking: ReturnType<typeof tracked.look> | undefined;
   let answer: string | undefined;
   let said = 'nothing';
-  const give = (): void => {
-    answer = tracked.answered(question);
-    said = answer === undefined ? 'none' : 'list';
-  };
-  const look = (asked?: string): void => {
+  let asks = false;
+  const look = (asked?: typeof question): void => {
+    asks = asked !== undefined;
     const told = seen.since();
     const looked = tracked.look(asked, withRules(told && [...told, ...silent]), 0);
     silent = [];
@@ -40,16 +35,19 @@ replays('gives a list of what changed only when git read it after the question: 
     changed = differs.filter((path) => names === null || names?.some((name) => path === name || path.startsWith(`${name}/`)));
   };
   const checked = (): void => {
-    const { names, reply } = checking!;
+    const { names } = checking!;
     checking = undefined;
-    tracked.checked(changed && { changed, gone: [] }, names, 0, reply);
+    const list = tracked.checked(changed && { changed, gone: [] }, names, 0);
+    if (!asks) return;
+    answer = list;
+    said = list === undefined ? 'none' : 'list';
   };
   const take: Readonly<Record<string, () => void>> = {
     'heard-a': () => hear([files.a]),
     'heard-b': () => hear([files.b]),
     'heard-rule': () => hear([files.rule]),
     commit: () => hear(undefined),
-    'stat-a': () => { silent = [files.a]; tracked.moved(withRules(silent)); },
+    'stat-a': () => { silent = [files.a]; },
     look: () => look(),
     asked: () => look(question),
     checked,
@@ -58,7 +56,6 @@ replays('gives a list of what changed only when git read it after the question: 
     'differs-a': () => read([files.a]),
     'differs-b': () => read([files.b]),
     'differs-ab': () => read([files.a, files.b]),
-    indexed: give,
   };
   for (const step of steps.split(' ')) {
     // The answer is the last thing in a history.

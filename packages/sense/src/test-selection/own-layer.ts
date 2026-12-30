@@ -258,8 +258,8 @@ export function workingTree(repository: string): string | undefined {
 /**
  * The working state written as one tree, readable until `close`: run git with
  * `env` to read it. `beside` is what git said of the files it could not write,
- * which the tree holds as the index does. `confirmed` says the daemon brought
- * the source index up to date for this snapshot. When Git cannot write a tree,
+ * which the tree holds as the index does. `confirmed` says the daemon named
+ * the changed paths; the source index may still be behind them. When Git cannot write a tree,
  * `unwritten` gives its reason on one line.
  */
 export type Snapshot =

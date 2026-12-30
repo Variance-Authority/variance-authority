@@ -31,7 +31,7 @@ beforeEach(() => {
   settled = undefined;
   present = true;
   folder = mkdtempSync(join(tmpdir(), 'daemon-watch-'));
-  for (const name of ['index.asked', 'index.asked-changes']) mkdirSync(join(folder, name));
+  for (const name of ['index.asked', 'index.asked-source', 'index.asked-changes']) mkdirSync(join(folder, name));
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 

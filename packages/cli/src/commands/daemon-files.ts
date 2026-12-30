@@ -19,9 +19,9 @@ export interface Claim {
 
 /** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
 export function claim(index: string, root: string): Claim | undefined {
-  const { hold, runs, questions, selections } = daemonPlaces(index);
+  const { hold, runs, questions, sources, selections } = daemonPlaces(index);
   const take = (): HeldFile | undefined => {
-    for (const folder of [questions, selections]) mkdirSync(folder, { recursive: true });
+    for (const folder of [questions, sources, selections]) mkdirSync(folder, { recursive: true });
     const checkout = holdFile(hold);
     if (checkout === undefined) return undefined;
     try {
@@ -39,7 +39,7 @@ export function claim(index: string, root: string): Claim | undefined {
       if (!existsSync(root)) return 'gone';
       const holder = held?.holder();
       if (holder === 'another') return 'taken';
-      if (holder === 'this' && [hold, runs, questions, selections].every((path) => existsSync(path))) return 'kept';
+      if (holder === 'this' && [hold, runs, questions, sources, selections].every((path) => existsSync(path))) return 'kept';
       // A held file went with the cache, so what is held is no longer what another daemon would find.
       held?.release();
       held = take();
@@ -51,12 +51,12 @@ export function claim(index: string, root: string): Claim | undefined {
 
 /** The questions left beside the index: every file there is one that still waits. */
 export function questionsAt(index: string): readonly Question[] {
-  return (['index', 'selection'] as const).flatMap((kind) => readdirSync(folderOf(index, kind)).map((name) => ({ kind, name })));
+  return (['index', 'source', 'selection'] as const).flatMap((kind) => readdirSync(folderOf(index, kind)).map((name) => ({ kind, name })));
 }
 
 function folderOf(index: string, kind: Question['kind']): string {
-  const { questions, selections } = daemonPlaces(index);
-  return kind === 'index' ? questions : selections;
+  const { questions, sources, selections } = daemonPlaces(index);
+  return { index: questions, source: sources, selection: selections }[kind];
 }
 
 /** Let a question go: its file away, or written in when the update failed. */
@@ -76,7 +76,7 @@ export function answer(index: string, question: Question, updated: boolean, chan
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
     // Taken away, a question for the changed paths has no list, and whoever asked reads them itself. Any other question
     // taken away is an index that is current, so there the error stands.
-    if (question.kind === 'index') throw error;
+    if (question.kind !== 'selection') throw error;
     rmSync(path, { recursive: true, force: true });
   }
 }

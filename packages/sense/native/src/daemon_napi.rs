@@ -30,10 +30,11 @@ pub struct DaemonWait {
 }
 
 /// Wait, off the JavaScript thread, until the daemon of the index at `index` has indexed every edit made before the call.
+/// `source` waits for the index alone, and not for its follow-ups.
 #[napi(ts_return_type = "Promise<DaemonWait>")]
-pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
+pub fn daemon_caught_up(index: String, source: bool) -> AsyncTask<OffThread<DaemonWait>> {
     off_thread_on_libuv(move || {
-        let kept = crate::cli::daemon::caught_up(Path::new(&index));
+        let kept = crate::cli::daemon::caught_up(Path::new(&index), if source { Kind::Source } else { Kind::Index });
         let caught_up = kept.as_ref().map(Result::is_ok);
         let why = kept.and_then(Result::err);
         Ok(DaemonWait { caught_up, said: why.as_deref().map(crate::cli::daemon::said), why })
@@ -55,6 +56,8 @@ pub struct DaemonPlaces {
     pub runs: String,
     /// The folder questions for the index leave their files in.
     pub questions: String,
+    /// The folder questions for the index without its follow-ups leave theirs in.
+    pub sources: String,
     /// The folder questions for the changed files leave theirs in.
     pub selections: String,
 }
@@ -62,7 +65,13 @@ pub struct DaemonPlaces {
 /// Where the daemon of the index at `index` keeps its files.
 #[napi]
 pub fn daemon_places(index: String) -> DaemonPlaces {
-    DaemonPlaces { hold: hold(&index), runs: runs(&index), questions: questions(&index, Kind::Index), selections: questions(&index, Kind::Selection) }
+    DaemonPlaces {
+        hold: hold(&index),
+        runs: runs(&index),
+        questions: questions(&index, Kind::Index),
+        sources: questions(&index, Kind::Source),
+        selections: questions(&index, Kind::Selection),
+    }
 }
 
 /// Tell questions that a daemon keeps the index at `index`, until released or this process ends. Only the one that holds
@@ -121,14 +130,6 @@ pub fn index_reads(root: String, index: String, paths: Option<Vec<String>>) -> A
 #[napi(ts_return_type = "Promise<boolean>")]
 pub fn beyond_checkout(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool>> {
     off_thread_on_libuv(move || Ok(crate::git::worktree_moved::beyond(Path::new(&root), &paths)))
-}
-
-/// Whether git ignores every one of `paths`, relative to `root`, and tracks none; false when git cannot say.
-///
-/// bound: the paths heard while `variance daemon` holds one answer, a thousand at most
-#[napi(ts_return_type = "Promise<boolean>")]
-pub fn git_ignores_all(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool>> {
-    off_thread_on_libuv(move || Ok(crate::git::worktree_moved::ignores_all(&root, &paths)))
 }
 
 /// How each of `paths`, relative to `root`, looks on disk, a link as itself; `null` for one that is not there.

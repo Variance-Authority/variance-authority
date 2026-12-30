@@ -24,7 +24,7 @@ import {
   withChangedMatches,
 } from '@variance-authority/sense/published';
 import { runGraphOf, taintFile } from '@variance-authority/sense/taint';
-import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonCaughtUp, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { isCI } from 'ci-info';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
@@ -94,7 +94,8 @@ function indexNames(records: readonly FileRecord[]): IndexNames {
  * Bring the source index at `root` up to the checkout, paying only for what
  * differs, for a reader that names the checkout's texts or measures its hops.
  * `packs` false reads no installed package, as `variance index --no-git`
- * does. Why it could not, said on stderr; nothing when it did.
+ * does. A daemon that says it holds the checkout has already done it. Why it
+ * could not, said on stderr; nothing when it did.
  */
 export async function indexUpToCheckout(root: string, ci = isCI, packs = true): Promise<string | undefined> {
   // A published index may be another commit's, so CI updates it too. One CI
@@ -102,6 +103,8 @@ export async function indexUpToCheckout(root: string, ci = isCI, packs = true): 
   // refuses it; `variance select` asks with `ci` false, and builds it.
   if (ci && !(await isPublished(root))) return undefined;
   const path = sourceIndexPath(resolve(root));
+  // The daemon reads the installed packages, so it answers no caller that reads none.
+  if (packs && await daemonCaughtUp(path, () => {}, 'source')) return undefined;
   let refused: string | undefined;
   try {
     refused = (await updateSourceIndex(root, { fetch: fetchFromMainline, ...(packs ? {} : { packs: false }) })).refused;

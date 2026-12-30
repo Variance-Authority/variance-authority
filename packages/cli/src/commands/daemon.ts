@@ -7,8 +7,8 @@
  *     idle --change--> dirty --pause and rest over, or somebody asks--> running --> idle or dirty
  *
  * The watcher names candidates. Git decides which ones still differ. A runner
- * receives those names through its question file once the source index is ready.
- * Other questions wait for the follow-ups too, then their file disappears.
+ * that asks what changed is told as soon as git has, and waits for no update.
+ * A question for the index waits for these states, then its file disappears.
  *
  * Nothing here reads a file, a clock or git. `daemon-run.ts` hands in what they
  * say, and does what is returned.
@@ -144,12 +144,6 @@ export function questions(): Questions {
   };
 }
 
-/** A runner's question: its answer once git gave one, and what was heard since git was asked; `heard` is undefined when that takes the answer back. */
-interface Held {
-  list?: string;
-  heard: Set<string> | undefined;
-}
-
 /** Decisions about the paths to check and the work each question must wait for. */
 export function tracking(partial: boolean) {
   const limit = 1_000;
@@ -162,8 +156,6 @@ export function tracking(partial: boolean) {
   let updating = false;
   // Whether an update may have read a file after the watcher told of it and before the last look.
   let raced = false;
-  // A question owns the status taken at its barrier, even while the index is catching up.
-  const held = new Map<Question, Held>();
   const ordinary = new Set<Question>();
   // This checkout's own, at its top. A `.git` further down is another repository's, whose commits git answers for.
   const gitInternal = (path: string): boolean => path === '.git' || path.startsWith('.git/');
@@ -171,21 +163,10 @@ export function tracking(partial: boolean) {
   return {
     /** The files known to differ from the commit, or that moved since that was checked. */
     known: (): readonly string[] => [...candidates ?? []],
-    moved(paths: readonly Moved[] | undefined) {
-      // The private tree will read live bytes. A pending list cannot certify what moved after its Git check,
-      // unless git ignores it: an update writes into a cache that is often inside the checkout.
-      const named = paths?.filter(({ path }) => !gitInternal(path));
-      // bound: the runners that ask at once
-      for (const reply of held.values()) {
-        for (const { path } of named ?? []) reply.heard?.add(path);
-        // A rule may ignore its own file, and still decide what git lists.
-        if (named === undefined || named.some(({ rules }) => rules !== undefined) || (reply.heard?.size ?? 0) > limit) reply.heard = undefined;
-      }
-    },
     look(question: Question | undefined, paths: readonly Moved[] | undefined, at: number) {
       const kind = question?.kind;
       const runner = kind === 'selection';
-      if (question !== undefined) runnerAskedLast = runner;
+      if (question !== undefined) runnerAskedLast = kind !== 'index';
       if (question !== undefined && kind === 'index') ordinary.add(question);
       const followUps = kind === 'index' && sourceOnly;
       // Git's look at tracked files finds an unheard edit, and never an unheard new file: only a full listing does.
@@ -201,15 +182,13 @@ export function tracking(partial: boolean) {
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
       const check = !partial && (runner || due || paths === undefined);
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
-      const reply = runner ? question : undefined;
-      if (reply !== undefined) held.set(reply, { heard: new Set() });
-      return { names, followUps, paths: due ? undefined : paths?.map(({ path }) => path), reply };
+      return { names, followUps, paths: due ? undefined : paths?.map(({ path }) => path) };
     },
-    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number, reply?: Question): void {
-      const asked = reply === undefined ? undefined : held.get(reply);
-      if (changes && asked && changes.changed.length + changes.gone.length <= limit) asked.list = JSON.stringify(changes);
+    /** What git said of `names`: the list to give the runner that asked, undefined where git gave none or a long one. */
+    checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number): string | undefined {
       if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
+      return changes && changes.changed.length + changes.gone.length <= limit ? JSON.stringify(changes) : undefined;
     },
     /** How to update: a runner reads the source index alone, and whoever asks about the code also reads what follows it. */
     update() {
@@ -234,21 +213,9 @@ export function tracking(partial: boolean) {
       updating = false;
       if (!done) listAgain ||= again;
     },
-    /** What was heard since git was asked for `question`, where its answer still stands if git ignores all of it. */
-    heard(question: Question): readonly string[] {
-      const reply = held.get(question);
-      return reply?.list === undefined ? [] : [...reply.heard ?? []];
-    },
-    /** Git ignores these `paths`, so they take no answer back. */
-    ignored(question: Question, paths: readonly string[]) {
-      for (const path of paths) held.get(question)?.heard?.delete(path);
-    },
-    /** The answer to give, once: undefined where git gave none, or where something it may list was heard since. */
+    /** An index question was let go. */
     answered(question: Question) {
       ordinary.delete(question);
-      const reply = held.get(question);
-      held.delete(question);
-      return reply?.heard?.size === 0 ? reply.list : undefined;
     },
   };
 }

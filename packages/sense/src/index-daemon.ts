@@ -23,14 +23,16 @@ export interface DaemonPlaces {
   readonly runs: string;
   /** The folder questions for the index leave their files in. */
   readonly questions: string;
+  /** The folder questions for the index without its follow-ups leave theirs in. */
+  readonly sources: string;
   /** The folder runners leave theirs in, for the changed files. */
   readonly selections: string;
 }
 
 /** A question left for the daemon: what it waits for, and the name of its file in the folder of that kind. */
 export interface Question {
-  /** The index and its follow-ups, or the changed files for a selection. */
-  readonly kind: 'index' | 'selection';
+  /** The index and its follow-ups, the index alone, or the changed files for a selection, which wait for no index. */
+  readonly kind: 'index' | 'source' | 'selection';
   readonly name: string;
 }
 
@@ -49,10 +51,11 @@ export function daemonRuns(index: string): { release(): void } {
 /**
  * Wait for the daemon to index every edit made before this call. True when it
  * says it has; false when it could not, after giving `say` the line for standard
- * error and the reason alone; undefined at once where no daemon runs.
+ * error and the reason alone; undefined at once where no daemon runs. For
+ * `source` it leaves out the index's follow-ups.
  */
-export async function daemonCaughtUp(index: string, say: (line: string, why: string) => void): Promise<boolean | undefined> {
-  const ended = await native()?.daemonCaughtUp(index);
+export async function daemonCaughtUp(index: string, say: (line: string, why: string) => void, what: 'index' | 'source' = 'index'): Promise<boolean | undefined> {
+  const ended = await native()?.daemonCaughtUp(index, what === 'source');
   if (ended === undefined) return undefined;
   if (ended.said !== undefined && ended.why !== undefined) say(ended.said, ended.why);
   return ended.caughtUp;
@@ -93,15 +96,6 @@ export async function gitState(root: string): Promise<GitState | undefined> {
  */
 export async function indexReads(root: string, index: string, paths: readonly string[] | undefined): Promise<boolean> {
   return await native()?.indexReads(root, index, paths?.filter((path) => !writtenByRun(root, path))) ?? true;
-}
-
-/**
- * Whether git ignores every one of `paths`, relative to `root`, so that none
- * of them is an edit to the checkout. A tracked file is never ignored. False
- * when git cannot say.
- */
-export async function gitIgnoresAll(root: string, paths: readonly string[]): Promise<boolean> {
-  return await native()?.gitIgnoresAll(root, [...paths]) ?? false;
 }
 
 /**

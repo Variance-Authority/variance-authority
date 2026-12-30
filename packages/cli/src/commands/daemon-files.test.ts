@@ -10,11 +10,12 @@ let index: string;
 let hold: string;
 let holder: string;
 let questions: string;
+let sources: string;
 let selections: string;
 beforeEach(() => {
   cache = mkdtempSync(join(tmpdir(), 'va-daemon-'));
   index = join(cache, 'source-index.bin');
-  ({ hold, questions, selections } = daemonPlaces(index));
+  ({ hold, questions, sources, selections } = daemonPlaces(index));
   holder = `${hold}.holder`;
 });
 afterEach(() => { rmSync(cache, { recursive: true, force: true }); });
@@ -93,7 +94,7 @@ it('stops on a file it cannot read or write, rather than taking it for one that 
 
 it('takes away a question for the changed paths that it cannot write in, so whoever asked reads them itself', () => {
   const target = join(cache, 'target');
-  for (const folder of [questions, selections]) mkdirSync(folder, { recursive: true });
+  for (const folder of [questions, sources, selections]) mkdirSync(folder, { recursive: true });
   writeFileSync(target, '');
   for (const updated of [true, false]) {
     // No user can write in a directory, and root can in a read-only file.

@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { daemonPlaces, daemonRuns, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonCaughtUp, daemonPlaces, daemonRuns, inIndexTurn, sourceIndexPath } from '@variance-authority/sense/source-index';
 
 const manifest = new URL('../../package.json', import.meta.url);
 const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance: string } };
@@ -266,6 +266,25 @@ it('a runner that asks right after an edit is told what changed, though the upda
     if ('tree' in tree) tree.close();
     expect(tree).toHaveProperty('confirmed', true);
   }
+  rmSync(join(root, 'src/edited.ts'));
+});
+
+it('a runner is told what changed while the index is still being updated, and the index is waited for only when asked about', async () => {
+  const { selectionTree } = await import('@variance-authority/sense/record-location');
+  await settled();
+  const index = sourceIndexPath(root);
+  let indexed: Promise<boolean | undefined> | undefined;
+  // No update can start while another process has the index's turn.
+  await inIndexTurn(root, async () => {
+    write('src/edited.ts', "import { price } from './price.js';\nexport const edited = price;\n");
+    const tree = await selectionTree(root, false);
+    if ('tree' in tree) tree.close();
+    expect(tree).toHaveProperty('confirmed', true);
+    indexed = daemonCaughtUp(index, () => {}, 'source');
+    expect(await Promise.race([indexed, new Promise((done) => { setTimeout(done, 1_000, 'waits'); })])).toBe('waits');
+  }, () => {}, () => {});
+  expect(await indexed).toBe(true);
+  expect(uses(native)).toContain('src/edited.ts');
   rmSync(join(root, 'src/edited.ts'));
 });
 

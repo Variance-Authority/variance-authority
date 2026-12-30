@@ -1,7 +1,8 @@
 //! Wait for `variance daemon` to bring the index up to this moment.
 //!
 //! The question is a file beside the index. The daemon removes it once every edit
-//! made before it is indexed, and writes in it when the update failed. A sandboxed agent may write its checkout and
+//! made before it is indexed, and writes in it when the update failed. Asked for the
+//! changed files, it writes their names in it as soon as git has read them. A sandboxed agent may write its checkout and
 //! may not open a socket, or see the daemon's process. The daemon holds a file locked
 //! while it runs, and the kernel lets go of it however the daemon ends.
 
@@ -31,6 +32,7 @@ pub(crate) fn runs(index: &str) -> String {
 pub(crate) fn questions(index: &str, kind: Kind) -> String {
     match kind {
         Kind::Index => format!("{index}.asked"),
+        Kind::Source => format!("{index}.asked-source"),
         Kind::Selection => format!("{index}.asked-changes"),
     }
 }
@@ -46,24 +48,28 @@ pub(crate) fn said(why: &str) -> String {
 pub(crate) enum Kind {
     /// The index and its follow-ups. Answered by the file going away.
     Index,
-    /// The changed files, once the index holds them.
+    /// The index alone. Answered by the file going away.
+    Source,
+    /// The changed files, whatever the index holds.
     Selection,
 }
 
 impl Kind {
-    pub(crate) const ALL: [Kind; 2] = [Kind::Index, Kind::Selection];
+    pub(crate) const ALL: [Kind; 3] = [Kind::Index, Kind::Source, Kind::Selection];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
             Kind::Index => "index",
+            Kind::Source => "source",
             Kind::Selection => "selection",
         }
     }
 }
 
 /// Whether the daemon says the index holds every edit made before this call, or why it does not; `None` at once where none runs.
-pub(crate) fn caught_up(index: &Path) -> Option<Result<(), String>> {
-    ask(index, Kind::Index).map(|result| result.map(|_| ()))
+/// `Kind::Source` leaves out the follow-ups.
+pub(crate) fn caught_up(index: &Path, kind: Kind) -> Option<Result<(), String>> {
+    ask(index, kind).map(|result| result.map(|_| ()))
 }
 
 /// The changes Git confirmed for this question. Only a complete reply can replace a scan.
@@ -104,7 +110,7 @@ fn ask(index: &Path, kind: Kind) -> Option<Result<Vec<u8>, String>> {
             Ok(file) if file.len() > 0 => {
                 let answer = fs::read(&asked).ok();
                 let _ = fs::remove_file(&asked);
-                if kind != Kind::Index && folder() == first {
+                if kind == Kind::Selection && folder() == first {
                     return Some(Ok(answer.unwrap_or_default()));
                 }
                 return Some(Err("`variance daemon` could not update the index, and its output says why".to_owned()));
