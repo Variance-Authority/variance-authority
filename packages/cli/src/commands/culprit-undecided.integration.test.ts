@@ -71,7 +71,8 @@ describe('a run `culprit` reads', () => {
 
   it.each([
     ['did not fail', { facts: { conclusion: 'success' } }, 'run 9 did not fail: its conclusion is success'],
-    ['tested a pull request', { facts: { event: 'pull_request' } }, 'run 9 tested a pull request merged with its base'],
+    ['tested a pull request', { facts: { event: 'pull_request' } }, 'run 9 tested a pull request merged with its base, and `culprit` reads the runs of a branch, such as a push to main: `gh run view 9 --log-failed` prints what failed'],
+    ['tested a pull request of the repository its URL names', { id: 'https://github.com/acme/shop/actions/runs/9', facts: { event: 'pull_request' } }, '`gh run view 9 --log-failed --repo acme/shop` prints what failed'],
     ['failed on a commit this clone lacks', { facts: { head_sha: 'a'.repeat(40) } }, 'this clone does not hold aaaaaaaaaaaa'],
     ['has no green run this clone holds', { greens: ['0'.repeat(40)] }, 'no green run of the same workflow stands before run 9'],
     ['cannot be made ready', { setup: 'exit 1' }, '--setup failed on'],
