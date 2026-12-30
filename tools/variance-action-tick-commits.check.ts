@@ -194,6 +194,8 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
         git(other, 'commit', '--quiet', '--allow-empty', '-m', 'a later push');
         git(other, 'push', '--quiet', 'origin', 'feature');
         pushed = git(other, 'rev-parse', 'HEAD');
+        // A step of the project's own may fetch, and must not make the newer commit look seen.
+        git(workspace, 'fetch', '--quiet', 'origin');
       },
     });
 
