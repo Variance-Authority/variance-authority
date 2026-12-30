@@ -58,7 +58,7 @@ starts any of them, and print one line to stderr first:
 - `selected none of 340, so none of them runs: the change reached none of
   them` — your edit reached no recorded test.
 - `declined:` and a reason — the edit changed a file the suite names in
-  `before`, or a package that file loads, and [every file
+  `before`, or anything that file imports, and [every file
   runs](#when-the-record-cannot-answer).
 
 To check the wrap took, run `variance doctor --config variance.config.json`
@@ -224,7 +224,7 @@ ways:
 - **Some tests run.** The run prints `selected 1 of 340`, runs that file, and
   exits with its result.
 - **Every test runs.** The run prints `declined:` and a reason: the edit
-  changed a file the suite names in `before`, or a package that file loads, as
+  changed a file the suite names in `before`, or anything that file imports, as
   [below](#when-the-record-cannot-answer).
 
 When a run keeps or leaves out a test you did not expect, ask why.
@@ -297,7 +297,7 @@ changed file, and is left out otherwise. The same holds for the whole suite
 and when the record cannot be used; the first line names the reason. Only a
 change to a file the suite names in
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
-or to a package that file loads, prints `declined:` and runs every file.
+or to anything that file imports, prints `declined:` and runs every file.
 [What a skipped test promises](selection-safety.md) lists each doubt, and the
 changed files that keep no test. If a test reads a fixture with `fs`, name it in
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs
