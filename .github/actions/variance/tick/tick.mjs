@@ -16,6 +16,7 @@
 //   node tick.mjs answer
 //   node tick.mjs read --marker <string>
 
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { forge, PER_PAGE } from '../forge.mjs';
@@ -65,8 +66,6 @@ async function currentHead(number, head) {
   return pull.state === 'open' && pull.head.sha === head;
 }
 
-const stale = (head) => `the box belongs to ${head.slice(0, 7)}, and the pull request has moved on or closed; nothing accepted.`;
-
 /** The run once it has stopped, since a rerun is refused while it goes. The job's `timeout-minutes` bounds this. */
 async function finished(run) {
   let state = await request('GET', `actions/runs/${run}`);
@@ -95,15 +94,16 @@ async function answer() {
   const by = payload.sender.login;
   const number = payload.issue.number;
   const { head, job } = boxIn(payload.comment.body);
+  const stale = `the box belongs to ${head.slice(0, 7)}, and the pull request has moved on or closed; nothing accepted.`;
 
-  if (!(await currentHead(number, head))) return note(stale(head));
+  if (!(await currentHead(number, head))) return note(stale);
   const { permission } = await request('GET', `collaborators/${by}/permission`);
   if (!WRITERS.has(permission)) return note(`@${by} has ${permission} access, not write; nothing accepted.`);
 
   const { run_id: run, name } = await request('GET', `actions/jobs/${job}`);
   for (;;) {
     const state = await finished(run);
-    if (!(await currentHead(number, head))) return note(stale(head));
+    if (!(await currentHead(number, head))) return note(stale);
     const comment = await request('GET', `issues/comments/${payload.comment.id}`);
     const still = boxIn(comment.body);
     if (!still?.ticked || still.head !== head || still.job !== job) return note('the box is no longer ticked; nothing accepted.');
@@ -204,9 +204,13 @@ async function read() {
   try {
     const by = await tickedBy(pull.number, pull.head.sha, marker);
     if (!by) return;
-    // A store in the checkout is committed to the branch, so the rerun checked the
-    // branch out, and renders its newest commit and not always the one ticked.
-    if (process.env.VARIANCE_TICK_COMMITS === 'true' && !(await currentHead(pull.number, pull.head.sha))) return note(stale(pull.head.sha));
+    // The images accepted here are the ones this checkout renders. By default it
+    // is the merge the run tests, which a rerun keeps. A branch checked out by its
+    // name is at its newest commit, and nobody ticked that one.
+    const at = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    if (at !== pull.head.sha && at !== process.env.GITHUB_SHA) {
+      return note(`the box belongs to ${pull.head.sha.slice(0, 7)}, and this job checked out ${at.slice(0, 7)}; nothing accepted.`);
+    }
     output('accept', 'true');
     output('by', by);
     output('intent', `${pull.title} — accepted: ticked by @${by}`);

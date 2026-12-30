@@ -60,6 +60,8 @@ export interface JobSoFar {
   readonly inputs: Readonly<Record<string, string>>;
   /** What each step that ran wrote, under its `id:`. */
   readonly outputs?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** The `github.*` fields the job runs with. */
+  readonly github?: Readonly<Record<string, string>>;
   readonly checkRun?: string;
   readonly failed?: () => boolean;
 }
@@ -71,12 +73,13 @@ function same(left: unknown, right: unknown): boolean {
 }
 
 /** Reads the action's `${{ }}` expressions as GitHub does, over a job as it stands at each call. */
-export function expressions({ inputs, outputs = {}, checkRun, failed = () => false }: JobSoFar): (text: string) => unknown {
+export function expressions({ inputs, outputs = {}, github = {}, checkRun, failed = () => false }: JobSoFar): (text: string) => unknown {
   const action = actionAt(ACTION);
   /** One name in a GitHub expression, `null` for an output no step wrote. GitHub reads an undeclared name as `null` too, which would hide a typo here. */
   const read = (path: string): string | null => {
     const [context, name = '', kind, output = ''] = path.split('.');
     if (path === 'job.check_run_id' && checkRun !== undefined) return checkRun;
+    if (context === 'github' && github[name] !== undefined) return github[name];
     if (context === 'inputs' && action.inputs[name] !== undefined) return inputs[name] ?? action.inputs[name].default ?? '';
     if (context === 'steps' && action.runs.steps.some((step) => step.id === name)) {
       if (kind === 'outputs') return outputs[name]?.[output] ?? null;
@@ -99,6 +102,14 @@ export function envOf(step: Step, evaluate: (text: string) => unknown): Record<s
   return Object.fromEntries(
     Object.entries(step.env ?? {}).map(([name, value]) => [name, value.startsWith('${{') ? String(evaluate(value) ?? '') : value]),
   );
+}
+
+/** What a step wrote to its `$GITHUB_OUTPUT`, each value by its name. */
+export function outputsOf(written: string): Record<string, string> {
+  return Object.fromEntries([
+    ...[...written.matchAll(/^([\w-]+)=(.*)$/gmu)].map((found) => [found[1], found[2]]),
+    ...[...written.matchAll(/^([\w-]+)<<(\S+)\n([^]*?)\n\2$/gmu)].map((found) => [found[1], found[3]]),
+  ]);
 }
 
 /** Runs one step's script as a runner does. Asynchronous, because the GitHub a step talks to answers from this process. */

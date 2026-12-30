@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CANDIDATE, observation, reportOf } from '../packages/cli/src/commands/accept.fixture.js';
-import { envOf, expressions, ROOT, runBlock, runScript, stepOf } from './variance-action-steps.ts';
+import { envOf, expressions, outputsOf, ROOT, runBlock, runScript, stepOf } from './variance-action-steps.ts';
 
 /**
  * A tick over baselines kept in git commits what it accepted.
@@ -101,11 +101,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     };
     const github: Readonly<Record<string, string>> = { event_name: 'pull_request', head_ref: 'feature', ref_name: '7/merge', ref_type: 'branch' };
     let failed = false;
-    const job = expressions({ inputs, outputs, failed: () => failed });
-    const evaluate = (text: string) => {
-      const field = /^\$\{\{ github\.(\w+) \}\}$/u.exec(text)?.[1];
-      return field === undefined ? job(text) : github[field];
-    };
+    const evaluate = expressions({ inputs, outputs, github, failed: () => failed });
     // Without a tick the stand-in's first run is the gate's own.
     if (tickedBy === undefined) await writeFile(join(at, 'runs'), 'run\n');
 
@@ -127,14 +123,10 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
       });
       const written = await readFile(file, 'utf8');
       if (last.status === 0) {
-        outputs[step.id ?? id] = Object.fromEntries([
-          ...[...written.matchAll(/^([\w-]+)=(.*)$/gmu)].map((found) => [found[1], found[2]]),
-          ...[...written.matchAll(/^([\w-]+)<<(\S+)\n([^]*?)\n\2$/gmu)].map((found) => [found[1], found[3]]),
-        ]);
+        outputs[step.id ?? id] = outputsOf(written);
       }
     }
-    const told = (id: string, name: string) => envOf(stepOf(id), (text) => (text.includes('steps.') ? job(text) : ''))[name] ?? '';
-    return { ...last, kept: told('verdict', 'KEPT'), asksForTheHead: told('tick', 'VARIANCE_TICK_COMMITS') };
+    return { ...last, kept: envOf(stepOf('verdict'), (text) => (text.includes('steps.') ? evaluate(text) : ''))['KEPT'] ?? '' };
   }
 
   const committed = () => git(origin, 'log', '--format=%an%n%B', `${tip}..feature`);
@@ -144,7 +136,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
       .map((file) => git(origin, 'show', `feature:${file}`)).join('\n');
 
   it('commits the images it accepted to the head branch, naming who ticked', async () => {
-    const { status, printed, kept, asksForTheHead } = await rerun({ tickedBy: 'ana' });
+    const { status, printed, kept } = await rerun({ tickedBy: 'ana' });
 
     expect(printed).not.toContain('::error::');
     expect(status).toBe(0);
@@ -154,7 +146,6 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     // The gate compares against the accept. What it rendered, nobody accepted.
     expect(sidecars()).not.toContain('sha256-the gate');
     expect(kept).toBe('true');
-    expect(asksForTheHead).toBe('true');
   });
 
   it('commits what it accepted when the comment could not be posted', async () => {
@@ -178,10 +169,9 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
   });
 
   it('commits nothing when the Actions cache keeps the baselines', async () => {
-    const { asksForTheHead } = await rerun({ tickedBy: 'ana', store: { carry: 'actions-cache' } });
+    await rerun({ tickedBy: 'ana', store: { carry: 'actions-cache' } });
 
     expect(git(origin, 'rev-parse', 'feature')).toBe(tip);
-    expect(asksForTheHead).toBe('false');
   });
 
   it('commits nothing, and fails, when the branch moved while the job ran', async () => {

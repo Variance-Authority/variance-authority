@@ -1,10 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
+import { envOf, expressions, runBlock, stepOf } from './variance-action-steps.ts';
 
 /**
  * A committed store accepts by a commit: `commit-baselines` pushes what `accept`
@@ -16,16 +15,9 @@ import { parse } from 'yaml';
  * its `env:` resolved from the `github` context of the run.
  */
 
-const ACTION = resolve(import.meta.dirname, '../.github/actions/variance/action.yml');
 const STEP = 'commit regenerated baselines';
 const IMAGE = 'baselines/Button-chromium.png';
 const RENDERED = 'the button as this run drew it';
-
-interface Step {
-  readonly name?: string;
-  readonly run: string;
-  readonly env: Readonly<Record<string, string>>;
-}
 
 /** The `github` context of a run, as far as the commit-back reads it. */
 interface Run {
@@ -36,13 +28,6 @@ interface Run {
 }
 
 const dispatch = (ref_name: string, ref_type: string): Run => ({ event_name: 'workflow_dispatch', head_ref: '', ref_name, ref_type });
-
-const step = (): Step => {
-  const action = parse(readFileSync(ACTION, 'utf8')) as { runs: { steps: readonly Step[] } };
-  const found = action.runs.steps.find((one) => one.name === STEP);
-  if (found === undefined) throw new Error(`the action has no step ${STEP}`);
-  return found;
-};
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: 'pipe' }).trim();
 
@@ -70,15 +55,9 @@ describe('the commit-back', () => {
 
   /** What the step printed and exited with, run in `workspace` for `run`. */
   async function commitBack(workspace: string, run: Run): Promise<{ readonly status: number; readonly out: string }> {
-    const { env, run: script } = step();
-    const context: Readonly<Record<string, string>> = { ...run };
-    const resolved: Record<string, string> = {};
-    for (const [key, value] of Object.entries(env)) {
-      const field = /^\$\{\{ github\.(\w+) \}\}$/u.exec(value)?.[1];
-      if (field !== undefined) resolved[key] = context[field] ?? '';
-    }
+    const resolved = envOf(stepOf(STEP), (text) => (text.includes('github.') ? expressions({ inputs: {}, github: { ...run } })(text) : ''));
     try {
-      const out = execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+      const out = execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', runBlock(STEP)], {
         cwd: workspace,
         encoding: 'utf8',
         stdio: 'pipe',

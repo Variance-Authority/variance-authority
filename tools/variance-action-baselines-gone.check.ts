@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ACTION, conditionOf, ROOT, runBlock } from './variance-action-steps.ts';
+import { ACTION, conditionOf, outputsOf, ROOT, runBlock } from './variance-action-steps.ts';
 
 /**
  * A pull request whose base branch had baselines in the Actions cache and has
@@ -99,7 +99,7 @@ async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): P
     GITHUB_SHA: 'abc',
   };
   // The key and the paths the `carry` step hands on, asked of the CLI as that step asks.
-  const carried = execFileSync('node', [CLI, 'carry', 'restore', '--config', CONFIG, '--format', 'github'], { cwd: clone, env: host, encoding: 'utf8', stdio: 'pipe' });
+  const carried = outputsOf(execFileSync('node', [CLI, 'carry', 'restore', '--config', CONFIG, '--format', 'github'], { cwd: clone, env: host, encoding: 'utf8', stdio: 'pipe' }));
   execFileSync('/bin/bash', ['-c', runBlock(STEP)], {
     cwd: clone,
     env: {
@@ -109,8 +109,8 @@ async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): P
       VARIANCE_BASE: sha ?? started,
       BASE_REF: 'main',
       DEFAULT_BRANCH: mainline,
-      VARIANCE_KEY: /^baselines-key=(.*)$/mu.exec(carried)![1],
-      VARIANCE_PATH: /^baselines-path<<(\S+)\n([\s\S]*?)\n\1$/mu.exec(carried)![2],
+      VARIANCE_KEY: carried['baselines-key'],
+      VARIANCE_PATH: carried['baselines-path'],
       VARIANCE_REPORTS: empty.length === 1 ? '' : paths.join('\n'),
       GITHUB_OUTPUT: output,
     },
@@ -118,7 +118,7 @@ async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): P
     stdio: 'pipe',
   });
   expect(git(clone, 'status', '--porcelain')).toBe('');
-  return /^baselines=(.*)$/mu.exec(await readFile(output, 'utf8'))?.[1];
+  return outputsOf(await readFile(output, 'utf8'))['baselines'];
 }
 
 /** What the verdict step exits with and prints, for a run that exited `code`. */

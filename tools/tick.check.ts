@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -139,6 +139,9 @@ async function github(overrides: Partial<Repo> = {}): Promise<Repo> {
   return repo;
 }
 
+/** What the job checked out: by default the merge the run tests, which is `GITHUB_SHA`. */
+const checkedOut = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+
 async function tick(
   repo: Repo,
   command: readonly string[],
@@ -161,6 +164,7 @@ async function tick(
       GITHUB_TOKEN: 'token',
       GITHUB_EVENT_PATH: eventPath,
       GITHUB_OUTPUT: outputs,
+      GITHUB_SHA: checkedOut,
       VARIANCE_TICK_POLL_SECONDS: '0',
       ...env,
     },
@@ -397,17 +401,22 @@ describe('the run a tick restarted', () => {
     }
   });
 
-  it('accepts nothing into git when the pull request moved on or closed after the tick', async () => {
-    for (const since of [{ head: OLD }, { state: 'closed' }]) {
-      const repo = await github({ comment: { id: 9, body: record(1), user: { type: 'Bot' } }, ...since });
+  it('accepts nothing when the job checked out a commit that was not ticked', async () => {
+    const repo = await github({ comment: { id: 9, body: record(1), user: { type: 'Bot' } } });
 
-      const { out, outputs } = await tick(repo, read, pull, { ...env(2), VARIANCE_TICK_COMMITS: 'true' });
+    // The branch was checked out by its name, and has a push that came after the tick.
+    const { out, outputs } = await tick(repo, read, pull, { ...env(2), GITHUB_SHA: OLD });
 
-      expect(outputs).not.toContain('accept<<');
-      expect(out).toContain('the pull request has moved on or closed; nothing accepted.');
-      // The cache keeps what was ticked under the commit it was ticked on.
-      expect((await tick(repo, read, pull, env(2))).outputs).toContain('accept<<');
-    }
+    expect(outputs).not.toContain('accept<<');
+    expect(out).toContain(`the box belongs to ${HEAD.slice(0, 7)}, and this job checked out ${checkedOut.slice(0, 7)}; nothing accepted.`);
+  });
+
+  it('accepts when the job checked out the branch, on the commit that was ticked', async () => {
+    const body = record(1, checkedOut);
+    const repo = await github({ comment: { id: 9, body, user: { type: 'Bot' } } });
+    const onBranch = { pull_request: { ...pull.pull_request, head: { sha: checkedOut } } };
+
+    expect((await tick(repo, read, onBranch, { ...env(2), GITHUB_SHA: OLD })).outputs).toContain('accept<<');
   });
 
   const offered = `box<<__variance__\n- [ ] Accept this change <!-- variance-tick head=${HEAD} job=56 -->\n`;
