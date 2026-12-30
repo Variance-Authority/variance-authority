@@ -62,7 +62,10 @@ export async function runCommand(
   // the test.
   const history = await historyFor(effective);
 
-  const stale = parsed.since !== undefined && effective.source?.relations === true ? await upToCheckout() : undefined;
+  const readsGraph = parsed.since === undefined
+    ? parsed.against !== undefined && effective.source !== undefined
+    : effective.source?.relations === true;
+  const stale = readsGraph ? await upToCheckout() : undefined;
 
   // One fetch for both verbs when they name the same ref, and `--since`
   // implies `--against` wherever a graph is configured: the walk has already
@@ -77,10 +80,13 @@ export async function runCommand(
     },
     effective.source?.dirs ?? [],
   );
-  // An older graph may lack the import a change arrives through, so nothing is ruled out on it.
-  const narrowing = stale === undefined || resolved.since === undefined
-    ? resolved
-    : { ...resolved, since: { ...resolved.since, install: { whole: stale } } };
+  // An older graph may lack the import a change arrives through, so nothing is ruled out or explained on it.
+  const older = stale === undefined ? {} : { install: { whole: stale } };
+  const narrowing = {
+    ...resolved,
+    ...(resolved.since === undefined ? {} : { since: { ...resolved.since, ...older } }),
+    ...(resolved.against === undefined ? {} : { against: { ...resolved.against, ...older } }),
+  };
 
   const laid = await layAccepted(effective, hostRunOf(process.env));
 

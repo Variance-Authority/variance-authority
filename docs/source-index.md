@@ -352,8 +352,8 @@ Both commands print the reason:
 
 `variance run --against <ref>` without `--since` needs only `source.dirs`, and
 brings the index up to the checkout first whatever `source.relations` says. When
-the index cannot be updated, it prints the reason and explains the run by the
-index as it stands.
+the index cannot be updated, the report names no component as reached, and gives
+the reason instead.
 
 When a reader finds no index, or one it can read only up to a bad segment, the
 answer depends on where it runs. In CI it exits with an error that names

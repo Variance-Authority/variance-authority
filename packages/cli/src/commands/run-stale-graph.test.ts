@@ -189,6 +189,19 @@ describe('`variance run --against` without `--since`', () => {
     expect(reached(await ran({ against: 'HEAD' }, keyed))).toEqual(['Label', 'Price']);
   });
 
+  it.each([
+    ['alone', { against: 'HEAD' }],
+    ['as `--since` implies it', { since: 'HEAD' }],
+  ])('names no component as reached when the index cannot be updated, and reports why: %s', async (_how, flags) => {
+    await refusing(await changed());
+
+    const report = await ran(flags, { ...DIRS, relations: true });
+
+    expect(observed(report)).toEqual(SUBJECTS);
+    expect(report.reach?.components).toEqual([]);
+    expect(report.reach?.whole).toMatch(/the source index at .* could not be updated to the checkout/u);
+  });
+
   it('is refused beside `--since`, whose narrowing would not have read the graph', async () => {
     await changed();
 
