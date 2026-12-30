@@ -300,13 +300,17 @@ export async function dispatch(
     case 'comment': {
       // The poster's question, asked where no body may exist to find it in: a
       // clean run, whose previous docket has to be located and cleared.
-      const { clearedComment, commentMarker } = await import('./commands/comment-marker.js');
-      if (parsed.marker) {
+      const { clearedComment, commentMarker, didNotRunComment } = await import('./commands/comment-marker.js');
+      if (parsed.print === 'marker') {
         streams.out(`${commentMarker(config.project)}\n`);
         return EXIT_CLEAN;
       }
-      if (parsed.cleared) {
+      if (parsed.print === 'cleared') {
         streams.out(`${clearedComment(config.project)}\n`);
+        return EXIT_CLEAN;
+      }
+      if (parsed.print === 'did-not-run') {
+        streams.out(`${didNotRunComment(config.project, parsed.runUrl)}\n`);
         return EXIT_CLEAN;
       }
       const report = await (await import('./commands/report-read.js')).reportsFor(parsed.reports, config);

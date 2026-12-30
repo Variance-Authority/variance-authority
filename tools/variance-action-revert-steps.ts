@@ -2,7 +2,7 @@
 /// <depends path="../.github/actions/variance/revert/revert.mjs" />
 /// <depends path="../.github/actions/variance/revert/decision.mjs" />
 /// <depends path="../.github/actions/variance/forge.mjs" />
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
 import { parse } from 'yaml';
-import { ROOT } from './variance-action-steps.js';
+import { ROOT, runScript } from './variance-action-steps.js';
 
 /** The steps of `Variance-Authority/action/revert`, run in order in a job of `main` whose tests failed, against a repository on disk and a GitHub that remembers what it was asked. */
 
@@ -161,8 +161,7 @@ export async function reverted({ root, culprit, pulls = [], branches = {}, meanw
   let status = 0;
   let printed = '';
   for (const { run, env = {} } of action.runs.steps) {
-    // Asynchronous, because the step talks to the server above.
-    const step = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', filled(run)], {
+    const step = await runScript(filled(run), {
       cwd: checkout,
       env: {
         ...process.env,
@@ -183,8 +182,8 @@ export async function reverted({ root, culprit, pulls = [], branches = {}, meanw
         ...Object.fromEntries(Object.entries(env).map(([name, value]) => [name, filled(value)])),
       },
     });
-    for (const stream of [step.stdout, step.stderr]) stream.on('data', (chunk: Buffer) => { printed += chunk.toString(); });
-    status = await new Promise<number>((ended, broken) => step.on('error', broken).on('close', (code) => ended(code ?? 1)));
+    printed += step.printed;
+    status = step.status;
     if (status !== 0) break;
   }
   return { status, printed, opened, summary: await readFile(join(at, 'summary'), 'utf8'), asked: (await readFile(join(at, 'asked'), 'utf8').catch(() => '')).trim() };

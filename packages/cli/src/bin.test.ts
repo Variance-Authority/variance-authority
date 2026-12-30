@@ -370,8 +370,6 @@ describe('parseArgs', () => {
     expect(parseArgs(['comment', 'a.json'])).toEqual({
       command: 'comment',
       config: resolve('variance.config.json'),
-      marker: false,
-      cleared: false,
       reports: [resolve('a.json')],
     });
   });

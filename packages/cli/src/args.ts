@@ -77,6 +77,7 @@ export const BOOLEAN = new Set([
   '--baselines',
   '--marker',
   '--cleared',
+  '--did-not-run',
   '--flakes',
   '--publish',
   '--in-package',
