@@ -41,6 +41,15 @@ export function count(value: number, noun: string): string {
   return value === 1 ? `1 ${noun}` : `${value} ${noun}(s)`;
 }
 
+/** The first `limit` entries as list items, and a last item counting those left to the run report. */
+export function cappedItems<T>(entries: readonly T[], limit: number, item: (entry: T) => string): readonly string[] {
+  const hidden = entries.length - Math.min(entries.length, limit);
+  return [
+    ...entries.slice(0, limit).map((entry) => item(entry)),
+    ...(hidden === 0 ? [] : [`- ${hidden} more in the run report.`]),
+  ];
+}
+
 /**
  * GitHub's limit on an issue-comment body. A longer body is not truncated: the
  * request is rejected, and the comment is not posted at all.
