@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs, type ParsedCovering } from '../covering-args.js';
@@ -76,10 +76,13 @@ async function recordFile(): Promise<string> {
 }
 
 /** {@link INDEX} kept as a record's cases, beside coverage that does not read: a record with no coverage at all. */
-async function unreadRecordFile(): Promise<string> {
+async function unreadRecordFile(commit?: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'variance-covering-'));
   const file = join(dir, 'coverage.bin');
-  await writeFile(file, recordOfCases({ index: encodeExecutionIndex(INDEX) }));
+  await writeFile(file, recordOfCases({
+    index: encodeExecutionIndex(INDEX),
+    ...(commit === undefined ? {} : { last: Buffer.from(JSON.stringify({ commit, at: '2026-01-01T00:00:00.000Z', files: ['total.test.ts'], cases: [] })) }),
+  }));
   return file;
 }
 
@@ -217,6 +220,18 @@ describe('asking which tests entered a line', () => {
         'a test file loaded it without instrumenting it is not known.',
     );
     await expect(asked).rejects.not.toHaveProperty('kind', 'unloaded');
+  });
+
+  it('gives lines as recorded from a record without coverage, whose last run names a commit no line is numbered in', async () => {
+    const execution = await unreadRecordFile('a'.repeat(40));
+    const root = dirname(execution);
+    await mkdir(join(root, 'src'));
+    await writeFile(join(root, 'src/total.ts'), 'export const total = 1;\n');
+
+    const answer = await covering(parse(['--file', 'src/total.ts', '--line', '12', '--root', root, '--execution', execution]));
+
+    expect(answer.tests?.map((test) => test.id)).toEqual(['near', 'far']);
+    expect(formatCovering(answer, 'text', Date.now())).toContain(asRecorded('src/total.ts'));
   });
 
   it('still refuses a file as never loaded from an index that carries no coverage to hold preconditions', async () => {

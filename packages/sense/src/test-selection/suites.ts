@@ -242,7 +242,7 @@ export function beforeOf(root: string, suite: string | undefined): readonly stri
 export function beforeIn(config: RootConfig | undefined, suite: string | undefined): readonly string[] {
   if (config === undefined) return [];
   const shared = config.value['before'] === undefined ? [] : parseBefore(config.value['before'], 'before', config.file);
-  const suites = config.value['suites'] === undefined ? undefined : parseSuites(config.value['suites'], config.file);
+  const suites = suitesIn(config);
   const own = suites?.find((one) => one.name === (suite ?? onlySuite(suites)))?.before;
   return [...shared, ...(own ?? [])];
 }
@@ -256,10 +256,12 @@ function quoted(values: readonly string[]): string {
  * it declares none — one record with no name and no kind, as before suites.
  */
 export function declaredSuites(root: string): readonly DeclaredSuite[] | undefined {
-  const config = rootConfig(root);
-  if (config === undefined || config.value['suites'] === undefined) return undefined;
+  return suitesIn(rootConfig(root));
+}
 
-  return parseSuites(config.value['suites'], config.file);
+/** {@link declaredSuites} as `config` declares them, a root config read at any commit. */
+export function suitesIn(config: RootConfig | undefined): readonly DeclaredSuite[] | undefined {
+  return config?.value['suites'] === undefined ? undefined : parseSuites(config.value['suites'], config.file);
 }
 
 /** The one suite a root config declares, which a run or a reader that names none means. */
