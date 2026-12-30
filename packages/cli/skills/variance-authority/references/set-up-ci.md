@@ -49,9 +49,10 @@ Never set `tick-to-accept` with images in git or a service: the box saves to the
 CI cache, which neither reads.
 
 The pictures in the comment need `contents: write`, which the install and the
-build then hold too. When the person will not grant it, leave out
-`image-ref-prefix` and the workflow that deletes the pictures: the comment keeps
-the report link and the way to accept.
+build then hold too. When the person will not grant it, set `contents: read` and
+leave out `image-ref-prefix` and the workflow that deletes the pictures: the
+comment keeps the report link and the way to accept. Images in git need the
+write anyway, for the commit.
 
 A repository that publishes packages also needs
 [the cache kept out of its release](https://variance-authority.dev/docs/placement#keep-the-cache-out-of-your-release)

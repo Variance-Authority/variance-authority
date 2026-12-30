@@ -729,7 +729,7 @@ and in the job's steps:
     github-token: ${{ secrets.GITHUB_TOKEN }}
     report-page: true # the report the comment links to, images included
     image-ref-prefix: refs/variance/project # the pictures in the comment
-    to-accept: 'approve or reject each subject on the review service, then re-run this check'
+    to-accept: 'approve or reject each subject on https://variance.example.com, then re-run this check' # your deployment's address
 - if: >-
     ${{ !cancelled() && steps.variance.outcome != 'skipped' &&
     (steps.variance.outputs.exit-code == '0' || steps.variance.outputs.exit-code == '1') }}
