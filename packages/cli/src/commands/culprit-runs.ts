@@ -4,7 +4,7 @@
 import { rm } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { firstParentChangesBetween, type CommitChange } from '@variance-authority/sense/checkout';
-import { recordMadeAt } from '@variance-authority/sense/landing';
+import { recordMadeAt } from '@variance-authority/sense/coverage';
 import { recordedFailures, type RecordedFailure } from '@variance-authority/sense/recorded';
 import { suitesIn } from '@variance-authority/sense/suites';
 import { codeUnitOrder } from '@variance-authority/core/segment';

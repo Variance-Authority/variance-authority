@@ -11,9 +11,9 @@
 
 // compass: variance-authority.reach
 
-import { basename, dirname, relative, resolve, sep } from 'node:path';
+import { basename, relative, resolve, sep } from 'node:path';
 import { repositoryLayers } from './cache-layers.js';
-import { mainlineReadRoot } from './mainline-layer.js';
+import { isFetchedRecord } from './mainline-layer.js';
 import { declaredSuite } from './suites.js';
 
 export interface RecordLocationOptions {
@@ -105,12 +105,6 @@ export function isRecordFile(file: string, suites: readonly { readonly name: str
   const suite = cachedSuite(file);
   if (suites !== undefined) return suites.some(({ name }) => name === suite);
   return suite === undefined && basename(file) === 'coverage.bin' && !isFetchedRecord(file);
-}
-
-/** Whether `file` is in a commit's directory under a {@link mainlineReadRoot}. */
-function isFetchedRecord(file: string): boolean {
-  const readRoot = dirname(dirname(resolve(file)));
-  return readRoot.endsWith(mainlineReadRoot(sep, basename(readRoot)));
 }
 
 /** The suite whose run wrote `file`, inside a layer or a copied cache (a CI artifact): none for the one record. */

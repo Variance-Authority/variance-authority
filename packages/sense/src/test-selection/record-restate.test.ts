@@ -7,7 +7,7 @@ import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
 import { writeCommitRuns } from './commit-runs.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import type { TestCoverage } from './coverage.js';
-import { recordMadeAt, restateRecord } from './record-restate.js';
+import { restateRecord } from './record-restate.js';
 
 const MERGE = 'a'.repeat(40);
 const LANDED = 'b'.repeat(40);
@@ -46,26 +46,6 @@ async function recorded(): Promise<string> {
   });
   return file;
 }
-
-describe('recordMadeAt', () => {
-  it.each([
-    ['its coverage names', () => encodeTestCoverage(coverage), MERGE],
-    ['its last run names, for cases without coverage', () => recordOfCases({ last: Buffer.from(JSON.stringify(last)) }), MERGE],
-    ['neither names', () => encodeTestCoverage({ version: 3, instrumentation: 'fixture', tests: [], modules: [] }), undefined],
-  ])('answers the commit %s', async (_, bytes, commit) => {
-    const file = join(home, 'coverage.bin');
-    await writeFile(file, bytes());
-
-    expect(await recordMadeAt(file)).toBe(commit);
-  });
-
-  it('refuses a file it cannot read, which names no commit either', async () => {
-    const file = join(home, 'coverage.bin');
-    await writeFile(file, 'unreadable');
-
-    await expect(recordMadeAt(file)).rejects.toThrow();
-  });
-});
 
 describe('restateRecord', () => {
   it('names the landed commit wherever the record named the merge, and keeps what it observed and every other commit', async () => {

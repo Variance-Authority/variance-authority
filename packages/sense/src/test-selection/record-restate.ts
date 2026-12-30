@@ -1,5 +1,5 @@
 /**
- * The commit a record was made at, and the record stated at another commit of the same tree.
+ * A record stated at another commit of the same tree.
  *
  * A pull request's run tests its head merged with the record's commit, a merge
  * no ref holds. When the merge queue's commit lands that same tree, what the
@@ -16,23 +16,8 @@ import { writeCommitRuns } from './commit-runs.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import type { TestCoverage } from './coverage.js';
-import { askCoverageFile } from './coverage-file.js';
 import { writeCoverageBytes } from './record-bytes.js';
-
-/**
- * The commit the record at `coverageFile` was made at: its coverage's, or its
- * last run's for a record of cases without coverage. `undefined` when it names
- * none; a file that cannot be read throws, so neither stands for the other.
- */
-export async function recordMadeAt(coverageFile: string): Promise<string | undefined> {
-  try {
-    return askCoverageFile(coverageFile, (coverage) => coverage.commit);
-  } catch (error) {
-    if (!(error instanceof RecordWithoutCoverage)) throw error;
-  }
-  const { last } = caseSectionsOf(await readFile(coverageFile));
-  return last === undefined ? undefined : (JSON.parse(Buffer.from(last).toString('utf8')) as { commit?: string }).commit;
-}
+import { recordMadeAt } from './record-commit.js';
 
 /**
  * State the record at `coverageFile`, made at `from`, at `to`: its coverage's
