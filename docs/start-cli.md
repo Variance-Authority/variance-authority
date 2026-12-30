@@ -141,7 +141,7 @@ in different directions:
 
 | `baselines.kind` | where images live | keys |
 | --- | --- | --- |
-| `directory` | a folder of files that you commit or your CI cache keeps. | `root`, `path`, `records` |
+| `directory` | a folder of files that you commit or your CI cache keeps. | `root`, `path`, `records`, `carry` |
 | `lfs` | files you commit through the Git LFS filter. | `root`, `pattern`, `path`, `records` |
 | `remote` | a service, not committed; a run that cannot connect to it stops. | `endpoint`, `token` |
 
