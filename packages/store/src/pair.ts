@@ -1,7 +1,7 @@
 // compass: variance-authority.retention
 
 import { mkdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Raster } from '@variance-authority/core/format';
 import { REFUSAL, RasterStoreError, messageOf, sidecarFrom } from '@variance-authority/raster';
 import { orAbsent } from './absent.js';
@@ -35,6 +35,11 @@ export interface Places {
   readonly image: string;
   /** The `.json`'s path, without the extension. */
   readonly record: string;
+}
+
+/** Where a store at `root` keeps the pair at each of its paths. */
+export function placesUnder(root: string, recordRoot: string = root): (path: string) => Places {
+  return (path) => ({ image: join(root, path), record: join(recordRoot, path) });
 }
 
 /**

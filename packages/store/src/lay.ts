@@ -1,11 +1,10 @@
 // compass: variance-authority.retention
 
 import { readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { orAbsent } from './absent.js';
 import { heldByAnother, placedForIn } from './claims.js';
-import { holdsAny, isRecord, walk } from './held.js';
-import { copyPair, rawRecord, type Places } from './pair.js';
+import { holdsAny, recordPaths } from './held.js';
+import { copyPair, placesUnder, rawRecord } from './pair.js';
 
 /** What {@link layBaselines} did. */
 export interface Laid {
@@ -32,21 +31,17 @@ export interface Laid {
  * both, where a throw here would stop every other subject too.
  */
 export async function layBaselines(layer: string, root: string, recordRoot: string = root): Promise<Laid | undefined> {
+  const accepted = placesUnder(layer);
+  const stored = placesUnder(root, recordRoot);
   let laid = 0;
   let over: { readonly any?: boolean } | undefined;
-  for await (const { directory, under, entries } of walk(layer, () => true)) {
-    for (const entry of entries) {
-      if (!isRecord(entry)) continue;
-      // Asked before the first one goes in, and only when there is one.
-      over ??= await heldItsOwn(recordRoot, layer).then((any) => ({ any }), () => ({}));
-      const leaf = entry.name.slice(0, -'.json'.length);
-      const from: Places = { image: join(directory, leaf), record: join(directory, leaf) };
-      const to: Places = { image: join(root, under, leaf), record: join(recordRoot, under, leaf) };
-      const placed = placedForIn(await rawRecord(from));
-      if (placed !== undefined && heldByAnother(placedForIn(await rawRecord(to)), placed)) continue;
-      await copyPair(from, to);
-      laid += 1;
-    }
+  for await (const path of recordPaths(layer)) {
+    // Asked before the first one goes in, and only when there is one.
+    over ??= await heldItsOwn(recordRoot, layer).then((any) => ({ any }), () => ({}));
+    const placed = placedForIn(await rawRecord(accepted(path)));
+    if (placed !== undefined && heldByAnother(placedForIn(await rawRecord(stored(path))), placed)) continue;
+    await copyPair(accepted(path), stored(path));
+    laid += 1;
   }
   return over === undefined ? undefined : { laid, ...(over.any === undefined ? {} : { overAny: over.any }) };
 }
@@ -74,12 +69,12 @@ async function heldItsOwn(recordRoot: string, layer: string): Promise<boolean> {
 
 /** Whether any record under `recordRoot` is not a copy of the layer's. */
 async function holdsMoreThan(layer: string, recordRoot: string): Promise<boolean> {
-  const text = (path: string): Promise<string | null> => orAbsent(() => readFile(path, 'utf8'), path);
-  for await (const { directory, under, entries } of walk(recordRoot, () => true)) {
-    for (const entry of entries) {
-      if (!isRecord(entry)) continue;
-      if ((await text(join(directory, entry.name))) !== (await text(join(layer, under, entry.name)))) return true;
-    }
+  const text = (root: string, path: string): Promise<string | null> => {
+    const record = `${placesUnder(root)(path).record}.json`;
+    return orAbsent(() => readFile(record, 'utf8'), record);
+  };
+  for await (const path of recordPaths(recordRoot)) {
+    if ((await text(recordRoot, path)) !== (await text(layer, path))) return true;
   }
   return false;
 }

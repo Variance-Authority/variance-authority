@@ -29,7 +29,7 @@ import { anyWidthOf, held, holdsAny } from './held.js';
 import { legacyHolders, partitionsOf } from './legacy.js';
 import { refuseAPointerRecord } from './lfs-pointer.js';
 import { familyOf, identities, nearness } from './line.js';
-import { KEPT_AS, rawRecord, readRaster, replacePair, readSidecar, retire, type ImageReader, type Places, type Read } from './pair.js';
+import { KEPT_AS, placesUnder, rawRecord, readRaster, replacePair, readSidecar, retire, type ImageReader, type Places, type Read } from './pair.js';
 import { DEFAULT_BASELINE_PATH, parseBaselinePath, sanitized } from './path-template.js';
 
 /**
@@ -155,7 +155,7 @@ export function createDurableStore(root: string, options: DurableStoreOptions = 
   const projects = options.projects === undefined ? undefined : new Set(options.projects);
   const occupied = (record: PlacedFor | undefined, key: BaselineKey, path: string): void =>
     refuseOccupied(record, key, path, template, projects);
-  const at = (path: string): Places => ({ image: join(root, path), record: join(recordRoot, path) });
+  const at = placesUnder(root, recordRoot);
   const readImage = options.readImage ?? readFile;
 
   // Every path this store has answered for, against the key it answered for.

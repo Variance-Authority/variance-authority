@@ -76,14 +76,14 @@ export async function held(root: string, query: HeldQuery): Promise<readonly str
     identityOfPartition(name) === undefined && (!name.startsWith('.') || named.includes(name));
   for await (const { directory, under, entries } of walk(root, enters)) {
     for (const entry of entries) {
-      const path = under === '' ? entry.name : `${under}/${entry.name}`;
       if (isRecord(entry)) {
-        const stem = path.slice(0, -'.json'.length);
+        const stem = pathOf(under, entry);
         if (!query.template.matches(stem, query.engine) || query.planned.has(stem)) continue;
         if (query.widened?.(stem) !== true) found.push(stem);
         continue;
       }
       if (!entry.isDirectory() || identityOfPartition(entry.name) !== query.digest) continue;
+      const path = under === '' ? entry.name : `${under}/${entry.name}`;
       const inside = await orAbsent(() => readdir(join(directory, entry.name), { withFileTypes: true }), directory);
       for (const record of inside ?? []) {
         if (!isRecord(record)) continue;
@@ -97,12 +97,25 @@ export async function held(root: string, query: HeldQuery): Promise<readonly str
 }
 
 /**
- * Whether any record is under the root, whoever wrote it. It stops at the first
- * one, and passes over the render cache, which a first run fills as it paints.
+ * The path of every record under the root, whoever wrote it. The render cache
+ * is passed over, which a first run fills as it paints.
  */
+export async function* recordPaths(root: string): AsyncGenerator<string> {
+  for await (const { under, entries } of walk(root, () => true)) {
+    for (const entry of entries) if (isRecord(entry)) yield pathOf(under, entry);
+  }
+}
+
+/** Whether any record is under the root. It stops at the first one. */
 export async function holdsAny(root: string): Promise<boolean> {
-  for await (const { entries } of walk(root, () => true)) if (entries.some(isRecord)) return true;
+  for await (const _path of recordPaths(root)) return true;
   return false;
+}
+
+/** A record's path under the root, without its extension. */
+function pathOf(under: string, record: Dirent): string {
+  const leaf = record.name.slice(0, -'.json'.length);
+  return under === '' ? leaf : `${under}/${leaf}`;
 }
 
 /** One directory of the store, and its path under the root. */
