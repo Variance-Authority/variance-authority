@@ -35,8 +35,9 @@ CONSTANT Policy
 VARIABLE state
 
 \* "shared" and "far" are two functions of one module, which the record measured, and "added" is
-\* a function the change adds to it, which nothing calls yet. "unrecorded" is a data file that only an import holds.
-\* "unplaced" is a file neither source holds.
+\* a function the change adds to it, which nothing calls yet. "unrecorded" is a file no run measured,
+\* so only an import holds it: here a JSON file, and as well a CommonJS module that Node loaded past
+\* the coverage transform, which a test runs all the same (#520). "unplaced" is a file neither source holds.
 Pieces == {"shared", "far", "added", "unrecorded", "unplaced"}
 \* The pair is an edited file together with a new one, which only its importer's own answer concerns.
 Changes == {{piece} : piece \in Pieces} \cup {{"shared", "unrecorded"}, Pieces}
@@ -55,6 +56,11 @@ Worlds == [record : {"current", "stale", "none"}, index : {"current", "old"},
 Kept(world) == world.record # "none" /\ ~(world.record = "parts" /\ Policy = "parts-are-no-record")
                /\ ~(world.record = "apart" /\ Policy = "one-unread-for-all")
 
+\* The pieces in a file a run measured. The record holds the file, so for every test it holds whole
+\* at a commit git can read it alone answers: a region that no such test entered concerns none of
+\* them, and the imports add nothing. The run measured the file and entered none of this region, and
+\* a test can come to run it only through a change to other code, which is answered for itself. A test
+\* the record does not hold, or holds at a commit git cannot read, is still answered by its imports.
 Measured == {"shared", "far", "added"}
 Regions(file) == CASE file = "own" -> {"top", "shared"}
                    [] file = "wide" -> {"top", "shared", "far"}
@@ -66,7 +72,9 @@ Touched(world, piece) ==
   IF world.record = "stale" /\ Policy # "stale-by-line" THEN {"top", "shared", "far"}
   ELSE {piece}
 ByRecord(world, piece) == {file \in Files : Regions(file) \cap Touched(world, piece) # {}}
-\* The old index was made before the data file came.
+\* A file with no row was never measured, so the record says nothing about who ran it, and the
+\* import graph answers where the index holds the file. The old index was made before the data file
+\* came, so the piece stays open and is named.
 Held(world, piece) == piece \in Measured \/ (piece = "unrecorded" /\ world.index = "current")
 ByImports(piece) == IF piece = "unrecorded" THEN {"importer"}
                     ELSE {"own", "wide", "twin", "loader", "partial", "unseen"}
@@ -87,7 +95,9 @@ Answer(world, piece) ==
              (ByImports(piece) \cap ToImports(world)) \cup
              \* Both sources, always: a test the record cleared runs because it imports the file.
              (IF Policy = "always-both" THEN ByImports(piece) ELSE {}))
-  \* No row in the record is read as a row that no test entered.
+  \* No row in the record is read as a row that no test entered. A row with no test says no test the
+  \* record holds ran the file; no row says only that no run measured it, and in #520 that skipped a
+  \* test that ran it.
   ELSE IF Kept(world) /\ Policy = "no-row-is-nobody" THEN Found({})
   ELSE IF Held(world, piece) THEN Found(ByImports(piece))
   \* A file the old graph lacks is read as a file nobody imports.
@@ -166,7 +176,8 @@ requested == IF state.phase = "start" THEN {} ELSE {Question(subject) : subject 
 \* What the evidence supports, written out by world and apart from the operators the plan uses. It
 \* is one answer to a piece: imports say what may reach a test, and the record what did, so where
 \* the record is of this file and holds the test the imports have nothing to add. For a test it does
-\* not hold, and for every test with no record, the imports are the evidence.
+\* not hold, for a file it holds no row of where the index holds it, and for every test with no record,
+\* the imports are the evidence.
 Supports(piece) ==
   CASE piece = "shared" /\ Record \in {"current", "parts"} -> {{"own", "wide", "unseen"}}
     [] piece = "far" /\ Record \in {"current", "parts"} -> {{"wide", "twin", "unseen"}}
