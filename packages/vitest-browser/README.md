@@ -32,6 +32,9 @@ them and does not read their baselines.
 
 ## Install
 
+This package needs Vitest 5. npm refuses to install it beside Vitest 4. It
+compares images for any framework, and reads component names from React only.
+
 ```bash
 npm install --save-dev @variance-authority/vitest-browser
 ```
