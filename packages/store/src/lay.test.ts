@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Raster, RenderIdentity } from '@variance-authority/core/format';
@@ -97,6 +97,21 @@ describe('laying accepted baselines over a store', () => {
     await layBaselines(layer, root);
 
     expect(JSON.parse(await readFile(join(root, record!), 'utf8'))).toMatchObject({ documentDigest: 'v1:accepted' });
+  });
+
+  it('lays over a store it cannot list, and does not say whether that store held any', async () => {
+    const closed = join(root, 'closed');
+    await mkdir(closed, { recursive: true });
+    await createDurableStore(layer).put(named('button'), raster('v1:accepted', BLUE));
+
+    await chmod(closed, 0o000);
+    try {
+      expect(await layBaselines(layer, root)).toEqual({ laid: 1 });
+    } finally {
+      await chmod(closed, 0o755);
+    }
+
+    expect((await createDurableStore(root).find(named('button'), MAC))?.raster.documentDigest).toBe('v1:accepted');
   });
 
   it('lays nothing from a directory nobody wrote', async () => {
