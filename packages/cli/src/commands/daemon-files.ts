@@ -81,15 +81,10 @@ export function claim(index: string, root: string): Claim {
   };
 }
 
-/** The questions left beside the index: every file there is one that still waits. */
+/** The questions left beside the index: every file there is one that still waits. None once a folder of theirs was deleted, which `keep` finds and answers. */
 export function questionsAt(index: string): readonly Question[] {
-  return (['index', 'source', 'selection'] as const).flatMap((kind) => namesIn(folderOf(index, kind)).map((name) => ({ kind, name })));
-}
-
-/** The files in `folder`: none once it was deleted, which `keep` finds and answers. */
-function namesIn(folder: string): string[] {
   try {
-    return readdirSync(folder);
+    return (['index', 'source', 'selection'] as const).flatMap((kind) => readdirSync(folderOf(index, kind)).map((name) => ({ kind, name })));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;

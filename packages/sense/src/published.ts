@@ -33,6 +33,7 @@ import { sourceIndexPath } from './source-index.js';
 import { updateNatively, type OtherIndex } from './native-update.js';
 import { parseStoresFor } from './parse-store.js';
 import { native as addon } from './addon.js';
+import { makeCacheFolder } from './cache-folder.js';
 import { markCheckout } from './test-selection/cache-layers.js';
 import { openSourceIndexFile, type SourceIndexState } from './source-index-file.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
@@ -265,6 +266,8 @@ export async function updateSourceIndex(
     const held = state === 'stands' ? path : undefined;
     if (held !== undefined && (options.layer !== true || await sourceIndexLayered(held) === undefined)) return undefined;
     await sweepFetchedSourceIndexes(path);
+    // A fetch keeps folders of its own beside the index's. Refused here, where the index's was deleted and is not this update's to make, it makes none.
+    makeCacheFolder(dirname(path));
     // Dropped while the sweep ran: the download is not started at all.
     return dropped.signal.aborted ? undefined : options.fetch?.(where, into, dropped.signal, held);
   }).catch(() => undefined);

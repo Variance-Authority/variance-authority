@@ -146,21 +146,18 @@ async function keeping(root: string, index: string, claimed: Claim, launch: Laun
 
   const tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
   lookNow();
-  const check = (): void => {
-    const kept = claimed.keep();
-    if (kept === 'taken' || kept === 'gone') {
-      streams.err(kept === 'gone' ? gone(root) : 'Another daemon keeps this checkout now; this one stops\n');
-      return stop(kept === 'gone' ? 'ended' : 'displaced');
-    }
-    if (kept === 'away') return;
-    tree.beat(kept === 'again');
-    // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
-    lookNow();
-  };
-  // Thrown from a timer it would end the process, and with it a server that answers without the daemon.
   const beat = setInterval(() => {
+    // Thrown from a timer it would end the process, and with it a server that answers without the daemon.
     try {
-      check();
+      const kept = claimed.keep();
+      if (kept === 'taken' || kept === 'gone') {
+        streams.err(kept === 'gone' ? gone(root) : 'Another daemon keeps this checkout now; this one stops\n');
+        return stop(kept === 'gone' ? 'ended' : 'displaced');
+      }
+      if (kept === 'away') return;
+      tree.beat(kept === 'again');
+      // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
+      lookNow();
     } catch (error) {
       fail(error);
     }

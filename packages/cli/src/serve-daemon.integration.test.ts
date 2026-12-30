@@ -5,7 +5,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, mkdirSync, realpathSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
@@ -371,6 +371,18 @@ it('makes no folder again from an update that runs while the packages are delete
     await connected.close();
   }
 }, 40_000);
+
+it.each([{}, { share: { kind: 'git', sourceIndex: true } }])('makes no folder from an update that starts once the packages are deleted, with %j', (config) => {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', undefined);
+  configure(config);
+  execFileSync('git', ['remote', 'add', 'origin', root], { cwd: root });
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], { cwd: root });
+  execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], { cwd: root });
+  vi.stubEnv('VARIANCE_AUTHORITY_INDEX_FOLDER', dirname(sourceIndexPath(root)));
+  const update = spawnSync(process.execPath, [BIN, 'index'], { cwd: root, encoding: 'utf8' });
+  expect(update.stderr).toContain('source index not written');
+  expect(existsSync(join(root, 'node_modules'))).toBe(false);
+}, 20_000);
 
 it('leaves a deleted checkout deleted while another connection waits to keep it', async () => {
   // The cache is in the checkout, as it is by default, so a claim would create the checkout again.
