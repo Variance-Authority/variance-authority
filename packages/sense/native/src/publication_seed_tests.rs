@@ -237,7 +237,7 @@ fn questions(root: &Path, graph: &str, manifest: &str, inputs: &[crate::publicat
     let packages: Vec<crate::help_store::PackageRef> = Vec::new();
     let input = crate::help_store::StoreRef { packages: &packages, deep: [Vec::new(), Vec::new(), Vec::new()], unreadable: &[] };
     let source = crate::index_chain::content_identity(manifest.as_bytes()).unwrap();
-    let (rows, head, _) = crate::help_store::encode(&input, &[], Some(&meta), None, Some(inputs), Some(&source));
+    let (rows, head) = crate::help_store::encode(&input, &[], Some(&meta), Some(inputs), Some(&source), Vec::new());
     (rows, head)
 }
 

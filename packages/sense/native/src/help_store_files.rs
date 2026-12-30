@@ -161,11 +161,15 @@ fn segment(held: &Reference) -> LogSegment {
 }
 
 /// The rows of the store at `at`, without any layer over them, for a publish to write its layer over: the digest
-/// they are named by, and their bytes. `None` when no store of this version is there.
-pub(crate) fn base_of(at: &str) -> Option<(String, Vec<u8>)> {
-    let files = StoreFiles::read(at).ok()?;
-    let rows = std::fs::read(files.rows()).ok()?;
-    Some((files.rows.digest, rows))
+/// they are named by, and their bytes. `None` when nothing was published there, and why when what was cannot be read.
+pub(crate) fn base_of(at: &str) -> Option<Result<(String, Vec<u8>), String>> {
+    if matches!(std::path::Path::new(at).try_exists(), Ok(false)) { return None }
+    let read = || {
+        let files = StoreFiles::read(at)?;
+        let rows = std::fs::read(files.rows())?;
+        Ok((files.rows.digest, rows))
+    };
+    Some(read().map_err(|error: io::Error| format!("the questions there cannot be read: {error}")))
 }
 
 /// Publish `layer` and `head` as the store at `at`, over the rows named `base`, while `at` still names those

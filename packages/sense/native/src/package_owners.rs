@@ -304,6 +304,13 @@ impl Ownership {
         &self.packages[owner as usize].directory
     }
 
+    /// Which directory is which package, sorted: two layouts that are equal give every path one owner.
+    pub(crate) fn layout(&self) -> Vec<(&str, &str)> {
+        let mut held: Vec<(&str, &str)> = self.packages.iter().map(|package| (package.directory.as_str(), package.name.as_str())).collect();
+        held.sort_unstable();
+        held
+    }
+
     /// The packages that hold one of `paths`, each once.
     pub(crate) fn holding<'a>(&self, paths: impl Iterator<Item = &'a str>) -> Vec<&Package> {
         let held: std::collections::BTreeSet<u32> = paths.filter_map(|path| nearest(&self.directories, path)).collect();

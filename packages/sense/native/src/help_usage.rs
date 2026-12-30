@@ -11,11 +11,10 @@ use std::collections::HashSet;
 use napi_derive::napi;
 use rayon::prelude::*;
 
-use crate::chain_lookup::fold;
+use crate::chain_lookup::{fold, record};
 use crate::compact::Layer;
-use crate::orient_map_read::beside;
 use crate::package_graph::{join_parses, Crossing};
-use crate::package_owners::{owners, NO_OWNER};
+use crate::package_owners::{Ownership, NO_OWNER};
 use crate::segment::NONE;
 
 #[path = "help_importers.rs"]
@@ -306,16 +305,33 @@ fn collect(layers: &[Layer], crossing: &Crossing, by: &str, targets: &Targets) -
     part
 }
 
-/// What the files on the chain import from the workspace's packages. `opened`
+/// What the reading of one file could not say: that its parse is unreadable, or why a request in it is.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Fault {
+    pub(crate) file: String,
+    pub(crate) unread: bool,
+    pub(crate) reason: Option<String>,
+}
+
+/// The faults of a reading as it lists them: every unread file, then every reason, each in the files' order.
+pub(crate) fn told(faults: &[Fault]) -> Vec<String> {
+    faults.iter().filter(|fault| fault.unread).map(|fault| fault.file.clone())
+        .chain(faults.iter().filter_map(|fault| fault.reason.clone())).collect()
+}
+
+/// What the files on the chain import from the workspace's packages, and each file's fault. `opened`
 /// and `declared` are `requested` keys; `published` and `unentered` are names.
-pub(crate) fn usage(root: &str, layers: &[Layer], opened: &[String], published: &[String], unentered: &[String], declared: &[String]) -> IndexedUsage {
-    let folded = fold(layers);
-    let paths = beside(root, folded.keys().copied());
-    let owners = owners(root, &paths);
-    let mut crossings: Vec<Crossing> = folded
-        .into_iter()
-        .map(|(path, at)| Crossing { file: path, owner: owners.files.get(path).map_or(NO_OWNER, |&(owner, _)| owner), others: Vec::new(), at, parse: None })
-        .collect();
+pub(crate) fn usage(layers: &[Layer], owners: &Ownership, opened: &[String], targets: [&[String]; 3]) -> (IndexedUsage, Vec<Fault>) {
+    read(layers, fold(layers).into_iter(), owners, opened, targets)
+}
+
+/// [`usage`] of `files` alone, one the chain no longer holds left out.
+pub(crate) fn usage_of<'f>(layers: &[Layer], files: impl Iterator<Item = &'f str>, owners: &Ownership, opened: &[String], targets: [&[String]; 3]) -> (IndexedUsage, Vec<Fault>) {
+    read(layers, files.filter_map(|file| record(layers, file)), owners, opened, targets)
+}
+
+fn read<'l>(layers: &'l [Layer], files: impl Iterator<Item = (&'l str, (usize, usize))>, owners: &Ownership, opened: &[String], [published, unentered, declared]: [&[String]; 3]) -> (IndexedUsage, Vec<Fault>) {
+    let mut crossings: Vec<Crossing> = files.map(|(file, at)| Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None }).collect();
     crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
     join_parses(layers, &mut crossings);
     let targets = Targets {
@@ -325,26 +341,21 @@ pub(crate) fn usage(root: &str, layers: &[Layer], opened: &[String], published: 
         unentered: unentered.iter().map(String::as_str).collect(),
         declared: declared.iter().map(String::as_str).collect(),
     };
-    let parts: Vec<Part> = crossings
-        .par_iter()
-        .map(|crossing| {
-            let by = if crossing.owner == NO_OWNER { "" } else { owners.packages[crossing.owner as usize].name.as_str() };
-            collect(layers, crossing, by, &targets)
-        })
-        .collect();
+    let parts: Vec<Part> = crossings.par_iter().map(|crossing| collect(layers, crossing, owners.package_of(crossing.file), &targets)).collect();
     let mut out = IndexedUsage { exported: Vec::new(), deep: Vec::new(), by_path: Vec::new(), unfollowed: Vec::new(), unreadable: Vec::new(), names: Vec::new() };
-    let mut reasons = Vec::new();
-    for part in parts {
-        reasons.extend(part.reasons);
+    let mut faults = Vec::new();
+    for (crossing, part) in crossings.iter().zip(parts) {
+        // A file is unread or not, and says at most one reason.
+        let (unread, reason) = (!part.unreadable.is_empty(), part.reasons.into_iter().next());
+        if unread || reason.is_some() { faults.push(Fault { file: crossing.file.to_owned(), unread, reason }); }
         out.exported.extend(part.exported);
         out.deep.extend(part.deep);
         out.by_path.extend(part.by_path);
         out.unfollowed.extend(part.unfollowed);
-        out.unreadable.extend(part.unreadable);
         out.names.extend(part.names);
     }
-    out.unreadable.extend(reasons);
-    out
+    out.unreadable = told(&faults);
+    (out, faults)
 }
 
 #[cfg(test)]

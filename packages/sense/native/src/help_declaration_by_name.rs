@@ -130,7 +130,8 @@ mod tests {
         std::fs::write(root.join("package.json"), r#"{"name": "@t/w"}"#).unwrap();
         let read = |n: usize| {
             rows_read(n, |layers| {
-                let usage = crate::help_usage::usage(root.to_str().unwrap(), layers, &[], &[], &[], &[]);
+                let owners = crate::package_owners::Ownership::read(root.to_str().unwrap(), layers);
+                let usage = crate::help_usage::usage(layers, &owners, &[], [&[]; 3]).0;
                 assert_eq!(usage.exported.iter().filter(|export| export.declaration.as_deref() == Some("const")).count(), n);
             })
         };
@@ -145,7 +146,7 @@ mod tests {
         let read = |n: usize| {
             rows_read(n, |layers| {
                 let entry = crate::help::help_names::HelpEntry { key: "consts .".to_owned(), file: "src/consts.ts".to_owned() };
-                let names = crate::help::help_names::published_names(layers, &[entry]).unwrap();
+                let (names, _) = crate::help::help_names::names_of(layers, std::slice::from_ref(&entry), &[&entry]).unwrap();
                 assert_eq!(names[0].iter().filter(|name| name.kinds[0].kind == "const").count(), n);
             })
         };

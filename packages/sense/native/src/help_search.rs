@@ -12,12 +12,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use napi_derive::napi;
-use rayon::prelude::*;
 use regex::Regex;
 use rustc_hash::FxHashMap;
-use sha2::{Digest, Sha256};
-
-use crate::help_usage::NamedExport;
 
 #[derive(Default)]
 pub(crate) struct Pool<'a> {
@@ -220,22 +216,4 @@ pub(crate) fn postings(lists: &[&[u32]]) -> (Vec<u32>, Vec<u32>) {
     }
     off.push(rows.len() as u32);
     (off, rows)
-}
-
-/// The export list as a set: each row's file, name, kind and type, in byte
-/// order, once.
-pub(crate) fn exported_digest(exported: &[NamedExport]) -> String {
-    set_digest(exported.par_iter().map(|named| format!("{}\0{}\0{}\0{}", named.at, named.name, named.kind, u8::from(named.r#type))).collect())
-}
-
-/// `keys` as a set: in byte order, once.
-pub(crate) fn set_digest(mut keys: Vec<String>) -> String {
-    keys.par_sort_unstable();
-    keys.dedup();
-    let mut digest = Sha256::new();
-    for key in &keys {
-        digest.update(key.as_bytes());
-        digest.update(b"\n");
-    }
-    digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
 }
