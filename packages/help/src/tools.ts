@@ -69,11 +69,12 @@ function dated(tool: Tool<Help>, unseen: boolean): Tool<Help> {
 export const RECORDED: readonly Tool<unknown>[] = [orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool];
 
 /**
- * Before `asked` is answered, bring what it reads of the recording up to date. One that cannot be is answered from what
- * is there, and so is every one with `justAnswer`, which reads only what was published.
+ * Before `asked` is answered, bring what it reads of the recording up to date. With `justAnswer` nothing is: it reads
+ * only what was published. It throws what kept the recording from being read, which a question at a shell reports and a
+ * server answers past.
  */
 export async function refreshRecorded(root: string, asked: string | undefined, justAnswer: boolean): Promise<void> {
-  if (!justAnswer && RECORDED.some((one) => one.name === asked)) await refreshViews(root).catch(() => undefined);
+  if (!justAnswer && RECORDED.some((one) => one.name === asked)) await refreshViews(root);
 }
 
 /** The questions measured from the mainline, which only the host selects: each reads it through `selectedMainline` from the invocation. */

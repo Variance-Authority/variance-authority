@@ -278,7 +278,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
           // not wrong.
         }
       }
-      await refreshRecorded(root, asked, options.justAnswer === true);
+      await refreshRecorded(root, asked, options.justAnswer === true).catch(() => undefined);
       if (asked !== undefined && SOURCE_QUESTIONS.has(asked)) {
         await kept.ask();
         try {
