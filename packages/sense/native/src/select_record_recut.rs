@@ -2,7 +2,7 @@
 
 // compass: variance-authority.reach
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{json, Value};
 
@@ -65,6 +65,59 @@ pub(crate) fn recut(answer: &str, leg: Leg) -> Option<String> {
     cut["skip"] = sorted(skipped).into();
     cut["left"] = left.into();
     serde_json::to_string(&cut).ok()
+}
+
+/// The entered lines of the selected reasons, where all tests refer to the
+/// same recorded text. The case reader can then ask for only these files.
+pub(crate) fn entered_lines(answer: &str) -> Option<BTreeMap<String, Vec<(u32, u32)>>> {
+    let answer: Value = serde_json::from_str(answer).ok()?;
+    if answer["ground"] != "read" || answer["held"]["stands"].as_bool() != Some(false) {
+        return None;
+    }
+    let mut files: BTreeMap<String, Vec<(u32, u32)>> = BTreeMap::new();
+    if let Some(selected) = answer["selected"].as_array() {
+        let reasons = answer["reasons"].as_array()?;
+        for cause in selected {
+            for at in cause["reasons"].as_array()? {
+                let reason = reasons.get(usize::try_from(at.as_u64()?).ok()?)?;
+                if reason["kind"] == "region" {
+                    let file = reason["file"].as_str()?;
+                    let start = u32::try_from(reason["startLine"].as_u64()?).ok()?;
+                    let end = u32::try_from(reason["endLine"].as_u64()?).ok()?;
+                    files.entry(file.to_owned()).or_default().push((start, end));
+                }
+            }
+        }
+    }
+    Some(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_selected_regions_on_the_records_text_enter_the_case_reading() {
+        let mut answer = json!({
+            "ground": "read",
+            "held": { "stands": false },
+            "selected": [{"test": "test/held.test.ts", "reasons": [0, 1, 2]}],
+            "reasons": [
+                {"kind": "region", "file": "src/held.ts", "startLine": 1, "endLine": 2},
+                {"kind": "precondition", "name": "settings.ts"},
+                {"kind": "region", "file": "src/held.ts", "startLine": 5, "endLine": 8},
+                {"kind": "region", "file": "src/left.ts", "startLine": 2, "endLine": 3},
+            ],
+        });
+        let lines = entered_lines(&answer.to_string()).unwrap();
+        assert_eq!(lines, BTreeMap::from([("src/held.ts".to_owned(), vec![(1, 2), (5, 8)])]));
+        answer["held"]["stands"] = true.into();
+        assert!(entered_lines(&answer.to_string()).is_none());
+        assert!(entered_lines(r#"{"ground":"no-journal"}"#).is_none());
+        answer.as_object_mut().unwrap().remove("held");
+        assert!(entered_lines(&answer.to_string()).is_none());
+        assert_eq!(entered_lines(r#"{"ground":"read","held":{"stands":false}}"#), Some(BTreeMap::new()));
+    }
 }
 
 fn names<'a>(of: &'a Value, key: &str) -> Option<Vec<&'a str>> {

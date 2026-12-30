@@ -87,6 +87,28 @@ pub fn recut_selection(answer: String, at_distance: Either<String, DistanceRange
     record::recut(&answer, leg(bounds, environment, partition))
 }
 
+#[napi(object, object_from_js = false)]
+pub struct EnteredRange {
+    pub start: u32,
+    pub end: u32,
+}
+
+#[napi(object, object_from_js = false)]
+pub struct EnteredFile {
+    pub file: String,
+    pub ranges: Vec<EnteredRange>,
+}
+
+/// The files and lines the selected cases may be read from.
+/// bound: at most one output range per selected region reference in the supplied answer
+#[napi]
+pub fn entered_selection_lines(answer: String) -> Option<Vec<EnteredFile>> {
+    Some(record::entered_lines(&answer)?.into_iter().map(|(file, ranges)| EnteredFile {
+        file,
+        ranges: ranges.into_iter().map(|(start, end)| EnteredRange { start, end }).collect(),
+    }).collect())
+}
+
 fn leg(mut leg: Leg, environment: Option<bool>, partition: Option<bool>) -> Leg {
     leg.environment = environment.unwrap_or_default();
     leg.partition = partition.unwrap_or_default();

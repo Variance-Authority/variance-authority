@@ -2,7 +2,7 @@
 
 import { isTestCoverageFile, recordDigestAt } from '@variance-authority/sense/coverage';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
-import { selectionJourneyConversion } from '@variance-authority/sense/suites';
+import { enteredSelectionLines, selectionJourneyConversion } from '@variance-authority/sense/suites';
 import { isCI } from 'ci-info';
 import { resolve } from 'node:path';
 import { oneRecord } from '../args.js';
@@ -15,7 +15,7 @@ import { explainedOutput } from './select-explain.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
 import { handedChange } from './select-handed.js';
 import type { Leg } from './select-leg.js';
-import { entered, readOnce, selectionOnce, type Cutting } from './select-recorded.js';
+import { readOnce, selectionOnce, type Cutting } from './select-recorded.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { selectionOf } from './select-tested-state.js';
 import { testedDecision } from './select-tested.js';
@@ -127,7 +127,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     ...(journey === undefined ? {} : { journey }),
     ...(since === undefined ? {} : { since }),
   }, cutting, found.source);
-  const ordinary = { ...selectionOnce(once, cutting)!, ...(read === undefined ? {} : { read }) };
+  const selected = selectionOnce(once, cutting)!;
+  const ordinary = { ...selected.suite, ...(read === undefined ? {} : { read }) };
   const decision = ranAt === undefined || since === undefined ? undefined
     : await testedDecision({ root, since, ranAt, suite, noGit }, ordinary, selectSuite);
   const answer = decision === undefined ? ordinary : selectionOf(decision, ordinary);
@@ -138,7 +139,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       ...(read === undefined ? {} : { read }),
     }, request.placementRead);
   }
-  const lines = request.grain === 'case' ? entered(once, ordinary) : undefined;
+  const lines = request.grain === 'case' ? enteredSelectionLines(selected.answer) : undefined;
   return lines === undefined ? answer
     : await withCases(answer, found.at, { whole: [...ordinary.whole], because: ordinary.reading.causes ?? [] }, lines);
 }
@@ -148,14 +149,14 @@ async function handedSuite(file: string, request: SuiteRequest, cutting: Cutting
   const held = await handedReading(file);
   if ('queue' in held) return await queueAnswer(file, request, held);
   const { once, read } = held;
-  const reading = selectionOnce(once, cutting);
-  if (reading === undefined) {
+  const picked = selectionOnce(once, cutting);
+  if (picked === undefined) {
     throw new OperatorError(`the reading this shard was handed, ${file}, was made without \`--at-distance\`, so it cannot cut a leg by distance: hand one \`variance shards --since … --at-distance 0- --hand\` wrote`);
   }
   if (request.ranAt !== undefined) {
     throw new OperatorError(`the reading this shard was handed, ${file}, lacks the planner's merge queue decision`);
   }
-  return { ...reading, handed: true, ...(read === undefined ? {} : { read }) };
+  return { ...picked.suite, handed: true, ...(read === undefined ? {} : { read }) };
 }
 
 /** Which record was read, or nothing where the file is no snapshot: the selection says so itself. */

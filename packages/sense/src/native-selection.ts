@@ -49,6 +49,10 @@ export interface NativeSelection {
   };
   /** Nothing where the record cannot be read natively. */
   selectRecorded?(asked: SelectionAsked & { readonly ignoreExpressions?: readonly (string | null)[] }): SelectionAnswered | null;
+  enteredSelectionLines?(answer: string): readonly {
+    readonly file: string;
+    readonly ranges: readonly { readonly start: number; readonly end: number }[];
+  }[] | null;
   /** An answer given for the hops `0-` as other hops cut it, or nothing where it is no such answer. */
   recutSelection?(answer: string, atDistance: string | DistanceBounds, environment?: boolean, partition?: boolean): string | null;
 }

@@ -2,7 +2,6 @@
 
 // compass: variance-authority.reach
 
-import type { LineRange } from '@variance-authority/sense/change';
 import { formatProbeNote } from '@variance-authority/sense/coverage';
 import type { SelectionReason } from '@variance-authority/sense/narrowing';
 import { recutSelection, selectRecorded, type SelectionAsked } from '@variance-authority/sense/suites';
@@ -85,8 +84,8 @@ async function finishProbes(answer: string, { root, suite }: Pick<SelectionAsked
 }
 
 /** The selection as sets, cut to the leg asked for, or `undefined` where the reading holds no distance to cut by. */
-export function selectionOnce({ answer, source }: ReadOnce, { leg, placing, partition }: Cutting): SuiteReading | undefined {
-  if (leg === undefined) return said(answer, source);
+export function selectionOnce({ answer, source }: ReadOnce, { leg, placing, partition }: Cutting): { readonly answer: string; readonly suite: SuiteReading } | undefined {
+  if (leg === undefined) return { answer, suite: said(answer, source) };
   const cut = (span: Pick<Leg, 'from' | 'to'>, apart: boolean) => recutSelection(answer, {
     atDistance: span,
     environment: leg.by === 'environment',
@@ -95,7 +94,8 @@ export function selectionOnce({ answer, source }: ReadOnce, { leg, placing, part
   const own = cut(leg, partition === true);
   if (own === undefined) return undefined;
   const placed = placing === undefined ? undefined : cut(placing, true);
-  return { ...said(own, source), ...(placed === undefined ? {} : { placing: placingOf(JSON.parse(placed) as Answered) }) };
+  const suite = { ...said(own, source), ...(placed === undefined ? {} : { placing: placingOf(JSON.parse(placed) as Answered) }) };
+  return { answer: own, suite };
 }
 
 function said(answer: string, source?: RecordSource): SuiteReading {
@@ -116,21 +116,4 @@ function said(answer: string, source?: RecordSource): SuiteReading {
   };
   const edited = reading.distances !== undefined || reading.ground === 'before' ? held?.changed : undefined;
   return suiteAnswer(reading, held?.whole ?? [], edited);
-}
-
-/**
- * The recorded lines the change entered, by file, or `undefined` where a case
- * cannot be told apart: no record was charged, or tests stand at commits of
- * their own and one file's lines mean something else for each.
- */
-export function entered({ answer }: ReadOnce, { reading }: SuiteReading): ReadonlyMap<string, readonly LineRange[]> | undefined {
-  if (reading.ground !== 'read' || (JSON.parse(answer) as Answered).held?.stands === true) return undefined;
-  const ranges = new Map<string, LineRange[]>();
-  for (const via of (reading.causes ?? []).flatMap((cause) => cause.via)) {
-    if (via.kind !== 'region') continue;
-    const file = ranges.get(via.file) ?? [];
-    file.push({ start: via.startLine, end: via.endLine });
-    ranges.set(via.file, file);
-  }
-  return ranges;
 }

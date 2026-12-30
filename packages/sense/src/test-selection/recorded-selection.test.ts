@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readLockfile } from '../lock/read.js';
 import { atDistance, distanceRange } from './at-distance.js';
 import { formatProbeNote } from './reading-lines.js';
-import { recutSelection, selectRecorded, selectionJourneyConversion } from './recorded-selection.js';
+import { enteredSelectionLines, recutSelection, selectRecorded, selectionJourneyConversion } from './recorded-selection.js';
 import { ignoreExpressions, ignoreMatcher } from './route.js';
 
 vi.mock('../addon.js', () => ({
@@ -15,6 +15,7 @@ describe('selection with an addon older than the reader', () => {
     ['journey conversion', () => selectionJourneyConversion('journey.va', undefined, false, false), 'selectionJourneyConversion'],
     ['recorded selection', () => selectRecorded({ root: '.', ci: false, noGit: false }), 'selectRecorded'],
     ['selection cuts', () => recutSelection('{}', { atDistance: '0-' }), 'recutSelection'],
+    ['case line selection', () => enteredSelectionLines('{}'), 'enteredSelectionLines'],
     ['distance parsing', () => distanceRange('0-'), 'parseDistanceRange'],
     ['distance cuts', () => atDistance([], 0, 1), 'cutMeasuredDistance'],
     ['ignore matching', () => ignoreMatcher(['src/*.ts']), 'suite ignore matcher'],

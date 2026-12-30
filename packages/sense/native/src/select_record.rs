@@ -65,7 +65,7 @@ mod unmeasured;
 
 pub(super) use leg::{DistanceRange, Leg};
 pub(super) use journey::{legacy_journey, validate_journey};
-pub(super) use recut::recut;
+pub(super) use recut::{entered_lines, recut};
 pub(super) use render::NODE;
 
 pub(super) struct Request<'a> {

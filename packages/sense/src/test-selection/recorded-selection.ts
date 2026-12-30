@@ -4,6 +4,7 @@
 
 import { native, nativeRefusal } from '../addon.js';
 import type { DistanceBounds, SelectionAnswered, SelectionAsked } from '../native-selection.js';
+import type { LineRange } from './diff-lines.js';
 import { ignoreExpressions } from './route.js';
 import { declaredSuites, onlySuite } from './suites.js';
 
@@ -27,6 +28,14 @@ export function selectRecorded(asked: SelectionAsked): SelectionAnswered | undef
   const suite = asked.suite ?? onlySuite(suites);
   const ignore = suites?.find((one) => one.name === suite)?.ignore;
   return answer(ignore === undefined ? asked : { ...asked, ignoreExpressions: ignoreExpressions(ignore) }) ?? undefined;
+}
+
+/** The selected lines to read from the case index, where the answer has one recorded text. */
+export function enteredSelectionLines(answer: string): ReadonlyMap<string, readonly LineRange[]> | undefined {
+  const entered = native()?.enteredSelectionLines;
+  if (entered === undefined) throw new Error(`selecting tests requires the Sense native addon: ${nativeRefusal() ?? 'it lacks `enteredSelectionLines`'}`);
+  const files = entered(answer);
+  return files === null ? undefined : new Map(files.map(({ file, ranges }) => [file, ranges]));
 }
 
 /**

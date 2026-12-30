@@ -2978,6 +2978,7 @@
         "beforeOf": "function",
         "byRelations": "function",
         "declaredSuites": "function",
+        "enteredSelectionLines": "function",
         "kept": "function",
         "lastRunsOf": "function",
         "onlySuite": "function",
