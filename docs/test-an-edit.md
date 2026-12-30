@@ -57,8 +57,8 @@ starts any of them, and print one line to stderr first:
 - `selected 12 of 340` — twelve test files run.
 - `selected none of 340, so none of them runs: the change reached none of
   them` — your edit reached no recorded test.
-- `declined:` and a reason — the record could not answer this edit, and every
-  file runs.
+- `declined:` and a reason — the edit changed a file the suite names in
+  `before`, and [every file runs](#when-the-record-cannot-answer).
 
 To check the wrap took, run `variance doctor --config variance.config.json`
 after one run. For each of the

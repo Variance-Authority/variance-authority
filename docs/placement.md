@@ -502,9 +502,9 @@ comment with the picture before and after, the report link and the box.
 from the comment before ticking the box. The images are pixels of your product,
 and they stay for your artifact retention period.
 
-`image-ref-prefix` puts the leading change's before and after in the comment. The
-action pushes the pictures to a ref per project and branch, outside `refs/heads/`,
-so a clone does not fetch them. Anyone who can read the repository can read them.
+`image-ref-prefix` puts the leading change's before and after in the comment. Use
+`refs/variance/project` as written: the action adds your project's name and the
+branch to it. The refs are outside `refs/heads/`, so a clone does not fetch them. Anyone who can read the repository can read them.
 The push needs `contents: write`, and a job's permissions cover every step in it,
 the install and the build included: a pull request from a branch of this
 repository runs its own code there, while a fork's pull request gets a read-only

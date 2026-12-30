@@ -6,8 +6,8 @@ change reached, and let each next push run only what it changed. The fourth
 step brings the same selection to the loop you or your coding agent run on your
 own machine after every edit, so less is left for CI to catch. All four start
 from the record your main branch's runs publish, so wiring the first step
-prepares the rest. A fresh checkout can also reuse a completed suite record
-before its first run. [Reuse a suite record](#reuse-a-suite-record-from-a-fresh-checkout).
+prepares the rest. If your suite runs in one job, start at [step
+2](#2-run-only-the-tests-a-change-reached).
 
 [Variance Authority](README.md) keeps that record on the suite you already run.
 This page orders the steps and links the page that owns each one; read a step's
@@ -37,9 +37,10 @@ runs the few tests that executed the changed code. Where main has saved no
 record, the test files that import a changed file run, and the output says so.
 
 [Coverage-based test selection](coverage-test-selection.md) says why this
-selects less than an import graph. [How test selection works](selecting.md)
-sets it up in CI, and [What a skipped test promises](selection-safety.md) says
-exactly when a test is left out.
+selects less than an import graph. [A GitHub Actions workflow for
+Vitest](cache.md#in-ci) is ready to use and keeps main's record in the runner
+cache. [What a skipped test promises](selection-safety.md) says exactly when a
+test is left out.
 
 To see what it would leave out of your own pull requests while the whole suite
 still runs, [try it before it skips anything](selection-safety.md#try-it-before-it-skips-anything).
@@ -70,6 +71,11 @@ same page says how to run the tests further from it.
 [Measure test distance](distance.md) says how the order is counted.
 
 ## Reuse a suite record from a fresh checkout
+
+Skip this section if you want only CI to run fewer tests: the runner cache in
+step 2 is enough. Use a share when laptops and agents select from CI's run too.
+[Choose by your situation](record-lifecycle.md#choose-by-your-situation)
+compares the two.
 
 A fresh checkout with no local record for a suite can read the mainline's
 published [execution record](execution-record.md#one-record-for-each-suite)
