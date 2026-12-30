@@ -1,6 +1,6 @@
 ---
 name: variance-authority
-description: Answers where code is declared, used or implemented, what a file reaches, and which tests ran a line. Use when you hold such a question in a project with `@variance-authority/cli`, and before you run a `variance` command.
+description: Answers where code is declared, used or implemented, what a file reaches, and which tests ran a line. Use when you hold such a question in a project with `@variance-authority/cli`, before you run a `variance` command, and to set up visual review in CI.
 ---
 
 # Variance Authority
