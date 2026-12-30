@@ -161,7 +161,7 @@ it('checks rule scopes and outstanding edits, reconciling on loss, expiry or a l
   state.checked(clean, null, at);
   expect(ask([], at + 600_001)).toBeNull();
   state.checked(clean, null, at);
-  expect(ask(Array.from({ length: 1_001 }, (_, i) => String(i)))).toBeNull();
+  expect(ask(Array.from({ length: 201 }, (_, i) => String(i)))).toBeNull();
   expect(tracking(true).look(runner.a, undefined, at).names).toBeUndefined();
 });
 

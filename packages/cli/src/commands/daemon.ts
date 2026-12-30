@@ -147,7 +147,8 @@ export function questions(): Questions {
 /** Decisions about the paths to check and the work each question must wait for. */
 export function tracking(partial: boolean) {
   // Git is given at most this many names; past it, it reads the whole checkout.
-  const limit = 1_000;
+  // Git takes longer for each name the more files it tracks. Naming 200 costs what a whole look does, 0.2 s, on 100,000 files, and a third of it on Kibana.
+  const limit = 200;
   let candidates: Set<string> | undefined;
   let reconciled = 0;
   let sourceOnly = false;

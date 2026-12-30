@@ -40,11 +40,13 @@ directory waits until the index covers every change made before the question.
 A test run that selects tests asks the daemon which files changed, so it does
 not look through the checkout itself. The daemon answers that before it updates
 the index. If the run then needs the index to choose its tests, it waits for the
-update as a question does.
+update as a question does. A daemon started in one folder of a repository keeps
+the index current but gives test runs no such list, and they look for themselves.
 
 The daemon can run outside an agent's sandbox while the agent's questions and
-test runs stay inside it. The sandbox has to let them write in the checkout,
-because each one leaves a small file there for the daemon to answer.
+test runs stay inside it. The sandbox has to let them write in the cache folder
+that holds the index, `node_modules/.cache/variance-authority` unless you moved
+it, because each one leaves a small file there for the daemon to answer.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
@@ -57,7 +59,9 @@ because each one leaves a small file there for the daemon to answer.
   watch, such as one with more folders than Linux allows watches, costs an update
   at every question, and the daemon says so; let Watchman watch a checkout that
   large. An edit reached through a symbolic link that leaves the
-  checkout is not heard.
+  checkout is not heard. A test run is still told of an edit to a tracked file
+  that the system sent no event for. A new file it sent none for is found within
+  ten minutes, when the daemon next has Git list the whole checkout.
 - **Many changes at once.** One update runs at a time, and it covers everything
   that changed before it started. After an update the daemon rests for nine times
   as long as the update took, and it waits while git holds a lock. A question

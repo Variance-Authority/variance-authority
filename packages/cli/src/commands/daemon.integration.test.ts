@@ -372,6 +372,35 @@ it('a question sees the installed packages replaced by a rename', async () => {
   await ended;
 }, 45_000);
 
+it('test runs stop making updates once an edit is indexed, though git lists the cache an update writes', async () => {
+  const stopped = async (): Promise<void> => {
+    if (daemon.exitCode !== null || daemon.signalCode !== null) return;
+    const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
+    daemon.kill('SIGTERM');
+    await ended;
+  };
+  await stopped();
+  cacheAt(join(root, 'cache'));
+  await started();
+  await stopped();
+  // The index is there now, so git names it as a new file when this one starts.
+  await started();
+  await settled();
+  write('src/shown.ts', 'export const shown = 1;\n');
+  // The edit is indexed within the first runs. Each run made an update of its own while the daemon took its index for an edit.
+  let quiet = 0;
+  for (let run = 0; run < 7 && quiet < 2; run += 1) {
+    const before = updates();
+    (await takenTree(root)).close();
+    // Longer than an update and the rest after it.
+    await new Promise((resolve) => { setTimeout(resolve, 2_000); });
+    quiet = updates() === before ? quiet + 1 : 0;
+  }
+  expect(quiet).toBe(2);
+  await stopped();
+  rmSync(join(root, 'cache'), { recursive: true });
+}, 60_000);
+
 it('sees the edit before a question, and stops when the checkout is deleted, with its cache outside it', async () => {
   cacheAt(elsewhere);
   await started();
