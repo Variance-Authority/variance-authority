@@ -152,7 +152,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   would without it. Only a changed `before` file runs the
   whole suite.
 - **To try selection before it skips anything**, write the review action's
-  `test` as `npx variance trial run --suite <name> -- <test command>`: pull requests
+  `test` as `npx --no-install variance trial run --suite <name> -- <test command>`: pull requests
   run the whole suite, and `variance trial
   report --suite <name>` says what selection would have skipped, each failure it
   would have missed, and the bound on the miss rate

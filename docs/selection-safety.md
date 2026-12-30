@@ -420,7 +420,7 @@ start, so put `variance trial run` in front of it:
 - uses: Variance-Authority/action/review@v1
   with:
     suite: unit
-    test: npx variance trial run --suite unit -- npx jest
+    test: npx --no-install variance trial run --suite unit -- npx jest
 ```
 
 `variance trial run` works out what selection would choose, then runs your command

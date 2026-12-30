@@ -187,8 +187,8 @@ holds code no test ran. Name the `review` job as a required check in your branch
 such a pull request cannot merge until a test runs it.
 
 To see what [test selection](selecting.md) would skip before it skips
-anything, put `npx variance trial run --suite unit --` in front of the command in
-`test`: pull requests run every test, and
+anything, put `npx --no-install variance trial run --suite unit --` in front of
+the command in `test`: pull requests run every test, and
 [the trial's report](selection-safety.md#try-it-before-it-skips-anything) says
 what selection would have missed.
 

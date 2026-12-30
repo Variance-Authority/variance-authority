@@ -202,7 +202,7 @@ pull requests run what selection chooses.
 - uses: Variance-Authority/action/review@v1
   with:
     suite: unit
-    test: npx variance trial run --suite unit -- npx jest
+    test: npx --no-install variance trial run --suite unit -- npx jest
 ```
 
 ### Requiring that a change keeps running what the mainline ran
