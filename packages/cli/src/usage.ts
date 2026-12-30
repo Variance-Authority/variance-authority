@@ -43,6 +43,7 @@ export const COMMANDS = [
   'push',
   'serve',
   'doctor',
+  'init',
   'prune',
   'hook',
   'job',
@@ -173,6 +174,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   push: ['--run', '--commit', '--branch'],
   serve: ['--just-answer'],
   doctor: ['--baselines'],
+  init: [],
   prune: [],
   hook: [],
   job: ['--suite', '--complete-on'],
@@ -216,6 +218,7 @@ export const USAGE = [
   'variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name>] [<report>...]',
   'variance serve   [--config <path>] [--just-answer] # MCP over stdio',
   'variance doctor  [--config <path>] [--baselines]',
+  'variance init',
   'variance prune',
   'variance hook',
   'variance job     --suite <name> [--complete-on <exit>] -- <command>...',
@@ -239,10 +242,10 @@ export const USAGE = [
  *
  * These read no project configuration: they hold a listener, read evidence a run
  * left behind, answer a repository whose tests another runner runs, or work from
- * the repository root, as `prune`, `hook`, `job`, `cargo` and `carry` do. `carry` still names
+ * the repository root, as `init`, `prune`, `hook`, `job`, `cargo` and `carry` do. `carry` still names
  * `--config`, and reads a project only when one is named.
  */
-const CONFIGLESS: readonly string[] = ['watch', 'daemon', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'hook', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'trial', 'carry'];
+const CONFIGLESS: readonly string[] = ['watch', 'daemon', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'init', 'prune', 'hook', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'trial', 'carry'];
 
 export function flagsFor(command: (typeof COMMANDS)[number]): readonly string[] {
   return CONFIGLESS.includes(command)

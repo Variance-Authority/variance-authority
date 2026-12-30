@@ -15,8 +15,8 @@
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "A note to the editor, not a setting. Point it at this file inside node_modules — `./node_modules/@variance-authority/cli/schema/variance.config.schema.json` — and the parser ignores the value entirely.",
-      "default": "./node_modules/@variance-authority/cli/schema/variance.config.schema.json"
+      "description": "A note to the editor, not a setting: where the schema is that describes every setting. Point it at the one inside node_modules, and the editor shows each description and marks a mistake. The parser ignores the value.",
+      "examples": ["./node_modules/@variance-authority/cli/schema/variance.config.schema.json"]
     },
     "project": {
       "type": "string",
@@ -173,11 +173,13 @@
           }
         }
       },
-      "description": "Every test suite the repository runs, by name, with its kind. Each suite records separately, and names itself with the suite option of its test runner integration. Read only from the variance.config.json at the repository root."
+      "description": "Every test suite the repository runs, by name, with its kind. Each suite records separately, and names itself with the suite option of its test runner integration. Without it, every test runner writes one unnamed record. Read only from the variance.config.json at the repository root.",
+      "examples": [{ "unit": { "kind": "unit" } }]
     },
     "before": {
       "$ref": "#/$defs/before",
-      "description": "What every suite rests on before any test imports anything: a CI workflow, a `.nvmrc`. A change to any file or package an entry reaches runs every suite, and for `variance run --since`, every subject. Read only from the variance.config.json at the repository root."
+      "description": "What every suite rests on before any test imports anything: a CI workflow, a `.nvmrc`. A change to any file or package an entry reaches runs every suite, and for `variance run --since`, every subject. Without it, a change to such a file runs no test by itself. Read only from the variance.config.json at the repository root.",
+      "examples": [[".nvmrc"]]
     },
     "entrypoints": {
       "type": "object",
@@ -243,7 +245,7 @@
     "daemon": {
       "type": "boolean",
       "default": true,
-      "description": "Whether `variance serve` runs the daemon that keeps the source index current while an agent is connected. `false` turns it off. None is started in CI, with `--just-answer`, or outside a git checkout. Read only from the variance.config.json at the repository root."
+      "description": "Whether `variance serve` runs the daemon that keeps the source index current while an agent is connected: a question then sees every edit made before it, and a test run learns from the daemon which files changed. It costs an index update after edits. Set `false` in a small repository, where a test run finds the changed files faster by itself, unless an agent asks questions right after its edits. None is started in CI, with `--just-answer`, or outside a git checkout. Read only from the variance.config.json at the repository root."
     },
     "conventions": {
       "type": "object",
@@ -281,7 +283,8 @@
           "description": "In auto mode, runtime imports follow files and package manifests. A package miss can use customConditions, then a matching paths entry from the checkout's root tsconfig.json. Both settings can come from extends. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to runtime and type imports. Set false to disable project mappings and custom conditions."
         }
       },
-      "description": "How scans read TypeScript's configuration. Read only from the variance.config.json at the repository root."
+      "description": "How scans read TypeScript's configuration to resolve imports: `tsconfig` is `\"auto\"` to ask the checkout's root `tsconfig.json` where package manifests give no answer, the path of another project from the repository root, or `false` for neither its `paths` nor its conditions. Read only from the variance.config.json at the repository root.",
+      "default": { "tsconfig": "auto" }
     }
   },
   "$defs": {

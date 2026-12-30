@@ -75,7 +75,7 @@ changed in:
 
 A small repository finds its changed files faster alone. To turn the daemon off,
 set `daemon` in the `variance.config.json` at the repository root and reconnect
-the agent:
+the agent. [`variance init`](cli-reference.md#2-add-varianceconfigjson) writes that file if you have none:
 
 ```json
 { "daemon": false }

@@ -81,6 +81,19 @@ let the collector own the address.
 
 ### 2. Add `variance.config.json`
 
+```bash
+npx --no-install variance init
+```
+
+`init` writes the file at the repository root, whichever folder you run it in.
+In it `daemon` is on, as it is with no file, and the settings most projects meet
+first are comments: each says what it does, and becomes valid when you remove
+the `//` before its name. A file that is there
+already is left unchanged, and `init` exits 2. No other command writes the file.
+
+The settings that render your interface are not in it, because a config that
+names one of them needs the others too. Add them for `variance run`.
+
 The config declares the observation **profile** (`jsdom` for structure only, or
 `chromium` for a full render), viewport, subject source, **retention**
 (`durable`, which compares against a saved baseline image, or `ephemeral`,
@@ -198,6 +211,7 @@ variance journeys [--config <path> | --suite <name>] [--all] [--file <path>] [--
 variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name>] [<report>...]
 variance serve   [--config <path>] [--just-answer] # MCP over stdio
 variance doctor  [--config <path>] [--baselines]
+variance init
 variance prune
 variance hook
 variance job     --suite <name> [--complete-on <exit>] -- <command>...
@@ -236,6 +250,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `push` | sends a finished run to a review surface for somebody to decide |
 | `comment` | renders the pull request comment body from one or more reports, for a platform whose CI posts it itself |
 | `doctor` | prints what this machine can observe, before a run, not after one, and whether each declared suite has recorded; `--baselines` asks only what the baseline store holds, with no browser opened, and exits 2 on a checkout of git-LFS pointers git-lfs cannot fetch here |
+| `init` | writes a `variance.config.json` that explains its settings ([above](#2-add-varianceconfigjson)) |
 | `prune` | removes the cache entries whose checkout, worktree, process or commit is gone, now |
 | `hook` | gives an agent the skeleton of a large source file in place of its text, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
