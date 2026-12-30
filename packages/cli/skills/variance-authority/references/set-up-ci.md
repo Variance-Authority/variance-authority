@@ -9,8 +9,8 @@ nothing to press.
 This page is for GitHub Actions and a config that lists rendered subjects. A
 project with only unit tests uses
 [`Variance-Authority/action/review`](https://github.com/Variance-Authority/action#reviewing-a-project-with-only-unit-tests).
-On another CI there is no box. Use images in git or a review service, and have
-the job post the comment that
+On another CI there is no box. Use images in git, or a review service whose
+deployment takes a stored `token`, and have the job post the comment that
 [`variance comment --to-accept`](https://variance-authority.dev/docs/cli-reference#run-it-in-ci)
 renders, so the reviewer still reads how to accept.
 
@@ -25,13 +25,14 @@ repository already does: baselines tracked by git mean images in git, and
 |---|---|---|---|
 | **A box in the comment** | ticks a box under the pictures; the check runs again and goes green | the repository is on GitHub, and nobody wants images in git | the store is a cache entry, removed after seven days with no run, and recorded again by a dispatch on `main` |
 | **Images in git** | runs the workflow on the branch with **accept** ticked; a commit adds the images to the pull request | an image change must be reviewed as a file, or `CODEOWNERS` approves it | images in history, or LFS; a token whose push starts a workflow |
-| **A review service** | approves or rejects each subject on a page, then re-runs the check | many subjects change at once, or decisions need a history | a Cloudflare deployment you run |
+| **A review service** | approves or rejects each subject on a page, then re-runs the check | many subjects change at once, or decisions need a history | a Cloudflare deployment you run; an approval moves the baseline before the merge |
 
 Ask whether pull requests come from forks. A fork's run gets a read-only token
 and no secrets, so in all three it has no comment and nothing to press. With the
 box, the push to `main` accepts after the merge, so a required check blocks that
 merge. With git, a maintainer commits the images by hand. With a service, the
-run is not sent. Tell the person this before they make the check required.
+run cannot read the baselines, so it is red with exit `2` whatever it changed.
+Tell the person this before they make the check required.
 
 ## Wire the one they chose
 
@@ -42,7 +43,7 @@ one is part of how the reviewer accepts.
 |---|---|---|
 | A box in the comment | [the whole job](https://variance-authority.dev/docs/placement#the-whole-job), three workflows; [a repository that uses the box](https://github.com/Variance-Authority/example-storybook) | merge the tick workflow: the box works only once that file is on the default branch |
 | Images in git | [Git](https://variance-authority.dev/docs/placement#git), which changes the whole job; [a repository that commits its images](https://github.com/Variance-Authority/example-static-site) | save a `VARIANCE_PUSH_TOKEN` secret, or the commit with the images gets no check |
-| A review service | [A review service](https://variance-authority.dev/docs/placement#a-review-service), which changes the whole job | [deploy it](deploy-a-tribunal.md); that run prints the config and the permission the job needs |
+| A review service | [A review service](https://variance-authority.dev/docs/placement#a-review-service), which changes the whole job | [deploy it](deploy-a-tribunal.md); that run prints the config, and `id-token: write` to add to the job's permissions: keep the others |
 
 Never set `tick-to-accept` with images in git or a service: the box saves to the
 CI cache, which neither reads.
@@ -91,6 +92,6 @@ accept. Find it with a sweep, below, before you make the check required.
 | When | Add |
 |---|---|
 | The team wants to see changes before they block a merge | `exit-zero-on-changes: 'true'`: the comment and the way to accept stay, and the check passes. It still fails when the run did not happen or could not observe a subject |
-| The suite is too slow for one job | [`shard` in a matrix, and a last job with `reports`](https://github.com/Variance-Authority/action#sharding-a-visual-review), which posts the one comment. That comment has no box and no pictures, so choose images in git or a service first: accept with an unsharded dispatch, or give `variance push` every shard's report. Say which in the last job's `to-accept` |
+| The suite is too slow for one job | [`shard` in a matrix, and a last job with `reports`](https://github.com/Variance-Authority/action#sharding-a-visual-review), which posts the one comment. That comment has no box and no pictures, so choose images in git first, keep one unsharded job that a dispatch with **accept** runs, and name it in the last job's `to-accept` |
 | Subjects read differently twice | [`flakes: 'true'` on a schedule](https://github.com/Variance-Authority/action#sweeping-for-flakes) |
 | CI should run only the tests a change needs | [publish the mainline's record](selection-wiring.md#publish-the-mainlines-record) |

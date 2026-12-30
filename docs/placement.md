@@ -707,10 +707,10 @@ image the baseline in the service, so the next run compares against it. Nothing
 in git or in the CI cache changes, and neither a tick nor a dispatch accepts
 there.
 
-The job is [the whole job](#the-whole-job) without `accept`, `tick-to-accept` and
-`variance-tick.yml`, and with one permission and one step more. Provisioning
-[the deployment](tribunal-reference.md) prints the config's `baselines` and
-`review` blocks and that permission:
+The job is [the whole job](#the-whole-job) without `accept`, its checkbox on the
+dispatch, `tick-to-accept` and `variance-tick.yml`, and with one permission and
+one step more. Provisioning [the deployment](tribunal-reference.md) prints the
+config's `baselines` and `review` blocks and that permission:
 
 ```yaml
 permissions:
@@ -746,7 +746,8 @@ The service keeps the decisions: who approved which subject and when, each
 rejection, and every subject's history across builds. The check does not run
 again on its own after a decision. Re-run it, and the pull request goes green
 once every change in it is approved. A pull request from a fork runs with no
-secrets, so it has no ingest token and its runs are not sent.
+secrets and no token of its own, so it can neither read the baselines nor send a
+run: its check is red with exit `2` whatever it changed.
 
 ## What does not belong in the tracked root
 
