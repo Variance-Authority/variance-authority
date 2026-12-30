@@ -4,6 +4,7 @@ import type { Raster } from '@variance-authority/core/format';
 import type { HistoryStore } from '@variance-authority/history';
 import type { RasterStore } from '@variance-authority/raster';
 import { promotionOf, selectByShape, whyNotWhole } from '@variance-authority/report';
+import { familyOf } from '@variance-authority/store/durable';
 import { OperatorError } from '../exit.js';
 import { type CliObservationRecord, type CliRunReport, readCliRunReport } from './run-report.js';
 import { keptRaster } from '@variance-authority/store/keep';
@@ -281,8 +282,10 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     if (observation.verdict === 'unchanged') {
       restamped += 1;
       // One accepted here earlier is laid over the store again, and its old record would undo this.
+      // A lookup answers with another engine's record too, which this image does not replace.
       const { layer } = options;
-      if (layer !== undefined && (await layer.describe(key, kept.identity)) !== null) await layer.put(key, kept);
+      const earlier = (await layer?.describe(key, kept.identity))?.storedUnder;
+      if (earlier !== undefined && familyOf(earlier.engine) === familyOf(kept.identity.engine)) await layer!.put(key, kept);
     } else {
       await options.layer?.put(key, kept);
       accepted.push({ subject: observation.subject, from: after });

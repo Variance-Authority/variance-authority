@@ -1,10 +1,17 @@
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Raster, RenderIdentity } from '@variance-authority/core/format';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDurableStore, layBaselines } from './durable.js';
+import { holdsAny } from './held.js';
 import { BLUE, RED } from './image.fixture.js';
+
+// The real one, which one case makes fail: a mode refuses nothing to root, as in the CI image.
+vi.mock('./held.js', async (original) => {
+  const held = await original<typeof import('./held.js')>();
+  return { ...held, holdsAny: vi.fn(held.holdsAny) };
+});
 
 /** Accepted baselines kept in one directory, laid over the store of another. */
 
@@ -100,17 +107,10 @@ describe('laying accepted baselines over a store', () => {
   });
 
   it('lays over a store it cannot list, and does not say whether that store held any', async () => {
-    const closed = join(root, 'closed');
-    await mkdir(closed, { recursive: true });
     await createDurableStore(layer).put(named('button'), raster('v1:accepted', BLUE));
+    vi.mocked(holdsAny).mockRejectedValueOnce(new Error('EACCES'));
 
-    await chmod(closed, 0o000);
-    try {
-      expect(await layBaselines(layer, root)).toEqual({ laid: 1 });
-    } finally {
-      await chmod(closed, 0o755);
-    }
-
+    expect(await layBaselines(layer, root)).toEqual({ laid: 1 });
     expect((await createDurableStore(root).find(named('button'), MAC))?.raster.documentDigest).toBe('v1:accepted');
   });
 

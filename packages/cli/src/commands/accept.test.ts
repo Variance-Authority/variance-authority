@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ObservationRecord } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { accept, formatAcceptance } from './accept.js';
-import { CANDIDATE, observation, recordingStore, reportOf } from './accept.fixture.js';
+import { CANDIDATE, IDENTITY, observation, recordingStore, reportOf } from './accept.fixture.js';
 import type { Described } from '@variance-authority/raster';
 import { keptRaster } from '@variance-authority/store/keep';
 
@@ -129,10 +129,16 @@ describe('accept', () => {
     expect(formatAcceptance(result)).toContain('1 unchanged and re-stamped');
   });
 
-  it('re-stamps what this pull request keeps too, for a subject it accepted earlier', async () => {
+  it.each([
+    { by: 'its own engine', engine: 'chromium@130', kept: [[{ subject: 'fixture:a' }, KEPT]] },
+    // Kept there, it would hide what the base next saves for this engine.
+    { by: 'another engine alone', engine: 'firefox@140', kept: [] },
+  ])('re-stamps what this pull request keeps for a subject accepted earlier under $by', async ({ engine, kept }) => {
     const { store } = recordingStore();
     const layer = recordingStore();
-    const earlier = { ...layer.store, describe: async () => ({}) as Described };
+    const storedUnder = { ...IDENTITY, engine };
+    // A lookup falls back to another engine's record, and says whose it found.
+    const earlier = { ...layer.store, describe: async () => ({ storedUnder }) as Described };
 
     await accept({
       report: reportOf([
@@ -151,7 +157,7 @@ describe('accept', () => {
     });
 
     // The next run lays this over the store, and an old record there would undo the re-stamp.
-    expect(layer.puts).toEqual([[{ subject: 'fixture:a' }, KEPT]]);
+    expect(layer.puts).toEqual(kept);
   });
 
   it('re-stamps an unchanged subject whose baseline kept no snapshot, so its nodes are recorded', async () => {
