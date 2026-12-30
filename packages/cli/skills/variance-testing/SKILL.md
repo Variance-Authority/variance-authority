@@ -202,9 +202,9 @@ edited text. See [test selection](../variance-authority/references/test-selectio
 ## A pull request's check is red: run the failing file here
 
 ```bash
-gh pr checks <number>                             # each failed check, with the URL of its run
-gh run view <run id> --log-failed > failed.log    # the log of every failed job in that run
-grep FAIL failed.log                              # Vitest and Jest print FAIL before the file
+gh pr checks <number>                             # every check, with the URL of its run
+gh run view <run id> --log-failed > failed.log    # the log of the steps that failed in that run
+grep FAIL failed.log                              # Vitest, Jest and Rstest print FAIL before the file
 ```
 
 For another runner, search for what it prints on a failure. A job that failed
@@ -212,10 +212,11 @@ before any test ran, such as a build or a lint, prints its error there instead.
 
 Read the error in the log, printed below the `FAIL` lines, then run the file by
 itself, with the runner and the configuration the job used. If it passes here,
-the job differed in what its machine has or lacks, such as a git identity or an
-environment variable, or in the base commit GitHub merged in: repeat that
-difference for this one command. Once it fails here, go on to
-[the failing test](#a-test-fails-find-where-it-went).
+the job may have differed in what its machine has or lacks, such as a git
+identity or an environment variable, or in the base commit GitHub merged in: run
+the file again with that difference. Whether it then fails or still passes, go
+on to [the failing test](#a-test-fails-find-where-it-went), whose table has rows
+for a test that fails on some runs or only beside others.
 
 ## A test fails: find where it went
 
