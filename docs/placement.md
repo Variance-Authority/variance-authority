@@ -3,8 +3,8 @@
 Approved images have to sit somewhere between runs, one per **subject** — the
 named UI state a baseline belongs to, such as a story or a test. Where they sit
 has no say in a verdict. It decides **who has the bytes when the next run
-starts**, and what that costs. This page is the reference for choosing while you
-set a project up.
+starts**, and what that costs. Already running the check? [Require it, add a second
+project, upgrade or remove it](#after-the-first-accepted-change).
 
 There are three answers and no default. Set `baselines.kind` explicitly.
 
@@ -14,10 +14,10 @@ There are three answers and no default. Set `baselines.kind` explicitly.
 | `lfs` | the same files, through the LFS filter | `git lfs install` | LFS storage and bandwidth |
 | `remote` | nothing in the repository | a deployment and a token | a network hop, and a run that cannot call it stops |
 
-`directory` can also use a root git ignores, which your CI keeps in its cache, so
-nothing lands in git history and a pull request goes red on a change and green
-on a tick: [the whole job](#the-whole-job) prints that workflow. [Who accepts a
-change](#who-accepts-a-change) compares all three by who approves.
+`directory` can also use a root git ignores, which your CI keeps in its cache:
+nothing lands in git history, and a tick accepts a change. [The whole
+job](#the-whole-job) prints that workflow, and [who accepts a
+change](#who-accepts-a-change) compares all three.
 
 ## Durable baselines
 
@@ -750,6 +750,183 @@ again on its own after a decision. Re-run it, and the pull request goes green
 once every change in it is approved. A pull request from a fork runs with no
 secrets and no token of its own, so it can neither read the baselines nor send a
 run: its check is red with exit `2` whatever it changed.
+
+## After the first accepted change
+
+The check has gone red once and green once. These four tasks come after that. The
+workflows shown keep baselines in the CI cache, as [the whole job](#the-whole-job)
+does. Where [git](#git) or [a review service](#a-review-service) needs something
+else, the task says so.
+
+### Make the check required
+
+Start with a check that reports and blocks nobody. If yours already goes red only
+when somebody changed a picture, go straight to the branch rule, step 2 below.
+Otherwise add one input to the action's step in `variance.yml`:
+
+```yaml
+exit-zero-on-changes: 'true'
+```
+
+A pull request that changes a picture still gets the comment, the pictures, the
+report and the box, and the check passes with a warning. A subject the run could
+not observe [still fails it](gates.md#the-gate).
+
+Read the comments for a while. When a comment shows a picture that the pull
+request did not change, find [what differs between the runs](flakiness.md) before
+you go on. Once every picture shown is one somebody changed:
+
+1. Merge a pull request that deletes the input. A changed picture now fails the
+   check.
+2. In the repository's settings, open the branch rule or ruleset for `main`, turn
+   on *Require status checks to pass*, and add `variance`. That is the job's name,
+   and GitHub offers it once the job has passed within the last seven days.
+
+To stop blocking for a while, add the input again. The rule can stay as it is.
+
+The [git](#git) job already has this input, with an expression that keeps a push to
+`main` from failing. There, change the value to `'true'`, and in step 1 put the
+expression back instead of deleting the input.
+
+**Before you require the check, decide what happens to pull requests from forks.**
+Their runs have a read-only token and no secrets:
+
+- **The CI cache.** There is no box, so a changed picture cannot be accepted before
+  the merge, and the required check stays red. A fork that changes no picture
+  passes.
+- **Git.** Somebody commits the new baselines by hand.
+- **A review service.** The run cannot read the baselines, so every pull request
+  from a fork is red, and the input above does not help. Do not require the check
+  if you merge pull requests from forks.
+
+### Check two projects
+
+One config is one project: its own subjects, baselines, comment and box. For a
+second Storybook or a second app, copy the config, `retention` and `baselines`
+included, into the second app's own directory. Then give the copy a `project` name
+of its own and point it at the second app. Without `carry`, the copy's accepted
+baselines are not kept for the next run.
+
+Do not put the two configs in one directory. A relative `baselines.root` starts from
+the config's directory and does not include the project name, so both projects
+would write to one folder, and a subject they both name would get the wrong
+baseline. An absolute `baselines.root` must differ between the two for the same
+reason.
+
+Leave the first config's name and place as they are: the cache keeps
+baselines under that name and path, and after a change to either, every subject is
+`new` until `main` records it again.
+
+Then give the second config a job of its own in `variance.yml`. Copy the `variance`
+job, paste it below the first under a new name, and change three things:
+
+```yaml
+  variance-admin: # 1. its own name
+    if: github.event_name != 'merge_group'
+    concurrency:
+      group: variance-admin-${{ github.ref }} # 2. its own group, or one job cancels the other
+      cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
+```
+
+and, in the copied job's steps, 3. the build and the config it reads:
+
+```yaml
+      - run: npm run build-storybook --workspace apps/admin
+      - uses: Variance-Authority/action@v1
+        with:
+          config: apps/admin/variance.config.json
+```
+
+Every other line of the action's step stays as copied. A pull request gets one
+comment for each project, and a tick accepts only the project in its comment. The
+other two workflows stay as they are. If the check is required, add
+`variance-admin` to the branch rule beside `variance`.
+
+With [a review service](#a-review-service), give `variance push` the second config
+as well. With [git](#git), both jobs of one dispatch push to the same branch, so
+when both projects changed, GitHub refuses the later push and that job fails.
+Dispatch the workflow again to accept the second project.
+
+### Upgrade the CLI or the browser
+
+Upgrade every `@variance-authority/*` package together, or Playwright, in a pull
+request that changes nothing else. The action needs no upgrade: `@v1` follows its
+releases. A new browser can draw the same page a little differently. The run
+compares each subject with the baseline the old version painted, and names what
+is different, such as the browser version, as the cause of each change it finds. An
+upgrade of the CLI that alters nothing about how pages are painted names nothing.
+
+Review that pull request as you would any other, then tick the box in each
+project's comment. If nothing changed there is no box and the check is green.
+Either way, merge it: if the upgrade altered how pages are painted, the push to
+`main` records every baseline again, the unchanged ones included.
+
+With baselines in [git](#git), dispatch the workflow with **accept** ticked on the
+pull request's branch instead, even when the check is green. With
+[a review service](#a-review-service), approve the changes on its review page and
+rerun the check.
+
+Pull requests that were open before the merge keep the result they have:
+
+- **The next push** compares with the new version, because GitHub tests the pull
+  request merged into `main`. The [git](#git) job checks out the branch itself, so
+  there the old version stays until you update the branch from `main`.
+- **A rerun of an old run** uses the old commit and so the old version, and can go
+  red on what the upgrade changed. Push, or update the branch, instead.
+- **A pull request that already accepted a change** compares with the baselines
+  it accepted under the old version. It can go red on its next push, with the
+  upgrade named as the cause, and is ticked again.
+
+### Remove it
+
+These steps remove everything, the [coverage review](review-coverage.md) included:
+it uses the same packages, config and cache. Remove the required checks first.
+While a rule waits for a check that no workflow reports, nothing merges.
+
+1. In the branch rule or ruleset for `main`, delete `variance`, the job of any
+   other project, and the coverage review's `review` from the required checks.
+2. Merge a pull request that deletes what you added to the repository:
+   - `variance.yml`, `variance-tick.yml` and `variance-images.yml`, and the
+     coverage review's workflow with its badge in your README;
+   - each `variance.config.json`, and any collector module it names;
+   - the `@variance-authority/*` packages, and the calls and plugins your tests
+     import from them;
+   - the baselines, if they are committed. When `baselines.root` is a folder of
+     their own, delete that folder. When it holds anything else, as a root of `.`
+     does, delete only the images your `path` template names and the `.json` file
+     beside each. In that root's `.gitattributes`, delete only the lines for
+     baseline images, and delete the file only if no other line is left;
+   - the `.variance` lines in `.gitignore`;
+   - [the agent skills](agent-cli.md) and the `.mcp.json` entry, if you added them.
+3. Update the open pull requests from `main`, since a run of the old workflow saves
+   its cache again. Then delete what the runs left on GitHub. The first command
+   deletes the pictures and anything a [share](sharing.md) stored in the
+   repository, and the second up to 1000 of the cached baselines and records. Run the
+   second until it deletes nothing more:
+
+   ```bash
+   git ls-remote origin 'refs/variance/*' | cut -f2 | xargs git push origin --delete
+   ```
+
+   ```bash
+   gh cache list --key variance- --limit 1000 --json id --jq '.[].id' | xargs -n1 gh cache delete
+   ```
+
+   If you turned the coverage badge on, delete its ref too, with your default branch
+   in place of `main`:
+
+   ```bash
+   git push origin --delete refs/badge/main
+   ```
+
+4. Delete the `VARIANCE_PUSH_TOKEN` secret, if you made one, and revoke the token.
+5. On each machine, delete `.variance/` and [the cache](cache.md), which is
+   `node_modules/.cache/variance-authority` unless you moved it.
+
+Report pages expire with your artifact retention period, and comments stay on
+their pull requests. Committed images stay in the git history, and in LFS storage
+if you used it. A [review service](#a-review-service) is a deployment of its own, and
+removing the check leaves it running.
 
 ## What does not belong in the tracked root
 
