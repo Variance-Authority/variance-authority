@@ -427,6 +427,10 @@ start, so put `variance trial run` in front of it:
 with selection off, and the step passes or fails as your command does. When
 `test` holds several commands, put it in front of the one that runs the tests.
 
+Run the whole suite in one job while the trial lasts. Shards of one suite keep
+their runs under one name, so only one shard's run reaches the report, and a
+failure in another is lost.
+
 Leave out any option that stops the run at its first failure, such as `--bail`:
 a skipped file that never finished can show no miss.
 
