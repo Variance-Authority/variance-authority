@@ -96,10 +96,9 @@ impl Rewrites {
         let listed = config(root, &["--null", "--get-regexp", r"^(filter\..*\.(clean|smudge|process)|core\.autocrlf|core\.eol|core\.sparsecheckout)$"])?;
         let mut drivers = Vec::new();
         let (mut autocrlf, mut eol, mut sparse) = (None, None, false);
-        for entry in listed.split('\0').filter(|entry| !entry.is_empty()) {
-            let (key, value) = entry.split_once('\n').map_or((entry, None), |(key, value)| (key, Some(value)));
-            match key.strip_prefix("filter.").and_then(|rest| rest.rsplit_once('.')) {
-                Some((name, _)) if name != "lfs" => drivers.push(name.to_owned()),
+        for (key, value) in crate::git_inputs::config_entries(&listed) {
+            match crate::git_inputs::filter_driver(key) {
+                Some(name) if name != "lfs" => drivers.push(name.to_owned()),
                 Some(_) => {}
                 None if key == "core.autocrlf" => autocrlf = Some(value.unwrap_or_default().to_owned()),
                 None if key == "core.sparsecheckout" => sparse = boolean(root, "core.sparseCheckout")?,

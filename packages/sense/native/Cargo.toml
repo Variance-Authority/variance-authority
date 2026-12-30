@@ -189,3 +189,7 @@ tikv-jemallocator = { version = "0.7", features = ["disable_initial_exec_tls"] }
 # assertion still reads as written; the release build is untouched.
 [profile.test.package."*"]
 opt-level = 2
+
+[target.'cfg(unix)'.dependencies]
+# Open speculative staging inputs relative to the checkout without following symlinks.
+rustix = { version = "1", features = ["fs"] }

@@ -32,6 +32,7 @@
 
 // compass: variance-authority.reach.source-index
 
+use crate::git_inputs::replaced;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -320,12 +321,6 @@ impl Reader {
 fn git(root: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git").args(args).current_dir(root).output().ok()?;
     output.status.success().then(|| String::from_utf8(output.stdout).ok()).flatten()
-}
-
-/// Whether any replace ref exists; `None` when the refs could not be read.
-fn replaced(root: &Path) -> Option<bool> {
-    let base = std::env::var("GIT_REPLACE_REF_BASE").unwrap_or_else(|_| "refs/replace/".to_owned());
-    git(root, &["for-each-ref", "--count=1", "--format=%(refname)", &base]).map(|first| !first.trim().is_empty())
 }
 
 /// Whether a lookup that misses walks few enough pack indexes.
