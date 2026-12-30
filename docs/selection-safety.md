@@ -98,10 +98,11 @@ on stderr names the doubt, and the test files that import a changed file run:
 run](#before-the-first-recorded-run) shows that answer. It is the same at a gate
 and in an edit loop.
 
-Only a change to a file named in `before`, to anything it imports, or to a
-`package.json` above one of them, in a field that could change how it loads, runs
-every test file for the whole diff. The first line then reads `skipping nothing: <why>.`, or
-`variance-authority: declined: <why>` through a runner's seam.
+Only a change to what `before` reaches runs every test file for the whole diff:
+a file named in `before`, anything it imports, or a `package.json` above one of
+them, in a field that could change how it loads. The first line then reads
+`skipping nothing: <why>.`, or `variance-authority: declined: <why>` through a
+runner's seam.
 
 In short: for each test and each part of a change, where the record cannot
 answer, imports do; where an older record can
@@ -532,17 +533,16 @@ Then read the two together, for each test file that failed in the whole run.
 **A failed file in `skip` is a miss**: selection would have left it out, so keep
 the pull request, the file and the diff that did it. A failed file anywhere else
 in the answer, or in none of it, is one selection would have run. When `widened`
-is set, the diff moved a file named in `before`, or anything it imports: the first line on
-stderr reads `skipping nothing: <why>.`, `skip` is empty, and nothing can be a
-miss.
+is set, the diff moved what `before` reaches: the first line on stderr reads
+`skipping nothing: <why>.`, `skip` is empty, and nothing can be a miss.
 
 The first line tells three answers apart. `<why>, so imports chose: …` means the
 record could not answer, and [every doubt](#every-doubt-about-the-record-is-named-first)
 is named there; `--format json` then carries `fell`. `skipping nothing: <why>.`
-means a `before` file, or anything it imports, changed. `skipping N of M test files recorded whole: none
-covered a changed line` means the record answered. Count how often each appears:
-a team whose pull requests mostly change `before` files would save little,
-however few misses it sees.
+means something `before` reaches changed. `skipping N of M test files recorded
+whole: none covered a changed line` means the record answered. Count how often
+each appears: a team whose pull requests mostly change what `before` reaches
+would save little, however few misses it sees.
 
 ## What each doubt prints
 
@@ -563,9 +563,9 @@ against that text before it is compared with your diff.
 | The install cannot be compared | what the rest of the change selects; the install itself selects none | the reason the comparison could not be made, then `, so no test was selected for it` |
 | The install is compared, but only an older source index is there to trace it | what the rest of the change selects, and the test files that reach the moved packages by the older index | the reason the index could not be updated, then `, so only the tests the older index reaches were selected for it` |
 | The [source index](source-index.md) could not be updated | the selection the index makes as it stands; a changed file that neither the index nor the record holds selects none | `the source index at <path> could not be updated to the checkout: <reason>`, then the changed files nothing could place |
-| The diff moves a file named in `before`, or anything it imports | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
-| The diff from the commit some test files last ran at moves a file named in `before`, or anything it imports | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
-| The diff from the journal's commit moves a file named in `before`, or anything it imports, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence, then `, so every test file read from the journal's commit <commit> runs` |
+| The diff moves what `before` reaches | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
+| The diff from the commit some test files last ran at moves what `before` reaches | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
+| The diff from the journal's commit moves what `before` reaches, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence, then `, so every test file read from the journal's commit <commit> runs` |
 | The install's reach is unknown for the commit where some test files last ran | those of them the rest of the change selects, and those an older index traces to the moved packages | `N test files last ran at <commit>, and <the reason>`, then the ending of the install row above that applies |
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
