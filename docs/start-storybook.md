@@ -240,13 +240,17 @@ whole change. The usual promotion checks still apply.
 
 ## Running this in CI
 
+On GitHub, paint only in CI: keep the baselines in the runner's cache, and accept
+by the tick in the pull request's comment, beside the pictures and the report.
+[Baseline placement](placement.md#the-whole-job) prints the three workflow files.
+
 The renderer records its engine build, platform, scale and fonts with the
 baseline. A run that finds the baseline compares it across those changes
 and reports the differing fields. A different environment can therefore
 produce many differences at once.
 
-To keep rendering consistent between your laptop and CI, choose one of
-these arrangements.
+To approve on your laptop as well, keep its rendering the same as CI's with one
+of these arrangements.
 
 - run local and CI through the same pinned container image, and accept images
   from inside it; or
@@ -254,10 +258,6 @@ these arrangements.
   for both and owns the identity. It is mutually exclusive with `browser`, and
   it has no authentication of its own, so it belongs inside a network you
   control.
-
-A third way paints only in CI: keep the baselines in the runner's cache, and
-accept by the tick in its comment. [Baseline placement](placement.md#the-whole-job) prints that
-job whole.
 
 ## Go deeper
 
