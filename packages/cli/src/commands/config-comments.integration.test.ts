@@ -56,10 +56,10 @@ function started(root: string, argv: readonly string[]): Said {
   return { code: status, out: stdout, err: stderr };
 }
 
-/** An answer without what differs between two checkouts of the same files: where each lies, its commit and the time. */
+/** An answer without what differs between two checkouts of the same files: where each lies, its commit, the time, and which of the steps `index` runs side by side ended first. */
 const alike = (said: Said, root: string): Said => {
   const plain = (text: string) => text.replaceAll(root, '<root>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, '<time>').replace(/process \d+/gu, 'process <id>').replace(/\b[0-9a-f]{7,64}\b/gu, '<digest>').replace(/\b\d+(?:\.\d+)? ?(?:ms|s)\b/gu, '<time>');
-  return { ...said, out: plain(said.out), err: plain(said.err) };
+  return { ...said, out: plain(said.out), err: plain(said.err).split('\n').sort().join('\n') };
 };
 
 describe('a root config with comments and trailing commas', () => {
