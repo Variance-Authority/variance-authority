@@ -1886,6 +1886,7 @@
         "observeNetwork": "function",
         "pinnedRegion": "function",
         "unresizable": "function",
+        "unserved": "function",
         "unwidened": "function",
         "watchArrivals": "function",
         "widthsOf": "function"

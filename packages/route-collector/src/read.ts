@@ -6,6 +6,7 @@ import {
   ARRIVAL_GLOBAL,
   UnansweredAssets,
   acquireFromAgent,
+  unserved,
   unresizable,
   unwidened,
 } from '@variance-authority/playwright';
@@ -14,7 +15,7 @@ import type { Collected, CollectorConfig, PlannedSubject } from './contract.js';
 import type { RouteRecorder } from './execution.js';
 import type { RouteCollectorOptions } from './options.js';
 import type { AcquireRequest, Acquired } from './page-agent.js';
-import { connectionRefused, onOneServer, unserved } from './unserved.js';
+import { onOneServer } from './one-server.js';
 import type { RouteWorld } from './world.js';
 
 /**
@@ -174,8 +175,9 @@ export async function readRoute(
     }
   } catch (error) {
     await noted(false);
-    if (connectionRefused(error) && !reading.served.answered && onOneServer(url, Object.values(routes))) {
-      throw unserved(url, error);
+    const refused = unserved(url, 'the application', error);
+    if (refused !== undefined && !reading.served.answered && onOneServer(url, Object.values(routes))) {
+      throw refused;
     }
     return {
       ok: false,
