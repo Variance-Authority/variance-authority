@@ -59,6 +59,18 @@ describe('the variance action', () => {
     expect(action).toContain('--to-accept "$to_accept"');
   });
 
+  it('restores what the pull request accepted before the run lays it', async () => {
+    const action = await readFile(ACTION, 'utf8');
+    const at = action.indexOf('- id: layer');
+    const step = action.slice(at, action.indexOf('\n\n', at));
+
+    expect(step).toContain('uses: actions/cache/restore@');
+    for (const part of ['path', 'key', 'restore-keys']) {
+      expect(step).toContain(`${part}: \${{ steps.carry.outputs.accepted-${part} }}`);
+    }
+    expect(at).toBeLessThan(action.indexOf('name: variance run'));
+  });
+
   it('keeps the accept even when a step after the gate failed', async () => {
     expect(conditionOf('what the host keeps')).toMatch(/^\$\{\{ !cancelled\(\) && /);
     expect(conditionOf('saved')).toMatch(/^\$\{\{ !cancelled\(\) && /);

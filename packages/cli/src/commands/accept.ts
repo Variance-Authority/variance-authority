@@ -62,8 +62,9 @@ export interface AcceptOptions {
   readonly store: RasterStore;
   /**
    * Where a pull request keeps the subjects accepted on it: see
-   * `carry-accepted.ts`. A restamped baseline does not go there, because nobody
-   * decided it here and it would hide the subject's next change on the base.
+   * `carry-accepted.ts`. A restamped baseline goes there only over one already
+   * there: nobody decided any other here, and it would hide the subject's next
+   * change on the base.
    */
   readonly layer?: RasterStore;
   /** Subject ids named on the command line. Ignored when {@link all} is set. */
@@ -277,8 +278,12 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     };
     const kept = await keptRaster(raster);
     await options.store.put(key, kept);
-    if (observation.verdict === 'unchanged') restamped += 1;
-    else {
+    if (observation.verdict === 'unchanged') {
+      restamped += 1;
+      // One accepted here earlier is laid over the store again, and its old record would undo this.
+      const { layer } = options;
+      if (layer !== undefined && (await layer.describe(key, kept.identity)) !== null) await layer.put(key, kept);
+    } else {
       await options.layer?.put(key, kept);
       accepted.push({ subject: observation.subject, from: after });
     }

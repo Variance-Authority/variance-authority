@@ -3,6 +3,7 @@ import type { ObservationRecord } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { accept, formatAcceptance } from './accept.js';
 import { CANDIDATE, observation, recordingStore, reportOf } from './accept.fixture.js';
+import type { Described } from '@variance-authority/raster';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /** What the store is handed for the candidate: the accept keeps it as a lossless WebP first. */
@@ -126,6 +127,31 @@ describe('accept', () => {
     expect(result.accepted).toEqual([]);
     expect(result.restamped).toBe(1);
     expect(formatAcceptance(result)).toContain('1 unchanged and re-stamped');
+  });
+
+  it('re-stamps what this pull request keeps too, for a subject it accepted earlier', async () => {
+    const { store } = recordingStore();
+    const layer = recordingStore();
+    const earlier = { ...layer.store, describe: async () => ({}) as Described };
+
+    await accept({
+      report: reportOf([
+        observation({
+          verdict: 'unchanged',
+          changedPixels: 0,
+          signals: { identity: 'recipe', moved: ['rasterization e5ed66c6 → 865368fe'] },
+        }),
+      ]),
+      reportDir: '/repo/out',
+      store,
+      layer: earlier,
+      subjects: [],
+      all: true,
+      read: async () => CANDIDATE,
+    });
+
+    // The next run lays this over the store, and an old record there would undo the re-stamp.
+    expect(layer.puts).toEqual([[{ subject: 'fixture:a' }, KEPT]]);
   });
 
   it('re-stamps an unchanged subject whose baseline kept no snapshot, so its nodes are recorded', async () => {
