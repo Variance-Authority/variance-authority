@@ -126,7 +126,6 @@ export async function reviewProject({ stepNamed, runReviewShell }: ReviewSteps, 
         'inputs.command': 'variance',
         'inputs.suite': 'unit',
         'inputs.test': `"$NODE" "$RUNNER_PROGRAM" ${runner.args} "$RUNNER_REPORT"`,
-        'inputs.selection': 'on',
         ...given,
       };
       const step = stepNamed(name);

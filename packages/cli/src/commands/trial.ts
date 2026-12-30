@@ -3,92 +3,113 @@
  * `variance trial`: what selection would have done on pull requests that ran
  * every test.
  *
- * `select` computes the selection before the tests and writes it to a row.
- * `keep` adds what the tests did, from the record they left. `report` reads
- * rows and runs nothing. A selection that cannot be computed is a run of the
- * whole suite with its reason, and an outcome that cannot be read is said so:
- * neither is ever an empty list.
+ * `run` wraps the test command. Where the run asks for a selection, it computes
+ * the one the runner would have made, runs the command with none asked for, and
+ * keeps both in a row. `report` reads rows and runs nothing. What goes wrong in
+ * the trial is said and never stops the tests: the exit is the command's own.
  */
 
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
-import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
+import { messageOf } from '../config-values.js';
+import { EXIT_CLEAN, OperatorError } from '../exit.js';
 import { headOf, pullRequestNumber } from '../share-lines.js';
-import type { ParsedTrial } from '../trial-args.js';
+import type { ParsedTrial, ParsedTrialRun } from '../trial-args.js';
 import { CLI_VERSION } from '../version.js';
 import type { Streams } from './configless.js';
 import { gh, type Gh } from './gh.js';
 import { jsonOf } from './select-json.js';
 import { selectSuite } from './select-command.js';
 import { namedSuite, ownRecord } from './suite-record.js';
-import { trialLine, trialReport } from './trial-report.js';
-import { trialArtifact, type TrialRow, type TrialSelection } from './trial-row.js';
-import { downloadedRows, rowAt } from './trial-rows.js';
+import { trialLine, trialReport, uncountedLine } from './trial-report.js';
+import { SINCE, outcomeOf, trialArtifact, uncounted, type TrialOutcome, type TrialRow, type TrialSelection, type TrialStart } from './trial-row.js';
+import { downloadedRows } from './trial-rows.js';
 
-export async function runTrial(parsed: ParsedTrial, streams: Pick<Streams, 'out' | 'err'>, { cwd = process.cwd(), exec = gh, env = process.env }: { readonly cwd?: string; readonly exec?: Gh; readonly env?: NodeJS.ProcessEnv } = {}): Promise<ExitCode> {
-  if (parsed.verb === 'report') {
-    const root = repositoryRoot(cwd);
-    const suite = (await namedSuite(root, parsed.suite)).name;
-    if (suite === undefined) throw new OperatorError('`trial report` needs --suite: the suite the trial runs on');
-    const { rows, notes } = await downloadedRows({ root, artifact: trialArtifact(suite), after: Date.now() - parsed.since, window: parsed.window }, exec);
-    streams.out(trialReport(rows, notes));
-    return EXIT_CLEAN;
-  }
+export async function runTrial(parsed: ParsedTrial, streams: Pick<Streams, 'out' | 'err'>, { cwd = process.cwd(), exec = gh, env = process.env }: { readonly cwd?: string; readonly exec?: Gh; readonly env?: NodeJS.ProcessEnv } = {}): Promise<number> {
+  if (parsed.verb === 'run') return await wrapped(parsed, streams, cwd, env);
   const root = repositoryRoot(cwd);
-  const at = resolve(cwd, parsed.row);
-  if (parsed.verb === 'select') {
-    const row = await selected(root, parsed.suite, env);
-    await mkdir(dirname(at), { recursive: true });
-    await writeFile(at, `${JSON.stringify(row)}\n`);
-    return EXIT_CLEAN;
-  }
-  const row = await rowAt(at);
-  const kept = { ...row, ...(await outcome(root, row, parsed.exitCode)) };
-  await writeFile(at, `${JSON.stringify(kept)}\n`);
-  streams.out(`${trialLine(kept)}\n`);
+  const suite = (await namedSuite(root, parsed.suite)).name;
+  if (suite === undefined) throw new OperatorError('`trial report` needs --suite: the suite the trial runs on');
+  const { rows, notes } = await downloadedRows({ root, artifact: trialArtifact(suite), after: Date.now() - parsed.since, window: parsed.window }, exec);
+  streams.out(trialReport(rows, notes));
   return EXIT_CLEAN;
 }
 
+/** Runs the command with every test asked for, and counts the run where a selection was asked. */
+async function wrapped({ run, suite }: ParsedTrialRun, { err }: Pick<Streams, 'err'>, cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
+  const why = uncounted(env);
+  const start = why === undefined ? await attempted(() => selected(cwd, suite, env)) : why;
+  const { started } = await import('@variance-authority/sense/job-record');
+  // Unset, a runner selects nothing and runs every test.
+  const { [SINCE]: asked, ...whole } = env;
+  const exit = await started(run[0]!, run.slice(1), cwd, whole);
+  if (exit === undefined) throw new OperatorError(`\`${run[0]!}\` could not be started: no such command`);
+  const kept = typeof start === 'string' ? start : await attempted(() => finished(cwd, start, exit, env));
+  const line = oneLine(typeof kept === 'string' ? uncountedLine(kept) : trialLine(kept));
+  err(`${line}\n`);
+  // A run that asked for no selection is no part of the trial, so a push to the mainline says nothing to its workflow.
+  if (asked !== undefined) await written(env, { 'trial-line': line });
+  return exit;
+}
+
+/** What `step` answers, or why it could not: the trial never fails the tests it wraps. */
+async function attempted<Answer>(step: () => Promise<Answer>): Promise<Answer | string> {
+  try {
+    return await step();
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+/** `$GITHUB_OUTPUT` is read line by line, so a line break in a file's name or an error would write an output of its own. */
+const oneLine = (text: string): string => text.replaceAll(/\s*[\r\n]+\s*/gu, ' ');
+
+async function written(env: NodeJS.ProcessEnv, outputs: Readonly<Record<string, string>>): Promise<void> {
+  const file = env['GITHUB_OUTPUT'];
+  if (file === undefined || file === '') return;
+  await appendFile(file, Object.entries(outputs).map(([name, value]) => `${name}=${value}\n`).join(''));
+}
+
 /** The row before the tests: the selection as the runner would have asked for it. */
-async function selected(root: string, asked: string | undefined, env: NodeJS.ProcessEnv): Promise<TrialRow> {
-  wholeSelection(env);
+async function selected(cwd: string, asked: string | undefined, env: NodeJS.ProcessEnv): Promise<TrialStart> {
+  const root = repositoryRoot(cwd);
   const { name: suite } = await namedSuite(root, asked);
+  if (suite === undefined) throw new OperatorError('`trial run` needs --suite: the suite the command runs');
   // Before the selection is computed, so no test the record says ran since can be of an earlier run.
   const row = {
     format: 1 as const, version: CLI_VERSION, suite, pull: await pullRequestNumber(env), head: await headOf(root),
     at: new Date().toISOString(),
   };
+  const since = env[SINCE];
+  const ranAt = env['VARIANCE_AUTHORITY_RAN_AT'];
   try {
-    const { reading } = await selectSuite({ root, ...(suite === undefined ? {} : { suite }) });
+    const { reading } = await selectSuite({ root, suite, ...(since ? { since } : {}), ...(ranAt ? { ranAt } : {}) });
     return { ...row, selection: jsonOf(reading) as TrialSelection };
   } catch (error) {
-    return { ...row, refused: error instanceof Error ? error.message : String(error) };
+    return { ...row, refused: messageOf(error) };
   }
 }
 
-/**
- * Refuses an environment that makes a runner run less than the selection a
- * row holds: a failure in a test cut that way would be counted as one selection
- * runs, and the report would say selection misses less than it does.
- */
-function wholeSelection(env: NodeJS.ProcessEnv): void {
-  const narrowed = [['VARIANCE_AUTHORITY_GRAIN', 'file'], ['VARIANCE_AUTHORITY_AT_DISTANCE', undefined], ['VARIANCE_AUTHORITY_BUDGET', '']] as const;
-  for (const [name, whole] of narrowed) {
-    const value = env[name];
-    if (value !== undefined && value !== whole) throw new OperatorError(`${name}=${value} runs less than the test files selection chooses, and a trial counts whole files: unset it for the trial`);
-  }
+/** The whole row, kept in a file the workflow is told of. */
+async function finished(cwd: string, start: TrialStart, exit: number, env: NodeJS.ProcessEnv): Promise<TrialRow> {
+  const row = { ...start, ...(await outcome(repositoryRoot(cwd), start, exit)) };
+  const name = trialArtifact(start.suite);
+  const dir = env['RUNNER_TEMP'] ?? tmpdir();
+  const at = join(dir, `${name}.json`);
+  await mkdir(dir, { recursive: true });
+  await writeFile(at, `${JSON.stringify(row)}\n`);
+  await written(env, { trial: at, 'trial-artifact': name });
+  return row;
 }
 
 /** What this checkout's record says ran after the selection was computed. */
-async function outcome(root: string, { suite, at }: TrialRow, exitCode: number): Promise<Pick<TrialRow, 'ran' | 'failed' | 'unread'>> {
+async function outcome(root: string, { suite, at }: TrialStart, exit: number): Promise<TrialOutcome> {
   const { recordedSince } = await import('@variance-authority/sense/recorded');
   try {
-    const { ran, failed } = await recordedSince(await ownRecord(root, suite), await headOf(root), Date.parse(at));
-    if (ran.size === 0) return { unread: 'the tests left no record of this run' };
-    if (exitCode !== 0 && failed.length === 0) return { unread: `the test command ended with exit code ${exitCode} and the record names no test that failed` };
-    return { ran: Object.fromEntries(ran), failed: failed.map(({ file, cases }) => ({ file, cases })) };
+    return outcomeOf(await recordedSince(await ownRecord(root, suite), await headOf(root), Date.parse(at)), exit);
   } catch (error) {
-    return { unread: error instanceof Error ? error.message : String(error) };
+    return { unread: messageOf(error) };
   }
 }

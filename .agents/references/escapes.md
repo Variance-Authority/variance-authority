@@ -192,3 +192,12 @@ which then says which question would have seen the test.
    failure with its reason, and every reader asks whether it is empty. The
    author asks it when a change adds a callback, a field or a flag beside one
    that already reports the same event. #3177.
+33. **Does the task name a mode of a shared step, where the caller already hands
+   that step the thing the mode changes?** A trial of test selection was asked
+   for as a mode of the review action. The first build gave the action an input
+   that turned the same step from one that skips tests into one that runs them
+   all, with a pair of commands only the action could call. The action already
+   takes the test command, so a command that wraps it holds the trial, runs in
+   any CI, and leaves the action one behaviour. The issue's own wording was read
+   as the design. The `occam` agent asks it of an idea that adds an input, an
+   option or a mode. #3270.

@@ -151,8 +151,9 @@ variance reach --since origin/main              # files a diff reaches over impo
   compared selects no test and is named, and the rest of the change selects as it
   would without it. Only a changed `before` file runs the
   whole suite.
-- **To try selection before it skips anything**, set `selection: shadow` on the
-  review action's step: pull requests run the whole suite, and `variance trial
+- **To try selection before it skips anything**, write the review action's
+  `test` as `npx variance trial run --suite <name> -- <test command>`: pull requests
+  run the whole suite, and `variance trial
   report --suite <name>` says what selection would have skipped, each failure it
   would have missed, and the bound on the miss rate
   ([what a trial says](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).

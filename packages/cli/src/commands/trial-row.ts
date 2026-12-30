@@ -13,12 +13,12 @@ export interface TrialFailure {
   readonly cases: readonly string[];
 }
 
-/** A row with neither `ran` nor `unread` is of a run that ended before its tests did. */
-export interface TrialRow {
+/** The row before the tests. */
+export interface TrialStart {
   readonly format: 1;
   /** The version that computed the selection. */
   readonly version: string;
-  readonly suite?: string | undefined;
+  readonly suite: string;
   /** The pull request, and absent outside one. */
   readonly pull?: number | undefined;
   readonly head?: string | undefined;
@@ -27,23 +27,56 @@ export interface TrialRow {
   readonly selection?: TrialSelection;
   /** Why no selection could be computed; the whole suite would run. */
   readonly refused?: string;
-  /** Each test file that ran, with its time in ms, or null where none was recorded. */
-  readonly ran?: Readonly<Record<string, number | null>>;
-  readonly failed?: readonly TrialFailure[];
-  /** Why what ran could not be read. */
-  readonly unread?: string;
 }
 
+interface Ran {
+  /** Each test file that ran, with its time in ms, or null where none was recorded. */
+  readonly ran: Readonly<Record<string, number | null>>;
+  readonly failed: readonly TrialFailure[];
+}
+
+/** What the tests did, or why that could not be read. */
+export type TrialOutcome = Ran | { readonly unread: string };
+
+export type TrialRow = TrialStart & TrialOutcome;
+
 /** A row that says both what selection would have run and what ran. */
-export type KeptRow = TrialRow & Required<Pick<TrialRow, 'ran' | 'failed'>>;
+export type KeptRow = TrialStart & Ran;
 
-export const isKept = (row: TrialRow): row is KeptRow => row.ran !== undefined && row.failed !== undefined;
+export const isKept = (row: TrialRow): row is KeptRow => 'ran' in row;
 
-/** The artifact a run keeps its row in, which the review action spells too. */
+/** The variable that asks a runner for a selection. */
+export const SINCE = 'VARIANCE_AUTHORITY_SINCE';
+
+/** What would make a runner run less than the test files a selection chooses, and the value that does not. */
+const NARROWED = [['VARIANCE_AUTHORITY_GRAIN', 'file'], ['VARIANCE_AUTHORITY_AT_DISTANCE', undefined], ['VARIANCE_AUTHORITY_BUDGET', '']] as const;
+
+/**
+ * Why the trial does not count a run with this environment, and undefined when
+ * it does. One that narrows the selection further is not counted: a failure in
+ * a test cut that way would be counted as one selection runs, and the report
+ * would say selection misses less than it does.
+ */
+export function uncounted(env: NodeJS.ProcessEnv): string | undefined {
+  if (env[SINCE] === undefined) return `selection is off: ${SINCE} is not set`;
+  const attempt = env['GITHUB_RUN_ATTEMPT'] ?? '1';
+  if (attempt !== '1') return `it is attempt ${attempt}, which selects from a record that already holds the first attempt's failures`;
+  const cut = NARROWED.find(([name, whole]) => env[name] !== undefined && env[name] !== whole);
+  return cut === undefined ? undefined : `${cut[0]}=${env[cut[0]]} runs less than the test files selection chooses, and a trial counts whole files: unset it for the trial`;
+}
+
+/** What the tests did, from what their record says ran and the exit of the command. */
+export function outcomeOf({ ran, failed }: { readonly ran: ReadonlyMap<string, number | null>; readonly failed: readonly TrialFailure[] }, exit: number): TrialOutcome {
+  if (ran.size === 0) return { unread: 'the tests left no record of this run' };
+  if (exit !== 0 && failed.length === 0) return { unread: `the test command ended with exit code ${exit} and the record names no test that failed` };
+  return { ran: Object.fromEntries(ran), failed: failed.map(({ file, cases }) => ({ file, cases })) };
+}
+
+/** The artifact a run keeps its row in. */
 export const trialArtifact = (suite: string): string => `variance-trial-${suite}`;
 
 /** Why selection could not answer from the record, and whether it then takes the whole suite or the tests that import the change. */
-export function fellBack({ selection, refused }: TrialRow): { readonly to: 'suite' | 'imports'; readonly why: string } | undefined {
+export function fellBack({ selection, refused }: TrialStart): { readonly to: 'suite' | 'imports'; readonly why: string } | undefined {
   if (selection === undefined) return { to: 'suite', why: refused ?? 'no selection was computed' };
   if (selection.widened !== undefined) return { to: 'suite', why: selection.widened };
   return selection.fell === undefined ? undefined : { to: 'imports', why: selection.fell.from };

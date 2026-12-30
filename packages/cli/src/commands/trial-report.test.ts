@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { missBound, trialReport } from './trial-report.js';
-import type { TrialRow } from './trial-row.js';
+import type { KeptRow, TrialRow } from './trial-row.js';
 
-const row = (pull: number, over: Partial<TrialRow> = {}): TrialRow => ({
+const row = (pull: number, over: Partial<KeptRow> = {}): TrialRow => ({
   format: 1, version: '1.0.0', suite: 'unit', pull, at: '2026-01-02T00:00:00.000Z',
   selection: { skip: ['b.test.ts'] },
   ran: { 'a.test.ts': 100, 'b.test.ts': 300 }, failed: [], ...over,
 });
-const failing = (file: string): Partial<TrialRow> => ({ failed: [{ file, cases: ['works'] }] });
+const failing = (file: string): Partial<KeptRow> => ({ failed: [{ file, cases: ['works'] }] });
 
 describe('the bound on the miss rate', () => {
   it.each([[0, 1, 0.95], [0, 59, 0.0495], [0, 10_000, 0.0003], [1, 20, 0.2161], [3, 3, 1]])('is exact for %i of %i', (missed, of, bound) => {
@@ -57,10 +57,11 @@ describe('the trial report', () => {
   });
 
   it('counts apart the runs whose tests did not finish or left nothing to read', () => {
-    const { ran: _, failed: __, ...unfinished } = row(2);
+    const { ran: _, failed: __, ...start } = row(2) as KeptRow;
+    const unfinished = { ...start, unread: 'the tests left no record of this run' };
     const report = trialReport([row(1), unfinished, { ...unfinished, pull: 3, unread: 'no record' }]);
     expect(report).toContain('1 pull request, 1 run,');
-    expect(report).toContain('2 more runs are not counted: no record; the run ended before its tests did.');
+    expect(report).toContain('2 more runs are not counted: no record; the tests left no record of this run.');
     expect(trialReport([unfinished])).toMatch(/nothing to report\.\n1 more run is not counted/u);
   });
 

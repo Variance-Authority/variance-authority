@@ -26,7 +26,7 @@ export function trialReport(rows: readonly TrialRow[], notes: readonly string[] 
     ...failureLines(pulls),
     ...rateLines(pulls),
     '',
-    "To turn selection on, set `selection: 'on'` on the review action, or remove the input. A pull request then runs only the test files selection chooses, and a push to the mainline still runs every test.",
+    'To turn selection on, remove `variance trial run` and its `--` from the test command. A pull request then runs only the test files selection chooses, and a push to the mainline still runs every test.',
   ].join('\n')}\n`;
 }
 
@@ -48,9 +48,9 @@ function headOfReport(kept: readonly KeptRow[]): string {
 }
 
 function unreadLines(rows: readonly TrialRow[]): readonly string[] {
-  const unread = rows.filter((row) => !isKept(row));
+  const unread = rows.flatMap((row) => (isKept(row) ? [] : [row]));
   if (unread.length === 0) return [];
-  return [`${many(unread.length, 'more run')} ${unread.length === 1 ? 'is' : 'are'} not counted: ${reasons(unread.map((row) => row.unread ?? 'the run ended before its tests did'))}.`];
+  return [`${many(unread.length, 'more run')} ${unread.length === 1 ? 'is' : 'are'} not counted: ${reasons(unread.map((row) => row.unread))}.`];
 }
 
 /** Each reason once with how often it was given, the most given first. */
@@ -161,9 +161,12 @@ function atMost(missed: number, of: number, rate: number): number {
   return sum;
 }
 
+/** The one line of a run the trial does not count. */
+export const uncountedLine = (why: string): string => `Selection trial: this run is not counted, because ${why}. Every test was asked to run.`;
+
 /** The one line a pull request sees. */
 export function trialLine(row: TrialRow): string {
-  if (!isKept(row)) return `Selection trial: this run is not counted, because ${row.unread ?? 'its tests did not finish'}. Every test was asked to run.`;
+  if (!isKept(row)) return uncountedLine(row.unread);
   const fell = fellBack(row);
   const { files, skipped, ms, skippedMs } = tallyOf(row);
   if (fell?.to === 'suite') return `Selection trial: selection would have run the whole suite, because ${fell.why}.`;

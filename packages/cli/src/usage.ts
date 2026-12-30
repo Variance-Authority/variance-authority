@@ -181,7 +181,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   janus: ['--since', '--file'],
   proves: ['--file', '--name', '--source', '--function'],
   culprit: ['--run', '--records', '--setup', '--format'],
-  trial: ['--suite', '--row', '--exit-code', '--since'],
+  trial: ['--suite', '--since'],
   share: ['--mainline', '--publish', '--suite', '--collected', '--from-queue', '--format', '--purge-older-than'],
   // `--config` by name: `carry` reads a project only when one is named, so it
   // is configless for the table below and still takes the flag.
@@ -224,7 +224,7 @@ export const USAGE = [
   'variance janus   --since <ref> --file <path>... -- <command>...',
   'variance proves  --file <path> [--name <name>] [--source <path>] [--function <name>] -- <command>...',
   'variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...',
-  'variance trial   select [--suite <name>] --row <file> | keep --row <file> --exit-code <n> | report [--suite <name>] [--since <window>]',
+  'variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] [--since <window>]',
   'variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]',
   'variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>',
   'variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]',
@@ -296,6 +296,7 @@ export const OWN_EXIT: Partial<Record<(typeof COMMANDS)[number], string>> = {
   grow: `exit codes: 0 done, ${EXIT_REVIEW} --closes rejected the test, ${EXIT_OPERATOR} operator error.`,
   restrictions: `exit codes: 0 done, ${EXIT_REVIEW} a rule is broken, ${EXIT_OPERATOR} operator error.`,
   job: `exit codes: the command's own, ${EXIT_OPERATOR} operator error.`,
+  trial: `exit codes: the command's own for \`run\`, 0 done for \`report\`, ${EXIT_OPERATOR} operator error.`,
   janus: `exit codes: the command's own, ${EXIT_REVIEW} when it passed without reading a file it was served, ${EXIT_OPERATOR} operator error.`,
   culprit: `exit codes: 0 every failure has a verdict, ${EXIT_REVIEW} one is undecided, ${EXIT_OPERATOR} operator error.`,
   cargo: `exit codes: 0 every test passed, ${CARGO_FAILED} a test or the build failed, ${EXIT_OPERATOR} operator error.`,

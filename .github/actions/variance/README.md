@@ -191,18 +191,18 @@ nothing, so a function only that suite reaches is marked until it does.
 
 ### Trying selection before it skips anything
 
-`selection: shadow` runs every test on pull requests, adds one line to the review
-with what selection would have run, and keeps both as the artifact
-`variance-trial-<suite>`. `variance trial report` reads those artifacts and names
-every failure selection would have missed. It takes `test`, and a trial that
-fails only warns. The default, `'on'`, runs what selection chooses.
+Put `variance trial run` in front of the command in `test`, and every test runs on
+pull requests. The action adds one line to the review with what selection would
+have run, and uploads what the run kept as the artifact `variance-trial-<suite>`.
+`variance trial report` reads those artifacts and names every failure selection
+would have missed. A trial that fails never fails the tests. Remove the prefix, and
+pull requests run what selection chooses.
 
 ```yaml
 - uses: Variance-Authority/action/review@v1
   with:
     suite: unit
-    test: npx jest
-    selection: shadow
+    test: npx variance trial run --suite unit -- npx jest
 ```
 
 ### Requiring that a change keeps running what the mainline ran

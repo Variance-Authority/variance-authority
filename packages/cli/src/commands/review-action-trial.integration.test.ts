@@ -22,7 +22,8 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
     git(root, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
     const test = (name: string) => `test/${name}.test.${runner.extension}`;
 
-    const pull = async (number: number, value: number, config?: string, command?: string) => {
+    const command = `"$NODE" "$RUNNER_PROGRAM" ${runner.args} "$RUNNER_REPORT"`;
+    const pull = async (number: number, value: number, config?: string, crash?: number) => {
       git(root, ['checkout', '-qfB', `change-${number}`, 'origin/main']);
       await rm(project.cache, { recursive: true, force: true });
       await writeFile(join(root, `src/affected.${runner.extension}`), runner.source(value));
@@ -37,8 +38,8 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
       await mkdir(review);
       await writeFile(join(review, 'review.md'), 'the review\n');
       const given = {
-        ...(command === undefined ? {} : { 'inputs.test': command }),
-        'inputs.selection': 'shadow', 'steps.carry.outputs.review': review,
+        'inputs.test': `variance trial run --suite unit -- ${crash === undefined ? command : `sh -c '${command}; exit ${crash}'`}`,
+        'steps.carry.outputs.review': review,
         'steps.carry.outputs.pushed-key': outputOf(await project.restored(host, saved), 'pushed-key'),
       };
       const tested = await project.step('run the tests', host, given);
@@ -46,9 +47,7 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
       expect([...await project.ran()].sort(), `pull request ${number} ran the whole suite`).toEqual(['affected', 'other']);
       const row = outputOf(tested.output, 'trial');
       expect(row, tested.stderr).not.toBe('');
-      const kept = await project.step('keep what selection would have run', host, {
-        ...given, 'steps.test.outputs.trial': row, 'steps.test.outputs.exit-code': outputOf(tested.output, 'exit-code'),
-      });
+      const kept = await project.step('say what selection would have run', host, { ...given, 'steps.test.outputs.trial-line': outputOf(tested.output, 'trial-line') });
       expect(kept.status, kept.stderr).toBe(0);
       const at = join(scratch, `row-${number}.json`);
       await writeFile(at, await readFile(row, 'utf8'));
@@ -74,7 +73,7 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
     expect(whole.row.selection.skip).toEqual([]);
     expect(whole.comment).toContain('would have run the whole suite');
 
-    const crashed = await pull(5, 2, undefined, `"$NODE" "$RUNNER_PROGRAM" ${runner.args} "$RUNNER_REPORT"\nexit 3`);
+    const crashed = await pull(5, 2, undefined, 3);
     expect(crashed.exit).toBe('3');
     expect(crashed.row).toMatchObject({ unread: expect.stringContaining('exit code 3') });
     expect(crashed.row).not.toHaveProperty('failed');
@@ -85,6 +84,6 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
     expect(report).toContain('1 of 4 fell back');
     expect(report).toMatch(new RegExp(`missed.*#3.*${test('other')}.*status change`, 'iu'));
     expect(report).toMatch(new RegExp(`would have run.*#2.*${test('affected')}`, 'iu'));
-    expect(report).toContain("selection: 'on'");
+    expect(report).toContain('variance trial run');
   });
 });

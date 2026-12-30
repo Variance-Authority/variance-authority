@@ -1,0 +1,90 @@
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { describe, expect, it } from 'vitest';
+import { parseArgs } from '../parse.js';
+import type { ParsedTrial } from '../trial-args.js';
+import { git } from './review-fixture.js';
+import { ownRecord } from './suite-record.js';
+import { runTrial } from './trial.js';
+
+async function project() {
+  const cwd = await mkdtemp(join(tmpdir(), 'va-trial-run-'));
+  git(cwd, ['init', '-q']);
+  await writeFile(join(cwd, 'variance.config.json'), '{"suites":{"unit":{"kind":"unit"}}}\n');
+  git(cwd, ['add', '-A']);
+  git(cwd, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'first']);
+  /** Runs `trial run` over a command that writes what it saw of the variable and exits as told. */
+  const run = async (env: NodeJS.ProcessEnv, code = 0, suite = 'unit') => {
+    let said = '';
+    const seen = join(cwd, '..', `${basename(cwd)}-seen`);
+    const outputs = `${seen}-output`;
+    await writeFile(outputs, '');
+    const child = `require('node:fs').writeFileSync(process.argv[1], 'since ' + (process.env.VARIANCE_AUTHORITY_SINCE ?? 'unset')); process.exit(${code})`;
+    const parsed = parseArgs(['trial', 'run', '--suite', suite, '--', process.execPath, '-e', child, seen]) as ParsedTrial;
+    const exit = await runTrial(parsed, { out: () => {}, err: (text) => { said += text; } }, { cwd, env: { ...env, RUNNER_TEMP: `${seen}-temp`, GITHUB_OUTPUT: outputs } });
+    const output: Record<string, string> = Object.fromEntries((await readFile(outputs, 'utf8')).split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+    const row = output['trial'] === undefined ? undefined : JSON.parse(await readFile(output['trial'], 'utf8')) as Record<string, unknown>;
+    return { exit, said, output, row, ran: await readFile(seen, 'utf8') };
+  };
+  return { cwd, run };
+}
+
+describe('variance trial run', () => {
+  it.each(['main', ''])('runs the whole suite where the run asks for a selection with VARIANCE_AUTHORITY_SINCE=%j, and exits as the command does', async (since) => {
+    const { run } = await project();
+    const { exit, ran } = await run({ VARIANCE_AUTHORITY_SINCE: since }, 3);
+    expect(exit).toBe(3);
+    expect(ran).toBe('since unset');
+  });
+
+  it('says why a run whose tests left no record is not counted, and never that nothing failed', async () => {
+    const { run } = await project();
+    const { said, output, row } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 1);
+    expect(said).toContain('this run is not counted, because the tests left no record of this run');
+    expect(output).toMatchObject({ 'trial-artifact': 'variance-trial-unit', 'trial-line': said.trim() });
+    expect(row).not.toHaveProperty('failed');
+    expect(row).toHaveProperty('unread');
+  });
+
+  it.each([
+    [{}, 'selection is off'],
+    [{ VARIANCE_AUTHORITY_SINCE: '', GITHUB_RUN_ATTEMPT: '2' }, 'attempt 2'],
+    [{ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_GRAIN: 'case' }, 'VARIANCE_AUTHORITY_GRAIN=case'],
+    [{ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_AT_DISTANCE: '0-1' }, 'VARIANCE_AUTHORITY_AT_DISTANCE=0-1'],
+    [{ VARIANCE_AUTHORITY_SINCE: '', VARIANCE_AUTHORITY_BUDGET: '15' }, 'VARIANCE_AUTHORITY_BUDGET=15'],
+  ])('runs the command and keeps no row with %j', async (env, why) => {
+    const { run } = await project();
+    const { exit, ran, said, output } = await run(env);
+    expect(exit).toBe(0);
+    expect(ran).toBe('since unset');
+    expect(said).toContain(why);
+    expect(output).not.toHaveProperty('trial');
+  });
+
+  it('runs the command when the trial cannot name its suite, and says so', async () => {
+    const { run } = await project();
+    const { exit, ran, said } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 0, 'nowhere');
+    expect({ exit, ran }).toEqual({ exit: 0, ran: 'since unset' });
+    expect(said).toMatch(/not counted, because .*nowhere/u);
+  });
+
+  it('refuses a command that does not exist', async () => {
+    const { cwd } = await project();
+    const parsed = parseArgs(['trial', 'run', '--', 'no-such-command-here']) as ParsedTrial;
+    await expect(runTrial(parsed, { out: () => {}, err: () => {} }, { cwd, env: {} })).rejects.toThrow('no such command');
+  });
+
+  it('keeps why a record nothing can read stopped the selection and the count, on one line', async () => {
+    const { cwd, run } = await project();
+    const record = await ownRecord(cwd, 'unit');
+    await mkdir(dirname(record), { recursive: true });
+    await writeFile(record, 'not a record');
+    await writeFile(commitRunsFile(record), 'not a list of runs');
+    const { row, said } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 1);
+    expect(row).toMatchObject({ refused: expect.stringMatching(/./u), unread: expect.stringContaining(commitRunsFile(record)) });
+    expect(row).not.toHaveProperty('failed');
+    expect(said.trim()).not.toContain('\n');
+  });
+});

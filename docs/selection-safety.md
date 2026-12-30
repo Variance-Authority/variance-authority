@@ -413,16 +413,22 @@ what recording adds to it: [6.5% on a suite of about three minutes](selecting.md
 The [review action](review-coverage.md#add-the-job) runs the trial, in the
 workflow that page sets up. Its `test` input is your test command, so the step
 takes the place of the one that runs your tests now; keep both and you pay for
-the suite twice. With `test` alone it skips tests on pull requests from the
-start, so set `selection` to `shadow` beside it:
+the suite twice. There, a plain test command skips tests on pull requests from the
+start, so put `variance trial run` in front of it:
 
 ```yaml
 - uses: Variance-Authority/action/review@v1
   with:
     suite: unit
-    test: npx jest
-    selection: shadow
+    test: npx variance trial run --suite unit -- npx jest
 ```
+
+`variance trial run` works out what selection would choose, then runs your command
+with selection off, and the step passes or fails as your command does. When
+`test` holds several commands, put it in front of the one that runs the tests.
+In CI without the action, put it in front of your test command where
+[selection is already on](selecting.md), and read the line it prints in the log.
+`variance trial report` reads only what the action uploads.
 
 Leave out any option that stops the run at its first failure, such as `--bail`:
 a skipped file that never finished can show no miss.
@@ -430,7 +436,7 @@ a skipped file that never finished can show no miss.
 Unset `VARIANCE_AUTHORITY_GRAIN`, `VARIANCE_AUTHORITY_AT_DISTANCE` and
 `VARIANCE_AUTHORITY_BUDGET` in the job as well. Each runs less than the test files
 selection chooses, and the trial counts whole files, so with one of them set the
-run warns and is not counted.
+run says so and is not counted.
 
 Let the workflow run on your main branch once before you count: selection compares
 a pull request with the recording that run leaves. Until there is one, imports
@@ -461,9 +467,9 @@ It downloads what each pull request kept, runs no test, and says:
 - the share of failing pull requests with a miss, and how high the real share
   can still be at 95% confidence.
 
-When the bound is low enough for you, set `selection` to `'on'`, or remove the
-input: pull requests then run only what selection chooses, and the whole run on
-your main branch catches what they miss.
+When the bound is low enough for you, remove `variance trial run` and its `--`
+from the test command: pull requests then run only what selection chooses, and the
+whole run on your main branch catches what they miss.
 [The reference](cli-reference.md#trial-what-selection-would-have-skipped) covers
 other windows and how each run is counted.
 

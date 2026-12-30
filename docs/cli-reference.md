@@ -201,7 +201,7 @@ variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
 variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...
-variance trial   select [--suite <name>] --row <file> | keep --row <file> --exit-code <n> | report [--suite <name>] [--since <window>]
+variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] [--since <window>]
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
@@ -236,7 +236,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `hook` | gives an agent the skeleton of a large source file in place of its text, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
 | `culprit` | says why a run on a branch went red: a flake, the order of the tests, the environment, or the one commit that broke them |
-| `trial` | says what test selection would have skipped and missed on pull requests that ran every test ([below](#trial-what-selection-would-have-skipped)) |
+| `trial` | runs your test command with every test and keeps what test selection would have skipped, then reports what it would have missed ([below](#trial-what-selection-would-have-skipped)) |
 | `job` | runs a command and records, as one suite, the files it and its children read and wrote ([below](#job-record-what-a-build-read)) |
 | `cargo` | runs `cargo test` and records the Rust suite ([below](#cargo-record-a-cargo-suite)) |
 | `python` | runs pytest and records the Python suite ([below](#python-record-a-pytest-suite)) |
@@ -3046,25 +3046,39 @@ the run does not tell them apart.
 
 ### `trial`: what selection would have skipped
 
-`variance trial report` says what [test selection](selecting.md) would have
-done on pull requests that ran every test, so you can judge it before you
-[turn it on](selection-safety.md#try-it-before-it-skips-anything):
+`variance trial` says what [test selection](selecting.md) would have done on pull
+requests that ran every test, so you can judge it before you
+[turn it on](selection-safety.md#try-it-before-it-skips-anything). `run` wraps
+your test command in CI, and `report` reads what those runs kept:
+
+```bash
+variance trial run --suite unit -- npx jest
+```
 
 ```bash
 variance trial report --suite unit --since 4w
 ```
 
-`--since` takes days or weeks and is `14d` when left out. The command downloads
+Where `VARIANCE_AUTHORITY_SINCE` asks for a selection, `run` computes it from
+[the mainline's record](sharing.md#a-suite-your-checkout-has-not-recorded), then
+runs the command without that variable, so every test runs. Afterwards it adds what
+ran, how long it took and what failed, and prints one line on stderr. Where the
+variable is not set, it runs the command, and the line says that selection is off.
+It exits with the command's own code, and a trial that fails is reported in that
+line and never stops the tests.
+
+In a GitHub Actions step, `run` also sets three outputs: `trial` is the path of
+the file it kept, `trial-artifact` the name to upload it under, and `trial-line`
+the line it printed. The [review action](review-coverage.md#add-the-job) uploads
+the file and adds the line to its review.
+
+`report`'s `--since` takes days or weeks and is `14d` when left out. The command downloads
 the artifacts named `variance-trial-<suite>` that the repository's runs uploaded
 in that time, with the GitHub CLI signed in. A run that left no record is
 counted apart and named in the report. When you start a run again, only its first
 attempt counts: a later one selects from a record that already holds the first
 one's failures.
 
-The review action's `selection: shadow` input writes and uploads those files. It
-runs `trial select` before the tests, which computes the selection from
-[the mainline's record](sharing.md#a-suite-your-checkout-has-not-recorded), and
-`trial keep` after them, which adds what ran, how long it took and what failed.
 When no selection can be computed, the report counts the run as one of the whole
 suite, with the reason. When the test command exits with an error and the record
 names no test that failed, the run is not counted, because the runner may have
