@@ -81,8 +81,7 @@ export async function runCommand(
     ? resolved
     : { ...resolved, since: { ...resolved.since, install: { whole: stale } } };
 
-  const host = hostRunOf(process.env);
-  const laid = await layAccepted(effective, host);
+  const laid = await layAccepted(effective, hostRunOf(process.env));
 
   const identity = identityOf(parsed, process.env);
 
@@ -149,7 +148,7 @@ export async function runCommand(
     const renders = renderCacheLine(await sweepRenders(effective)) + (await pruneWhenDueLines(effective));
 
     streams.out(
-      `${formatReport({ report, format: 'text' })}\n\nreport: ${said(effective.report)}\n${laidLine(laid, effective, host)}${shared}${renders}`,
+      `${formatReport({ report, format: 'text' })}\n\nreport: ${said(effective.report)}\n${laidLine(laid)}${shared}${renders}`,
     );
     return reported(report, parsed.exitZeroOnChanges, streams);
   } finally {

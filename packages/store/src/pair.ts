@@ -1,6 +1,6 @@
 // compass: variance-authority.retention
 
-import { readFile, rm, rmdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Raster } from '@variance-authority/core/format';
 import { REFUSAL, RasterStoreError, messageOf, sidecarFrom } from '@variance-authority/raster';
@@ -315,4 +315,26 @@ export async function rawRecord(places: Places): Promise<unknown> {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Put one pair where another may be: the image, then the record that vouches
+ * for it.
+ *
+ * No image for a subject that has none: the record alone is the whole baseline,
+ * and an image left from an earlier accept would contradict it. And one image:
+ * a PNG an earlier accept kept goes when the WebP comes.
+ */
+export async function replacePair(
+  places: Places,
+  record: string,
+  image: { readonly as: KeptAs; readonly bytes: Uint8Array } | undefined,
+): Promise<void> {
+  await mkdir(dirname(places.record), { recursive: true });
+  if (image !== undefined) {
+    await mkdir(dirname(places.image), { recursive: true });
+    await writeFile(imageOf(places, image.as), image.bytes);
+  }
+  for (const as of KEPT) if (as !== image?.as) await rm(imageOf(places, as), { force: true });
+  await writeFile(`${places.record}.json`, record, 'utf8');
 }

@@ -21,7 +21,7 @@ import { acquire } from './acquire.js';
 import { budgetOf } from './budget.js';
 import type { ObserveContext, Outcome, RunOptions } from './run-context.js';
 import { selectionFor } from './run-select.js';
-import { emptyStoreOf, unplannedNotes } from './unplanned.js';
+import { storeWasEmpty, unplannedNotes } from './unplanned.js';
 import { isSlice, type CliObservationRecord, type CliRunReport } from './run-report.js';
 import type { NotObserved } from '@variance-authority/report';
 import { suitePartOf } from './suite-part.js';
@@ -322,7 +322,7 @@ async function observeAll(
       if (outcome.swept === true) examinedSubjects.add(outcome.record.subject);
     } else notObserved.push(outcome.entry);
   }
-  const emptyStore = await emptyStoreOf(deps, observations);
+  const emptyStore = await storeWasEmpty(deps, observations);
 
   // Closed here rather than by the caller: a Storybook collector writes the
   // journal as it closes, and `journeys` below reads that journal. Closed after

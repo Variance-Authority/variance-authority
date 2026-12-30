@@ -1,6 +1,6 @@
 // compass: variance-authority.retention
 
-import { mkdir, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import {
   digestFileName,
@@ -29,7 +29,7 @@ import { anyWidthOf, held, holdsAny } from './held.js';
 import { legacyHolders, partitionsOf } from './legacy.js';
 import { refuseAPointerRecord } from './lfs-pointer.js';
 import { familyOf, identities, nearness } from './line.js';
-import { KEPT, KEPT_AS, imageOf, rawRecord, readRaster, readSidecar, retire, type ImageReader, type Places, type Read } from './pair.js';
+import { KEPT_AS, rawRecord, readRaster, replacePair, readSidecar, retire, type ImageReader, type Places, type Read } from './pair.js';
 import { DEFAULT_BASELINE_PATH, parseBaselinePath, sanitized } from './path-template.js';
 
 /**
@@ -332,17 +332,7 @@ export function createDurableStore(root: string, options: DurableStoreOptions = 
       // that both read nothing there, the second is refused by name rather than
       // overwriting the first.
       if (before === null) await create(`${places.record}.json`, record, key, path);
-      // No image for a subject that has none: the sidecar alone is the whole
-      // baseline, and an image left from an earlier accept would contradict it.
-      // And one image: a PNG an earlier accept kept goes when the WebP comes.
-      if (kept !== undefined) {
-        await mkdir(dirname(places.image), { recursive: true });
-        await writeFile(imageOf(places, KEPT_AS), kept);
-      }
-      for (const as of KEPT) {
-        if (kept === undefined || as !== KEPT_AS) await rm(imageOf(places, as), { force: true });
-      }
-      await writeFile(`${places.record}.json`, record, 'utf8');
+      await replacePair(places, record, kept === undefined ? undefined : { as: KEPT_AS, bytes: kept });
       // Written first, then the old copy removed, so a write that dies between
       // the two leaves a baseline twice rather than nowhere. The pull request
       // shows the pair moving, which is what the upgrade did.

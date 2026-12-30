@@ -1,10 +1,10 @@
 // compass: variance-authority.retention
 
-import { copyFile, mkdir, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { placedForIn, samePlace } from './claims.js';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { heldByAnother, placedForIn } from './claims.js';
 import { holdsAny, isRecord, walk } from './held.js';
-import { KEPT, imageOf, rawRecord, type Places } from './pair.js';
+import { KEPT, imageOf, rawRecord, replacePair, type Places } from './pair.js';
 
 /** What {@link layBaselines} did. */
 export interface Laid {
@@ -23,9 +23,9 @@ export interface Laid {
  * an old layout's and to another engine's, and two stores asked in turn would
  * answer with the first one's fallback over the second one's own baseline.
  *
- * A path whose record names another subject is left as it is, for the reason
- * `put` refuses it. The laid subject's lookup then refuses and names both,
- * where a throw here would stop every other subject too.
+ * A path another key holds is left as it is, as `put` refuses it in a store
+ * opened without `projects`. The laid subject's lookup there refuses and names
+ * both, where a throw here would stop every other subject too.
  */
 export async function layBaselines(layer: string, root: string, recordRoot: string = root): Promise<Laid | undefined> {
   let laid = 0;
@@ -39,17 +39,12 @@ export async function layBaselines(layer: string, root: string, recordRoot: stri
       const leaf = entry.name.slice(0, -'.json'.length);
       const from: Places = { image: join(directory, leaf), record: join(directory, leaf) };
       const to: Places = { image: join(root, under, leaf), record: join(recordRoot, under, leaf) };
-      const [ours, theirs] = [placedForIn(await rawRecord(from)), placedForIn(await rawRecord(to))];
-      if (ours !== undefined && theirs !== undefined && !samePlace(ours, theirs)) continue;
+      const placed = placedForIn(await rawRecord(from));
+      if (placed !== undefined && heldByAnother(placedForIn(await rawRecord(to)), placed)) continue;
 
-      await mkdir(dirname(to.image), { recursive: true });
-      await mkdir(dirname(to.record), { recursive: true });
-      for (const as of KEPT) {
-        // An image left from the baseline this replaces would contradict its record.
-        if (files.has(`${leaf}.${as}`)) await copyFile(imageOf(from, as), imageOf(to, as));
-        else await rm(imageOf(to, as), { force: true });
-      }
-      await copyFile(`${from.record}.json`, `${to.record}.json`);
+      const as = KEPT.find((one) => files.has(`${leaf}.${one}`));
+      const image = as === undefined ? undefined : { as, bytes: await readFile(imageOf(from, as)) };
+      await replacePair(to, await readFile(`${from.record}.json`, 'utf8'), image);
       laid += 1;
     }
   }

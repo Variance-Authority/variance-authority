@@ -223,10 +223,10 @@ export function carryPlan(input: CarryInput): CarryPlan {
     // then by the newest under the line, then under another mainline. A pull
     // request keeps the subjects it accepted under its own number and never the
     // whole root, which would hide every baseline its base saves after it.
-    const layer = acceptedLayer(config, run);
-    if (layer === undefined || direction === 'restore') keyed('baselines', [config.baselines.root], `${config.project}-baselines`, undefined);
-    const accepted = layer === undefined ? undefined : underPull('accepted', [layer], `${config.project}-accepted`, direction, run);
-    if (accepted !== undefined) cached.push(accepted);
+    const accepted = acceptedLayer(config, run);
+    if (accepted === undefined || direction === 'restore') keyed('baselines', [config.baselines.root], `${config.project}-baselines`, undefined);
+    const own = accepted === undefined ? undefined : underPull('accepted', [accepted], `${config.project}-accepted`, direction, run);
+    if (own !== undefined) cached.push(own);
   }
   if (config?.reportCarry === 'actions-cache') {
     keyed('report', [config.report, config.images], `${config.project}-report`, undefined);

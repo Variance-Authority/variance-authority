@@ -15,7 +15,7 @@ import {
   storeAnswering,
   VIEWPORT,
 } from './run-fixture.js';
-import { emptyStoreOf } from './unplanned.js';
+import { storeWasEmpty } from './unplanned.js';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /**
@@ -114,9 +114,9 @@ describe('whether the store held nothing', () => {
     const store = storeAnswering(null);
     const over = (overAny?: boolean) => ({ store, laid: { laid: 1, ...(overAny === undefined ? {} : { overAny }) } });
 
-    expect(await emptyStoreOf(over(true), [{ verdict: 'new' }])).toBe(false);
-    expect(await emptyStoreOf(over(false), [{ verdict: 'new' }])).toBe(true);
-    expect(await emptyStoreOf(over(), [{ verdict: 'new' }])).toBeUndefined();
+    expect(await storeWasEmpty(over(true), [{ verdict: 'new' }])).toBe(false);
+    expect(await storeWasEmpty(over(false), [{ verdict: 'new' }])).toBe(true);
+    expect(await storeWasEmpty(over(), [{ verdict: 'new' }])).toBeUndefined();
   });
 
   it('is absent when the store cannot say', async () => {

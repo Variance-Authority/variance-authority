@@ -132,7 +132,7 @@ export async function unplannedNotes(
  * subject had one of those compared all it drew. `undefined` from a store that
  * has no list or fails at it: {@link unplannedNotes} says so in the report.
  */
-export async function emptyStoreOf(
+export async function storeWasEmpty(
   { store, laid }: { readonly store: RasterStore; readonly laid?: Laid },
   observations: readonly { readonly verdict: string }[],
 ): Promise<boolean | undefined> {
