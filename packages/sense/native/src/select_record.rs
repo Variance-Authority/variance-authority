@@ -148,7 +148,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             "the execution journal at {at} names no commit, so there is no coordinate to measure a diff from. Pass `--since <ref>` to name one; a selection measured from a guess would skip test files for lines nobody changed."
         ))),
         (None, Some(since), None) => {
-            let Some(answer) = mainline_fork::said(root_text, &["merge-base", "--end-of-options", since, "HEAD"]) else {
+            let Some(answer) = mainline_fork::shared(root_text, since, "HEAD") else {
                 return Some(unmeasured::unsince(since));
             };
             supplied_commit = answer;
@@ -330,7 +330,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     let entries = entries.unwrap_or_default();
     all.state.answered(&entries.held.iter().map(String::as_str).collect());
-    stands::pick(&mut all.state, coverage.test_path.len() as u32, &rested, since.iter().zip(&stood));
+    stands::pick(&mut all.state, coverage.test_path.len() as u32, &rested, &since, &stood);
     stands::doubted(&mut all.state, coverage.test_path.len() as u32, &since, doubts);
     let own = match &own {
         Some(own) => {
@@ -345,7 +345,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         leg,
         coverage: &coverage,
         text: &dictionary,
-        unrun: commit.map(|commit| stands::unrun(&since, commit, &coverage, &dictionary, || mainline::head(root_text))).unwrap_or_default(),
+        unrun: commit.map(|commit| stands::unrun(&since, commit, &coverage, &dictionary, || mainline_fork::head(root_text))).unwrap_or_default(),
     });
     let told = render::Told {
         leg,

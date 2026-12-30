@@ -8,11 +8,11 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { withIndexLock } from '@variance-authority/sense/record-upkeep';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { onTestFinished, vi } from 'vitest';
-import { PUSH, git, publishTo, shareConfig } from './mainline-fixture.js';
+import { PUSH, git, originAndCi, publishTo, shareConfig } from './mainline-fixture.js';
 import { recordOfRun } from './select-evidence.fixture.js';
+import { DEV } from './select-tested.fixture.js';
 
 export const SUITE = { suite: 'unit' } as const;
-export const AS_DEV = ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.test'] as const;
 /** The functions each test entered, by source file. */
 export type Entered = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 export type Files = Readonly<Record<string, string>>;
@@ -26,7 +26,7 @@ export const testing = (...names: readonly string[]) =>
 export async function commit(root: string, message: string, files: Files): Promise<string> {
   for (const [file, text] of Object.entries(files)) await writeFile(join(root, file), text);
   await git(root, 'add', '-A');
-  await git(root, ...AS_DEV, 'commit', '--quiet', '-m', message);
+  await git(root, ...DEV, 'commit', '--quiet', '-m', message);
   return git(root, 'rev-parse', 'HEAD');
 }
 
@@ -37,10 +37,7 @@ export async function firstCheckout(
   const directory = await mkdtemp(join(tmpdir(), 'variance-recorded-checkout-'));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   const home = await realpath(directory);
-  const origin = join(home, 'origin.git');
-  const ci = join(home, 'ci');
-  await git(home, 'init', '--quiet', '--bare', '--initial-branch', 'main', origin);
-  await git(home, 'init', '--quiet', '--initial-branch', 'main', ci);
+  const { origin, ci } = await originAndCi(home);
   await git(ci, 'remote', 'add', 'origin', origin);
   await mkdir(join(ci, 'src'));
   await mkdir(join(ci, 'test'));

@@ -5,7 +5,8 @@ import { afterEach, vi } from 'vitest';
 import { distinct, replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/own-change.cases.json' with { type: 'json' };
 import { PUSH, cloneOf, git } from './mainline-fixture.js';
-import { AS_DEV, SUITE, commit, firstCheckout, publishRecord, sourceOf, testOf, testing, writeRecord } from './recorded-checkout.fixture.js';
+import { SUITE, commit, firstCheckout, publishRecord, sourceOf, testOf, testing, writeRecord } from './recorded-checkout.fixture.js';
+import { DEV } from './select-tested.fixture.js';
 import { selectSuite } from './select-command.js';
 import { npmLock } from './select-install-fixture.js';
 
@@ -129,7 +130,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
   const root = asking ?? await cloneOf(home, origin);
   if (asking !== undefined) {
     await git(root, 'fetch', '--quiet', 'origin');
-    await git(root, ...AS_DEV, 'merge', '--quiet', '--no-edit', 'origin/main');
+    await git(root, ...DEV, 'merge', '--quiet', '--no-edit', 'origin/main');
   } else if (place === 'branch') await git(root, 'checkout', '--quiet', '-b', 'mine');
   if (place === 'branch') {
     await commit(root, 'mine', {

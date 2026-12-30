@@ -1,5 +1,5 @@
 //! Where a file references what it imports, by the specifier each import
-//! names.
+//! names, and which statements use what others of the file's own declare.
 //!
 //! A reference is an evaluation of an imported binding: where an inline
 //! `require` would load the module. Passing the value on, storing it in a map
@@ -8,8 +8,9 @@
 //! reference inside a function runs when the function is called; any other
 //! runs when the file loads.
 //!
-//! Shadowing is not resolved, so a parameter named like an import counts as a
-//! reference to it; that charges an import more, never less.
+//! For an import, shadowing is not resolved, so a parameter named like one
+//! counts as a reference to it; that charges an import more, never less. What
+//! the file itself declares is followed by scope.
 
 use std::collections::{BTreeSet, HashSet};
 

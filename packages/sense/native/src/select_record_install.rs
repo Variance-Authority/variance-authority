@@ -138,7 +138,7 @@ pub(super) fn since(root: &Path, base: Option<&str>, tree: &RuntimeTree, stale: 
         return Some(Installed::default());
     }
     let Some(base) = base else { return Some(installed(root, "", Some(PATCH), tree, stale, files, &mut [])) };
-    let at = super::mainline_fork::said(root.to_str()?, &["merge-base", base, "HEAD"])?;
+    let at = super::mainline_fork::shared(root.to_str()?, base, "HEAD")?;
     let named = format!("at {base}");
     Some(installed(root, &at, (base != at).then_some(&named), tree, stale, files, &mut []))
 }

@@ -7,8 +7,9 @@ use std::path::Path;
 
 use super::charge::{self, Charged};
 use super::lines::in_record;
+use super::mainline_fork::{self, head, shared};
 use super::standing::{charged_from, Stand};
-use super::{imports, mainline_fork, patch, regions, rowless, source, source::Worktree, Snapshot};
+use super::{imports, patch, regions, rowless, source, source::Worktree, Snapshot};
 use crate::cli::root_config;
 use crate::import_choice::many;
 use crate::order::code_unit;
@@ -51,7 +52,7 @@ pub(super) fn own_change(root: &Path, since: Option<&str>, ci: bool) -> Option<O
     if let Some(since) = since {
         fork = fork.filter(|fork| fork.onto.is_some() && reaches_past(text, since, &fork.commit));
         // A change that holds no commit holds none of the base branch's.
-        missed = missed.filter(|_| shared(text, since, "HEAD") != mainline_fork::said(text, &["rev-parse", "HEAD"]));
+        missed = missed.filter(|_| shared(text, since, "HEAD") != head(text));
     }
     match (fork, since) {
         (Some(fork), _) => read(fork.commit, fork.onto, missed),
@@ -65,10 +66,6 @@ pub(super) fn own_change(root: &Path, since: Option<&str>, ci: bool) -> Option<O
 /// Whether the change since `since` holds commits `fork` already has.
 fn reaches_past(root: &str, since: &str, fork: &str) -> bool {
     shared(root, since, "HEAD").is_some_and(|from| from != fork && shared(root, &from, fork).as_ref() == Some(&from))
-}
-
-fn shared(root: &str, one: &str, other: &str) -> Option<String> {
-    mainline_fork::said(root, &["merge-base", "--end-of-options", one, other])
 }
 
 /// What changed since each stand, those no commit answers for first. A file that did not move between the
@@ -94,10 +91,7 @@ pub(super) fn since<'p>(
             let record = whole.get(name).copied();
             match record {
                 Some(record) if !moved.contains(name) => record.again(),
-                _ => {
-                    let at: Vec<_> = file.hunks.iter().map(|hunk| hunk.at).collect();
-                    patch::File::part(name.to_owned(), in_record(record, &at, &file.ranges()))
-                }
+                _ => patch::File::part(name.to_owned(), in_record(record, file)),
             }
         });
         Some(files.collect::<Vec<_>>())
@@ -116,7 +110,7 @@ pub(super) fn since<'p>(
     }
     let own = if gone.is_empty() { None } else { own_change(root, None, ci) };
     notes.extend(own.as_ref().and_then(|own| own.missed.clone()));
-    let base = own.as_ref().and_then(|own| Some((mainline_fork::said(text, &["merge-base", &own.base, "HEAD"])?, own.base.clone())));
+    let base = own.as_ref().and_then(|own| Some((shared(text, &own.base, "HEAD")?, own.base.clone())));
     let lost = gone.into_iter().map(|stand| {
         let files = match &own {
             Some(own) => own.names.iter().map(|name| patch::File::part(name.clone(), Vec::new())).collect(),
@@ -238,20 +232,24 @@ pub(super) fn hits<'s>(
     said
 }
 
-/// Pick every test of each group whose `before` moved.
-pub(super) fn pick<'r>(state: &mut regions::Selection<'_, 'r>, tests: u32, journal: &'r Hit, since: impl Iterator<Item = (&'r Since<'r>, &'r Hit)> + Clone) {
-    let mut all = |test: u32, rests: &'r [String]| {
-        for name in rests {
-            state.pick(test, regions::Reason::Precondition { name });
+/// The tests of one group: those of a stand, or those no stand holds, which are the journal's.
+pub(super) fn group(tests: u32, since: &[Since<'_>], stand: Option<usize>) -> HashSet<u32> {
+    match stand {
+        Some(stand) => since[stand].stand.tests.clone(),
+        None => {
+            let stood: HashSet<_> = since.iter().flat_map(|one| &one.stand.tests).collect();
+            (0..tests).filter(|test| !stood.contains(test)).collect()
         }
-    };
-    if let Some((_, rests)) = journal {
-        let elsewhere = |test: &u32| since.clone().any(|(one, _)| one.stand.tests.contains(test));
-        (0..tests).filter(|test| !elsewhere(test)).for_each(|test| all(test, rests));
     }
-    for (one, hit) in since {
-        if let Some((_, rests)) = hit {
-            one.stand.tests.iter().for_each(|test| all(*test, rests));
+}
+
+/// Pick every test of each group whose `before` moved.
+pub(super) fn pick<'r>(state: &mut regions::Selection<'_, 'r>, tests: u32, journal: &'r Hit, since: &[Since<'_>], stood: &'r [Hit]) {
+    let hits = std::iter::once((None, journal)).chain(stood.iter().enumerate().map(|(stand, hit)| (Some(stand), hit)));
+    for (stand, hit) in hits {
+        let Some((_, rests)) = hit else { continue };
+        for test in group(tests, since, stand) {
+            rests.iter().for_each(|name| state.pick(test, regions::Reason::Precondition { name }));
         }
     }
 }
@@ -273,11 +271,7 @@ pub(super) fn unrun<'a>(
 
 /// Pick, for no cause, every test last run where `doubts` says its install cannot be compared.
 pub(super) fn doubted(state: &mut regions::Selection<'_, '_>, tests: u32, since: &[Since<'_>], doubts: impl Fn(Option<usize>) -> bool) {
-    if doubts(None) {
-        let stood: HashSet<_> = since.iter().flat_map(|one| &one.stand.tests).collect();
-        (0..tests).filter(|test| !stood.contains(test)).for_each(|test| state.run(test));
-    }
-    for (_, one) in since.iter().enumerate().filter(|(at, _)| doubts(Some(*at))) {
-        one.stand.tests.iter().for_each(|&test| state.run(test));
+    for stand in std::iter::once(None).chain((0..since.len()).map(Some)).filter(|stand| doubts(*stand)) {
+        group(tests, since, stand).into_iter().for_each(|test| state.run(test));
     }
 }

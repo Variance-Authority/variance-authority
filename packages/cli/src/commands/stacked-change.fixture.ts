@@ -3,8 +3,9 @@ import { updateSourceIndex } from '@variance-authority/sense/published';
 import { vi } from 'vitest';
 import { cloneOf, git } from './mainline-fixture.js';
 import {
-  AS_DEV, SUITE, commit, firstCheckout, landTests, publishRecord, sourceOf, testOf, testing, type Entered, type Files,
+  SUITE, commit, firstCheckout, landTests, publishRecord, sourceOf, testOf, testing, type Entered, type Files,
 } from './recorded-checkout.fixture.js';
+import { DEV } from './select-tested.fixture.js';
 import { selectSuite } from './select-command.js';
 
 /** What each recorded test imports, and enters. */
@@ -80,7 +81,7 @@ export async function stackedCheckout({ parents, main, base, push = 'first', rec
     await commit(root, 'the parent moves on', { 'src/parent.ts': sourceOf('parent', 2) });
     await git(root, 'push', '--quiet', 'origin', 'parent');
     await git(root, 'checkout', '--quiet', 'mine');
-    await git(root, ...AS_DEV, 'merge', '--quiet', '--no-edit', 'parent');
+    await git(root, ...DEV, 'merge', '--quiet', '--no-edit', 'parent');
   }
   await commit(root, 'mine again', { 'src/later.ts': sourceOf('later', 1) });
   return asked();

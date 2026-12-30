@@ -74,7 +74,7 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
         Some(patch) => patch.to_owned(),
         None => {
             let since = request.since?;
-            let Some(base) = super::mainline_fork::said(root.to_str()?, &["merge-base", "--end-of-options", since, "HEAD"]) else {
+            let Some(base) = super::mainline_fork::shared(root.to_str()?, since, "HEAD") else {
                 return Some(unsince(since));
             };
             let now = source::Worktree::take(root, request.no_git)?;

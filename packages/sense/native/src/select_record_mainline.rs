@@ -19,10 +19,10 @@ use super::super::source::Worktree;
 use super::lines::{in_record, place, without};
 use super::charge::Charged;
 use super::regions::{Selected, Selection};
-use super::stands::Since;
-use super::mainline_fork::{fork, own_line, said, Fork, Forked};
+use super::stands::{self, Since};
+use super::mainline_fork::{fork, head, own_line, shared, Fork, Forked};
 use crate::import_choice::many;
-use crate::line_map::Hunk;
+use crate::line_map::LineMap;
 use crate::module_readers::references::ModuleReferences;
 use crate::order::code_unit;
 use crate::record_coverage::{Coverage, Text};
@@ -83,8 +83,8 @@ pub(super) fn past(root: &str, config: Option<&Value>, groups: &[Option<&str>], 
     let Forked { fork, missed } = fork(root, config);
     notes.extend(missed.filter(|missed| !notes.contains(missed)));
     let Fork { commit: base, onto } = fork?;
-    let shared = |at: &str| Some([at.to_owned(), said(root, &["merge-base", at, &base]).filter(|fork| *fork != base)?]);
-    let groups: Vec<_> = groups.iter().map(|at| at.and_then(shared)).collect();
+    let left = |at: &str| Some([at.to_owned(), shared(root, at, &base).filter(|fork| *fork != base)?]);
+    let groups: Vec<_> = groups.iter().map(|at| at.and_then(left)).collect();
     if groups.iter().all(Option::is_none) || (head == base && !own_line(root, config)) {
         return None;
     }
@@ -159,9 +159,8 @@ pub(super) fn own<'p>(
             }
             let left = |ranges| without(ranges, theirs.map_or(&[], Vec::as_slice));
             let stand = since.get(name)?;
-            let hunks: Vec<Hunk> = stand.hunks.iter().map(|hunk| hunk.at).collect();
             let record = changed[0].iter().find(|file| file.change.file == name);
-            let sides = [moved.and_then(|moved| left(moved.ranges())), Some(in_record(record, &hunks, &stand.ranges()))];
+            let sides = [moved.and_then(|moved| left(moved.ranges())), Some(in_record(record, stand))];
             let named: Vec<_> = sides.into_iter().flatten().collect();
             let mut ranges: Vec<_> = if named.iter().any(Vec::is_empty) { Vec::new() } else { named.concat() };
             ranges.sort_by_key(place);
@@ -184,9 +183,8 @@ pub(super) fn own<'p>(
 fn written(theirs: &[File<'_>], since: &[File<'_>], files: &[&str]) -> HashMap<String, Vec<patch::Range>> {
     let mut found = HashMap::new();
     for file in theirs.iter().filter(|file| files.contains(&file.change.file.as_str())) {
-        let at: Vec<_> = file.hunks.iter().map(|hunk| hunk.at).collect();
         let record = since.iter().find(|one| one.change.file == file.change.file);
-        let ranges = in_record(record, &at, &file.ranges());
+        let ranges = in_record(record, file);
         if !ranges.is_empty() {
             found.insert(file.change.file.clone(), ranges);
         }
@@ -224,13 +222,15 @@ fn joined(
             crate::side_effects::resolve_sources(root.to_owned(), file.to_owned(), sources, None, super::rowless::spelled(tsconfig), None)
         };
         let then = resolved(was.sources.clone());
-        if was.sources.iter().zip(&then).any(|(from, to)| to.is_empty() && relative(from)) {
+        if was.sources.iter().zip(&then).any(|(from, to)| to.is_empty() && crate::specifier::is_relative(from)) {
             return true;
         }
-        let hunks = diff.iter().find(|one| one.change.file == file).map_or(&[][..], |change| change.hunks.as_slice());
-        let wrote = |line: u32| hunks.iter().any(|hunk| (hunk.at.new_start..hunk.at.new_start + hunk.at.new_count).contains(&i64::from(line)));
+        let map = |change: &File<'_>| change.at().into_iter().collect::<LineMap>();
+        let theirs = diff.iter().find(|one| one.change.file == file).map(map).unwrap_or_default();
+        let wrote = |line: u32| theirs.back(i64::from(line)).is_none();
         let Some(within) = crate::module_readers::references::used_within(file, after, wrote) else { return true };
-        if since.get(file).is_some_and(|own| own.hunks.iter().any(|hunk| within.iter().any(|lines| changes(&hunk.at, lines)))) {
+        let own = since.get(file).map(|own| map(own)).unwrap_or_default();
+        if within.iter().any(|[first, last]| own.place(i64::from(*first), i64::from(*last)).is_none_or(|(_, _, moved)| moved)) {
             return true;
         }
         let used = resolved(used(&was, &now, |line| wrote(line) || within.iter().any(|[first, last]| (*first..=*last).contains(&line))));
@@ -239,12 +239,6 @@ fn joined(
         resolved(now.sources).iter().any(|to| !then.contains(to) && reached(to)) || used.iter().any(reached)
     };
     Some(files.iter().filter(|file| joins(file)).cloned().collect())
-}
-
-/// Whether a hunk replaces one of these lines of its old side, or adds one between them.
-fn changes(hunk: &Hunk, [first, last]: &[u32; 2]) -> bool {
-    let (first, last) = (i64::from(*first), i64::from(*last));
-    if hunk.old_count == 0 { (first..last).contains(&hunk.old_start) } else { hunk.old_start <= last && hunk.old_start + hunk.old_count > first }
 }
 
 /// The specifiers a file uses on `wrote` lines, or newly hands on, or all of them where one is loaded by no name.
@@ -257,10 +251,6 @@ fn used(was: &ModuleReferences, now: &ModuleReferences, wrote: impl Fn(u32) -> b
     used.sort_unstable_by(|a, b| code_unit(a, b));
     used.dedup();
     used
-}
-
-fn relative(request: &str) -> bool {
-    matches!(request, "." | "..") || request.starts_with("./") || request.starts_with("../")
 }
 
 /// What the checkout's part charged, and the tests it answers for.
@@ -318,19 +308,16 @@ impl Own<'_> {
         journal: &HashSet<&'a str>,
         charged: impl Fn(&'a [File<'a>], &'a [String]) -> Option<Charged<'a, 'a>>,
     ) -> Option<Mine<'a>> {
-        let stood: HashSet<u32> = since.iter().flat_map(|one| &one.stand.tests).copied().collect();
+        let every = coverage.test_path.len() as u32;
         let mut state: Option<Selection<'a, 'a>> = None;
         let (mut tests, mut walked) = (HashSet::new(), HashSet::new());
         for part in &self.parts {
-            let group = match part.stand {
-                Some(stand) => since[stand].stand.tests.clone(),
-                None => (0..coverage.test_path.len() as u32).filter(|test| !stood.contains(test)).collect(),
-            };
+            let group = stands::group(every, since, part.stand);
             let mut one = charged(&part.files, &part.ignored)?.state;
             match &mut state {
                 Some(state) => state.take_from(one, &group),
                 None => {
-                    one.without(&(0..coverage.test_path.len() as u32).filter(|test| !group.contains(test)).collect());
+                    one.without(&(0..every).filter(|test| !group.contains(test)).collect());
                     state = Some(one);
                 }
             }
@@ -376,8 +363,4 @@ impl Own<'_> {
         }
         Left { tests, added, to, says }
     }
-}
-
-pub(super) fn head(root: &str) -> Option<String> {
-    said(root, &["rev-parse", "HEAD"])
 }
