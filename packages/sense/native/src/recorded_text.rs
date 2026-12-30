@@ -15,22 +15,38 @@ use crate::record_layout::LAYOUT;
 
 /// Whether this build follows the record's probe recipe.
 pub(crate) fn follows_recipe(recipe: &str) -> bool {
-    use variance_sense_instrument::Mode;
-    [Mode::Presence.instrumentation(), Mode::Entries.instrumentation(), "sense:instrument/loads-v1"].contains(&recipe)
+    use variance_sense_instrument::{Mode, LOADS_INSTRUMENTATION};
+    [Mode::Presence.instrumentation(), Mode::Entries.instrumentation(), LOADS_INSTRUMENTATION].contains(&recipe)
 }
 
-/// Whether a named snapshot was cut under retired probes. Read only the recipe and its dictionary.
+/// The recipe named by the record and whether this build still follows it.
+#[napi(object)]
+pub struct RecordedProbeRecipe {
+    pub name: String,
+    pub current: bool,
+}
+
+/// Read a coverage record's probe recipe, if it has one.
+/// bound: one recipe from the coverage header and its dictionary
+#[napi(catch_unwind)]
+pub fn recorded_probe_recipe(file: String) -> Option<RecordedProbeRecipe> {
+    probe_recipe(Path::new(&file))
+}
+
+/// Whether a named snapshot was cut under retired probes.
 pub(crate) fn has_retired_probes(file: &Path) -> bool {
-    let read = || -> Option<bool> {
-        let mut frame = FileFrame::open(file).ok()??;
-        if !LAYOUT.coverage.readable(frame.version) { return None }
-        let mut columns = frame.selected(&["snapshot.instrumentation", "strings.blob", "strings.off"]).ok()?;
-        let recipe = snapshot_id(&mut columns, "snapshot.instrumentation", false).ok()??;
-        let offsets = columns.take_words("strings.off").ok()?;
-        let strings = read_dictionary(columns.held("strings.blob").ok()?, &offsets).ok()?;
-        Some(!follows_recipe(strings.get(recipe).ok()?))
-    };
-    read().unwrap_or(false)
+    probe_recipe(file).is_some_and(|recipe| !recipe.current)
+}
+
+fn probe_recipe(file: &Path) -> Option<RecordedProbeRecipe> {
+    let mut frame = FileFrame::open(file).ok()??;
+    if !LAYOUT.coverage.readable(frame.version) { return None }
+    let mut columns = frame.selected(&["snapshot.instrumentation", "strings.blob", "strings.off"]).ok()?;
+    let recipe = snapshot_id(&mut columns, "snapshot.instrumentation", false).ok()??;
+    let offsets = columns.take_words("strings.off").ok()?;
+    let strings = read_dictionary(columns.held("strings.blob").ok()?, &offsets).ok()?;
+    let name = strings.get(recipe).ok()?;
+    Some(RecordedProbeRecipe { name: name.to_owned(), current: follows_recipe(name) })
 }
 
 /// Open the dictionary when it was read without the rest of the coverage columns.

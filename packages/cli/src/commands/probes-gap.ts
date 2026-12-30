@@ -24,8 +24,8 @@
  * otherwise it names the gap and stops.
  */
 
-import { formatProbeNote, type ProbeCutGap } from '@variance-authority/sense/coverage';
-import { INSTRUMENTATION_ID, instrumentModeOf } from '@variance-authority/sense/instrument';
+import { askCoverageFile, formatProbeNote, recordedProbeRecipe, type ProbeCutGap } from '@variance-authority/sense/coverage';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import type { ExecutionBlock } from '@variance-authority/sense/execution';
 import { selectedMainline } from './mainline-selected.js';
 import { namedSuite } from './suite-record.js';
@@ -48,16 +48,20 @@ export interface ProbesGap {
  * or holds no coverage of ours to name one (an index a foreign tool wrote).
  */
 export async function probesGap(record: string, root: string, suite?: string): Promise<ProbesGap | undefined> {
-  const { askCoverageFile } = await import('@variance-authority/sense/coverage');
-  const under = identityOf(askCoverageFile, record);
-  if (under === undefined || instrumentModeOf(under) !== undefined) return undefined;
+  const recipe = recordedProbeRecipe(record);
+  if (recipe === undefined || recipe.current) return undefined;
+  try {
+    // The recipe can outlive damaged coverage. Readers may still answer from the case index.
+    askCoverageFile(record, () => undefined);
+  } catch {
+    return undefined;
+  }
   const current = await currentProbeRecord(record, root, suite);
-  return { record, recordedUnder: under, places: INSTRUMENTATION_ID, ...(current === undefined ? {} : { current }) };
+  return { record, recordedUnder: recipe.name, places: INSTRUMENTATION_ID, ...(current === undefined ? {} : { current }) };
 }
 
 /** A different record of this suite fetched with this build's probes. */
 export async function currentProbeRecord(record: string, root: string, suite?: string): Promise<ProbesGap['current']> {
-  const { askCoverageFile } = await import('@variance-authority/sense/coverage');
   const { lastFetchedMainline } = await import('@variance-authority/sense/mainline');
   let fetched: ReturnType<typeof lastFetchedMainline>;
   try {
@@ -67,18 +71,9 @@ export async function currentProbeRecord(record: string, root: string, suite?: s
     fetched = undefined;
   }
   return fetched !== undefined && fetched.coverage !== record &&
-      instrumentModeOf(identityOf(askCoverageFile, fetched.coverage) ?? '') !== undefined
+      recordedProbeRecipe(fetched.coverage)?.current === true
     ? { commit: fetched.commit, coverage: fetched.coverage }
     : undefined;
-}
-
-/** The identity a coverage record names, or nothing for a file that is not one. */
-function identityOf(ask: (file: string, question: (view: { readonly instrumentation: string }) => string) => string, file: string): string | undefined {
-  try {
-    return ask(file, (coverage) => coverage.instrumentation);
-  } catch {
-    return undefined;
-  }
 }
 
 /**

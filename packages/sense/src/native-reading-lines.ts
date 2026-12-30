@@ -11,6 +11,7 @@ export type ProbeCutGap =
   | { readonly file: string; readonly unread: string };
 
 export interface NativeReadingLines {
+  recordedProbeRecipe?(file: string): { readonly name: string; readonly current: boolean } | null;
   formatProbeNote?(
     record: string,
     recordedUnder: string,

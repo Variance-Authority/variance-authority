@@ -83,6 +83,11 @@ export function readingLines(readings: readonly FileReading[]): readonly string[
   return addon.readingLines(readings);
 }
 
+/** The recipe a coverage record names and whether this build follows it. */
+export function recordedProbeRecipe(file: string): { readonly name: string; readonly current: boolean } | undefined {
+  return native()?.recordedProbeRecipe?.(file) ?? undefined;
+}
+
 /** Describe the different probes that cut a record and locate a current shared record when available. */
 export function formatProbeNote(
   record: string,

@@ -7,10 +7,11 @@
  * names import nothing.
  */
 
+import recipes from '../../native/instrument/src/probe-recipes.json' with { type: 'json' };
 import type { InstrumentMode, WalkMode } from './spliced.js';
 
 /** Changes whenever two instrumented block universes must not share observations. */
-export const INSTRUMENTATION_ID = 'sense:instrument/presence-v7';
+export const INSTRUMENTATION_ID = recipes.presence;
 
 /**
  * The recipe each mode emits under. One identity per mode, because the two
@@ -18,11 +19,7 @@ export const INSTRUMENTATION_ID = 'sense:instrument/presence-v7';
  * and under `presence` it may be the `else` of the module's first `if`. A
  * record, journal or snapshot cut under one is not evidence about the other.
  */
-const IDS: Readonly<Record<InstrumentMode, string>> = {
-  presence: INSTRUMENTATION_ID,
-  entries: 'sense:instrument/entries-v3',
-  loads: 'sense:instrument/loads-v1',
-};
+const IDS: Readonly<Record<InstrumentMode, string>> = recipes;
 
 /**
  * The probes a run under `mode` records under: the identity its record is

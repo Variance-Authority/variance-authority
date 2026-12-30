@@ -3139,6 +3139,7 @@
         "recordBase": "function",
         "recordDigestAt": "function",
         "recordedCommit": "function",
+        "recordedProbeRecipe": "function",
         "sourceCut": "function",
         "writeTestCoverage": "function"
       },

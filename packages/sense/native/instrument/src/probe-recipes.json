@@ -1,0 +1,5 @@
+{
+  "presence": "sense:instrument/presence-v7",
+  "entries": "sense:instrument/entries-v3",
+  "loads": "sense:instrument/loads-v1"
+}

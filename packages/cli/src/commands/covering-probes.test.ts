@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
+import { INSTRUMENTATION_ID, instrumentationId } from '@variance-authority/sense/instrument';
 import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import { encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { mainlineReadRoot, writeFetchedMainline } from '@variance-authority/sense/mainline';
@@ -119,8 +119,22 @@ describe('a record cut under probes this build does not place', () => {
     expect(formatCovering(answer, 'text', Date.now()).split('\n')[0]).toBe(answer.probes?.note);
   });
 
-  it('says nothing of probes for a record this build cut', async () => {
-    const answer = await covering(parse(['--file', 'src/total.ts', '--execution', await recorded(INSTRUMENTATION_ID)]));
+  it('answers from the case index when the coverage naming retired probes is damaged', async () => {
+    const execution = await recorded(RETIRED);
+    const bytes = await readFile(execution);
+    const section = bytes.indexOf('"tests.complete"');
+    expect(section).toBeGreaterThan(0);
+    bytes.write('"tests.missing!"', section);
+    await writeFile(execution, bytes);
+
+    const answer = await covering(parse(['--file', 'src/total.ts', '--execution', execution]));
+
+    expect(answer.ranges?.map((range) => range.tests.map((test) => test.id))).toEqual([['a.test.ts > runs']]);
+    expect(answer.probes).toBeUndefined();
+  });
+
+  it.each(['presence', 'entries', 'loads'] as const)('says nothing of probes for a record cut in %s mode', async (mode) => {
+    const answer = await covering(parse(['--file', 'src/total.ts', '--execution', await recorded(instrumentationId(mode))]));
 
     expect(answer.probes).toBeUndefined();
   });
