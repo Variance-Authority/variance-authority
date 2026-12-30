@@ -1,6 +1,7 @@
-import { appendFile, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
 import { landRun } from '@variance-authority/sense/landing';
@@ -24,6 +25,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   await rm(home, { recursive: true, force: true });
 });
 
@@ -52,8 +54,8 @@ async function ranOther(own: string, worktree: string, commit: string, instrumen
 }
 
 /** What `covering --file <file> --suite unit` answers in `worktree`, or the refusal it gives. */
-async function asked(worktree: string, file = 'src/total.ts') {
-  const argv = ['--file', file, '--root', worktree, '--suite', 'unit'];
+async function asked(worktree: string, file = 'src/total.ts', more: readonly string[] = []) {
+  const argv = ['--file', file, '--root', worktree, '--suite', 'unit', ...more];
   return covering(parseCoveringArgs(readFlags(argv, 'covering', flagsFor('covering'), synopsisFor('covering'))))
     .catch((error: unknown) => ({ refused: String(error) }));
 }
@@ -93,6 +95,11 @@ it('a first run under other probes than the mainline record, of one test file, s
   // It ran where the mainline ran it, not where this checkout ran its own.
   expect(answer).toMatchObject({ ran: { stands: [{ commit: first, tests: ['test/total.test.ts'] }] } });
   expect(head).not.toBe(first);
+  // A buffer handed on standard input is read once: the mainline's answer is framed against it, as against the same text in a file.
+  const edited = `// an edit not saved\n${await readFile(join(worktree, 'src/total.ts'), 'utf8')}`;
+  await writeFile(join(home, 'buffer.ts'), edited);
+  vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([Buffer.from(edited)]) as typeof process.stdin);
+  expect(await asked(worktree, 'src/total.ts', ['--text', '-'])).toEqual(await asked(worktree, 'src/total.ts', ['--text', join(home, 'buffer.ts')]));
   // A file the run here entered is answered by the own record alone.
   answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');
   // The question wrote nothing: the next run under the new probes lands on the checkout's record.

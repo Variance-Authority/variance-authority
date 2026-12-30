@@ -323,7 +323,9 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
     });
   } catch (error) {
     if (!(error instanceof OperatorError)) throw error;
-    const instead = beside === undefined && error.kind === 'unloaded' ? await askedBeside(original, graph, found, whole) : undefined;
+    // The text read here is handed on, so a buffer on standard input is not read again empty.
+    const again = text === undefined ? original : { ...original, held: text };
+    const instead = beside === undefined && error.kind === 'unloaded' ? await askedBeside(again, graph, found, whole) : undefined;
     if (instead !== undefined) return instead;
     // The refusal is the answer: a gap that cannot be worked out leaves it standing, never replaces it.
     const older = error instanceof RecordOlder ? { commit: error.commit, record: error.from } : {};
