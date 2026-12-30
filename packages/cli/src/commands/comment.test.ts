@@ -406,9 +406,8 @@ describe('renderComment', () => {
   });
 
   it('states the step the reviewer takes next above the fold, in the operator\'s words', () => {
-    // A reviewer on a pull request has no report on disk, so the command-line
-    // fallback gives way to the link, and accepting is where this repository
-    // says it is. Both come before the docket, which is folded.
+    // Accepting is where this repository says it is, and it comes before the
+    // docket, which is folded.
     const body = render({
       report: tokenChange(1),
       runUrl: 'https://example.invalid/page',
@@ -416,9 +415,14 @@ describe('renderComment', () => {
     });
     expect(body).toContain('To accept: dispatch **variance** on `main`');
     expect(body.indexOf('To accept')).toBeLessThan(body.indexOf('<details>'));
-    expect(body).not.toContain('variance report --subject');
-    expect(render({ report: tokenChange(1) })).toContain('variance report --subject');
     expect(render({ report: tokenChange(1) })).not.toContain('To accept');
+  });
+
+  it('prints no command that needs the run\'s files when there is no report to link', () => {
+    // A reviewer on a pull request has no report on disk for a command to read.
+    const body = render({ report: tokenChange(1), toAccept: 'dispatch **variance** on `main`' });
+    expect(body).not.toContain('variance report');
+    expect(body).toContain('\n\nTo accept: dispatch **variance** on `main`\n\n');
   });
 
   it('carries the drift total to the reviewer who is about to approve the next step', () => {
