@@ -59,8 +59,9 @@ update the index, or takes over 30 seconds, the answer comes from the last index
 
 `"daemon": true` in the root `variance.config.json` runs that daemon while an MCP
 client is connected to `variance serve`, so nobody starts it by hand; not in CI,
-and not with `--just-answer`. It pays in a repository of tens of thousands of
-files. In one of a few thousand a test run finds its changed files faster alone.
+and not with `--just-answer`. It saves a test run time in a large repository:
+102 ms against 1,030 ms on 134,816 files. On 3,084 files the run finds its
+changed files faster alone, 10 ms against 38.
 
 For sandboxed tests, start `variance daemon` once at the repository root on the
 host, or set `daemon` where the client runs MCP servers outside the sandbox, and run tests as usual in the sandbox. They meet in the cache, which is in

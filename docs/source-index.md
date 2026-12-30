@@ -67,9 +67,9 @@ takes over. None is started in CI or with `--just-answer`.
 `false` means the same as leaving the key out: only `variance daemon`, typed by
 somebody, runs one.
 
-Turn it on for a repository of tens of thousands of files, where looking
-through the checkout is slow, or where agents ask `variance ask` right after an
-edit. This is how long a test run takes to learn which files changed:
+Turn it on in a large repository, where looking through the checkout is slow, or
+where agents use `variance ask` right after an edit. After one edit, a test run
+learns which files changed in:
 
 | Files in the repository | Looking through the checkout | Asking the daemon |
 |---|---|---|
@@ -77,7 +77,13 @@ edit. This is how long a test run takes to learn which files changed:
 | 100,084 | 290 ms | 94 ms |
 | 3,084 | 10 ms | 38 ms |
 
-Leave it off in a small repository, where asking costs more than looking.
+In a small repository asking takes longer than looking, so there it is worth
+having only for `variance ask`.
+
+Your client has to start the server outside the agent's sandbox, as
+[Claude Code does](https://code.claude.com/docs/en/sandboxing). Inside one the
+system may refuse to report file changes. The server then says on stderr that no
+daemon runs, and answers without one.
 
 ### How it behaves
 
