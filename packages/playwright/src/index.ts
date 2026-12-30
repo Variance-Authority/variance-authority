@@ -25,8 +25,9 @@
  * persistence is worth in wall-clock terms, and how to reproduce it.
  */
 
-export { createHarness, createObservedHarness, captureOnce, connectionRefused } from './harness.js';
+export { createHarness, createObservedHarness, captureOnce } from './harness.js';
 export type { Harness, HarnessOptions } from './harness.js';
+export { unserved } from './unserved.js';
 
 export { pinnedRegion, unresizable, unwidened, widthsOf, type WidthPlanned } from './viewport.js';
 export { observeNetwork } from './network.js';

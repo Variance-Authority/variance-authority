@@ -1877,7 +1877,6 @@
         "blankRuleError": "function",
         "blankRuleFor": "function",
         "captureOnce": "function",
-        "connectionRefused": "function",
         "createDeclarationReader": "function",
         "createHarness": "function",
         "createObservedHarness": "function",
@@ -1887,6 +1886,7 @@
         "observeNetwork": "function",
         "pinnedRegion": "function",
         "unresizable": "function",
+        "unserved": "function",
         "unwidened": "function",
         "watchArrivals": "function",
         "widthsOf": "function"

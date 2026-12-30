@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { captureOnce, connectionRefused, fetchModules } from '@variance-authority/playwright';
+import { captureOnce, fetchModules, unserved } from '@variance-authority/playwright';
 import { AGENT_GLOBAL } from './agent.js';
 import { createHarness, type Harness, type HarnessOptions } from './harness.js';
 import { CHROMIUM_RASTER_ARGS } from './renderer.js';
@@ -398,8 +398,9 @@ describe.skipIf(!BROWSER_AVAILABLE)('createHarness — failures', () => {
     const server = createServer((request) => request.socket.destroy());
     await new Promise<void>((settle) => server.listen(0, '127.0.0.1', settle));
     const { port } = server.address() as { port: number };
+    const url = `http://127.0.0.1:${port}/`;
     const failure = () =>
-      createHarness({ ...OPTIONS, url: `http://127.0.0.1:${port}/` }).then(
+      createHarness({ ...OPTIONS, url }).then(
         () => 'opened',
         (error: unknown) => error,
       );
@@ -409,8 +410,8 @@ describe.skipIf(!BROWSER_AVAILABLE)('createHarness — failures', () => {
     const refused = await failure();
 
     expect(hungUp).toBeInstanceOf(Error);
-    expect(connectionRefused(hungUp)).toBe(false);
-    expect(connectionRefused(refused)).toBe(true);
+    expect(unserved(url, 'the server', hungUp)).toBeUndefined();
+    expect(unserved(url, 'the server', refused)?.message).toContain(`nothing is listening at http://127.0.0.1:${port}`);
   });
 
   it('says which global was missing rather than timing out', async () => {
