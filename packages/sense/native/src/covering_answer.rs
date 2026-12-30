@@ -200,11 +200,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
 fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
     let index = crate::published_index::source_index(root)?;
     let layer = index.parent()?;
-    let value = match std::fs::read(root.join("variance.config.json")) {
-        Ok(bytes) => Some(serde_json::from_slice::<serde_json::Value>(&bytes).ok()?),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(_) => return None,
-    };
+    let value = crate::checkout_layers::root_config(root)?;
     let suites = value.as_ref().and_then(|value| value.get("suites"));
     if let Some(suites) = suites {
         let suites = suites.as_object()?;

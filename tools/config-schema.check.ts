@@ -5,6 +5,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { parseSync } from 'oxc-parser';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from '@variance-authority/cli';
+import { jsoncOf } from '@variance-authority/sense/record-location';
 import { tracked } from './modules.js';
 
 /**
@@ -426,7 +427,7 @@ describe('the schema accepts what the readers accept', () => {
 
     expect(files).toContain('variance.config.json');
     for (const file of files) {
-      const config: unknown = JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
+      const config: unknown = jsoncOf(file, readFileSync(join(ROOT, file), 'utf8'));
       expect(schemaRefusal(config), file).toBe('');
     }
   });

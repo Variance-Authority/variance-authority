@@ -67,9 +67,10 @@ that file and no other, so the CLI refuses `cacheRoot` in a
 `variance.config.json` in a subdirectory and names the file to put it in. A
 config in a subdirectory without the key gets the root's answer.
 
-A file at the root that is not JSON, or a `cacheRoot` that is not a non-empty
-string, stops the run with an error that names the file. The run does not fall
-back to the default, because you would not know where the recording went.
+The file may hold comments and trailing commas. One that still does not parse, or
+a `cacheRoot` that is not a non-empty string, stops the run with an error that
+names the file. The run does not fall back to the default, because you would not
+know where the recording went.
 
 `VARIANCE_AUTHORITY_CACHE` is for a harness that keeps its runs apart from the
 checkout's recording, such as a test suite of its own. The key in the file wins

@@ -166,18 +166,13 @@ fn read(path: &Path, configs: &Configs) -> Held {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound && !configs.is_file(path) => Ok(None),
         Err(error) => Err(format!("{} could not be read: {error}", path.display())),
     };
-    let mut bytes = match held {
+    let bytes = match held {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return Held::Absent,
         Err(why) => return Held::Unreadable(why),
     };
-    if bytes.starts_with(b"\xEF\xBB\xBF") {
-        bytes.drain(..3);
-    }
     let not_json = |why: &dyn std::fmt::Display| Held::Unreadable(format!("{} is not readable JSON: {why}", path.display()));
-    if let Err(why) = json_strip_comments::strip_slice(&mut bytes) {
-        return not_json(&why);
-    }
+    let bytes = crate::jsonc::json_text(&bytes);
     let mut config = match bytes.iter().all(u8::is_ascii_whitespace) {
         true => Value::Null,
         false => match serde_json::from_slice(&bytes) {

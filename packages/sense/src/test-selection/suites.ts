@@ -31,6 +31,7 @@
 
 // compass: variance-authority.reach
 
+import { OperatorError } from '../operator.js';
 import { rootConfig, type RootConfig } from './cache-layers.js';
 import { PRECISION_STEPS, byRelations, type Precision } from './precision-steps.js';
 
@@ -110,11 +111,6 @@ const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 /** The keys one suite's declaration may hold. */
 const SUITE_KEYS: readonly string[] = ['before', 'carry', 'ignore', 'precision', 'kind', 'relations'];
 
-/** A suite configuration refusal the CLI reports as an operator error. */
-class SuiteOperatorError extends Error {
-  readonly varianceOperatorError = true;
-}
-
 /**
  * A `suites` value the declaration's rules refuse.
  *
@@ -122,7 +118,7 @@ class SuiteOperatorError extends Error {
  * `ConfigError` — says the same refusal in its own shape rather than
  * re-deriving it.
  */
-export class SuitesError extends SuiteOperatorError {
+export class SuitesError extends OperatorError {
   constructor(
     readonly where: string,
     readonly field: string,
@@ -282,18 +278,18 @@ export function declaredSuite(root: string, suite: string | undefined): Declared
   const file = rootConfig(root)?.file ?? 'the root variance.config.json';
   if (declared === undefined) {
     if (suite === undefined) return undefined;
-    throw new SuiteOperatorError(
+    throw new OperatorError(
       `the suite "${suite}" is named, and ${file} declares no suites; declare it there under "suites", with its kind`,
     );
   }
   const listed = declared.map((one) => `"${one.name}"`).join(', ');
   const name = suite ?? onlySuite(declared);
   if (name === undefined) {
-    throw new SuiteOperatorError(`${file} declares the suites ${listed}, and none is named; name the suite this run is`);
+    throw new OperatorError(`${file} declares the suites ${listed}, and none is named; name the suite this run is`);
   }
   const found = declared.find((one) => one.name === name);
   if (found === undefined) {
-    throw new SuiteOperatorError(`the suite "${name}" is not declared in ${file}, which declares ${listed}`);
+    throw new OperatorError(`the suite "${name}" is not declared in ${file}, which declares ${listed}`);
   }
 
   return found;

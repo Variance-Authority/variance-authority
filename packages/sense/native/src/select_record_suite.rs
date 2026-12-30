@@ -57,11 +57,10 @@ pub(in crate::cli) fn needs_node(root: &Path, suite: Option<&str>, named: Option
     }))
 }
 
-pub(super) fn unknown_suite(root: &Path, requested: Option<&str>) -> Option<String> {
+pub(super) fn unknown_suite(root: &Path, config: Option<&Value>, requested: Option<&str>) -> Option<String> {
     let name = requested?;
-    let config = root_config(root)?;
-    let config_file = config.as_ref().map_or_else(|| "the root variance.config.json".to_owned(), |_| root.join("variance.config.json").display().to_string());
-    match config.as_ref().and_then(|value| value.get("suites")) {
+    let config_file = config.map_or_else(|| "the root variance.config.json".to_owned(), |_| root.join("variance.config.json").display().to_string());
+    match config.and_then(|value| value.get("suites")) {
         None => Some(format!("the suite \"{name}\" is named, and {config_file} declares no suites; declare it there under \"suites\", with its kind")),
         Some(suites) => {
             let suites = suites.as_object()?;
@@ -72,11 +71,9 @@ pub(super) fn unknown_suite(root: &Path, requested: Option<&str>) -> Option<Stri
     }
 }
 
-pub(super) fn snapshot(root: &Path, requested: Option<&str>, expressions: Option<&[Option<String>]>) -> Option<Snapshot> {
+pub(super) fn snapshot(root: &Path, config: Option<&Value>, requested: Option<&str>, expressions: Option<&[Option<String>]>) -> Option<Snapshot> {
     let layers = Layers::at(root)?;
-    let config = root_config(root)?;
-    let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
-    let config = config.as_ref();
+    let tsconfig = crate::checkout_layers::tsconfig(root, config)?;
     let mut before = listed(config.and_then(|config| config.get("before")))?;
     let (mut file_use, mut function_use, mut by_file, mut by_name) = (false, false, false, false);
     let (mut job, mut declines) = (false, false);
