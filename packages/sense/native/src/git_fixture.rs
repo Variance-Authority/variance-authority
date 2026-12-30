@@ -57,12 +57,24 @@ pub(crate) fn repository(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let root = std::fs::canonicalize(root).unwrap();
-    git(&root, &["init", "--quiet"]);
-    for (path, bytes) in files {
-        write(&root, path, bytes);
-    }
-    commit(&root);
+    initialize(&root, files);
     root
+}
+
+/// A committed fixture whose directory is removed with its owner.
+#[cfg(unix)]
+pub(crate) fn temporary_repository(name: &str, files: &[(&str, &[u8])]) -> tempfile::TempDir {
+    let root = tempfile::Builder::new().prefix(name).tempdir().unwrap();
+    initialize(root.path(), files);
+    root
+}
+
+fn initialize(root: &Path, files: &[(&str, &[u8])]) {
+    git(root, &["init", "--quiet"]);
+    for (path, bytes) in files {
+        write(root, path, bytes);
+    }
+    commit(root);
 }
 
 /// Every change in `root` settled and committed.

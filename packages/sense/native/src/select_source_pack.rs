@@ -184,23 +184,33 @@ fn policy(stage: &Stage<'_>, names: &[&str]) -> Option<(String, Vec<[String; 1]>
     let attrs = if drivers.is_empty() {
         Vec::new()
     } else {
-        crate::git::check_attr_with(&mut stage.command(&[]), names, ["filter"], true)?
+        let (values, diagnostics) = crate::git::check_attr_in(&mut stage.command(&[]), names, ["filter"])?;
+        if !diagnostics.is_empty() {
+            return None;
+        }
+        let mut attrs = Vec::with_capacity(values.len());
+        for [value] in values {
+            let driver = String::from_utf8(value).ok()?;
+            if drivers.contains(&driver.as_str()) {
+                return None;
+            }
+            attrs.push([driver]);
+        }
+        attrs
     };
-    if attrs.iter().any(|[driver]| drivers.contains(&driver.as_str())) {
-        return None;
-    }
     Some((config, attrs))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git_fixture::{git, repository, write};
+    use crate::git_fixture::{git, temporary_repository, write};
 
     #[test]
     fn fast_import_failure_writes_its_crash_report_only_in_scratch() {
-        let root = repository("select-packed-crash", &[("base.ts", b"export {};\n")]);
-        let stage = Stage::copy(&root, &root.join(".git/index"), root.join(".git/objects").into_os_string()).unwrap();
+        let repository = temporary_repository("select-packed-crash", &[("base.ts", b"export {};\n")]);
+        let root = repository.path();
+        let stage = Stage::copy(root, &root.join(".git/index"), root.join(".git/objects").into_os_string()).unwrap();
         let mut stream = tempfile::tempfile_in(stage.scratch.path()).unwrap();
         stream.write_all(b"invalid fast-import command\n").unwrap();
         std::io::Seek::rewind(&mut stream).unwrap();
@@ -214,31 +224,32 @@ mod tests {
 
     #[test]
     fn new_edits_and_policy_after_preparation_are_visible() {
-        let root = repository("select-packed-late", &[(".gitattributes", b"*.ts filter=late\n")]);
+        let repository = temporary_repository("select-packed-late", &[(".gitattributes", b"*.ts filter=late\n")]);
+        let root = repository.path();
         let objects = root.join(".git/objects").into_os_string();
-        let ordinary = Stage::copy(&root, &root.join(".git/index"), objects).unwrap();
+        let ordinary = Stage::copy(root, &root.join(".git/index"), objects).unwrap();
         let files: Vec<_> = (0..MIN_NAMES).map(|id| format!("edit-{id:03}.ts")).collect();
         let names: Vec<_> = files.iter().map(String::as_str).collect();
         for name in &names {
-            write(&root, name, name.as_bytes());
+            write(root, name, name.as_bytes());
         }
         let input = ordinary.names(&names).unwrap();
         let declined = take_after_preparation(&ordinary, &names, &input, |stage, names| {
             let index = seed(stage, names)?;
-            git(&root, &["config", "filter.late.clean", "echo observed > filter-ran; cat"]);
+            git(root, &["config", "filter.late.clean", "echo observed > filter-ran; cat"]);
             Some(index)
         });
         assert!(declined.is_none());
         assert!(!root.join("filter-ran").exists());
-        git(&root, &["config", "--unset", "filter.late.clean"]);
+        git(root, &["config", "--unset", "filter.late.clean"]);
 
         let declined = take_after_preparation(&ordinary, &names, &input, |stage, names| {
             let index = seed(stage, names)?;
-            write(&root, names[0], b"edit after fast-import\n");
+            write(root, names[0], b"edit after fast-import\n");
             Some(index)
         });
         assert!(declined.is_none());
-        let ordinary = Worktree::staged(&root, &root.join(".git/index"), None, None).unwrap();
+        let ordinary = Worktree::staged(root, &root.join(".git/index"), None, None).unwrap();
         assert!(ordinary.diff("HEAD", None).unwrap().contains("+edit after fast-import"));
     }
 }
