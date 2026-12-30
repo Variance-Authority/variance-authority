@@ -125,6 +125,8 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
     let named = |name: &str, private: bool| -> Vec<Span> {
         declared.iter().filter(|(key, _)| is(*key, Some(name), private)).map(|(_, span)| *span).collect()
     };
+    // An object read by a name the code does not spell, `held[key]`, can land in any member.
+    let read = |name: Option<&str>| name.map_or_else(|| declared.iter().map(|(_, span)| *span).collect(), |name| named(name, false));
     let this = |at: NodeId, name: Option<&str>| -> Vec<Span> {
         let class = nodes.ancestors(at).find_map(|node| match node.kind() { AstKind::Class(class) => Some(class), _ => None });
         let from = class.filter(|class| !class.body.body.iter().any(|one| is(one.property_key(), name, false))).and_then(|class| class.heritage.as_ref());
@@ -143,6 +145,10 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
                 Expression::ThisExpression(_) | Expression::Super(_) => this(node.id(), Some(&it.property.name)),
                 _ => named(&it.property.name, false),
             },
+            AstKind::ComputedMemberExpression(it) => read(it.static_property_name().as_ref().and_then(|name| name.as_str())),
+            AstKind::BindingProperty(it) => read(it.key.name().as_ref().and_then(|name| name.as_str())),
+            AstKind::AssignmentTargetPropertyIdentifier(it) => named(&it.binding.name, false),
+            AstKind::AssignmentTargetPropertyProperty(it) => read(it.name.name().as_ref().and_then(|name| name.as_str())),
             AstKind::PrivateFieldExpression(it) => named(&it.field.name, true),
             AstKind::ThisExpression(_) | AstKind::Super(_) => match nodes.parent_node(node.id()).kind() {
                 AstKind::PrivateFieldExpression(_) | AstKind::StaticMemberExpression(_) => continue,

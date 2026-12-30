@@ -55,3 +55,19 @@ fn follows_a_member_into_the_class_that_overrides_it() {
         assert_eq!(within(&text, 2), [[3, 3], [6, 6]], "{read}");
     }
 }
+
+#[test]
+fn follows_a_member_of_another_object_however_the_code_reads_it() {
+    let reads = [
+        "return held[\"b\"]()", "return held[name]()", "const { b } = held; return b()", "const { b: c } = held; return c()",
+        "const { [name]: c } = held; return c()", "let b; ({ b } = held); return b()", "let c; ({ b: c } = held); return c()",
+    ];
+    let mut missed = Vec::new();
+    for read in reads {
+        let text = format!("function a(held, name) {{\n  {read};\n}}\nclass Held {{\n  b() {{}}\n}}\n");
+        if !within(&text, 2).contains(&[5, 5]) { missed.push(read); }
+    }
+    assert_eq!(missed, [""; 0]);
+    let text = "function a(held) {\n  return held[\"b\"]();\n}\nclass Held {\n  b() {}\n  c() {}\n}\n";
+    assert!(!within(text, 2).contains(&[6, 6]));
+}
