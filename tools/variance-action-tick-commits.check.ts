@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CANDIDATE, observation, reportOf } from '../packages/cli/src/commands/accept.fixture.js';
-import { envOf, expressions, outputsOf, ROOT, runBlock, runScript, stepOf } from './variance-action-steps.ts';
+import { envOf, ROOT, runSteps, stepOf } from './variance-action-steps.ts';
 
 /**
  * A tick over baselines kept in git commits what it accepted.
@@ -59,7 +59,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
   });
   afterEach(async () => { await rm(at, { recursive: true, force: true }); });
 
-  /** Runs the job's steps, and answers what the last one that ran printed and whether the verdict may say it kept the accept. */
+  /** Runs the job's steps, and answers what they printed, how the last one that ran ended, and whether the verdict may say it kept the accept. */
   async function rerun({ tickedBy, store = {}, proposes = 'changed', commentFails = false, meanwhile }: Job): Promise<{ readonly status: number; readonly printed: string; readonly kept: string }> {
     await writeFile(
       join(workspace, 'variance.config.json'),
@@ -100,33 +100,22 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
       tick: tickedBy === undefined ? {} : { accept: 'true', by: tickedBy, intent: 'Move a button' },
     };
     const github: Readonly<Record<string, string>> = { event_name: 'pull_request', head_ref: 'feature', ref_name: '7/merge', ref_type: 'branch' };
-    let failed = false;
-    const evaluate = expressions({ inputs, outputs, github, failed: () => failed });
     // Without a tick the stand-in's first run is the gate's own.
     if (tickedBy === undefined) await writeFile(join(at, 'runs'), 'run\n');
 
-    let last = { status: 0, printed: '' };
-    for (const id of ['carry', 'promote', 'run', 'commit regenerated baselines']) {
-      const step = stepOf(id);
-      if (id === 'commit regenerated baselines') {
-        failed = commentFails;
+    const { status, printed, evaluate } = await runSteps({
+      ids: ['carry', 'promote', 'run', 'commit regenerated baselines'],
+      job: { inputs, github },
+      outputs,
+      cwd: workspace,
+      env: { PATH: process.env['PATH'], HOME: at, RUNNER_TEMP: at, GITHUB_OUTPUT: join(at, 'output'), ...HOST, GITHUB_SHA: tip },
+      before: async (id) => {
+        if (id !== 'commit regenerated baselines') return;
         await meanwhile?.();
-      }
-      const condition = step.if ?? 'success()';
-      if (failed && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
-      if (evaluate(condition) !== true) continue;
-      const file = join(at, 'output');
-      await writeFile(file, '');
-      last = await runScript(runBlock(id), {
-        cwd: workspace,
-        env: { PATH: process.env['PATH'], HOME: at, RUNNER_TEMP: at, GITHUB_OUTPUT: file, ...HOST, GITHUB_SHA: tip, ...envOf(step, evaluate) },
-      });
-      const written = await readFile(file, 'utf8');
-      if (last.status === 0) {
-        outputs[step.id ?? id] = outputsOf(written);
-      }
-    }
-    return { ...last, kept: envOf(stepOf('verdict'), (text) => (text.includes('steps.') ? evaluate(text) : ''))['KEPT'] ?? '' };
+        if (commentFails) return 'failed';
+      },
+    });
+    return { status, printed, kept: envOf(stepOf('verdict'), (text) => (text.includes('steps.') ? evaluate(text) : ''))['KEPT'] ?? '' };
   }
 
   const committed = () => git(origin, 'log', '--format=%an%n%B', `${tip}..feature`);
