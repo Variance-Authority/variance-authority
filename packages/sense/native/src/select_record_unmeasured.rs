@@ -22,8 +22,14 @@ pub(super) struct Missing<'a> {
 }
 
 impl<'a> Missing<'a> {
-    pub(super) fn journal(at: &str) -> Self {
-        Missing { ground: "no-journal", from: format!("no execution journal at {at}"), commit: None, tests: Vec::new() }
+    /// No run at a commit is recorded at `at`. Where `local`, the local record, reads, its runs are named instead:
+    /// they choose no test until a run at a commit is recorded.
+    pub(super) fn journal(at: &str, local: &Path) -> Self {
+        let from = match local::failed(local) {
+            Some(_) => format!("every run recorded at {} was over uncommitted files, and a record counts from its first run at a commit", local.display()),
+            None => format!("no execution journal at {at}"),
+        };
+        Missing { ground: "no-journal", from, commit: None, tests: Vec::new() }
     }
 
     pub(super) fn coverage(at: &str) -> Self {
