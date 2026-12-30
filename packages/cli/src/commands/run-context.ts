@@ -5,6 +5,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import type { PngDecoder } from '@variance-authority/png';
 import type { RasterStore, Renderer } from '@variance-authority/raster';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
+import type { Laid } from '@variance-authority/store/durable';
 import type { Config } from '../config.js';
 import type { SubjectBudget } from './budget.js';
 import type { Collector } from './collector.js';
@@ -35,6 +36,8 @@ import type { Costs } from './shard.js';
 export interface RunDeps {
   readonly collector: Collector;
   readonly store: RasterStore;
+  /** What a pull request accepted, when it was laid over the store before this run opened it. */
+  readonly laid?: Laid;
   /**
    * Opened once, on first need.
    *

@@ -4,6 +4,7 @@ import type { Raster } from '@variance-authority/core/format';
 import type { HistoryStore } from '@variance-authority/history';
 import type { RasterStore } from '@variance-authority/raster';
 import { promotionOf, selectByShape, whyNotWhole } from '@variance-authority/report';
+import { familyOf } from '@variance-authority/store/durable';
 import { OperatorError } from '../exit.js';
 import { type CliObservationRecord, type CliRunReport, readCliRunReport } from './run-report.js';
 import { keptRaster } from '@variance-authority/store/keep';
@@ -60,6 +61,13 @@ export interface AcceptOptions {
   /** Directory the report's relative image paths resolve against. */
   readonly reportDir: string;
   readonly store: RasterStore;
+  /**
+   * Where a pull request keeps the subjects accepted on it: see
+   * `carry-accepted.ts`. A restamped baseline goes there only over one already
+   * there: nobody decided any other here, and it would hide the subject's next
+   * change on the base.
+   */
+  readonly layer?: RasterStore;
   /** Subject ids named on the command line. Ignored when {@link all} is set. */
   readonly subjects: readonly string[];
   readonly all: boolean;
@@ -263,17 +271,25 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     }
 
     const { kind, address } = observation.origin ?? {};
-    await options.store.put(
-      {
-        subject: observation.subject,
-        ...observation.baselineKey,
-        ...(kind === undefined ? {} : { kind }),
-        ...(address === undefined ? {} : { address }),
-      },
-      await keptRaster(raster),
-    );
-    if (observation.verdict === 'unchanged') restamped += 1;
-    else accepted.push({ subject: observation.subject, from: after });
+    const key = {
+      subject: observation.subject,
+      ...observation.baselineKey,
+      ...(kind === undefined ? {} : { kind }),
+      ...(address === undefined ? {} : { address }),
+    };
+    const kept = await keptRaster(raster);
+    await options.store.put(key, kept);
+    if (observation.verdict === 'unchanged') {
+      restamped += 1;
+      // One accepted here earlier is laid over the store again, and its old record would undo this.
+      // A lookup answers with another engine's record too, which this image does not replace.
+      const { layer } = options;
+      const earlier = (await layer?.describe(key, kept.identity))?.storedUnder;
+      if (earlier !== undefined && familyOf(earlier.engine) === familyOf(kept.identity.engine)) await layer!.put(key, kept);
+    } else {
+      await options.layer?.put(key, kept);
+      accepted.push({ subject: observation.subject, from: after });
+    }
   }
 
   return {
