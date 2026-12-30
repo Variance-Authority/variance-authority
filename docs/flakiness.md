@@ -762,6 +762,32 @@ thing as `--showSeed`.
 Jest's `--randomize` needs the default `jest-circus` runner, and shuffles within
 each `describe` block rather than across the file.
 
+## How many repeats show that a fix works
+
+A test that fails 1 run in 20 passes the other 19 with nothing fixed, so one
+green run after a fix does not show that the fix works. How often the test failed
+decides how many green runs do.
+
+**Count before the fix.** Repeat the test under the conditions that made it fail:
+the same files beside it, the same order, the same number of workers, and retries
+off. Record how many runs you made and how many failed.
+
+**Repeat after the fix**, under the same conditions, three times as many runs as
+one failure took on average. If every run passes, a test with nothing fixed would
+have done the same less than 1 time in 20:
+
+| It failed | Repeat it |
+|---|---|
+| 1 run in 2 | 6 times |
+| 1 run in 10 | 30 times |
+| 1 run in 50 | 150 times |
+
+If one of those runs fails, the cause you fixed was not the only one, or was not
+the cause.
+
+Skipping the test is not a fix. The cause is still in the code, and nothing
+checks that behaviour any more.
+
 ## Recurring diff fingerprints
 
 [Variance Authority](README.md) treats an unstable hash as a finding with a cause, not noise

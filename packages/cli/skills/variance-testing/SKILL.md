@@ -255,6 +255,28 @@ other: open the place it names. What differs between readings of one side is
 counted on the last line and is not the cause.
 [story](../variance-authority/references/story.md)
 
+## A flaky test is fixed: repeat it until luck is unlikely
+
+One green run does not show that a flake is fixed: a test that fails 1 run in 20
+passes the other 19 with nothing changed.
+
+1. Before the fix, repeat the test under the conditions that made it fail: the
+   same files beside it, the same order and number of workers, and retries off.
+   Count the runs and the failures. If none failed, the conditions are not the
+   same yet.
+2. After the fix, repeat it under the same conditions, three times as many runs
+   as one failure took on average. For a test that failed 1 run in 20, that is 60
+   runs. With nothing fixed, all 60 would pass by luck less than 1 time in 20.
+3. If one run fails, the fix is not complete: compare that failure with a pass,
+   as the table above says.
+
+```bash
+for i in $(seq 60); do npx vitest run src/cart.test.ts --retry=0 || { echo "failed on run $i"; break; }; done
+```
+
+Skipping the test is not a fix: the cause is still in the code, and nothing
+checks that behaviour any more.
+
 ## See a value the story does not show: print it from the code
 
 A story shows, at each step, the values the function was handed — a number or
