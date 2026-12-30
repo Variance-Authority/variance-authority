@@ -108,8 +108,7 @@ pub(crate) fn socket(kept: &Path) -> Option<String> {
         return socket.into_string().ok();
     }
     let command = command()?;
-    let held = std::fs::read(kept).ok().and_then(|bytes| serde_json::from_slice::<Named>(&bytes).ok());
-    if let Some(held) = held.filter(|held| held.command == command) {
+    if let Some(held) = held(kept).filter(|held| held.command == command) {
         return held.socket;
     }
     let output = Command::new(&command.path).args(["--no-spawn", "--no-pretty", "get-sockname"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok();
@@ -125,6 +124,18 @@ pub(crate) fn socket(kept: &Path) -> Option<String> {
         }
     }
     socket
+}
+
+fn held(kept: &Path) -> Option<Named> {
+    serde_json::from_slice(&std::fs::read(kept).ok()?).ok()
+}
+
+/// Have `socket` ask the command again if `kept` says it named no server. A sandbox can refuse the command, and that
+/// answer would hold outside it too. Every question in a sandbox would pay 100 ms if it were never kept.
+pub(crate) fn ask_again(kept: &Path) {
+    if held(kept).is_some_and(|held| held.socket.is_none()) {
+        let _ = std::fs::remove_file(kept);
+    }
 }
 
 /// How long, in ms, a synced command may wait for Watchman to see its cookie.

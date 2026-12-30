@@ -130,6 +130,18 @@ it.skipIf(process.platform === 'win32')('what an update writes beside the index 
   for (const moved of [watchmanMoved, watchmanSettled]) expect((await moved(root, index, since))?.files).toEqual(['price.ts']);
 }, 90_000);
 
+it.skipIf(process.platform === 'win32')('a daemon finds the Watchman that a sandboxed command was not let ask for', async () => {
+  const { watchmanMoved } = await import('@variance-authority/sense/source-index');
+  const outside = join(sockets, 'outside');
+  writeFileSync(join(sockets, 'watchman'), `#!/bin/sh\n[ -e ${outside} ] && echo '{"unix_domain":"${join(sockets, 'w')}"}'\n`, { mode: 0o755 });
+  vi.stubEnv('WATCHMAN_SOCK', undefined);
+  vi.stubEnv('PATH', `${sockets}:${process.env['PATH']}`);
+  const index = join(root, 'index.bin');
+  expect(await watchmanMoved(root, index, undefined)).toBeUndefined();
+  writeFileSync(outside, '');
+  expect(await watchmanMoved(root, index, undefined)).toMatchObject({ clock: 'c:1:0' });
+}, 90_000);
+
 it.skipIf(process.platform === 'win32')('leaves a Watchman told to ignore a folder alone, since it would not name an edit there', async () => {
   config = { ignore_dirs: ['build'] };
   await started();

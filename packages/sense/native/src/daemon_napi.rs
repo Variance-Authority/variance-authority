@@ -269,6 +269,9 @@ mod watched {
     use crate::watchman::{self, Since, Watch};
 
     pub(super) fn moved(root: &str, index: &str, since: Option<String>) -> Option<WatchmanMoved> {
+        if since.is_none() {
+            watchman::ask_again(&watchman::kept(index));
+        }
         let watch = watch(root, index)?;
         match since {
             None => Some(WatchmanMoved { clock: watch.clock, files: None }),
