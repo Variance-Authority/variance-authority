@@ -44,6 +44,14 @@ fn follows_a_member_of_an_object_literal() {
 fn follows_a_member_the_class_inherits() {
     for read in ["this.b()", "super.b()"] {
         let text = format!("class Base {{\n  b() {{}}\n}}\nclass One extends Base {{\n  a() {{ return {read}; }}\n}}\n");
-        assert_eq!(within(&text, 5), [[1, 3], [4, 4]], "{read}");
+        assert_eq!(within(&text, 5), [[1, 3], [2, 2], [4, 4]], "{read}");
+    }
+}
+
+#[test]
+fn follows_a_member_into_the_class_that_overrides_it() {
+    for read in ["this.b()", "held.b()"] {
+        let text = format!("class Base {{\n  a() {{ return {read}; }}\n  b() {{}}\n}}\nclass Child extends Base {{\n  b() {{}}\n  c() {{}}\n}}\n");
+        assert_eq!(within(&text, 2), [[3, 3], [6, 6]], "{read}");
     }
 }

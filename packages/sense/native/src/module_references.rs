@@ -14,7 +14,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use napi_derive::napi;
-use oxc_ast::ast::{ObjectPropertyKind, PropertyKey};
+use oxc_ast::ast::{Expression, PropertyKey};
 use oxc_ast::AstKind;
 use oxc_semantic::{NodeId, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
@@ -100,45 +100,35 @@ pub fn module_references(file: String, text: String) -> Option<ModuleReferences>
 }
 
 /// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use
-/// in turn: a function they call, a value they read, a member of their own class or object. Nothing when the text
-/// does not parse.
+/// in turn: a function they call, a value they read, a member they name. Nothing when the text does not parse.
 pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -> Option<Vec<[u32; 2]>> {
     let allocator = oxc_allocator::Allocator::default();
     let program = crate::module_shape::parse(&allocator, file, text, true)?;
     let lines = Lines::new(text);
     let semantic = SemanticBuilder::new().with_build_nodes(true).build(&program).semantic;
     let (nodes, scoping) = (semantic.nodes(), semantic.scoping());
-    // What `this` holds under a name, or all it holds where the code names nothing: a computed key, a destructured
-    // `this`, `this` handed on. A name the class does not declare is looked for where the class inherits from.
-    let member = |at: NodeId, name: Option<&str>, private: bool| -> Vec<Span> {
-        let named = |key: Option<&PropertyKey>| name.is_none_or(|name| key.is_some_and(|key| {
-            key.is_private_identifier() == private && key.name().is_none_or(|key| key == name)
-        }));
-        let mut held = Vec::new();
-        for node in nodes.ancestors(at) {
-            match node.kind() {
-                AstKind::ObjectExpression(object) => held.extend(object.properties.iter().filter(|one| match one {
-                    ObjectPropertyKind::ObjectProperty(one) => named(Some(&one.key)),
-                    ObjectPropertyKind::SpreadProperty(_) => true,
-                }).map(GetSpan::span)),
-                AstKind::Class(class) => {
-                    let own = held.len();
-                    held.extend(class.body.body.iter().filter(|one| named(one.property_key())).map(GetSpan::span));
-                    if name.is_none() || held.len() == own {
-                        held.extend(class.heritage.iter().map(|from| from.expression.span()));
-                    }
-                    break;
-                }
-                _ => {}
-            }
-        }
-        held
+    // Which class or object a call lands in is settled when it runs, so a name means every member of the file that has
+    // it. `this` can also mean a member with a computed key, what its class inherits where that class declares none,
+    // and all of them where the code names nothing: `this[key]`, a destructured `this`, `this` handed on.
+    let declared: Vec<(Option<&PropertyKey>, Span)> = nodes.iter().filter_map(|node| match node.kind() {
+        AstKind::MethodDefinition(it) => Some((Some(&it.key), it.span)),
+        AstKind::PropertyDefinition(it) => Some((Some(&it.key), it.span)),
+        AstKind::AccessorProperty(it) => Some((Some(&it.key), it.span)),
+        AstKind::ObjectProperty(it) => Some((Some(&it.key), it.span)),
+        AstKind::SpreadElement(it) if matches!(nodes.parent_node(node.id()).kind(), AstKind::ObjectExpression(_)) => Some((None, it.span)),
+        _ => None,
+    }).collect();
+    let is = |key: Option<&PropertyKey>, name: Option<&str>, private: bool| key.is_some_and(|key| {
+        key.is_private_identifier() == private && key.name().is_some_and(|key| name.is_some_and(|name| key == name))
+    });
+    let named = |name: &str, private: bool| -> Vec<Span> {
+        declared.iter().filter(|(key, _)| is(*key, Some(name), private)).map(|(_, span)| *span).collect()
     };
-    let inherited = |at: NodeId| -> Vec<Span> {
-        nodes.ancestors(at).find_map(|node| match node.kind() {
-            AstKind::Class(class) => Some(class.heritage.iter().map(|from| from.expression.span()).collect()),
-            _ => None,
-        }).unwrap_or_default()
+    let this = |at: NodeId, name: Option<&str>| -> Vec<Span> {
+        let class = nodes.ancestors(at).find_map(|node| match node.kind() { AstKind::Class(class) => Some(class), _ => None });
+        let from = class.filter(|class| !class.body.body.iter().any(|one| is(one.property_key(), name, false))).and_then(|class| class.heritage.as_ref());
+        let may = |key: Option<&PropertyKey>| name.is_none() || key.is_none_or(|key| key.name().is_none()) || is(key, name, false);
+        declared.iter().filter(|(key, _)| may(*key)).map(|(_, span)| *span).chain(from.map(|from| from.expression.span())).collect()
     };
     let mut uses: Vec<(u32, Vec<Span>)> = Vec::new();
     for node in nodes.iter() {
@@ -148,13 +138,15 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
                 let given = scoping.get_resolved_references(symbol).filter(|one| one.is_write()).map(|one| nodes.parent_node(one.node_id()).span());
                 std::iter::once(nodes.get_node(scoping.symbol_declaration(symbol)).span()).chain(given).collect()
             }
-            AstKind::ThisExpression(_) => match nodes.parent_node(node.id()).kind() {
-                AstKind::PrivateFieldExpression(_) => continue,
-                AstKind::StaticMemberExpression(it) => member(node.id(), Some(&it.property.name), false),
-                _ => member(node.id(), None, false),
+            AstKind::StaticMemberExpression(it) => match it.object {
+                Expression::ThisExpression(_) | Expression::Super(_) => this(node.id(), Some(&it.property.name)),
+                _ => named(&it.property.name, false),
             },
-            AstKind::Super(_) => inherited(node.id()),
-            AstKind::PrivateFieldExpression(it) => member(node.id(), Some(&it.field.name), true),
+            AstKind::PrivateFieldExpression(it) => named(&it.field.name, true),
+            AstKind::ThisExpression(_) | AstKind::Super(_) => match nodes.parent_node(node.id()).kind() {
+                AstKind::PrivateFieldExpression(_) | AstKind::StaticMemberExpression(_) => continue,
+                _ => this(node.id(), None),
+            },
             _ => continue,
         };
         uses.push((lines.at(node.kind().span().start), held));
