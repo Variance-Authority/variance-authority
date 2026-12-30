@@ -115,12 +115,12 @@ waited for.
 
 **Is an easy task taking the hard way?** A structure is judged by whether simple
 changes stay simple as the repository grows, since a hard one can be made in any
-structure with enough time. When a task that is simple to state needs edits in
-places its sentence does not name, the obstacle is a finding: file it as its own
-issue, naming the boundary in the way and the edits it forced. The task goes on
-at its reviewed size when it can be finished without a workaround. When it
-cannot, that issue blocks it and lands first, and the task is then the easy
-change it should have been.
+structure with enough time. When a boundary forces a simple task into edits
+unrelated to its sentence, the obstacle is a finding, even when the task gets
+past it: file it as its own issue, naming the boundary and the edits it forced.
+A rename, or the same defect fixed in every place it lives, is not one. What of
+the obstacle this task removes is decided by the question above, and by nothing
+here.
 
 **Is it a port or a migration?** It moves one behaviour to a pull request, and
 the next starts when that one has merged. The old copy is deleted in the same
