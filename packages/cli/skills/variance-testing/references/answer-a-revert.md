@@ -1,9 +1,11 @@
 # Answer a revert opened for a red main branch
 
-`Variance-Authority/action/revert` opened a pull request that reverts one merge,
-and its text names the tests that fail with the merge, and says whether each one
-passes without it or is not there without it. The action never merges the revert. These steps decide whether to, and prove that it worked.
-They have not been followed from start to end on a real repository.
+`Variance-Authority/action/revert` opened a pull request that reverts one merge.
+Its text names the tests that fail with the merge, and says whether each one passes
+without it or is not there without it. The action never merges the revert. These
+steps decide whether to merge it, and prove that it worked. Where they say "the
+test", check every test the revert names. They have not been followed from start to
+end on a real repository.
 
 Nobody can approve their own pull request, so where your main branch requires an
 approval, the account or app you approve with is not the one that opened the revert.
@@ -19,9 +21,9 @@ approval, the account or app you approve with is not the one that opened the rev
    gh run view <run id> --log
    ```
 
-   Close the revert only when the test ran in a later run and passed, because a closed
-   revert is not opened again. A run that was cancelled, or did not run the test, shows
-   nothing. With no later run, the one the revert links stands.
+   Close the revert only when every test it names ran in a later run and passed,
+   because a closed revert is not opened again. A run that was cancelled, or did not
+   run the test, shows nothing. With no later run, the one the revert links stands.
 2. **Nobody else is fixing it.** `gh pr list --limit 200` shows no other open revert, and no
    open pull request that fixes the same test. Two jobs that failed together can each
    open a revert of one merge: close one of them. If a fix is open, leave the choice
@@ -36,9 +38,10 @@ approval, the account or app you approve with is not the one that opened the rev
 4. **Its own checks passed, and one of them ran the test.** Wait for
    `gh pr checks <revert> --watch`, then find the test's file in the log of the job that
    runs it. A selection can leave the file out, and a check that did not run it
-   shows nothing about it. When the merge added the test, the revert removes it, so
-   look for the job that ran it on `main`, and that it passes. Checks that wait
-   for an approval have not run: somebody with write access approves them first.
+   shows nothing about it. When the merge added the test, the revert removes it: look
+   instead for the job that failed on `main`, and check that it passes on the revert.
+   Checks that wait for an approval have not run: somebody with write access approves
+   them first.
 
 ## Merge it
 
@@ -75,8 +78,9 @@ gh run list --branch main --workflow <workflow> --limit 20
 - **The test still fails.** Keep the revert: the search ran the test with that change and
   without it, and a later red run does not undo that. The action searched the new run
   too, so read its verdict in the summary of the failed job:
-  - `flake`: run the failed job again, once. If it fails again, the test is flaky: fix it
-    in a pull request of its own.
+  - `flake`: run the failed job again, once. If the test fails again, compare a passing
+    and a failing run with `story --compare outcome`, and fix what differs in a pull
+    request of its own.
   - `commit`, and it names another merge: answer the revert the action opened, from the
     first step. When the summary says why it opened none, fix the test in a pull
     request.
