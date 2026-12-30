@@ -4,8 +4,8 @@ import { loadRenderless } from '../config-load.js';
 import type { DeclaredSuite, Precision } from '@variance-authority/sense/suites';
 import type { RecordOrigin } from '@variance-authority/sense/mainline';
 import type { Unmeasured } from '@variance-authority/sense/narrowing';
+import { asOperator } from '../as-operator.js';
 import { OperatorError } from '../exit.js';
-import { messageOf } from '../config-values.js';
 import { selectedMainline, selectedRecordOf } from './mainline-selected.js';
 
 /**
@@ -43,13 +43,7 @@ export async function suiteRecord(root: string, suite?: string): Promise<string>
 export async function refiningRecord(root: string, suite?: string): Promise<string | undefined> {
   if (suite === undefined) {
     const { declaredSuites } = await import('@variance-authority/sense/suites');
-    let several: boolean;
-    try {
-      several = (declaredSuites(root)?.length ?? 0) > 1;
-    } catch (error) {
-      throw new OperatorError(messageOf(error), { cause: error });
-    }
-    if (several) return undefined;
+    if ((asOperator(() => declaredSuites(root))?.length ?? 0) > 1) return undefined;
   }
   return suiteRecord(root, suite);
 }
@@ -133,13 +127,8 @@ export async function recordedSuite(
   options: { readonly beneath?: boolean } = {},
 ): Promise<{ readonly file: string; readonly declared?: DeclaredSuite; readonly origin?: RecordOrigin }> {
   const { name, declared } = await namedSuite(root, suite);
-  try {
-    const { file, origin } = await selectedRecordOf(root, name, declared, options);
-    return { file, ...(declared === undefined ? {} : { declared }), ...(origin === undefined ? {} : { origin }) };
-  } catch (error) {
-    if (error instanceof OperatorError) throw error;
-    throw new OperatorError(messageOf(error), { cause: error });
-  }
+  const { file, origin } = await asOperator(() => selectedRecordOf(root, name, declared, options));
+  return { file, ...(declared === undefined ? {} : { declared }), ...(origin === undefined ? {} : { origin }) };
 }
 
 /**
@@ -164,16 +153,6 @@ export async function namedSuite(root: string, suite?: string): Promise<{ readon
 /** The suite a command that names none means, in a file that configures no project: the only one declared, and refused among several. */
 export async function onlySuiteOf(config: string): Promise<string | undefined> {
   return (await loadRenderless(config)) === undefined ? undefined : (await namedSuite(process.cwd())).name;
-}
-
-/** Run a read whose refusal is the operator's: whatever it throws is said as an {@link OperatorError}. */
-export function asOperator<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof OperatorError) throw error;
-    throw new OperatorError(messageOf(error), { cause: error });
-  }
 }
 
 /**

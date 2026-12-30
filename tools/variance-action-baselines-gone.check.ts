@@ -100,7 +100,7 @@ async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): P
   };
   // The key and the paths the `carry` step hands on, asked of the CLI as that step asks.
   const carried = execFileSync('node', [CLI, 'carry', 'restore', '--config', CONFIG, '--format', 'github'], { cwd: clone, env: host, encoding: 'utf8', stdio: 'pipe' });
-  execFileSync('/bin/bash', ['-c', await runBlock(STEP)], {
+  execFileSync('/bin/bash', ['-c', runBlock(STEP)], {
     cwd: clone,
     env: {
       ...host,
@@ -124,7 +124,7 @@ async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): P
 /** What the verdict step exits with and prints, for a run that exited `code`. */
 async function verdict(baselines: string, exitZeroOnChanges = 'false', code = '0'): Promise<{ status: number; out: string }> {
   try {
-    const out = execFileSync('/bin/bash', ['-c', await runBlock('verdict')], {
+    const out = execFileSync('/bin/bash', ['-c', runBlock('verdict')], {
       env: { ...process.env, CODE: code, KEPT: 'false', EXIT_ZERO_ON_CHANGES: exitZeroOnChanges, BASELINES: baselines, BASE_REF: 'main' },
       encoding: 'utf8',
       stdio: 'pipe',
@@ -174,7 +174,7 @@ describe('baselines the base branch had and the cache no longer holds', () => {
   });
 
   it('are asked about only on a pull request that restored none and accepted nothing', async () => {
-    const asks = await conditionOf(STEP);
+    const asks = conditionOf(STEP);
 
     expect(asks).toContain("github.base_ref != ''");
     expect(asks).toContain("steps.carry.outputs.baselines-key != ''");

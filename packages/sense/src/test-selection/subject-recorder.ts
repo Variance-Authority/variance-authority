@@ -122,8 +122,10 @@ export interface SubjectSurface {
  *
  * Nothing is written until `close`. A run in which no page reported what it
  * executed and no head was named writes nothing and says
- * `surface.uninstrumented` on stderr. A recording that fails is said on stderr
- * too and never fails the run, whose baselines are the work that matters.
+ * `surface.uninstrumented` on stderr. A run in which no subject finished and
+ * nothing reported writes nothing and says nothing. A recording that fails is
+ * said on stderr too and never fails the run, whose baselines are the work that
+ * matters.
  */
 export function createSubjectRecorder(
   surface: SubjectSurface,
@@ -142,6 +144,7 @@ export function createSubjectRecorder(
   // Each case with the subject it was noted for, so the run's time finds it.
   const cases: { readonly subject: string; readonly observed: ObservedCase }[] = [];
   let seen = false;
+  let finished = false;
   const storied = askedForStories(() => recordFileFor(root, ran, options));
   // Loaded only where asked: the tape it writes with is CommonJS, and a run
   // that asked for no story has no reason to load it.
@@ -162,7 +165,8 @@ export function createSubjectRecorder(
     },
 
     note: async (page, subjectId, complete, noted = {}) => {
-      if (!complete) refused.add(subjectId);
+      if (complete) finished = true;
+      else refused.add(subjectId);
       if (noted.preconditions !== undefined) {
         const held = declared.get(subjectId) ?? new Map<string, CoveragePrecondition>();
         for (const precondition of noted.preconditions) held.set(precondition.name, precondition);
@@ -205,6 +209,9 @@ export function createSubjectRecorder(
   };
 
   async function contribute(costs: ReadonlyMap<string, number> | undefined): Promise<void> {
+    // With every subject refused, silence says nothing about the build: the
+    // application may never have been reached, and each refusal is reported.
+    if (!seen && !finished && (journeys?.reports.length ?? 0) === 0) return;
     if (!seen && heads.length === 0) {
       process.stderr.write(`variance-authority: ${surface.uninstrumented}\n`);
       return;

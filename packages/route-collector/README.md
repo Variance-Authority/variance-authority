@@ -528,8 +528,11 @@ console.log(routesFrom(xml));
 
 ## When integration fails
 
-- **The server does not answer:** start the application before `variance run`
-  and verify the exact URLs from the machine running CI.
+- **The server does not answer:** when nothing listens at the address the
+  routes are on, `variance run` prints `nothing is listening at <origin>` and
+  exits `2`. Start the application before the run and verify the exact URLs from
+  the machine running CI. When the server stops while the run is reading
+  routes, the run records each route it could not read as failed and exits `1`.
 - **A subject is missing:** for `kind: "list"`, match every config id to a key in
   `routes`. For discovery, inspect the sitemap or built `.html` files that are
   the actual inventory.

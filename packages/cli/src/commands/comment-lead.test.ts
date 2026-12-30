@@ -37,10 +37,12 @@ describe('the heading over NEW subjects', () => {
     expect(render(reportOf([observed('story:a', 'new')], [unreached]))).toContain('1 subject(s) NEW, nothing was compared\n');
   });
 
-  it('says there is nothing to review when another subject was compared', () => {
-    expect(render(reportOf([observed('story:a', 'new'), observed('story:b', 'unchanged')]))).toContain(
-      '## Visual variance in project `shop` — 1 subject(s) NEW, nothing to review\n',
-    );
+  it('says no change needs review, not that nothing does, when the NEW subject can be accepted', () => {
+    const captured: ObservationRecord = { ...observed('story:a', 'new'), images: { after: 'a.after.png' } };
+    const body = renderComment({ project: 'shop', report: reportOf([captured, observed('story:b', 'unchanged')]), toAccept: 'tick the box' });
+
+    expect(body).toContain('To accept: tick the box');
+    expect(body).toContain('## Visual variance in project `shop` — 1 subject(s) NEW, no change to review\n');
   });
 
   it('counts NEW apart from what needs review', () => {

@@ -17,7 +17,8 @@ In: the artifact, the limits each list stops at, and optionally where the full
 report and the images were published.
 
 Out: a markdown body leading with **drift**, then causes, then what has no
-cause, then coverage — or the empty string. Where the operator asks, it carries a
+cause, then coverage — or the empty string. For a run that did not happen, a body
+that says so and links the job. Where the operator asks, it carries a
 box, and a tick in it reaches [`promotion`](../../retention/promotion/README.md)
 through the [forge](../../../externals/code-forge.md).
 
@@ -44,8 +45,11 @@ Exactly one block precedes the causes, and it is the one no reviewer of this
 proposal could have reached on their own: a token's drift is a sum across
 approvals and is invisible in the comparison in front of them.
 
-It exists exactly when the check is red, and one function decides both. A second
-rule here would drift from that one on the cases that matter most, and either
+The docket exists exactly when the check is red over a report, and one function
+decides both. Two bodies stand in its place, each read from the config alone: a
+clean run replaces an earlier docket with *nothing to review*, and a run that did
+not happen says that and links the job, because it left no report to render. A
+second rule here would drift from that one on the cases that matter most, and either
 direction is fatal in the same way — a red check with no comment sends a
 reviewer to the log, and a comment beside a green check teaches them the comment
 is advisory. A green run gets nothing at all, because a bot that comments on
@@ -71,7 +75,9 @@ itself.
 
 ## Implementation coordinates
 
-- `packages/cli/src/commands/comment.ts` — `renderComment`, `commentMarker`, `DEFAULT_LIMITS`
+- `packages/cli/src/commands/comment.ts` — `renderComment`, `DEFAULT_LIMITS`
+- `packages/cli/src/commands/comment-marker.ts` — `commentMarker`, and the two
+  bodies that need no report: `clearedComment`, `didNotRunComment`
 - `packages/cli/src/commands/comment-lead.ts` — the first screen: heading, lead
   cause, and accept only when `promotionOf` would promote a subject
 - `packages/cli/src/commands/comment-unstable.ts` — the subjects that disagreed

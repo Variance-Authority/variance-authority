@@ -239,6 +239,47 @@ describe('the sentence an agent reads first', () => {
     expect(text).toContain('[unobservable] component:Tooltip');
     expect(text).toContain('1 claim(s): 0 delivered, 0 undelivered, 0 overreached, 1 unobservable.');
   });
+
+  const lead = (...run: Parameters<typeof adjudicateRun>) =>
+    describeAdjudication(adjudicateRun(...run)).split('\n')[0];
+  const button = (subject: string) =>
+    changed(subject, [region({ fingerprint: BRAND, component: 'Button' })]);
+  const accent = { root: 'component:Button', reason: 'new accent' };
+
+  it('says an edit was not checked when the run never rendered it', () => {
+    expect(lead(report([], [component('Card', ['story:a'])]), [accent])).toBe(
+      'This run could not check every edit you declared.',
+    );
+  });
+
+  it('says an edit changed more subjects than declared, and names no undeclared change', () => {
+    expect(
+      lead(report([button('story:a'), button('story:b')]), [{ ...accent, maxSubjects: 1 }]),
+    ).toBe('Every declared edit landed; an edit changed more subjects than you declared.');
+  });
+
+  it('says a changed subject was not checked when it has no shape', () => {
+    expect(lead(report([button('story:a'), changed('story:b', [])]), [accent])).toBe(
+      'Every declared edit landed; a changed subject could not be checked against your claims.',
+    );
+  });
+
+  it('says every edit landed and something undeclared changed when both are so', () => {
+    const card = changed('story:b', [region({ fingerprint: SPACING, component: 'Card' })]);
+
+    expect(lead(report([button('story:a'), card]), [accent])).toBe(
+      'Every declared edit landed; something you did not declare also moved.',
+    );
+  });
+
+  it('names every finding when a run has several', () => {
+    const card = changed('story:b', [region({ fingerprint: SPACING, component: 'Card' })]);
+
+    expect(lead(report([card, changed('story:c', [])], [component('Card', ['story:b'])]), [accent])).toBe(
+      'This run could not check every edit you declared; something you did not declare also moved; ' +
+        'a changed subject could not be checked against your claims.',
+    );
+  });
 });
 
 describe('what a claim is about', () => {

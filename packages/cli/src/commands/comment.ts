@@ -56,7 +56,7 @@ import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
  *
  * **The comment exists when the check is red, and one function decides both.**
  * {@link exitFor} owns the question. The one comment over a green check is a run
- * with NEW subjects: it says so in its heading and says nothing needs review, so
+ * with NEW subjects: it says so in its heading and says no change needs review, so
  * it cannot be read as a finding the check forgot, and without it a subject
  * nobody accepted would be visible nowhere on the pull request. A second rule here — say, "comment
  * when something changed" — would drift from it on the cases that matter most:
