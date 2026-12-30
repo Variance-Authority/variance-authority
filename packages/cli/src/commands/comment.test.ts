@@ -415,6 +415,7 @@ describe('renderComment', () => {
     });
     expect(body).toContain('To accept: dispatch **variance** on `main`');
     expect(body.indexOf('To accept')).toBeLessThan(body.indexOf('<details>'));
+    expect(body).not.toContain('variance report --subject');
     expect(render({ report: tokenChange(1) })).not.toContain('To accept');
   });
 
