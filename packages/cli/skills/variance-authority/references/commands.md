@@ -22,6 +22,7 @@
 | `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and, after `--`, a command that runs the test file; not on Windows ([the `variance-testing` skill](../../variance-testing/references/proves.md)) |
 | `janus` | none | a ref the checkout holds and a command that runs the tests ([story](story.md)) |
 | `culprit` | none | a red GitHub Actions run of a branch, `gh` signed in, history back to the last green run, and a command that runs the tests ([the `variance-testing` skill](../../variance-testing/SKILL.md#find-why-a-branch-went-red)) |
+| `trial` | none | `report`: `gh` signed in and pull requests that ran the review action with `selection: shadow`, which runs `select` and `keep` itself |
 | `hook` | none | a host's `PostToolUse` payload on stdin ([hook](hook.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |
 

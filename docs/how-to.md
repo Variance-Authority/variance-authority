@@ -39,6 +39,9 @@ application, or a rendered interface, depending on your task.
 - [Find why a branch went red](cli-reference.md#culprit-why-a-run-on-a-branch-went-red)
   with `variance culprit`: a flake, the order of the tests, the environment, or
   the commit that broke them.
+- [Try test selection before it skips anything](selection-safety.md#try-it-before-it-skips-anything)
+  with `variance trial`: what it would have skipped on your pull requests, and
+  each failure it would have missed.
 - [Get a pull request that reverts the break](https://github.com/Variance-Authority/action#reverting-a-break)
   whenever a test job of your main branch fails: the token it needs, the step to
   add, and what to do with the pull request.

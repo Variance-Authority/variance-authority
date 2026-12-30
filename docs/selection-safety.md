@@ -405,48 +405,62 @@ before and did not touch what you changed.
 ## Try it before it skips anything
 
 You can watch selection on your own pull requests before it leaves out a single
-test file. Keep running the whole suite, ask `variance select` what it would
-have run for the same change, and compare the answer with the test files that
-failed. Nothing in CI is skipped, so the cost is the whole run you already pay.
-The answer reads the mainline's record, so the run needs no recording of its
-own; if your job records anyway, [what that costs](selecting.md#what-recording-costs-while-the-suite-runs)
-is measured.
+test file. In a trial, every pull request still runs the whole suite. Beside what
+failed, each run keeps the test files selection would have run, and after two
+weeks one command compares them. The cost is the whole run you already pay and
+what recording adds to it: [6.5% on a suite of about three minutes](selecting.md#what-recording-costs-while-the-suite-runs).
 
-Ask first, then run. A run that records lays its own record over the checkout
-([each run moves the starting point](test-an-edit.md#each-run-moves-the-starting-point)),
-and an answer asked afterwards reads that record, not the mainline's it would
-have skipped against. A fresh CI checkout has no record of its own; with the
-suite set to share, `variance select` reads the one your mainline
-[published](sharing.md#a-suite-your-checkout-has-not-recorded), so nothing needs
-restoring by hand:
+The [review action](review-coverage.md#add-the-job) runs the trial, in the
+workflow that page sets up. Its `test` input is your test command, so the step
+takes the place of the one that runs your tests now; keep both and you pay for
+the suite twice. With `test` alone it skips tests on pull requests from the
+start, so set `selection` to `shadow` beside it:
 
-```bash
-variance select --suite unit --format json > "${TMPDIR:-/tmp}/selection.json" || rm -f "${TMPDIR:-/tmp}/selection.json"
-# then your whole suite, as it runs today, with your runner's report of failed files
+```yaml
+- uses: Variance-Authority/action/review@v1
+  with:
+    suite: unit
+    test: npx jest
+    selection: shadow
 ```
 
-Write the answer outside the checkout, as above: a file inside it is read as part
-of the change. Selection can refuse, for instance when a record exists and cannot
-be read; the `|| rm -f` keeps the whole suite running and leaves that pull
-request out of the comparison. The checkout needs the history the record is
-found by, as [what a CI checkout needs](selecting.md#what-a-ci-checkout-needs)
-says.
+Leave out any option that stops the run at its first failure, such as `--bail`:
+a skipped file that never finished can show no miss.
 
-Then read the two together, for each test file that failed in the whole run.
-**A failed file in `skip` is a miss**: selection would have left it out, so keep
-the pull request, the file and the diff that did it. A failed file anywhere else
-in the answer, or in none of it, is one selection would have run. When `widened`
-is set, the diff moved a file the suite declares in `before`: the first line on
-stderr reads `skipping nothing: <why>.`, `skip` is empty, and nothing can be a
-miss.
+Let the workflow run on your main branch once before you count: selection compares
+a pull request with the recording that run leaves. Until there is one, imports
+choose the tests, and the report counts those pull requests as having fallen back.
 
-The first line tells three answers apart. `<why>, so imports chose: …` means the
-record could not answer, and [every doubt](#every-doubt-about-the-record-is-named-first)
-is named there; `--format json` then carries `fell`. `skipping nothing: <why>.`
-means a `before` file changed. `skipping N of M test files recorded whole: none
-covered a changed line` means the record answered. Count how often each appears:
-a team whose pull requests mostly change `before` files would save little,
-however few misses it sees.
+The review on each pull request gains one line, and nothing else your team sees
+changes:
+
+```text
+Selection trial: selection would have run 14 of 212 test files, 9.4 s of 171.2 s. All 212 ran.
+```
+
+Then read the trial from a checkout that has [the command line](start-cli.md), with the
+[GitHub CLI](https://cli.github.com/) signed in:
+
+```bash
+variance trial report --suite unit
+```
+
+It downloads what each pull request kept, runs no test, and says:
+
+- the share of the test files and of the test time selection would have skipped;
+- how many pull requests [fell back](#what-each-doubt-prints) to the whole suite
+  or to the tests that import the change, and why;
+- every test file that failed, and whether selection would have run it. One it
+  would have skipped is a **miss**, named with its pull request and its tests:
+  `Missed: #412 test/cart.test.ts: adds an item (status change)`;
+- the share of failing pull requests with a miss, and how high the real share
+  can still be at 95% confidence.
+
+When the bound is low enough for you, set `selection` to `'on'`, or remove the
+input: pull requests then run only what selection chooses, and the whole run on
+your main branch catches what they miss.
+[The reference](cli-reference.md#trial-what-selection-would-have-skipped) covers
+other windows and how each run is counted.
 
 What this path cannot tell you:
 
@@ -455,12 +469,16 @@ What this path cannot tell you:
   rate could still be as high as one in ten at 95% confidence; 300 bring that
   bound to one in a hundred. Report a miss count with the number it was counted
   over, never alone.
-- **It reads whole test files.** `select` names files; whether a failing case
+- **It reads whole test files.** Selection names files; whether a failing case
   inside a selected file was one the edit reached is a question for
   [`variance covering`](agent-code-review.md), one change at a time.
-- **It keeps nothing for you.** `variance select` answers one change. Saving
-  each `selection.json`, joining it to that run's failures and counting over a
-  window is yours to do.
+- **It cannot tell whether the pull request caused a failure.** A test that fails
+  at random, or already fails on your main branch, counts as a miss when it is in
+  a skipped file, so open each miss before you judge by it.
+- **Later pushes start from a fresher record.** In a trial, the first push records
+  the whole suite, and the second selects against that. With selection on, the
+  skipped test files keep the record of the main branch's run, so the first push of
+  a pull request is the closest to real use.
 
 ## What each doubt prints
 

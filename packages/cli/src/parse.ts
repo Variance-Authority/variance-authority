@@ -22,6 +22,7 @@ import { parseRestrictionsArgs, type ParsedRestrictions } from './restrictions-a
 import { parseShareArgs, type ParsedShare } from './share-args.js';
 import { parseCarryArgs, type ParsedCarry } from './carry-args.js';
 import { parseCulpritArgs, type ParsedCulprit } from './culprit-args.js';
+import { parseTrialArgs, type ParsedTrial } from './trial-args.js';
 import { parseJanusArgs, type ParsedJanus } from './janus-args.js';
 import { parseProvesArgs, type ParsedProves } from './proves-args.js';
 import { parseJobArgs, type ParsedJob } from './job-args.js';
@@ -125,7 +126,7 @@ export type Parsed =
       readonly reports: readonly string[];
     }
   | ParsedAsk
-  | ParsedDistill | ParsedStory | ParsedCovering | ParsedGrow | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus | ParsedProves | ParsedCulprit
+  | ParsedDistill | ParsedStory | ParsedCovering | ParsedGrow | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus | ParsedProves | ParsedCulprit | ParsedTrial
   | {
       readonly command: 'accept';
       readonly config: string;
@@ -313,6 +314,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     case 'python': return parsePythonArgs(flags);
     case 'janus': return parseJanusArgs(flags);
     case 'culprit': return parseCulpritArgs(flags);
+    case 'trial': return parseTrialArgs(flags);
     case 'proves': return parseProvesArgs(flags);
 
     case 'adjudicate': {

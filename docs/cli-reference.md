@@ -201,6 +201,7 @@ variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
 variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...
+variance trial   select [--suite <name>] --row <file> | keep --row <file> | report [--suite <name>] [--since <window>]
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
@@ -235,6 +236,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `hook` | gives an agent the skeleton of a large source file in place of its text, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
 | `culprit` | says why a run on a branch went red: a flake, the order of the tests, the environment, or the one commit that broke them |
+| `trial` | says what test selection would have skipped and missed on pull requests that ran every test ([below](#trial-what-selection-would-have-skipped)) |
 | `job` | runs a command and records, as one suite, the files it and its children read and wrote ([below](#job-record-what-a-build-read)) |
 | `cargo` | runs `cargo test` and records the Rust suite ([below](#cargo-record-a-cargo-suite)) |
 | `python` | runs pytest and records the Python suite ([below](#python-record-a-pytest-suite)) |
@@ -3041,6 +3043,41 @@ from the head's cache entry: run it with its cache off.
 
 A failure is a test the change broke or a test the change was right to rewrite;
 the run does not tell them apart.
+
+### `trial`: what selection would have skipped
+
+`variance trial report` says what [test selection](selecting.md) would have
+done on pull requests that ran every test, so you can judge it before you
+[turn it on](selection-safety.md#try-it-before-it-skips-anything):
+
+```bash
+variance trial report --suite unit --since 4w
+```
+
+`--since` takes days or weeks and is `14d` when left out. The command downloads
+the artifacts named `variance-trial-<suite>` that the repository's runs uploaded
+in that time, with the GitHub CLI signed in. A run that left no record is
+counted apart and named in the report. When you start a run again, only its first
+attempt counts: a later one selects from a record that already holds the first
+one's failures.
+
+The review action's `selection: shadow` input writes and uploads those files. It
+runs `trial select` before the tests, which computes the selection from
+[the mainline's record](sharing.md#a-suite-your-checkout-has-not-recorded), and
+`trial keep` after them, which adds what ran, how long it took and what failed.
+When no selection can be computed, the report counts the run as one of the whole
+suite, with the reason.
+
+A test file that selection would have skipped and that a failed run did not
+finish is listed as `Not known`, since the record cannot say whether it fails. Its
+pull request is left out of the share of misses, unless another file was missed.
+Run the suite without a stop at the first failure, such as `--bail`, while you try
+selection.
+
+The share of misses is counted over pull requests, because the failures of one
+pull request share one change. Only those that failed a test and had tests to
+skip count. The bound printed with it is the exact one-sided 95% limit for a
+share.
 
 ### `culprit`: why a run on a branch went red
 

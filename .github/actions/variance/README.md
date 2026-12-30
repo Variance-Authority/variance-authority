@@ -189,6 +189,22 @@ A file no suite ran as the tree holds it marks nothing: a record older than the
 change has not run what the change wrote. With several suites, a suite that has not run the change answers for
 nothing, so a function only that suite reaches is marked until it does.
 
+### Trying selection before it skips anything
+
+`selection: shadow` runs every test on pull requests, adds one line to the review
+with what selection would have run, and keeps both as the artifact
+`variance-trial-<suite>`. `variance trial report` reads those artifacts and names
+every failure selection would have missed. It takes `test`, and a trial that
+fails only warns. The default, `'on'`, runs what selection chooses.
+
+```yaml
+- uses: Variance-Authority/action/review@v1
+  with:
+    suite: unit
+    test: npx jest
+    selection: shadow
+```
+
 ### Requiring that a change keeps running what the mainline ran
 
 `fail-on-lost: 'true'` fails the step, after the comment, when a suite's base ran

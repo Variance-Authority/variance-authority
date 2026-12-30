@@ -1,19 +1,21 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { INSTRUMENTATION_ID, instrument } from './instrument/index.js';
 import { digestString } from './digest.js';
 import { recordedFailures } from './recorded-failures.js';
+import { recordedSince } from './recorded-since.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
 import { recordOfCases, withCaseSections } from './test-selection/case-record.js';
-import { commitRunsFile } from './test-selection/commit-runs-read.js';
+import { commitRunsFile, localRecordOf } from './test-selection/commit-runs-read.js';
 import { landRun } from './test-selection/landing.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { coverageBlock } from './test-selection/coverage-rows.js';
 import { writeTestCoverage } from './test-selection/coverage-snapshot.js';
 import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format.js';
+import { recordDigestAt } from './test-selection/record-digest.js';
 import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 
 const COMMIT = 'f'.repeat(40);
@@ -110,6 +112,28 @@ it('says the record names no failed case of a file that did not finish', async (
 
 it('reads no case of the earlier record as one a file that crashed ran', async () => {
   expect(await recordedFailures(await recordedOver({}))).toEqual([{ file: 'one.test.ts', cases: [], read: ['one.test.ts', 'one.ts'], beside: [] }]);
+});
+
+it('reads what ran at a commit since an instant, with no time where none was recorded', async () => {
+  const at = await recorded(['test/broken.test.ts', 'test/sound.test.ts']);
+
+  const { ran, failed } = await recordedSince(at, COMMIT, 0);
+  expect([...ran]).toEqual([['test/broken.test.ts', null], ['test/sound.test.ts', null]]);
+  expect(failed).toMatchObject([{ file: 'test/broken.test.ts', cases: ['holds'] }]);
+  expect(await recordedSince(at, COMMIT, 1)).toEqual({ ran: new Map(), failed: [] });
+  expect((await recordedSince(at, 'e'.repeat(40), 0)).ran.size).toBe(0);
+});
+
+it('takes the run over uncommitted edits for a file both records hold', async () => {
+  const at = await recorded(['test/broken.test.ts', 'test/sound.test.ts']);
+  const local = await recorded(['test/sound.test.ts', 'test/crashed.test.ts']);
+  copyFileSync(local, localRecordOf(at));
+  const runs = JSON.parse(readFileSync(commitRunsFile(local), 'utf8')) as object;
+  writeFileSync(commitRunsFile(localRecordOf(at)), JSON.stringify({ ...runs, snapshot: recordDigestAt(local) }));
+
+  const { ran, failed } = await recordedSince(at, COMMIT, 0);
+  expect([...ran.keys()]).toEqual(['test/broken.test.ts', 'test/crashed.test.ts', 'test/sound.test.ts']);
+  expect(failed.map(({ file }) => file)).toEqual(['test/broken.test.ts', 'test/crashed.test.ts']);
 });
 
 it('refuses a record that holds cases and no coverage, as every reader of its coverage does', async () => {

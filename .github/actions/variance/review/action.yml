@@ -32,7 +32,8 @@ inputs:
       as `npx jest` or `pnpm exec jest`. Given it, the action restores the
       record of the suite `suite` names and the pull request's last push,
       sets the mainline's record aside, runs the command, reviews, and saves
-      what it ran. Pull requests select from the restored record. Pushes to
+      what it ran. Pull requests select from the restored record,
+      unless `selection` is `shadow`. Pushes to
       the mainline run the full suite by default. With no recording
       to read, a pull request runs the test files that import a changed file. Needs `suite`. A red exit still
       reviews and saves, then fails the step with its code.
@@ -40,6 +41,15 @@ inputs:
       reviews the record a step before it left.
     required: false
     default: ''
+
+  selection:
+    description: >-
+      What a pull request does with the selection when `test` is given. `on`
+      runs only the tests it chooses. `shadow` runs every test, keeps what
+      selection would have run beside what failed, and adds one line to the
+      review; `variance trial report` reads what the pull requests kept.
+    required: false
+    default: 'on'
 
   fail-on-uncovered:
     description: >-
@@ -168,11 +178,33 @@ runs:
         VARIANCE_COMMAND: ${{ inputs.command }}
         VARIANCE_TEST: ${{ inputs.test }}
         PUSHED_KEY: ${{ steps.carry.outputs.pushed-key }}
+        SELECTION: ${{ inputs.selection }}
+        SUITE: ${{ inputs.suite }}
       run: |
+        case "$SELECTION" in
+          on | shadow) ;;
+          *) echo "::error title=selection::\`selection\` takes \`on\` or \`shadow\`, not \`$SELECTION\`."; exit 1 ;;
+        esac
         if [ -n "$PUSHED_KEY" ]; then
-          # shellcheck disable=SC2086
-          $VARIANCE_COMMAND index
-          export VARIANCE_AUTHORITY_SINCE=
+          if [ "$SELECTION" = shadow ]; then
+            # Unset, the runner runs every test.
+            unset VARIANCE_AUTHORITY_SINCE
+            row="$RUNNER_TEMP/variance-trial-$SUITE.json"
+            # Only the first attempt counts: a later one selects from a record
+            # that already holds the first one's failures.
+            if [ "${GITHUB_RUN_ATTEMPT:-1}" = 1 ]; then
+              # shellcheck disable=SC2086
+              if $VARIANCE_COMMAND index && $VARIANCE_COMMAND trial select --suite "$SUITE" --row "$row"; then
+                echo "trial=$row" >> "$GITHUB_OUTPUT"
+              else
+                echo '::warning title=selection trial::the selection was not kept, so the trial does not count this run. Every test still runs.'
+              fi
+            fi
+          else
+            # shellcheck disable=SC2086
+            $VARIANCE_COMMAND index
+            export VARIANCE_AUTHORITY_SINCE=
+          fi
         fi
         status=0
         bash --noprofile --norc -eo pipefail -c "$VARIANCE_TEST" || status=$?
@@ -277,6 +309,32 @@ runs:
         PAGE_URL: ${{ steps.upload-page.outputs.artifact-url }}
       run: |
         printf '\n[Coverage page](%s): every package and file, and what no suite loads.\n' "$PAGE_URL" | tee -a "$REVIEW/review.md" >> "$GITHUB_STEP_SUMMARY"
+
+    # After the review, whose file its line joins. A trial decides nothing, so
+    # what goes wrong here warns.
+    - name: keep what selection would have run
+      if: ${{ !cancelled() && inputs.from == '' && steps.test.outputs.trial != '' }}
+      shell: bash
+      env:
+        VARIANCE_COMMAND: ${{ inputs.command }}
+        REVIEW: ${{ steps.carry.outputs.review }}
+        ROW: ${{ steps.test.outputs.trial }}
+      run: |
+        # shellcheck disable=SC2086
+        if line=$($VARIANCE_COMMAND trial keep --row "$ROW"); then
+          [ ! -f "$REVIEW/review.md" ] || printf '\n%s\n' "$line" >> "$REVIEW/review.md"
+          printf '\n%s\n' "$line" >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo '::warning title=selection trial::what the tests did was not kept, so the trial does not count this run.'
+        fi
+
+    - name: upload the trial's row
+      if: ${{ !cancelled() && inputs.from == '' && steps.test.outputs.trial != '' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: variance-trial-${{ inputs.suite }}
+        path: ${{ steps.test.outputs.trial }}
 
     # A job that ran the pull request's code holds no write token: what would be
     # posted goes to a job with `from`, which runs none of it.

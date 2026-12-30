@@ -102,7 +102,7 @@ describe('the review a project with only unit tests puts on the pull request', (
   });
 
   it('takes only what a review reads, and states no verdict for a run that never happened', () => {
-    expect(Object.keys(action().inputs).sort()).toEqual(['against', 'badge', 'command', 'comment', 'coverage-page', 'fail-on-lost', 'fail-on-uncovered', 'from', 'github-token', 'suite', 'test']);
+    expect(Object.keys(action().inputs).sort()).toEqual(['against', 'badge', 'command', 'comment', 'coverage-page', 'fail-on-lost', 'fail-on-uncovered', 'from', 'github-token', 'selection', 'suite', 'test']);
     expect(action().outputs).toBeUndefined();
   });
 
@@ -119,6 +119,8 @@ describe('the review a project with only unit tests puts on the pull request', (
       'draw the coverage page',
       'upload the coverage page',
       'link the coverage page',
+      'keep what selection would have run',
+      "upload the trial's row",
       'hand the review on',
       'take the review',
       'say the review job handed nothing on',
@@ -141,7 +143,7 @@ describe('the review a project with only unit tests puts on the pull request', (
     });
 
     it('runs nothing of the carry around the tests when no `test` is named, so the review reads the record as before', () => {
-      for (const name of order.slice(1, 5).concat(order.slice(15, 18), order.slice(20))) expect(stepNamed(name).if).toContain("inputs.test != ''");
+      for (const name of order.slice(1, 5).concat(order.slice(17, 20), order.slice(22))) expect(stepNamed(name).if).toContain("inputs.test != ''");
     });
 
     it('restores the record the carry names for the suite, and the last push only on a pull request, which alone has one', () => {
@@ -165,13 +167,28 @@ describe('the review a project with only unit tests puts on the pull request', (
     });
 
     it("runs the adopter's command as a `run:` step would, and holds a red exit for the end, so the review and the saves still run", async () => {
-      expect(await ran('run the tests', { VARIANCE_TEST: 'echo ran\nexit 3' })).toMatchObject({ status: 0, printed: 'ran\n', output: 'exit-code=3\n' });
-      expect((await ran('run the tests', { VARIANCE_TEST: 'false\necho not reached' })).output).toBe('exit-code=1\n');
+      expect(await ran('run the tests', { SELECTION: 'on', VARIANCE_TEST: 'echo ran\nexit 3' })).toMatchObject({ status: 0, printed: 'ran\n', output: 'exit-code=3\n' });
+      expect((await ran('run the tests', { SELECTION: 'on', VARIANCE_TEST: 'false\necho not reached' })).output).toBe('exit-code=1\n');
       expect(stepNamed('run the tests').env).toMatchObject({ VARIANCE_TEST: '${{ inputs.test }}' });
       const failing = stepNamed('fail on the tests');
       expect(failing.if).toBe("${{ !cancelled() && inputs.from == '' && inputs.test != '' && steps.test.outcome == 'success' && steps.test.outputs.exit-code != '0' }}");
       expect(failing.env).toMatchObject({ CODE: '${{ steps.test.outputs.exit-code }}' });
       expect((await ran('fail on the tests', { CODE: '3' })).status).toBe(3);
+    });
+
+    it('runs every test in a trial of selection, whatever the trial itself does', async () => {
+      const shadow = { SELECTION: 'shadow', SUITE: 'unit', PUSHED_KEY: 'key', VARIANCE_AUTHORITY_SINCE: 'left by the job', VARIANCE_TEST: 'echo "since ${VARIANCE_AUTHORITY_SINCE-unset}"' };
+      expect(await ran('run the tests', shadow)).toMatchObject({ status: 0, printed: 'since unset\n' });
+      expect((await ran('run the tests', shadow)).said[1]).toMatch(/^trial select --suite unit --row .*variance-trial-unit\.json$/u);
+      expect(await ran('run the tests', { ...shadow, SELECTION: 'on' })).toMatchObject({ status: 0, printed: 'since \n' });
+      expect((await ran('run the tests', { ...shadow, SELECTION: 'off' })).status).toBe(1);
+      const broken = await ran('run the tests', { ...shadow, VARIANCE_COMMAND: 'false' });
+      expect(broken).toMatchObject({ status: 0, output: 'exit-code=0\n' });
+      expect(broken.printed).toMatch(/^::warning title=selection trial::.*\nsince unset\n$/u);
+      // A second attempt selects from a record that holds the first one's failures.
+      expect(await ran('run the tests', { ...shadow, GITHUB_RUN_ATTEMPT: '2' })).toMatchObject({ status: 0, said: [''], printed: 'since unset\n' });
+      expect(action().inputs['selection']).toMatchObject({ default: 'on' });
+      expect(stepNamed("upload the trial's row")).toMatchObject({ 'continue-on-error': true, with: { name: 'variance-trial-${{ inputs.suite }}' } });
     });
 
     it("compares with the record the take set aside, unless the workflow named one", () => {

@@ -1,0 +1,86 @@
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseArgs } from '../parse.js';
+import type { ParsedTrial } from '../trial-args.js';
+import type { Gh } from './gh.js';
+import { git } from './review-fixture.js';
+import { runTrial } from './trial.js';
+
+const DAY = 86_400_000;
+const ago = (days: number): string => new Date(Date.now() - days * DAY).toISOString();
+const row = (pull: number) => ({
+  format: 1, version: '1.0.0', suite: 'unit', pull, run: String(pull), at: ago(1),
+  selection: { skip: [] }, ran: { 'a.test.ts': 1 }, failed: [],
+});
+
+async function project() {
+  const cwd = await mkdtemp(join(tmpdir(), 'va-trial-'));
+  git(cwd, ['init', '-q']);
+  await writeFile(join(cwd, 'variance.config.json'), '{"suites":{"unit":{"kind":"unit"}}}\n');
+  git(cwd, ['add', '-A']);
+  git(cwd, ['commit', '-qm', 'first']);
+  let printed = '';
+  const trial = async (words: readonly string[], exec?: Gh) => {
+    await runTrial(parseArgs(['trial', ...words]) as ParsedTrial, { out: (text) => { printed += text; }, err: () => {} }, { cwd, env: {}, ...(exec === undefined ? {} : { exec }) });
+    return printed;
+  };
+  return { cwd, trial };
+}
+
+describe('variance trial', () => {
+  it.each([
+    [['trial'], 'needs select, keep or report'],
+    [['trial', 'keep'], 'needs --row'],
+    [['trial', 'keep', '--row', 'a', '--suite', 'unit'], 'takes no --suite'],
+    [['trial', 'report', '--since', '3 weeks ago'], 'takes days or weeks'],
+    [['trial', 'report', 'row.json'], 'row.json'],
+  ])('refuses %j', (words, why) => {
+    expect(() => parseArgs(words)).toThrow(why);
+  });
+
+  it('says why a run whose tests left no record is not counted, and never that nothing failed', async () => {
+    const { cwd, trial } = await project();
+    await trial(['select', '--suite', 'unit', '--row', 'out/row.json']);
+    expect(await trial(['keep', '--row', 'out/row.json'])).toContain('this run is not counted, because the tests left no record of this run');
+    const kept = JSON.parse(await readFile(join(cwd, 'out/row.json'), 'utf8')) as Record<string, unknown>;
+    expect(kept).not.toHaveProperty('failed');
+    expect(kept).toHaveProperty('unread');
+  });
+
+  it('refuses a file that is no row', async () => {
+    const { cwd, trial } = await project();
+    await writeFile(join(cwd, 'other.json'), '{}');
+    await expect(trial(['keep', '--row', 'other.json'])).rejects.toThrow('holds no row of a selection trial');
+  });
+
+  it('downloads the rows of the window, and says which expired or could not be read', async () => {
+    const { trial } = await project();
+    const listed = [
+      { id: 1, expired: false, created_at: ago(1) }, { id: 2, expired: false, created_at: ago(2) },
+      { id: 3, expired: true, created_at: ago(3) }, { id: 4, expired: false, created_at: ago(20) },
+    ].map(({ id, ...one }) => ({ ...one, workflow_run: { id } }));
+    const asked: string[] = [];
+    const exec: Gh = async (args) => {
+      if (args[0] === 'api') return { stdout: JSON.stringify({ artifacts: listed }) };
+      const run = args[2]!;
+      asked.push(run);
+      if (run === '2') throw new Error('gone');
+      const into = args[args.indexOf('--dir') + 1]!;
+      await mkdir(into, { recursive: true });
+      await writeFile(join(into, 'row.json'), JSON.stringify(row(Number(run))));
+      return { stdout: '' };
+    };
+    const report = await trial(['report'], exec);
+    expect(asked).toEqual(['1', '2']);
+    expect(report).toContain('1 pull request, 1 run');
+    expect(report).toContain('1 more expired on GitHub');
+    expect(report).toContain('1 more could not be read');
+  });
+
+  it('says what keeps a row when the window holds none', async () => {
+    const { trial } = await project();
+    await expect(trial(['report', '--since', '1w'], async () => ({ stdout: '{"artifacts":[]}' }))).rejects.toThrow('no run of the last 1w kept an artifact named variance-trial-unit');
+  });
+});
