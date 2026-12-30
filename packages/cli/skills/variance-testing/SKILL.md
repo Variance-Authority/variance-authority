@@ -255,10 +255,12 @@ other: open the place it names. What differs between readings of one side is
 counted on the last line and is not the cause.
 [story](../variance-authority/references/story.md)
 
+One green run does not show that a test that failed on some runs is fixed:
+[count the repeats](#a-flaky-test-is-fixed-how-many-repeats-show-it).
+
 ## A flaky test is fixed: how many repeats show it
 
-One green run does not show that a flake is fixed: a test that fails 1 run in 20
-passes the other 19 with nothing changed.
+A test that fails 1 run in 20 passes the other 19 with nothing changed.
 
 1. Before the fix, repeat the test under the conditions that made it fail: the
    same files beside it, the same order and number of workers, the same machine
@@ -270,8 +272,8 @@ passes the other 19 with nothing changed.
    counted by the failures and multiply by three: 5 failures in 100 runs is 60
    repeats. A test that really fails 1 run in 20 passes all 60 less than 1 time
    in 20.
-3. If one run fails, the fix is not complete: compare that failure with a pass,
-   as the table above says.
+3. If one run fails, the test has another cause, or what you changed was not the
+   cause: compare that failure with a pass, as the table above says.
 
 Skipping the test is not a fix: the cause is still in the code, and nothing
 checks that behaviour any more.

@@ -768,7 +768,8 @@ A test that fails 1 run in 20 passes the other 19 with nothing fixed, so one
 green run after a fix does not show that the fix works. How many green runs you
 need depends on how often the test failed.
 
-**Count before the fix.** Repeat the test under the conditions that made it fail:
+**Count before the fix.** [Repeat the test](#which-of-the-two-it-is) under the
+conditions that made it fail:
 the same files beside it, the same order, the same number of workers, the same
 machine or load, and retries off. Go on until several runs have failed: the more
 failures you count, the closer the rate is. If none fails, make more runs before
