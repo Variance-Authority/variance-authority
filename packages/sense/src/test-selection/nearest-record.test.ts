@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
-import { cachedSuite } from './record-location.js';
+import { cachedSuite, isRecordFile } from './record-location.js';
 import { nearestRecord } from './nearest-record.js';
 
 const temporary: string[] = [];
@@ -72,5 +72,15 @@ describe('the suite of a cached record', () => {
     expect(cachedSuite('suites/unit/coverage.bin')).toBe('unit');
     expect(cachedSuite('ran/variance-slice-unit/digest/suites/unit/coverage.bin')).toBe('unit');
     expect(cachedSuite('coverage.bin')).toBeUndefined();
+  });
+});
+
+describe('a record in a copied cache', () => {
+  it('is known in every layout a cache keeps, and nothing beside it is one', () => {
+    expect(isRecordFile('variance-shard-1/key/coverage.bin')).toBe(true);
+    expect(isRecordFile('variance-shard-1/key/suites/unit/coverage.bin')).toBe(true);
+    expect(isRecordFile('variance-shard-1/key/share/read/unit/0a1b2c/coverage.bin')).toBe(true);
+    expect(isRecordFile('variance-shard-1/key/suites/unit/runs.json')).toBe(false);
+    expect(isRecordFile('variance-shard-1/key/old-coverage.bin')).toBe(false);
   });
 });

@@ -11,7 +11,7 @@
 
 // compass: variance-authority.reach
 
-import { relative, resolve, sep } from 'node:path';
+import { basename, relative, resolve, sep } from 'node:path';
 import { repositoryLayers } from './cache-layers.js';
 import { declaredSuite } from './suites.js';
 
@@ -92,6 +92,11 @@ export function recordFileFor(
 export function cachedRecord(file: string, root: string, cacheRoot?: string): string | undefined {
   const inside = relative(repositoryLayers(root, cacheRoot).top, file).split(sep).join('/');
   return inside === 'coverage.bin' || /^suites\/[^/]+\/coverage\.bin$/u.test(inside) ? inside : undefined;
+}
+
+/** Whether `file` is a record, by its path inside a layer or a copied cache: a suite's, the one of no suite, or one fetched for reading. */
+export function isRecordFile(file: string): boolean {
+  return basename(file) === 'coverage.bin';
 }
 
 /** The suite whose run wrote `file`, inside a layer or a copied cache (a CI artifact): none for the one record. */

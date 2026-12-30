@@ -129,13 +129,16 @@ async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<{ re
   if (id === undefined) return { none: witness.missing };
   const proof = witness.prove === undefined ? undefined : await witness.prove(id);
   if (proof !== undefined && 'none' in proof) return proof;
-  const { cachedSuite } = await import('@variance-authority/sense/record-location');
-  // `share` publishes suites' records alone.
-  const isRecord = (path: string): boolean => cachedSuite(path) !== undefined;
-  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue', isRecord }, exec);
+  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue' }, exec);
   if ('none' in got) return got;
   try {
-    const refused = proof === undefined ? undefined : await restated(got.dir, got.files, id, proof, asked.commit);
+    const { cachedSuite } = await import('@variance-authority/sense/record-location');
+    // `share` publishes suites' records alone.
+    const files = got.files.filter((file) => cachedSuite(file) !== undefined);
+    const refused =
+      files.length === 0 ? `run ${id} kept no suite's record in its artifacts named ${asked.pattern}`
+      : proof === undefined ? undefined
+      : await restated(got.dir, files, id, proof, asked.commit);
     if (refused === undefined) return { dir: got.dir, ...(proof === undefined ? {} : { from: proof.from }) };
     await rm(got.dir, { recursive: true, force: true });
     return { none: refused };

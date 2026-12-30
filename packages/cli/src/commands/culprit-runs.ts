@@ -2,7 +2,6 @@
 /** The red run `culprit` is asked about, and the last green run before it, from the GitHub CLI and git. */
 
 import { rm } from 'node:fs/promises';
-import { basename } from 'node:path';
 import { firstParentChangesBetween, type CommitChange } from '@variance-authority/sense/checkout';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { recordedFailures, type RecordedFailure } from '@variance-authority/sense/recorded';
@@ -97,7 +96,7 @@ export async function hasFailed(root: string, { id, repo, going }: RedRun, exec:
 
 /** What the records the run made say failed, one entry a file, in code-unit order. A cache the run restored can put an earlier commit's records beside them. */
 export async function failuresOf(root: string, { id, repo, red, going }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
-  const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records', isRecord: (path) => basename(path) === 'coverage.bin' }, exec);
+  const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records' }, exec);
   if ('none' in got) throw new OperatorError(got.none);
   const byFile = new Map<string, RecordedFailure>();
   let others = 0;

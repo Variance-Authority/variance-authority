@@ -82,7 +82,7 @@ describe('recordsFromQueue', () => {
       return { stdout: '' };
     });
 
-    expect(got).toEqual({ none: `run 7 kept no record in its artifacts named p; ${NO_MERGE}` });
+    expect(got).toEqual({ none: `run 7 kept no suite's record in its artifacts named p; ${NO_MERGE}` });
   });
 
   it('refuses outside a GitHub Actions run, which names the repository and the workflow', async () => {
