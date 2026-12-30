@@ -360,7 +360,7 @@ describe('the output the host reads', () => {
   it('refuses a path with a line break, which would write an output of its own', () => {
     const plan = carryPlan({ direction: 'restore', root, config: project({ images: '/r/x\nreport-key=forged' }), run: PULL, mainlines: MAIN });
 
-    expect(() => githubOutput(plan)).toThrow(/line break/);
+    expect(() => githubOutput(plan)).toThrow(/a step's output holds a line break/);
   });
 
   it('names the store a commit-back stages, whoever carries it, and no store the checkout does not hold', () => {

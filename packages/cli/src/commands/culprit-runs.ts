@@ -11,7 +11,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { OperatorError } from '../exit.js';
 import { asOperator } from '../as-operator.js';
 import { gitIn, short, type Git } from '../merge-spelling.js';
-import { ghFailed, type Gh } from './gh.js';
+import { actions, type Gh } from './gh.js';
 import { runOf } from './review-from-run.js';
 import { recordsOfRun } from './run-records.js';
 import { commitPoint, renamedSince, rootConfigAt } from './since.js';
@@ -47,19 +47,10 @@ interface JobFacts {
 
 const PER_PAGE = 100;
 
-/** Reads what GitHub Actions answers at `path`. */
-async function actions<T>(root: string, repo: string | undefined, path: string, exec: Gh): Promise<T> {
-  try {
-    return JSON.parse((await exec(['api', `repos/${repo ?? '{owner}/{repo}'}/actions/${path}`], { cwd: root })).stdout) as T;
-  } catch (error) {
-    throw new OperatorError(ghFailed(error, `gh api actions/${path}`, '--run'));
-  }
-}
-
 /** Reads the run `text` names and finds the last green one before it. */
 export async function redRun(root: string, text: string, exec: Gh): Promise<RedRun> {
   const { id, repo } = runOf(text, '--run');
-  const api = <T>(path: string): Promise<T> => actions<T>(root, repo, path, exec);
+  const api = <T>(path: string): Promise<T> => actions<T>({ root, repo, flag: '--run' }, path, exec);
   const run = await api<RunFacts>(`runs/${id}`);
   // A run has no conclusion until its last job ends, and a job that failed asks before that.
   if (run.conclusion !== null && run.conclusion !== 'failure') throw new OperatorError(`run ${id} did not fail: its conclusion is ${run.conclusion}`);
@@ -91,7 +82,7 @@ export async function redRun(root: string, text: string, exec: Gh): Promise<RedR
 export async function hasFailed(root: string, { id, repo, going }: RedRun, exec: Gh): Promise<void> {
   if (going !== true) return;
   for (let page = 1; ; page += 1) {
-    const { jobs } = await actions<{ jobs: readonly JobFacts[] }>(root, repo, `runs/${id}/jobs?per_page=${PER_PAGE}&page=${page}`, exec);
+    const { jobs } = await actions<{ jobs: readonly JobFacts[] }>({ root, repo, flag: '--run' }, `runs/${id}/jobs?per_page=${PER_PAGE}&page=${page}`, exec);
     if (jobs.some(({ conclusion, steps = [] }) => [conclusion, ...steps.map((step) => step.conclusion)].includes('failure'))) return;
     if (jobs.length < PER_PAGE) throw new OperatorError(`run ${id} still goes, and no job of it has failed so far`);
   }

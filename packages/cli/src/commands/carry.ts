@@ -50,7 +50,7 @@ import type { Mainlines } from '../share-lines.js';
 import type { Config } from '../config.js';
 import { loadConfig } from '../config-load.js';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
-import { hostRunOf, lineOf, pullOf, type HostRun } from '../host-run.js';
+import { hostRunOf, lineOf, outputLine, pullOf, refuseNewline, type HostRun } from '../host-run.js';
 import { projectSegment } from '../project-segment.js';
 import { acceptedLayer } from './carry-accepted.js';
 
@@ -355,8 +355,7 @@ function savesRecording(run: HostRun, line: string | undefined, mainlines: Mainl
 export function githubOutput(plan: CarryPlan): string {
   const lines: string[] = [];
   const one = (name: string, value: string): void => {
-    refuseNewline(value);
-    lines.push(`${name}=${value}`);
+    lines.push(outputLine(name, value));
   };
   const many = (name: string, values: readonly string[]): void => {
     values.forEach(refuseNewline);
@@ -460,9 +459,3 @@ export async function runCarry(
  * every key begins `variance-`.
  */
 const DELIMITER = 'VARIANCE_CARRY_END';
-
-function refuseNewline(value: string): void {
-  // `$GITHUB_OUTPUT` is read line by line, so a newline in a path would let a
-  // file name write an output of its own.
-  if (/[\r\n]/u.test(value)) throw new Error(`a carried path holds a line break, which $GITHUB_OUTPUT cannot carry: ${JSON.stringify(value)}`);
-}

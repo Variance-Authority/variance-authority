@@ -151,12 +151,16 @@ variance reach --since origin/main              # files a diff reaches over impo
   compared selects no test and is named, and the rest of the change selects as it
   would without it. Only a changed `before` file runs the
   whole suite.
-- **To try `select` before it skips anything**, ask it first in a job that still
-  runs the whole suite, keep its `--format json`, and check each failed test
-  file against `skip`: a failure in `skip` is a miss, and `widened` set means
-  a `before` file changed and everything runs. The run records itself, so ask before it. The
-  CLI answers one change and keeps nothing across pull requests; zero misses
-  carries a bound ([what a skipped test promises](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
+- **To try selection before it skips anything**, write the review action's
+  `test` as `npx --no-install variance trial run --suite <name> -- <test command>`: pull requests
+  run the whole suite, and `variance trial
+  report --suite <name>` says what selection would have skipped, each failure it
+  would have missed, and the bound on the miss rate
+  ([what a trial says](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
+  Without that action, ask `select` first in a job that still runs the whole suite,
+  keep its `--format json`, and check each failed test file against `skip`: a
+  failure in `skip` is a miss, and `widened` set means a `before` file changed and
+  everything runs. The run records itself, so ask before it.
 - **`select` flags.** `--suite <name>` names the record, and is required when
   the root config declares more than one suite. `--since <ref>` is the base when
   the recording names no commit. `--execution <journey file>` reads that file

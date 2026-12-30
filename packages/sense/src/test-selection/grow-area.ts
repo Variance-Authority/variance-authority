@@ -14,7 +14,7 @@
  * says where each cited case is declared once this answers.
  */
 
-import { append, include } from '@variance-authority/core/append';
+import { append, groupBy, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { declaredCaseKey, outermostOf, reachOf, type Reach, type ReachRecord } from './range-state.js';
 import { functionsUnder, regionsUnder } from './source-target.js';
@@ -470,13 +470,4 @@ function touch(rows: readonly Row[], functions: readonly string[] | undefined): 
     for (const { row, kind, name } of inFile) if (kind !== 'module' && scopes.has(name)) row.touched = true;
   }
   return (functions ?? []).filter((scope) => functionsUnder(named, scope).length === 0);
-}
-
-function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): Map<string, Item[]> {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    append(groups, key, item);
-  }
-  return groups;
 }

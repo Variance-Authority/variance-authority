@@ -92,25 +92,16 @@ let toldDistance = false;
 /** Vitest and node:test supply the full collection. Without it the budget prices known tests. */
 export type ReadSelection = (collected?: readonly string[]) => Promise<SuiteSelection>;
 
+/** What the environment asks of a selection, in the words `selectSuite` takes. */
+export type AskedEnvironment = Pick<Parameters<Selector['selectSuite']>[0], 'since' | 'atDistance' | 'placeAtDistance' | 'grain' | 'ranAt' | 'budget' | 'reading'>;
+
 /**
- * What the run is handed, or `undefined` when the environment asks for no
- * selection. A distance that is not a range throws while the configuration
- * loads, so a typo fails the run rather than running another leg.
+ * What the environment asks for, or `undefined` when it asks for no selection.
+ * A value that cannot be read throws, so a typo never selects other tests.
  */
-export function selectionFrom(
-  env: NodeJS.ProcessEnv,
-  request: SelectionRequest,
-  say: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
-): ReadSelection | undefined {
+export function askedOf(env: NodeJS.ProcessEnv): AskedEnvironment | undefined {
   const since = env['VARIANCE_AUTHORITY_SINCE'];
-  const distance = env['VARIANCE_AUTHORITY_AT_DISTANCE'];
-  if (since === undefined) {
-    if (distance !== undefined && !toldDistance) {
-      say('variance-authority: VARIANCE_AUTHORITY_AT_DISTANCE is read beside VARIANCE_AUTHORITY_SINCE, which is not set, so every file runs');
-    }
-    toldDistance ||= distance !== undefined;
-    return undefined;
-  }
+  if (since === undefined) return undefined;
   const grain = env['VARIANCE_AUTHORITY_GRAIN'];
   if (grain !== undefined && grain !== 'file' && grain !== 'case') {
     throw new Error(`VARIANCE_AUTHORITY_GRAIN=${grain} is not a grain: write \`case\` to skip the cases a change did not reach, or \`file\``);
@@ -119,6 +110,7 @@ export function selectionFrom(
   if (ranAt !== undefined && ranAt !== '' && since === '') {
     throw new Error(`VARIANCE_AUTHORITY_RAN_AT=${ranAt} names the pull request a merge queue merged onto VARIANCE_AUTHORITY_SINCE, which is empty: set it to the base the queue merged onto`);
   }
+  const distance = env['VARIANCE_AUTHORITY_AT_DISTANCE'];
   const leg = distance === undefined ? undefined : distanceRange(distance);
   if (distance !== undefined && leg === undefined) {
     throw new Error(
@@ -143,19 +135,44 @@ export function selectionFrom(
         'write the hops of every wave the shard runs, such as `0-` for a near and a far wave',
     );
   }
+  return {
+    ...(since === '' ? {} : { since }),
+    ...(leg === undefined ? {} : { atDistance: { ...leg, by: 'environment' } }),
+    ...(leg === undefined || span === undefined ? {} : { placeAtDistance: span }),
+    ...(grain === 'case' ? { grain } : {}),
+    ...(ranAt === undefined || ranAt === '' ? {} : { ranAt }),
+    ...(budget === undefined ? {} : { budget }),
+    ...(reading === undefined ? {} : { reading }),
+  };
+}
+
+/**
+ * What the run is handed, or `undefined` when the environment asks for no
+ * selection. A distance that is not a range throws while the configuration
+ * loads, so a typo fails the run rather than running another leg.
+ */
+export function selectionFrom(
+  env: NodeJS.ProcessEnv,
+  request: SelectionRequest,
+  say: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
+): ReadSelection | undefined {
+  const asked = askedOf(env);
+  if (asked === undefined) {
+    const distance = env['VARIANCE_AUTHORITY_AT_DISTANCE'];
+    if (distance !== undefined && !toldDistance) {
+      say('variance-authority: VARIANCE_AUTHORITY_AT_DISTANCE is read beside VARIANCE_AUTHORITY_SINCE, which is not set, so every file runs');
+    }
+    toldDistance ||= distance !== undefined;
+    return undefined;
+  }
   return async (collected) => {
     const { selectSuite } = await selector(request.from ?? request.root);
     return selectSuite({
       root: request.root,
-      ...(since === '' ? {} : { since }),
+      ...asked,
       ...(request.suite === undefined ? {} : { suite: request.suite }),
-      ...(leg === undefined ? {} : { atDistance: { ...leg, by: 'environment' } }),
-      ...(leg === undefined || span === undefined ? {} : { placeAtDistance: span }),
-      ...(grain === 'case' ? { grain } : {}),
       ...(request.beneath?.() === true ? { beneath: true } : {}),
-      ...(ranAt === undefined || ranAt === '' ? {} : { ranAt }),
-      ...(budget === undefined ? {} : { budget, ...(collected === undefined ? {} : { collected }) }),
-      ...(reading === undefined ? {} : { reading }),
+      ...(asked.budget === undefined || collected === undefined ? {} : { collected }),
     });
   };
 }

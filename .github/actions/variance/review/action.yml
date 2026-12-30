@@ -32,7 +32,8 @@ inputs:
       as `npx jest` or `pnpm exec jest`. Given it, the action restores the
       record of the suite `suite` names and the pull request's last push,
       sets the mainline's record aside, runs the command, reviews, and saves
-      what it ran. Pull requests select from the restored record. Pushes to
+      what it ran. Pull requests select from the restored record,
+      unless the command is `variance trial run -- <command>`. Pushes to
       the mainline run the full suite by default. With no recording
       to read, a pull request runs the test files that import a changed file. Needs `suite`. A red exit still
       reviews and saves, then fails the step with its code.
@@ -277,6 +278,26 @@ runs:
         PAGE_URL: ${{ steps.upload-page.outputs.artifact-url }}
       run: |
         printf '\n[Coverage page](%s): every package and file, and what no suite loads.\n' "$PAGE_URL" | tee -a "$REVIEW/review.md" >> "$GITHUB_STEP_SUMMARY"
+
+    # What `variance trial run` in `test` wrote to the step's outputs. After the
+    # review, whose file the line joins.
+    - name: say what selection would have run
+      if: ${{ !cancelled() && inputs.from == '' && steps.test.outputs.trial-line != '' }}
+      shell: bash
+      env:
+        REVIEW: ${{ steps.carry.outputs.review }}
+        LINE: ${{ steps.test.outputs.trial-line }}
+      run: |
+        [ ! -f "$REVIEW/review.md" ] || printf '\n%s\n' "$LINE" >> "$REVIEW/review.md"
+        printf '\n%s\n' "$LINE" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: upload the trial's row
+      if: ${{ !cancelled() && inputs.from == '' && steps.test.outputs.trial != '' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.test.outputs.trial-artifact }}
+        path: ${{ steps.test.outputs.trial }}
 
     # A job that ran the pull request's code holds no write token: what would be
     # posted goes to a job with `from`, which runs none of it.

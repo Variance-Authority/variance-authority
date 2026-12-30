@@ -20,6 +20,7 @@ export {
   type TimedTestFile,
 } from '../recorded-durations.js';
 export { recordedFailures, type RecordedFailure } from '../recorded-failures.js';
+export { recordedSince, type RecordedSince } from '../recorded-since.js';
 export type { DurationScope, ScopeCounts } from '../recorded-scope.js';
 export {
   recordedTrace, type RecordedTrace, type TracedCase, type TracedFile, type TracedPhase,

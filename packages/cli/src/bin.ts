@@ -95,6 +95,10 @@ export async function main(
       const { runCulprit } = await import('./commands/culprit.js');
       return await runCulprit(parsed, streams);
     }
+    if (parsed.command === 'trial') {
+      const { runTrial } = await import('./commands/trial.js');
+      return await runTrial(parsed, streams);
+    }
     // Loaded here and not above: the version and the help answer without a
     // command, and every module a command needs is a module they would wait on.
     const [{ settleFollowUps }, { answerConfigless, constantAnswer, daemonAnswer, withoutConfig }] = await Promise.all([

@@ -15,7 +15,7 @@ import { beyondReach, type BeyondReach, type Relations } from '@variance-authori
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { wholeEntry, withoutFiles, type Stand } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
-import { listed, many } from './prose-counts.js';
+import { listed, many, mostFirst } from './prose-counts.js';
 
 /**
  * A lockfile or a manifest that moved since the tests ran, as the files it
@@ -87,7 +87,7 @@ export function installReached(
     .map((name) => ({ name, files: reachedBy(name) }))
     .sort((left, right) => right.files.length - left.files.length || codeUnitOrder(left.name, right.name));
   const named = packages.map(({ name, files }) => {
-    const imported = mostFirst(files.map((file) => chains.get(file)!.at(-1)!).filter((last) => last !== name));
+    const imported = mostFirst(files.map((file) => chains.get(file)!.at(-1)!).filter((last) => last !== name)).map(([last]) => last);
     // One importer per package: a list inside the list of packages reads as more packages.
     if (imported.length === 0) return name;
     return `${name} through ${imported[0]}${imported.length === 1 ? '' : ` and ${many(imported.length - 1, 'other')}`}`;
@@ -139,13 +139,6 @@ export function installReached(
  */
 function entries(named: readonly string[]): string {
   return named.length <= 3 ? named.join('; ') : `${named.slice(0, 3).join('; ')}; and ${named.length - 3} more`;
-}
-
-/** Each distinct name once, the most frequent first. */
-function mostFirst(names: readonly string[]): readonly string[] {
-  const counts = new Map<string, number>();
-  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
-  return [...counts].sort(([l, a], [r, b]) => b - a || codeUnitOrder(l, r)).map(([name]) => name);
 }
 
 /** An install comparison that was made, or `undefined` for one there was nothing to make. */

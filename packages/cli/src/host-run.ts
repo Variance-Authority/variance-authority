@@ -1,4 +1,4 @@
-/** What GitHub Actions says about the run a command is in, read once from the environment. */
+/** What GitHub Actions says about the run a command is in, read once from the environment, and how a step hands it an output. */
 
 // compass: variance-authority.retention
 
@@ -48,4 +48,17 @@ export function lineOf(run: HostRun): string | undefined {
 export function pullOf(run: HostRun): string | undefined {
   const pull = run.event === 'pull_request' ? /^refs\/pull\/(\d+)\/merge$/u.exec(run.ref ?? '')?.[1] : undefined;
   return pull === undefined ? undefined : `pr-${pull}`;
+}
+
+/** One output of a step, as `$GITHUB_OUTPUT` reads it. */
+export function outputLine(name: string, value: string): string {
+  refuseNewline(value);
+  return `${name}=${value}`;
+}
+
+/** Refuses a value the outputs file would read as more than one line. */
+export function refuseNewline(value: string): void {
+  // `$GITHUB_OUTPUT` is read line by line, so a newline in a path would let a
+  // file name write an output of its own.
+  if (/[\r\n]/u.test(value)) throw new Error(`a step's output holds a line break, which $GITHUB_OUTPUT cannot carry: ${JSON.stringify(value)}`);
 }

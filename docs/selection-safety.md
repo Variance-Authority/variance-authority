@@ -405,12 +405,99 @@ before and did not touch what you changed.
 ## Try it before it skips anything
 
 You can watch selection on your own pull requests before it leaves out a single
-test file. Keep running the whole suite, ask `variance select` what it would
-have run for the same change, and compare the answer with the test files that
-failed. Nothing in CI is skipped, so the cost is the whole run you already pay.
-The answer reads the mainline's record, so the run needs no recording of its
-own; if your job records anyway, [what that costs](selecting.md#what-recording-costs-while-the-suite-runs)
-is measured.
+test file. In a trial, every pull request still runs the whole suite. Beside what
+failed, each run keeps the test files selection would have run, and after two
+weeks one command compares them. The cost is the whole run you already pay and
+what recording adds to it: [6.5% on a suite of about three minutes](selecting.md#what-recording-costs-while-the-suite-runs).
+
+The [review action](review-coverage.md#add-the-job) runs the trial, in the
+workflow that page sets up. Its `test` input is your test command, so the step
+takes the place of the one that runs your tests now; keep both and you pay for
+the suite twice. There, a plain test command skips tests on pull requests from the
+start, so put `variance trial run` in front of it:
+
+```yaml
+- uses: Variance-Authority/action/review@v1
+  with:
+    suite: unit
+    test: npx --no-install variance trial run --suite unit -- npx jest
+```
+
+`variance trial run` works out what selection would choose, then runs your command
+with selection off, and the step passes or fails as your command does. When
+`test` holds several commands, put it in front of the one that runs the tests.
+
+Run the whole suite in one job while the trial lasts. Shards of one suite keep
+their runs under one name, so only one shard's run reaches the report, and a
+failure in another is lost.
+
+Leave out any option that stops the run at its first failure, such as `--bail`:
+a skipped file that never finished can show no miss.
+
+Unset `VARIANCE_AUTHORITY_GRAIN`, `VARIANCE_AUTHORITY_AT_DISTANCE` and
+`VARIANCE_AUTHORITY_BUDGET` in the job as well. Each runs less than the test files
+selection chooses, and the trial counts whole files, so with one of them set the
+run says so and is not counted.
+
+Let the workflow run on your main branch once before you count: selection compares
+a pull request with the recording that run leaves. Until there is one, imports
+choose the tests, and the report counts those pull requests as having fallen back.
+
+The review on each pull request gains one line, and nothing else your team sees
+changes:
+
+```text
+Selection trial: selection would have run 14 of 212 test files, 9.4 s of 171.2 s. All 212 ran.
+```
+
+Then read the trial from a checkout that has [the command line](start-cli.md), with the
+[GitHub CLI](https://cli.github.com/) signed in:
+
+```bash
+variance trial report --suite unit
+```
+
+It downloads what each pull request kept, runs no test, and says:
+
+- the share of the test files that ran and of the test time selection would have skipped;
+- how many pull requests [fell back](#what-each-doubt-prints) to the whole suite
+  or to the tests that import the change, and why;
+- every test file that failed, and whether selection would have run it. One it
+  would have skipped is a **miss**, named with its pull request and its tests:
+  `Missed: #412 test/cart.test.ts: adds an item (status change)`;
+- the share of failing pull requests with a miss, and how high the real share
+  can still be at 95% confidence.
+
+When the bound is low enough for you, remove `variance trial run` and its `--`
+from the test command: pull requests then run only what selection chooses, and the
+whole run on your main branch catches what they miss.
+[The reference](cli-reference.md#trial-what-selection-would-have-skipped) covers
+other windows and how each run is counted.
+
+What this path cannot tell you:
+
+- **Zero misses is not proof.** Most pull requests fail nothing, and only a
+  failing one can show a miss. With no misses in 30 failing pull requests, the
+  rate could still be as high as one in ten at 95% confidence; 300 bring that
+  bound to one in a hundred. Report a miss count with the number it was counted
+  over, never alone.
+- **It reads whole test files.** Selection names files; whether a failing case
+  inside a selected file was one the edit reached is a question for
+  [`variance covering`](agent-code-review.md), one change at a time.
+- **It cannot tell whether the pull request caused a failure.** A test that fails
+  at random, or already fails on your main branch, counts as a miss when it is in
+  a skipped file, so open each miss before you judge by it.
+- **Later pushes start from a fresher record.** In a trial, the first push records
+  the whole suite, and the second selects against that. With selection on, the
+  skipped test files keep the record of the main branch's run, so the first push of
+  a pull request is the closest to real use.
+
+### Without the review action
+
+Where the review action does not run, as on another CI, keep running the whole
+suite, ask `variance select` what it would have run for the same change, and
+compare the answer with the test files that failed. It answers one change, so
+saving each answer and counting over a window is yours to do.
 
 Ask first, then run. A run that records lays its own record over the checkout
 ([each run moves the starting point](test-an-edit.md#each-run-moves-the-starting-point)),
@@ -447,20 +534,6 @@ means a `before` file changed. `skipping N of M test files recorded whole: none
 covered a changed line` means the record answered. Count how often each appears:
 a team whose pull requests mostly change `before` files would save little,
 however few misses it sees.
-
-What this path cannot tell you:
-
-- **Zero misses is not proof.** Most pull requests fail nothing, and only a
-  failing one can show a miss. With no misses in 30 failing pull requests, the
-  rate could still be as high as one in ten at 95% confidence; 300 bring that
-  bound to one in a hundred. Report a miss count with the number it was counted
-  over, never alone.
-- **It reads whole test files.** `select` names files; whether a failing case
-  inside a selected file was one the edit reached is a question for
-  [`variance covering`](agent-code-review.md), one change at a time.
-- **It keeps nothing for you.** `variance select` answers one change. Saving
-  each `selection.json`, joining it to that run's failures and counting over a
-  window is yours to do.
 
 ## What each doubt prints
 
