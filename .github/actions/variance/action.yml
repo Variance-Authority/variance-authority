@@ -466,6 +466,10 @@ runs:
         if $VARIANCE_COMMAND "${args[@]}"; then code=0; else code=$?; fi
 
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        # A 0 or a 1 is a verdict, and only a run that happened gives one. The
+        # steps below ask this and never the code: a step that did not run leaves
+        # no output, and GitHub reads a missing one as equal to '0'.
+        if [ "$code" = 0 ] || [ "$code" = 1 ]; then echo "happened=true" >> "$GITHUB_OUTPUT"; fi
         # What the code means: under the flag a change is 0, and a 1 is a hole.
         echo "exit-zero-on-changes=$VARIANCE_EXIT_ZERO_ON_CHANGES" >> "$GITHUB_OUTPUT"
         echo "variance exited $code"
@@ -553,7 +557,7 @@ runs:
     # container. The report directory is resolved in here, so it is the right one.
     - id: page
       name: write the report page
-      if: ${{ inputs.report-page == 'true' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ inputs.report-page == 'true' && steps.run.outputs.happened == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -658,13 +662,13 @@ runs:
 
         echo "root=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/$commit" >> "$GITHUB_OUTPUT"
 
-    # The run happened when it left a 0 or a 1. Anything else is a run that did
-    # not: a 2, a crash, or no code because an earlier step stopped the job, which
-    # is why the condition names a status function. A step that failed after a run
-    # that happened still costs the docket, as every step after a failure does.
+    # A run that did not happen gets a comment too: a 2, a crash, or an earlier
+    # step of this action that failed, which is why the condition names a status
+    # function. A step that failed after a run that happened still costs the
+    # docket, as every step after a failure does.
     - id: render
       name: render the docket
-      if: ${{ !cancelled() && inputs.comment == 'true' && (success() || (steps.run.outputs.exit-code != '0' && steps.run.outputs.exit-code != '1')) }}
+      if: ${{ !cancelled() && inputs.comment == 'true' && (success() || steps.run.outputs.happened != 'true') }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -675,7 +679,7 @@ runs:
         VARIANCE_TICK_BOX: ${{ steps.tick.outputs.box }}
         VARIANCE_IMAGE_ROOT: ${{ steps.images.outputs.root }}
         VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
-        VARIANCE_CODE: ${{ steps.run.outputs.exit-code }}
+        VARIANCE_HAPPENED: ${{ steps.run.outputs.happened }}
         VARIANCE_JOB: ${{ job.check_run_id }}
       run: |
         set -euo pipefail
@@ -683,7 +687,7 @@ runs:
         # No report is this run's, so the body says that and links the log. `v1`
         # moves ahead of the CLI a lockfile holds, and the check is already red,
         # so a CLI without this body costs the comment and nothing else.
-        if [ "$VARIANCE_CODE" != 0 ] && [ "$VARIANCE_CODE" != 1 ]; then
+        if [ "$VARIANCE_HAPPENED" != true ]; then
           job="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID${VARIANCE_JOB:+/job/$VARIANCE_JOB}"
           # shellcheck disable=SC2086
           if ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --did-not-run --run-url "$job" > "$RUNNER_TEMP/variance-comment.md"; then
@@ -768,7 +772,7 @@ runs:
     # would be believed as the whole, and a run that does not shard publishes
     # from its own workflow. After the docket, so a refused push still posts it.
     - name: publish the suite index and the subject costs
-      if: ${{ inputs.reports != '' && steps.run.outputs.exit-code != '' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ inputs.reports != '' && steps.run.outputs.happened == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -786,7 +790,7 @@ runs:
         $VARIANCE_COMMAND share --publish --config "$VARIANCE_CONFIG" "${reports[@]}"
 
     - name: commit regenerated baselines
-      if: ${{ inputs.commit-baselines == 'true' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ inputs.commit-baselines == 'true' && steps.run.outputs.happened == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:

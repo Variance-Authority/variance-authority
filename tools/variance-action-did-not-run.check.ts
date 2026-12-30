@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -6,14 +5,14 @@ import { commentMarker } from '@variance-authority/cli';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
-import { ACTION, ROOT } from './variance-action-steps.ts';
+import { ACTION, ROOT, runScript } from './variance-action-steps.ts';
 
 /**
  * What the pull request says after a run that did not happen.
  *
- * The action's comment steps are driven in order, each only when its `if:`
- * holds for the job so far, with the built CLI and against a local GitHub that
- * keeps the comments in memory.
+ * The action's run step is driven with a run that exits as the case says, then
+ * its comment steps in order, each only when its `if:` holds for the job so far,
+ * with the built CLI and against a local GitHub that keeps the comments in memory.
  */
 
 interface Step {
@@ -29,13 +28,20 @@ interface Action {
   readonly runs: { readonly steps: readonly Step[] };
 }
 
-/** What the steps before the comment left behind. */
+/** How far the job got before the comment. */
 interface Job {
-  /** The run step's exit code, or `undefined` when the job never reached it. */
-  readonly run?: string;
-  /** Whether an earlier step failed the job, so a step with no status function is skipped. */
+  /** The code `variance run` exits with, or `undefined` when the job never reached the run step. */
+  readonly run?: number;
+  /** Whether a step before the comment failed the job, so a step with no status function is skipped. */
   readonly failed?: boolean;
-  readonly command?: string;
+  /** Whether the CLI is one from before `comment --did-not-run`. */
+  readonly old?: boolean;
+}
+
+/** Whether GitHub's `==` holds: two types are compared as numbers, so an output no step wrote equals `'0'`. */
+function same(left: unknown, right: unknown): boolean {
+  if (typeof left === 'string' && typeof right === 'string') return left.toLowerCase() === right.toLowerCase();
+  return Number(left) === Number(right);
 }
 
 const MARKER = commentMarker('shop');
@@ -68,54 +74,56 @@ afterEach(async () => {
   await rm(at, { recursive: true, force: true });
 });
 
-/** Runs the steps that render and post the comment, for a job that got this far. */
+/** Runs the action's run step, when the job reached it, and the steps that render and post the comment. */
 async function comment(job: Job): Promise<string> {
   const action = parse(await readFile(ACTION, 'utf8')) as Action;
   const { steps } = action.runs;
-  const outputs: Record<string, Record<string, string | undefined>> = {
-    run: { 'exit-code': job.run },
-    tick: { box: BOX },
-  };
-  const inputs: Record<string, string> = {
-    comment: 'true',
-    command: job.command ?? `node ${join(ROOT, 'packages/cli/dist/bin.js')}`,
-    config: 'variance.config.json',
-    'github-token': 'token',
-  };
-  /** One name in a GitHub expression. GitHub reads an undeclared one as empty, which would hide a typo here. */
-  const read = (path: string): string => {
+  const command = join(at, 'variance');
+  const refused = job.old === true ? '[[ " $* " != *" --did-not-run "* ]] || exit 2\n' : '';
+  await writeFile(command, `#!/bin/bash\n[ "$1" != run ] || exit ${job.run ?? 0}\n${refused}exec node "${join(ROOT, 'packages/cli/dist/bin.js')}" "$@"\n`, { mode: 0o755 });
+  await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7 } }));
+
+  const outputs: Record<string, Record<string, string>> = { tick: { box: BOX } };
+  const inputs: Record<string, string> = { comment: 'true', command, config: 'variance.config.json', 'github-token': 'token' };
+  /** One name in a GitHub expression, `null` for an output no step wrote. GitHub reads an undeclared name as `null` too, which would hide a typo here. */
+  const read = (path: string): string | null => {
     const [context, name = '', kind, output = ''] = path.split('.');
     if (path === 'job.check_run_id') return CHECK_RUN;
     if (context === 'inputs' && action.inputs[name] !== undefined) return inputs[name] ?? action.inputs[name].default ?? '';
-    if (context === 'steps' && kind === 'outputs' && steps.some((step) => step.id === name)) return outputs[name]?.[output] ?? '';
+    if (context === 'steps' && steps.some((step) => step.id === name)) {
+      if (kind === 'outputs') return outputs[name]?.[output] ?? null;
+      if (kind === 'outcome') return outputs[name] === undefined ? 'skipped' : 'success';
+    }
     throw new Error(`the action reads ${path}, which it does not declare`);
   };
   const evaluate = (text: string): unknown => {
+    const value = String.raw`("(?:[^"\\]|\\.)*"|'[^']*'|null)`;
     const js = text
       .replace(/^\$\{\{|\}\}$/gu, '')
-      .replace(/\b(?:inputs|steps|github|job)\.[\w.-]+/gu, (path) => JSON.stringify(read(path)));
-    return new Function('cancelled', 'success', `return ${js}`)(() => false, () => job.failed !== true);
+      .replace(/\b(?:inputs|steps|github|job)\.[\w.-]+/gu, (path) => JSON.stringify(read(path)))
+      .replace(new RegExp(String.raw`${value}\s*([=!])=\s*${value}`, 'gu'), (_, left, sign, right) => `${sign === '!' ? '!' : ''}same(${left}, ${right})`);
+    return new Function('same', 'cancelled', 'success', `return ${js}`)(same, () => false, () => job.failed !== true);
   };
 
-  const from = steps.findIndex((step) => step.id === 'render');
-  const to = steps.findIndex((step) => step.id === 'post');
   const workspace = join(ROOT, 'work', 'repository');
   let printed = '';
-  for (const step of steps.slice(from, to + 1)) {
-    const condition = step.if ?? '';
-    if (job.failed === true && !/(?:cancelled|always|failure)\(\)/u.test(condition)) continue;
-    if (evaluate(condition) !== true) continue;
+  for (const id of [...(job.run === undefined ? [] : ['run']), 'render', 'post']) {
+    const step = steps.find((one) => one.id === id);
+    if (step === undefined) throw new Error(`the action has no step ${id}`);
+    if (id !== 'run') {
+      const condition = step.if ?? 'success()';
+      if (job.failed === true && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
+      if (evaluate(condition) !== true) continue;
+    }
     const env = Object.fromEntries(
-      Object.entries(step.env ?? {}).map(([name, value]) => [name, value.startsWith('${{') ? String(evaluate(value)) : value]),
+      Object.entries(step.env ?? {}).map(([name, value]) => [name, value.startsWith('${{') ? String(evaluate(value) ?? '') : value]),
     );
     const output = join(at, 'output');
     await writeFile(output, '');
-    await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7 } }));
     const script = (step.run ?? '')
       .replaceAll('${{ github.action_path }}', dirname(ACTION))
       .replaceAll('${{ github.workspace }}', workspace);
-    // Spawned, not `execFileSync`: the GitHub it posts to answers from this process.
-    const child = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+    const ran = await runScript(script, {
       cwd: at,
       env: {
         PATH: process.env['PATH'],
@@ -129,16 +137,11 @@ async function comment(job: Job): Promise<string> {
         GITHUB_WORKSPACE: workspace,
         RUNNER_TEMP: at,
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
     });
-    child.stdout.on('data', (chunk: Buffer) => (printed += chunk.toString('utf8')));
-    child.stderr.on('data', (chunk: Buffer) => (printed += chunk.toString('utf8')));
-    const code = await new Promise((done) => child.on('close', done));
-    if (code !== 0) throw new Error(`step ${step.name} exited ${String(code)}: ${printed}`);
-    if (step.id !== undefined) {
-      const lines = (await readFile(output, 'utf8')).split('\n').filter((line) => line.includes('='));
-      outputs[step.id] = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
-    }
+    printed += ran.printed;
+    if (ran.status !== 0) throw new Error(`step ${id} exited ${ran.status}: ${printed}`);
+    const lines = (await readFile(output, 'utf8')).split('\n').filter((line) => line.includes('='));
+    outputs[id] = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
   }
   return printed;
 }
@@ -160,7 +163,7 @@ async function reported(verdict: 'changed' | 'unchanged'): Promise<void> {
 
 describe('a run that did not happen', () => {
   it('leaves one comment that says so and links the job, with nothing to accept', async () => {
-    await comment({ run: '2' });
+    await comment({ run: 2 });
 
     expect(pull.comments).toHaveLength(1);
     expect(pull.comments[0]?.body).toContain(MARKER);
@@ -171,22 +174,22 @@ describe('a run that did not happen', () => {
 
   it('replaces what an earlier run said, and the next run replaces it', async () => {
     await reported('changed');
-    await comment({ run: '1' });
+    await comment({ run: 1 });
     expect(pull.comments[0]?.body).toContain(BOX);
 
-    await comment({ run: '2' });
+    await comment({ run: 2 });
     expect(pull.comments).toHaveLength(1);
     expect(pull.comments[0]?.body).toContain('the run did not happen');
     expect(pull.comments[0]?.body).not.toContain(BOX);
 
-    await comment({ run: '1' });
+    await comment({ run: 1 });
     expect(pull.comments).toHaveLength(1);
     expect(pull.comments[0]?.body).toContain('need review');
     expect(pull.comments[0]?.body).not.toContain('the run did not happen');
 
-    await comment({ run: '2' });
+    await comment({ run: 2 });
     await reported('unchanged');
-    await comment({ run: '0' });
+    await comment({ run: 0 });
     expect(pull.comments).toHaveLength(1);
     expect(pull.comments[0]?.body).toContain('nothing to review');
     expect(pull.comments[0]?.body).not.toContain('the run did not happen');
@@ -194,7 +197,7 @@ describe('a run that did not happen', () => {
 
   it.each([
     ['an earlier step stopped the job, so the run left no code', { failed: true }],
-    ['the run crashed with a code that is not a verdict', { run: '137' }],
+    ['the run crashed with a code that is not a verdict', { run: 137 }],
   ])('says so when %s', async (_, job) => {
     await comment(job);
 
@@ -204,13 +207,13 @@ describe('a run that did not happen', () => {
 
   it('leaves the comment alone when the run gave a verdict and a later step failed', async () => {
     await reported('changed');
-    await comment({ run: '1', failed: true });
+    await comment({ run: 1, failed: true });
 
     expect(pull.comments).toEqual([]);
   });
 
   it('warns and posts nothing on a CLI older than the action, which v1 moves ahead of', async () => {
-    const printed = await comment({ run: '2', command: 'false' });
+    const printed = await comment({ run: 2, old: true });
 
     expect(printed).toContain('::warning::');
     expect(pull.comments).toEqual([]);

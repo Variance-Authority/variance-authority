@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -39,4 +40,13 @@ export async function runBlock(step: string): Promise<string> {
   }
   const inner = Math.min(...body.filter((line) => line.trim() !== '').map((line) => line.length - line.trimStart().length));
   return body.map((line) => line.slice(inner)).join('\n');
+}
+
+/** Runs one step's script as a runner does. Asynchronous, because the GitHub a step talks to answers from this process. */
+export async function runScript(script: string, options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }): Promise<{ readonly status: number; readonly printed: string }> {
+  const step = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+  let printed = '';
+  for (const stream of [step.stdout, step.stderr]) stream.on('data', (chunk: Buffer) => { printed += chunk.toString(); });
+  const status = await new Promise<number>((ended, broken) => step.on('error', broken).on('close', (code) => ended(code ?? 1)));
+  return { status, printed };
 }

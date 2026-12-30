@@ -32,8 +32,8 @@ export function clearedComment(project: string): string {
 }
 
 /**
- * What the comment says of a run that did not happen: an exit `2`, or a job
- * that stopped before the run gave a code.
+ * What the comment says of a run that did not happen: an exit `2`, a crash, or
+ * a step of the poster's own that failed before the run.
  *
  * Read from the config alone, like the cleared comment, because such a run
  * wrote no report. The reason is not here for the same cause: the job's log is
