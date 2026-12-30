@@ -161,6 +161,11 @@ const POLLING_HTML =
   '<!doctype html><html><body><main id="app"><span>early</span><p>late</p></main>' +
   "<script>fetch('/poll')</script></body></html>";
 
+/** The same markup in a browser that never finds the page idle: only a callback's own `timeout` calls it. */
+const NEVER_IDLE_HTML =
+  '<!doctype html><html><body><main id="app"><span>early</span><p>late</p></main>' +
+  '<script>requestIdleCallback = (done, { timeout } = {}) => timeout && setTimeout(done, timeout)</script></body></html>';
+
 const PLAN: Plan = {
   subjects: [{ subject: { id: 'page/app', kind: 'route' } }],
   notObserved: [],
@@ -188,6 +193,7 @@ beforeAll(async () => {
   writeFileSync(join(root, 'index.html'), INDEX_HTML);
   writeFileSync(join(root, 'static.html'), STATIC_HTML);
   writeFileSync(join(root, 'polling.html'), POLLING_HTML);
+  writeFileSync(join(root, 'never-idle.html'), NEVER_IDLE_HTML);
   writeFileSync(join(root, 'src', 'App.jsx'), APP);
   writeFileSync(join(root, 'src', 'main.jsx'), MAIN);
   writeFileSync(join(root, 'src', 'ready.js'), READY);
@@ -382,6 +388,12 @@ describe.skipIf(!BROWSER_AVAILABLE)('reading components off a route that hydrate
     expect(codes(collected)).toEqual(['react-root-absent']);
     expect(hydrationMs(collected)).toBeLessThan(1_000);
   }, 120_000);
+
+  it('reads a route in a browser that never reports the page idle', async () => {
+    const collected = await read(`${base}never-idle.html`);
+
+    expect(codes(collected)).toEqual(['react-root-absent']);
+  }, 30_000);
 
   it('says when the client changed the markup after the hydration commit', async () => {
     const collected = await read(`${base}flip.html?hold=600`, { ready: { 'page/app': '#app p' } });

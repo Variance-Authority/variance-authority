@@ -154,9 +154,8 @@ export async function readRoute(
       // `goto` navigates even when the address is unchanged, which is what makes
       // a width change a *load* rather than a reflow.
       const answer = await steps.time('navigate', async () => {
-        // The document before this one goes first: an address that differs from
-        // it only after the `#` would make no request, and have no answer.
-        await page.goto('about:blank');
+        // Left first, or the browser stays on the page and there is no answer.
+        if (onlyFragmentDiffers(page.url(), url)) await page.goto('about:blank');
         // Cleared before the navigation, not after: a route run visits one page
         // per subject, so what this page fetches *is* this subject's asset set.
         // Reusing one page across subjects would make it the union, which
@@ -475,4 +474,9 @@ function hydrationNotes(settlement: HydrationSettlement, subjectId: string): Dia
     });
   }
   return notes;
+}
+
+/** Whether a browser on `current` goes to `next` without loading it: the same address, up to the `#` that `next` has. */
+function onlyFragmentDiffers(current: string, next: string): boolean {
+  return next.includes('#') && new URL(next).href.split('#')[0] === current.split('#')[0];
 }

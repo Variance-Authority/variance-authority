@@ -223,11 +223,12 @@ function outstandingFor(arrival: string | undefined): { outstanding?: (of: Await
 /**
  * Resolve when the page has no task left to run. WebKit has no idle callback,
  * and there it is the next task instead: everything queued before it has run,
- * which is the part of idle the wait needs.
+ * which is the part of idle the wait needs. Chromium on Linux can leave a
+ * loaded page without an idle period for good, and there `timeout` calls it.
  */
 function idle(): Promise<void> {
   return new Promise((resolve) => {
-    if (typeof globalThis.requestIdleCallback === 'function') globalThis.requestIdleCallback(() => resolve());
+    if (typeof globalThis.requestIdleCallback === 'function') globalThis.requestIdleCallback(() => resolve(), { timeout: 500 });
     else setTimeout(resolve, 0);
   });
 }
