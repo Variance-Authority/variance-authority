@@ -256,10 +256,12 @@ function quoted(values: readonly string[]): string {
  * it declares none — one record with no name and no kind, as before suites.
  */
 export function declaredSuites(root: string): readonly DeclaredSuite[] | undefined {
-  const config = rootConfig(root);
-  if (config === undefined || config.value['suites'] === undefined) return undefined;
+  return suitesIn(rootConfig(root));
+}
 
-  return parseSuites(config.value['suites'], config.file);
+/** {@link declaredSuites} of a root config already read, such as one a commit held. */
+export function suitesIn(config: RootConfig | undefined): readonly DeclaredSuite[] | undefined {
+  return config?.value['suites'] === undefined ? undefined : parseSuites(config.value['suites'], config.file);
 }
 
 /** The one suite a root config declares, which a run or a reader that names none means. */

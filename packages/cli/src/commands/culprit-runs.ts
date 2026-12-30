@@ -4,13 +4,14 @@
 import { rm } from 'node:fs/promises';
 import { firstParentChangesBetween, type CommitChange } from '@variance-authority/sense/checkout';
 import { recordedFailures, type RecordedFailure } from '@variance-authority/sense/recorded';
+import { suitesIn } from '@variance-authority/sense/suites';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { OperatorError } from '../exit.js';
 import { gitIn, short, type Git } from '../merge-spelling.js';
 import { ghFailed, type Gh } from './gh.js';
 import { runOf } from './review-from-run.js';
 import { recordsOfRun } from './run-records.js';
-import { renamedSince } from './since.js';
+import { commitPoint, renamedSince, rootConfigAt } from './since.js';
 
 /** A run and where it stands among the commits before it. */
 export interface RedRun {
@@ -94,8 +95,12 @@ export async function hasFailed(root: string, { id, repo, going }: RedRun, exec:
 }
 
 /** What the run's records say failed, one entry a file, in code-unit order. */
-export async function failuresOf(root: string, { id, repo, going }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
-  const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records' }, exec);
+export async function failuresOf(root: string, { id, repo, going, red }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
+  const point = await commitPoint(red, [], root);
+  if (point === undefined) throw new OperatorError(`git could not read ${short(red)}, the commit run ${id} failed on`);
+  // The checkout may stand on a later commit, whose declaration need not be the one the run recorded under.
+  const declared = suitesIn(await rootConfigAt(root, point));
+  const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records', declared }, exec);
   if ('none' in got) throw new OperatorError(got.none);
   const byFile = new Map<string, RecordedFailure>();
   try {

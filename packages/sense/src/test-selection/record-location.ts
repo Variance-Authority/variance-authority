@@ -11,9 +11,9 @@
 
 // compass: variance-authority.reach
 
-import { relative, resolve, sep } from 'node:path';
+import { basename, relative, resolve, sep } from 'node:path';
 import { repositoryLayers } from './cache-layers.js';
-import { declaredSuite } from './suites.js';
+import { declaredSuite, type DeclaredSuite } from './suites.js';
 
 export interface RecordLocationOptions {
   /**
@@ -92,6 +92,19 @@ export function recordFileFor(
 export function cachedRecord(file: string, root: string, cacheRoot?: string): string | undefined {
   const inside = relative(repositoryLayers(root, cacheRoot).top, file).split(sep).join('/');
   return inside === 'coverage.bin' || /^suites\/[^/]+\/coverage\.bin$/u.test(inside) ? inside : undefined;
+}
+
+/**
+ * Whether `file`, inside a copied cache (a CI artifact), is a record of a
+ * repository that declares `declared`: a suite's, or the one record when it
+ * declares none. A cache may still hold the other kind, from before the
+ * declaration changed, and a record fetched from the mainline, which no run
+ * here wrote: neither is one.
+ */
+export function copiedRecord(file: string, declared: readonly DeclaredSuite[] | undefined): boolean {
+  if (declared !== undefined) return cachedSuite(file) !== undefined;
+  const path = file.split(sep).join('/');
+  return basename(path) === 'coverage.bin' && cachedSuite(path) === undefined && !/(?:^|\/)share\/read\//u.test(path);
 }
 
 /** The suite whose run wrote `file`, inside a layer or a copied cache (a CI artifact): none for the one record. */

@@ -76,6 +76,7 @@ describe('a run `culprit` reads', () => {
     ['cannot be made ready', { setup: 'exit 1' }, '--setup failed on'],
     ['cannot be read from GitHub', { down: 'api' }, '`gh api actions/runs/9` failed: HTTP 502'],
     ['kept artifacts that hold no record', { unrecorded: true }, 'run 9 kept no record in its artifacts named variance-shard-*'],
+    ['kept only a record from before the project declared suites', { unrecorded: true, leftover: [failed] }, 'run 9 kept no record in its artifacts named variance-shard-*'],
     ['has artifacts that do not download', { down: 'run' }, 'run 9 kept no artifact named variance-shard-*: `gh run download 9` failed: HTTP 502'],
     ['names a command there is none of', { run: ['no-such-program-here', '{files}'] }, '`no-such-program-here` could not be started'],
   ])('is refused when it %s', async (_, over, why) => {

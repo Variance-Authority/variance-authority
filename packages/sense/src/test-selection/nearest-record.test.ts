@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
-import { cachedSuite } from './record-location.js';
+import { cachedSuite, copiedRecord } from './record-location.js';
 import { nearestRecord } from './nearest-record.js';
 
 const temporary: string[] = [];
@@ -64,6 +64,18 @@ describe('whose record answers a worktree', () => {
 
     await hold(own);
     expect(nearestRecord(worktree, asked)).toEqual({ file: own, origin: 'own' });
+  });
+});
+
+describe('which files of a copied cache are its repository\'s records', () => {
+  const files = ['run/key/coverage.bin', 'run/key/suites/unit/coverage.bin', 'run/share/read/unit/4f1c/coverage.bin', 'run/key/coverage.bin.runs'];
+
+  it('takes the one record where no suite is declared', () => {
+    expect(files.filter((file) => copiedRecord(file, undefined))).toEqual(['run/key/coverage.bin']);
+  });
+
+  it("takes a suite's records alone where suites are declared", () => {
+    expect(files.filter((file) => copiedRecord(file, [{ name: 'unit', kind: 'unit' }]))).toEqual(['run/key/suites/unit/coverage.bin']);
   });
 });
 

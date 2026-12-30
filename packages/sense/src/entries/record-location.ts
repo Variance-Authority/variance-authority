@@ -15,5 +15,5 @@ export {
 } from '../test-selection/own-layer.js';
 export { writeCoverageBytes } from '../test-selection/record-bytes.js';
 export {
-  cachedRecord, cachedSuite, recordFileFor, testCoverageFile, type RecordLocationOptions,
+  cachedRecord, cachedSuite, copiedRecord, recordFileFor, testCoverageFile, type RecordLocationOptions,
 } from '../test-selection/record-location.js';
