@@ -740,7 +740,8 @@ and in the job's steps:
 
 A run that finds a change fails its step, so the condition is what sends the
 builds that need a decision. It names `skipped` because an install that failed
-leaves the exit code empty, and GitHub reads empty as equal to `'0'`.
+skips the action, and a skipped step's output is null, which GitHub compares
+equal to `'0'`.
 
 The service keeps the decisions: who approved which subject and when, each
 rejection, and every subject's history across builds. The check does not run
