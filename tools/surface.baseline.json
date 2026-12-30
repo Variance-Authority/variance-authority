@@ -2670,6 +2670,7 @@
         "parseCommitMessage": "function",
         "parseRoot": "function",
         "promotionOf": "function",
+        "regionRole": "function",
         "renderCommitMessage": "function",
         "selectByShape": "function",
         "sensitivitySays": "function",

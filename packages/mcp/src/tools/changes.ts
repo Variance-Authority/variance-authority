@@ -1,4 +1,4 @@
-import { clusterChanges, describeClustering, type Change } from '@variance-authority/report';
+import { clusterChanges, describeClustering, regionRole, type Change } from '@variance-authority/report';
 import type { Tool } from './tool.js';
 
 /**
@@ -121,7 +121,7 @@ function render(change: Change): string {
       : `  variance accept --shape ${change.fingerprint}\n`;
 
   return (
-    `${change.cause ? '' : '[collateral] '}${head}\n` +
+    `${regionRole(change) === 'collateral' ? '[collateral] ' : ''}${head}\n` +
     where +
     reach +
     `  ${change.pixels} pixel(s): ${preview(change.subjects)}\n` +
