@@ -213,14 +213,19 @@ export function storybookCollector(
           }),
     };
 
+    // Only an address the operator gave: a refusal from the server this
+    // collector started is this collector's defect.
+    const openStanding = async (): Promise<World> =>
+      openWorld(recipe).catch((error: unknown) => {
+        throw (options.baseUrl === undefined ? undefined : unserved(recipe.harness.url, 'Storybook', error)) ?? error;
+      });
+
     let world: World;
     try {
-      world = await openWorld(recipe);
+      world = await openStanding();
     } catch (error) {
       await served?.close();
-      // Only an address the operator gave: a refusal from the server this
-      // collector started is this collector's defect.
-      throw (options.baseUrl === undefined ? undefined : unserved(recipe.harness.url, 'Storybook', error)) ?? error;
+      throw error;
     }
 
     // Every input to a `Collected` that is not the world, computed once and
@@ -355,7 +360,7 @@ export function storybookCollector(
        * is closed once, by this collector.
        */
       async openWorker(): Promise<Collector> {
-        const lane = await openWorld(recipe);
+        const lane = await openStanding();
         const declaredHere = createDeclarationReader(lane.page);
         return {
           plan: async () => collector.plan(),

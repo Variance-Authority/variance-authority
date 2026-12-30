@@ -61,14 +61,15 @@ describe.runIf(BROWSER_AVAILABLE)('a run whose Storybook refuses the connection'
     });
   }, 60_000);
 
-  it('does not say it was never started when it stops after the preview opened', async () => {
+  it('ends with the same error when it stops before a second worker opens', async () => {
     const { base, stop } = await preview();
     const collector = await collectorAt(base);
     try {
       await stop();
-      const refused: unknown = await collector.openWorker!().catch((error: unknown) => error);
-      expect(refused).toMatchObject({ message: expect.stringContaining('net::ERR_CONNECTION_REFUSED') });
-      expect(refused).not.toHaveProperty('varianceOperatorError');
+      await expect(collector.openWorker!()).rejects.toMatchObject({
+        varianceOperatorError: true,
+        message: expect.stringContaining(`nothing is listening at ${base}`),
+      });
     } finally {
       await stop();
       await collector.close();
