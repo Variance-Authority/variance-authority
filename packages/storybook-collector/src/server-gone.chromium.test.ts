@@ -20,7 +20,9 @@ const BROWSER_AVAILABLE = ((): boolean => {
 })();
 
 if (!BROWSER_AVAILABLE) {
-  console.warn('\npackages/storybook-collector (server gone): skipped, no browser — npx playwright install chromium\n');
+  console.warn(
+    '\npackages/storybook-collector (server gone): skipped, no browser — npx playwright install chromium\n',
+  );
 }
 
 /** A server that answers every address with an empty preview, until it is stopped. */
