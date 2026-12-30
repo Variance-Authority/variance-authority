@@ -1,28 +1,16 @@
 # The source index format
 
 Two scans of the same unchanged checkout should not do the same work twice. The
-**source index** is where the first one leaves its answer for the second.
+**source index** is where the first one leaves its answer for the second: one
+parse per set of file bytes, and one resolved record per file, with its outgoing
+edges, the declarations it publishes and the directories its specifiers looked
+in. A missing, incomplete or corrupt index costs a scan and cannot change what a
+scan finds.
 
-`variance index` writes the index, and the commands that use the file graph
-read it without scanning. Everything in it is derived from the checkout, so a
-missing, incomplete or corrupt index costs a scan and cannot change what a scan
-finds. It stores the two things a repeated scan would otherwise redo:
-
-- One parse per set of file bytes.
-- **One resolved record per file.** It lists that file's outgoing edges, the
-  declarations it publishes, and the directories its specifiers looked in.
-
-Both are published together, so no scan can read a parse state and a record
-state that never existed at the same time.
-
-[Source orientation](orientation.md) reads the declarations and relations in
-that record to find a name inside one import neighbourhood. Test selection reads
-the same relations to decide what a change can affect. This page owns the index
-itself: how it is produced, cached, invalidated and read.
-
-Read this page to decide whether [a daemon should keep the index
-current](#keeping-it-current), to cache the index in CI, to predict what a
-change to your tree costs, or to read the bytes from another language.
+`variance index` writes it. [Source orientation](orientation.md) and test
+selection read it. Read this page to decide whether [a daemon should keep it
+current](#keeping-it-current), to cache it in CI, to predict what a change to
+your tree costs, or to read the bytes from another language.
 
 ## Keeping it current
 
