@@ -801,8 +801,10 @@ Their runs have a read-only token and no secrets:
 ### Check two projects
 
 One config is one project: its own subjects, baselines, comment and box. For a
-second Storybook or a second app, write a second config with a `project` name of
-its own. Leave the first config's name and place as they are: the cache keeps
+second Storybook or a second app, copy the config, `retention` and `baselines`
+included, then give the copy a `project` name of its own and point it at the second
+app. Without `carry`, the copy's accepted baselines are not kept for the next run.
+Leave the first config's name and place as they are: the cache keeps
 baselines under that name and path, and after a change to either, every subject is
 `new` until `main` records it again. Relative paths in a config start from its own
 directory, so two configs in two directories have separate baseline roots by
@@ -888,7 +890,8 @@ While a rule waits for a check that no workflow reports, nothing merges.
 3. Update the open pull requests from `main`, since a run of the old workflow saves
    its cache again. Then delete what the runs left on GitHub. The first command
    deletes the pictures and anything a [share](sharing.md) stored in the
-   repository, and the second the cached baselines and records:
+   repository, and the second up to 1000 of the cached baselines and records. Run the
+   second until it deletes nothing more:
 
    ```bash
    git ls-remote origin 'refs/variance/*' | cut -f2 | xargs git push origin --delete
