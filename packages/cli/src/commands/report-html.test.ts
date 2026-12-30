@@ -69,6 +69,27 @@ describe('the page leads with the cause', () => {
     expect(html).toContain('variance again story:toggle');
   });
 
+  it('offers no command for a shape that settles no subject, and says to accept the subject by name', () => {
+    // `accept --shape` refuses a subject where something else moved too, so
+    // these two shapes in one subject settle nothing between them.
+    const other = { ...CHANGED.regions[0]!, fingerprint: 'v1:00000000000000000000000000000000' };
+    const both = { ...CHANGED, regions: [CHANGED.regions[0]!, other] };
+    const html = reportHtml(reportOf({ observations: [both] }));
+
+    expect(html).toContain('<span class="settles none"');
+    expect(html).not.toContain('accept --shape');
+    expect(html).toContain('Something else moved in every subject here too: accept each one by name.');
+  });
+
+  it('keeps the command of a shape that settles one subject of the two it reaches', () => {
+    const other = { ...CHANGED.regions[0]!, fingerprint: 'v1:00000000000000000000000000000000' };
+    const both = { ...CHANGED, subject: 'story:both', regions: [CHANGED.regions[0]!, other] };
+    const html = reportHtml(reportOf({ observations: [CHANGED, both] }));
+
+    expect(html).toContain('variance accept --shape v1:2c4f9a1e0b7d3856a91c4e2f8b06d735');
+    expect(html).not.toContain('variance accept --shape v1:00000000000000000000000000000000');
+  });
+
   it('gives a region no role when no component owns it, and calls one that is not a cause collateral', () => {
     const { component: _, ...region } = { ...CHANGED.regions[0]!, cause: false };
     const role = (regions: ObservationRecord['regions']): string =>
