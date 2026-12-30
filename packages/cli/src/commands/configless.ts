@@ -31,7 +31,7 @@ import { writePieces } from '../json-pieces.js';
 /** The commands that answer without loading a project configuration. */
 export type Configless = Extract<
   Parsed,
-  { command: 'watch' | 'daemon' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'prune' }
+  { command: 'watch' | 'daemon' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'init' | 'prune' }
 >;
 
 export function withoutConfig(parsed: Parsed): parsed is Configless {
@@ -53,6 +53,7 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     || parsed.command === 'trace'
     || parsed.command === 'view'
     || parsed.command === 'view live'
+    || parsed.command === 'init'
     || parsed.command === 'prune'
   );
 }
@@ -431,6 +432,10 @@ export async function answerConfigless(
       streams.out(said.out);
       return EXIT_CLEAN;
     }
+
+    case 'init':
+      streams.out((await import('./init.js')).initOutput(process.cwd()));
+      return EXIT_CLEAN;
 
     // The cache is the repository's, named by its root config or by
     // `VARIANCE_AUTHORITY_CACHE`, and a checkout whose tests another runner
