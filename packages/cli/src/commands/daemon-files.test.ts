@@ -2,8 +2,23 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { daemonPlaces, type Question } from '@variance-authority/sense/source-index';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { claim, type Claim, giveList, letGo, questionsAt, sayFailed } from './daemon-files.js';
+
+/** Run once, right before the next folder is made. */
+let beforeAFolder: (() => void) | undefined;
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return {
+    ...fs,
+    mkdirSync: (...given: Parameters<typeof fs.mkdirSync>) => {
+      const run = beforeAFolder;
+      beforeAFolder = undefined;
+      run?.();
+      return fs.mkdirSync(...given);
+    },
+  };
+});
 
 let cache: string;
 let index: string;
@@ -105,6 +120,37 @@ it('says the checkout is gone, and does not make it again', () => {
   expect(held.keep()).toBe('gone');
   held.release();
   expect(existsSync(root)).toBe(false);
+});
+
+it.each([
+  ['its first claim', false],
+  ['a later one', true],
+])('leaves a checkout deleted that went while %s was made', (_, later) => {
+  const root = join(cache, 'checkout');
+  const at = join(root, 'node_modules', '.cache', 'source-index.bin');
+  mkdirSync(join(root, 'node_modules', '.cache'), { recursive: true });
+  const held = claim(at, root);
+  if (later) {
+    taken(held);
+    rmSync(daemonPlaces(at).questions, { recursive: true });
+  }
+  beforeAFolder = () => { rmSync(root, { recursive: true }); };
+  expect(held.keep()).toBe('gone');
+  expect(existsSync(root)).toBe(false);
+  held.release();
+});
+
+it('waits when only the cache folder went while its files were made', () => {
+  const at = join(cache, 'kept', 'source-index.bin');
+  mkdirSync(join(cache, 'kept'));
+  const held = claim(at, cache);
+  beforeAFolder = () => { rmSync(join(cache, 'kept'), { recursive: true }); };
+  expect(held.keep()).toBe('away');
+  expect(held.keep()).toBe('away');
+  expect(existsSync(join(cache, 'kept'))).toBe(false);
+  mkdirSync(join(cache, 'kept'));
+  expect(held.keep()).toBe('again');
+  held.release();
 });
 
 it('takes an answered question away, and writes in one whose update failed', () => {

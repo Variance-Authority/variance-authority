@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rename, symlink, writeFile } from '
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
+import { keepSourceIndexLayered } from '../source-index-copy.js';
 import { CHECKOUT_MARKER, cacheLayers, markCheckout, readCheckoutMarker } from './cache-layers.js';
 
 /** A directory holding a primary checkout, `primary`, whose git directory lists one worktree. */
@@ -94,5 +95,13 @@ describe('the key a checkout is kept under', () => {
     vi.unstubAllEnvs();
 
     expect(existsSync(resolve(primary, 'node_modules'))).toBe(false);
+  });
+
+  test('what the index was layered over is not written while the folder a daemon keeps is deleted', async () => {
+    const folder = resolve(await checkout(), 'primary', 'node_modules', '.cache');
+
+    await keepSourceIndexLayered(resolve(folder, 'source-index.bin'), { mainline: 'main', commit: 'c' });
+
+    expect(existsSync(folder)).toBe(false);
   });
 });

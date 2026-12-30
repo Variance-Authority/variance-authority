@@ -33,8 +33,21 @@ export function claim(index: string, root: string): Claim {
     const stat = statSync(join(root, top!), { throwIfNoEntry: false });
     return stat && `${stat.ino} ${stat.birthtimeMs}`;
   };
+  /** Make `folder`: in the checkout one level at a time, so what was deleted since it was looked at is refused by the system and not made again. */
+  const make = (folder: string): void => {
+    if (outside) return void mkdirSync(folder, { recursive: true });
+    let at = existsSync(dirname(folder)) ? dirname(folder) : root;
+    for (const name of relative(at, folder).split(sep)) {
+      at = join(at, name);
+      try {
+        mkdirSync(at);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      }
+    }
+  };
   const take = (): HeldFile | undefined => {
-    for (const folder of [questions, sources, selections]) mkdirSync(folder, { recursive: true });
+    for (const folder of [questions, sources, selections]) make(folder);
     const checkout = holdFile(hold);
     if (checkout === undefined) return undefined;
     try {
@@ -59,8 +72,14 @@ export function claim(index: string, root: string): Claim {
       if (holder === 'this' && [hold, runs, questions, sources, selections].every((path) => existsSync(path))) return 'kept';
       // A held file went with the cache, so what is held is no longer what another daemon would find.
       release();
-      held = take();
       tried = true;
+      try {
+        held = take();
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        before = made();
+        return existsSync(root) ? 'away' : 'gone';
+      }
       before = made();
       return held === undefined ? 'taken' : 'again';
     },

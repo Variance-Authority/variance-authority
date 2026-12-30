@@ -58,7 +58,7 @@ update the index, or takes over 30 seconds, the answer comes from the last index
 `Snapshot` line says why, and `variance ask` says it on stderr.
 
 `variance serve` runs that daemon while an MCP client is connected to it, so nobody
-starts it by hand; not in CI, not with `--just-answer`, and not where the root
+starts it by hand; not in CI, not with `--just-answer`, not outside git, and not where the root
 `variance.config.json` sets `"daemon": false`. It saves a test run time in a large repository; in a
 small one the run finds its changed files faster alone.
 

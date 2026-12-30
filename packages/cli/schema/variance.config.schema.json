@@ -243,7 +243,7 @@
     "daemon": {
       "type": "boolean",
       "default": true,
-      "description": "Whether `variance serve` runs the daemon that keeps the source index current while an agent is connected. `false` turns it off. None is started in CI or with `--just-answer`. Read only from the variance.config.json at the repository root."
+      "description": "Whether `variance serve` runs the daemon that keeps the source index current while an agent is connected. `false` turns it off. None is started in CI, with `--just-answer`, or outside a git checkout. Read only from the variance.config.json at the repository root."
     },
     "conventions": {
       "type": "object",
