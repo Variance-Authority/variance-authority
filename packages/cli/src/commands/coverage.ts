@@ -24,6 +24,7 @@ import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-au
 import { keepsCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
+import { asOperator } from '../as-operator.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
@@ -35,7 +36,7 @@ import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
-import { asOperator, nothingRecorded } from './suite-record.js';
+import { nothingRecorded } from './suite-record.js';
 
 /** One suite's record and its base, or why it has neither. */
 export interface CoverageSuite {
