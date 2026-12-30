@@ -106,12 +106,12 @@ fn written(packages: impl FnOnce(Vec<PackageRef>) -> Box<dyn Packages + '_>, hel
     let deep = [&held.deep, &held.by_path, &held.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let packages = packages(held.packages.iter().map(PackageRef::from).collect());
     let input = StoreRef { packages: packages.as_ref(), deep, unreadable: &held.unreadable };
-    let (rows, head, _) = encode(&input, exported, None, None, None, None, Vec::new());
+    let (rows, head) = encode(&input, exported, None, None, None, Vec::new());
     let bytes = [rows, head].concat();
     (bytes.len(), Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-const PINNED: (usize, &str) = (9_944_712, "871dce3b35b453bc4a2c8bdc0162e9d2fbe648fe39237f47ea6cb1a4bae7d04c");
+const PINNED: (usize, &str) = (9_944_640, "b22cb534c5024d41af2f4a99a9211f34c2d310428a3b521f7f4bb487d452d069");
 
 #[test]
 fn the_store_is_written_byte_for_byte_as_before() {

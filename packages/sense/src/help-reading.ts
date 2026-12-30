@@ -107,11 +107,10 @@ export interface StoreMeta {
   readonly packagesDigest?: string;
 }
 
-/** A store's rows and its head, and the digest of the export list it was encoded from. */
+/** A store's rows and its head. */
 export interface EncodedStore {
   readonly bytes: Uint8Array;
   readonly head: Uint8Array;
-  readonly exported: string;
 }
 
 /** One opening the workspace publishes: its `<package> .<subpath>` key, and the repo-relative file its entry is read from. */
@@ -324,7 +323,7 @@ export function publishIndexHelp(
   return entry('publishIndexHelp')(index, [...entries], [...targets.published], [...targets.unentered], [...targets.declared], ...mocking(options.readmeRoot), over, options);
 }
 
-/** The store of `store` and `exported`, stamped with `meta` when it is published, and the digest of `exported`. */
+/** The store of `store` and `exported`, stamped with `meta` when it is published. */
 export function encodeHelpStore(store: HelpStore, exported: readonly NamedExport[], meta?: StoreMeta): EncodedStore {
   return entry('encodeHelpStore')(store, [...exported], meta ?? null);
 }

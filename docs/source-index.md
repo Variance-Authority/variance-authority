@@ -144,14 +144,15 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   they write only the small record of which index they answer for: the
   questions themselves, every export of the repository, stay the file they
   were. After an edit, only the files that changed since the source index was
-  last written whole, and the packages whose entries reach them, are read again. What
-  they hold now is written as a layer over the questions, which stay the file
-  they were too, and `variance ask` reads the two as one. The questions are read and published whole again when
-  the layer has grown to a tenth of them, when the index was itself written
-  whole, when a package's manifest changed or a package was added, removed or
-  moved, when two packages share a name, and when the record of what was read
-  through what is missing or cannot be read; the line then ends with the
-  reason, as `(read whole: …)`. The dependencies are kept the same way, and a manifest edit that
+  last written whole, and the packages that reach them or that they use, are
+  read again. What they hold now is written as a layer over the questions,
+  which stay the file they were too, and `variance ask` reads the two as one.
+  The questions are read and published whole again when the layer has grown to
+  a tenth of them, when the index was itself written whole, when a package's
+  manifest changed in its name or in what it lets others import, when a package
+  was added, removed or moved, when two packages share a name, and when the
+  questions, or the record of what was read through what, cannot be read; the
+  line then ends with the reason, as `(read whole: …)`. The dependencies are kept the same way, and a manifest edit that
   changes no workspace's name or declared dependencies keeps them too, unless
   an installed entry or a resolution read it, a failed one included: a
   dependency's, one of its subpaths' or an imported specifier's. A

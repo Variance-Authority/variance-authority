@@ -174,7 +174,7 @@ describe('publishing the questions from the index', () => {
     write('packages/b/package.json', JSON.stringify({ name: 'b', exports: { '.': './src/index.ts', './again': './src/index.ts' } }));
 
     expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN }))
-      .toMatchObject({ kept: false, line: `questions: published at ${index}.help.bin (read whole: a package's manifest changed, or a package was added, removed or moved)` });
+      .toMatchObject({ kept: false, line: `questions: published at ${index}.help.bin (read whole: what a package's manifest offers changed, or a package was added, removed or moved)` });
   });
 
   it('publishes again for another checkout asking at the same index', async () => {

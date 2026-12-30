@@ -43,13 +43,13 @@ pub(crate) struct Said {
 }
 
 /// Everything beside the source index that decides what a store says, READMEs apart: a changed one is read whole.
+/// Of a manifest, only what it offers: `packages_digest` may cover the rest of its text too.
 pub(crate) fn question(options: &HelpPublish, entries: &[HelpEntry], targets: [&[String]; 3], owners: &Ownership) -> String {
     let mut hasher = Sha256::new();
     let mut list = |texts: Vec<&str>| {
         hasher.update((texts.len() as u32).to_le_bytes());
         texts.into_iter().for_each(|text| feed(&mut hasher, text));
     };
-    list(vec![&options.packages_digest]);
     list(owners.layout().into_iter().flat_map(|(directory, name)| [directory, name]).collect());
     list(options.unreadable.iter().map(String::as_str).collect());
     list(entries.iter().flat_map(|entry| [entry.key.as_str(), entry.file.as_str()]).collect());

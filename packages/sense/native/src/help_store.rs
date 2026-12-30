@@ -26,7 +26,7 @@ use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 use sha2::{Digest, Sha256};
 
-use crate::help_search::{exported_digest, joined};
+use crate::help_search::joined;
 use crate::help_usage::{DeepRequest, NameUse, NamedExport};
 use crate::segment::{self, Column};
 use crate::stored::{read_sections, U32s};
@@ -37,12 +37,12 @@ pub(crate) const VERSION: u8 = 13;
 pub(crate) const NONE: u32 = u32::MAX;
 pub(crate) const USE_KINDS: [&str; 3] = ["source", "test", "story"];
 /// The generation's fields, in the order `head` holds them.
-const META: usize = 9;
+const META: usize = 7;
 const ROOT: usize = 0;
 pub(crate) const GRAPH_ROOT: usize = 1;
 pub(crate) const GRAPH: usize = 2;
 const GENERATED_AT: usize = 3;
-const INDEX: usize = 7;
+pub(crate) const INDEX: usize = 5;
 
 pub(crate) fn graph_digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
@@ -145,9 +145,6 @@ pub struct EncodedStore {
     pub bytes: Buffer,
     /// The head: which generation the rows belong to.
     pub head: Buffer,
-    /// sha256 over the export list as a set of file, name, kind and type, which
-    /// the store's head states.
-    pub exported: String,
 }
 
 /// Encode `store` and `exported`, stamped with `meta` when it is published.
@@ -156,8 +153,8 @@ pub fn encode_help_store(store: HelpStore, exported: Vec<NamedExport>, meta: Opt
     let deep = [&store.deep, &store.by_path, &store.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let packages: Vec<PackageRef> = store.packages.iter().map(PackageRef::from).collect();
     let input = StoreRef { packages: &packages, deep, unreadable: &store.unreadable };
-    let (rows, head, digest) = encode(&input, &exported, meta.as_ref(), None, None, None, Vec::new());
-    EncodedStore { bytes: rows.into(), head: head.into(), exported: digest }
+    let (rows, head) = encode(&input, &exported, meta.as_ref(), None, None, Vec::new());
+    EncodedStore { bytes: rows.into(), head: head.into() }
 }
 
 /// Publish the rows `rows` and the head `head` as the store at `at`, and the digest the rows are named by.
@@ -417,17 +414,12 @@ impl Packages for Vec<PackageRef<'_>> {
 use crate::help_store_encode::body_of;
 use crate::help_store_owners::owners_of;
 
-/// The rows and the head of `input` and `exported`, and the digest of the
-/// export list the head states: `digest` when the caller holds it, computed
-/// beside the rows when not. The rows are cold: they carry their packages' digests
+/// The rows and the head of `input` and `exported`. The rows are cold: they carry their packages' digests
 /// (`help_store_owners.rs`), so an update can write a layer over them.
-pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, digest: Option<&str>, inputs: Option<&[crate::publication_inputs::Input]>, source: Option<&str>, basis: Vec<Column>) -> (Vec<u8>, Vec<u8>, String) {
-    let ((body, owners), digest) = rayon::join(
-        || rayon::join(|| body_of(input, exported), || owners_of(input)),
-        || digest.map_or_else(|| exported_digest(exported), str::to_owned),
-    );
+pub(crate) fn encode(input: &StoreRef, exported: &[NamedExport], meta: Option<&StoreMeta>, inputs: Option<&[crate::publication_inputs::Input]>, source: Option<&str>, basis: Vec<Column>) -> (Vec<u8>, Vec<u8>) {
+    let (body, owners) = rayon::join(|| body_of(input, exported), || owners_of(input));
     let rows = rows_of(body.into_iter().chain(owners).chain(basis).collect(), inputs, source);
-    (rows, head_of(meta, &digest), digest)
+    (rows, head_of(meta))
 }
 
 /// The bytes of `stored` that say what it was published from and answer no question: its `publication.` columns.
@@ -452,15 +444,14 @@ pub(crate) fn rows_of(body: Vec<Column>, inputs: Option<&[crate::publication_inp
     segment::encode_as(FORMAT, VERSION, columns)
 }
 
-/// The head of the generation `meta`, whose export list has the digest `digest`.
-pub(crate) fn head_of(meta: Option<&StoreMeta>, digest: &str) -> Vec<u8> {
+/// The head of the generation `meta`.
+pub(crate) fn head_of(meta: Option<&StoreMeta>) -> Vec<u8> {
     let meta: [Option<&str>; META] = match meta {
         Some(held) => [
             Some(&held.root), Some(&held.graph_root), Some(&held.graph_digest), Some(&held.generated_at), Some(&held.read_started_at),
-            // The seventh slot held a digest of the `export … from` rows, which no reader compares any more.
-            Some(digest), None, held.index_digest.as_deref(), held.packages_digest.as_deref(),
+            held.index_digest.as_deref(), held.packages_digest.as_deref(),
         ],
-        None => [None, None, None, None, None, Some(digest), None, None, None],
+        None => [None; META],
     };
     head_segment(&meta)
 }

@@ -37,20 +37,15 @@ export interface StoreHead {
    * is taken after the read, so it says neither.
    */
   readonly readStartedAt: string;
-  /** Names the export list. Over a layer, a digest of the one under it and of the layer's rows, so equal lists published differently may differ. */
-  readonly exportedDigest: string;
   /** The source manifest the value describes; absent when the value was read another way. */
   readonly indexDigest?: string;
   /** The package manifests the value was joined against, as `packagesDigest` states them. */
   readonly packagesDigest?: string;
 }
 
-/**
- * The fields `head` holds, in its order. `forwardsDigest` is a slot no store
- * writes any more, kept so a store of this version still opens.
- */
+/** The fields `head` holds, in its order. */
 const HEAD_FIELDS = [
-  'root', 'graphRoot', 'graphDigest', 'generatedAt', 'readStartedAt', 'exportedDigest', 'forwardsDigest', 'indexDigest', 'packagesDigest',
+  'root', 'graphRoot', 'graphDigest', 'generatedAt', 'readStartedAt', 'indexDigest', 'packagesDigest',
 ] as const;
 type HeadFields = Partial<Record<(typeof HEAD_FIELDS)[number], string>>;
 
@@ -68,13 +63,13 @@ function fieldsOf(segment: OpenSegment): HeadFields {
 }
 
 function generationOf(fields: HeadFields): StoreHead | undefined {
-  const { root, graphRoot, graphDigest, generatedAt, readStartedAt, exportedDigest, indexDigest, packagesDigest } = fields;
+  const { root, graphRoot, graphDigest, generatedAt, readStartedAt, indexDigest, packagesDigest } = fields;
   if (
     root === undefined || graphRoot === undefined || graphDigest === undefined
-    || generatedAt === undefined || readStartedAt === undefined || exportedDigest === undefined
+    || generatedAt === undefined || readStartedAt === undefined
   ) return undefined;
   return {
-    root, graphRoot, graphDigest, generatedAt, readStartedAt, exportedDigest,
+    root, graphRoot, graphDigest, generatedAt, readStartedAt,
     ...(indexDigest === undefined ? {} : { indexDigest }),
     ...(packagesDigest === undefined ? {} : { packagesDigest }),
   };

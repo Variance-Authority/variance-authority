@@ -102,7 +102,7 @@ fn a_rebind_writes_the_head_and_leaves_the_rows_file_as_it_was() {
     fixture.carry();
     assert!(fixture.publish().starts_with("questions: kept"));
     let head = read_head(&mut File::open(fixture.head_file()).unwrap()).unwrap();
-    assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "the rebound head names the manifest it was rebound to");
+    assert_eq!(head[crate::help_store::INDEX].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "the rebound head names the manifest it was rebound to");
     assert_eq!(fixture.rows_file(), rows);
     assert_eq!((fs::metadata(&rows).unwrap().ino(), fs::read(&rows).unwrap()), before, "a rebind rewrote the rows");
 }
@@ -117,7 +117,7 @@ fn metadata_only_publication_from_a_legacy_manifest_keeps_questions_and_real_sou
     fixture.carry();
     assert!(fixture.publish().starts_with("questions: kept"));
     let head = read_head(&mut File::open(fixture.head_file()).unwrap()).unwrap();
-    assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "reused answers still name the current physical source manifest");
+    assert_eq!(head[crate::help_store::INDEX].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "reused answers still name the current physical source manifest");
     assert_eq!(fixture.body(), before);
     fs::write(Path::new(&fixture.root).join("src/index.ts"), "export const Replacement = 3;\n").unwrap();
     fixture.refresh();
@@ -344,10 +344,28 @@ fn questions_over_a_layer_answer_as_a_cold_store_of_the_same_tree() {
     edit("packages/p00/src/index.ts", "import { seven } from '@fixture/p7';\n/** Reads the widget number twenty. */\nexport function widget20(): number { return seven; }\n");
     fixture.refresh();
     let said = fixture.publish();
-    assert!(said.contains("read whole: a package's manifest changed, or a package was added, removed or moved"), "{said}");
+    assert!(said.contains("read whole: what a package's manifest offers changed, or a package was added, removed or moved"), "{said}");
     assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_none());
     let names = ["widget20", "seven", "label20", "shared"];
     assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
+}
+
+#[test]
+fn a_store_that_cannot_be_read_is_replaced_and_the_line_says_so() {
+    let fixture = workspace(PACKAGES);
+    let at = format!("{}.help.bin", fixture.index);
+    let spoil: [&dyn Fn(); 2] = [&|| fs::remove_dir_all(format!("{at}.segments")).unwrap(), &|| fs::write(&at, "junk").unwrap()];
+    for (round, spoil) in spoil.iter().enumerate() {
+        fs::write(Path::new(&fixture.root).join("packages/p7/src/index.ts"), format!("export const round{round} = 7;\n")).unwrap();
+        fixture.refresh();
+        spoil();
+        let said = fixture.publish();
+        assert!(said.contains("(read whole: the questions there cannot be read"), "{said}");
+    }
+    // None there at all is a first publish, which replaces nothing.
+    fs::remove_file(&at).unwrap();
+    let said = fixture.publish();
+    assert!(!said.contains("read whole"), "{said}");
 }
 
 #[test]

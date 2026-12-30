@@ -49,7 +49,7 @@ pub(crate) fn update(chain: &OpenedChain, owners: &Ownership, options: &HelpPubl
         return Err("the source index was written whole since".to_owned());
     }
     if basis.said.question != question(options, entries, targets, owners) {
-        return Err("a package's manifest changed, or a package was added, removed or moved".to_owned());
+        return Err("what a package's manifest offers changed, or a package was added, removed or moved".to_owned());
     }
     // A layer replaces and orders packages by name.
     let mut names = HashSet::new();
@@ -105,9 +105,7 @@ pub(crate) fn update(chain: &OpenedChain, owners: &Ownership, options: &HelpPubl
         return Err("what moved outgrew the rows under it".to_owned());
     }
     let drawn = graph_digest(&tree);
-    // Nothing reads the export list to state its digest: the layer and the rows under it decide the list.
-    let exported = { use sha2::Digest as _; crate::digest::of_sha256(&sha2::Sha256::new().chain_update(&digest).chain_update(&rows).finalize()) };
-    let head = head_of(Some(&meta_of(options, &drawn)), &exported);
+    let head = head_of(Some(&meta_of(options, &drawn)));
     Ok(HelpEncoded { store: rows.into(), head: head.into(), tree: Some(tree.into()), graph_digest: drawn, base: Some(digest), line: None })
 }
 

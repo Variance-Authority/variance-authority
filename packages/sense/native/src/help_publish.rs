@@ -166,8 +166,8 @@ pub(crate) fn publish_index(index: &str, over: &str, mut options: HelpPublish, e
     let layers = chain.layers();
     let owners = Ownership::indexed(&options.graph_root, index, layers);
     let mut line = format!("questions: published at {over}");
-    if let Some((digest, base)) = crate::help_store_files::base_of(over) {
-        match crate::help_update::update(&chain, &owners, &options, entries, targets, mocking, &observed, digest, &base) {
+    if let Some(base) = crate::help_store_files::base_of(over) {
+        match base.and_then(|(digest, base)| crate::help_update::update(&chain, &owners, &options, entries, targets, mocking, &observed, digest, &base)) {
             Ok(encoded) => return Ok(Some(HelpEncoded { line: Some(line), ..encoded })),
             Err(reason) => line += &format!(" (read whole: {reason})"),
         }
@@ -412,7 +412,7 @@ pub fn join_walked_help(walked: WalkedHelp) -> napi::Result<Buffer> {
     let packages = Joined::new(skeleton, &walked.names, &walked.uses, &mentions).map_err(napi::Error::from_reason)?;
     let deep = [&walked.deep, &walked.by_path, &walked.unfollowed].map(|held| held.iter().map(DeepRef::from).collect());
     let input = StoreRef { packages: &packages, deep, unreadable: &walked.unreadable };
-    let (rows, _, _) = encode(&input, &walked.exported, None, None, None, None, Vec::new());
+    let (rows, _) = encode(&input, &walked.exported, None, None, None, Vec::new());
     Ok(rows.into())
 }
 
@@ -470,8 +470,7 @@ impl Held {
         let (store, head) = handed(&o.readme_root, &o.packages, &names, &usage, &unreadable, |input, mut inputs| {
             if !basis.is_empty() { basis.push(help_basis::readmes(inputs.len())); }
             inputs.extend(observed);
-            let (store, head, _) = encode(input, &usage.exported, Some(&meta), None, Some(&inputs), o.source_identity.as_deref(), basis);
-            Ok((store, head))
+            Ok(encode(input, &usage.exported, Some(&meta), Some(&inputs), o.source_identity.as_deref(), basis))
         }).map_err(napi::Error::from_reason)?;
         // Freeing the reading's rows is as long as a tenth of the encode, and nothing waits on it.
         rayon::spawn(move || drop((usage, names, consulted)));
