@@ -890,8 +890,12 @@ While a rule waits for a check that no workflow reports, nothing merges.
    - each `variance.config.json`, and any collector module it names;
    - the `@variance-authority/*` packages, and the calls and plugins your tests
      import from them;
-   - the baseline root, if it is committed, with its `.gitattributes` for LFS, and
-     the `.variance` lines in `.gitignore`;
+   - the baselines, if they are committed. When `baselines.root` is a folder of
+     their own, delete that folder. When it holds anything else, as a root of `.`
+     does, delete only the images your `path` template names and the `.json` file
+     beside each. In that root's `.gitattributes`, delete only the lines for
+     baseline images, and delete the file only if no other line is left;
+   - the `.variance` lines in `.gitignore`;
    - [the agent skills](agent-cli.md) and the `.mcp.json` entry, if you added them.
 3. Update the open pull requests from `main`, since a run of the old workflow saves
    its cache again. Then delete what the runs left on GitHub. The first command
