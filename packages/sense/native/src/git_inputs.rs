@@ -179,3 +179,24 @@ pub(crate) fn attribute_sources(checkout: &Path, inputs: &[PathBuf]) -> Vec<Stri
     sources.dedup();
     sources
 }
+
+/// The key and optional value from each row of a NUL-delimited git config answer.
+pub(crate) fn config_entries(listed: &str) -> impl Iterator<Item = (&str, Option<&str>)> {
+    listed.split_terminator('\0').map(|entry| entry.split_once('\n').map_or((entry, None), |(key, value)| (key, Some(value))))
+}
+
+/// The driver named by a git filter configuration key.
+pub(crate) fn filter_driver(key: &str) -> Option<&str> {
+    key.strip_prefix("filter.").and_then(|rest| rest.rsplit_once('.')).map(|(name, _)| name)
+}
+
+/// Whether any object replacement exists. The caller cannot use physical
+/// object names as authoritative while Git may read a replacement instead.
+pub(crate) fn replaced(root: &Path) -> Option<bool> {
+    let base = match std::env::var("GIT_REPLACE_REF_BASE") {
+        Ok(base) => base,
+        Err(std::env::VarError::NotPresent) => "refs/replace/".to_owned(),
+        Err(_) => return None,
+    };
+    Some(!git::git(root.to_str()?, &["for-each-ref", "--count=1", "--format=%(refname)", &base], None)?.is_empty())
+}

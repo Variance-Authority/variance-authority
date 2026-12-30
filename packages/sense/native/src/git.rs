@@ -378,31 +378,34 @@ pub(crate) fn answer_or_refusal(root: &str, args: &[&str]) -> Result<Vec<u8>, St
 /// `files`, in order; nothing is fetched. `None` when git refuses, or answers
 /// other than once per file asked.
 pub(crate) fn check_attr<const N: usize>(root: &std::path::Path, files: &[&str], attributes: [&str; N]) -> Option<Vec<[String; N]>> {
-    let mut child = Command::new("git")
-        .args(["check-attr", "-z", "--stdin"])
-        .args(attributes)
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .current_dir(root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdin = child.stdin.take()?;
-    let asked: Vec<u8> = files.iter().flat_map(|file| file.bytes().chain([0])).collect();
-    let writer = std::thread::spawn(move || stdin.write_all(&asked));
-    let output = child.wait_with_output().ok()?;
-    writer.join().ok()?.ok()?;
-    if !output.status.success() {
+    check_attr_with(&mut Command::new("git").current_dir(root), files, attributes, false)
+}
+
+/// Ask against a caller's Git index and object directory. Staging uses strict
+/// answers because an unreadable attribute file can conceal an external filter.
+pub(crate) fn check_attr_with<const N: usize>(
+    command: &mut Command, files: &[&str], attributes: [&str; N], strict: bool,
+) -> Option<Vec<[String; N]>> {
+    command.args(["check-attr", "-z", "--stdin"]).args(attributes).env("GIT_NO_LAZY_FETCH", "1");
+    let asked = files.iter().flat_map(|file| file.bytes().chain([0])).collect();
+    let output = finished(command, Some(asked)).ok()?;
+    if !output.status.success() || (strict && !output.stderr.is_empty()) {
         return None;
     }
-    let fields: Vec<&[u8]> = output.stdout.split(|byte| *byte == 0).collect();
-    let answered: Vec<[String; N]> = fields
-        .chunks(N * 3)
-        .filter(|chunk| chunk.len() == N * 3)
-        .map(|chunk| std::array::from_fn(|at| String::from_utf8_lossy(chunk[at * 3 + 2]).into_owned()))
-        .collect();
-    (answered.len() == files.len()).then_some(answered)
+    let mut fields = output.stdout.split(|byte| *byte == 0);
+    let mut answered = Vec::with_capacity(files.len());
+    for file in files {
+        let mut values = std::array::from_fn(|_| String::new());
+        for (attribute, value) in attributes.iter().zip(&mut values) {
+            if fields.next()? != file.as_bytes() || fields.next()? != attribute.as_bytes() {
+                return None;
+            }
+            let bytes = fields.next()?;
+            *value = if strict { std::str::from_utf8(bytes).ok()?.to_owned() } else { String::from_utf8_lossy(bytes).into_owned() };
+        }
+        answered.push(values);
+    }
+    (fields.next()? == b"" && fields.next().is_none()).then_some(answered)
 }
 
 /// Why git did not answer.
