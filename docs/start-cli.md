@@ -141,12 +141,12 @@ in different directions:
 
 | `baselines.kind` | where images live | keys |
 | --- | --- | --- |
-| `directory` | a path in the repository, committed like any other file. | `root`, `path`, `records` |
-| `lfs` | the same, tracked through Git LFS. | `root`, `pattern`, `path`, `records` |
+| `directory` | a folder of files that you commit or your CI cache keeps. | `root`, `path`, `records`, `carry` |
+| `lfs` | files you commit through the Git LFS filter. | `root`, `pattern`, `path`, `records` |
 | `remote` | a service, not committed; a run that cannot connect to it stops. | `endpoint`, `token` |
 
-`directory` and `lfs` are committed, so a repository that gitignores `root`
-reports every subject `new` forever without ever erroring. `path` names each
+If git ignores `root` and no CI cache keeps it, every CI run reports every
+subject `new` and none of them fails with an error. `path` names each
 image under `root`, `{title}/{name}-{engine}` unless you set it, so a reviewer
 reads the story or test from the file name. `records` moves the
 `.json` records away from the images, which is what keeps a class name or a build

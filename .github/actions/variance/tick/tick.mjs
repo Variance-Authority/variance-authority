@@ -38,7 +38,7 @@ function fail(message) {
   process.exit(2);
 }
 
-const { request, commentPages } = forge();
+const { request, graphql, commentPages } = forge();
 
 const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
@@ -147,6 +147,48 @@ async function tickedBy(number, head, marker) {
   return undefined;
 }
 
+const WORKFLOWS = `query ($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    head: object(expression: "HEAD") { oid }
+    object(expression: "HEAD:.github/workflows") {
+      ... on Tree { entries { name object { ... on Blob { text } } } }
+    }
+  }
+}`;
+
+const UNANSWERED =
+  'When this check ran, the default branch had no workflow that listens for the tick. ' +
+  'Ticking the box does nothing until one is merged: ' +
+  '[add `variance-tick.yml`](https://variance-authority.dev/docs/placement#the-whole-job).';
+
+/**
+ * Whether no workflow on the default branch, the one GitHub runs a tick from,
+ * listens to a comment.
+ *
+ * A workflow that names `issue_comment` counts as listening, whatever it does,
+ * since it may answer through a workflow it calls. So does one whose text GitHub
+ * does not give. A query that fails throws, and so does a token that sees no
+ * commit there: not knowing is not an absence.
+ */
+async function nobodyListens() {
+  const [owner, name] = process.env.GITHUB_REPOSITORY.split('/');
+  const { data, errors } = await graphql(WORKFLOWS, { owner, name });
+  if (errors || !data.repository.head) throw new Error(`GitHub answered ${JSON.stringify(errors ?? data)}`);
+  const files = (data.repository.object?.entries ?? []).filter((entry) => /\.ya?ml$/.test(entry.name));
+  return files.every((file) => file.object?.text?.includes('issue_comment') === false);
+}
+
+/** The box for `job` on `head`, and under it a sentence when nothing would answer a tick. */
+async function offer(head, job) {
+  const line = box(head, job);
+  try {
+    return (await nobodyListens()) ? `${line}\n\n${UNANSWERED}` : line;
+  } catch (error) {
+    note(`could not read the default branch's workflows, so the box does not say whether one answers it: ${error.message}`);
+    return line;
+  }
+}
+
 async function read() {
   const flag = process.argv.indexOf('--marker');
   const marker = flag < 0 ? undefined : process.argv[flag + 1];
@@ -155,7 +197,7 @@ async function read() {
   const { pull_request: pull } = event();
   const job = process.env.VARIANCE_TICK_JOB;
   const output = (key, value) => appendFileSync(process.env.GITHUB_OUTPUT, `${key}<<__variance__\n${value}\n__variance__\n`);
-  if (job) output('box', box(pull.head.sha, job));
+  if (job) output('box', await offer(pull.head.sha, job));
   if (Number(process.env.GITHUB_RUN_ATTEMPT) < 2) return;
 
   try {

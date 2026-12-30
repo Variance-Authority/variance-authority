@@ -239,6 +239,7 @@
       },
       "./append": {
         "append": "function",
+        "groupBy": "function",
         "include": "function"
       },
       "./nearest": {
@@ -1887,6 +1888,7 @@
         "observeNetwork": "function",
         "pinnedRegion": "function",
         "unresizable": "function",
+        "unserved": "function",
         "unwidened": "function",
         "watchArrivals": "function",
         "widthsOf": "function"
@@ -2671,6 +2673,7 @@
         "parseCommitMessage": "function",
         "parseRoot": "function",
         "promotionOf": "function",
+        "regionRole": "function",
         "renderCommitMessage": "function",
         "selectByShape": "function",
         "sensitivitySays": "function",
@@ -2997,6 +3000,7 @@
         "selectionJourneyConversion": "function",
         "shardArgument": "function",
         "shardOf": "function",
+        "suitesIn": "function",
         "testPlaces": "function"
       },
       "./record-location": {
@@ -3011,6 +3015,7 @@
         "cachedRecord": "function",
         "cachedSuite": "function",
         "directoriesIn": "function",
+        "isRecordFile": "function",
         "layeredFiles": "function",
         "markCarriedOwnStates": "function",
         "readOwnLayer": "function",
@@ -3142,6 +3147,7 @@
         "readTestCoverage": "function",
         "recordBase": "function",
         "recordDigestAt": "function",
+        "recordMadeAt": "function",
         "recordedCommit": "function",
         "recordedProbeRecipe": "function",
         "sourceCut": "function",
@@ -3350,7 +3356,9 @@
         "testsLoadingFromView": "function"
       },
       "./selection-run": {
+        "AskedEnvironment": "type",
         "ChangeHops": "type",
+        "askedOf": "function",
         "askedSelection": "function",
         "changeHops": "function",
         "handHops": "function",
@@ -4056,6 +4064,7 @@
         "RecordedDurations": "type",
         "RecordedEnds": "interface",
         "RecordedFailure": "interface",
+        "RecordedSince": "interface",
         "RecordedTrace": "type",
         "RetriedCase": "interface",
         "ScopeCounts": "interface",
@@ -4079,6 +4088,7 @@
         "recordedFailures": "function",
         "recordedNames": "function",
         "recordedPaths": "function",
+        "recordedSince": "function",
         "recordedTimes": "function",
         "recordedTrace": "function",
         "retriedIn": "function",
@@ -4607,11 +4617,13 @@
         "ImageReader": "type",
         "KEPT": "const",
         "KeptAs": "type",
+        "Laid": "interface",
         "RenderCacheBound": "interface",
         "RenderCacheSwept": "interface",
         "createDurableStore": "function",
         "familyOf": "function",
         "isKeptImage": "function",
+        "layBaselines": "function",
         "parseBaselinePath": "function",
         "renderCacheIn": "function",
         "sweepRenderCache": "function"

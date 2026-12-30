@@ -172,6 +172,16 @@ export interface Acquired {
 }
 
 /**
+ * The answer for a page that holds none of the request's roots.
+ *
+ * Returned and not thrown: it is a fact about the page, and a thrown error
+ * reaches the driver as text it cannot tell from a fault in this bundle.
+ */
+export interface Rootless {
+  readonly rootless: true;
+}
+
+/**
  * The subject's root, never the whole page.
  *
  * A route's document holds a header, a nav and a footer that are not the subject,
@@ -180,12 +190,12 @@ export interface Acquired {
  * the normalizer, and that ratio is a property of a *bounded* subject. `body` is
  * accepted and is the caller saying the page is the subject.
  */
-function rootOf(selectors: readonly string[]): Element {
+function rootOf(selectors: readonly string[]): Element | undefined {
   for (const selector of selectors) {
     const found = window.document.querySelector(selector);
     if (found !== null) return found;
   }
-  throw new Error(`no story root among ${selectors.join(', ')}`);
+  return undefined;
 }
 
 /**
@@ -214,16 +224,31 @@ function outstandingFor(arrival: string | undefined): { outstanding?: (of: Await
  * Resolve when the page has no task left to run. WebKit has no idle callback,
  * and there it is the next task instead: everything queued before it has run,
  * which is the part of idle the wait needs.
+ *
+ * Chromium on Linux can leave a loaded page without an idle period for good.
+ * `timeout` does not end the wait: it puts the question to a background task,
+ * which runs once no other task is queued, and so not while the page is at work.
  */
 function idle(): Promise<void> {
   return new Promise((resolve) => {
-    if (typeof globalThis.requestIdleCallback === 'function') globalThis.requestIdleCallback(() => resolve());
-    else setTimeout(resolve, 0);
+    const { requestIdleCallback, scheduler } = globalThis as typeof globalThis & {
+      scheduler?: { postTask?(task: () => void, options: { priority: 'background' }): Promise<void> };
+    };
+    if (typeof requestIdleCallback !== 'function') setTimeout(resolve, 0);
+    else if (typeof scheduler?.postTask !== 'function') requestIdleCallback(() => resolve());
+    else {
+      requestIdleCallback(
+        ({ didTimeout }) => (didTimeout ? void scheduler.postTask?.(resolve, { priority: 'background' }) : resolve()),
+        { timeout: 500 },
+      );
+    }
   });
 }
 
+/** One reading of the subject, as the JSON of an {@link Acquired} or a {@link Rootless}. */
 export async function acquire(tap: CommitTap, request: AcquireRequest): Promise<string> {
   const root = rootOf(request.roots);
+  if (root === undefined) return JSON.stringify({ rootless: true } satisfies Rootless);
   const steps = stepClock(() => performance.now());
 
   // Before the Suspense read, because a document React has not committed into

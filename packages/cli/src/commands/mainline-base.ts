@@ -177,7 +177,6 @@ async function readMainline(root: string, suite: string, chosen: MainlineSelecti
     withoutCoverage,
   } = await import('@variance-authority/sense/cases');
   const { writeCoverageBytes } = await import('@variance-authority/sense/record-location');
-  const { askCoverageFile } = await import('@variance-authority/sense/coverage');
   const { commitRunsFile } = await import('@variance-authority/sense/commit-runs');
   const { prunedLine } = await import('@variance-authority/sense/record-upkeep');
   const { share, cacheRoot, named } = chosen;
@@ -273,7 +272,7 @@ async function readMainline(root: string, suite: string, chosen: MainlineSelecti
   // The share kept the run that names its commit off the line, and the publisher
   // checked that commit against the entry's, so the entry's stands for it. No
   // reader measures a diff from it: each says it holds no coverage.
-  const refused = withoutCoverage(coverage) ? undefined : refusal(askCoverageFile, coverage, found.commit);
+  const refused = withoutCoverage(coverage) ? undefined : await refusal(coverage, found.commit);
   if (refused !== undefined) {
     // In the shared cache these are the published bytes another build may read and name.
     if (store === cacheRoot) await rm(layer, { recursive: true, force: true });
@@ -374,21 +373,17 @@ async function keep(
  * Why the kept record cannot be a base, or `undefined` when it can.
  *
  * Asked of the record, because the record owns the commit its regions are
- * coordinates in. `recordedCommit` answers `undefined` both for a record that
- * names no commit and for bytes this build does not read; those are fixed in
- * different places, so the reader is opened here to tell them apart. A record
- * recorded at one commit and published at another is refused too: `select`
- * would measure from the first and `review` start at the second, and the two
- * would not agree on what changed.
+ * coordinates in. A record that names no commit and one this build does not
+ * read are fixed in different places, so each is said. A record recorded at one
+ * commit and published at another is refused too: `select` would measure from
+ * the first and `review` start at the second, and the two would not agree on
+ * what changed.
  */
-function refusal(
-  ask: (file: string, question: (view: { readonly commit?: string | undefined }) => string | undefined) => string | undefined,
-  file: string,
-  published: string,
-): string | undefined {
+async function refusal(file: string, published: string): Promise<string | undefined> {
+  const { recordMadeAt } = await import('@variance-authority/sense/coverage');
   let recorded: string | undefined;
   try {
-    recorded = ask(file, (view) => view.commit);
+    recorded = await recordMadeAt(file);
   } catch (error) {
     return `the record published at ${published} does not read: ${messageOf(error)}`;
   }

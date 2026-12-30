@@ -201,10 +201,11 @@ variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
 variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...
+variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] [--since <window>]
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
-variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared | --did-not-run [--run-url <url>]
+variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
 ```
 
 | command | what it does |
@@ -235,6 +236,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `hook` | gives an agent the skeleton of a large source file in place of its text, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
 | `culprit` | says why a run on a branch went red: a flake, the order of the tests, the environment, or the one commit that broke them |
+| `trial` | runs your test command with every test and keeps what test selection would have skipped, then reports what it would have missed ([below](#trial-what-selection-would-have-skipped)) |
 | `job` | runs a command and records, as one suite, the files it and its children read and wrote ([below](#job-record-what-a-build-read)) |
 | `cargo` | runs `cargo test` and records the Rust suite ([below](#cargo-record-a-cargo-suite)) |
 | `python` | runs pytest and records the Python suite ([below](#python-record-a-pytest-suite)) |
@@ -3043,6 +3045,62 @@ from the head's cache entry: run it with its cache off.
 A failure is a test the change broke or a test the change was right to rewrite;
 the run does not tell them apart.
 
+### `trial`: what selection would have skipped
+
+`variance trial` says what [test selection](selecting.md) would have done on pull
+requests that ran every test, so you can judge it before you
+[turn it on](selection-safety.md#try-it-before-it-skips-anything). `run` wraps
+your test command in CI, and `report` reads what those runs kept:
+
+```bash
+variance trial run --suite unit -- npx jest
+```
+
+```bash
+variance trial report --suite unit --since 4w
+```
+
+Where `VARIANCE_AUTHORITY_SINCE` asks for a selection, `run` computes it from
+[the mainline's record](sharing.md#a-suite-your-checkout-has-not-recorded), then
+runs the command without that variable, so every test runs. Afterwards it reads what
+ran, how long it took and what failed, and prints one line on stderr. A run over
+uncommitted edits is not counted, and the line says so. Where the
+variable is not set, it runs the command, and the line says that selection is off.
+It exits with the command's own code, and a trial that fails is reported in that
+line and never stops the tests.
+
+In a GitHub Actions step, `run` also keeps the run in a file and sets three
+outputs: `trial` is the path of that file, `trial-artifact` the name to upload it
+under, and `trial-line` the line it printed. The [review action](review-coverage.md#add-the-job) uploads
+the file and adds the line to its review.
+
+`report`'s `--since` takes days or weeks and is `14d` when left out. The command downloads
+the artifacts named `variance-trial-<suite>` that the repository's runs uploaded
+in that time, with the GitHub CLI signed in. A run that left no record is
+counted apart, and the report gives the reason and the pull request. When you start a run again, only its first
+attempt counts: a later one selects from a record that already holds the first
+one's failures.
+
+When no selection can be computed, the report counts the run as one of the whole
+suite, with the reason. When the test command exits with an error and the record
+names no test that failed, the run is not counted, because the runner may have
+stopped before it reached every test. The report names its pull request, so you
+can open the run and see what failed.
+
+A test file that selection would have skipped and that a failed run did not
+finish is listed as `Not known`, since the record cannot say whether it fails. A
+file that throws in a hook or while it loads is one of these, so read its run: it
+may be a missed failure. Its pull request is left out of the share of misses,
+unless another file was missed.
+Run the whole suite while you try selection, without a stop at the first failure
+such as `--bail` and without a list of files: a skipped file the command never
+started is `Not known` as well.
+
+The share of misses is counted over pull requests, because the failures of one
+pull request share one change. Only those that failed a test and had tests to
+skip count. The bound printed with it is the exact one-sided 95% limit for a
+share.
+
 ### `culprit`: why a run on a branch went red
 
 `variance culprit` runs the tests a red GitHub Actions run failed again, until
@@ -3081,7 +3139,15 @@ commit and never the environment.
 download --pattern` reads them, and the failing files go where the command says
 `{files}`: every file the run did not finish with all its cases passed. Name the
 records of one suite, the one the command runs: a file of another suite cannot
-run under it.
+run under it. A project that declares no suites has one record, and it is read
+the same way. The root `variance.config.json` at the commit the run tested says
+which records those are, and a record anywhere else in the artifact is not read,
+such as one kept from before the project declared its suites. Neither is a record
+made at another commit, which a restored cache can leave in the artifact, and
+stderr says how many were passed over. A record that names no commit is read as
+the run's. A record that cannot be read ends the command, which names it: it may
+hold a failure. So does a root config that cannot be read at that commit.
+
 A run with no record of its tests, such as a Rust one, takes the command whole,
 with neither:
 
@@ -3449,7 +3515,8 @@ previous docket; it is printed by a separate flag because it is needed in
 exactly the case where there is no body to read it out of. It names the config's
 `project`, so two configs gating one pull request keep a comment each.
 `--cleared` prints what a poster writes over its previous docket once a later run
-finds nothing to review, and is apart from the render for the same reason.
+finds nothing to review, and is apart from the render for the same reason. Add
+`--by <name>` when that run accepted the changes, and the text says who accepted them.
 `--did-not-run` prints what a poster writes after a run that did not happen, such as one that
 exited `2`: no verdict was reached, there is nothing to accept, and `--run-url` links the job
 whose log says why. Exit `0`
@@ -3615,6 +3682,8 @@ owns its own collector, renderer, storage, or review surface:
 - `accept` receives the report directory as `reportDir`, the baseline `store`,
   and a candidate `read` function. `all` selects every observation and evaluates
   promotion eligibility for each one; individual candidates can still be refused.
+  `layer` is a second store that also receives each accepted subject, which is
+  how a pull request keeps its own accepts apart from its base's baselines.
   Explicit subjects make the intended scope clear. `shapes` selects a fingerprint only when it is
   the whole change. `project` scopes optional history rows; omit it when no
   history store is supplied.
@@ -3942,7 +4011,10 @@ each with its own `carry`:
 `variance carry restore` and `variance carry save` print what `actions/cache`
 takes: each file's paths, its key and, on a restore, the keys to fall back
 to. With `--format github` the lines are step outputs, such as `baselines-path`,
-`baselines-key` and `baselines-restore-keys`. `Variance-Authority/action` reads
+`baselines-key` and `baselines-restore-keys`. On a pull request the baselines
+it accepted are an entry of their own, `accepted-path`, `accepted-key` and
+`accepted-restore-keys`: restore both, and save only `accepted`, which is what
+`carry save` prints there. `Variance-Authority/action` reads
 them itself: it restores the baselines before its run and saves the ones an
 accept wrote, so the workflow names no path and no key:
 
@@ -4020,8 +4092,11 @@ action names its report page artifact and its images ref with it, and
 `variance comment --marker` spells the project the same way.
 
 A key is `variance-<file>:<branch>:<commit>`. The branch is the one a pull
-request targets, so a pull request restores what its target saved and never
-what it saved itself. A save appends the run id, because the Actions cache
+request targets, so a pull request restores what its target saved. What a pull
+request accepted has the key `variance-<project>-accepted:pr-<number>:<commit>`,
+and only that pull request restores it. `variance run` lays it over the restored
+baselines, so an accepted subject compares against what was accepted and every
+other subject against the newest baseline of the branch. A save appends the run id, because the Actions cache
 never overwrites a key. A restore falls back to the newest key on the branch,
 then to the newest key on each other mainline. So a pull request into a branch
 that saves nothing, for example the base of a stacked pull request, restores
@@ -4276,7 +4351,7 @@ deletes when the pull request closes.
 | Symptom | What it means | Next check |
 | --- | --- | --- |
 | Exit `2` before any docket | The run failed operationally rather than finding a reviewable change. | Run `variance doctor` in the same environment; then inspect browser, collector, renderer, and store diagnostics. Do not suppress this with `|| true`. |
-| An existing baseline is non-comparable after a renderer identity change | The run found a baseline under a different renderer identity; that is not the same as an unseen subject. | Confirm the engine, viewport scale, fonts, and stabilization inputs. Accept a new baseline only after reviewing the candidate. |
+| Every change names a different renderer, browser, font or recipe as its cause | The run compared against a baseline painted under another [renderer identity](start-playwright.md#where-the-baseline-is-written), and names what is different as the cause. | If you meant the upgrade, review the changes and accept them all. `accept --all` also rewrites the unchanged baselines under the new identity. If you did not, restore what it names: the engine, platform, scale, fonts or renderer options, or the earlier version of this tool. |
 | A planned subject is absent from the report | Coverage accounting failed; a complete run must account for observed, excluded, or failed subjects. | Inspect collector failures and, for shards, verify the subject globs cover the whole plan without overlap. |
 | HTML report images are broken | Image paths are relative to the JSON report. | Upload or move the HTML report together with its report and image directory, or write it with `--embed-images` so it carries its pictures. |
 | A ready selector times out | The collector opened the subject but its project-owned completion marker never appeared. | Check the collector module's id-to-selector map; do not replace the marker with an arbitrary sleep. |

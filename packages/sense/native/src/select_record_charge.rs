@@ -19,6 +19,17 @@ pub(super) struct Charged<'a, 'r> {
     pub(super) declined: Vec<String>,
 }
 
+impl Charged<'_, '_> {
+    /// The files `known` holds a row of whose functions the change edited, where it charged no test.
+    pub(super) fn unentered(&self, known: &rowless::Held<'_>) -> Vec<String> {
+        if self.state.tests().next().is_some() {
+            return Vec::new();
+        }
+        let edited = |one: &&Reading| matches!(&one.reading, Read::Compared { verdict, .. } if verdict == "bodies");
+        self.readings.iter().filter(edited).map(|one| one.file.clone()).filter(|file| !known.rows(file).is_empty()).collect()
+    }
+}
+
 /// Charge `files`: all of the change since the record, or one side's part of
 /// it, with those the suite ignores in `ignored`. `proven` says whether a text is the one those rows were recorded from.
 pub(super) fn charged<'a, 'r>(

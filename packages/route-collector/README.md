@@ -533,6 +533,10 @@ console.log(routesFrom(xml));
   exits `2`. Start the application before the run and verify the exact URLs from
   the machine running CI. When the server stops while the run is reading
   routes, the run records each route it could not read as failed and exits `1`.
+- **The server answers with an error:** a route answered with a status of 400 or
+  above is never captured. The run records it as failed, with the status and the
+  address, and exits `1`. To review your own not-found page, list an address
+  that shows it with status 200.
 - **A subject is missing:** for `kind: "list"`, match every config id to a key in
   `routes`. For discovery, inspect the sitemap or built `.html` files that are
   the actual inventory.

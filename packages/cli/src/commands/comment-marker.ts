@@ -1,5 +1,6 @@
 import { projectSegment } from '../project-segment.js';
 import { docketTitle } from './comment-lead.js';
+import { code } from './comment-text.js';
 
 /**
  * The HTML comment the poster finds this project's comment by: invisible once
@@ -20,14 +21,16 @@ export function commentMarker(project: string): string {
  * would leave the check's history with a gap nobody can account for. Printed
  * apart from the render, which stays empty on a clean run, because that empty
  * body is how a poster knows to write nothing on a pull request it never touched.
+ * `by` is who accepted what the docket asked about, when the poster was told: the
+ * docket held that name, and this text is what overwrites it.
  */
-export function clearedComment(project: string): string {
+export function clearedComment(project: string, by?: string): string {
   return [
     commentMarker(project),
     '',
     `${docketTitle(project)} — nothing to review`,
     '',
-    'A later run found nothing to review.',
+    `${by === undefined ? '' : `Accepted by ${code(by)}. `}A later run found nothing to review.`,
   ].join('\n');
 }
 

@@ -44,6 +44,31 @@ function described(observation: Record<string, unknown>): string {
   });
 }
 
+describe('the role a region is given', () => {
+  it('gives none to a region no component owns, and keeps its place, size and shape', () => {
+    const text = described({
+      ...CHANGED,
+      regions: [
+        { cause: false, pixels: 4_459, x: 24, y: 138, width: 127, height: 39, path: '0/2', where: 'main → button "Buy"', fingerprint: 'v1:aa' },
+      ],
+    });
+
+    expect(text).not.toContain('collateral');
+    expect(text).toContain('  4459px at 24,138 127×39 — 0/2');
+    expect(text).toContain('in main → button "Buy"');
+    expect(text).toContain('shape v1:aa');
+  });
+
+  it('calls a component that is not a cause collateral, with no cause beside it', () => {
+    const text = described({
+      ...CHANGED,
+      regions: [{ cause: false, pixels: 511, x: 0, y: 50, width: 200, height: 50, component: 'Stack' }],
+    });
+
+    expect(text).toContain('collateral 511px at 0,50 200×50 — Stack');
+  });
+});
+
 describe('the components a subject moved', () => {
   it('names the declaration that changed, with both values', () => {
     const text = described({

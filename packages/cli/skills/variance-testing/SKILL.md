@@ -1,6 +1,6 @@
 ---
 name: variance-testing
-description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, when measuring performance, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you test behaviour with TLA+. Not for visual review.
+description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, when measuring performance, to start from a failing test, when a pull request's test check is red, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you hold a revert opened for a red main branch, or when you test behaviour with TLA+. Not for visual review.
 ---
 
 # Testing with Variance Authority
@@ -199,6 +199,23 @@ selection. When it declines to narrow, let the whole suite run. For
 `covering` after an edit, pass `--text <file>` so the ranges follow the
 edited text. See [test selection](../variance-authority/references/test-selection.md).
 
+## A pull request's test check is red: run the failing file here
+
+```bash
+gh pr checks <number>                             # every check, with the URL of its run
+gh run view <run id> --log-failed > failed.log    # the log of what failed in that run
+grep FAIL failed.log                              # Vitest, Jest and Rstest print FAIL before the file
+```
+
+For another runner, search for what it prints on a failure.
+
+Read the error in the log, printed below the `FAIL` lines, then run the file by
+itself, with the runner and the configuration the job used. If it passes here,
+the job may have differed in what its machine has or lacks, such as a git
+identity or an environment variable, or in the base commit GitHub merged in: run
+the file again with that difference. Whether it then fails or still passes, go
+on to [the failing test](#a-test-fails-find-where-it-went).
+
 ## A test fails: find where it went
 
 **A failing test is an opportunity, not a problem.** First make sure the failure
@@ -237,6 +254,30 @@ A listed difference holds on every reading of one side and on none of the
 other: open the place it names. What differs between readings of one side is
 counted on the last line and is not the cause.
 [story](../variance-authority/references/story.md)
+
+One green run does not show that a test that failed on some runs is fixed:
+[count the repeats](#a-flaky-test-is-fixed-how-many-repeats-show-it).
+
+## A flaky test is fixed: how many repeats show it
+
+A test that fails 1 run in 20 passes the other 19 with nothing changed.
+
+1. Before the fix, repeat the test under the conditions that made it fail: the
+   same files beside it, the same order and number of workers, the same machine
+   or load, and retries off. Go on until several runs have failed: the more
+   failures you count, the closer the rate is. If none fails in 60 runs, stop
+   and look for a condition that differs, unless the test failed less than 1 run
+   in 20 where you saw it fail. When the fix is already in, count with it undone.
+2. After the fix, repeat it under the same conditions. Divide the runs you
+   counted by the failures and multiply by three: 5 failures in 100 runs is 60
+   repeats. A test that really fails 1 run in 20 passes all 60 less than 1 time
+   in 20, when one run does not affect the next. Start each run from a clean
+   state, and if the failures came close together, spread the repeats over time.
+3. If one run fails, the test has another cause, or what you changed was not the
+   cause: compare that failure with a pass, as the table above says.
+
+Skipping the test is not a fix: the cause is still in the code, and nothing
+checks that behaviour any more.
 
 ## See a value the story does not show: print it from the code
 
@@ -467,8 +508,9 @@ runs`.
 variance culprit --run <run id or URL> --records '<artifact pattern>' --setup '<install and build>' -- <command> {files}
 ```
 
-Give it the red run of a branch, not of a pull request, the records of the one
-suite the command runs, and a `--setup` that makes a bare checkout ready to test.
+Give it the red run of a branch, the records of the one suite the command runs,
+and a `--setup` that makes a bare checkout ready to test. A pull request's run
+starts from [its red check](#a-pull-requests-test-check-is-red-run-the-failing-file-here).
 It runs the files that run failed, on worktrees of its own, and prints one
 verdict for each reason:
 
@@ -478,7 +520,7 @@ verdict for each reason:
 | `flake` | do not look for a commit in this run: compare a passing and a failing run with `story --compare outcome` |
 | `order` | find what the files it ran with leave behind: `story --compare alone,file` |
 | `environment` | look outside the repository: a service, a clock, an unpinned install |
-| `undecided` | read what it says is left; exit `1` |
+| `undecided` | read what it says is left, assign it to somebody with the link to the run, and revert nothing: no merge was shown to cause it; exit `1` |
 
 A run whose tests left no record, such as Cargo's, takes the whole command,
 without `--records` and `{files}`.
@@ -487,6 +529,8 @@ without `--records` and `{files}`.
 failed, while the rest of the run goes on, and opens the revert as a pull request; its
 [README](https://github.com/Variance-Authority/action#reverting-a-break) holds
 the workflow.
+When you hold a revert it opened, [answer it](references/answer-a-revert.md): what
+to check before you merge, how to know it worked, and when to stop.
 
 ## Read a test file's cases as one plan
 

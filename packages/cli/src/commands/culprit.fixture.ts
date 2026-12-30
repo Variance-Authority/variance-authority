@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
-import { withCaseSections } from '@variance-authority/sense/cases';
+import { recordOfCases, withCaseSections } from '@variance-authority/sense/cases';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { afterEach } from 'vitest';
 // Sense publishes the readers of these two and not their writers, which only a recording run calls.
@@ -25,6 +25,9 @@ appendFileSync(log, files.join(' ') + '\\n');
 for (const file of files) await import(pathToFileURL(file).href);
 `;
 
+/** Declares one suite, whose record is `suites/unit/coverage.bin`. */
+const UNIT = JSON.stringify({ suites: { unit: { kind: 'unit' } } });
+
 /** A case of the red run: its file, its name, how it ended, and the source files it entered. */
 export interface RanCase {
   readonly file: string;
@@ -43,7 +46,7 @@ export interface Asked {
   readonly calls: readonly (readonly string[])[];
 }
 
-/** What to ask of the run beside its command: the facts `gh` gives of it, the green runs it lists, and a second shard's record. */
+/** What to ask of the run beside its command: the facts `gh` gives of it, the green runs it lists, and which records its artifacts hold. */
 export interface Over extends Partial<ParsedCulprit> {
   readonly crashed?: readonly string[];
   readonly facts?: Readonly<Record<string, unknown>>;
@@ -51,6 +54,18 @@ export interface Over extends Partial<ParsedCulprit> {
   /** The run's jobs, a hundred of them to a page. */
   readonly jobs?: readonly object[];
   readonly shard?: readonly RanCase[];
+  /** The cases of records an earlier commit's runs left in a restored cache: a suite's, and the one of a project that declares none. */
+  readonly leftover?: readonly RanCase[];
+  /** Whether the restored cache also holds an earlier run's record of cases that instrumented no module. */
+  readonly casesOnly?: boolean;
+  /** Whether the jobs stopped before they wrote a record. */
+  readonly unrecorded?: boolean;
+  /** The run's tests ran where git gave no commit, such as a container without the checkout's `.git`. */
+  readonly uncommitted?: boolean;
+  /** What a restored cache holds where the red commit's config places no record, a retired suite's or the one from before suites: cases with no commit named, or files that cannot be read. */
+  readonly undeclared?: readonly RanCase[] | 'unreadable';
+  /** Whether a second shard's record was cut short. */
+  readonly truncated?: boolean;
   /** The first word of the `gh` call that fails. */
   readonly down?: string;
 }
@@ -66,9 +81,9 @@ export function culpritFixture() {
     return dir;
   };
 
-  /** A checkout whose first commit holds `files`, and one commit after it for each of `merges`, a file given `null` removed. */
+  /** A checkout that declares the suite `unit` unless `files` holds another config, whose first commit holds `files`, and one commit after it for each of `merges`, a file given `null` removed. */
   const history = async (files: Readonly<Record<string, string>>, merges: readonly Readonly<Record<string, string | null>>[]): Promise<{ root: string; commits: string[] }> => {
-    const root = await committedCheckout('va-culprit-', { 'run.mjs': RUNNER, ...files });
+    const root = await committedCheckout('va-culprit-', { 'run.mjs': RUNNER, 'variance.config.json': UNIT, ...files });
     made.push(root);
     const commits = [git(root, ['rev-parse', 'HEAD']).trim()];
     for (const [at, merge] of merges.entries()) {
@@ -84,14 +99,14 @@ export function culpritFixture() {
   };
 
   /** Writes the record a red shard uploads under `dir`; a file of `crashed` ran and reported no case. */
-  const recorded = async (dir: string, commit: string, cases: readonly RanCase[], crashed: readonly string[] = [], shard = 0): Promise<void> => {
-    const at = join(dir, `variance-shard-unit-${shard}`, 'key', 'suites', 'unit', 'coverage.bin');
+  const recorded = async (dir: string, commit: string | undefined, cases: readonly RanCase[], { crashed = [], shard = 0, layout = 'suites/unit' }: { crashed?: readonly string[] | undefined; shard?: number; layout?: string } = {}): Promise<void> => {
+    const at = join(dir, `variance-shard-unit-${shard}`, 'key', layout, 'coverage.bin');
     await mkdir(dirname(at), { recursive: true });
     const files = [...new Set([...cases.map(({ file }) => file), ...crashed])];
     const passed = (file: string) => !crashed.includes(file) && cases.every((one) => one.file !== file || one.ended === 'passed');
     const sources = [...new Set(cases.flatMap(({ entered = [] }) => entered))].sort();
     await writeTestCoverage(at, {
-      version: 3, instrumentation: 'fixture-instrumentation', commit,
+      version: 3, instrumentation: 'fixture-instrumentation', ...(commit === undefined ? {} : { commit }),
       modules: sources.map((file) => ({
         file, sourceDigest: 'v1:0', instrumented: true,
         blocks: [{ ordinal: 0, kind: 'module', name: '<module>', path: '', owner: undefined, digest: 'v1:0', startLine: 1, endLine: 1, source: true, testFiles: [...new Set(cases.filter(({ entered = [] }) => entered.includes(file)).map((one) => one.file))] }],
@@ -110,14 +125,14 @@ export function culpritFixture() {
       attempts: attemptsSection(cases.map(({ ended }, at) => ({ case: ids[at]!, attempt: 1, ended })), ids),
     }));
     const latest = new Date(0).toISOString();
-    await writeFile(commitRunsFile(at), commitRunsText({ commit, latest, runs: 1, landings: [{ files, first: latest, latest, runs: 1 }] }));
+    await writeFile(commitRunsFile(at), commitRunsText({ ...(commit === undefined ? {} : { commit }), latest, runs: 1, landings: [{ files, first: latest, latest, runs: 1 }] }));
   };
 
   /** Asks culprit of the red run 9 at the last of `commits`, the green run before it at the first. */
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, leftover, casesOnly, unrecorded, uncommitted, undeclared, truncated, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -126,8 +141,28 @@ export function culpritFixture() {
       calls.push(args);
       if (args[0] === down) throw Object.assign(new Error('gh failed'), { stderr: 'HTTP 502' });
       if (args[0] === 'run') {
-        await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, cases, crashed);
-        if (shard !== undefined) await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, shard, [], 1);
+        const dir = args[args.indexOf('--dir') + 1]!;
+        const layout = git(root, ['show', `${commits.at(-1)}:variance.config.json`]) === UNIT ? 'suites/unit' : '';
+        await writeFile(join(dir, 'notes.txt'), '');
+        if (unrecorded !== true) await recorded(dir, uncommitted === true ? undefined : commits.at(-1)!, cases, { crashed, layout });
+        if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, { shard: 1, layout });
+        const unreadable = async (...at: readonly string[]) => {
+          await mkdir(join(dir, ...at), { recursive: true });
+          await writeFile(join(dir, ...at, 'coverage.bin'), 'unreadable');
+        };
+        if (truncated === true) await unreadable('variance-shard-unit-1', 'key', layout);
+        for (const old of undeclared === undefined ? [] : ['', 'suites/retired'].filter((one) => one !== layout)) {
+          if (undeclared === 'unreadable') await unreadable('variance-shard-unit-0', 'key', old);
+          else await recorded(dir, undefined, undeclared!, { layout: old });
+        }
+        for (const old of leftover === undefined ? [] : ['', 'suites/unit']) await recorded(dir, commits[0]!, leftover!, { shard: 2, layout: old });
+        if (casesOnly === true) {
+          const at = join(dir, 'variance-shard-unit-3', 'key', layout, 'coverage.bin');
+          await mkdir(dirname(at), { recursive: true });
+          await writeFile(at, recordOfCases({ last: Buffer.from(JSON.stringify({ commit: commits[0]!, at: new Date(0).toISOString(), files: [], cases: [] })) }));
+        }
+        // A record of main another version of the CLI fetched into the same cache.
+        if (leftover !== undefined) await unreadable('variance-shard-unit-2', 'key', 'share', 'read', 'unit', commits[0]!);
         return { stdout: '' };
       }
       const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure', ...facts };

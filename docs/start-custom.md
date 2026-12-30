@@ -352,7 +352,7 @@ against this file's directory rather than the working directory.
 | `timezoneId`, `locale` | The timezone and language the renderer paints in, `UTC` and `en-US` when unset. Your collector's own process keeps the host's unless you pin it to the same pair, as the list above says. Both are part of the render identity, so changing one names the moved pair as the cause of every change against a baseline painted under the other. Review and accept the affected ids individually ([the first loop](#run-the-first-loop)). |
 | `retention` | `durable` compares against an image a previous run stored, and requires `baselines`. `ephemeral` renders both sides inside one run and keeps neither, and then `baselines` must be absent and your `collect` must return `before`. Setting both is refused. |
 | `subjects.kind` | `list` — the ids are in this file. `storybook` — read them from a built story index. `collector` — your `plan()` discovers them, and the config stops being the statement of what is watched. |
-| `baselines.kind` | `directory` — files you commit. `lfs` — the same files through the Git LFS filter. `remote` — an endpoint and a token, with nothing in the repository. No default; see [baseline placement](placement.md). |
+| `baselines.kind` | `directory` — a folder of files that you commit or your CI cache keeps. `lfs` — files you commit through the Git LFS filter. `remote` — an endpoint and a token, with nothing in the repository. No default; see [baseline placement](placement.md). |
 | `fonts` | Fonts installed on this machine that a subject is set in, each as `family/weight/style/hash` — a bare family name is refused. The hash is of the font bytes and is yours to supply, because a page can ask whether a family resolves and can never read the file behind it. A face the page serves itself does not go here: `acquireDocument` carries its `@font-face` and keys the subject on its file's bytes. `[]` asserts nothing, which is correct for the example (it declares `system-ui`) and for a page that serves every face it is set in. It is wrong for a subject set in an installed font: two machines with different cuts of Inter would then produce the same identity, compare, and report the difference as a regression. |
 | `report` | Where `run` writes and where `report` and `accept` read. Defaults to `.variance/report.json`. Candidate images land beside it. |
 | `browser` | Which engine paints: `chromium` (default), `firefox`, or `webkit`. It is part of the identity baselines are stored under, so switching it compares every subject against the other engine's image, with the engine named as the cause, until you accept. |
@@ -366,13 +366,15 @@ more than the simplicity of this page, acquire inside a browser — the
 
 ### Where the approved images live
 
-Track and push `.variance/baselines` so the next checkout can read your
-approvals. A missing baseline gives `new` and leaves the candidate awaiting
+If you commit the approved images, track and push `.variance/baselines` so the
+next checkout can read your approvals. If your CI cache keeps them, git ignores
+that folder instead, and [baseline placement](placement.md) has the config and
+the workflows. A missing baseline gives `new` and leaves the candidate awaiting
 approval. If the store cannot be read, fix that error before accepting
 anything. An unexpected set of new subjects is a reason to check the path
 and the checkout.
 
-The wildcard is the mistake to avoid. `.variance/` also contains the report and
+If you commit them, the wildcard is the mistake to avoid. `.variance/` also contains the report and
 candidate images that genuinely are per-run junk, so exclude the contents
 rather than the directory, and git still descends:
 

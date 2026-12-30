@@ -186,6 +186,12 @@ Both are inputs of the `review` job's step:
 holds code no test ran. Name the `review` job as a required check in your branch rule, and
 such a pull request cannot merge until a test runs it.
 
+To see what [test selection](selecting.md) would skip before it skips
+anything, put `npx --no-install variance trial run --suite unit --` in front of
+the command in `test`: pull requests run every test, and
+[the trial's report](selection-safety.md#try-it-before-it-skips-anything) says
+what selection would have missed.
+
 On every push to the default branch, `badge` publishes the share of regions
 your tests ran. A region is a function, a branch or a run of statements with
 no decision in it. The percentage can be above or below line coverage.

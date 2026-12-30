@@ -18,8 +18,9 @@ It is the browser half of the system, and nothing else. Two tools live here:
   captured under out, without keeping a browser open across calls.
 
 Beside them sit the network observers (`observeNetwork`, `freezeGif`, the
-`blank*` helpers, `fetchModules`), `unresizable`, and `captureOnce` for a single
-capture with no harness standing.
+`blank*` helpers, `fetchModules`), `unresizable`, `unserved` (the error for
+an address nothing listens at), and `captureOnce` for a single capture with no
+harness standing.
 
 **Use this package when you are writing the integration**, not when you
 are writing tests. It does not choose subjects, mount application state, or

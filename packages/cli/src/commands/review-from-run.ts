@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OperatorError } from '../exit.js';
 import { jsonOfBytes } from '../json-pieces.js';
-import { gh, ghFailed, type Gh } from './gh.js';
+import { downloadRun, gh, type Gh } from './gh.js';
 import type { Review } from './review.js';
 import { reviewOfJson, type ReviewJson } from './review-json.js';
 
@@ -41,12 +41,8 @@ export async function reviewFromRun(request: RunRequest, exec: Gh = gh): Promise
   const { id, repo } = runOf(request.run);
   const into = await mkdtemp(join(tmpdir(), 'variance-review-'));
   try {
-    const args = ['run', 'download', id, '--name', request.artifact, '--dir', into, ...(repo === undefined ? [] : ['--repo', repo])];
-    try {
-      await exec(args, { cwd: request.root });
-    } catch (error) {
-      throw new OperatorError(ghFailed(error, `gh ${args.slice(0, 5).join(' ')}`, '--from-run'));
-    }
+    const failed = await downloadRun({ root: request.root, repo, flag: '--from-run' }, id, { name: request.artifact }, into, exec);
+    if (failed !== undefined) throw new OperatorError(failed);
     let bytes: Buffer;
     try {
       bytes = await readFile(join(into, 'review.json'));

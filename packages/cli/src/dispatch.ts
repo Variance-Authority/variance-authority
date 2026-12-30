@@ -17,7 +17,7 @@ import type { Parsed } from './parse.js';
  * which is exactly the point of parsing into a value first.
  */
 export async function dispatch(
-  parsed: Exclude<Parsed, { command: 'help' } | { command: 'version' } | { command: 'hook' } | { command: 'job' } | { command: 'cargo' } | { command: 'python' } | { command: 'janus' } | { command: 'proves' } | { command: 'culprit' } | Configless>,
+  parsed: Exclude<Parsed, { command: 'help' } | { command: 'version' } | { command: 'hook' } | { command: 'job' } | { command: 'cargo' } | { command: 'python' } | { command: 'janus' } | { command: 'proves' } | { command: 'culprit' } | { command: 'trial' } | Configless>,
   streams: { out(text: string): void; err(text: string): void; detach?(argv: readonly string[], log: string): number | undefined; launch?: Launch },
 ): Promise<ExitCode> {
   if (parsed.command === 'journeys' && parsed.operation !== undefined)
@@ -124,16 +124,20 @@ export async function dispatch(
     }
 
     case 'accept': {
-      const [{ accept, formatAcceptance, readCandidate, reportToPromoteFrom }, { historyFor, storeFor }] = await Promise.all([
+      const [{ accept, formatAcceptance, readCandidate, reportToPromoteFrom }, { historyFor, storeFor }, { acceptedStore }, { hostRunOf }] = await Promise.all([
         import('./commands/accept.js'),
         import('./commands/resources.js'),
+        import('./commands/carry-accepted.js'),
+        import('./host-run.js'),
       ]);
       const report = await reportToPromoteFrom(config.report);
       const acceptHistory = await historyFor(config);
+      const layer = await acceptedStore(config, hostRunOf(process.env));
       const result = await accept({
         report,
         reportDir: dirname(config.report),
         store: await storeFor(config),
+        ...(layer === undefined ? {} : { layer }),
         subjects: parsed.subjects,
         all: parsed.all,
         shapes: parsed.shapes,
@@ -302,7 +306,7 @@ export async function dispatch(
         return EXIT_CLEAN;
       }
       if (parsed.print === 'cleared') {
-        streams.out(`${clearedComment(config.project)}\n`);
+        streams.out(`${clearedComment(config.project, parsed.by)}\n`);
         return EXIT_CLEAN;
       }
       if (parsed.print === 'did-not-run') {

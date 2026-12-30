@@ -17,6 +17,13 @@ export function append<Key, Item>(groups: Groups<Key, Item>, key: Key, item: Ite
   else group.push(item);
 }
 
+/** The items under the key of each, keys in the order they first come. */
+export function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): Map<string, Item[]> {
+  const groups = new Map<string, Item[]>();
+  for (const item of items) append(groups, keyOf(item), item);
+  return groups;
+}
+
 /** What `include` needs of a `Map` or a `WeakMap` of sets. */
 interface SetGroups<Key, Item> {
   get(key: Key): Set<Item> | undefined;

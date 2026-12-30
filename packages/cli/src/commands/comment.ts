@@ -6,6 +6,7 @@ import {
   causeBlocks,
   coverageBlocks,
   driftBlocks,
+  erroredBlocks,
   foldBlocks,
   metaBlocks,
   moveBlocks,
@@ -194,6 +195,7 @@ export function renderComment(options: CommentOptions): string {
   const blocks = [
     commentMarker(options.project),
     ...leadBlocks(docket, options, pictures),
+    ...erroredBlocks(docket, limits),
     ...unstableBlocks(docket, limits),
     ...moveBlocks(docket, limits),
     ...warningBlocks(report, docket),

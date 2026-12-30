@@ -6,7 +6,6 @@ import {
   type NetworkOptions,
 } from '@variance-authority/playwright';
 import { AGENT_GLOBAL } from '@variance-authority/playwright/agent';
-import { connectionRefused, unserved } from './unserved.js';
 
 /**
  * The world a route is read out of, and the recipe that builds one.
@@ -28,15 +27,19 @@ import { connectionRefused, unserved } from './unserved.js';
 
 export interface RouteWorldRecipe {
   /**
-   * Everything `createHarness` needs, except the hook `createObservedHarness` owns.
+   * Everything `createHarness` needs, except the hook `createObservedHarness`
+   * owns and the address, which is always the empty page.
    *
    * `prepare` is excluded because the network observation has to be installed
    * before the first navigation and `createObservedHarness` installs it — a caller
    * free to supply its own hook could open the two worlds with two different
    * observers, which is the one difference that would look exactly like
    * pollution.
+   *
+   * A world opens on `about:blank`, so a route is loaded in one place, by the
+   * reader, which is where its answer is judged.
    */
-  readonly harness: Omit<HarnessOptions, 'prepare'>;
+  readonly harness: Omit<HarnessOptions, 'prepare' | 'url'>;
 
   /**
    * How to watch the wire, or nothing to leave it unwatched.
@@ -57,6 +60,12 @@ export interface RouteWorld {
 
   /** The timezone and locale the page was opened in, as they go into every subject's key. */
   readonly region: Harness['region'];
+
+  /**
+   * The address the reader last loaded and did not refuse. The reader writes it,
+   * because a page can show another route's address without loading it.
+   */
+  loaded?: string | undefined;
 
   /** Absent exactly when {@link RouteWorldRecipe.network} was. */
   readonly network?: NetworkObservation;
@@ -99,9 +108,7 @@ export interface RouteWorld {
  * hand, so the reading that costs a launch is the one worth having.
  */
 export async function openWorld(recipe: RouteWorldRecipe): Promise<RouteWorld> {
-  const { harness, network } = await createObservedHarness(recipe.harness, recipe.network).catch((error: unknown) => {
-    throw connectionRefused(error) ? unserved(recipe.harness.url, error) : error;
-  });
+  const { harness, network } = await createObservedHarness({ ...recipe.harness, url: 'about:blank' }, recipe.network);
 
   const page = harness.page;
   let agentInstalled = false;

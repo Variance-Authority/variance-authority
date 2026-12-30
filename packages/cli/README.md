@@ -59,6 +59,7 @@ stylesheets. [What each one supports](https://variance-authority.dev/docs/polygl
 | Which code does no test guard yet? | [`variance grow`](https://variance-authority.dev/docs/cli-reference#commands) |
 | Which tests still pass when this code is broken? | [`variance proves`](https://variance-authority.dev/docs/cli-reference#commands) |
 | Do the tests from before my change pass on the new code? | [`variance janus`](https://variance-authority.dev/docs/janus) |
+| What would test selection have skipped on my pull requests? | [`variance trial`](https://variance-authority.dev/docs/cli-reference#trial-what-selection-would-have-skipped) |
 
 ### Find out what happened
 

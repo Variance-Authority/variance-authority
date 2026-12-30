@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
-import { cachedSuite } from './record-location.js';
+import { cachedSuite, isRecordFile } from './record-location.js';
 import { nearestRecord } from './nearest-record.js';
 
 const temporary: string[] = [];
@@ -72,5 +72,24 @@ describe('the suite of a cached record', () => {
     expect(cachedSuite('suites/unit/coverage.bin')).toBe('unit');
     expect(cachedSuite('ran/variance-slice-unit/digest/suites/unit/coverage.bin')).toBe('unit');
     expect(cachedSuite('coverage.bin')).toBeUndefined();
+  });
+});
+
+describe('a record the runs of a copied cache wrote', () => {
+  const unit = [{ name: 'unit', kind: 'unit' }] as const;
+
+  it.each([
+    ['suites/unit/coverage.bin', true, false],
+    ['coverage.bin', false, true],
+    ['suites/retired/coverage.bin', false, false],
+    ['suites/unit/runs.json', false, false],
+    ['old-coverage.bin', false, false],
+  ])('at %s is one with its suite declared: %s, and with no suites declared: %s', (inside, suited, alone) => {
+    expect(isRecordFile(`variance-shard-1/key/${inside}`, unit)).toBe(suited);
+    expect(isRecordFile(`variance-shard-1/key/${inside}`, undefined)).toBe(alone);
+  });
+
+  it.each([['a suite', unit], ['no suite', undefined]])('is not the mainline record fetched beside it, where the config declares %s', (_, suites) => {
+    expect(isRecordFile(join(mainlineReadRoot('variance-shard-1/key', 'unit'), '0a1b2c', 'coverage.bin'), suites)).toBe(false);
   });
 });

@@ -116,7 +116,18 @@ the config's `carry` fields, and the steps hand them to `actions/cache`:
     path: ${{ steps.carry.outputs.baselines-path }}
     key: ${{ steps.carry.outputs.baselines-key }}
     restore-keys: ${{ steps.carry.outputs.baselines-restore-keys }}
+- if: steps.carry.outputs.accepted-key != ''
+  uses: actions/cache/restore@v6
+  with:
+    path: ${{ steps.carry.outputs.accepted-path }}
+    key: ${{ steps.carry.outputs.accepted-key }}
+    restore-keys: ${{ steps.carry.outputs.accepted-restore-keys }}
 ```
+
+The second entry is what was accepted on this pull request, and `variance run`
+lays it over the first. After an accept, `variance carry save` prints
+`accepted-*` on a pull request and `baselines-*` on a push, so a job saves
+whichever has a key.
 
 The action does this itself, so a job that uses it names the config and
 nothing else.
@@ -201,8 +212,8 @@ whatever the pull request's check said, whether it finished, and whether `main`
 was green before. Like the tick's run, it compares again and keeps the store
 whatever that finds: a subject still unstable, an observation that errored or a subject not
 observed leaves `main` red and names it, and every other subject's baseline is
-kept all the same. A pull request that holds no accept of its own then compares
-against the newest push to `main`.
+kept all the same. Every pull request then compares against the newest push to
+`main`, except for the subjects accepted on it.
 
 Runs on `main` wait for each other instead of cancelling each other, so each
 run's store is saved after the one before it and the newest commit's render is

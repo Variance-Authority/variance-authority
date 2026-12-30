@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXIT_CLEAN, EXIT_REVIEW } from '../exit.js';
 import { culpritFixture } from './culprit.fixture.js';
+import { failuresOf } from './culprit-runs.js';
 
 const { history, ask, temporary } = culpritFixture();
 
@@ -70,11 +71,16 @@ describe('a run `culprit` reads', () => {
 
   it.each([
     ['did not fail', { facts: { conclusion: 'success' } }, 'run 9 did not fail: its conclusion is success'],
-    ['tested a pull request', { facts: { event: 'pull_request' } }, 'run 9 tested a pull request merged with its base'],
+    ['tested a pull request', { facts: { event: 'pull_request' } }, 'run 9 tested a pull request merged with its base, and `culprit` reads the runs of a branch, such as a push to main: `gh run view 9 --log-failed` prints what failed'],
+    ['tested a pull request of the repository its URL names', { id: 'https://github.com/acme/shop/actions/runs/9', facts: { event: 'pull_request' } }, '`gh run view 9 --log-failed --repo acme/shop` prints what failed'],
     ['failed on a commit this clone lacks', { facts: { head_sha: 'a'.repeat(40) } }, 'this clone does not hold aaaaaaaaaaaa'],
     ['has no green run this clone holds', { greens: ['0'.repeat(40)] }, 'no green run of the same workflow stands before run 9'],
     ['cannot be made ready', { setup: 'exit 1' }, '--setup failed on'],
     ['cannot be read from GitHub', { down: 'api' }, '`gh api actions/runs/9` failed: HTTP 502'],
+    ['kept artifacts that hold no record', { unrecorded: true }, 'run 9 kept no record in its artifacts named variance-shard-*'],
+    ['kept only records its commit declares no suite for', { unrecorded: true, undeclared: [failed] }, 'run 9 kept no record in its artifacts named variance-shard-*'],
+    ['kept only the records of a restored cache', { unrecorded: true, leftover: [failed] }, 'run 9 failed, and no test failed in its records named `variance-shard-*` (passed over 1 made at another commit): give'],
+    ["holds a shard's record it cannot read beside one that failed", { truncated: true }, 'variance-shard-unit-1/key/suites/unit/coverage.bin cannot be read: not a variance-authority test coverage artifact'],
     ['has artifacts that do not download', { down: 'run' }, 'run 9 kept no artifact named variance-shard-*: `gh run download 9` failed: HTTP 502'],
     ['names a command there is none of', { run: ['no-such-program-here', '{files}'] }, '`no-such-program-here` could not be started'],
   ])('is refused when it %s', async (_, over, why) => {
@@ -95,6 +101,12 @@ describe('a run `culprit` reads', () => {
     const made = await history({ [TOTAL]: '' }, [note(1)]);
     const jobs = [{ conclusion: 'success', steps: [{ conclusion: 'success' }] }, { conclusion: null }];
     await expect(ask(made, [], { records: undefined, run: [process.execPath, TOTAL], facts: { conclusion: null }, jobs })).rejects.toThrow('run 9 still goes, and no job of it has failed so far');
+  });
+
+  it('is refused when git cannot read the commit it failed on', async () => {
+    const red = '0'.repeat(40);
+    const run = { id: '9', red, green: red, greenRun: '3', merges: [] };
+    await expect(failuresOf(await temporary(), run, 'variance-shard-*', async () => ({ stdout: '' }))).rejects.toThrow('git could not read 000000000000, the commit run 9 failed on');
   });
 
   it('is refused when its tree does not hold the file that failed', async () => {

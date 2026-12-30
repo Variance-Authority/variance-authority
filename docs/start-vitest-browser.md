@@ -48,8 +48,16 @@ comparison name the machine that painted each side.
 
 ## Before you add the comparison
 
+You need Vitest 5: npm refuses to install this integration beside Vitest 4.
 Browser mode must already be running your component tests, and the locator you
 would normally assert on must already resolve.
+
+Component names, `file:line`, framework wiring and the [Suspense
+guard](#a-subject-still-showing-a-suspense-fallback) are read from the React
+tree. If you mount Vue or Svelte components, you get the image comparison, but
+changed regions name no component, and the integration does not stop a capture
+of a loading state. In the command below, replace `vitest-browser-react` with
+`vitest-browser-vue` or `vitest-browser-svelte`.
 
 Install the integration and the Chromium binary that paints the baseline:
 
@@ -126,12 +134,7 @@ too large to commit as blobs.
 
 ## Add the comparison
 
-This example uses React, through `vitest-browser-react`. What the integration
-reads is React-aware: component names, `file:line`, framework wiring and the
-Suspense guard below all come from the React tree. Mount a Vue or Svelte
-component and the image comparison still runs, but the regions come back
-unattributed and nothing guards against capturing a loading state — so treat
-non-React frameworks as image comparison only.
+This example mounts a React component through `vitest-browser-react`.
 
 ```tsx
 import { render } from 'vitest-browser-react';

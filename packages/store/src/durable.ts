@@ -1,6 +1,6 @@
 // compass: variance-authority.retention
 
-import { mkdir, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import {
   digestFileName,
@@ -29,7 +29,7 @@ import { anyWidthOf, held, holdsAny } from './held.js';
 import { legacyHolders, partitionsOf } from './legacy.js';
 import { refuseAPointerRecord } from './lfs-pointer.js';
 import { familyOf, identities, nearness } from './line.js';
-import { KEPT, KEPT_AS, imageOf, readRaster, readSidecar, retire, type ImageReader, type Places, type Read } from './pair.js';
+import { KEPT_AS, placesUnder, rawRecord, readRaster, replacePair, readSidecar, retire, type ImageReader, type Places, type Read } from './pair.js';
 import { DEFAULT_BASELINE_PATH, parseBaselinePath, sanitized } from './path-template.js';
 
 /**
@@ -38,6 +38,7 @@ import { DEFAULT_BASELINE_PATH, parseBaselinePath, sanitized } from './path-temp
  */
 export { DEFAULT_BASELINE_PATH, parseBaselinePath, type BaselinePathTemplate } from './path-template.js';
 export { isKeptImage, KEPT, type ImageReader, type KeptAs } from './pair.js';
+export { layBaselines, type Laid } from './lay.js';
 
 /**
  * Re-exported because `{engine}` is spelled with it: a reader that matches a
@@ -154,7 +155,7 @@ export function createDurableStore(root: string, options: DurableStoreOptions = 
   const projects = options.projects === undefined ? undefined : new Set(options.projects);
   const occupied = (record: PlacedFor | undefined, key: BaselineKey, path: string): void =>
     refuseOccupied(record, key, path, template, projects);
-  const at = (path: string): Places => ({ image: join(root, path), record: join(recordRoot, path) });
+  const at = placesUnder(root, recordRoot);
   const readImage = options.readImage ?? readFile;
 
   // Every path this store has answered for, against the key it answered for.
@@ -331,17 +332,7 @@ export function createDurableStore(root: string, options: DurableStoreOptions = 
       // that both read nothing there, the second is refused by name rather than
       // overwriting the first.
       if (before === null) await create(`${places.record}.json`, record, key, path);
-      // No image for a subject that has none: the sidecar alone is the whole
-      // baseline, and an image left from an earlier accept would contradict it.
-      // And one image: a PNG an earlier accept kept goes when the WebP comes.
-      if (kept !== undefined) {
-        await mkdir(dirname(places.image), { recursive: true });
-        await writeFile(imageOf(places, KEPT_AS), kept);
-      }
-      for (const as of KEPT) {
-        if (kept === undefined || as !== KEPT_AS) await rm(imageOf(places, as), { force: true });
-      }
-      await writeFile(`${places.record}.json`, record, 'utf8');
+      await replacePair(places, record, new Map(kept === undefined ? [] : [[KEPT_AS, kept]]));
       // Written first, then the old copy removed, so a write that dies between
       // the two leaves a baseline twice rather than nowhere. The pull request
       // shows the pair moving, which is what the upgrade did.
@@ -431,27 +422,6 @@ async function touch(path: string): Promise<void> {
  */
 function cachedAt(cacheRoot: string, identity: Digest, documentDigest: Digest): string {
   return join(cacheRoot, digestFileName(identity), 'by-document', digestFileName(documentDigest));
-}
-
-
-/**
- * A record as JSON, or `undefined` when it is gone or does not parse — damage
- * says nobody's name. A pointer is not damage: it is a record this checkout
- * cannot read, so it is refused rather than written over.
- */
-async function rawRecord(places: Places): Promise<unknown> {
-  let text: string;
-  try {
-    text = await readFile(`${places.record}.json`, 'utf8');
-  } catch {
-    return undefined;
-  }
-  refuseAPointerRecord(text, `${places.record}.json`);
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
 }
 
 /** The bytes, once they are an image this store keeps; refused by name otherwise. */

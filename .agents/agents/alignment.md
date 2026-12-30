@@ -35,6 +35,9 @@ next, so the design can be read apart from what the diff made of it:
    list into the report, with `nothing` where nothing does. A second
    implementation is seldom a copy: it is the same question asked by a helper
    with another name, in another package, or for one more caller. List each
+   path or cache key a line spells in place that a second place must spell the
+   same way, and ask which function already builds it: an expression with no name
+   is not on the list above. List each
    message the diff words as well, and ask which other front end prints it, the
    native binary or the TypeScript command: words both of them build from one
    record are a second implementation, and the side that knows the fact returns

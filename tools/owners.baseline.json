@@ -382,7 +382,7 @@
   {
     "idiom": "fresh-page",
     "at": "packages/route-collector/src/read.ts",
-    "count": 1
+    "count": 2
   },
   {
     "idiom": "atomic-write",

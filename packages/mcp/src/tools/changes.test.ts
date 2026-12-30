@@ -123,6 +123,34 @@ describe('sizing the review before starting it', () => {
   });
 });
 
+describe('the role a change is given', () => {
+  const one = (region: { readonly component?: string }): string =>
+    changes.run(
+      {
+        ...REPORT,
+        observations: [
+          {
+            subject: 'home',
+            verdict: 'changed',
+            because: 'only its colour changed',
+            changedPixels: 4_459,
+            regions: [{ x: 24, y: 138, width: 127, height: 39, pixels: 4_459, cause: false, fingerprint: BRAND, ...region }],
+          },
+        ],
+      },
+      {},
+    );
+
+  it('gives none to a change no component owns', () => {
+    expect(one({})).toContain('\n(grouped by pixel shape; no component resolved)\n');
+    expect(one({})).not.toContain('collateral');
+  });
+
+  it('calls a component that is not a cause collateral', () => {
+    expect(one({ component: 'Stack' })).toContain('[collateral] Stack');
+  });
+});
+
 describe('answering about a component that is not in the run', () => {
   it('separates "not this component" from "nothing was grouped"', () => {
     // Two different next moves for an agent. Collapsing them into one sentence

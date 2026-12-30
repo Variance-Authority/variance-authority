@@ -189,6 +189,22 @@ A file no suite ran as the tree holds it marks nothing: a record older than the
 change has not run what the change wrote. With several suites, a suite that has not run the change answers for
 nothing, so a function only that suite reaches is marked until it does.
 
+### Trying selection before it skips anything
+
+Put `variance trial run` in front of the command in `test`, and every test runs on
+pull requests. The action adds one line to the review with what selection would
+have run, and uploads what the run kept as the artifact `variance-trial-<suite>`.
+`variance trial report` reads those artifacts and names every failure selection
+would have missed. A trial that fails never fails the tests. Remove the prefix, and
+pull requests run what selection chooses.
+
+```yaml
+- uses: Variance-Authority/action/review@v1
+  with:
+    suite: unit
+    test: npx --no-install variance trial run --suite unit -- npx jest
+```
+
 ### Requiring that a change keeps running what the mainline ran
 
 `fail-on-lost: 'true'` fails the step, after the comment, when a suite's base ran
@@ -427,9 +443,10 @@ head the pull request is still at. Anything else accepts nothing and says why in
 that job's log. The tick waits for a run still going, then reruns it: the rerun
 renders that commit again and accepts what it renders, as `accept: true` would.
 The approval row names the person where a history is kept, as `by`. The rerun's
-intent ends `accepted: ticked by @them`, and its log names them; the name in the
-comment lasts until the next run rewrites it, and the comment's edit history keeps
-it after that. `actions-cache` is the store this accepts into, so a git or LFS
+intent ends `accepted: ticked by @them`, and its log names them. The comment says
+`Accepted by` with their name when the rerun accepted something and nothing is left
+to review, until the next run rewrites it; the comment's edit history keeps it after
+that. `actions-cache` is the store this accepts into, so a git or LFS
 store leaves the input off. The box needs the docket written by a bot or an app:
 with a personal token as `github-token` the comment is a person's, the workflow
 skips the edit, and the box does nothing.
@@ -439,10 +456,11 @@ skips the edit, and the box does nothing.
 When a job that tests your main branch fails, `Variance-Authority/action/revert`
 finds the merge that broke it with
 [`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red)
-and opens the pull request that reverts it. You decide whether to merge it. It is
-the last step of the job that runs the tests, so it starts at the first job that
-fails and does not wait for the others. It reverts what a pull request merged: a
-commit pushed straight to the main branch is named and left to you.
+and opens the pull request that reverts it. It never merges that pull request: whoever
+answers for the main branch does, a person or an agent. It is the last step of the
+job that runs the tests, so it starts at the first job that fails and does not wait
+for the others. It reverts what a pull request merged: a commit pushed straight to
+the main branch is named, and no revert is opened for it.
 
 ### Set up the revert
 
@@ -500,7 +518,8 @@ jobs:
 
 `records` names the artifact this job uploaded its
 [suite's record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite)
-as, and `{files}` then stands for the test files that failed. For a suite that
+as, and `{files}` then stands for the test files that failed. A project that
+declares no suites uploads its one record the same way. For a suite that
 records nothing, leave out the upload, `records` and `{files}`. The whole command
 then runs on every tree the search tries. Give it without `--shard`, because the
 same shard of another commit can hold other files, and the search would blame the
@@ -580,6 +599,12 @@ failed run and says which tests fail with the merge and pass without it.
   is not reverted again.
 - **Put the change back** later with the Revert button of the merged revert, and
   push the fix to the branch GitHub makes for it.
+
+For an agent that answers reverts,
+[these steps](https://github.com/Variance-Authority/variance-authority/blob/main/packages/cli/skills/variance-testing/references/answer-a-revert.md)
+say what to check before it merges one, how it proves that the main branch
+recovered, and when it stops. They come with `@variance-authority/cli`, in its
+`variance-testing` skill.
 
 An open revert holds back the next one, because merging it changes what the next
 run shows. When two merges broke the branch, the second is reverted after a later
