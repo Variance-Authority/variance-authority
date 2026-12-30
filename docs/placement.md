@@ -288,11 +288,8 @@ arrangements, and each puts the approval somewhere else:
 On GitHub, `Variance-Authority/action` runs any of the three, and the config's
 `baselines` section chooses. With the CI cache, the action accepts on the run a
 tick starts, and its `accept` input on a dispatch or a push to `main`. With git,
-the run a tick starts pushes the accepted images to the pull request's branch.
-The `commit-baselines` input pushes them without a tick: to the pull request's
-branch on a `pull_request` event, or to the dispatched branch on a
-`workflow_dispatch`. It refuses any other run, such as a dispatch on a tag.
-The push needs a token whose push starts a workflow. With a review service, a
+the run that a tick or a dispatch starts pushes the accepted images to the pull
+request's branch. With a review service, a
 `variance push` step after the action sends the run there, as
 [A review service](#a-review-service) prints it.
 
@@ -619,18 +616,21 @@ Subjects then report `new` until the next push to `main` records the store.
 
 ### Git
 
-The root is tracked, as plain files or through git-LFS. Accepting is a commit.
-A reviewer ticks the box in the comment, or runs the workflow from the Actions
-tab on the pull request's branch with **accept** ticked. Either run accepts every
-changed subject and pushes the images to the branch as `github-actions[bot]`.
-After a tick, the commit message names who ticked. The images are then in the pull
-request's diff beside the change that caused them, and the merge takes them to
-`main` with the code. Never dispatch it with **accept** on `main`: that run
-would push the images to `main` itself.
+The root is tracked, as plain files or through git-LFS. A pull request that
+changes a picture gets a red check, and a comment with the pictures and a box
+that accepts them. Accepting is a commit. A reviewer ticks the box, or runs the
+workflow from the Actions tab on the pull request's branch with **accept**
+ticked. Either run accepts every changed subject and pushes the images to the
+branch as `github-actions[bot]`. After a tick, the commit message names who
+ticked. The images are then in the pull request's diff beside the change that
+caused them, and the merge takes them to `main` with the code. Never dispatch it
+with **accept** on `main`: that run would push the images to `main` itself.
 
-The job is [the whole job](#the-whole-job) with the pull request's branch checked
-out, and `commit-baselines` in place of `accept`. The box needs
-`variance-tick.yml` on the default branch, as it does there:
+To set it up, save the `VARIANCE_PUSH_TOKEN` secret [described
+below](#what-git-needs-from-the-repository), then copy the three workflow files of
+[the whole job](#the-whole-job). In the config, set `retention` as it does and
+leave `carry` out. Skip its `.gitignore` step, since the root stays tracked. In
+`variance.yml`, use these permissions:
 
 ```yaml
 permissions:
@@ -638,7 +638,8 @@ permissions:
   pull-requests: write # the comment
 ```
 
-and in the job's steps:
+and these two steps in place of its checkout and its Variance step. A tick's run
+commits by itself, and `commit-baselines` is for the dispatch:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -683,7 +684,7 @@ here: turn on *Dismiss stale pull request approvals when new commits are
 pushed*, and name the baseline root in `CODEOWNERS` when one team approves
 images.
 
-Three things this needs from the repository:
+#### What git needs from the repository
 
 - **A token whose push starts a workflow.** A push made with `GITHUB_TOKEN`
   starts none, so the commit with the accepted images gets no check, and a rule
