@@ -47,7 +47,8 @@ name and your files import that name.
 
 **Before reach** covers changes to the node version, harness config or bundler
 setup. These can affect tests without an import path. A config-only diff runs
-the whole suite when [`before` names it](#how-a-change-before-reach-is-declared).
+every test file when [`before` names it](#how-a-change-before-reach-is-declared),
+and captures every subject when there is no [execution record](execution-record.md).
 
 ## What a bumped package reaches
 

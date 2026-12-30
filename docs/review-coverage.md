@@ -59,7 +59,9 @@ fixture](../packages/playwright-test/README.md#leave-out-the-specs-a-change-did-
 
 Then name the tests in `variance.config.json` at the repository root. `unit` is
 the name the workflow uses for them, and `"carry": "actions-cache"` keeps what
-they ran in the GitHub Actions cache between runs:
+they ran in the GitHub Actions cache between runs. [Choose by your
+situation](record-lifecycle.md#choose-by-your-situation) says when to use a share
+instead:
 
 ```json
 {

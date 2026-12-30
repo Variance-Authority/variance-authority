@@ -373,8 +373,8 @@ cannot be read, every test on a moved region is marked. An observation is comple
 passes; a focused, skipped, or failed run is partial, contributes its
 crossings, and can never justify a skip.
 
-**Invalidated whole** only by being unreadable. Delete the digest directory to
-start again: until a run writes the next snapshot, [the test files that import a
+**Invalidated whole** only by being unreadable, which stops the selection with
+an error. Delete the digest directory to start again: until a run writes the next snapshot, [the test files that import a
 changed file run](https://variance-authority.dev/docs/selection-safety#before-the-first-recorded-run).
 
 ## What selects what

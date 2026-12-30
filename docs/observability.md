@@ -422,7 +422,7 @@ next job something to read:
 A job that restored nothing runs [the test files that import a changed
 file](selection-safety.md#before-the-first-recorded-run). Deleting the
 directory is the whole recovery procedure, for a stale record and a corrupt one
-alike, and costs one full run.
+alike; the next full run writes the record again.
 
 ## What the suite is for afterwards
 

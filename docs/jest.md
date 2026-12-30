@@ -97,8 +97,7 @@ have](start-unit.md) sets it up, with no wrap needed.
 
 ## Go further
 
-- [A GitHub Actions workflow](review-coverage.md#add-the-job) that selects on pull requests and
-  records on main, and [where to keep the record](record-lifecycle.md#choose-by-your-situation).
+- [Select in GitHub Actions](review-coverage.md#add-the-job), with `test: npx jest`.
 - [Record Jest journeys without selecting tests](../packages/sense/README.md#record-jest-journeys-without-selecting-tests), with `withJourneyCoverage`.
 - [A result a cache returned](selecting.md#a-result-a-cache-returned): the one gap inside a Jest file.
 - [What a skipped test promises](selection-safety.md): the rule behind each Jest skip.

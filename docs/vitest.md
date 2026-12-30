@@ -92,8 +92,8 @@ to a Vitest browser-mode test](start-vitest-browser.md). Neither needs the wrap.
 
 ## Go further
 
-- [A GitHub Actions workflow](review-coverage.md#add-the-job) that selects on pull requests and
-  records on main, and [where to keep the record](record-lifecycle.md#choose-by-your-situation).
+- [Select on pull requests in GitHub Actions](review-coverage.md#add-the-job), with `test: npx vitest run`, and
+  [choose where to keep the record](record-lifecycle.md#choose-by-your-situation).
 - [Options on the Vitest seam](../packages/sense/README.md#options-on-the-vitest-seam): every option of the wrap.
 - [A record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file), for `isolate: false`.
 - [What a skipped test promises](selection-safety.md): the rule behind each Vitest skip.

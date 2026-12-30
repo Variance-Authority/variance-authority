@@ -111,8 +111,7 @@ sets it up, with no wrap needed.
 
 ## Go further
 
-- [A GitHub Actions workflow](review-coverage.md#add-the-job) that selects on pull requests and
-  records on main, and [where to keep the record](record-lifecycle.md#choose-by-your-situation).
+- [Select in GitHub Actions](review-coverage.md#add-the-job), with `test: npx playwright test`.
 - [Record what a driven page executed](../packages/sense/README.md#record-what-a-driven-page-executed), and [a build Rspack or webpack bundles](../packages/sense/README.md#a-build-rspack-or-webpack-bundles).
 - [Record what each spec executed](../packages/playwright-test/README.md#record-what-each-spec-executed): every option of the wrap.
 - [Recording what a service executed](../packages/playwright-test/README.md#recording-what-a-service-executed), for code a server runs.
