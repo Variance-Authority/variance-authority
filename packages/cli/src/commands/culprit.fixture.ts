@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
-import { withCaseSections } from '@variance-authority/sense/cases';
+import { recordOfCases, withCaseSections } from '@variance-authority/sense/cases';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { afterEach } from 'vitest';
 // Sense publishes the readers of these two and not their writers, which only a recording run calls.
@@ -56,6 +56,8 @@ export interface Over extends Partial<ParsedCulprit> {
   readonly shard?: readonly RanCase[];
   /** The cases of records an earlier commit's runs left in a restored cache: a suite's, and the one of a project that declares none. */
   readonly leftover?: readonly RanCase[];
+  /** Whether the restored cache also holds an earlier run's record of cases that instrumented no module. */
+  readonly casesOnly?: boolean;
   /** Whether the jobs stopped before they wrote a record. */
   readonly unrecorded?: boolean;
   /** The run's tests ran where git gave no commit, such as a container without the checkout's `.git`. */
@@ -130,7 +132,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, leftover, unrecorded, uncommitted, undeclared, truncated, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, leftover, casesOnly, unrecorded, uncommitted, undeclared, truncated, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -154,6 +156,11 @@ export function culpritFixture() {
           else await recorded(dir, undefined, undeclared!, { layout: old });
         }
         for (const old of leftover === undefined ? [] : ['', 'suites/unit']) await recorded(dir, commits[0]!, leftover!, { shard: 2, layout: old });
+        if (casesOnly === true) {
+          const at = join(dir, 'variance-shard-unit-3', 'key', layout, 'coverage.bin');
+          await mkdir(dirname(at), { recursive: true });
+          await writeFile(at, recordOfCases({ last: Buffer.from(JSON.stringify({ commit: commits[0]!, at: new Date(0).toISOString(), files: [], cases: [] })) }));
+        }
         // A record of main another version of the CLI fetched into the same cache.
         if (leftover !== undefined) await unreadable('variance-shard-unit-2', 'key', 'share', 'read', 'unit', commits[0]!);
         return { stdout: '' };

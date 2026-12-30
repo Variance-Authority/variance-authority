@@ -16,6 +16,6 @@ export { landedCoverage, recordedRun, type RecordedRun } from '../test-selection
 export { landRun } from '../test-selection/landing.js';
 export { foreignProbes, layeredCoverage } from '../test-selection/format-layer.js';
 export { combineRecords } from '../test-selection/record-combine.js';
-export { restateRecord } from '../test-selection/record-restate.js';
+export { recordMadeAt, restateRecord } from '../test-selection/record-restate.js';
 export type { FilePhases } from '../test-selection/reported-time.js';
 export { runsAsBefore, type RunsAsBefore } from '../test-selection/runs-as-before.js';

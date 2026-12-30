@@ -4,7 +4,7 @@
 import { rm } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { firstParentChangesBetween, type CommitChange } from '@variance-authority/sense/checkout';
-import { recordedCommit } from '@variance-authority/sense/coverage';
+import { recordMadeAt } from '@variance-authority/sense/landing';
 import { recordedFailures, type RecordedFailure } from '@variance-authority/sense/recorded';
 import { suitesIn } from '@variance-authority/sense/suites';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -109,15 +109,17 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   let others = 0;
   try {
     for (const file of got.files) {
-      const at = await recordedCommit(file);
+      // A record that cannot be read may hold failures, so no answer is made without it.
+      const unreadable = (error: Error): never => {
+        throw new OperatorError(`run ${id}'s record ${relative(got.dir, file)} cannot be read: ${error.message}`);
+      };
+      const at = await recordMadeAt(file).catch(unreadable);
       if (at !== undefined && at !== red) {
         others += 1;
         continue;
       }
-      // A record made where git gave no commit is read. One that cannot be read may hold failures, so no answer is made without it.
-      const failures = await recordedFailures(file).catch((error: Error) => {
-        throw new OperatorError(`run ${id}'s record ${relative(got.dir, file)} cannot be read: ${error.message}`);
-      });
+      // A record made where git gave no commit is read.
+      const failures = await recordedFailures(file).catch(unreadable);
       for (const failure of failures) {
         const held = byFile.get(failure.file);
         byFile.set(failure.file, held === undefined ? failure : both(held, failure));

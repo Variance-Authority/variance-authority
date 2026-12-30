@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
@@ -89,7 +89,7 @@ describe('a record the runs of a copied cache wrote', () => {
     expect(isRecordFile(`variance-shard-1/key/${inside}`, undefined)).toBe(alone);
   });
 
-  it('is not the mainline record fetched beside it', () => {
-    expect(isRecordFile(resolve(mainlineReadRoot('variance-shard-1/key', 'unit'), '0a1b2c', 'coverage.bin'), unit)).toBe(false);
+  it.each([['a suite', unit], ['no suite', undefined]])('is not the mainline record fetched beside it, where the config declares %s', (_, suites) => {
+    expect(isRecordFile(join(mainlineReadRoot('variance-shard-1/key', 'unit'), '0a1b2c', 'coverage.bin'), suites)).toBe(false);
   });
 });

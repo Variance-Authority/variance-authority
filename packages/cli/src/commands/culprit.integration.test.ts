@@ -66,10 +66,11 @@ describe('variance culprit', () => {
     expect(code).toBe(EXIT_CLEAN);
   });
 
-  it("reads the records the run made, and none a restored cache left beside them", async () => {
-    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
-    const { out, ran } = await ask(made, [failed], { leftover: [{ ...passed, ended: 'failed' }] });
+  it.each([['suites', {}], ['no suites', NO_SUITES]])('reads the records the run made, and none a restored cache left beside them, where the red commit declares %s', async (_, config) => {
+    const made = await history({ ...FILES, ...config }, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const { out, err, ran } = await ask(made, [failed], { leftover: [{ ...passed, ended: 'failed' }], casesOnly: true });
 
+    expect(err).toBe('');
     expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
     expect(ran).not.toContain(OTHER);
   });
