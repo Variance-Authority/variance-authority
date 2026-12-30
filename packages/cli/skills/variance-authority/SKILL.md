@@ -1,6 +1,6 @@
 ---
 name: variance-authority
-description: Answers where code is declared, used or implemented, what a file reaches, and which tests ran a line. Use when you hold such a question in a project with `@variance-authority/cli`, and before you run a `variance` command.
+description: Answers where code is declared, used or implemented, what a file reaches, and which tests ran a line. Use when you hold such a question in a project with `@variance-authority/cli`, before you run a `variance` command, and to set up visual review in CI.
 ---
 
 # Variance Authority
@@ -100,6 +100,7 @@ condition holds.
 | What runs here, what can this file import, and which tests are slowest? | [orient](references/orient.md) | |
 | A file I read came back as a skeleton. How do I get its text, how is that turned on, and what does its log say? | [hook](references/hook.md) | |
 | The client holds an MCP connection, or you are writing its config | [MCP](references/mcp.md) | then the row for the question itself |
+| How do I set up visual review in CI, or give a red check a way to accept? | [set up CI](references/set-up-ci.md) | the person picks the review service: [deploy a tribunal](references/deploy-a-tribunal.md) |
 | A Cloudflare tribunal needs setup, a token or Access values; CI says the ingest token is not set | [deploy a tribunal](references/deploy-a-tribunal.md) | |
 
 ## Rules every answer shares
