@@ -13,7 +13,7 @@ it. This page orders the steps and links the page that owns each one.
 | Where | What runs | What it can miss |
 |---|---|---|
 | Pull request | the tests that ran the changed code | a break that needs another merge to appear, and a test that selection left out by mistake |
-| Merge queue | the tests the group's changes reach; for one pull request alone, only those that new commits on main reach too | a break main already has and has not recorded yet, and a test that selection left out by mistake |
+| Merge queue | the tests the group's changes reach; for one pull request alone, usually only those that new commits on main reach too | a break main already has and has not recorded yet, and a test that selection left out by mistake |
 | Main branch | every test | only what your suite does not test, but it finds a break after the merge |
 
 ## 1. On the pull request, run the tests the change reaches
@@ -31,11 +31,13 @@ anything.
 ## 2. In the merge queue, run the tests both sides reach
 
 A queue that tests two or more pull requests together runs the tests their
-changes reach, chosen as in step 1. A queue that tests one pull request at a time
-can run fewer. A test that only the pull request reaches passed in the pull
+changes reach, chosen as in step 1. A queue that tests one pull request at a
+time can run fewer. A test that only the pull request reaches passed in the pull
 request's own run, and a test that only the new commits on main reach passed on
-main. What is left is the tests both reach. `--ran-at` names the commit the pull
-request passed at, and `variance select` leaves out the rest.
+main. What is usually left is the tests both reach. `--ran-at` names the commit
+the pull request passed at, and `variance select` leaves out the rest. More can
+run: a changed lockfile or `package.json` on either side runs every test it
+reaches, and the section linked below lists the other cases.
 
 **Leave `--ran-at` out while main is red.** The flag skips a test because two runs
 passed, the pull request's and main's, and nothing checks that they did. On a red
