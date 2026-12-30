@@ -21,12 +21,13 @@ approval, the account or app you approve with is not the one that opened the rev
    gh run view <run id> --log
    ```
 
-   Close the revert only when every test it names ran in a later run and passed,
-   because a closed revert is not opened again. A run that was cancelled, or did not
-   run the test, shows nothing. With no later run, the one the revert links stands.
+   For each test the revert names, read the newest later run that ran it. Close the
+   revert only when every test passed in that run, because a closed revert is not
+   opened again. A run that was cancelled, or did not run the test, shows nothing.
+   With no later run, the one the revert links stands.
 2. **Nobody else is fixing it.** `gh pr list --limit 200` shows no other open revert, and no
    open pull request that fixes the same test. Two jobs that failed together can each
-   open a revert of one merge: close one of them. If a fix is open, leave the choice
+   open a revert of the same merge: close one of them. If a fix is open, leave the choice
    to its author.
 3. **The change can be taken out.** Read `gh pr diff <revert>`, and the commits that
    came after the merge with `git log <merge>..origin/main -- <its files>`.
@@ -73,8 +74,9 @@ gh run list --branch main --workflow <workflow> --limit 20
 - **The test passes, or the revert removed it and its job passes.** Tell the author, on
   the pull request that was reverted: the test, the command that runs it, and the
   revert. Then the change can come back, fixed, as an ordinary pull request:
-  `gh pr revert <revert>` makes its branch, and the fix goes on top. Do that yourself
-  when you can fix it and the author has not started.
+  `gh pr revert <revert> --draft` opens it as a draft, still without the fix. Push the
+  fix to its branch, then mark it ready with `gh pr ready <new pull request>`. Do that
+  yourself when you can fix it and the author has not started.
 - **The test still fails.** Keep the revert: the search ran the test with that change and
   without it, and a later red run does not undo that. The action searched the new run
   too, so read its verdict in the summary of the failed job:
