@@ -324,9 +324,9 @@ it runs.
 These commands read what `variance index` published, and do not scan:
 
 ```bash
-variance reach --since <ref>
-variance covering --since <ref>
-variance ask symbol --name <name>
+variance reach --since origin/main
+variance covering --since origin/main
+variance ask symbol --name Price
 ```
 
 Each one reads the index as it was last published. Run `variance index` after
