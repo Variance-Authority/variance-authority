@@ -230,9 +230,9 @@ describe('which subjects one shape can settle', () => {
   it('refuses a subject whose region list was capped, however its regions look', () => {
     // Regions the run found and chose not to record could be anything. "Every
     // recorded region carries this shape" is not "this shape is the whole change".
-    expect(whyNotWhole(OBSERVATIONS[5] as ObservationRecord)).toContain('capped its region list');
+    expect(whyNotWhole(OBSERVATIONS[5] as ObservationRecord)).toContain('did not record every region');
     expect(whyNotWhole(OBSERVATIONS[1] as ObservationRecord)).toContain(
-      'something else changed too',
+      'something else also moved',
     );
   });
 });

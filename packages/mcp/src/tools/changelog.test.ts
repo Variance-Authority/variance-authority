@@ -164,7 +164,7 @@ describe('previewing one shape', () => {
     const answer = changelog.run(REPORT, { shape: BRAND });
 
     expect(answer).toContain('story:mixed');
-    expect(answer).toContain('something else changed too');
+    expect(answer).toContain('something else also moved');
     expect(answer).toContain('story:jitter');
   });
 

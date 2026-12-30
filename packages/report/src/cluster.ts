@@ -1,4 +1,5 @@
 import type { ObservationRecord } from './format.js';
+import { isWhole, regionsCut } from './promotion.js';
 import type { RegionRecord } from './region-record.js';
 
 /**
@@ -74,14 +75,24 @@ export interface Change {
   /**
    * Subjects where this shape is the **whole** change.
    *
-   * The set a single decision can settle. Everywhere else, something the shape
-   * does not name also moved, so accepting the shape there would promote an
-   * unreviewed difference alongside a reviewed one — which is the exact way a
-   * bulk-accept feature turns a gate into a recorder. `accept --shape` already
-   * refuses those by name; this is the same distinction, computed before the
-   * operator commits to anything.
+   * The set a single decision can settle, by the rule `accept --shape` takes a
+   * subject by. Everywhere else, accepting the shape could promote an unreviewed
+   * difference alongside a reviewed one: something the shape does not name also
+   * moved (`mixed`), or the run cut its region list short (`cut`). Every subject
+   * is in exactly one of the three.
    */
   readonly settles: readonly string[];
+
+  /** Subjects with this shape, all regions recorded, where something else moved too. */
+  readonly mixed: readonly string[];
+
+  /**
+   * Subjects with this shape whose region list the run cut short.
+   *
+   * Never in `settles`, and not evidence that something else moved: nothing
+   * says what the regions left out were.
+   */
+  readonly cut: readonly string[];
 
   /** Regions this shape accounts for, summed. */
   readonly pixels: number;
@@ -148,12 +159,9 @@ export function clusterChanges(observations: readonly ObservationRecord[]): Clus
       name(entry, regions);
 
       entry.subjects.push(observation.subject);
-      // The whole change exactly when no region of this subject carries a
-      // *different* shape. A region with no fingerprint counts against it: we
-      // cannot say a shape explains a difference we could not name.
-      if (observation.regions.every((region) => region.fingerprint === fingerprint)) {
-        entry.settles.push(observation.subject);
-      }
+      if (isWhole(observation, new Set([fingerprint]))) entry.settles.push(observation.subject);
+      else if (regionsCut(observation)) entry.cut.push(observation.subject);
+      else entry.mixed.push(observation.subject);
       entry.pixels += regions.reduce((total, region) => total + region.pixels, 0);
       entry.cause ||= regions.some((region) => region.cause);
 
@@ -169,6 +177,8 @@ export function clusterChanges(observations: readonly ObservationRecord[]): Clus
         ...(entry.file !== undefined ? { file: entry.file } : {}),
         subjects: entry.subjects,
         settles: entry.settles,
+        mixed: entry.mixed,
+        cut: entry.cut,
         pixels: entry.pixels,
         cause: entry.cause,
       }),
@@ -190,12 +200,14 @@ interface Mutable {
   file?: string;
   readonly subjects: string[];
   readonly settles: string[];
+  readonly mixed: string[];
+  readonly cut: string[];
   pixels: number;
   cause: boolean;
 }
 
 function blank(fingerprint: string): Mutable {
-  return { fingerprint, subjects: [], settles: [], pixels: 0, cause: false };
+  return { fingerprint, subjects: [], settles: [], mixed: [], cut: [], pixels: 0, cause: false };
 }
 
 /**

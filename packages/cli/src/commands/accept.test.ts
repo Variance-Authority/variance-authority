@@ -367,7 +367,7 @@ describe('accepting a difference shape', () => {
 
     expect(result.accepted).toEqual([]);
     expect(puts).toEqual([]);
-    expect(result.refused[0]?.because).toContain('something else changed too');
+    expect(result.refused[0]?.because).toContain('something else also moved');
   });
 
   it('names a partial subject even when others were accepted', async () => {
@@ -398,7 +398,7 @@ describe('accepting a difference shape', () => {
     );
 
     expect(result.accepted).toEqual([]);
-    expect(result.refused[0]?.because).toContain('capped its region list');
+    expect(result.refused[0]?.because).toContain('did not record every region');
   });
 
   it('refuses the whole command when the shape appears nowhere at all', async () => {

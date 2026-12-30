@@ -77,4 +77,26 @@ describe('bulkBlocks', () => {
     const linked = renderComment({ report, project: 'shop', runUrl: 'https://example.invalid/page' });
     expect(linked).toContain(`variance accept --shape ${SHAPE}`);
   });
+
+  it('says why each subject it does not settle stays for review', () => {
+    const cut = { ...changed('story:c', SHAPE), truncated: { regions: 3, pixels: 40 } };
+    const mixed = {
+      ...changed('story:d', SHAPE),
+      regions: [...changed('story:d', SHAPE).regions, ...changed('story:d', 'v1:other').regions],
+    };
+    const settled = [changed('story:a', SHAPE), changed('story:b', SHAPE)];
+    const said = (...rest: readonly ObservationRecord[]): string =>
+      bulkBlocks(reportOf([...settled, ...rest]), DEFAULT_LIMITS, true).join('\n');
+
+    const moved = 'It also appears in 1 subject where something else also moved.';
+    const unrecorded = 'It also appears in 1 subject where the run did not record every region.';
+
+    expect(said(cut)).toContain('Settles 2 subject(s)');
+    expect(said(cut)).toContain(unrecorded);
+    expect(said(cut)).not.toContain('something else also moved');
+    expect(said(mixed)).toContain(moved);
+    expect(said(mixed)).not.toContain('did not record');
+    expect(said(cut, mixed)).toContain(moved);
+    expect(said(cut, mixed)).toContain(unrecorded);
+  });
 });

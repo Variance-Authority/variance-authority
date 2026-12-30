@@ -116,6 +116,21 @@ describe('sizing the review before starting it', () => {
     );
   });
 
+  it('does not say something else moved where the run cut the region list short', () => {
+    const cut = { ...OBSERVATIONS[0]!, subject: 'story:cut', truncated: { regions: 3, pixels: 40 } };
+    const unrecorded = 'the run did not record every region, so this shape may not be the whole change there';
+
+    const alone = changes.run({ ...REPORT, observations: [cut] }, {});
+    expect(alone).toContain('reaches 1 subject(s); it is the whole change in 0');
+    expect(alone).toContain(`in the other 1, ${unrecorded}`);
+    expect(alone).not.toContain('something else');
+    expect(alone).not.toContain('accept --shape');
+
+    const both = changes.run({ ...REPORT, observations: [...OBSERVATIONS, cut] }, { component: 'Button' });
+    expect(both).toContain('in 1, something else also moved');
+    expect(both).toContain(`in 1, ${unrecorded}`);
+  });
+
   it('puts the change that finishes more of the review first', () => {
     const answer = changes.run(REPORT, {});
 

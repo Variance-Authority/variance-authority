@@ -2613,6 +2613,7 @@
         "LexiconField": "type",
         "LexiconReport": "interface",
         "MovementRecord": "interface",
+        "NOT_WHOLE": "const",
         "NO_RECORD": "const",
         "NotObserved": "interface",
         "NotObservedKind": "type",

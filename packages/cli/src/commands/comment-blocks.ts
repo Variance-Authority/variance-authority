@@ -1,4 +1,4 @@
-import { clusterChanges, type Change } from '@variance-authority/report';
+import { clusterChanges, NOT_WHOLE, type Change } from '@variance-authority/report';
 import { ERRORS_HOLD } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
@@ -99,17 +99,17 @@ export function bulkBlocks(
 
 function bulkItem(change: Change, linked: boolean): string {
   const who = change.component ?? 'no component';
-  const partial =
-    change.subjects.length === change.settles.length
-      ? ''
-      : `\n  It also appears in ${count(change.subjects.length - change.settles.length, 'subject')} ` +
-        'where something else moved too. Those are refused by name and stay for review.';
+  const partial = (['mixed', 'cut'] as const)
+    .filter((why) => change[why].length > 0)
+    .map((why) => `It also appears in ${count(change[why].length, 'subject')} where ${NOT_WHOLE[why]}.`);
 
   return (
     `- **${who}**${change.file === undefined ? '' : ` — ${code(change.file)}`}\n` +
     `  Settles ${count(change.settles.length, 'subject')} (${change.pixels}px).` +
     (linked ? `\n  ${code(`variance accept --shape ${change.fingerprint}`)}` : '') +
-    partial
+    (partial.length === 0
+      ? ''
+      : `\n  ${partial.join(' ')} Those are refused by name and stay for review.`)
   );
 }
 

@@ -77,8 +77,8 @@ export interface AcceptOptions {
    *
    * The bulk path, and the reason it is safe: a shape names what changed rather
    * than which screenshots it landed in, so accepting one covers every subject
-   * it reached — and a subject where something *else* also moved is refused by
-   * name instead of being swept along. That refusal is the feature. "One accept
+   * it reached — and a subject where something *else* moved, or may have, is
+   * refused by name instead of being swept along. That refusal is the feature. "One accept
    * across forty screenshots" is only better than forty accepts if the forty
    * were genuinely the same change, and this is the only way to be sure.
    *
