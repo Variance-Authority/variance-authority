@@ -14,7 +14,7 @@ import { suspenseRefusal, type HydrationSettlement } from '@variance-authority/r
 import type { Collected, CollectorConfig, PlannedSubject } from './contract.js';
 import type { RouteRecorder } from './execution.js';
 import type { RouteCollectorOptions } from './options.js';
-import type { AcquireRequest, Acquired } from './page-agent.js';
+import type { AcquireRequest, Acquired, Rootless } from './page-agent.js';
 import { onOneServer } from './one-server.js';
 import type { RouteWorld } from './world.js';
 
@@ -278,7 +278,13 @@ export async function readRoute(
   }
 
   const parsing = stepClock(() => performance.now());
-  const acquired = await parsing.time('parse', () => JSON.parse(raw) as Acquired);
+  const acquired = await parsing.time('parse', () => JSON.parse(raw) as Acquired | Rootless);
+  if ('rootless' in acquired) {
+    await noted(false);
+    const selectors = roots.map((selector) => `\`${selector}\``).join(', ');
+    return { ok: false, because: `no element on the page at ${url} matches \`roots\`: ${selectors}` };
+  }
+
   // The page's own steps stand in for the `read` they ran inside, and what is
   // left of it is the answer crossing from the page: `transfer`.
   for (const step of after.taken) {
