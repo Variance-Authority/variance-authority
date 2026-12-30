@@ -62,8 +62,9 @@ To have it run whenever an agent works in the checkout, set `daemon` in the
 { "daemon": true }
 ```
 
-and [connect your agent to `variance serve`](agent-workspace-api.md#add-the-mcp-server).
-The daemon runs while that connection is open and stops with it. With several
+and [connect your agent to `variance serve`](agent-workspace-api.md#add-the-mcp-server),
+or reconnect it if it already is. The daemon runs while that connection is open
+and stops with it. With several
 agents in one checkout, one connection runs it, and when that one closes another
 takes over. None is started in CI or with `--just-answer`.
 
@@ -73,7 +74,7 @@ Then a daemon runs only where somebody types `variance daemon`.
 The system may refuse to report file changes to a server that runs inside an
 agent's sandbox. The server then says on stderr that no daemon runs, and answers
 without one. Claude Code [starts its servers outside
-it](https://code.claude.com/docs/en/sandboxing), so there you have nothing to do.
+it](https://code.claude.com/docs/en/sandboxing), so there the sandbox is not in the way.
 
 ### How it behaves
 
