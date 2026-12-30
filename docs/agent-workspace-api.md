@@ -113,7 +113,7 @@ is the one that runs the daemon. It needs `@variance-authority/cli` installed:
 Check the entry before you open the client. This launches it from the same
 file and asks for the tools. It starts the server in the directory you run it
 from, so run it where your client starts, naming that client's file after
-`--config`:
+`--config` and the entry after `--server`: `workspace-api` or `variance`:
 
 ```bash
 npx @modelcontextprotocol/inspector@1 --cli --config .mcp.json --server workspace-api --method tools/list
