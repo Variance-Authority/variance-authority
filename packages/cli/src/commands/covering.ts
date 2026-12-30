@@ -410,7 +410,8 @@ interface Beside {
  * The answer of the mainline record `mainlineBeside` gives beside the
  * checkout's own record `found`, which keeps no ledger, to a file the own one
  * never loaded. Absent when there is none, when it refuses the file too, and
- * when it names no test the own record does not hold: the own refusal stands.
+ * when it names the file a precondition only of test files the own record
+ * holds: the own refusal stands.
  */
 async function askedBeside(
   request: CoveringQuestion,
@@ -419,13 +420,13 @@ async function askedBeside(
   own: ExecutionIndex | undefined,
 ): Promise<Covering | undefined> {
   if (found === undefined || own === undefined || request.since !== undefined) return undefined;
-  // Read bare: the runs this checkout made over uncommitted edits are of test files the own record holds, so none is laid over it.
-  const instead = await mainlineBeside(request.root, found);
-  if (instead === undefined) return undefined;
   const held = new Set(own.tests.map((test) => test.file));
   try {
+    // Read bare: the runs this checkout made over uncommitted edits are of test files the own record holds, so none is laid over it.
+    const instead = await mainlineBeside(request.root, found);
+    if (instead === undefined) return undefined;
     const answer = await covering(request, graph, { found: instead, held });
-    return (answer.files?.length ?? 0) + (answer.preconditionOf?.length ?? 0) > 0 ? answer : undefined;
+    return answer.preconditionOf?.length === 0 ? undefined : answer;
   } catch (error) {
     if (error instanceof OperatorError) return undefined;
     throw error;

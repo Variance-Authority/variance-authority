@@ -18,10 +18,17 @@ import { join } from 'node:path';
 import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { keepCases } from './covering-scope.js';
 
-/** `index` without the cases of the test files `held` names or `root` no longer has. */
+/**
+ * `index` without the cases of the test files `held` names or `root` no longer
+ * has. A module only those cases crossed, loading it included, is left out with
+ * them: no test the mainline answers for ever loaded it.
+ */
 export function besideIndex(index: ExecutionIndex, held: ReadonlySet<string>, root: string): ExecutionIndex {
   const exists = new Map<string, boolean>();
   const kept = (file: string) => !held.has(file) && (exists.get(file) ?? exists.set(file, existsSync(join(root, file))).get(file)!);
   const ids = new Set(index.tests.flatMap((test) => (kept(test.file) ? [test.id] : [])));
-  return ids.size === index.tests.length ? index : keepCases(index, ids);
+  if (ids.size === index.tests.length) return index;
+  const crossed = (module: ExecutionIndex['modules'][number]) => module.blocks.some((block) => block.crossings.length > 0);
+  const cut = keepCases(index, ids);
+  return { ...cut, modules: cut.modules.filter((module, at) => crossed(module) || !crossed(index.modules[at]!)) };
 }
