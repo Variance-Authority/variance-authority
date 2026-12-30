@@ -201,3 +201,12 @@ which then says which question would have seen the test.
    leaves the action one behaviour. The issue's own wording was read
    as the design. The `occam` agent asks it of an idea that adds an input, an
    option or a mode. #3270.
+34. **Is a function called from the file it was written in, or from the file its
+   role puts it in?** The rule that a trial counts only a first attempt called
+   the one function that reads the attempt, as "one implementation" asks, and
+   that function stood in the shell of `variance carry`. The decision then
+   imported a shell. Finding the function answered whether to write a second
+   one, and nobody asked where the first belongs. It now stands beside the
+   other facts of a workflow host, and the shell and the decision both import
+   it. The author asks it of each function a change starts to call from another
+   file, and the `alignment` agent of each new import of a command's file. #3270.

@@ -52,6 +52,7 @@ import type { Mainlines } from '../share-lines.js';
 import type { Config } from '../config.js';
 import { loadConfig } from '../config-load.js';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
+import { hostRunOf, outputLine, refuseNewline, type HostRun } from '../host-run.js';
 import { projectSegment } from '../project-segment.js';
 
 /** What the cache moves: `restore` before the run, `save` after it. */
@@ -72,18 +73,6 @@ export type CarryMerge = 'merge';
  * the path the workflow hands it rather than a default it assumes.
  */
 export const REVIEW_OUT = '.variance/review';
-
-/** What the host says about this run. Every field is absent off a host. */
-export interface HostRun {
-  readonly event?: string;
-  readonly sha?: string;
-  readonly ref?: string;
-  readonly baseRef?: string;
-  readonly run?: string;
-  readonly attempt?: string;
-  /** Where the change starts: see {@link baseOf}. */
-  readonly base?: string;
-}
 
 /** One artifact the host cache moves: what `actions/cache` is handed. */
 export interface Cached {
@@ -141,26 +130,6 @@ export interface CarryPlan {
   readonly shared: readonly string[];
   /** What is carried and not printed, or not carried, and why: said, never silent. */
   readonly notes: readonly string[];
-}
-
-/** The host's answers, read from what GitHub Actions sets. */
-export function hostRunOf(env: NodeJS.ProcessEnv): HostRun {
-  const read = (name: string): string | undefined => (env[name] === undefined || env[name] === '' ? undefined : env[name]);
-  const event = read('GITHUB_EVENT_NAME');
-  const sha = read('GITHUB_SHA');
-  const ref = read('GITHUB_REF');
-  const baseRef = read('GITHUB_BASE_REF');
-  const run = read('GITHUB_RUN_ID');
-  const attempt = read('GITHUB_RUN_ATTEMPT');
-
-  return {
-    ...(event === undefined ? {} : { event }),
-    ...(sha === undefined ? {} : { sha }),
-    ...(ref === undefined ? {} : { ref }),
-    ...(baseRef === undefined ? {} : { baseRef }),
-    ...(run === undefined ? {} : { run }),
-    ...(attempt === undefined ? {} : { attempt }),
-  };
 }
 
 const git = promisify(execFile);
@@ -484,15 +453,3 @@ export async function runCarry(
  * every key begins `variance-`.
  */
 const DELIMITER = 'VARIANCE_CARRY_END';
-
-/** One output of a step, as `$GITHUB_OUTPUT` reads it. */
-export function outputLine(name: string, value: string): string {
-  refuseNewline(value);
-  return `${name}=${value}`;
-}
-
-function refuseNewline(value: string): void {
-  // `$GITHUB_OUTPUT` is read line by line, so a newline in a path would let a
-  // file name write an output of its own.
-  if (/[\r\n]/u.test(value)) throw new Error(`a step's output holds a line break, which $GITHUB_OUTPUT cannot carry: ${JSON.stringify(value)}`);
-}

@@ -3,7 +3,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { AskedEnvironment } from '@variance-authority/sense/selection-run';
-import { hostRunOf } from './carry.js';
+import { hostRunOf } from '../host-run.js';
 import type { TestSelection } from './select.js';
 
 /** The part of `select --format json` a trial reads. The row keeps the whole answer. */

@@ -8,7 +8,8 @@ import { recordedEyesAt } from '@variance-authority/sense/cases';
 import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { Config } from '../config.js';
-import { baseOf, carryPlan, carryText, githubOutput, hostRunOf, lineOf, type HostRun } from './carry.js';
+import { baseOf, carryPlan, carryText, githubOutput, lineOf } from './carry.js';
+import { hostRunOf, type HostRun } from '../host-run.js';
 
 const SHA = 'c'.repeat(40);
 const BASE = 'b'.repeat(40);
