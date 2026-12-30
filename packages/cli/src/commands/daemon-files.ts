@@ -35,18 +35,6 @@ export function claim(index: string, root: string): Claim {
     const stat = statSync(join(root, top!), { throwIfNoEntry: false });
     return stat && `${stat.ino} ${stat.birthtimeMs}`;
   };
-  const take = (below: string): HeldFile | undefined => {
-    for (const folder of [questions, sources, selections]) makeCacheFolder(folder, below);
-    const checkout = holdFile(hold);
-    if (checkout === undefined) return undefined;
-    try {
-      const found = daemonRuns(index);
-      return { holder: () => checkout.holder(), release: () => { found.release(); checkout.release(); } };
-    } catch (error) {
-      checkout.release();
-      throw error;
-    }
-  };
   let held: HeldFile | undefined;
   // The first folder on the way to the index, as it was when this process last made its own there.
   let before: string | undefined;
@@ -67,14 +55,23 @@ export function claim(index: string, root: string): Claim {
       tried = true;
       const below = there ? dirname(index) : root;
       try {
-        held = take(below);
+        for (const folder of [questions, sources, selections]) makeCacheFolder(folder, below);
+        const checkout = holdFile(hold);
+        if (checkout === undefined) return 'taken';
+        try {
+          const found = daemonRuns(index);
+          held = { holder: () => checkout.holder(), release: () => { found.release(); checkout.release(); } };
+        } catch (error) {
+          checkout.release();
+          throw error;
+        }
       } catch (error) {
         if (existsSync(below)) throw error;
-        before = made();
         return existsSync(root) ? 'away' : 'gone';
+      } finally {
+        before = made();
       }
-      before = made();
-      return held === undefined ? 'taken' : 'again';
+      return 'again';
     },
     whole,
     release,
