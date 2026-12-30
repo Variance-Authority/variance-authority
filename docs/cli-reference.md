@@ -3069,8 +3069,10 @@ When no selection can be computed, the report counts the run as one of the whole
 suite, with the reason.
 
 A test file that selection would have skipped and that a failed run did not
-finish is listed as `Not known`, since the record cannot say whether it fails. Its
-pull request is left out of the share of misses, unless another file was missed.
+finish is listed as `Not known`, since the record cannot say whether it fails. A
+file that throws in a hook or while it loads is one of these, so read its run: it
+may be a missed failure. Its pull request is left out of the share of misses,
+unless another file was missed.
 Run the suite without a stop at the first failure, such as `--bail`, while you try
 selection.
 

@@ -128,7 +128,7 @@ function rateLines(pulls: ReadonlyMap<string, readonly KeptRow[]>): readonly str
   const failing = [...pulls.values()].filter((rows) => rows.some((row) => row.failed.length > 0 && (row.selection?.skip.length ?? 0) > 0));
   const could = failing.filter((rows) => rows.some((row) => missedIn(row).length > 0) || rows.every((row) => unknownIn(row).length === 0));
   const out = failing.length - could.length;
-  const left = out === 0 ? [] : [`${many(out, 'pull request')} ${out === 1 ? 'is' : 'are'} left out of the rate, because a test file selection would have skipped did not finish. A suite that stops at its first failure does this.`];
+  const left = out === 0 ? [] : [`${many(out, 'pull request')} ${out === 1 ? 'is' : 'are'} left out of the rate, because a test file selection would have skipped did not finish. Each may be a missed failure: a file that throws in a hook or while it loads does not finish, and neither does one a suite never reached because it stopped at its first failure. Read the run of each file marked \`Not known\`.`];
   if (could.length === 0) return [...left, 'No pull request failed a test, had tests to skip and finished them, so the trial says nothing yet about how often selection misses a failure.'];
   const missed = could.filter((rows) => rows.some((row) => missedIn(row).length > 0)).length;
   const bound = missBound(missed, could.length);

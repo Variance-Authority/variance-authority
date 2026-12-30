@@ -71,6 +71,7 @@ describe('the trial report', () => {
     expect(report).toContain('  Not known: #1 b.test.ts did not finish, and selection would have skipped it');
     expect(report).toContain('on 0 of the 1 pull request ');
     expect(report).toContain('1 pull request is left out of the rate');
+    expect(report).toContain('Each may be a missed failure: a file that throws in a hook or while it loads does not finish, and neither does one a suite never reached because it stopped at its first failure. Read the run of each file marked `Not known`.');
   });
 
   it('says a skipped file is not known when the run failed and stopped before reaching it', () => {

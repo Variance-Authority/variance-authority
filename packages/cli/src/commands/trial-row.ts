@@ -80,7 +80,7 @@ export function missedIn({ failed, selection }: KeptRow): readonly TrialFailure[
   return failed.filter(({ file, cases }) => cases.length > 0 && skip.has(file)).sort((left, right) => codeUnitOrder(left.file, right.file));
 }
 
-/** The files selection would have skipped that a failed run did not finish, as when it stops at the first failure. Whether they fail is not known. */
+/** The files selection would have skipped that a failed run did not finish: one that threw in a hook or while it loaded, or one a stop at the first failure left unrun. Whether they fail is not known. */
 export function unknownIn({ ran, failed, selection }: KeptRow): readonly string[] {
   if (failed.length === 0) return [];
   const unfinished = new Set(failed.flatMap(({ file, cases }) => (cases.length === 0 ? [file] : [])));
