@@ -5,22 +5,24 @@ and its text names the tests that fail with the merge and pass without it. The
 action never merges it. These steps decide whether to, and prove that it worked.
 They have not been followed from start to end on a real repository.
 
-You need two identities on GitHub. Nobody can approve their own pull request, so
-the token that approves belongs to another account or app than the one that opened
-the revert.
+Nobody can approve their own pull request, so where your main branch requires an
+approval, the account or app you approve with is not the one that opened the revert.
 
 ## Before you merge
 
-1. **The branch is still red for this reason.** Find the newest finished run of
-   the workflow that failed, and read whether it still fails a test the revert names:
+1. **The branch is still red for this reason.** The revert links the run that failed,
+   and that run may still be going. Look for a later one, on a commit after the one it
+   tested, and read whether the test ran there:
 
    ```bash
-   gh run list --branch main --workflow <workflow> --status completed --limit 1
+   gh run list --branch main --workflow <workflow> --limit 20
    gh run view <run id> --log
    ```
 
-   If the test ran there and passed, close the revert.
-2. **Nobody else is fixing it.** `gh pr list` shows no other open revert, and no
+   Close the revert only when the test ran in a later run and passed, because a closed
+   revert is not opened again. A run that was cancelled, or did not run the test, shows
+   nothing. With no later run, the one the revert links stands.
+2. **Nobody else is fixing it.** `gh pr list --limit 200` shows no other open revert, and no
    open pull request that fixes the same test. Two jobs that failed together can each
    open a revert of one merge: close one of them. If a fix is open, leave the choice
    to its author.
@@ -34,7 +36,9 @@ the revert.
 4. **Its own checks passed, and one of them ran the test.** Wait for
    `gh pr checks <revert> --watch`, then find the test's file in the log of the job that
    runs it. A selection can leave the file out, and a check that did not run it
-   shows nothing about it. Checks that wait for an approval have not run.
+   shows nothing about it. Checks
+   that wait for an approval have not run: somebody with write access approves them
+   first.
 
 ## Merge it
 
@@ -52,31 +56,33 @@ refuses, give the revert to a person.
 
 ## After it is merged
 
-Wait for the run of the revert's own merge commit, and find the test in its log:
+Wait until the revert is merged, then for the first finished run of `main` whose commit
+contains it. A merge queue can land several pull requests in one run. Find the test in
+its log:
 
 ```bash
-gh pr view <revert> --json mergeCommit
-gh run list --commit <merge commit> --workflow <workflow>
+gh pr view <revert> --json state,mergeCommit
+gh run list --branch main --workflow <workflow> --limit 20
 ```
 
 - **The test passes.** Tell the author, on the pull request that was reverted: the
   test, the command that runs it, and the revert. To land the change again, the
   author runs `gh pr revert <revert>`, pushes the fix to the branch that makes, and
   merges it once the test passes.
-- **The test still fails.** The action searched that run too. Read the verdict it gives
-  the test in the summary of the failed job, and do not search again on your machine,
-  where a failure only CI shows reads as a flake:
-
-  | Verdict | Do |
-  |---|---|
-  | `commit` | keep this revert: another merge breaks the test too, and has a revert of its own or a reason for none in the summary |
-  | `flake`, `environment` | the revert was wrong, because the test fails without the change: put it back with `gh pr revert <revert>`, through the same checks and approval |
-  | `order`, `undecided`, or no verdict | leave the revert in place and give the failure to a person: nothing shows that the change was innocent |
+- **The test still fails.** Keep the revert: the test failed with that change and passed
+  without it, and a later red run does not undo that. The action searched the new run
+  too, so read its verdict in the summary of the failed job:
+  - `flake`: run the failed job again.
+  - `commit`, and it names another merge: the action opened a revert of that one, or the
+    summary says why not. Start again from the first step.
+  - `commit`, and it names the merge you reverted: a later merge breaks the test too,
+    and the search cannot name it. Give the failure to a person.
+  - anything else, or no verdict: give the failure to a person.
 
 ## When to stop
 
-- **After one revert you had to put back.** Merge no other until a person has read
-  why the search named that merge.
+- **After one failure you gave to a person.** Merge no other revert until they have
+  answered. Whether to put the change back is theirs to decide.
 - **When somebody switches you off.** They revoke every token you can merge with, or
   suspend its app. Revoking only the one that approves is not enough on a branch that
   requires no approval. The action still opens reverts, with its own token, and each one
