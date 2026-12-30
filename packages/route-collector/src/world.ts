@@ -1,4 +1,5 @@
 import {
+  connectionRefused,
   createObservedHarness,
   type Harness,
   type HarnessOptions,
@@ -6,7 +7,7 @@ import {
   type NetworkOptions,
 } from '@variance-authority/playwright';
 import { AGENT_GLOBAL } from '@variance-authority/playwright/agent';
-import { connectionRefused, unserved } from './unserved.js';
+import { unserved } from './unserved.js';
 
 /**
  * The world a route is read out of, and the recipe that builds one.

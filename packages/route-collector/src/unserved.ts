@@ -1,16 +1,6 @@
 import { operatorError } from './operator.js';
 
 /**
- * Whether the browser was refused the connection, so no server answered.
- *
- * Playwright gives a failed navigation no code, only Chromium's own name for
- * the failure inside the message.
- */
-export function connectionRefused(error: unknown): error is Error {
-  return error instanceof Error && error.message.includes('net::ERR_CONNECTION_REFUSED');
-}
-
-/**
  * The application is not running at the address the run opened.
  *
  * The browser reports the address it was sent to and not the one a redirect

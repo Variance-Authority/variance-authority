@@ -1877,6 +1877,7 @@
         "blankRuleError": "function",
         "blankRuleFor": "function",
         "captureOnce": "function",
+        "connectionRefused": "function",
         "createDeclarationReader": "function",
         "createHarness": "function",
         "createObservedHarness": "function",

@@ -358,3 +358,13 @@ async function evaluateCapture(page: Page, request: CaptureRequest): Promise<Raw
   // depends on, and a structured clone would let a non-serializable capture pass.
   return JSON.parse(json) as RawCapture;
 }
+
+/**
+ * Whether the browser was refused the connection, so no server answered.
+ *
+ * Playwright gives a failed navigation no code, only Chromium's own name for
+ * the failure inside the message.
+ */
+export function connectionRefused(error: unknown): error is Error {
+  return error instanceof Error && error.message.includes('net::ERR_CONNECTION_REFUSED');
+}

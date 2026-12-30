@@ -6,6 +6,7 @@ import {
   ARRIVAL_GLOBAL,
   UnansweredAssets,
   acquireFromAgent,
+  connectionRefused,
   unresizable,
   unwidened,
 } from '@variance-authority/playwright';
@@ -14,7 +15,7 @@ import type { Collected, CollectorConfig, PlannedSubject } from './contract.js';
 import type { RouteRecorder } from './execution.js';
 import type { RouteCollectorOptions } from './options.js';
 import type { AcquireRequest, Acquired } from './page-agent.js';
-import { connectionRefused, onOneServer, unserved } from './unserved.js';
+import { onOneServer, unserved } from './unserved.js';
 import type { RouteWorld } from './world.js';
 
 /**

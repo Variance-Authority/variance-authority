@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createCallSiteResolver, overlaySourceIndex } from '@variance-authority/core/attribute';
 import { recipeToDrive, type Recipe } from '@variance-authority/core/format';
-import { createDeclarationReader, fetchModules } from '@variance-authority/playwright';
+import { connectionRefused, createDeclarationReader, fetchModules } from '@variance-authority/playwright';
 import { createStoryRecorder } from './execution.js';
 import { harnessPage, readParameters } from '@variance-authority/storybook';
 import { realize, storyIdOf } from './parameters.js';
@@ -218,6 +218,15 @@ export function storybookCollector(
       world = await openWorld(recipe);
     } catch (error) {
       await served?.close();
+      // Only an address the operator gave: a refusal from the server this
+      // collector started is this collector's defect.
+      if (options.baseUrl !== undefined && connectionRefused(error)) {
+        throw operatorError(
+          `nothing is listening at ${new URL(baseUrl).origin}, or at the address it redirects to: the ` +
+            `browser was refused the connection to ${recipe.harness.url}. Start Storybook, then run this again`,
+          { cause: error },
+        );
+      }
       throw error;
     }
 
