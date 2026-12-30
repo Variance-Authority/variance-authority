@@ -57,8 +57,8 @@ starts any of them, and print one line to stderr first:
 - `selected 12 of 340` — twelve test files run.
 - `selected none of 340, so none of them runs: the change reached none of
   them` — your edit reached no recorded test.
-- `declined:` and a reason — the edit changed a file the suite names in
-  `before`, or anything that file imports, and [every file
+- `declined:` and a reason — the edit changed a file named in `before`, or
+  anything it imports, and [every file
   runs](#when-the-record-cannot-answer).
 
 To check the wrap took, run `variance doctor --config variance.config.json`
@@ -224,7 +224,7 @@ ways:
 - **Some tests run.** The run prints `selected 1 of 340`, runs that file, and
   exits with its result.
 - **Every test runs.** The run prints `declined:` and a reason: the edit
-  changed a file the suite names in `before`, or anything that file imports, as
+  changed a file named in `before`, or anything it imports, as
   [below](#when-the-record-cannot-answer).
 
 When a run keeps or leaves out a test you did not expect, ask why.
@@ -295,9 +295,9 @@ A test file the record does not hold runs when it is changed or imports a
 changed file, and is left out otherwise. The same holds for the whole suite
 [before the first recorded run](selection-safety.md#before-the-first-recorded-run)
 and when the record cannot be used; the first line names the reason. Only a
-change to a file the suite names in
+change to a file named in
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
-or to anything that file imports, prints `declined:` and runs every file.
+or to anything it imports, prints `declined:` and runs every file.
 [What a skipped test promises](selection-safety.md) lists each doubt, and the
 changed files that keep no test. If a test reads a fixture with `fs`, name it in
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs

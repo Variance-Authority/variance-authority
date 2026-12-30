@@ -101,9 +101,9 @@ one range of hop counts at a time](#take-one-range-of-hop-counts-at-a-time), and
 a value that is not a range fails the run. Before the first file starts, stderr
 shows one line: `selected 12 of 340`, `selected none of 340, so none of them
 runs` and whether the change reached none of them or a leg left them for a later
-run, or `declined:` and the file of the suite's `before` that changed, or that
-imports something that did, in which case every file runs. Where the record cannot
-answer, only the files that import a changed file run.
+run, or `declined:`, what changed and the `before` entry that reaches it, in which
+case every file runs. Where the record cannot answer, only the files that import
+a changed file run.
 `VARIANCE_AUTHORITY_RAN_AT=<commit>` is `variance select --ran-at`:
 in a merge queue's group of one, it names the pull request's tested commit,
 and `VARIANCE_AUTHORITY_SINCE` the base the queue merged onto; beside an empty
