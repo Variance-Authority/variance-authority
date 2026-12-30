@@ -145,6 +145,8 @@ export interface Docket {
    * when the images agree: they agree about less than the whole subject.
    */
   readonly errored: readonly Errored[];
+  /** How many subjects {@link Docket.errored} holds. */
+  readonly erring: number;
   readonly excluded: number;
   /**
    * Subjects this change provably cannot reach.
@@ -320,6 +322,7 @@ export function docketOf(report: CliRunReport): Docket {
     promotable,
     failed: notObserved.filter((entry) => entry.kind === 'failed'),
     errored: byReason(errors),
+    erring: errors.length,
     excluded: notObserved.filter((entry) => entry.kind === 'excluded').length,
     unreached: notObserved.filter((entry) => entry.kind === 'unreached').length,
     missingFonts,

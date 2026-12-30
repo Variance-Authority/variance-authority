@@ -45,8 +45,7 @@ export function leadBlocks(
     docket.unstable.length === 0 ? '' : `${docket.unstable.length} subject(s) unstable`;
   // An error is said apart from review too: it is about what the run could not
   // read, and accepting a picture does not settle it.
-  const erring = docket.errored.reduce((sum, group) => sum + group.subjects.length, 0);
-  const errored = erring === 0 ? '' : `${erring} subject(s) logged an error`;
+  const errored = docket.erring === 0 ? '' : `${docket.erring} subject(s) logged an error`;
   const besides = [errored, unstable, fresh].filter((part) => part !== '');
 
   const compared = docket.fresh < options.report.observations.length;

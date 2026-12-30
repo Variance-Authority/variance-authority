@@ -12,6 +12,7 @@ import {
   type SensitivityLedger,
   type SensitivityUsage,
 } from '@variance-authority/report';
+import { ERRORS_HOLD } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 import type { Docket } from './docket.js';
 import { px, section, text } from './report-html-elements.js';
@@ -19,10 +20,31 @@ import { px, section, text } from './report-html-elements.js';
 /**
  * What was not looked at, and what was altered in order to be.
  *
- * Last on the page and never absent when it has content. The census bar at the
+ * Never absent when it has content. The census bar at the
  * top has already refused to let a failure read as a pass by arithmetic; this
  * is where the reader goes to find out which subjects those were.
  */
+
+/* --- errors --------------------------------------------------------------- */
+
+/**
+ * What subjects logged that holds the check red, above every picture, because no
+ * picture shows it.
+ */
+export function errors(docket: Docket): string {
+  if (docket.errored.length === 0) return '';
+
+  const rows = docket.errored.map(
+    ({ because, subjects }) =>
+      `<li><span class="mark warn">${subjects.length}</span><span>${text(because)}</span>` +
+      `${subjects.map((subject) => `<code>${text(subject)}</code>`).join('')}</li>`,
+  );
+  return section(
+    'Errors',
+    ERRORS_HOLD,
+    `<ul class="findings">${rows.join('')}</ul>`,
+  );
+}
 
 /* --- coverage ------------------------------------------------------------- */
 

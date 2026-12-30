@@ -1,4 +1,5 @@
 import { clusterChanges, type Change } from '@variance-authority/report';
+import { ERRORS_HOLD } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Collateral, Docket } from './docket.js';
@@ -330,7 +331,7 @@ export function erroredBlocks(docket: Docket, limits: CommentLimits): readonly s
   return [
     '### Errors',
     [
-      'The check fails until these are fixed, and accepting a picture does not settle them:',
+      `${ERRORS_HOLD}:`,
       ...cappedItems(
         docket.errored,
         limits.causes,

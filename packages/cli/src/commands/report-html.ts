@@ -1,4 +1,5 @@
 import { clusterChanges, type Change } from '@variance-authority/report';
+import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CliObservationRecord, CliRunReport } from './run-report.js';
 import { docketOf, type Docket } from './docket.js';
 import { census as bar, chip, cmd, copy, markers, px, qualifier, section, slug, text } from './report-html-elements.js';
@@ -7,7 +8,7 @@ import { SCRIPT } from './report-html-script.js';
 import { needsReview, presentationImpact, subjects } from './report-html-subjects.js';
 import { BY_PATH, type Placement } from './report-html-pictures.js';
 import { accumulated, composition } from './report-html-composition.js';
-import { coverage } from './report-html-coverage.js';
+import { coverage, errors } from './report-html-coverage.js';
 import { notObserved, settled } from './report-html-settled.js';
 
 /**
@@ -62,6 +63,7 @@ import { notObserved, settled } from './report-html-settled.js';
 
 export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH): Generator<string> {
   const docket = docketOf(report);
+  const status = statusOf(report, docket);
   const reviewable = report.observations.filter((entry) => needsReview(entry.verdict));
   const clustering = clusterChanges(report.observations);
   const wide = {
@@ -78,14 +80,15 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
-    `<title>${text(title(docket))}</title>`,
+    `<title>${text(title(docket, status))}</title>`,
     `<style>${STYLE}</style>`,
-    `</head><body data-status="${text(statusOf(docket))}">`,
-    masthead(report, docket),
+    `</head><body data-status="${text(status)}">`,
+    masthead(report, docket, status),
     '<main>',
     rail(report, docket, reviewable),
     '<div class="pane">',
     narrowNote(wide, reviewable),
+    errors(docket),
     wide.changes,
     subjects(reviewable, placement),
     wide.presentation,
@@ -156,11 +159,12 @@ function narrowNote(
   );
 }
 
-function statusOf(docket: Docket): 'incomplete' | 'review' | 'clean' {
+type Status = 'incomplete' | 'review' | 'clean';
+
+/** Clean only where the exit code is: `exitFor` owns what holds a check red, and is asked. */
+function statusOf(report: CliRunReport, docket: Docket): Status {
   if (docket.failed.length > 0) return 'incomplete';
-  // An unstable subject holds the check red as a change does, so the page may
-  // not call the run clean over one: the comment and the exit code do not.
-  return docket.reviewable > 0 || docket.unstable.length > 0 ? 'review' : 'clean';
+  return exitFor(report) === EXIT_CLEAN ? 'clean' : 'review';
 }
 
 /**
@@ -169,15 +173,20 @@ function statusOf(docket: Docket): 'incomplete' | 'review' | 'clean' {
  * Counts first and the leading cause after, because a tab is scanned rather than
  * read and the number is what decides whether to switch to it.
  */
-function title(docket: Docket): string {
+function title(docket: Docket, status: Status): string {
+  const [first] = docket.causes;
+  return `${counts(docket, status).join(' · ')}${first === undefined ? '' : ` · ${first.label}`} — variance`;
+}
+
+/** What there is to look at, one count per reason; the status itself when there is none. */
+function counts(docket: Docket, status: Status): readonly string[] {
   const parts: string[] = [];
   if (docket.reviewable > 0) parts.push(`${docket.reviewable} to review`);
+  if (docket.erring > 0) parts.push(`${docket.erring} logged an error`);
   if (docket.unstable.length > 0) parts.push(`${docket.unstable.length} unstable`);
   if (docket.fresh > 0) parts.push(`${docket.fresh} new`);
   if (docket.failed.length > 0) parts.push(`${docket.failed.length} failed`);
-  if (parts.length === 0) parts.push('clean');
-  const [first] = docket.causes;
-  return `${parts.join(' · ')}${first === undefined ? '' : ` · ${first.label}`} — variance`;
+  return parts.length === 0 ? [status] : parts;
 }
 
 /* --- the masthead --------------------------------------------------------- */
@@ -192,7 +201,7 @@ function title(docket: Docket): string {
  * chips rather than a definition list because after the first read it is checked,
  * not read — the eye goes to one field.
  */
-function masthead(report: CliRunReport, docket: Docket): string {
+function masthead(report: CliRunReport, docket: Docket, status: Status): string {
   const { identity } = report;
   const chips: string[] = [];
 
@@ -220,7 +229,7 @@ function masthead(report: CliRunReport, docket: Docket): string {
   return (
     '<header>' +
     `<div class="brand">${MARK}<span>variance</span></div>` +
-    headline(docket) +
+    headline(docket, status) +
     (report.intent === undefined ? '' : `<p class="intent">${text(report.intent)}</p>`) +
     `<div class="chips">${chips.join('')}</div>` +
     census(report, docket) +
@@ -236,8 +245,7 @@ function masthead(report: CliRunReport, docket: Docket): string {
  * word being looked for. `incomplete` outranks a cause because a run that failed
  * to observe subjects has no standing to lead with a finding.
  */
-function headline(docket: Docket): string {
-  const status = statusOf(docket);
+function headline(docket: Docket, status: Status): string {
   if (status === 'incomplete' && docket.reviewable === 0) {
     return '<h1 class="bad">incomplete</h1>';
   }
@@ -245,9 +253,7 @@ function headline(docket: Docket): string {
   const [first, ...rest] = docket.causes;
   const lead =
     first === undefined
-      ? docket.reviewable > 0
-        ? `${docket.reviewable} to review`
-        : `${docket.unstable.length} unstable`
+      ? counts(docket, status)[0]
       : `${text(first.label)}${first.named ? '' : '<span class="mark area">by area</span>'}`;
   return (
     `<h1>${lead}` +

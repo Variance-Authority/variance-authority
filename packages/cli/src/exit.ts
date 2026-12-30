@@ -255,6 +255,10 @@ export function holeIn(report: ReviewableReport): boolean {
   return report.observations.some((observation) => errorsOf(observation).length > 0);
 }
 
+/** What an `error` means for the check, in the words the comment and the page print. */
+export const ERRORS_HOLD =
+  'The check fails until these are fixed, and accepting a picture does not settle them';
+
 /**
  * What a subject logged that holds the run open whatever its verdict. Asked here
  * by {@link holeIn} and by the docket, so a check is never red over an error the
