@@ -1,6 +1,6 @@
 ---
 name: variance-testing
-description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, when measuring performance, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you test behaviour with TLA+. Not for visual review.
+description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, when measuring performance, to start from a failing test, when a pull request's check is red, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you test behaviour with TLA+. Not for visual review.
 ---
 
 # Testing with Variance Authority
@@ -198,6 +198,23 @@ selection narrows the run, finish both distance ranges to cover the
 selection. When it declines to narrow, let the whole suite run. For
 `covering` after an edit, pass `--text <file>` so the ranges follow the
 edited text. See [test selection](../variance-authority/references/test-selection.md).
+
+## A pull request's check is red: run the failing file here
+
+```bash
+gh pr checks <number>                             # each failed check, with the URL of its run
+gh run view <run id> --log-failed | grep FAIL     # Vitest and Jest print FAIL before the file
+```
+
+The whole log can be thousands of lines, so search it for what your runner
+prints on a failure. A job that failed before any test ran, such as a build or
+a lint, prints its error there instead.
+
+Run the file it names by itself, with the runner and the configuration the job
+used. GitHub tests a pull request merged with its base: when the file passes on
+your branch, merge the base branch and run it again. Once it fails here, go on
+to [the failing test](#a-test-fails-find-where-it-went). When it passes on the
+merge too, start from that section's row for a test that fails on some runs.
 
 ## A test fails: find where it went
 
@@ -467,8 +484,9 @@ runs`.
 variance culprit --run <run id or URL> --records '<artifact pattern>' --setup '<install and build>' -- <command> {files}
 ```
 
-Give it the red run of a branch, not of a pull request, the records of the one
-suite the command runs, and a `--setup` that makes a bare checkout ready to test.
+Give it the red run of a branch, the records of the one suite the command runs,
+and a `--setup` that makes a bare checkout ready to test. A pull request's run
+starts from [its red check](#a-pull-requests-check-is-red-run-the-failing-file-here).
 It runs the files that run failed, on worktrees of its own, and prints one
 verdict for each reason:
 

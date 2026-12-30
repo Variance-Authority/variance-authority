@@ -60,7 +60,7 @@ export async function redRun(root: string, text: string, exec: Gh): Promise<RedR
   // A run has no conclusion until its last job ends, and a job that failed asks before that.
   if (run.conclusion !== null && run.conclusion !== 'failure') throw new OperatorError(`run ${id} did not fail: its conclusion is ${run.conclusion}`);
   // GitHub tests such a run on a merge with the base, and names the head: the tree that failed is not one to check out.
-  if (run.event.startsWith('pull_request')) throw new OperatorError(`run ${id} tested a pull request merged with its base, and \`culprit\` reads the runs of a branch, such as a push to main`);
+  if (run.event.startsWith('pull_request')) throw new OperatorError(`run ${id} tested a pull request merged with its base, and \`culprit\` reads the runs of a branch, such as a push to main: \`gh run view ${id} --log-failed${repo === undefined ? '' : ` --repo ${repo}`}\` prints what failed`);
   const git = gitIn(root, {});
   if (!(await holds(git, run.head_sha))) throw new OperatorError(`this clone does not hold ${short(run.head_sha)}, the commit run ${id} failed on: run \`git fetch origin ${run.head_sha}\`, with history back to the last green run`);
   const query = new URLSearchParams({ branch: run.head_branch ?? '', event: run.event, status: 'success', per_page: String(PER_PAGE) });
