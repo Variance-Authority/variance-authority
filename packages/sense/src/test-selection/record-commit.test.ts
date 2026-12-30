@@ -26,6 +26,7 @@ describe('the commit a record names', () => {
     ['its coverage names', () => covered(MADE), MADE, MADE],
     ['its last run names, for cases without coverage, which number no line', () => cases(RUN), MADE, undefined],
     ['neither names', () => covered(), undefined, undefined],
+    ['no run names, for cases without coverage or a last run', () => recordOfCases({ index: Buffer.from('cases') }), undefined, undefined],
   ])('is the one %s', async (_, bytes, made, numbered) => {
     await writeFile(file, bytes());
 
