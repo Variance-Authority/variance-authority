@@ -187,8 +187,9 @@ describe('the settings of a config that renders', () => {
     const { code, out } = await doctor('--baselines');
 
     expect(code).toBe(0);
-    expect(out).toMatch(/^baselines: directory\n  baselines does not exist yet/);
-    expect(out).not.toContain('config:');
+    expect(out).toContain('\n  baselines does not exist yet');
+    // Each section of the page opens on an unindented line, so this is the only one.
+    expect(out.split('\n').filter((line) => /^\S/.test(line))).toEqual(['baselines: directory']);
   });
 
   it('shows where baselines are kept once the file says what keeps them', async () => {
