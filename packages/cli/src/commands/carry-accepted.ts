@@ -17,7 +17,7 @@
 // compass: variance-authority.retention
 
 import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import type { RasterStore } from '@variance-authority/raster';
 import { createDurableStore, KEPT } from '@variance-authority/store/durable';
 import type { Config } from '../config.js';
@@ -53,7 +53,9 @@ export async function layAccepted(store: RasterStore, config: Config, run: HostR
   let files: ReadonlySet<string>;
   try {
     // bound: the records and images of the subjects accepted on one pull request.
-    files = new Set(await readdir(layer, { recursive: true }));
+    const entries = await readdir(layer, { recursive: true, withFileTypes: true });
+    // A title such as `package.json` makes a directory that ends like a record.
+    files = new Set(entries.filter((entry) => entry.isFile()).map(({ parentPath, name }) => relative(layer, join(parentPath, name))));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return store;
     throw error;

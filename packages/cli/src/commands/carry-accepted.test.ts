@@ -141,6 +141,20 @@ describe('laying what a pull request accepted', () => {
     expect(await readFile(join(base, 'a.json'), 'utf8')).toBe('accepted');
   });
 
+  it('lays a subject whose title names a file, so its directory ends like a record', async () => {
+    const work = await mkdtemp(join(home, 'lay-'));
+    const config = configIn(work);
+    const host = pull(sha('1'), '1');
+    const base = join(work, 'baselines');
+    const layer = acceptedLayer(config, host)!;
+    await mkdir(join(layer, 'Viewers/package.json'), { recursive: true });
+    await writeFile(join(layer, 'Viewers/package.json/Open.json'), 'accepted');
+
+    await layAccepted(createDurableStore(base), config, host);
+
+    expect(await readFile(join(base, 'Viewers/package.json/Open.json'), 'utf8')).toBe('accepted');
+  });
+
   it('keeps nothing apart where a commit carries the baselines, or off a pull request', () => {
     const cached = configIn('/r');
     expect(acceptedLayer(cached, pull(sha('1'), '1'))).toBe('/r/accepted/test/pr-3');
