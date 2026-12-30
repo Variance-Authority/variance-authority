@@ -6,9 +6,10 @@
 \*   does a run that cannot have such a list get none?
 \* If wrong: a run takes an edited file for unchanged, and skips the test that fails on it.
 \* Leaves out: whether the index holds the edits, which no list waits for and which is
-\*   DaemonQuestion.tla's; a file git ignores, which no list holds; a batch so long that
-\*   git reads the whole checkout for it; the full check that is due every ten minutes; and an unheard edit that leaves a file's
-\*   size and times as they were, which git does not see either.
+\*   DaemonQuestion.tla's; a file git ignores, which no list holds; a batch so long that git
+\*   reads the whole checkout for it; an unheard edit that leaves a file's size and times as they
+\*   were, which git does not see either; and a new file nobody was told of, which only the full
+\*   check that is due every ten minutes finds.
 \* Held by: `tracking` in `packages/cli/src/commands/daemon.ts`, through `daemon-changes.tla.test.ts`
 \*   beside it. `daemon-watch.ts` finds unheard edits.
 EXTENDS Naturals, Sequences, FiniteSets, TLC, Json

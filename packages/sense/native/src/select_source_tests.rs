@@ -121,3 +121,32 @@ fn an_index_reset_since_the_daemon_was_asked_stages_the_whole_checkout() {
     assert_eq!(named.tree, Worktree::staged(&root, &index, None, None).unwrap().tree);
     assert!(!named.confirmed);
 }
+
+#[test]
+fn an_index_that_lost_a_segment_justifies_no_skip_though_the_daemon_says_it_is_current() {
+    let root = repository("select-damaged-index", &[("a.ts", b"export const a = 1;\n")]);
+    let refreshed = || refresh(&root, false, Tsconfig::Off);
+    assert!(refreshed().is_some());
+    write(&root, "b.ts", b"export const b = 2;\n");
+    assert!(refreshed().is_some());
+    let index = crate::published_index::source_index(&root).unwrap();
+    let index = index.to_str().unwrap();
+    let last = read_chain(index).unwrap().unwrap().references.last().unwrap().digest.clone();
+    let segments = PathBuf::from(format!("{index}.segments"));
+    let lost = std::fs::read_dir(&segments).unwrap().map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().contains(last.trim_start_matches("v1:"))).unwrap();
+    std::fs::remove_file(lost).unwrap();
+
+    let asked = daemon::questions(index, daemon::Kind::Source);
+    std::fs::create_dir_all(&asked).unwrap();
+    let runs = std::fs::File::create(daemon::runs(index)).unwrap();
+    runs.lock().unwrap();
+    let answers = std::thread::spawn(move || loop {
+        if let Some(question) = std::fs::read_dir(&asked).unwrap().next() {
+            return std::fs::remove_file(question.unwrap().path()).unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    });
+    assert!(refreshed().is_none());
+    answers.join().unwrap();
+}

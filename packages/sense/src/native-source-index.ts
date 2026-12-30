@@ -21,7 +21,6 @@ export interface PrivateTree {
   readonly alternate: string;
   readonly scratch: string;
   readonly confirmed: boolean;
-  readonly note?: string;
   readonly beside?: string;
 }
 
@@ -30,7 +29,7 @@ export interface NativeSourceIndexes {
   selectionTree(root: string, noGit: boolean): Promise<PrivateTree>;
   snapshotTree(root: string): PrivateTree;
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
-  daemonCaughtUp(index: string, source: boolean): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
+  daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
   snapshotLine(at: string, compared: boolean, why: string | undefined): string;
   /** Where that daemon keeps its files. */
@@ -44,7 +43,6 @@ export interface NativeSourceIndexes {
   indexReads(root: string, index: string, paths: string[] | undefined): Promise<boolean>;
   /** Whether any of `paths`, relative to the top of the checkout at `root`, lies in a repository inside it or beyond a link (`native/src/worktree_moved.rs`). */
   beyondCheckout(root: string, paths: string[]): Promise<boolean>;
-  /** Whether git ignores every one of `paths`, relative to `root`, and tracks none; false when git cannot say (`native/src/worktree_moved.rs`). */
   /** How every file git tracks in the checkout at `root` looked when it was last seen (`native/src/files_seen.rs`). */
   FilesSeen: new (root: string) => FilesSeen;
   /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */

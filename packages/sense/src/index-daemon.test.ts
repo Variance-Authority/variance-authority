@@ -90,14 +90,3 @@ it('does not count a question as answered when the cache was made anew under it'
   renameSync(anew, questions);
   expect(await asked).toBe(false);
 });
-
-it('asks for the index alone in a folder of its own, and learns there that the update failed', async () => {
-  const { sources } = daemonPlaces(index);
-  mkdirSync(sources);
-  const asked = daemonCaughtUp(index, say, 'source');
-  await vi.waitFor(() => expect(readdirSync(sources)).toHaveLength(1));
-  expect(waiting()).toEqual([]);
-  writeFileSync(join(sources, readdirSync(sources)[0]!), 'failed\n');
-  expect(await asked).toBe(false);
-  expect(readdirSync(sources)).toEqual([]);
-});

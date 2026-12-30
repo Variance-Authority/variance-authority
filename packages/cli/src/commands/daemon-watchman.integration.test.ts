@@ -210,7 +210,7 @@ it.skipIf(process.platform === 'win32')('answers a runner with initial edits, ne
   const full = await selectionTree(root, true);
   try {
     expect(named).toHaveProperty('confirmed', true);
-    expect(named).toHaveProperty('note', 'the daemon checked the changed paths');
+    expect(named).not.toHaveProperty('note');
     expect(full).toHaveProperty('confirmed', false);
     expect(full).not.toHaveProperty('note');
     expect(full).toHaveProperty('tree', 'tree' in named && named.tree);

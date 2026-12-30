@@ -284,7 +284,7 @@ it('a runner is told what changed while the index is still being updated, and th
     };
     await run();
     let letGo = false;
-    indexed = daemonCaughtUp(index, () => {}, 'source').finally(() => { letGo = true; });
+    indexed = daemonCaughtUp(index, () => {}).finally(() => { letGo = true; });
     // Asked after it and answered before it.
     await run();
     expect(letGo).toBe(false);

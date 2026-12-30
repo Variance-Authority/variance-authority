@@ -37,9 +37,10 @@ you never need `variance index`: it updates the index once when it starts and
 again after files change, and prints a line such as `update 3: done in 240 ms`
 each time. A question from `variance ask` or from an MCP server in the same
 directory waits until the index covers every change made before the question.
-A test run that selects tests waits the same way. The daemon then tells the run
-which files changed, so the run does not look through the checkout itself to
-choose its tests.
+A test run that selects tests asks the daemon which files changed, so it does
+not look through the checkout itself. The daemon answers that before it updates
+the index. If the run then needs the index to choose its tests, it waits for the
+update as a question does.
 
 The daemon can run outside an agent's sandbox while the agent's questions and
 test runs stay inside it. The sandbox has to let them write in the checkout,
@@ -62,8 +63,8 @@ because each one leaves a small file there for the daemon to answer.
   or a test run waits for neither the rest nor the lock.
 - **When it cannot help.** A question stops waiting when the daemon dies, when
   the update fails, or after 30 seconds. It then answers from the last published
-  index and says why on stderr. A test run waits as long, and then looks through
-  the checkout itself.
+  index and says why on stderr. A test run waits 2 seconds for the changed files
+  and up to 30 for the index, and then looks through the checkout itself.
 - **With no daemon.** Run `variance index` after an edit and before a question:
   the question answers at once from the last published index, which may miss the
   edit. A test run needs nothing: it looks through the checkout itself.

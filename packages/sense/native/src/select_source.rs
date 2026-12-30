@@ -84,7 +84,6 @@ pub struct PrivateTree {
     pub alternate: String,
     pub scratch: String,
     pub confirmed: bool,
-    pub note: Option<String>,
     pub beside: Option<String>,
 }
 
@@ -110,16 +109,11 @@ fn private_path(root: &Path, name: &str) -> Result<PathBuf, String> {
 }
 
 impl Worktree {
-    pub(super) fn note(&self) -> Option<String> {
-        self.confirmed.then(|| "the daemon checked the changed paths".to_owned())
-    }
-
     fn into_snapshot(self) -> Result<PrivateTree, String> {
-        let note = self.note();
         let alternate = self.borrowing.into_string().map_err(|_| "invalid alternate object path")?;
         let scratch = self.scratch.path().to_str().ok_or("invalid temporary directory")?.to_owned();
         let _ = self.scratch.keep();
-        Ok(PrivateTree { tree: self.tree, alternate, scratch, confirmed: self.confirmed, note, beside: self.beside })
+        Ok(PrivateTree { tree: self.tree, alternate, scratch, confirmed: self.confirmed, beside: self.beside })
     }
 
     pub(super) fn take(root: &Path, no_git: bool) -> Option<Self> {

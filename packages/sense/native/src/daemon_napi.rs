@@ -31,11 +31,10 @@ pub struct DaemonWait {
 }
 
 /// Wait, off the JavaScript thread, until the daemon of the index at `index` has indexed every edit made before the call.
-/// `source` waits for the index alone, and not for its follow-ups.
 #[napi(ts_return_type = "Promise<DaemonWait>")]
-pub fn daemon_caught_up(index: String, source: bool) -> AsyncTask<OffThread<DaemonWait>> {
+pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
     off_thread_on_libuv(move || {
-        let kept = crate::cli::daemon::caught_up(Path::new(&index), if source { Kind::Source } else { Kind::Index });
+        let kept = crate::cli::daemon::caught_up(Path::new(&index), Kind::Index);
         let caught_up = kept.as_ref().map(Result::is_ok);
         let why = kept.and_then(Result::err);
         Ok(DaemonWait { caught_up, said: why.as_deref().map(crate::cli::daemon::said), why })

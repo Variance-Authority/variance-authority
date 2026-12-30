@@ -51,11 +51,10 @@ export function daemonRuns(index: string): { release(): void } {
 /**
  * Wait for the daemon to index every edit made before this call. True when it
  * says it has; false when it could not, after giving `say` the line for standard
- * error and the reason alone; undefined at once where no daemon runs. For
- * `source` it leaves out the index's follow-ups.
+ * error and the reason alone; undefined at once where no daemon runs.
  */
-export async function daemonCaughtUp(index: string, say: (line: string, why: string) => void, what: 'index' | 'source' = 'index'): Promise<boolean | undefined> {
-  const ended = await native()?.daemonCaughtUp(index, what === 'source');
+export async function daemonCaughtUp(index: string, say: (line: string, why: string) => void): Promise<boolean | undefined> {
+  const ended = await native()?.daemonCaughtUp(index);
   if (ended === undefined) return undefined;
   if (ended.said !== undefined && ended.why !== undefined) say(ended.said, ended.why);
   return ended.caughtUp;

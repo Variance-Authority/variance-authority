@@ -183,7 +183,9 @@ export function tracking(partial: boolean) {
       // Undefined leaves Git alone, null asks about the whole checkout, [] is known clean.
       const check = !partial && (runner || due || paths === undefined);
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
-      return { names, followUps, paths: due ? undefined : paths?.map(({ path }) => path) };
+      // A run is answered from what git tracks as it is on the disk, whatever a watcher told.
+      const sweep = !partial && question !== undefined && kind !== 'index';
+      return { names, followUps, sweep, paths: due ? undefined : paths?.map(({ path }) => path) };
     },
     /** What git said of `names`: the list to give the runner that asked, undefined where git gave none. */
     checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number): string | undefined {

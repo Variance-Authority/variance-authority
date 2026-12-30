@@ -231,7 +231,6 @@ function borrowed(held: PrivateTree | undefined): Snapshot {
   return {
     tree: held.tree,
     confirmed: held.confirmed,
-    ...(held.note === undefined ? {} : { note: held.note }),
     ...(held.beside === undefined ? {} : { beside: held.beside }),
     env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: held.alternate },
     close: () => rmSync(held.scratch, { recursive: true, force: true }),
@@ -263,7 +262,7 @@ export function workingTree(repository: string): string | undefined {
  * `unwritten` gives its reason on one line.
  */
 export type Snapshot =
-  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly confirmed?: boolean; readonly beside?: string; readonly note?: string }
+  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly confirmed?: boolean; readonly beside?: string }
   | { readonly unwritten: string };
 
 /**

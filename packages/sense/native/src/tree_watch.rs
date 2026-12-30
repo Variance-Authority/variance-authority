@@ -12,6 +12,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 
 use notify::event::{CreateKind, EventKind, ModifyKind, RemoveKind};
 use crate::cli::daemon::Kind;
+use crate::index_reads::own;
 use notify::{Config, ErrorKind, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
 /// Past this many paths heard at once the daemon updates without asking git about each.
@@ -178,7 +179,7 @@ impl Heard {
         } else if let Some(root) = self.root.as_deref() {
             let Ok(file) = path.strip_prefix(root) else { return };
             // What an update writes beside the questions is no edit, unless the checkout itself is that folder.
-            let own = self.questions.iter().filter_map(|(_, folder)| folder.parent()).any(|beside| beside != root && beside.starts_with(root) && path.starts_with(beside));
+            let own = self.questions.iter().filter_map(|(_, folder)| own(root, folder)).any(|own| file.starts_with(own));
             if !own && !file.as_os_str().is_empty() {
                 match file.to_str() {
                     Some(name) => { files.as_mut().map(|files| files.insert(name.replace(std::path::MAIN_SEPARATOR, "/"))); }

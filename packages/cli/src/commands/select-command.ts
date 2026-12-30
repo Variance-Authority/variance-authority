@@ -377,7 +377,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // An older graph cannot say what a file the record did not measure reaches, so each is named.
   const unplacedNow = stale === undefined ? [] : withoutManifests((await recordAgainst(here, changeOfFiles(moved), { at, unmeasured, ignore }))?.narrowing.unread ?? [], manifests);
   const beside = snapshot?.beside === undefined ? [] : [`git could not read part of the working state, which selects no test file: ${snapshot.beside}`];
-  const notes = [...(recorded.standing ?? []), ...(snapshot?.note === undefined ? [] : [snapshot.note]), ...beside, ...staleNote(stale, unplacedNow), ...hitNotes];
+  const notes = [...(recorded.standing ?? []), ...beside, ...staleNote(stale, unplacedNow), ...hitNotes];
   const rested = { ...recorded, ...(job ? { job: true as const } : {}), ...(notes.length === 0 ? {} : { standing: notes }), ...(resting.length === 0 ? {} : { resting }), ...(install === undefined ? {} : { install }) };
   if (whole?.kind === 'before' && owned === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));

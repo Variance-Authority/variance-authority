@@ -205,7 +205,6 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if paths.iter().copied().chain(ours).any(installs) {
         return None;
     }
-    notes.extend(now.as_ref().and_then(source::Worktree::note));
     let tree = &source::refresh(root, request.no_git, held.tsconfig.clone())?;
     let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
     let own = match (past, &now) {

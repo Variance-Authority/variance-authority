@@ -61,17 +61,16 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const look = async (question?: Question): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared(seen.heard);
-    const sweeps = question !== undefined && question.kind !== 'index' && !git.partial;
-    const read = async (told: readonly string[] | undefined, sweep: boolean) => {
-      const { names, paths, followUps } = tracked.look(question, withRules(told), Date.now());
-      const { changes, moved, found } = await silent.read(paths, sweep ? tracked.known() : undefined, async () => names === undefined ? undefined : workingTreeChanges(root, '', names === null ? {} : { names }));
+    const read = async (told: readonly string[] | undefined, again: boolean) => {
+      const { names, paths, followUps, sweep } = tracked.look(question, withRules(told), Date.now());
+      const { changes, moved, found } = await silent.read(paths, sweep && !again ? tracked.known() : undefined, async () => names === undefined ? undefined : workingTreeChanges(root, '', names === null ? {} : { names }));
       return { paths, followUps, moved, found, list: tracked.checked(changes, names, Date.now()) };
     };
     // What is heard from here on moved after the question, and is for the next look.
-    const first = await read(seen.since(), sweeps);
+    const first = await read(seen.since(), false);
     tracked.unheard(first.paths && first.moved, first.found);
     // Git may have read a file before it was found moved, so it reads that one again.
-    const last = first.found?.length === 0 ? first : await read(first.found, false);
+    const last = first.found?.length === 0 ? first : await read(first.found, true);
     const { list, followUps } = last;
     const paths = last === first ? first.paths : first.paths && last.paths && [...first.paths, ...last.paths];
     // Told before the index is looked at: what an update does moves nothing that git read.
