@@ -102,25 +102,24 @@ reviews for it.
 each step can be needed by the one before while the sum is a change nobody
 reviewed. Needed work is a change of its own when the issue's Change and
 Affected, or the task sentence where the kind has no issue, do not name it and
-it does one of these:
+it does either of these:
 
 - gives a `.compass/` block an answer it does not own today;
-- changes a public contract, a persisted format or an established invariant;
-- writes a second implementation because the first is out of reach.
+- changes a public contract, a persisted format or an established invariant.
 
 Then stop building and go back to [refine](refine.md). Either the needed work
 gets its own issue, which blocks this one and lands first on its own branch, or
 the brief is edited to name it and reviewed again. Size does not decide it: a
-rename across a hundred files is one change, and one new lockfile reader is
-another. The loop answers, so nobody is waited for.
+rename across a hundred files is one change. The loop answers, so nobody is
+waited for.
 
 **Is it a port or a migration?** It moves one behaviour to a pull request, and
-the next starts when that one has merged. The answers stay as they were, and
-the old copy is deleted in the same pull request, for every caller. The cut
-follows the shared rule, not the command, so no rule is left with two copies. A
-behaviour that has to change is changed before the move or after it, never in
-it. A list of cases in an issue is the order of those pull requests, each
-`Part of` it.
+the next starts when that one has merged. The old copy is deleted in the same
+pull request, for every caller. The cut follows the shared rule, not the
+command, so no rule is left with two copies. A behaviour that has to change is
+changed before the move or after it, never in it; a difference the move turns up
+is classified, as [positions](positions.md) says. A list of cases in an issue is
+the order of those pull requests, each `Part of` it.
 
 A merged task is closed. A defect found in its code afterwards is fixed like any
 other, in a new change cut from `origin/main`, its body quoting the PR that
