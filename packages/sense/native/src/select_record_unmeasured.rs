@@ -19,7 +19,7 @@ pub(super) struct Missing<'a> {
     pub(super) commit: Option<&'a str>,
     /// The test files the record holds, which count whatever their names say.
     pub(super) tests: Vec<&'a str>,
-    /// Whether the record holds something of a run at a commit. A run over uncommitted files lays its checks there too.
+    /// Whether the record holds more than checks, which a run over uncommitted files lays there too.
     pub(super) committed: bool,
 }
 
