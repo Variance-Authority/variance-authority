@@ -2081,9 +2081,9 @@ wrote, so no title is sent and the build keeps its id as its name, unless
 
 It is separate from `run` on purpose. A sharded suite produces N reports and one build,
 so `push` takes the same report arguments `report` and `comment` take and pushes
-the merge, with each image read from beside the report that names it; a service that was down does not turn a correct run red; and a build
-that failed to post can be posted again from the artifact, on a machine that
-never opened a browser.
+the merge, with each image read from beside the report that names it; a service
+that was down does not turn a correct run red; and a build that failed to post
+can be posted again from the artifact, on a machine that never opened a browser.
 
 A candidate whose sidecar cannot be read is **withheld and named**, not sent.
 Approval promotes an image keyed by its document digest, so bytes under an

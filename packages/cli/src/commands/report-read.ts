@@ -33,10 +33,11 @@ export class AbsentReport extends OperatorError {
  * The report the operator meant, the configured one or the shards they named,
  * and the directory each subject's images are in.
  *
- * Every command that reads a run reads it here, so a sharded suite gets *one*
- * of each. Having only `report` take shard paths would leave the pull-request
- * body reading a single slice while the text output described the suite — two
- * answers about one run, from one binary, differing by which subcommand asked.
+ * Every command that merges the shards named to it merges them here, so a
+ * sharded suite gets *one* of each. Having only `report` take shard paths would
+ * leave the pull-request body reading a single slice while the text output
+ * described the suite — two answers about one run, from one binary, differing by
+ * which subcommand asked.
  *
  * An image path is relative to the report that named it, and the merged report
  * has no directory. The directory is beside the report rather than in it: `push`
