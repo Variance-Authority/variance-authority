@@ -33,7 +33,9 @@ export async function layBaselines(layer: string, root: string, recordRoot: stri
   const stored = placesUnder(root, recordRoot);
   let laid = 0;
   let over: { readonly any?: boolean } | undefined;
-  for await (const path of recordPaths(layer)) {
+  // Every directory: a layer holds what was accepted and no render cache, so a
+  // name a store in use is not searched in is a subject's here.
+  for await (const path of recordPaths(layer, () => true)) {
     // Asked before the first one goes in, and only when there is one.
     over ??= await holdsAny(recordRoot).then((any) => ({ any }), () => ({}));
     const placed = placedForIn(await rawRecord(accepted(path)));

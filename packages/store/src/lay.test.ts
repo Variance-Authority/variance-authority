@@ -68,6 +68,16 @@ describe('laying accepted baselines over a store', () => {
     expect((await createDurableStore(root).find(key, MAC))?.raster.documentDigest).toBe('v1:accepted');
   });
 
+  it.each(['by-document', 'node_modules'])('lays a subject titled %s, a directory a store is not searched in', async (title) => {
+    const key = named('filters', `Filters/${title}`);
+    await createDurableStore(root).put(key, raster('v1:base', RED));
+    await createDurableStore(layer).put(key, raster('v1:accepted', BLUE));
+
+    await layBaselines(layer, root);
+
+    expect((await createDurableStore(root).find(key, MAC))?.raster.documentDigest).toBe('v1:accepted');
+  });
+
   it('puts the records where the store keeps them apart from its images', async () => {
     const records = join(home, 'records');
     await createDurableStore(layer).put(named('button'), raster('v1:accepted', BLUE));
