@@ -50,7 +50,7 @@ import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
  * this pull request could have reached without it: a *sum* across approvals,
  * invisible to the comparison they are looking at and actionable only by the
  * person about to approve the next step. See {@link driftBlocks}. The docket
- * itself — every cause, the bulk commands, what was skipped, what painted the
+ * itself — every cause, the bulk decisions, what was skipped, what painted the
  * images — sits whole under one `<details>`, because a phone is where the
  * notification is opened and the docket is what a reviewer opens on purpose.
  *
@@ -147,7 +147,8 @@ export interface CommentOptions {
    * to go when the counted thing turns out to be the interesting one. Optional
    * because nothing here uploads anything — whether an artifact exists at all is
    * the operator's decision, made in their workflow, and inventing a link to a
-   * place nobody published to would be worse than omitting it.
+   * place nobody published to would be worse than omitting it. Absent, the
+   * comment also prints no command that reads this run's files.
    */
   readonly runUrl?: string;
   /**

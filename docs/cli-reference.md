@@ -4231,7 +4231,9 @@ anything.
 
 Two flags make the body something a reviewer can act on from a phone.
 `--run-url` links the report you published, and `variance report --format html
---embed-images` makes that report one file a browser opens. `--to-accept` sets
+--embed-images` makes that report one file a browser opens. Without `--run-url`,
+the comment prints no command that reads the run's files, such as
+`variance accept --shape`. `--to-accept` sets
 how accepting works in your repository, because the comment has no way to find
 out whether that is a workflow to dispatch, a box to tick, or `variance accept`
 on a checkout:
