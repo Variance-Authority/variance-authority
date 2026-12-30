@@ -15,14 +15,7 @@ import { suiteOf } from './select-suite.fixture.js';
 import { formatSelection, selectionNotes } from './select.js';
 import { skippableTests, type SelectInput } from './select-reading.fixture.js';
 
-/**
- * `variance select --at-distance`: one leg of the selection, as a skip list.
- *
- * The leg is the same one a seam runs under `VARIANCE_AUTHORITY_AT_DISTANCE`, so the
- * cases below hold the two together on the property that makes a loop of legs
- * safe: `0-2` and then `3-` run every selected file, and a selection that
- * declines to narrow skips nothing whichever leg was asked.
- */
+// The CLI and runner use the same cuts. Together, 0-2 and 3- run each selected test once.
 
 const NEAR = 'test/near.test.ts';
 const MID = 'test/mid.test.ts';
