@@ -45,9 +45,9 @@ describe('the daemon field', () => {
     expect(await loadRenderless(await configAt(root, {}))).not.toHaveProperty('daemon');
   });
 
-  it('is the root\'s for a config below it', async () => {
-    await configAt(root, { daemon: true });
-    expect((await loadConfig(await configAt(member, RENDERS))).daemon).toBe(true);
+  it.each([true, false])('is the root\'s %s for a config below it', async (daemon) => {
+    await configAt(root, { daemon });
+    expect((await loadConfig(await configAt(member, RENDERS))).daemon).toBe(daemon);
   });
 
   it('is refused below the root, where no connection from the root would read it', async () => {

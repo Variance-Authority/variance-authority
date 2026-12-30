@@ -3,15 +3,18 @@
 // compass: variance-authority.report.agent-surface
 
 import { once } from 'node:events';
+import { resolve } from 'node:path';
 import { isCI } from 'ci-info';
 import { loadConfig, loadRenderless } from '../config-load.js';
 import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, type ExitCode } from '../exit.js';
+import { DEFAULT_CONFIG } from '../usage.js';
 import type { Launch } from './daemon-run.js';
 
 /**
  * Serve until the input ends. A config that renders nothing has no report, so
- * its connection answers the source questions alone.
+ * its connection answers the source questions alone, and so does a folder with
+ * no config: an agent that connects needs nothing written first.
  *
  * The server is left open: an answer still being made is written, and then
  * nothing holds the process.
@@ -21,7 +24,7 @@ export async function serveConnection(
   streams: { readonly err: (text: string) => void; readonly launch?: Launch },
 ): Promise<ExitCode> {
   const justAnswer = parsed.justAnswer === true;
-  const renderless = await loadRenderless(parsed.config);
+  const renderless = await loadRenderless(parsed.config, parsed.config === resolve(DEFAULT_CONFIG));
   const config = renderless === undefined ? await loadConfig(parsed.config) : undefined;
   // Heard from before the server reads its input, or an end that comes early is missed.
   const connection = new AbortController();

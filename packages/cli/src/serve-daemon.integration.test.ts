@@ -1,7 +1,7 @@
 /// <depends path="./bin.ts" />
 /// <depends path="./commands/daemon-run.ts" />
 /// <depends path="./commands/serve-connection.ts" />
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -108,6 +108,36 @@ it('keeps the checkout when `daemon` is true, as when no config names it', async
     await server.close();
   }
 }, 30_000);
+
+it('keeps the checkout and serves the workspace tools when no config is written', async () => {
+  rmSync(join(root, 'variance.config.json'));
+  const server = connect();
+  try {
+    expect(await server.list()).toMatchObject({ result: { tools: expect.arrayContaining([expect.objectContaining({ name: 'docs_symbol' })]) } });
+    await server.keeps();
+  } finally {
+    await server.close();
+  }
+}, 30_000);
+
+it('refuses a config named by path that is not there', () => {
+  const refused = spawnSync(process.execPath, [BIN, 'serve', '--config', 'other.json'], { cwd: root, encoding: 'utf8', input: '' });
+  expect(refused.status).toBe(2);
+  expect(refused.stderr).toContain('other.json');
+}, 20_000);
+
+it('obeys the root\'s `daemon: false` from a folder that has no config', async () => {
+  configure({ daemon: false });
+  const below = join(root, 'packages', 'app');
+  mkdirSync(below, { recursive: true });
+  const server = connectFrom(below);
+  try {
+    expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
+  } finally {
+    await server.close();
+  }
+  expect(server.log()).not.toContain(KEEPING);
+}, 20_000);
 
 it('keeps the checkout for a config that renders, beside its report tools', async () => {
   await writeConfig(root);

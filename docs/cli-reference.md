@@ -273,7 +273,7 @@ after the generation's read, an answer gives what the generation recorded: its
 names, and none of its text.
 
 While a daemon runs in the checkout, started by `variance daemon` or by
-[`daemon` in the config](source-index.md#running-it-with-your-agent), a question first waits until the
+[your agent's `variance serve`](source-index.md#running-it-with-your-agent), a question first waits until the
 index covers every change made before it, and then answers. You run nothing
 after an edit. [Keeping it current](source-index.md#keeping-it-current) says
 how, and what a question does when the daemon stops.

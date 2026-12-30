@@ -33,7 +33,7 @@ variance daemon
 ```
 
 It runs until you stop it, one per checkout, and needs no config. If your
-agent is connected to `variance serve`, [it already runs](#running-it-with-your-agent).
+agent is connected to `variance serve`, [it may already run](#running-it-with-your-agent).
 While it runs
 you never need `variance index`: it updates the index once when it starts and
 again after files change, and prints a line such as `update 3: done in 240 ms`
@@ -53,8 +53,9 @@ it, because each one leaves a small file there for the daemon to answer.
 ### Running it with your agent
 
 `variance serve` runs the daemon while an agent is connected to it, and stops it
-with the connection. [Connect your agent](agent-workspace-api.md#add-the-mcp-server)
-and there is nothing else to set. With several agents in one checkout, one
+with the connection. [Add `variance serve` to your agent's MCP servers](agent-workspace-api.md#add-the-mcp-server),
+with or without a `variance.config.json`. `variance-authority-help` runs no daemon. If your config renders
+and there is no report to read yet, `variance serve` does not start, and neither does the daemon. With several agents in one checkout, one
 connection runs it, and when that one closes another takes over. None is started
 in CI or with `--just-answer`.
 Start the server at the repository root: it keeps the index of the folder it

@@ -132,7 +132,7 @@ otherwise. Linux runs the same tests in CI. Windows was never run.
 | An edit, a delete, a branch switch and a lost cache end in the right answer | `daemon.integration.test.ts` |
 | Without a daemon nothing changes | a question answers at once from the last index |
 
-One thing is left open on purpose: a daemon outlives the process that started
+One thing is left open on purpose: a daemon started by hand outlives the process that started
 it. An agent's shell that starts it in the background exits at once.
 
 ## 7. Out of scope

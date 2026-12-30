@@ -96,7 +96,8 @@ If you have `variance.config.json` and a readable report, `variance serve`
 offers these workspace tools alongside the report tools. At startup it reads
 the configured report or a [shared report](sharing.md#a-checkout-with-no-run-of-its-own).
 If your config names nothing to render, even when it names a `report`, `variance serve` offers the
-workspace tools alone.
+workspace tools alone, as it does with no `variance.config.json`. If your config
+renders and there is no report to read, `variance serve` does not start.
 
 `variance serve` also runs [the daemon that keeps the source index
 current](source-index.md#running-it-with-your-agent), unless `variance.config.json` sets

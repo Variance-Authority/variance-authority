@@ -7,7 +7,7 @@
  * parse, which are the only two steps that can fail before a rule ever runs.
  */
 
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
@@ -53,9 +53,14 @@ export async function loadConfig(path: string): Promise<Config> {
  * record, and `serve`, which then serves the source questions alone. What the file
  * does name is held to every rule it would meet beside the render settings: a typo
  * in `subjects` must not turn a file that renders into one that quietly does not.
+ *
+ * `unwritten` answers a file that is not there as one that sets nothing, for a
+ * caller whose reader named no file.
  */
-export async function loadRenderless(path: string): Promise<Pick<Config, 'cacheRoot' | 'daemon'> | undefined> {
-  const { value, source, baseDir } = await readConfig(path);
+export async function loadRenderless(path: string, unwritten = false): Promise<Pick<Config, 'cacheRoot' | 'daemon'> | undefined> {
+  const { value, source, baseDir } = unwritten && !existsSync(path)
+    ? { value: {}, source: said(path), baseDir: dirname(resolve(path)) }
+    : await readConfig(path);
   const options = { source, baseDir };
   const settings = knownSettings(value, options);
   if (RENDER_SETTINGS.some((key) => key in settings)) return undefined;
