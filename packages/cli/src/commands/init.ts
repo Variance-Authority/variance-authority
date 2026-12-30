@@ -36,8 +36,9 @@ type Settings = Readonly<Record<'daemon' | (typeof COMMENTED)[number], Setting>>
 export function initOutput(from: string): string {
   const file = join(repositoryRoot(from), CACHE_CONFIG);
   const schema = JSON.parse(readFileSync(new URL('../../schema/variance.config.schema.json', import.meta.url), 'utf8')) as { readonly properties: Settings };
+  const text = configText(schema.properties);
   try {
-    writeFileSync(file, configText(schema.properties), { flag: 'wx' });
+    writeFileSync(file, text, { flag: 'wx' });
   } catch (error) {
     const { code, message } = error as NodeJS.ErrnoException;
     throw new OperatorError(code === 'EEXIST'
