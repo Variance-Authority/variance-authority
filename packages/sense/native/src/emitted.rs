@@ -418,8 +418,8 @@ fn layouts_of(configs: &Configs, directory: &Path, listed: Option<(&Path, &Listi
 
 #[path = "emitted_layout.rs"]
 mod layout;
-use layout::{declare, published};
-pub(crate) use layout::{declares_layout, is_config};
+use layout::declare;
+pub(crate) use layout::{declares_layout, is_config, published};
 
 #[path = "emitted_index.rs"]
 mod index;

@@ -29,7 +29,7 @@ fn told(package: &str, names: Option<Vec<Name>>, unavailable: Option<&str>, says
     api(&Api {
         runtime: Some(Identity { name: package.to_owned(), version: "1.0.0".to_owned(), manifest: format!("node_modules/{package}/package.json") }),
         declarations: None, entrypoint: None, names, sources: None, unavailable: unavailable.map(str::to_owned), readme,
-        purpose: (!says.is_empty()).then(|| Purpose { said: said(says), ..Purpose::default() }), skills: None,
+        purpose: (!says.is_empty()).then(|| Purpose { said: said(says), ..Purpose::default() }), skills: None, looked: Vec::new(),
     })
 }
 
@@ -52,7 +52,7 @@ fn made() -> Made {
         finds: finds::Made::of(readings.iter().map(Option::as_ref)),
         owners: owners.to_vec(),
         manifests: owners.iter().map(|owner| owner.manifest.clone()).collect(),
-        pairs: (0..2).flat_map(|owner| (0..packages.len() as u32).map(move |install| MadePair { owner, package: packages[install as usize].to_owned(), install, issues: Vec::new() })).collect(),
+        pairs: (0..2).flat_map(|owner| (0..packages.len() as u32).map(move |install| MadePair { owner, package: packages[install as usize].to_owned(), install, issues: Vec::new(), looked: Vec::new() })).collect(),
         installs: packages.iter().enumerate().map(|(at, package)| MadeInstall { key: format!("{package}@1.0.0"), package: package.to_string(),
             offers: vec![(package.to_string(), at as u32, true)] }).collect(),
         entries: packages.iter().zip(entries).map(|(package, bytes)| (format!("{package}@1.0.0"), bytes)).collect(),

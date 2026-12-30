@@ -223,7 +223,8 @@ impl Cache {
         ctx: &mut Ctx,
     ) -> Result<Option<Arc<PackageJson>>, ResolveError> {
         // Change to `std::sync::OnceLock::get_or_try_init` when it is stable.
-        path.package_json
+        let found = path
+            .package_json
             .get_or_try_init(|| {
                 let package_json_path = path.path.join("package.json");
                 let Ok(package_json_bytes) = self.fs.read(&package_json_path) else {
@@ -250,10 +251,7 @@ impl Cache {
                     real_path,
                     package_json_bytes,
                 ) {
-                    Ok(package_json) => {
-                        ctx.add_file_dependency(package_json.path());
-                        Ok(Some(Arc::new(package_json)))
-                    }
+                    Ok(package_json) => Ok(Some(Arc::new(package_json))),
                     Err(error) => {
                         if let Some(deps) = &mut ctx.file_dependencies {
                             deps.push(error.path.clone());
@@ -261,8 +259,14 @@ impl Cache {
                         Err(ResolveError::Json(error))
                     }
                 }
-            })
-            .cloned()
+            })?
+            .clone();
+        // Named on every lookup, not only on the one that filled the cache: a caller that records what an
+        // answer read must be told of a manifest another lookup parsed first.
+        if let Some(manifest) = &found {
+            ctx.add_file_dependency(manifest.path());
+        }
+        Ok(found)
     }
 
     pub(crate) fn get_tsconfig<F: FnOnce(&mut TsConfig) -> Result<(), ResolveError>>(
