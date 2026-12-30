@@ -45,6 +45,14 @@ describe('the heading over NEW subjects', () => {
     expect(body).toContain('## Visual variance in project `shop` — 1 subject(s) NEW, no change to review\n');
   });
 
+  it('claims nothing is left to do only over a check that passes', () => {
+    // A report that never says what it skipped fails the check, whatever its verdicts.
+    const { notObserved: _, ...silent } = reportOf([observed('story:a', 'new'), observed('story:b', 'unchanged')]);
+
+    expect(exitFor(silent)).toBe(EXIT_REVIEW);
+    expect(render(silent)).toContain('## Visual variance in project `shop` — 1 subject(s) NEW\n');
+  });
+
   it('counts NEW apart from what needs review', () => {
     expect(render(reportOf([observed('story:a', 'new'), observed('story:b', 'changed')]))).toContain(
       '## Visual variance in project `shop` — 1 subject(s) need review, 1 subject(s) NEW\n',
@@ -65,7 +73,16 @@ describe('a subject that logged an error, which holds the check red whatever its
 
     expect(exitFor(report)).toBe(EXIT_REVIEW);
     expect(body).toContain('## Visual variance in project `shop` — 1 subject(s) logged an error\n');
-    expect(body.slice(0, body.indexOf('<details>'))).toContain(`- \`${sheet}\`, \`the page threw\` — 1 subject: \`story:a\``);
+    expect(body.slice(0, body.indexOf('<details>'))).toContain(
+      `- \`${sheet}\` — 1 subject: \`story:a\`\n- \`the page threw\` — 1 subject: \`story:a\``,
+    );
+  });
+
+  it('shares the line of a message with subjects that logged others beside it, and is counted once', () => {
+    const body = render(reportOf([logging('story:a', 'error', sheet, 'x', sheet), logging('story:b', 'error', 'y', sheet)]));
+
+    expect(body).toContain('2 subject(s) logged an error\n');
+    expect(body).toContain(`- \`${sheet}\` — 2 subject(s): \`story:a\`, \`story:b\`\n`);
   });
 
   it('shares one line with every subject that logged the same, and says how many it does not name', () => {

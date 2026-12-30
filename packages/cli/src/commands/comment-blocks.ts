@@ -160,12 +160,7 @@ function causeItem(
     ...locationLine(entry.wheres, 'in ', 'place'),
   ];
 
-  const named = entry.subjects.slice(0, limits.subjects).map(code).join(', ');
-  const rest = entry.subjects.length - Math.min(entry.subjects.length, limits.subjects);
-  const subjects =
-    rest === 0
-      ? `seen in ${named}`
-      : `seen in ${named} and ${count(rest, 'other subject')} not listed`;
+  const subjects = `seen in ${namedSubjects(entry.subjects, limits, 'other subject')}`;
 
   // The first entry's pictures are already above the fold, under the lead line.
   const [example] = entry.subjects;
@@ -180,6 +175,13 @@ function causeItem(
   ]
     .map((line, index) => (index === 0 ? line : `    ${line}`))
     .join('\n');
+}
+
+/** The first subjects by name, and a count of those it leaves out. */
+function namedSubjects(subjects: readonly string[], limits: CommentLimits, noun = 'other'): string {
+  const named = subjects.slice(0, limits.subjects).map(code).join(', ');
+  const rest = subjects.length - Math.min(subjects.length, limits.subjects);
+  return rest === 0 ? named : `${named} and ${count(rest, noun)} not listed`;
 }
 
 /**
@@ -246,10 +248,7 @@ export function moveBlocks(docket: Docket, limits: CommentLimits): readonly stri
     const what = move.moved.map((field) => `**${field}**`).join(', ');
     const masked = move.ignored === 0 ? '' : `; ${move.ignored} ignored by an ignore or a sensitivity`;
     if (move.changed.length === 0) return `- ${what} — none of ${count(total, 'subject')} changed${masked}`;
-    const named = move.changed.slice(0, limits.subjects).map(code).join(', ');
-    const rest = move.changed.length - Math.min(move.changed.length, limits.subjects);
-    const more = rest === 0 ? '' : ` and ${count(rest, 'other')} not listed`;
-    return `- ${what} — ${move.changed.length} of ${count(total, 'subject')} changed: ${named}${more}${masked}`;
+    return `- ${what} — ${move.changed.length} of ${count(total, 'subject')} changed: ${namedSubjects(move.changed, limits)}${masked}`;
   });
 
   return ['### Painted under another identity', items.join('\n')];
@@ -266,15 +265,11 @@ export function moveBlocks(docket: Docket, limits: CommentLimits): readonly stri
 export function withoutCauseBlocks(docket: Docket, limits: CommentLimits): readonly string[] {
   if (docket.withoutCause.length === 0) return [];
 
-  const items = docket.withoutCause.map((group) => {
-    const named = group.subjects.slice(0, limits.subjects).map(code).join(', ');
-    const rest = group.subjects.length - Math.min(group.subjects.length, limits.subjects);
-
-    return (
+  const items = docket.withoutCause.map(
+    (group) =>
       `- **${group.verdict}** — ${count(group.subjects.length, 'subject')}: ${group.because}\n` +
-      `    ${named}${rest === 0 ? '' : ` and ${count(rest, 'other')} not listed`}`
-    );
-  });
+      `    ${namedSubjects(group.subjects, limits)}`,
+  );
 
   return ['### Nothing to point at', items.join('\n')];
 }
@@ -326,20 +321,18 @@ export function coverageBlocks(
 export function erroredBlocks(docket: Docket, limits: CommentLimits): readonly string[] {
   if (docket.errored.length === 0) return [];
 
-  const shown = docket.errored.slice(0, limits.notObserved);
+  const shown = docket.errored.slice(0, limits.causes);
   const hidden = docket.errored.length - shown.length;
 
   return [
     '### Errors',
     [
       'The check fails until these are fixed, and accepting a picture does not settle them:',
-      ...shown.map(({ messages, subjects }) => {
-        const named = subjects.slice(0, limits.subjects).map(code).join(', ');
-        const rest = subjects.length - Math.min(subjects.length, limits.subjects);
-        const more = rest === 0 ? '' : ` and ${count(rest, 'other')} not listed`;
-        return `- ${messages.map(code).join(', ')} — ${count(subjects.length, 'subject')}: ${named}${more}`;
-      }),
-      ...(hidden === 0 ? [] : [`- ${hidden} more in the run report.`]),
+      ...shown.map(
+        ({ message, subjects }) =>
+          `- ${code(message)} — ${count(subjects.length, 'subject')}: ${namedSubjects(subjects, limits)}`,
+      ),
+      ...(hidden === 0 ? [] : [`- ${count(hidden, 'more message')} in the run report.`]),
     ].join('\n'),
   ];
 }

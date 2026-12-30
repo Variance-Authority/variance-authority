@@ -74,10 +74,10 @@ export interface Group {
   readonly subjects: readonly string[];
 }
 
-/** Subjects that logged the same errors, whatever their verdicts. */
+/** Subjects that logged one error, whatever their verdicts. A subject is in one for each error it logged. */
 export interface Errored {
   /** Plain text, some of it from the page under test. */
-  readonly messages: readonly string[];
+  readonly message: string;
   readonly subjects: readonly string[];
 }
 
@@ -145,6 +145,8 @@ export interface Docket {
    * when the images agree: they agree about less than the whole subject.
    */
   readonly errored: readonly Errored[];
+  /** Subjects in {@link Docket.errored}, each counted once. */
+  readonly erring: number;
   readonly excluded: number;
   /**
    * Subjects this change provably cannot reach.
@@ -185,7 +187,7 @@ export function docketOf(report: CliRunReport): Docket {
   const causes = new Map<string, CauseAccumulator>();
   const withoutRegion: { label: ObservationRecord['verdict']; because: string; subject: string }[] = [];
   const missingFonts = new Map<string, number>();
-  const errored = new Map<string, { messages: readonly string[]; subjects: string[] }>();
+  const errors: { label: 'error'; because: string; subject: string }[] = [];
   const collateralComponents = new Set<string>();
   const collateralSubjects = new Set<string>();
   const moves = new Map<string, { identity: Move['identity']; moved: readonly string[]; changed: string[]; ignored: number; unchanged: number }>();
@@ -193,6 +195,7 @@ export function docketOf(report: CliRunReport): Docket {
   let reviewable = 0;
   let fresh = 0;
   let promotable = 0;
+  let erring = 0;
   let collateralRegions = 0;
   let collateralPixels = 0;
   let unrecorded = 0;
@@ -205,13 +208,9 @@ export function docketOf(report: CliRunReport): Docket {
       missingFonts.set(font, (missingFonts.get(font) ?? 0) + 1);
     }
 
-    const messages = [...new Set(errorsOf(observation).map((logged) => logged.message))];
-    if (messages.length > 0) {
-      const key = messages.join('\u0000');
-      const group = errored.get(key) ?? { messages, subjects: [] };
-      group.subjects.push(observation.subject);
-      errored.set(key, group);
-    }
+    const messages = new Set(errorsOf(observation).map((logged) => logged.message));
+    if (messages.size > 0) erring += 1;
+    for (const because of messages) errors.push({ label: 'error', because, subject: observation.subject });
 
     const identity = observation.signals?.identity;
     if (identity !== undefined) {
@@ -324,7 +323,8 @@ export function docketOf(report: CliRunReport): Docket {
     fresh,
     promotable,
     failed: notObserved.filter((entry) => entry.kind === 'failed'),
-    errored: [...errored.values()],
+    errored: byReason(errors).map(({ because, subjects }) => ({ message: because, subjects })),
+    erring,
     excluded: notObserved.filter((entry) => entry.kind === 'excluded').length,
     unreached: notObserved.filter((entry) => entry.kind === 'unreached').length,
     missingFonts,

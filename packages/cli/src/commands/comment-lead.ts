@@ -1,3 +1,4 @@
+import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CommentOptions } from './comment.js';
 import type { Docket } from './docket.js';
 import { code, count } from './comment-text.js';
@@ -44,18 +45,20 @@ export function leadBlocks(
     docket.unstable.length === 0 ? '' : `${docket.unstable.length} subject(s) unstable`;
   // An error is said apart from review too: it is about what the run could not
   // read, and accepting a picture does not settle it.
-  const erring = docket.errored.reduce((sum, group) => sum + group.subjects.length, 0);
-  const errored = erring === 0 ? '' : `${erring} subject(s) logged an error`;
+  const errored = docket.erring === 0 ? '' : `${docket.erring} subject(s) logged an error`;
   const besides = [errored, unstable, fresh].filter((part) => part !== '');
 
   const compared = docket.fresh < options.report.observations.length;
+  // Said only over a check that passes, so the heading never calls a red one finished.
+  const settled =
+    exitFor(options.report) !== EXIT_CLEAN ? '' : compared ? ', no change to review' : ', nothing was compared';
 
   const title = docketTitle(options.project);
   const heading =
     needing > 0
       ? `${title} — ${[`${needing} subject(s) need review`, ...besides].join(', ')}`
       : besides.length > 0
-        ? `${title} — ${besides.join(', ')}${unstable !== '' || errored !== '' ? '' : compared ? ', no change to review' : ', nothing was compared'}`
+        ? `${title} — ${besides.join(', ')}${settled}`
         : // Reachable, and the only way to reach it is the case worth naming: a run
           // whose observations are all `unchanged` and whose report never stated
           // what it skipped. `exitFor` calls that review, and a heading claiming
