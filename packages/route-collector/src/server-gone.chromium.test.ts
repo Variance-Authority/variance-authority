@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { routeCollector, type Collector, type Plan, type RouteCollectorOptions } from './index.js';
 
 /**
@@ -111,9 +111,28 @@ chromium_('a run whose server refuses the connection', () => {
   it('ends with the same error when the run records tests', async () => {
     const base = await deadAddress();
     const collector = await collectorOver({ home: `${base}/`, cart: `${base}/cart` }, recorded());
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 
     try {
       await expect(collector.collect(route('home'))).rejects.toMatchObject({
+        varianceOperatorError: true,
+        message: expect.stringContaining(`nothing is listening at ${base}`),
+      });
+      await collector.close();
+      // Nothing was loaded, so the run has no ground to blame the build.
+      expect(said.mock.calls.map(([text]) => text)).toEqual([]);
+    } finally {
+      said.mockRestore();
+    }
+  }, 60_000);
+
+  it('ends with the same error when the server stops before a second worker opens', async () => {
+    const { base, stop } = await listen();
+    const collector = await collectorOver({ home: `${base}/`, cart: `${base}/cart` });
+
+    try {
+      await stop();
+      await expect(collector.openWorker!()).rejects.toMatchObject({
         varianceOperatorError: true,
         message: expect.stringContaining(`nothing is listening at ${base}`),
       });
