@@ -32,8 +32,8 @@ files:
 variance daemon
 ```
 
-It runs until you stop it, one per checkout, and needs no config; to have it
-run with your agent instead, [turn it on in the config](#running-it-with-your-agent).
+It runs until you stop it, one per checkout, and needs no config. If your
+agent is connected to `variance serve`, [it already runs](#running-it-with-your-agent).
 While it runs
 you never need `variance index`: it updates the index once when it starts and
 again after files change, and prints a line such as `update 3: done in 240 ms`
@@ -52,9 +52,16 @@ it, because each one leaves a small file there for the daemon to answer.
 
 ### Running it with your agent
 
-The daemon is off by default, and most small repositories do not need it. It
-pays where looking through the checkout is slow. In a repository of any size it
-also pays where agents use `variance ask` right after an edit, since without a
+`variance serve` runs the daemon while an agent is connected to it, and stops it
+with the connection. [Connect your agent](agent-workspace-api.md#add-the-mcp-server)
+and there is nothing else to set. With several agents in one checkout, one
+connection runs it, and when that one closes another takes over. None is started
+in CI or with `--just-answer`.
+Start the server at the repository root: it keeps the index of the folder it
+starts in, and test runs ask the daemon of the root what changed.
+
+It pays where looking through the checkout is slow. In a repository of any size
+it also pays where agents use `variance ask` right after an edit, since without a
 daemon the answer may miss that edit. After one edit, a test run learns which files
 changed in:
 
@@ -64,22 +71,14 @@ changed in:
 | 100,084 | 290 ms | 94 ms |
 | 3,084 | 10 ms | 38 ms |
 
-To have it run whenever an agent works in the checkout, set `daemon` in the
-`variance.config.json` at the repository root:
+A small repository finds its changed files faster alone. To turn the daemon off,
+set `daemon` in the `variance.config.json` at the repository root and reconnect
+the agent:
 
 ```json
-{ "daemon": true }
+{ "daemon": false }
 ```
 
-and [connect your agent to `variance serve`](agent-workspace-api.md#add-the-mcp-server),
-or reconnect it if it already is. The daemon runs while that connection is open
-and stops with it. With several
-agents in one checkout, one connection runs it, and when that one closes another
-takes over. None is started in CI or with `--just-answer`.
-Start the server at the repository root: it keeps the index of the folder it
-starts in, and test runs ask the daemon of the root what changed.
-
-To turn it off, remove the key or set it to `false`, and reconnect the agent.
 Then a daemon runs only where somebody types `variance daemon`.
 
 The system may refuse to report file changes to a server that runs inside an

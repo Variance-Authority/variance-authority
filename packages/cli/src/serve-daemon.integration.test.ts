@@ -28,7 +28,7 @@ beforeEach(() => {
   writeFileSync(join(root, 'package.json'), '{"name":"workspace","type":"module","exports":"./a.ts"}');
   writeFileSync(join(root, 'a.ts'), 'export const a = 1;\n');
   execFileSync('git', ['init', '-q'], { cwd: root });
-  configure({ daemon: true });
+  configure({});
   commit();
 });
 
@@ -99,8 +99,18 @@ it('keeps the checkout while a connection lasts, and the next connection takes o
   expect(await kept()).toBeUndefined();
 }, 60_000);
 
+it('keeps the checkout when `daemon` is true, as when no config names it', async () => {
+  configure({ daemon: true });
+  const server = connect();
+  try {
+    await server.keeps();
+  } finally {
+    await server.close();
+  }
+}, 30_000);
+
 it('keeps the checkout for a config that renders, beside its report tools', async () => {
-  await writeConfig(root, { daemon: true });
+  await writeConfig(root);
   writeFileSync(join(root, 'report.json'), JSON.stringify(REPORT));
   const server = connect();
   try {
@@ -113,9 +123,8 @@ it('keeps the checkout for a config that renders, beside its report tools', asyn
 
 it.each([
   ['`daemon` is false', { daemon: false }, 'false', []],
-  ['`daemon` is absent', {}, 'false', []],
-  ['it runs in CI', { daemon: true }, 'true', []],
-  ['it only answers from the last index', { daemon: true }, 'false', ['--just-answer']],
+  ['it runs in CI', {}, 'true', []],
+  ['it only answers from the last index', {}, 'false', ['--just-answer']],
 ] as const)('answers and starts no daemon when %s', async (_when, config, ci, args) => {
   configure(config);
   execFileSync(process.execPath, [BIN, 'index'], { cwd: root, stdio: 'ignore' });

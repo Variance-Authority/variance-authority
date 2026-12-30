@@ -30,7 +30,7 @@ export async function serveConnection(
   if (config !== undefined) await (await import('./serve.js')).serve(config, justAnswer ? { justAnswer } : {});
   else (await import('@variance-authority/help')).serveWorkspace(process.cwd(), { justAnswer });
 
-  if ((config ?? renderless)?.daemon === true && !justAnswer && !isCI && streams.launch !== undefined) {
+  if ((config ?? renderless)?.daemon !== false && !justAnswer && !isCI && streams.launch !== undefined) {
     const { launch, err } = streams;
     const { keepCheckout } = await import('./daemon-run.js');
     // The folder the tools answer from, as `variance daemon` keeps it. Every line goes to stderr: stdout is the protocol.

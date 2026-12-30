@@ -98,9 +98,10 @@ the configured report or a [shared report](sharing.md#a-checkout-with-no-run-of-
 If your config names nothing to render, even when it names a `report`, `variance serve` offers the
 workspace tools alone.
 
-Where `variance.config.json` sets [`"daemon": true`](source-index.md#running-it-with-your-agent),
-connect `variance serve` and not the workspace server above: `variance serve`
-is the one that runs the daemon. It needs `@variance-authority/cli` installed:
+`variance serve` also runs [the daemon that keeps the source index
+current](source-index.md#running-it-with-your-agent), unless `variance.config.json` sets
+`"daemon": false`. The workspace server above does not. To have the daemon,
+connect `variance serve` in its place. It needs `@variance-authority/cli` installed:
 
 ```json
 {
