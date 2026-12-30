@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { forge, PER_PAGE } from '../forge.mjs';
-import { body, conflict, isRevert, rest, revertBranch, stopped } from './decision.mjs';
+import { body, conflict, isRevert, opened, rest, revertBranch, stopped } from './decision.mjs';
 
 const { GITHUB_REPOSITORY, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY } = process.env;
 const { GITHUB_REF_NAME: branch, GITHUB_EVENT_NAME: event, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_WORKFLOW_REF } = process.env;
@@ -96,11 +96,11 @@ async function revert({ commit: merge, text }, open) {
   const { data, errors } = await graphql(REVERT_PULL_REQUEST, { id: pull.node_id, body: body({ run, branch, pull, merge, text, waits }) });
   if (errors !== undefined) {
     const message = errors.map((error) => error.message).join('; ');
-    say(conflict(message, short) ?? refused('The revert of', pull.html_url, message));
+    say(conflict(message, short, branch) ?? refused('The revert of', pull.html_url, message));
     return open;
   }
   const { url } = data.revertPullRequest.revertPullRequest;
-  say(`${url} reverts ${short}, and waits for a person.${waits === undefined ? '' : ` ${waits}`}`);
+  say(`${url} reverts ${short}. ${opened(branch)}${waits === undefined ? '' : ` ${waits}`}`);
   return url;
 }
 
