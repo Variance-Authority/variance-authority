@@ -52,7 +52,9 @@ next, so the design can be read apart from what the diff made of it:
    rule of their own, and you ask them too: does the new code sit in the
    container its `// compass:` header names, and does the change add a flag
    between two behaviours, an option no task asked for or an abstraction with
-   one caller. A mark our own code writes inside a value is such a flag: ask of
+   one caller. Count that one: list every function the whole diff adds, the last
+   fix included, with the number of places that call it, and name each that has
+   one, for a wrapper a fix adds is in no earlier round's list. A mark our own code writes inside a value is such a flag: ask of
    every string, number or list the diff writes whether a reader tests how it is
    spelled to choose between two behaviours, or cuts it back into the parts one
    string packs, where a field or an input of its own would say it. How a

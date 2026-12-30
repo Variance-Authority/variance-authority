@@ -52,6 +52,8 @@ export async function keepCheckout(root: string, launch: Launch, streams: Daemon
   }
 }
 
+const gone = (root: string): string => `The checkout at ${root} is gone; its daemon stops\n`;
+
 async function keep(root: string, index: string, claimed: Claim, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'busy' | 'displaced'> {
   const how = claimed.keep();
   if (how === 'gone') {
@@ -59,125 +61,117 @@ async function keep(root: string, index: string, claimed: Claim, launch: Launch,
     return 'ended';
   }
   if (how !== 'again') return 'busy';
+  let stopping = false;
+  let tree: Awaited<ReturnType<typeof hearTree>> | undefined;
+  let child: ChildProcess | undefined;
+  let soon: NodeJS.Timeout | undefined;
+  let rest: NodeJS.Timeout | undefined;
+  let beat: NodeJS.Timeout | undefined;
+  const over = new AbortController();
   try {
-    return await keeping(root, index, claimed, launch, streams, lifetime);
+    const seen = moves();
+    const git = await hearGit(root);
+    let stop!: (how: 'ended' | 'displaced') => void;
+    let fail!: (error: unknown) => void;
+    const stopped = new Promise<'ended' | 'displaced'>((resolve, reject) => { stop = resolve; fail = reject; });
+    // A failure before the wait below is still thrown there.
+    stopped.catch(() => undefined);
+    let updates = 0;
+    const tracked = tracking();
+    const silent = unheard(root);
+
+    const update = async (): Promise<boolean> => {
+      const started = Date.now();
+      const again = tracked.begins();
+      const { code, said } = await indexed(root, index, tracked.update(), again, launch, (spawned) => { child = spawned; });
+      child = undefined;
+      tracked.ends(again, code === 0);
+      await git.compared(seen.heard);
+      if (stopping) return false;
+      updates += 1;
+      streams.out(`update ${updates}: ${code === 0 ? 'done' : 'failed'} in ${Date.now() - started} ms\n`);
+      if (code !== 0) streams.err(said);
+      return code === 0;
+    };
+    const states = machine();
+    const take = ({ answer: done, next }: Step): void => {
+      if (stopping) return;
+      for (const question of done?.questions ?? []) {
+        tracked.answered(question);
+        (done!.updated ? letGo : sayFailed)(index, question);
+      }
+      if (next === undefined) return;
+      clearTimeout(rest);
+      if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now()))).catch(fail);
+      else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
+    };
+
+    const see = async (look: Look): Promise<Looked> => {
+      const { names, paths, known } = look;
+      const ask = async () => names === undefined ? undefined : names === null ? stageableChanges(root) : stageableChangesAmong(root, names);
+      const saw = await (known === undefined ? silent.read(paths, ask) : silent.sweep(paths ?? [], known, ask));
+      return tracked.checked(look, { ...saw, found: withRules(saw.found) }, Date.now());
+    };
+    const look = async (question?: Question): Promise<void> => {
+      // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
+      await git.compared(seen.heard);
+      // What is heard from here on moved after the question, and is for the next look.
+      let looked = await see(tracked.look(question, withRules(seen.since()), git.partial, Date.now()));
+      while (looked.again !== undefined) looked = await see(looked.again);
+      if (stopping) return;
+      for (const { question: asked, list } of looked.lists) giveList(index, asked, list);
+      for (const asked of looked.without) letGo(index, asked);
+      if (looked.followUps || await indexReads(root, index, looked.paths)) take(states.changed(Date.now()));
+      for (const asked of looked.waits) take(states.asked(asked, Date.now()));
+    };
+    // One look at a time and in order, so a question is asked after the edits made before it.
+    let looks = Promise.resolve();
+    const lookNow = (question?: Question): void => {
+      clearTimeout(soon);
+      soon = undefined;
+      looks = looks.then(() => look(question)).catch(fail);
+    };
+    const tell = (paths: readonly string[] | undefined): void => {
+      seen.heard(paths);
+      soon ??= setTimeout(() => lookNow(), BATCH);
+    };
+
+    tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
+    lookNow();
+    beat = setInterval(() => {
+      // Thrown from a timer it would end the process, and with it a server that answers without the daemon.
+      try {
+        const kept = claimed.keep();
+        if (kept === 'taken' || kept === 'gone') {
+          streams.err(kept === 'gone' ? gone(root) : 'Another daemon keeps this checkout now; this one stops\n');
+          return stop(kept === 'gone' ? 'ended' : 'displaced');
+        }
+        if (kept === 'away') return;
+        tree!.beat(kept === 'again');
+        // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
+        lookNow();
+      } catch (error) {
+        fail(error);
+      }
+    }, 1_000);
+
+    streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
+
+    const end = (): void => stop('ended');
+    lifetime.addEventListener('abort', end, { once: true, signal: over.signal });
+    if (lifetime.aborted) end();
+    return await stopped;
   } catch (error) {
     if (claimed.whole()) throw error;
     streams.err(`The daemon's files beside ${index} were deleted; this daemon stops\n`);
     return 'displaced';
   } finally {
-    claimed.release();
-  }
-}
-
-const gone = (root: string): string => `The checkout at ${root} is gone; its daemon stops\n`;
-
-async function keeping(root: string, index: string, claimed: Claim, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'displaced'> {
-  const seen = moves();
-  const git = await hearGit(root);
-  let stop!: (how: 'ended' | 'displaced') => void;
-  let fail!: (error: unknown) => void;
-  const stopped = new Promise<'ended' | 'displaced'>((resolve, reject) => { stop = resolve; fail = reject; });
-  // A failure before the wait below is still thrown there.
-  stopped.catch(() => undefined);
-  let child: ChildProcess | undefined;
-  let stopping = false;
-  let updates = 0;
-  const tracked = tracking();
-  const silent = unheard(root);
-
-  const update = async (): Promise<boolean> => {
-    const started = Date.now();
-    const again = tracked.begins();
-    const { code, said } = await indexed(root, index, tracked.update(), again, launch, (spawned) => { child = spawned; });
-    child = undefined;
-    tracked.ends(again, code === 0);
-    await git.compared(seen.heard);
-    if (stopping) return false;
-    updates += 1;
-    streams.out(`update ${updates}: ${code === 0 ? 'done' : 'failed'} in ${Date.now() - started} ms\n`);
-    if (code !== 0) streams.err(said);
-    return code === 0;
-  };
-  const states = machine();
-  let rest: NodeJS.Timeout | undefined;
-  const take = ({ answer: done, next }: Step): void => {
-    if (stopping) return;
-    for (const question of done?.questions ?? []) {
-      tracked.answered(question);
-      (done!.updated ? letGo : sayFailed)(index, question);
-    }
-    if (next === undefined) return;
-    clearTimeout(rest);
-    if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now()))).catch(fail);
-    else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
-  };
-
-  const see = async (look: Look): Promise<Looked> => {
-    const { names, paths, known } = look;
-    const ask = async () => names === undefined ? undefined : names === null ? stageableChanges(root) : stageableChangesAmong(root, names);
-    const saw = await (known === undefined ? silent.read(paths, ask) : silent.sweep(paths ?? [], known, ask));
-    return tracked.checked(look, { ...saw, found: withRules(saw.found) }, Date.now());
-  };
-  const look = async (question?: Question): Promise<void> => {
-    // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    await git.compared(seen.heard);
-    // What is heard from here on moved after the question, and is for the next look.
-    let looked = await see(tracked.look(question, withRules(seen.since()), git.partial, Date.now()));
-    while (looked.again !== undefined) looked = await see(looked.again);
-    if (stopping) return;
-    for (const { question: asked, list } of looked.lists) giveList(index, asked, list);
-    for (const asked of looked.without) letGo(index, asked);
-    if (looked.followUps || await indexReads(root, index, looked.paths)) take(states.changed(Date.now()));
-    for (const asked of looked.waits) take(states.asked(asked, Date.now()));
-  };
-  // One look at a time and in order, so a question is asked after the edits made before it.
-  let looks = Promise.resolve();
-  let soon: NodeJS.Timeout | undefined;
-  const lookNow = (question?: Question): void => {
-    clearTimeout(soon);
-    soon = undefined;
-    looks = looks.then(() => look(question)).catch(fail);
-  };
-  const tell = (paths: readonly string[] | undefined): void => {
-    seen.heard(paths);
-    soon ??= setTimeout(() => lookNow(), BATCH);
-  };
-
-  const tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
-  lookNow();
-  const beat = setInterval(() => {
-    // Thrown from a timer it would end the process, and with it a server that answers without the daemon.
-    try {
-      const kept = claimed.keep();
-      if (kept === 'taken' || kept === 'gone') {
-        streams.err(kept === 'gone' ? gone(root) : 'Another daemon keeps this checkout now; this one stops\n');
-        return stop(kept === 'gone' ? 'ended' : 'displaced');
-      }
-      if (kept === 'away') return;
-      tree.beat(kept === 'again');
-      // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
-      lookNow();
-    } catch (error) {
-      fail(error);
-    }
-  }, 1_000);
-
-  streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
-
-  const end = (): void => stop('ended');
-  lifetime.addEventListener('abort', end, { once: true });
-  if (lifetime.aborted) end();
-  try {
-    return await stopped;
-  } finally {
-    lifetime.removeEventListener('abort', end);
     stopping = true;
-    tree.close();
-    clearTimeout(soon);
-    clearInterval(beat);
-    clearTimeout(rest);
+    over.abort();
+    tree?.close();
+    for (const timer of [soon, rest, beat]) clearTimeout(timer);
     child?.kill();
+    claimed.release();
   }
 }
 
