@@ -65,6 +65,8 @@ async function currentHead(number, head) {
   return pull.state === 'open' && pull.head.sha === head;
 }
 
+const stale = (head) => `the box belongs to ${head.slice(0, 7)}, and the pull request has moved on or closed; nothing accepted.`;
+
 /** The run once it has stopped, since a rerun is refused while it goes. The job's `timeout-minutes` bounds this. */
 async function finished(run) {
   let state = await request('GET', `actions/runs/${run}`);
@@ -93,16 +95,15 @@ async function answer() {
   const by = payload.sender.login;
   const number = payload.issue.number;
   const { head, job } = boxIn(payload.comment.body);
-  const stale = `the box belongs to ${head.slice(0, 7)}, and the pull request has moved on or closed; nothing accepted.`;
 
-  if (!(await currentHead(number, head))) return note(stale);
+  if (!(await currentHead(number, head))) return note(stale(head));
   const { permission } = await request('GET', `collaborators/${by}/permission`);
   if (!WRITERS.has(permission)) return note(`@${by} has ${permission} access, not write; nothing accepted.`);
 
   const { run_id: run, name } = await request('GET', `actions/jobs/${job}`);
   for (;;) {
     const state = await finished(run);
-    if (!(await currentHead(number, head))) return note(stale);
+    if (!(await currentHead(number, head))) return note(stale(head));
     const comment = await request('GET', `issues/comments/${payload.comment.id}`);
     const still = boxIn(comment.body);
     if (!still?.ticked || still.head !== head || still.job !== job) return note('the box is no longer ticked; nothing accepted.');
@@ -203,6 +204,9 @@ async function read() {
   try {
     const by = await tickedBy(pull.number, pull.head.sha, marker);
     if (!by) return;
+    // The rerun replays the event of its first attempt, so the head there is the
+    // one ticked and not always the one the branch is on.
+    if (!(await currentHead(pull.number, pull.head.sha))) return note(stale(pull.head.sha));
     output('accept', 'true');
     output('by', by);
     output('intent', `${pull.title} — accepted: ticked by @${by}`);

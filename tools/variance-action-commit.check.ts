@@ -146,7 +146,7 @@ describe('the commit-back', () => {
     const { status, out } = await commitBack(workspace, dispatch('feature', 'branch'));
 
     expect(status).toBe(2);
-    expect(out).toContain("::error::the workspace is on 'HEAD', not 'feature'; check out the branch 'feature' before enabling commit-baselines");
+    expect(out).toContain("::error::the workspace is on 'HEAD', not 'feature'; check out the branch 'feature' so the accepted images can be committed to it");
     expect(git(origin, 'rev-parse', 'feature')).toBe(tip);
   });
 

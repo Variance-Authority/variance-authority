@@ -397,6 +397,17 @@ describe('the run a tick restarted', () => {
     }
   });
 
+  it('accepts nothing when the pull request moved on or closed after the tick', async () => {
+    for (const since of [{ head: OLD }, { state: 'closed' }]) {
+      const repo = await github({ comment: { id: 9, body: record(1), user: { type: 'Bot' } }, ...since });
+
+      const { out, outputs } = await tick(repo, read, pull, env(2));
+
+      expect(outputs).not.toContain('accept<<');
+      expect(out).toContain('the pull request has moved on or closed; nothing accepted.');
+    }
+  });
+
   const offered = `box<<__variance__\n- [ ] Accept this change <!-- variance-tick head=${HEAD} job=56 -->\n`;
 
   it('asks GitHub one question on a first attempt, and offers a box bound to its head and job', async () => {

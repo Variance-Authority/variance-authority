@@ -448,8 +448,9 @@ The approval row names the person where a history is kept, as `by`. The rerun's
 intent ends `accepted: ticked by @them`, and its log names them. The comment says
 `Accepted by` with their name when the rerun accepted something and nothing is left
 to review, until the next run rewrites it; the comment's edit history keeps it after
-that. `actions-cache` is the store this accepts into, so a git or LFS
-store leaves the input off. The box needs the docket written by a bot or an app:
+that. With `actions-cache` the accept is saved to the runner's cache. With a git or
+LFS store the rerun [commits the images](#committing-the-accepted-images) to the
+pull request's branch. The box needs the docket written by a bot or an app:
 with a personal token as `github-token` the comment is a person's, the workflow
 skips the edit, and the box does nothing.
 
@@ -634,7 +635,12 @@ No pull request is opened either, and the job's summary says why, when:
 
 ## Committing the accepted images
 
-A store committed to git, as files or through git-LFS, accepts by a commit.
+A store committed to git, as files or through git-LFS, accepts by a commit. The
+rerun [a tick](#accepting-with-a-tick) starts pushes the images it accepted to the
+pull request's head branch, in a commit whose message names who ticked. It needs no
+input besides `tick-to-accept`, and it needs the head checked out, as below. When
+the branch moved after the tick, the rerun commits nothing.
+
 `commit-baselines: 'true'` accepts every changed subject and pushes the images to
 the branch a person asked about, so turn it on only for a run a person started:
 

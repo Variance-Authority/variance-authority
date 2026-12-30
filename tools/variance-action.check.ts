@@ -86,7 +86,7 @@ describe('the variance action', () => {
   it('names a red check after a kept accept as the subject, not as a change to review', async () => {
     const action = await readFile(ACTION, 'utf8');
 
-    expect(action).toContain("KEPT: ${{ steps.saved.outcome == 'success' || steps.saved-layer.outcome == 'success' }}");
+    expect(action).toContain("KEPT: ${{ steps.saved.outcome == 'success' || steps.saved-layer.outcome == 'success' || steps.commit.outputs.kept == 'true' }}");
     expect(action).toMatch(/if \[ "\$KEPT" = true \]; then\s*(#.*\s*)*echo "::error::variance kept what this run accepted/);
   });
 });
