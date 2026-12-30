@@ -46,7 +46,7 @@ differently. That change is reachable, because the thing that changed has a
 name and your files import that name.
 
 **Before reach** is the node version, harness config or bundler setup. A diff of
-only those runs every test file [`before` guards](#how-a-change-before-reach-is-declared),
+only those runs every test file when [`before` names them](#how-a-change-before-reach-is-declared),
 and captures every subject when there is no [execution record](execution-record.md).
 
 ## What a bumped package reaches
