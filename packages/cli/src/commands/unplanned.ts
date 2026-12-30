@@ -2,6 +2,7 @@
 
 import { atWidth, identityDigest, type RenderIdentity } from '@variance-authority/core/format';
 import type { BaselineKey, RasterStore } from '@variance-authority/raster';
+import type { Laid } from '@variance-authority/store/durable';
 import type { PlannedSubject } from './collector.js';
 import { keyFor } from './plan.js';
 import { many } from './prose-counts.js';
@@ -120,4 +121,22 @@ export async function unplannedNotes(
   }
   const note = unplannedNote(names);
   return note === undefined ? [] : [note];
+}
+
+/**
+ * Whether the store held nothing this run could compare with.
+ *
+ * Every subject is `new` over an empty store, and `new` too when a plan renames
+ * them all over a full one, so the store is asked and not the verdicts. Over a
+ * store that held only what the pull request accepted, a run whose every
+ * subject had one of those compared all it drew. `undefined` from a store that
+ * has no list or fails at it: {@link unplannedNotes} says so in the report.
+ */
+export async function emptyStoreOf(
+  { store, laid }: { readonly store: RasterStore; readonly laid?: Laid },
+  observations: readonly { readonly verdict: string }[],
+): Promise<boolean | undefined> {
+  if (laid === undefined) return store.holdsAny?.().then((any) => !any, () => undefined);
+  if (laid.overAny !== false) return laid.overAny === undefined ? undefined : false;
+  return observations.length === 0 || observations.some(({ verdict }) => verdict === 'new');
 }

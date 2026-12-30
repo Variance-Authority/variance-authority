@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
@@ -63,9 +63,20 @@ it('compares with what an earlier job accepted, when only that and not its store
   const moved = { ...config, baselines: { ...config.baselines!, root: join(next, 'baselines') }, report: join(next, 'run.json'), images: join(next, 'images') };
   await mkdir(dirname(moved.report), { recursive: true });
   await cp(join(root, 'accepted'), join(next, 'accepted'), { recursive: true });
-  await runCommand({ command: 'run', config: 'variance.config.json', flakes: false, exitZeroOnChanges: false }, moved as typeof config, streams);
-  const { emptyStore, observations } = JSON.parse(await readFile(moved.report, 'utf8')) as { emptyStore: boolean; observations: { verdict: string }[] };
-  expect(observations.map((one) => one.verdict)).toEqual(['unchanged']);
-  // The base's baselines are missing, and the accept does not hide it.
-  expect(emptyStore).toBe(true);
+  const again = async (ids: readonly string[]) => {
+    const drawn = { ...plan, subjects: ids.map((id) => ({ subject: { id, kind: 'fixture' as const } })) };
+    vi.spyOn(collectors, 'loadCollector').mockResolvedValue(collectorOf(drawn, ({ subject }) => ({ ok: true, document: documentFor(subject.id) })));
+    await rm(join(next, 'baselines'), { recursive: true, force: true });
+    let printed = '';
+    await runCommand({ command: 'run', config: 'variance.config.json', flakes: false, exitZeroOnChanges: false }, moved as typeof config, { ...streams, out: (text) => { printed += text; } });
+    const { emptyStore, observations } = JSON.parse(await readFile(moved.report, 'utf8')) as { emptyStore: boolean; observations: { verdict: string }[] };
+    return { emptyStore, verdicts: observations.map((one) => one.verdict), printed };
+  };
+
+  const covered = await again(['fixture:a']);
+  expect(covered).toMatchObject({ emptyStore: false, verdicts: ['unchanged'] });
+  expect(covered.printed).toContain('1 baseline accepted on this pull request, laid over the restored ones from ');
+  // The base's baselines are missing, and the accept does not hide it from the others.
+  expect(await again(['fixture:a', 'fixture:b'])).toMatchObject({ emptyStore: true, verdicts: ['unchanged', 'new'] });
+  expect(await again([])).toMatchObject({ emptyStore: true, verdicts: [] });
 });

@@ -296,3 +296,23 @@ async function refuseMislabelled(image: string, as: KeptAs, bytes: Buffer): Prom
       `${as === 'webp' ? 'lossless WebP' : 'PNG'}. ${REFUSAL}. Delete the baseline to record the subject afresh.`,
   );
 }
+
+/**
+ * A record as JSON, or `undefined` when it is gone or does not parse — damage
+ * says nobody's name. A pointer is not damage: it is a record this checkout
+ * cannot read, so it is refused rather than written over.
+ */
+export async function rawRecord(places: Places): Promise<unknown> {
+  let text: string;
+  try {
+    text = await readFile(`${places.record}.json`, 'utf8');
+  } catch {
+    return undefined;
+  }
+  refuseAPointerRecord(text, `${places.record}.json`);
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}

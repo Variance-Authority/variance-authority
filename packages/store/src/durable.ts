@@ -29,7 +29,7 @@ import { anyWidthOf, held, holdsAny } from './held.js';
 import { legacyHolders, partitionsOf } from './legacy.js';
 import { refuseAPointerRecord } from './lfs-pointer.js';
 import { familyOf, identities, nearness } from './line.js';
-import { KEPT, KEPT_AS, imageOf, readRaster, readSidecar, retire, type ImageReader, type Places, type Read } from './pair.js';
+import { KEPT, KEPT_AS, imageOf, rawRecord, readRaster, readSidecar, retire, type ImageReader, type Places, type Read } from './pair.js';
 import { DEFAULT_BASELINE_PATH, parseBaselinePath, sanitized } from './path-template.js';
 
 /**
@@ -38,6 +38,7 @@ import { DEFAULT_BASELINE_PATH, parseBaselinePath, sanitized } from './path-temp
  */
 export { DEFAULT_BASELINE_PATH, parseBaselinePath, type BaselinePathTemplate } from './path-template.js';
 export { isKeptImage, KEPT, type ImageReader, type KeptAs } from './pair.js';
+export { layBaselines, type Laid } from './lay.js';
 
 /**
  * Re-exported because `{engine}` is spelled with it: a reader that matches a
@@ -431,27 +432,6 @@ async function touch(path: string): Promise<void> {
  */
 function cachedAt(cacheRoot: string, identity: Digest, documentDigest: Digest): string {
   return join(cacheRoot, digestFileName(identity), 'by-document', digestFileName(documentDigest));
-}
-
-
-/**
- * A record as JSON, or `undefined` when it is gone or does not parse — damage
- * says nobody's name. A pointer is not damage: it is a record this checkout
- * cannot read, so it is refused rather than written over.
- */
-async function rawRecord(places: Places): Promise<unknown> {
-  let text: string;
-  try {
-    text = await readFile(`${places.record}.json`, 'utf8');
-  } catch {
-    return undefined;
-  }
-  refuseAPointerRecord(text, `${places.record}.json`);
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
 }
 
 /** The bytes, once they are an image this store keeps; refused by name otherwise. */

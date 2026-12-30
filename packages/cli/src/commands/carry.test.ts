@@ -203,7 +203,7 @@ describe('baselines and a report', () => {
         artifact: 'accepted',
         paths: ['/r/.variance/accepted/shop/pr-3'],
         key: `variance-shop-accepted:pr-3:${SHA}`,
-        restoreKeys: [`variance-shop-accepted:pr-3:${SHA}-`, 'variance-shop-accepted:pr-3:'],
+        restoreKeys: ['variance-shop-accepted:pr-3:'],
       },
       {
         artifact: 'report',
@@ -295,7 +295,6 @@ describe('the output the host reads', () => {
       'VARIANCE_CARRY_END',
       `accepted-key=variance-shop-accepted:pr-3:${SHA}`,
       'accepted-restore-keys<<VARIANCE_CARRY_END',
-      `variance-shop-accepted:pr-3:${SHA}-`,
       'variance-shop-accepted:pr-3:',
       'VARIANCE_CARRY_END',
       'baselines-root=/r/.variance/baselines',

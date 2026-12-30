@@ -49,7 +49,8 @@ export function placedForIn(record: unknown): PlacedFor | undefined {
   };
 }
 
-function same(a: PlacedFor, b: PlacedFor): boolean {
+/** Whether two records were placed for one key. */
+export function samePlace(a: PlacedFor, b: PlacedFor): boolean {
   return a.subject === b.subject && a.label === b.label && a.project === b.project;
 }
 
@@ -70,7 +71,7 @@ export function claim(claims: Claims, key: BaselineKey, path: string, template: 
     claims.set(folded, { placed, path });
     return;
   }
-  if (same(holder.placed, placed)) return;
+  if (samePlace(holder.placed, placed)) return;
   // Both spellings, because two paths that differ only in case are one file
   // on the checkout that folds them, and the reader is looking at the other.
   const at = holder.path === path ? path : `${holder.path} and ${path}`;
@@ -98,7 +99,7 @@ export function refuseOccupied(
   projects?: ReadonlySet<string>,
 ): void {
   const placed = placedForOf(key);
-  if (record === undefined || same(record, placed)) return;
+  if (record === undefined || samePlace(record, placed)) return;
   if (record.project !== undefined && projects !== undefined && !projects.has(record.project)) return;
   throw new RasterStoreError(
     `the baseline at ${path} was accepted for ${named(record)}, and ${named(placed)} places its ` +

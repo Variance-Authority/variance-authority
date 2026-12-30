@@ -106,7 +106,7 @@ export async function holdsAny(root: string): Promise<boolean> {
 }
 
 /** One directory of the store, and its path under the root. */
-interface Walked {
+export interface Walked {
   readonly directory: string;
   readonly under: string;
   readonly entries: readonly Dirent[];
@@ -124,7 +124,7 @@ interface Walked {
  * template names it, and a partition, which it reads itself when it is its own
  * identity's — baselines of another are ones this run has no opinion about.
  */
-async function* walk(directory: string, enters: (name: string) => boolean, under = ''): AsyncGenerator<Walked> {
+export async function* walk(directory: string, enters: (name: string) => boolean, under = ''): AsyncGenerator<Walked> {
   // bound: the entries of the directories above the one being read.
   const entries = await orAbsent(() => readdir(directory, { withFileTypes: true }), directory);
   if (entries === null) return;
@@ -136,7 +136,7 @@ async function* walk(directory: string, enters: (name: string) => boolean, under
   }
 }
 
-function isRecord(entry: Dirent): boolean {
+export function isRecord(entry: Dirent): boolean {
   return entry.isFile() && entry.name.endsWith('.json');
 }
 

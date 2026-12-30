@@ -498,9 +498,6 @@ runs:
     # it. The base's path has to match with its key, because the cache tells
     # entries apart by both, and a moved store is a miss over an entry still there.
     #
-    # `emptyStore` does not count what the pull request accepted. A run it covers
-    # whole has no `new` subject, and it compared everything it drew.
-    #
     # Only the default branch is known to record. A pull request stacked on the
     # one that adds variance finds the config at its base and no store ever made,
     # so any other base is `unknown`: said, and not red.
@@ -527,10 +524,7 @@ runs:
         # The flag, because a run that exited 0 under it exits 0 here too.
         # shellcheck disable=SC2086
         empty=$($VARIANCE_COMMAND report --config "$VARIANCE_CONFIG" --format json --exit-zero-on-changes ${reports[@]+"${reports[@]}"} |
-          node -e '
-            const { emptyStore, observations } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            console.log(emptyStore && (observations.length === 0 || observations.some(({ verdict }) => verdict === "new")));
-          ') || say unknown
+          node -e 'console.log(JSON.parse(require("node:fs").readFileSync(0, "utf8")).emptyStore)') || say unknown
         [ "$empty" != false ] || say none
 
         # A checkout holds one commit unless it asked for more.

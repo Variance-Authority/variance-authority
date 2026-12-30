@@ -4,7 +4,7 @@ import { said } from '../here.js';
 import { hostRunOf } from '../host-run.js';
 import type { Parsed } from '../parse.js';
 import { rendererFor } from '../renderer.js';
-import { layAccepted } from './carry-accepted.js';
+import { laidLine, layAccepted } from './carry-accepted.js';
 import { costsToPlace, publishedCostsLine } from './costs.js';
 import { withLiveIgnores } from './ignores.js';
 import { pruneWhenDueLines } from './prune-cache.js';
@@ -81,6 +81,9 @@ export async function runCommand(
     ? resolved
     : { ...resolved, since: { ...resolved.since, install: { whole: stale } } };
 
+  const host = hostRunOf(process.env);
+  const laid = await layAccepted(effective, host);
+
   const identity = identityOf(parsed, process.env);
 
   const ignore = await suiteIgnore(process.cwd(), parsed.suite);
@@ -98,7 +101,8 @@ export async function runCommand(
       ...narrowing,
       deps: {
         collector,
-        store: await layAccepted(await storeFor(effective), effective, hostRunOf(process.env)),
+        store: await storeFor(effective),
+        ...(laid === undefined ? {} : { laid }),
         renderer: () => rendererFor(effective),
         now: () => new Date().toISOString(),
         elapsed: () => performance.now(),
@@ -145,7 +149,7 @@ export async function runCommand(
     const renders = renderCacheLine(await sweepRenders(effective)) + (await pruneWhenDueLines(effective));
 
     streams.out(
-      `${formatReport({ report, format: 'text' })}\n\nreport: ${said(effective.report)}\n${shared}${renders}`,
+      `${formatReport({ report, format: 'text' })}\n\nreport: ${said(effective.report)}\n${laidLine(laid, effective, host)}${shared}${renders}`,
     );
     return reported(report, parsed.exitZeroOnChanges, streams);
   } finally {

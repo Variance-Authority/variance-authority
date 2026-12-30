@@ -199,12 +199,12 @@ export function carryPlan(input: CarryInput): CarryPlan {
   // Every restore ends with the other mainlines, so a line that saves none,
   // pushed to or targeted by a pull request, restores what a mainline saved.
   const mainlines = 'names' in input.mainlines ? input.mainlines.names.filter((name) => name !== line) : [];
-  const keyed = (artifact: string, paths: readonly string[], prefix: string, restoreFrom: string | undefined, own?: string): void => {
+  const keyed = (artifact: string, paths: readonly string[], prefix: string, restoreFrom: string | undefined): void => {
     if (line === undefined || run.sha === undefined) {
       notes.push(offHost(artifact));
       return;
     }
-    const at = `variance-${prefix}:${own ?? line}:`;
+    const at = `variance-${prefix}:${line}:`;
     if (direction === 'save') {
       if (run.run === undefined || run.attempt === undefined) {
         notes.push(`${artifact} is not saved: the host named no run to key it by`);
@@ -214,7 +214,7 @@ export function carryPlan(input: CarryInput): CarryPlan {
       return;
     }
     const from = restoreFrom ?? run.sha;
-    const fallback = (own === undefined ? mainlines : []).map((name) => `variance-${prefix}:${name}:`);
+    const fallback = mainlines.map((name) => `variance-${prefix}:${name}:`);
     cached.push({ artifact, paths, key: `${at}${from}`, restoreKeys: [`${at}${from}-`, at, ...fallback] });
   };
 
@@ -225,7 +225,8 @@ export function carryPlan(input: CarryInput): CarryPlan {
     // whole root, which would hide every baseline its base saves after it.
     const layer = acceptedLayer(config, run);
     if (layer === undefined || direction === 'restore') keyed('baselines', [config.baselines.root], `${config.project}-baselines`, undefined);
-    if (layer !== undefined) keyed('accepted', [layer], `${config.project}-accepted`, undefined, `pr-${pullOf(run)}`);
+    const accepted = layer === undefined ? undefined : underPull('accepted', [layer], `${config.project}-accepted`, direction, run);
+    if (accepted !== undefined) cached.push(accepted);
   }
   if (config?.reportCarry === 'actions-cache') {
     keyed('report', [config.report, config.images], `${config.project}-report`, undefined);
@@ -273,20 +274,24 @@ export function carryPlan(input: CarryInput): CarryPlan {
   };
 }
 
-/**
- * The pull request's own key for what its last push ran. A restore asks for
- * this commit's first, so a re-run finds what its own first attempt kept, then
- * for the newest under the pull request.
- */
+/** What the pull request's last push ran, under its own key. */
 function pushedOf(direction: CarryDirection, root: string, run: HostRun, suites: readonly DeclaredSuite[]): Cached | undefined {
   if (!suites.some((suite) => suite.carry === 'actions-cache' || suite.carry === 'share')) return undefined;
+  return underPull('pushed', [resolve(root, PUSHED)], 'pushed', direction, run);
+}
+
+/**
+ * An artifact only the pull request itself restores, keyed by its number. A
+ * restore asks for this commit's first, so a re-run finds what its own first
+ * attempt kept, then for the newest under the pull request.
+ */
+function underPull(artifact: string, paths: readonly string[], prefix: string, direction: CarryDirection, run: HostRun): Cached | undefined {
   const pull = pullOf(run);
   if (pull === undefined || run.sha === undefined) return undefined;
-  const at = `variance-pushed:pr-${pull}:`;
-  const paths = [resolve(root, PUSHED)];
-  if (direction === 'restore') return { artifact: 'pushed', paths, key: `${at}${run.sha}`, restoreKeys: [at] };
+  const at = `variance-${prefix}:${pull}:`;
+  if (direction === 'restore') return { artifact, paths, key: `${at}${run.sha}`, restoreKeys: [at] };
   if (run.run === undefined || run.attempt === undefined) return undefined;
-  return { artifact: 'pushed', paths, key: `${at}${run.sha}-${run.run}-${run.attempt}` };
+  return { artifact, paths, key: `${at}${run.sha}-${run.run}-${run.attempt}` };
 }
 
 /**
