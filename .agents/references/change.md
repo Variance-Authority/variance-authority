@@ -119,7 +119,9 @@ pull request, for every caller. The cut follows the shared rule, not the
 command, so no rule is left with two copies. A behaviour that has to change is
 changed before the move or after it, never in it; a difference the move turns up
 is classified, as [positions](positions.md) says. A list of cases in an issue is
-the order of those pull requests, each `Part of` it.
+the order of those pull requests. Each is a whole task whose sentence of done is
+its one behaviour, and is reviewed against that; it says `Part of` the issue,
+and the last one `Closes` it.
 
 A merged task is closed. A defect found in its code afterwards is fixed like any
 other, in a new change cut from `origin/main`, its body quoting the PR that
