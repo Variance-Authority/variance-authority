@@ -2,6 +2,13 @@ import { resolve } from 'node:path';
 import type { Flags } from './args.js';
 import { OperatorError } from './exit.js';
 
+/**
+ * `marker`: the line a poster finds its comment by. `cleared`: what a clean run
+ * leaves in a docket's place. `did-not-run`: what a run that did not happen leaves.
+ */
+const PRINTS = ['marker', 'cleared', 'did-not-run'] as const;
+type CommentPrint = (typeof PRINTS)[number];
+
 export interface ParsedComment {
   readonly command: 'comment';
   readonly config: string;
@@ -11,9 +18,8 @@ export interface ParsedComment {
   readonly toAccept?: string;
   /** `--image-root`: the URL the report's image paths resolve against, where the operator published them. */
   readonly imageRoot?: string;
-  readonly marker: boolean;
-  /** `--cleared`: print what a clean run leaves in a docket's place. */
-  readonly cleared: boolean;
+  /** The one text asked for in place of the docket, read from the config and no report. */
+  readonly print?: CommentPrint;
   /** Reports to read instead of the configured one. More than one is merged. */
   readonly reports: readonly string[];
 }
@@ -25,43 +31,36 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
   const runUrl = flags.values.get('--run-url') || undefined;
   const toAccept = flags.values.get('--to-accept') || undefined;
   const imageRoot = flags.values.get('--image-root') || undefined;
-  const marker = flags.present.has('--marker');
-  const cleared = flags.present.has('--cleared');
+  const reports = flags.positionals.map((path) => resolve(path));
 
-  if (
-    cleared &&
-    (marker || bodyFile !== undefined || runUrl !== undefined || toAccept !== undefined || imageRoot !== undefined ||
-      flags.positionals.length > 0)
-  ) {
-    throw new OperatorError(
-      '`--cleared` prints the cleared comment and nothing else; it does not take --marker, ' +
-        '--body-file, --run-url, --to-accept, --image-root or a report',
-    );
-  }
-
-  if (
-    marker &&
-    (bodyFile !== undefined || runUrl !== undefined || toAccept !== undefined || imageRoot !== undefined ||
-      flags.positionals.length > 0)
-  ) {
-    // Two different questions, and answering both at once would mean deciding
-    // which one the exit code is about. `--marker` is read from the config
-    // alone; the body is a reading of a report that may not exist yet.
-    throw new OperatorError(
-      '`--marker` prints the marker and nothing else; it does not take --body-file, ' +
-        '--run-url, --to-accept, --image-root or a report',
-    );
+  // Each names a different text, and answering two at once would mean deciding
+  // which one the exit code is about.
+  const print = PRINTS.find((flag) => flags.present.has(`--${flag}`));
+  if (print !== undefined) {
+    const beside = [
+      ...PRINTS.filter((flag) => flag !== print && flags.present.has(`--${flag}`)).map((flag) => `--${flag}`),
+      ...(bodyFile !== undefined ? ['--body-file'] : []),
+      ...(runUrl !== undefined && print !== 'did-not-run' ? ['--run-url'] : []),
+      ...(toAccept !== undefined ? ['--to-accept'] : []),
+      ...(imageRoot !== undefined ? ['--image-root'] : []),
+      ...(reports.length > 0 ? ['a report'] : []),
+    ];
+    if (beside.length > 0) {
+      const alone = print === 'did-not-run' ? 'takes --run-url alone' : 'takes no other flag';
+      throw new OperatorError(
+        `\`--${print}\` prints its own text from the config and ${alone}; drop ${beside.join(', ')}`,
+      );
+    }
   }
 
   return {
     command: 'comment',
     config,
-    marker,
-    cleared,
+    ...(print !== undefined ? { print } : {}),
     ...(bodyFile !== undefined ? { bodyFile } : {}),
     ...(runUrl !== undefined ? { runUrl } : {}),
     ...(toAccept !== undefined ? { toAccept } : {}),
     ...(imageRoot !== undefined ? { imageRoot } : {}),
-    reports: flags.positionals.map((path) => resolve(path)),
+    reports,
   };
 }

@@ -6,6 +6,7 @@ import {
   type NetworkOptions,
 } from '@variance-authority/playwright';
 import { AGENT_GLOBAL } from '@variance-authority/playwright/agent';
+import { connectionRefused, unserved } from './unserved.js';
 
 /**
  * The world a route is read out of, and the recipe that builds one.
@@ -98,7 +99,9 @@ export interface RouteWorld {
  * hand, so the reading that costs a launch is the one worth having.
  */
 export async function openWorld(recipe: RouteWorldRecipe): Promise<RouteWorld> {
-  const { harness, network } = await createObservedHarness(recipe.harness, recipe.network);
+  const { harness, network } = await createObservedHarness(recipe.harness, recipe.network).catch((error: unknown) => {
+    throw connectionRefused(error) ? unserved(recipe.harness.url, error) : error;
+  });
 
   const page = harness.page;
   let agentInstalled = false;

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INSTRUMENTATION_ID } from '../instrument/index.js';
 import { readTestCoverage } from './coverage-snapshot.js';
 import type { EvaluatingPage } from './drain.js';
@@ -95,6 +95,41 @@ describe('a run of subjects whose server reports what each ran', () => {
       const narrowed = await narrowByExecution(coverageFile, diffAt('currency.js', EURO_LINE));
       expect(narrowed.entered).toEqual(['page:euros']);
       expect(narrowed.whole).toEqual(['page:dollars']);
+    });
+  });
+
+  it.each([
+    ['no head named', []],
+    ['a head named', ['api']],
+  ])('says nothing of the build when no subject finished and nothing reported, with %s', async (_, heads) => {
+    await inRoot(async (root) => {
+      const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      try {
+        const recorder = createSubjectRecorder(surface, { root, coverageFile: resolve(root, 'coverage.bin'), heads });
+        await recorder.join('page:euros', 'http://localhost:8797');
+        await recorder.note(unprobed, 'page:euros', false);
+        await recorder.close();
+
+        expect(said.mock.calls.map(([text]) => text)).toEqual([]);
+      } finally {
+        said.mockRestore();
+      }
+    });
+  });
+
+  it('says the build has no probes when a subject finished and nothing reported', async () => {
+    await inRoot(async (root) => {
+      const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      try {
+        const recorder = createSubjectRecorder(surface, { root, coverageFile: resolve(root, 'coverage.bin') });
+        await recorder.note(unprobed, 'page:euros', false);
+        await recorder.note(unprobed, 'page:dollars', true);
+        await recorder.close();
+
+        expect(said.mock.calls.map(([text]) => text)).toEqual(['variance-authority: nothing had a collector\n']);
+      } finally {
+        said.mockRestore();
+      }
     });
   });
 });

@@ -1,11 +1,9 @@
 /// <depends path="../.github/actions/variance/review/action.yml" />
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { parse } from 'yaml';
-import { ROOT } from './variance-action-steps.js';
+import { join } from 'node:path';
+import { actionAt, ROOT, runBlock, stepOf, WORKSPACE, type Action, type Step } from './variance-action-steps.js';
 
 /**
  * The review action's steps, and one step's script run as the action runs it,
@@ -17,28 +15,9 @@ export const ACTION = `${FOLDER}/review/action.yml`;
 
 export const MARKER = '<!-- variance-authority: review -->';
 export const BADGE = '{"schemaVersion":1,"label":"regions run","message":"75.0%","color":"blue"}';
-/** Two levels under the checkout, as a runner's workspace sits two levels under the folder that holds the actions. */
-const WORKSPACE = join(ROOT, 'work', 'repository');
+export const action = (): Action => actionAt(join(ROOT, ACTION));
 
-export interface Step {
-  readonly name: string;
-  readonly id?: string;
-  readonly if?: string;
-  readonly run: string;
-  readonly uses?: string;
-  readonly with?: Readonly<Record<string, string>>;
-  readonly env?: Readonly<Record<string, string>>;
-  readonly 'continue-on-error'?: boolean;
-}
-
-export const action = (): { inputs: Record<string, unknown>; outputs?: unknown; runs: { steps: readonly Step[] } } =>
-  parse(readFileSync(join(ROOT, ACTION), 'utf8'));
-
-export function stepNamed(name: string): Step {
-  const step = action().runs.steps.find((one) => one.name === name);
-  if (step === undefined) throw new Error(`the review action has no step ${name}`);
-  return step;
-}
+export const stepNamed = (name: string): Step => stepOf(name, join(ROOT, ACTION));
 
 /** Run a composite action's Bash body after GitHub has supplied its expressions. */
 export function runReviewShell(run: string, env: NodeJS.ProcessEnv, cwd?: string) {
@@ -69,10 +48,7 @@ export async function ran(step: string, env: Readonly<Record<string, string>> = 
     );
     await writeFile(join(at, 'output'), '');
     await writeFile(join(at, 'summary'), '');
-    // The expressions GitHub fills in, filled the way a job on the host has them.
-    const run = stepNamed(step).run
-      .replaceAll('${{ github.action_path }}', join(ROOT, dirname(ACTION)))
-      .replaceAll('${{ github.workspace }}', WORKSPACE);
+    const run = runBlock(step, join(ROOT, ACTION));
     const { status, printed } = runReviewShell(run, {
       ...process.env,
       VARIANCE_COMMAND: fake,

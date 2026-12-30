@@ -32,7 +32,7 @@ async function verdict(
   } = {},
 ): Promise<{ readonly status: number; readonly out: string }> {
   try {
-    const out = execFileSync('/bin/bash', ['-c', await runBlock('verdict')], {
+    const out = execFileSync('/bin/bash', ['-c', runBlock('verdict')], {
       env: {
         ...process.env,
         CODE: code,
@@ -55,7 +55,7 @@ async function verdict(
 async function runArguments(exitZeroOnChanges: string): Promise<readonly string[]> {
   const at = await mkdtemp(join(tmpdir(), 'variance-action-run-'));
   try {
-    const out = execFileSync('/bin/bash', ['-c', await runBlock('variance run')], {
+    const out = execFileSync('/bin/bash', ['-c', runBlock('variance run')], {
       env: {
         ...process.env,
         VARIANCE_COMMAND: 'printf %s\\n',
@@ -111,7 +111,7 @@ describe('the verdict', () => {
   });
 
   it('reads no report of its own to tell a change from a hole', async () => {
-    expect(await runBlock('verdict')).not.toContain('node -e');
+    expect(runBlock('verdict')).not.toContain('node -e');
   });
 
   it('hands the flag on only when no accept ran, so an accept the comparison did not hold still fails', async () => {
@@ -127,7 +127,7 @@ describe('the verdict', () => {
     const action = await readFile(ACTION, 'utf8');
 
     expect(action).toContain("EXIT_ZERO_ON_CHANGES: ${{ steps.run.outputs.exit-zero-on-changes == 'true' }}");
-    expect(await conditionOf('publish the images the comment shows')).toContain(
+    expect(conditionOf('publish the images the comment shows')).toContain(
       "steps.run.outputs.exit-zero-on-changes == 'true'",
     );
   });
