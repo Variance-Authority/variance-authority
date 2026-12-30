@@ -155,9 +155,9 @@ const MEDIA: Readonly<Record<string, string>> = {
 /**
  * The report with every picture the page shows located, and the pictures found.
  *
- * Applied per shard, before the merge, because an image path is relative to
- * the report that named it and the merged report has no directory. A located
- * path is rewritten to the absolute file and is the key the page names it by.
+ * An image path is relative to the report that named it, and a merged report
+ * has no directory, so `dirOf` says where each subject's are. A located path is
+ * rewritten to the absolute file and is the key the page names it by.
  * Only `before`, `diff`, `after` and `change` are pictures; `record` is a
  * sidecar and stays a path. A picture that cannot be opened keeps its path.
  *
@@ -172,7 +172,7 @@ const MEDIA: Readonly<Record<string, string>> = {
  */
 export async function locatePictures(
   report: CliRunReport,
-  dir: string,
+  dirOf: (subject: string) => string,
   found: Map<string, Picture>,
 ): Promise<CliRunReport> {
   const observations = [];
@@ -187,7 +187,7 @@ export async function locatePictures(
       const path = images[side];
       const media = path === undefined ? undefined : MEDIA[extname(path).toLowerCase()];
       if (path === undefined || media === undefined) continue;
-      const file = resolve(dir, path);
+      const file = resolve(dirOf(entry.subject), path);
       const size = found.has(file) ? {} : await sizeOf(file);
       if (size === undefined) continue;
       if (!found.has(file)) {

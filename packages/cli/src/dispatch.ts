@@ -211,7 +211,7 @@ export async function dispatch(
         );
       }
 
-      const [{ identityOf }, { push }, { formatPush, pushTicker }, { reportToPush }, { sourceOf }] = await Promise.all([
+      const [{ identityOf }, { push }, { formatPush, pushTicker }, { suiteReport }, { sourceOf }] = await Promise.all([
         import('./commands/history.js'),
         import('./commands/push.js'),
         import('./commands/push-progress.js'),
@@ -244,7 +244,7 @@ export async function dispatch(
       let pushed;
       try {
         pushed = await push({
-          ...(await reportToPush(parsed.reports, config)),
+          ...(await suiteReport(parsed.reports, config)),
           review: config.review,
           build: identity.run,
           commit: identity.commit,
