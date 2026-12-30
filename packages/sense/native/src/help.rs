@@ -109,6 +109,10 @@ pub(crate) mod help_store_merge_rows;
 pub(crate) mod help_store_merge_terms;
 #[path = "help_store_owners.rs"]
 pub(crate) mod help_store_owners;
+#[path = "help_basis.rs"]
+pub(crate) mod help_basis;
+#[path = "help_update.rs"]
+pub(crate) mod help_update;
 #[path = "help_surface.rs"]
 pub(crate) mod help_surface;
 #[path = "help_symbol_answer.rs"]

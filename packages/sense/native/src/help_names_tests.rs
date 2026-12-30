@@ -4,7 +4,7 @@
 
 use oxc_allocator::Allocator;
 
-use super::{published_names, HelpEntry, PublishedName, ReachedDeclaration};
+use super::{HelpEntry, PublishedName, ReachedDeclaration};
 use crate::compact::Layer;
 use crate::generation::Delta;
 use crate::graph_index::merged;
@@ -53,7 +53,7 @@ fn entry(key: &str, file: &str) -> HelpEntry {
 fn published(entries: &[HelpEntry], files: &[File]) -> Result<Vec<Vec<PublishedName>>, String> {
     let (records, parses) = chain(files);
     let layers = [Layer::open(&records).unwrap(), Layer::open(&parses).unwrap()];
-    published_names(&layers, entries)
+    super::names_of(&layers, entries, &entries.iter().collect::<Vec<_>>()).map(|(names, _)| names)
 }
 
 /// Each name the one entry `file` hands out, as `<name>: <kind> <at>:<line>`
@@ -244,4 +244,33 @@ fn a_file_met_again_on_the_way_to_itself_hands_out_nothing_there() {
     let listed: Vec<Vec<&str>> = names.iter().map(|names| names.iter().map(|name| name.name.as_str()).collect()).collect();
     // `b.ts` was read while `a.ts` was, and keeps what it handed out then.
     assert_eq!(listed, [vec!["b", "a"], vec!["b"]]);
+}
+
+#[test]
+fn a_walk_says_which_files_it_consulted_and_which_met_a_cycle() {
+    let files: &[File] = &[
+        ("entry.ts", "export * from './b.js';\nexport { gone } from './gone';\n", &[("./b.js", "b.js"), ("./gone", "gone.ts")]),
+        ("b.js", "export const b = 1;\n", &[]),
+        ("ring.ts", "export * from './back';\n", &[("./back", "back.ts")]),
+        ("back.ts", "export * from './ring';\n", &[("./ring", "ring.ts")]),
+        ("over.ts", "export * from './ring';\n", &[("./ring", "ring.ts")]),
+        ("unasked.ts", "export * from './b.js';\n", &[("./b.js", "b.js")]),
+    ];
+    let (records, parses) = chain(files);
+    let layers = [Layer::open(&records).unwrap(), Layer::open(&parses).unwrap()];
+    let entries = ["entry.ts", "ring.ts", "over.ts", "unasked.ts"].map(|file| entry(&format!("{file} ."), file));
+    let (names, consulted) = super::names_of(&layers, &entries, &entries.iter().take(3).collect::<Vec<_>>()).unwrap();
+    assert_eq!(names.len(), 3);
+    let by = |file: &str| {
+        let mut by: Vec<&str> = consulted.by.get(file).into_iter().flatten().map(String::as_str).collect();
+        by.sort_unstable();
+        by
+    };
+    assert_eq!(by("b.js"), ["entry.ts"]);
+    // Neither is indexed, and either one appearing changes what the entry hands out.
+    assert_eq!([by("b.d.ts"), by("gone.ts")], [["entry.ts"], ["entry.ts"]]);
+    assert_eq!(by("ring.ts"), ["back.ts", "over.ts"]);
+    let mut cyclic: Vec<&str> = consulted.cyclic.iter().map(String::as_str).collect();
+    cyclic.sort_unstable();
+    assert_eq!(cyclic, ["back.ts", "over.ts", "ring.ts"]);
 }

@@ -3808,6 +3808,7 @@
         "openQuestionsStore": "function",
         "phraseOfNative": "function",
         "publishHelpStore": "function",
+        "publishIndexHelp": "function",
         "queryDependencyLexiconNative": "function",
         "readHelp": "function",
         "readmeMention": "function",

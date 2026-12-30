@@ -130,7 +130,9 @@ fn usage_answers_a_doc_and_a_head_from_the_text_the_index_keeps_and_reads_no_sou
     let bytes = chain(&[documented("src/kept.ts", true), documented("src/lost.ts", false)]);
     let layer = Layer::open(&bytes).unwrap();
 
-    let usage = crate::help_usage::usage(root.0.to_str().unwrap(), std::slice::from_ref(&layer), &[], &[], &[], &[]);
+    let layers = std::slice::from_ref(&layer);
+    let owners = crate::package_owners::Ownership::read(root.0.to_str().unwrap(), layers);
+    let usage = crate::help_usage::usage(layers, &owners, &[], [&[]; 3]).0;
 
     let told: Vec<(&str, Option<&str>, Option<&str>)> =
         usage.exported.iter().map(|one| (one.at.as_str(), one.doc.as_deref(), one.signature.as_deref())).collect();

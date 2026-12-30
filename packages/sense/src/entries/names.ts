@@ -21,8 +21,8 @@ export {
   memberDeclarationsOf, membersOn, type ContainerMember, type MemberDeclarations, type MemberSite,
 } from '../help-members.js';
 export {
-  aliasesOf, declarationExported, declarationsOf, encodeHelpStore, exportLine, importersOf, namesFilterOf, readHelp,
-  reusableHelpPublication, ripgrepNative, sourcePublicationIdentity, type Alias, type EncodedStore,
+  aliasesOf, declarationExported, declarationsOf, encodeHelpStore, exportLine, importersOf, namesFilterOf,
+  publishIndexHelp, readHelp, reusableHelpPublication, ripgrepNative, sourcePublicationIdentity, type Alias, type EncodedStore,
   type ExportedDeclaration, type Grepped, type HelpEncoded, type HelpEntry, type HelpPublish, type HelpReading,
   type HelpStore, type ImportAsked, type NameHit, type NamesFound, type PublishOpening, type PublishPackage,
   type StoreDeep, type StoreEntry, type StoreMeta, type StorePackage, type StoreUse,
