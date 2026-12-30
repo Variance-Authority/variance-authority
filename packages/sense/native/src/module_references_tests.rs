@@ -71,3 +71,26 @@ fn follows_a_member_of_another_object_however_the_code_reads_it() {
     let text = "function a(held) {\n  return held[\"b\"]();\n}\nclass Held {\n  b() {}\n  c() {}\n}\n";
     assert!(!within(text, 2).contains(&[6, 6]));
 }
+
+#[test]
+fn follows_a_named_read_into_a_member_whose_name_the_code_does_not_spell() {
+    for read in ["held.b()", "held[\"b\"]()", "(({ b }) => b())(held)", "this.b()"] {
+        for member in ["[key]() {}", "...rest"] {
+            let text = format!("function a(held, key, rest) {{\n  {read};\n  return {{\n    {member},\n    c() {{}},\n  }};\n}}\n");
+            let found = within(&text, 2);
+            assert!(found.contains(&[4, 4]) && !found.contains(&[5, 5]), "{read} into {member}: {found:?}");
+        }
+    }
+    let text = "class One {\n  a() { this.#b(); }\n  #b() {}\n  [key]() {}\n}\n";
+    assert_eq!(within(text, 2), [[3, 3]]);
+}
+
+#[test]
+fn follows_a_member_read_as_an_element() {
+    for read in ["held.B", "this.B"] {
+        let text = format!("class One {{\n  a(held) {{ return <{read} />; }}\n  B() {{}}\n  c() {{}}\n}}\n");
+        let mut found = used_within("a.tsx", &text, |line| line == 2).unwrap();
+        found.sort_unstable();
+        assert!(found.contains(&[3, 3]) && !found.contains(&[4, 4]), "{read}: {found:?}");
+    }
+}

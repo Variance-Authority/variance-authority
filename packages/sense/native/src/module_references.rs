@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use napi_derive::napi;
-use oxc_ast::ast::{Expression, PropertyKey};
+use oxc_ast::ast::{Expression, JSXMemberExpressionObject, PropertyKey};
 use oxc_ast::AstKind;
 use oxc_semantic::{NodeId, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
@@ -109,8 +109,9 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
     let semantic = SemanticBuilder::new().with_build_nodes(true).build(&program).semantic;
     let (nodes, scoping) = (semantic.nodes(), semantic.scoping());
     // Which class or object a call lands in is settled when it runs, so a name means every member of the file that has
-    // it. `this` can also mean a member with a computed key, what its class inherits where that class declares none,
-    // and all of them where the code names nothing: `this[key]`, a destructured `this`, `this` handed on.
+    // it or whose own name the code does not spell, `[key]() {}` and `...rest`. Where the read names nothing, as in
+    // `held[key]` or `this` handed on, it means all of them. `this` also means what its class inherits, where that
+    // class does not declare the name.
     let declared: Vec<(Option<&PropertyKey>, Span)> = nodes.iter().filter_map(|node| match node.kind() {
         AstKind::MethodDefinition(it) => Some((Some(&it.key), it.span)),
         AstKind::PropertyDefinition(it) => Some((Some(&it.key), it.span)),
@@ -122,16 +123,14 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
     let is = |key: Option<&PropertyKey>, name: Option<&str>, private: bool| key.is_some_and(|key| {
         key.is_private_identifier() == private && key.name().is_some_and(|key| name.is_some_and(|name| key == name))
     });
-    let named = |name: &str, private: bool| -> Vec<Span> {
-        declared.iter().filter(|(key, _)| is(*key, Some(name), private)).map(|(_, span)| *span).collect()
+    let read = |name: Option<&str>| -> Vec<Span> {
+        let may = |key: Option<&PropertyKey>| name.is_none() || key.is_none_or(|key| key.name().is_none()) || is(key, name, false);
+        declared.iter().filter(|(key, _)| may(*key)).map(|(_, span)| *span).collect()
     };
-    // An object read by a name the code does not spell, `held[key]`, can land in any member.
-    let read = |name: Option<&str>| name.map_or_else(|| declared.iter().map(|(_, span)| *span).collect(), |name| named(name, false));
     let this = |at: NodeId, name: Option<&str>| -> Vec<Span> {
         let class = nodes.ancestors(at).find_map(|node| match node.kind() { AstKind::Class(class) => Some(class), _ => None });
         let from = class.filter(|class| !class.body.body.iter().any(|one| is(one.property_key(), name, false))).and_then(|class| class.heritage.as_ref());
-        let may = |key: Option<&PropertyKey>| name.is_none() || key.is_none_or(|key| key.name().is_none()) || is(key, name, false);
-        declared.iter().filter(|(key, _)| may(*key)).map(|(_, span)| *span).chain(from.map(|from| from.expression.span())).collect()
+        read(name).into_iter().chain(from.map(|from| from.expression.span())).collect()
     };
     let mut uses: Vec<(u32, Vec<Span>)> = Vec::new();
     for node in nodes.iter() {
@@ -143,15 +142,19 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
             }
             AstKind::StaticMemberExpression(it) => match it.object {
                 Expression::ThisExpression(_) | Expression::Super(_) => this(node.id(), Some(&it.property.name)),
-                _ => named(&it.property.name, false),
+                _ => read(Some(&it.property.name)),
+            },
+            AstKind::JSXMemberExpression(it) => match it.object {
+                JSXMemberExpressionObject::ThisExpression(_) => this(node.id(), Some(&it.property.name)),
+                _ => read(Some(&it.property.name)),
             },
             AstKind::ComputedMemberExpression(it) => read(it.static_property_name().as_ref().and_then(|name| name.as_str())),
             AstKind::BindingProperty(it) => read(it.key.name().as_ref().and_then(|name| name.as_str())),
-            AstKind::AssignmentTargetPropertyIdentifier(it) => named(&it.binding.name, false),
+            AstKind::AssignmentTargetPropertyIdentifier(it) => read(Some(&it.binding.name)),
             AstKind::AssignmentTargetPropertyProperty(it) => read(it.name.name().as_ref().and_then(|name| name.as_str())),
-            AstKind::PrivateFieldExpression(it) => named(&it.field.name, true),
+            AstKind::PrivateFieldExpression(it) => declared.iter().filter(|(key, _)| is(*key, Some(&it.field.name), true)).map(|(_, span)| *span).collect(),
             AstKind::ThisExpression(_) | AstKind::Super(_) => match nodes.parent_node(node.id()).kind() {
-                AstKind::PrivateFieldExpression(_) | AstKind::StaticMemberExpression(_) => continue,
+                AstKind::PrivateFieldExpression(_) | AstKind::StaticMemberExpression(_) | AstKind::JSXMemberExpression(_) => continue,
                 _ => this(node.id(), None),
             },
             _ => continue,
