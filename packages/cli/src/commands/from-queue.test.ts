@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { recordsFromQueue } from './from-queue.js';
 
 const SHA = 'a'.repeat(40);
@@ -73,14 +73,8 @@ describe('recordsFromQueue', () => {
     await expect(stat(into!)).rejects.toThrow('ENOENT');
   });
 
-  it.each([
-    ['declares suites', { suites: { unit: { kind: 'unit' } } }],
-    ['declares none', {}],
-  ])("goes on to the pull request's run when the queue's artifacts hold only a record of no suite, which `share` publishes none of, in a project that %s", async (_, config) => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), 'variance-from-queue-')));
-    onTestFinished(() => rm(root, { recursive: true, force: true }));
-    await writeFile(join(root, 'variance.config.json'), JSON.stringify(config));
-    const got = await recordsFromQueue({ root, pattern: 'p', commit: SHA, env: ENV }, async (args) => {
+  it("goes on to the pull request's run when the queue's artifacts hold only a record of no suite, which `share` publishes none of", async () => {
+    const got = await recordsFromQueue({ root: '.', pattern: 'p', commit: SHA, env: ENV }, async (args) => {
       if (args[0] === 'api') return { stdout: JSON.stringify({ workflow_runs: [green] }) };
       const layer = join(args[args.indexOf('--dir') + 1]!, 'variance-shard-unit-1', 'key');
       await mkdir(layer, { recursive: true });

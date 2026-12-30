@@ -137,6 +137,12 @@ export function culpritFixture() {
         if (unrecorded !== true) await recorded(dir, commits.at(-1)!, cases, { crashed, layout });
         if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, { shard: 1, layout });
         for (const old of leftover === undefined ? [] : ['', 'suites/unit']) await recorded(dir, commits[0]!, leftover!, { shard: 2, layout: old });
+        if (leftover !== undefined) {
+          // A record of main another version of the CLI fetched into the same cache.
+          const fetched = join(dir, 'variance-shard-unit-2', 'key', 'share', 'read', 'unit', commits[0]!, 'coverage.bin');
+          await mkdir(dirname(fetched), { recursive: true });
+          await writeFile(fetched, 'unreadable');
+        }
         return { stdout: '' };
       }
       const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure', ...facts };

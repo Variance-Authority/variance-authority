@@ -63,7 +63,7 @@ describe('variance culprit', () => {
     expect(code).toBe(EXIT_CLEAN);
   });
 
-  it("reads the records the run made, and not one an earlier commit's run left beside them", async () => {
+  it("reads the records the run made, and none a restored cache left beside them", async () => {
     const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
     const { out, ran } = await ask(made, [failed], { leftover: [{ ...passed, ended: 'failed' }] });
 

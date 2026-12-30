@@ -100,13 +100,14 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records', isRecord: (path) => basename(path) === 'coverage.bin' }, exec);
   if ('none' in got) throw new OperatorError(got.none);
   const byFile = new Map<string, RecordedFailure>();
-  let made = 0;
+  let others = 0;
   try {
     for (const file of got.files) {
       // Suites, their names and the directories an artifact keeps all vary: only the record itself says which commit ran.
-      const at = await recordedCommit(file);
-      if (at !== undefined && at !== red) continue;
-      made += 1;
+      if ((await recordedCommit(file)) !== red) {
+        others += 1;
+        continue;
+      }
       for (const failure of await recordedFailures(file)) {
         const held = byFile.get(failure.file);
         byFile.set(failure.file, held === undefined ? failure : both(held, failure));
@@ -115,8 +116,8 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   } finally {
     await rm(got.dir, { recursive: true, force: true });
   }
-  if (made === 0) throw new OperatorError(`the records run ${id} kept in its artifacts named ${pattern} were made at other commits, and none at ${short(red)}, the commit it failed on`);
-  const read = going === true ? `run ${id} still goes, and no test failed in the records named \`${pattern}\` it has so far: upload the failed job's record first, or give` : `run ${id} failed, and no test failed in its records named \`${pattern}\`: give`;
+  const beside = others === 0 ? '' : ` (${others} ${others === 1 ? 'other names' : 'others name'} another commit, or cannot be read)`;
+  const read = going === true ? `run ${id} still goes, and no test failed in the records named \`${pattern}\` it has so far${beside}: upload the failed job's record first, or give` : `run ${id} failed, and no test failed in its records named \`${pattern}\`${beside}: give`;
   if (byFile.size === 0) throw new OperatorError(`${read} the command that failed after \`--\`, without --records and {files}`);
   return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));
 }
