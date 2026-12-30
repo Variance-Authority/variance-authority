@@ -20,6 +20,8 @@ export interface ParsedComment {
   readonly imageRoot?: string;
   /** The one text asked for in place of the docket, read from the config and no report. */
   readonly print?: CommentPrint;
+  /** `--by`: who accepted what the docket asked about, named where `--cleared` replaces it. */
+  readonly by?: string;
   /** Reports to read instead of the configured one. More than one is merged. */
   readonly reports: readonly string[];
 }
@@ -31,6 +33,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
   const runUrl = flags.values.get('--run-url') || undefined;
   const toAccept = flags.values.get('--to-accept') || undefined;
   const imageRoot = flags.values.get('--image-root') || undefined;
+  const by = flags.values.get('--by') || undefined;
   const reports = flags.positionals.map((path) => resolve(path));
 
   // Each names a different text, and answering two at once would mean deciding
@@ -41,22 +44,26 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
       ...PRINTS.filter((flag) => flag !== print && flags.present.has(`--${flag}`)).map((flag) => `--${flag}`),
       ...(bodyFile !== undefined ? ['--body-file'] : []),
       ...(runUrl !== undefined && print !== 'did-not-run' ? ['--run-url'] : []),
+      ...(by !== undefined && print !== 'cleared' ? ['--by'] : []),
       ...(toAccept !== undefined ? ['--to-accept'] : []),
       ...(imageRoot !== undefined ? ['--image-root'] : []),
       ...(reports.length > 0 ? ['a report'] : []),
     ];
     if (beside.length > 0) {
-      const alone = print === 'did-not-run' ? 'takes --run-url alone' : 'takes no other flag';
+      const alone = { marker: 'takes no other flag', cleared: 'takes --by alone', 'did-not-run': 'takes --run-url alone' }[print];
       throw new OperatorError(
         `\`--${print}\` prints its own text from the config and ${alone}; drop ${beside.join(', ')}`,
       );
     }
+  } else if (by !== undefined) {
+    throw new OperatorError('`--by` names who accepted in the text `--cleared` prints; add --cleared or drop --by');
   }
 
   return {
     command: 'comment',
     config,
     ...(print !== undefined ? { print } : {}),
+    ...(by !== undefined ? { by } : {}),
     ...(bodyFile !== undefined ? { bodyFile } : {}),
     ...(runUrl !== undefined ? { runUrl } : {}),
     ...(toAccept !== undefined ? { toAccept } : {}),

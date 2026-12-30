@@ -9,6 +9,7 @@ import {
   carriedLine,
   methodLine,
   mixedAges,
+  regionRole,
 } from '@variance-authority/report';
 import type {
   FindingRecord,
@@ -250,11 +251,12 @@ function regions(entry: ObservationRecord): string {
   const rows = entry.regions
     .map((region, index) => {
       // `cause` leads the table; `faint` draws its box dashed. A record written before grades has none.
+      const role = regionRole(region);
       const classes = [...(region.cause ? ['cause'] : []), ...(region.grade !== undefined && isFaint(region.grade) ? ['faint'] : [])];
       return (
         `<tr data-region="${index}" data-box="${region.x},${region.y},${region.width},${region.height}"` +
         `${classes.length === 0 ? '' : ` class="${classes.join(' ')}"`}>` +
-        `<td>${region.cause ? '<span class="mark cause">cause</span>' : '<span class="mark quiet">collateral</span>'}` +
+        `<td>${role === undefined ? '' : `<span class="mark ${role === 'cause' ? 'cause' : 'quiet'}">${role}</span>`}` +
         (region.unattributed === true
           ? '<span class="mark warn" title="No box contained this region — a wrong scale or origin.">unattributed</span>'
           : '') +

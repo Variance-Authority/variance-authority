@@ -205,7 +205,7 @@ variance trial   select [--suite <name>] --row <file> | keep --row <file> --exit
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
-variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared | --did-not-run [--run-url <url>]
+variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
 ```
 
 | command | what it does |
@@ -3121,7 +3121,15 @@ commit and never the environment.
 download --pattern` reads them, and the failing files go where the command says
 `{files}`: every file the run did not finish with all its cases passed. Name the
 records of one suite, the one the command runs: a file of another suite cannot
-run under it.
+run under it. A project that declares no suites has one record, and it is read
+the same way. The root `variance.config.json` at the commit the run tested says
+which records those are, and a record anywhere else in the artifact is not read,
+such as one kept from before the project declared its suites. Neither is a record
+made at another commit, which a restored cache can leave in the artifact, and
+stderr says how many were passed over. A record that names no commit is read as
+the run's. A record that cannot be read ends the command, which names it: it may
+hold a failure. So does a root config that cannot be read at that commit.
+
 A run with no record of its tests, such as a Rust one, takes the command whole,
 with neither:
 
@@ -3489,7 +3497,8 @@ previous docket; it is printed by a separate flag because it is needed in
 exactly the case where there is no body to read it out of. It names the config's
 `project`, so two configs gating one pull request keep a comment each.
 `--cleared` prints what a poster writes over its previous docket once a later run
-finds nothing to review, and is apart from the render for the same reason.
+finds nothing to review, and is apart from the render for the same reason. Add
+`--by <name>` when that run accepted the changes, and the text says who accepted them.
 `--did-not-run` prints what a poster writes after a run that did not happen, such as one that
 exited `2`: no verdict was reached, there is nothing to accept, and `--run-url` links the job
 whose log says why. Exit `0`

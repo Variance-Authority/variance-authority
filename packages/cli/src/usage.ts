@@ -186,7 +186,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   // `--config` by name: `carry` reads a project only when one is named, so it
   // is configless for the table below and still takes the flag.
   carry: ['--config', '--format', '--head', '--on-conflict', '--expect', '--as-base', '--transform', '--shard'],
-  comment: ['--body-file', '--run-url', '--to-accept', '--image-root', '--marker', '--cleared', '--did-not-run'],
+  comment: ['--body-file', '--run-url', '--to-accept', '--image-root', '--marker', '--cleared', '--by', '--did-not-run'],
 };
 
 export const USAGE = [
@@ -228,7 +228,7 @@ export const USAGE = [
   'variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]',
   'variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>',
   'variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]',
-  'variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared | --did-not-run [--run-url <url>]',
+  'variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]',
   '',
   '`--version` prints the version of this tool.',
   'exit codes: 0 nothing needs review, 1 changes need review, 2 operator error.',
