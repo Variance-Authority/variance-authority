@@ -802,13 +802,19 @@ Their runs have a read-only token and no secrets:
 
 One config is one project: its own subjects, baselines, comment and box. For a
 second Storybook or a second app, copy the config, `retention` and `baselines`
-included, then give the copy a `project` name of its own and point it at the second
-app. Without `carry`, the copy's accepted baselines are not kept for the next run.
+included, into the second app's own directory. Then give the copy a `project` name
+of its own and point it at the second app. Without `carry`, the copy's accepted
+baselines are not kept for the next run.
+
+Do not put the two configs in one directory. A relative `baselines.root` starts from
+the config's directory and does not include the project name, so both projects
+would write to one folder, and a subject they both name would get the wrong
+baseline. An absolute `baselines.root` must differ between the two for the same
+reason.
+
 Leave the first config's name and place as they are: the cache keeps
 baselines under that name and path, and after a change to either, every subject is
-`new` until `main` records it again. Relative paths in a config start from its own
-directory, so two configs in two directories have separate baseline roots by
-default.
+`new` until `main` records it again.
 
 Then give the second config a job of its own in `variance.yml`. Copy the `variance`
 job, paste it below the first under a new name, and change three things:
