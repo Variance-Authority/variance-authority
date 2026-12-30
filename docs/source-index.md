@@ -20,8 +20,8 @@ that record to find a name inside one import neighbourhood. Test selection reads
 the same relations to decide what a change can affect. This page owns the index
 itself: how it is produced, cached, invalidated and read.
 
-Read this page to keep the index current, to cache it in CI, to predict what a change to your tree
-costs, or to read the bytes from another language.
+Read this page to keep the index current, to cache it in CI, to predict what a
+change to your tree costs, or to read the bytes from another language.
 
 ## Keeping it current
 
@@ -53,8 +53,9 @@ it, because each one leaves a small file there for the daemon to answer.
 ### Running it with your agent
 
 The daemon is off by default, and most small repositories do not need it. It
-pays where looking through the checkout is slow, or where agents use
-`variance ask` right after an edit. After one edit, a test run learns which files
+pays where looking through the checkout is slow. In a repository of any size it
+also pays where agents use `variance ask` right after an edit, since without a
+daemon the answer may miss that edit. After one edit, a test run learns which files
 changed in:
 
 | Files in the repository | Looking through the checkout | Asking the daemon |
