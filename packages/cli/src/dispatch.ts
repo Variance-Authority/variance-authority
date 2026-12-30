@@ -306,7 +306,7 @@ export async function dispatch(
         return EXIT_CLEAN;
       }
       if (parsed.print === 'cleared') {
-        streams.out(`${clearedComment(config.project)}\n`);
+        streams.out(`${clearedComment(config.project, parsed.by)}\n`);
         return EXIT_CLEAN;
       }
       if (parsed.print === 'did-not-run') {

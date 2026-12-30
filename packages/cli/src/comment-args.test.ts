@@ -33,9 +33,20 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     expect(parseArgs(['comment', '--image-root', ''])).not.toHaveProperty('imageRoot');
   });
 
-  it.each(['--marker', '--cleared'])('refuses every other flag and a report beside %s, which reads the config alone', (print) => {
+  it.each([
+    ['--marker', 'takes no other flag'],
+    ['--cleared', 'takes --by alone'],
+  ])('refuses every other flag and a report beside %s, which reads the config alone', (print, why) => {
     for (const beside of ['a.json', '--did-not-run', '--body-file=out.md', '--run-url=u', '--to-accept=x', '--image-root=y']) {
-      expect(refusal(['comment', print, ...beside.split('=')])).toContain('takes no other flag');
+      expect(refusal(['comment', print, ...beside.split('=')])).toMatch(new RegExp(`${why}|takes no other flag`));
+    }
+  });
+
+  it('takes --by beside --cleared, drops an empty one, and refuses it anywhere else', () => {
+    expect(parseArgs(['comment', '--cleared', '--by', 'ana'])).toMatchObject({ print: 'cleared', by: 'ana' });
+    expect(parseArgs(['comment', '--cleared', '--by', ''])).not.toHaveProperty('by');
+    for (const beside of [[], ['--marker'], ['--did-not-run']]) {
+      expect(refusal(['comment', ...beside, '--by', 'ana'])).toContain('--by');
     }
   });
 
@@ -45,7 +56,7 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
       runUrl: 'https://ci/1',
     });
     for (const beside of ['a.json', '--cleared', '--marker', '--body-file=out.md', '--to-accept=x', '--image-root=y']) {
-      expect(refusal(['comment', '--did-not-run', ...beside.split('=')])).toMatch(/--run-url alone|takes no other flag/);
+      expect(refusal(['comment', '--did-not-run', ...beside.split('=')])).toMatch(/--run-url alone|--by alone|takes no other flag/);
     }
   });
 

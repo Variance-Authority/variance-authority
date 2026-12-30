@@ -405,7 +405,10 @@ runs:
         # shellcheck disable=SC2086
         $VARIANCE_COMMAND "${args[@]}" || [ $? -eq 1 ]
         # shellcheck disable=SC2086
-        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"}
+        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} | tee "$RUNNER_TEMP/variance-accepted.txt"
+        # The comment names who accepted only when something was: a rerun that
+        # renders the baseline again accepts nothing, whoever ticked.
+        if grep -q '^accepted [1-9]' "$RUNNER_TEMP/variance-accepted.txt"; then echo "by=$VARIANCE_BY" >> "$GITHUB_OUTPUT"; fi
 
     - id: run
       name: variance run
@@ -678,6 +681,7 @@ runs:
         VARIANCE_RUN_URL: ${{ steps.upload.outputs.artifact-url || inputs.run-url }}
         VARIANCE_TO_ACCEPT: ${{ inputs.to-accept }}
         VARIANCE_TICK_BOX: ${{ steps.tick.outputs.box }}
+        VARIANCE_BY: ${{ steps.promote.outputs.by }}
         VARIANCE_IMAGE_ROOT: ${{ steps.images.outputs.root }}
         VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
         VARIANCE_HAPPENED: ${{ steps.run.outputs.happened }}
@@ -715,8 +719,10 @@ runs:
         # What that previous docket becomes, for the same reason. `v1` moves
         # ahead of the CLI a lockfile holds, and only a clean run with a docket
         # to clear needs this, so a CLI without it costs that run and no other.
+        # A CLI that has it and not `--by` clears the docket without the name.
         # shellcheck disable=SC2086
-        if ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --cleared > "$RUNNER_TEMP/variance-cleared.md"; then
+        if ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --cleared ${VARIANCE_BY:+--by "$VARIANCE_BY"} > "$RUNNER_TEMP/variance-cleared.md" &&
+          ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --cleared > "$RUNNER_TEMP/variance-cleared.md"; then
           rm -f "$RUNNER_TEMP/variance-cleared.md"
           echo "::warning::this CLI could not write the cleared comment, so a previous docket cannot be cleared; update the variance package"
         fi
