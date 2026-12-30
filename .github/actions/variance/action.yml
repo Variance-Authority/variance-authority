@@ -39,11 +39,12 @@ description: >-
 # whose base branch kept its baselines in the Actions cache: the CLI cannot know
 # the cache lost them, so the `gone` step asks and the verdict is red.
 #
-# `2` additionally suppresses the comment and the commit-back. A run that never
-# launched a renderer has no report worth quoting and no baselines worth
-# promoting; posting the previous run's report as though it were this one's is the
-# stale-finding failure, and accepting baselines from it would overwrite the only
-# copy of what a subject used to look like.
+# `2` suppresses the docket and the commit-back. A run that never launched a
+# renderer has no report worth quoting and no baselines worth promoting; posting
+# the previous run's report as though it were this one's is the stale-finding
+# failure, and accepting baselines from it would overwrite the only copy of what
+# a subject used to look like. The comment then says the run did not happen and
+# links the job, so an earlier docket does not stand under a red it cannot explain.
 
 inputs:
   config:
@@ -657,9 +658,13 @@ runs:
 
         echo "root=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/$commit" >> "$GITHUB_OUTPUT"
 
+    # The run happened when it left a 0 or a 1. Anything else is a run that did
+    # not: a 2, a crash, or no code because an earlier step stopped the job, which
+    # is why the condition names a status function. A step that failed after a run
+    # that happened still costs the docket, as every step after a failure does.
     - id: render
       name: render the docket
-      if: ${{ inputs.comment == 'true' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ !cancelled() && inputs.comment == 'true' && (success() || (steps.run.outputs.exit-code != '0' && steps.run.outputs.exit-code != '1')) }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -670,8 +675,26 @@ runs:
         VARIANCE_TICK_BOX: ${{ steps.tick.outputs.box }}
         VARIANCE_IMAGE_ROOT: ${{ steps.images.outputs.root }}
         VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
+        VARIANCE_CODE: ${{ steps.run.outputs.exit-code }}
+        VARIANCE_JOB: ${{ job.check_run_id }}
       run: |
         set -euo pipefail
+
+        # No report is this run's, so the body says that and links the log. `v1`
+        # moves ahead of the CLI a lockfile holds, and the check is already red,
+        # so a CLI without this body costs the comment and nothing else.
+        if [ "$VARIANCE_CODE" != 0 ] && [ "$VARIANCE_CODE" != 1 ]; then
+          job="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID${VARIANCE_JOB:+/job/$VARIANCE_JOB}"
+          # shellcheck disable=SC2086
+          if ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --did-not-run --run-url "$job" > "$RUNNER_TEMP/variance-comment.md"; then
+            echo "::warning::the comment for a run that did not happen could not be written, so the pull request does not say so; the config could not be read, or this CLI is older than the action"
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          marker=$($VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --marker)
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
 
         # The marker, asked for separately, because the poster needs it in the
         # one case where there is no body to read it out of: a clean run, where
@@ -682,7 +705,6 @@ runs:
         # $VARIANCE_COMMAND is unquoted so `node path/to/bin.js` splits.
         # shellcheck disable=SC2086
         marker=$($VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --marker)
-        echo "marker=$marker" >> "$GITHUB_OUTPUT"
 
         to_accept="$VARIANCE_TO_ACCEPT"
         if [ -n "$VARIANCE_TICK_BOX" ]; then to_accept+=$'\n\n'"$VARIANCE_TICK_BOX"; fi
@@ -712,10 +734,12 @@ runs:
           --to-accept "$to_accept" \
           --image-root "$VARIANCE_IMAGE_ROOT" \
           ${reports[@]+"${reports[@]}"}
+        # Last, because the poster runs on it: a marker says a body was rendered.
+        echo "marker=$marker" >> "$GITHUB_OUTPUT"
 
     - id: post
       name: post the docket
-      if: ${{ inputs.comment == 'true' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ !cancelled() && steps.render.outputs.marker != '' }}
       shell: bash
       env:
         # Through the environment rather than interpolated into the command line:

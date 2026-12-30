@@ -30,3 +30,23 @@ export function clearedComment(project: string): string {
     'A later run found nothing to review.',
   ].join('\n');
 }
+
+/**
+ * What the comment says of a run that did not happen: an exit `2`, or a job
+ * that stopped before the run gave a code.
+ *
+ * Read from the config alone, like the cleared comment, because such a run
+ * wrote no report. The reason is not here for the same cause: the job's log is
+ * the only place that holds it, so the log is what this links.
+ */
+export function didNotRunComment(project: string, runUrl?: string): string {
+  const job = runUrl === undefined ? "The job's log" : `[The job](${runUrl})'s log`;
+  return [
+    commentMarker(project),
+    '',
+    `${docketTitle(project)} — the run did not happen`,
+    '',
+    `No verdict was reached, so there is nothing to review or accept yet. ${job} says why. ` +
+      'The next run replaces this comment.',
+  ].join('\n');
+}

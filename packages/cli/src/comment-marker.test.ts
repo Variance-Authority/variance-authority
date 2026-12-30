@@ -75,6 +75,26 @@ describe('comment --cleared', () => {
   });
 });
 
+describe('comment --did-not-run', () => {
+  it('says no verdict was reached, and links the job whose log says why', async () => {
+    const config = await configFor('tribunal');
+    const { code, out, err } = await comment(['--did-not-run', '--run-url', 'https://ci.test/job/1', '--config', config]);
+
+    expect({ code, err }).toEqual({ code: EXIT_CLEAN, err: '' });
+    expect(out.startsWith(`${commentMarker('tribunal')}\n`)).toBe(true);
+    expect(out).toContain('## Visual variance in project `tribunal` — the run did not happen');
+    expect(out).toContain('No verdict was reached');
+    expect(out).toContain('[The job](https://ci.test/job/1)');
+  });
+
+  it('names the job without a link when it was given none', async () => {
+    const { out } = await comment(['--did-not-run', '--config', await configFor('tribunal')]);
+
+    expect(out).toContain("The job's log says why");
+    expect(out).not.toContain('](');
+  });
+});
+
 describe('comment --marker', () => {
   it("prints the marker of the config's project, one line and nothing else", async () => {
     const tribunal = await marker(['--config', await configFor('tribunal')]);

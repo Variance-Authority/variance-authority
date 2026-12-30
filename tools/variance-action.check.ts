@@ -177,6 +177,7 @@ describe('the docket a tick needs', () => {
       execFileSync('/bin/bash', ['-c', await runBlock('render the docket')], {
         env: {
           ...process.env,
+          VARIANCE_CODE: '1',
           VARIANCE_COMMAND: fake,
           VARIANCE_CONFIG: 'c.json',
           VARIANCE_RUN_URL: '',
