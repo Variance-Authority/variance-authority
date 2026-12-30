@@ -14,6 +14,7 @@ import type { Collected, CollectorConfig, PlannedSubject } from './contract.js';
 import type { RouteRecorder } from './execution.js';
 import type { RouteCollectorOptions } from './options.js';
 import type { AcquireRequest, Acquired } from './page-agent.js';
+import { connectionRefused, onOneServer, unserved } from './unserved.js';
 import type { RouteWorld } from './world.js';
 
 /**
@@ -57,6 +58,14 @@ export interface RouteReading {
   readonly roots: readonly string[];
   readonly portable: boolean;
   readonly source?: SourceIndex;
+
+  /**
+   * Whether a server of this run's routes answered, kept for the run.
+   *
+   * A refused connection before any answer is an application nobody started.
+   * After one it is a server that stopped, and costs only the routes on it.
+   */
+  readonly served: { answered: boolean };
 }
 
 export async function readRoute(
@@ -139,6 +148,12 @@ export async function readRoute(
       // Reusing one page across subjects would make it the union, which
       // over-invalidates rather than under-invalidates.
       network?.reset();
+      // Any response counts, a redirect to an address that is down included.
+      if (!reading.served.answered) {
+        page.once('response', () => {
+          reading.served.answered = true;
+        });
+      }
       // `goto` navigates even when the address is unchanged, which is what makes
       // a width change a *load* rather than a reflow.
       await steps.time('navigate', async () => page.goto(url, { waitUntil: 'load' }));
@@ -159,6 +174,9 @@ export async function readRoute(
     }
   } catch (error) {
     await noted(false);
+    if (connectionRefused(error) && !reading.served.answered && onOneServer(url, Object.values(routes))) {
+      throw unserved(url, error);
+    }
     return {
       ok: false,
       because:
