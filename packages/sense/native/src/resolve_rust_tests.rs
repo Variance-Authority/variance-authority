@@ -97,7 +97,7 @@ fn lands_a_path_attribute_inside_an_inline_module_under_that_modules_directory()
 #[test]
 fn takes_as_a_files_top_level_items_none_its_inline_modules_declare() {
     let read = read("src/shapes.rs", "fn top() {}\nmod tests {\n    fn fixture() {}\n    mod deep {}\n}\n");
-    let items = super::top_level_items(&read.symbols, &std::collections::HashSet::new());
+    let items = super::top_level_items(&read.symbols, &std::collections::HashSet::new(), false);
     assert_eq!(items.declared, ["top".to_owned()].into());
     assert_eq!(items.inline, ["tests".to_owned()].into());
 }
@@ -212,6 +212,40 @@ fn reaches_a_crate_by_the_name_its_manifest_gives() {
     assert_eq!(declared("tests/run.rs", "kit::lexicon", false), ["src/lexicon.rs"]);
     assert_eq!(super::manifest_name("[workspace]\nmembers = []\n[package]\nname = 'a-b'\n[dependencies]\nname = \"c\"\n"), Some("a-b"));
     assert_eq!(super::manifest_name("[workspace]\nname = \"w\"\n"), None);
+}
+
+/// A path in code starts at a crate of the tree as a `use` does, and only at one.
+#[cfg(feature = "grammars")]
+#[test]
+fn lands_an_item_named_from_a_crate_of_the_tree_where_a_use_of_it_lands() {
+    let files = [
+        ("Cargo.toml", "[package]\nname = \"tiny\"\n"),
+        ("src/a.rs", "pub fn a() {}\n"),
+        ("src/lib.rs", "pub mod a;\nmod c;\npub use a::a as add;\npub use c::*;\n"),
+        ("src/c.rs", "pub fn under_a_glob() {}\n"),
+        ("tests/run.rs", ""),
+    ];
+    let mut files = files.to_vec();
+    files.sort_by(|left, right| crate::order::code_unit(left.0, right.0));
+    // The parse store hands a file back without most of its read, and the answer is the same.
+    for reader in [read, kept] {
+        lands_from_a_test(&files, reader);
+    }
+}
+
+#[cfg(feature = "grammars")]
+fn lands_from_a_test(files: &[(&str, &str)], reader: fn(&str, &str) -> crate::read::Read) {
+    let asked = |request: &str, item: bool| written_by(reader, files, |world| resolve(world, "tests/run.rs", request, item));
+    assert_eq!(asked("tiny::a::a", true), ["src/a.rs"]);
+    assert!(asked("tiny::a", true).is_empty());
+    assert!(asked("tiny::a::missing", true).is_empty());
+    for republished in ["tiny::add", "tiny::under_a_glob"] {
+        assert_eq!(asked(republished, false), ["src/lib.rs"]);
+        assert_eq!(asked(republished, true), ["src/lib.rs"], "{republished}");
+    }
+    for outside in ["std::mem", "std::mem::take", "Vec::new"] {
+        assert!(asked(outside, true).is_empty(), "{outside}");
+    }
 }
 
 /// The index read on one thread, rendered so two can be compared: every map

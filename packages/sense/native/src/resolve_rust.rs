@@ -28,8 +28,14 @@
 //! single segment past the modules lands, and only where the file the walk
 //! stands in declares that segment: `crate::shapes::inner::Thing` passes
 //! through the inline `mod inner` of `shapes.rs`, and its prefix
-//! `crate::shapes::inner` names no item there. A single name is not asked:
-//! which item it means is scope, and the `use` that brought it in is counted.
+//! `crate::shapes::inner` names no item there. A file that republishes with a
+//! `pub use` may hold a name it does not declare, so the walk's answer stands
+//! there, as it does for a `use`. A single name is not asked: which item it
+//! means is scope, and the `use` that brought it in is counted.
+//!
+//! `tiny::a::a(1)` starts at the crate `tiny`, and lands when a manifest of the
+//! tree names it. `std::mem::take(x)` and `Vec::new()` are asked the same way,
+//! and land nowhere: no crate here has their first name.
 //!
 //! The split keeps the two from poisoning each other: an inline `mod tests { … }`
 //! declares no file, and a written-certain `use super::*` in one would be
@@ -89,11 +95,13 @@ impl Place {
     }
 }
 
-/// A file's top-level names: those it declares as an item, and those it declares as an inline `mod`.
+/// A file's top-level names: those it declares as an item, those it declares
+/// as an inline `mod`, and whether a `pub use` gives it others.
 #[derive(Debug)]
 pub(crate) struct Items {
     pub(crate) declared: HashSet<String>,
     pub(crate) inline: HashSet<String>,
+    pub(crate) republishes: bool,
 }
 
 /// `ModuleTree` and `Crates` in `rust.ts`: which module declares each file,
@@ -179,6 +187,7 @@ struct Own {
 }
 
 fn own(read: crate::read::Read) -> Own {
+    let republishes = read.exports.iter().any(|export| export.from.is_some());
     let mut files = HashSet::new();
     let mut declared = Vec::new();
     for request in read.requests {
@@ -193,7 +202,7 @@ fn own(read: crate::read::Read) -> Own {
         }
         declared.push((request.value, local));
     }
-    let items = read.harvested.then(|| top_level_items(&read.symbols, &files));
+    let items = read.harvested.then(|| top_level_items(&read.symbols, &files, republishes));
     Own { declared, items }
 }
 
@@ -258,8 +267,9 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool) -> V
     if place.file == from { Vec::new() } else { vec![place.file] }
 }
 
-/// What a file declares at its top level; `files` are the names its `mod name;` lines take.
-pub(crate) fn top_level_items(symbols: &[SourceSymbol], files: &HashSet<String>) -> Items {
+/// What a file declares at its top level; `files` are the names its `mod name;`
+/// lines take, and `republishes` whether it has a `pub use`.
+pub(crate) fn top_level_items(symbols: &[SourceSymbol], files: &HashSet<String>, republishes: bool) -> Items {
     // An item inside an inline module is named on its path, `tests::fixture`,
     // and is the module's, not the file's.
     let top = || symbols.iter().filter(|symbol| !symbol.name.contains("::"));
@@ -267,6 +277,7 @@ pub(crate) fn top_level_items(symbols: &[SourceSymbol], files: &HashSet<String>)
         declared: top().filter(|symbol| symbol.kind != "module").map(|symbol| symbol.name.clone()).collect(),
         // A `mod` that is no `mod name;` line is written inline.
         inline: top().filter(|symbol| symbol.kind == "module" && !files.contains(&symbol.name)).map(|symbol| symbol.name.clone()).collect(),
+        republishes,
     }
 }
 
@@ -344,10 +355,11 @@ fn holds_inline(at: &Place, segment: &str, world: &World, modules: &Index) -> bo
         .any(|directory| !world.below(&joined(&[directory.clone()], &[&joined(&at.inline, &[segment], "/")], "/")).is_empty())
 }
 
-/// Whether the module at `at` declares `name` as an item; inside an inline
-/// module, or for a file whose declarations were not read, the walk's answer stands.
+/// Whether the module at `at` has `name` as an item; inside an inline module,
+/// or for a file that republishes names or whose declarations were not read,
+/// the walk's answer stands.
 fn declares_item(at: &Place, name: &str, modules: &Index) -> bool {
-    !at.inline.is_empty() || modules.items.get(&at.file).is_none_or(|items| items.declared.contains(name))
+    !at.inline.is_empty() || modules.items.get(&at.file).is_none_or(|items| items.republishes || items.declared.contains(name))
 }
 
 /// The module that declares a file: the one its `mod` line is in, or the parent Cargo's layout puts it under.

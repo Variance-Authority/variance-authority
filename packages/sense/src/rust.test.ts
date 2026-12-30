@@ -157,7 +157,33 @@ describe('what a Rust file asks for', () => {
     expect(taken.get('crate::map')).toEqual(['map']);
     expect(taken.get('crate::map::JourneyMap')).toEqual(['JourneyMap']);
     expect(taken.get('crate::map::JourneyMap::new')).toEqual(['new']);
-    expect([...taken.keys()].some((value) => value.startsWith('std') || value.startsWith('Vec'))).toBe(false);
+    // Which first names are crates of the repository is the module tree's answer.
+    expect(taken.get('std::mem::take')).toEqual(['take']);
+    expect(taken.has('std')).toBe(false);
+  });
+
+  const requested = (...lines: string[]): string[] => readRust([...lines, ''].join('\n')).requests.map((request) => request.value);
+
+  it('asks for a path among a macro\'s arguments as for one in an expression', () => {
+    expect(requested(
+      'fn walk() {',
+      '    assert_eq!(tiny::a::a(1), [crate::b::B { held: x.y, z: 1 }], "{}", super::c::<u8>());',
+      '    write!(out, ::tiny::d::d, <T as tiny::E>::e, Self::f, g);',
+      '}',
+    )).toEqual(['tiny::a', 'tiny::a::a', 'super::c', 'crate::b', 'crate::b::B', 'tiny::E']);
+  });
+
+  it('starts a path at the name a `use` or an `extern crate` binds, and at the file\'s own module before a crate', () => {
+    expect(requested('extern crate tiny as small;', 'fn walk() { small::a(1); }')).toEqual(['tiny::a']);
+    expect(requested('extern crate self as me;', 'fn walk() { me::a(1); }')).toEqual(['crate::a']);
+    expect(requested('use std::mem;', 'fn walk() { mem::take(x); }')).toEqual(['std::mem', 'std::mem::take']);
+    expect(requested('use log::log;', 'fn walk() { log::info(x); }')).toEqual(['log::log', 'log::info']);
+    expect(requested('mod tiny;', 'fn walk() { tiny::a(1); }')).toEqual(['self::tiny', 'self::tiny::a']);
+  });
+
+  it('reads the items a macro call writes in the inline module they sit in', () => {
+    expect(requested('tiny::cell! {', '    mod inner {', '        fn walk() { self::a::b(); }', '    }', '}'))
+      .toEqual(['tiny::cell', 'self::inner', 'self::inner::a', 'self::inner::a::b']);
   });
 
   it('asks for a path through a module this file declares, or binds with a `use` from its crate', () => {

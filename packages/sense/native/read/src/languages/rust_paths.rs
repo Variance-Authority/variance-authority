@@ -3,9 +3,11 @@
 //!
 //! A `use` is one such path and a type or an expression written as
 //! `crate::a::Name` is another. Each is told where it starts — the crate root,
-//! the file's own module, its parent — and nothing more: which segments are
-//! modules and which is the item is the module tree's answer, and
-//! `resolve_rust.rs` reads it from the `mod` lines.
+//! the file's own module, its parent, or a name from outside the file — and
+//! nothing more: which segments are modules and which is the item is the
+//! module tree's answer, and `resolve_rust.rs` reads it from the `mod` lines.
+//! It also says whether an outside name is a crate of the repository: `tiny` in
+//! `tiny::a::a(1)` and `std` in `std::mem::take(x)` read alike here.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,8 +16,8 @@ use tree_sitter::Node;
 use super::{line_of, named_children, preorder, text_of, RustKind};
 
 /// What a block of items can start a path with: the inline modules it sits
-/// inside, the modules it declares, and the names its `use` lines bind to a
-/// path from this crate.
+/// inside, the modules it declares, and the path each name its `use` and
+/// `extern crate` lines bind stands for.
 pub(super) struct Scope {
     pub(super) prefix: Vec<String>,
     pub(super) mods: HashSet<String>,
@@ -33,8 +35,7 @@ pub(super) struct Named {
 /// `path` as the file's own module reads it: `crate` as written, `self` and
 /// `super` from the file rather than from the inline module the path sits in,
 /// and a module or a name this block declares or binds spelled out from the
-/// file; nothing for a path that starts anywhere else, as an external crate's
-/// does.
+/// file; nothing for a path that starts with any other name, as a crate's does.
 pub(super) fn anchored(path: &[String], scope: &Scope) -> Option<Vec<String>> {
     let first = path.first()?;
     match first.as_str() {
@@ -88,25 +89,64 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
         | "macro_definition" | "extern_crate_declaration" => false,
         "scoped_identifier" | "scoped_type_identifier" => match simple(node, source) {
             Some(path) => {
-                if let Some(full) = anchored(&path, scope) {
-                    named(full, line_of(node), found);
-                }
+                named(path, line_of(node), scope, found);
                 false
             }
             None => true,
         },
+        // A macro's arguments are tokens, and a path among them is one too.
+        "token_tree" | "token_repetition" => {
+            tokens(node, source, scope, found);
+            true
+        }
         _ => true,
     }
+}
+
+/// The paths among a macro's arguments, as names joined by `::`. One that
+/// starts with `::`, or after a type or a macro variable, is left out, as
+/// [`simple`] leaves it out of an expression.
+fn tokens(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
+    let mut path: Vec<Node> = Vec::new();
+    let mut joined = false;
+    let mut cursor = node.walk();
+    for token in node.children(&mut cursor) {
+        let kind = token.rust_kind();
+        let name = matches!(kind, "identifier" | "crate" | "self" | "super");
+        if kind != "::" && !(name && joined) {
+            spelled(&mut path, source, scope, found);
+        }
+        // A name after a `::` that no name came before starts no path.
+        if name && (!joined || !path.is_empty()) {
+            path.push(token);
+        }
+        joined = kind == "::";
+    }
+    spelled(&mut path, source, scope, found);
+}
+
+/// The path `held` spells, read and let go of; one name alone is no path.
+fn spelled(held: &mut Vec<Node>, source: &str, scope: &Scope, found: &mut Vec<Named>) {
+    if held.len() > 1 {
+        let path = held.iter().map(|name| text_of(*name, source).to_string()).collect();
+        named(path, line_of(held[0]), scope, found);
+    }
+    held.clear();
 }
 
 /// Every prefix of a path past its anchor, each as the item it would name:
 /// nothing in `crate::map::JourneyMap::new()` says whether `map` is a module,
 /// or whether `new` is a function of the module or of the type. The module
 /// tree answers, by landing only the prefix that leaves one segment past the
-/// modules (`resolve_rust.rs`).
-fn named(full: Vec<String>, line: u32, found: &mut Vec<Named>) {
+/// modules (`resolve_rust.rs`). A path from no anchor starts with a crate's
+/// name, or with a type's, which the module tree lands nowhere.
+fn named(path: Vec<String>, line: u32, scope: &Scope, found: &mut Vec<Named>) {
+    if path.first().is_some_and(|first| first == "Self") {
+        return;
+    }
+    let full = anchored(&path, scope).unwrap_or(path);
     let anchor = full.iter().take_while(|segment| matches!(segment.as_str(), "crate" | "self" | "super")).count();
-    for end in anchor + 1..=full.len() {
+    for end in anchor.max(1) + 1..=full.len() {
         let path = full[..end].to_vec();
         let binding = path.last().cloned().unwrap_or_default();
         found.push(Named { path, binding, line });

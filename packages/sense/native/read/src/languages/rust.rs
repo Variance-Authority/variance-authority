@@ -304,7 +304,11 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
 
             _ => {
                 let mut found = Vec::new();
-                qualified(*child, source, &scope, &mut found);
+                // Items a macro call writes are spliced in after it, and read
+                // in the inline module they sit in: here only its name is.
+                let call = written.iter().any(|(call, _)| call == child).then(|| call_of(*child)).flatten();
+                let read = call.and_then(|call| call.child_by_field_name("macro")).unwrap_or(*child);
+                qualified(read, source, &scope, &mut found);
                 for Named { path, binding, line } in found {
                     want(
                         held,
@@ -344,9 +348,11 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
     }
 }
 
-/// What the block's paths can start with besides `crate`, `self` and `super`:
-/// the modules it declares, and the names its `use` lines bind to a path from
-/// this crate. A glob binds no name a path could start with.
+/// What the block's paths can start with besides `crate`, `self`, `super` and
+/// a crate's name: the modules it declares, and the names its `use` and
+/// `extern crate` lines bind. A glob binds no name a path could start with, and
+/// `use log::log;` leaves `log::` the crate's, since what it binds is most
+/// often a macro or a function, which starts no path.
 fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
     let mut scope = Scope {
         prefix: prefix.to_vec(),
@@ -359,7 +365,17 @@ fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
         bound: HashMap::new(),
     };
     let mut bound = HashMap::new();
-    for child in children.iter().filter(|child| child.rust_kind() == "use_declaration") {
+    for child in children {
+        if child.rust_kind() == "extern_crate_declaration" {
+            let written = |field| child.child_by_field_name(field).map(|name| text_of(name, source).to_string());
+            if let (Some(name), Some(alias)) = (written("name"), written("alias")) {
+                bound.insert(alias, vec![if name == "self" { "crate".to_string() } else { name }]);
+            }
+            continue;
+        }
+        if child.rust_kind() != "use_declaration" {
+            continue;
+        }
         let Some(argument) = child.child_by_field_name("argument") else {
             continue;
         };
@@ -367,7 +383,7 @@ fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
             let Some(local) = binding(&path, local, glob) else {
                 continue;
             };
-            if let Some(full) = anchored(&path, &scope) {
+            if let Some(full) = anchored(&path, &scope).or_else(|| (path[0] != local).then_some(path)) {
                 bound.insert(local, full);
             }
         }
