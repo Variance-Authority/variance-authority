@@ -44,6 +44,11 @@ pub(super) struct Range {
 }
 
 impl<'a> File<'a> {
+    /// Where each hunk stands, by line numbers alone.
+    pub(super) fn at(&self) -> Vec<line_map::Hunk> {
+        self.hunks.iter().map(|hunk| hunk.at).collect()
+    }
+
     /// The part of a file's change that is one side's own, by its lines alone.
     pub(super) fn part(file: String, ranges: Vec<Range>) -> File<'static> {
         File {

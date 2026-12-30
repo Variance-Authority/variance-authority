@@ -359,7 +359,7 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
       return commit.length === 0 ? undefined : stringAt(commit.at(0));
     },
     testPath: words('tests.path', (values) => ids(values, strings)),
-    testComplete: flags('tests.complete', bits),
+    testComplete: flags('tests.complete', (values) => kinds(values, 3)),
     testPreconditions: settled(words('tests.preconditions'), (values) =>
       csr(values, rows['preconditions.name']!),
     ),

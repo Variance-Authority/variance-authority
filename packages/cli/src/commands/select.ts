@@ -105,9 +105,9 @@ export interface TestSelection {
    * and for a journey file, which names no commit.
    */
   readonly unentered?: readonly string[];
-  /** The recorded test files in `skip` that only the mainline's commits reach, left to its own run. */
+  /** The recorded test files in `skip` that only commits of the mainline, or of a stacked pull request's base branch, reach, left to that branch. */
   readonly mainline?: readonly string[];
-  /** The test files in `skip` that no record holds: the mainline added them, and they are left to it. */
+  /** The test files in `skip` that no record holds: that same branch added them, and they are left to it. */
   readonly added?: readonly string[];
   /**
    * Where the record could not answer, so the changed files' importers did:

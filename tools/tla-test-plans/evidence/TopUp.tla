@@ -7,8 +7,8 @@
 \*   which are left to `main`?
 \* If wrong: a test the pull request breaks is skipped on a row that no longer holds, or every
 \*   push runs all of the pull request's tests again.
-\* Leaves out: split runs and what the job keeps for the next push (TopUpLifecycle), and a
-\*   record that moves in a developer's checkout (RecordMove).
+\* Leaves out: split runs and what the job keeps (TopUpLifecycle), a developer's checkout
+\*   (RecordMove), and a stack whose lower pull request moved (first push: StackedChange).
 \* Held by: `takePushed` and `keepPushed` in `packages/cli/src/commands/carry-pushed.ts`,
 \*   `suiteBase` in `suite-base.ts` and `selectSuite` in `select-command.ts`, through
 \*   `carry-top-up.tla.test.ts` beside them. The replay always has `main` moved.

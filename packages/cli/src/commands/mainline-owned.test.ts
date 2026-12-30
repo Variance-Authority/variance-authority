@@ -6,7 +6,7 @@ import { relationsOf } from '@variance-authority/core/relate';
 import { snapshotTree } from '@variance-authority/sense/record-location';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PUSH } from './mainline-fixture.js';
-import { leftToMainline, ownChange, pastRecord } from './mainline-owned.fixture.js';
+import { ownChange, pastRecord } from './mainline-owned.fixture.js';
 
 let dir: string;
 const git = (...args: string[]) =>
@@ -144,13 +144,5 @@ describe('a checkout whose merge base is past its record', () => {
     const own = await ownChange(dir, undefined, undefined, relationsOf({ relations: [] }), past, { diff: '', groups });
 
     expect(own?.change.lines).toEqual(new Map([['README.md', []], ['tax.ts', [{ start: 3, end: 3 }]]]));
-  });
-
-  it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {
-    const owned = { past: { fork: 'c'.repeat(40), base: 'd'.repeat(40), ours: ['README.md'], theirs: ['total.ts'], added: [] }, added: [] };
-    const narrowing = { whole: ['test/total.test.ts'], entered: [], unread: [], stale: [] };
-
-    expect(leftToMainline(narrowing, [], owned)).toBeUndefined();
-    expect(leftToMainline({ ...narrowing, whole: [] }, [], { ...owned, added: ['test/added.test.ts'] })).toBeUndefined();
   });
 });

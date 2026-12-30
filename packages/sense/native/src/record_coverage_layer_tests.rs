@@ -114,3 +114,51 @@ fn a_dropped_test_leaves_with_everything_it_entered_and_the_rest_stays_as_it_was
     assert_eq!(modules[0].2[0].1, ["b.test.ts"]);
     assert!(modules[0].2[1].1.is_empty());
 }
+
+/// How `a.test.ts`, held `was` in `src/a.ts`'s function `f1`, stands after a run
+/// of `b.test.ts` recorded the file again under other text, cut into `now`.
+fn stands_after(was: bool, now: &[&str]) -> u8 {
+    use crate::record_fixture::{self as fixture, block, module, spec, test, Block, Module, Test};
+    let held = Test { complete: was, ..test("a.test.ts") };
+    let previous = fixture::write(&spec(vec![held], vec![module("src/a.ts", vec![block(0, &[]), Block { owner: 0, ..block(1, &[0]) }])]));
+    // The fixture digests a region by its ordinal, so one that moved down reads as edited.
+    let cut = now.iter().enumerate().map(|(at, name)| Block { name: (*name).to_owned(), owner: 0, ..block(at as u32 + 1, &[0]) });
+    let blocks = std::iter::once(block(0, &[0])).chain(cut).collect();
+    let current = fixture::write(&spec(vec![test("b.test.ts")], vec![Module { source: "text-2", ..module("src/a.ts", blocks) }]));
+    stand(&laid(&previous, &current, LayOptions::default()).unwrap().unwrap(), "a.test.ts")
+}
+
+fn stand(bytes: &[u8], file: &str) -> u8 {
+    let coverage = record_coverage::read(bytes).unwrap().coverage.unwrap();
+    let strings = coverage.text().unwrap();
+    let test = (0..coverage.tests()).find(|test| strings.at(coverage.test_path[*test]) == file).unwrap();
+    coverage.test_complete[test]
+}
+
+#[test]
+fn a_finished_test_whose_region_was_edited_and_still_holds_it_is_outrun_and_not_unfinished() {
+    assert_eq!(stands_after(true, &["f1"]), 1, "nothing it entered moved");
+    assert_eq!(stands_after(true, &["other", "f1"]), 2);
+}
+
+#[test]
+fn a_test_that_never_finished_or_lost_a_region_stays_unfinished() {
+    assert_eq!(stands_after(false, &["other", "f1"]), 0);
+    assert_eq!(stands_after(true, &["other"]), 0);
+}
+
+#[test]
+fn an_outrun_test_stays_outrun_until_it_loses_a_region() {
+    use crate::record_fixture::{self as fixture, block, module, spec, test, Block, Module};
+    let inside = |ordinal: u32, name: &str, called: &[u32]| Block { name: name.to_owned(), owner: 0, ..block(ordinal, called) };
+    let run = |source: &'static str, blocks: Vec<Block>| fixture::write(&spec(vec![test("b.test.ts")], vec![Module { source, ..module("src/a.ts", blocks) }]));
+    let lay = |previous: &[u8], current: &[u8]| laid(previous, current, LayOptions::default()).unwrap().unwrap();
+    let first = fixture::write(&spec(vec![test("a.test.ts")], vec![module("src/a.ts", vec![block(0, &[]), inside(1, "f1", &[0])])]));
+    let edited = || vec![block(0, &[0]), inside(1, "other", &[0]), inside(2, "f1", &[0])];
+    let outrun = lay(&first, &run("text-2", edited()));
+    assert_eq!(stand(&outrun, "a.test.ts"), 2);
+    let again = lay(&outrun, &run("text-2", edited()));
+    assert_eq!(stand(&again, "a.test.ts"), 2);
+    let lost = lay(&again, &run("text-3", vec![block(0, &[0]), inside(1, "other", &[0])]));
+    assert_eq!(stand(&lost, "a.test.ts"), 0);
+}

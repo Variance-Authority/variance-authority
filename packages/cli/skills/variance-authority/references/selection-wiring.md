@@ -313,6 +313,12 @@ conflicts with it under `stay`; install again after a merge. Every clone makes
 the same merge, and another job of the run passes `--expect <checkout>` to fail
 when its own differs.
 
+A stacked pull request, whose base is another pull request's branch, reads the
+same mainline record. `select` takes the base from `GITHUB_BASE_REF`, runs what
+this pull request's own change needs and leaves the rest to the ones below. It
+needs that branch fetched, which `fetch-depth: 0` does; without it the whole
+stack's tests run, and a note names the fetch.
+
 The merge is on no remote, and the record a pull request's push keeps for its
 next push names it. Keep and take that record with `carry`, which carries the
 merge with it:

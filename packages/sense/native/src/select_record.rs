@@ -148,7 +148,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             "the execution journal at {at} names no commit, so there is no coordinate to measure a diff from. Pass `--since <ref>` to name one; a selection measured from a guess would skip test files for lines nobody changed."
         ))),
         (None, Some(since), None) => {
-            let Some(answer) = mainline_fork::said(root_text, &["merge-base", "--end-of-options", since, "HEAD"]) else {
+            let Some(answer) = mainline_fork::shared(root_text, since, "HEAD") else {
                 return Some(unmeasured::unsince(since));
             };
             supplied_commit = answer;
@@ -171,21 +171,28 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     notes.splice(0..0, request.source.map(str::to_owned));
     let now = if handed { None } else { source::Worktree::take(root, request.no_git) };
-    let (patch, past) = match (request.patch, &now) {
+    let patch = match (request.patch, &now) {
         (None, None) => return unread(format!("git could not write the working state as a tree to read what changed since {}", &commit?[..12])),
         (None, Some(now)) => {
             let commit = commit?;
             match now.diff(commit, None) {
-                Some(patch) => (patch, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
+                Some(patch) => patch,
                 None => return unread(format!("cannot read what changed since {commit}")),
             }
         },
-        (patch, _) => (patch?.to_owned(), None),
+        (patch, _) => patch?.to_owned(),
     };
     let Some(mut files) = patch::changes(&patch) else { return Some(unparsed()) };
     let mut since = match &now {
         Some(now) => stands::since(root, stands, commit?, now, &files, &mut notes, request.ci)?,
         None => Vec::new(),
+    };
+    let past = match &now {
+        Some(now) => {
+            let groups: Vec<_> = std::iter::once(commit).chain(since.iter().map(|one| one.lost.is_none().then_some(one.stand.commit.as_str()))).collect();
+            mainline::past(root_text, root_config(root)?.as_ref(), &groups, now, &mut notes)
+        }
+        None => None,
     };
     let cut = |files: &mut Vec<patch::File<'_>>| -> Vec<String> {
         files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file).collect()
@@ -193,7 +200,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let names: Vec<String> = since.iter().flat_map(|one| &one.files).chain(&files).map(|file| file.change.file.clone()).collect();
     let Some(source::Indexed { tree, stale: stale_index }) = &source::read(root, request.no_git, held.tsconfig.clone(), &names) else { return Some(unmeasured::unindexed(&index)) };
     // What only the mainline's install reaches is not the checkout's change.
-    let changed: Vec<_> = past.iter().flat_map(|_| files.iter().map(patch::File::again)).collect();
+    let changed: Vec<Vec<_>> = past.iter().flat_map(|_| std::iter::once(&files).chain(since.iter().map(|one| &one.files)))
+        .map(|files| files.iter().map(patch::File::again).collect()).collect();
     let installed = if handed {
         install::since(root, None, tree, stale_index.as_deref(), &mut files)?
     } else {
@@ -219,13 +227,16 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         (Some(past), Some(now)) => mainline::own(root, past, commit?, now, &changed, tree, &held.tsconfig, held.job)?,
         _ => None,
     };
-    let own = own.map(|mut own| {
-        let ignored = cut(&mut own.files);
-        install::whole(&mut own.files, &own.installed);
-        (own, ignored)
+    let own = own.and_then(|mut own| {
+        for part in &mut own.parts {
+            part.ignored = cut(&mut part.files);
+            install::whole(&mut part.files, &own.installed);
+        }
+        // A branch that moves what its suite rests on runs all of it.
+        own.parts.retain(|part| rests("this diff", &part.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
+        (!own.parts.is_empty()).then_some(own)
     });
-    // A branch that moves what its suite rests on runs all of it.
-    let own = own.filter(|(own, _)| rests("this diff", &own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
+    let parted = |stand: Option<usize>| own.as_ref().is_some_and(|own| own.parts(stand));
     if own.is_none() && doubts(None) && (0..since.len()).all(|stand| doubts(Some(stand))) {
         let on = render::Rests { at, commit: recorded_commit, format: request.format, job: true, leg: request.leg, changed: &moved, probes };
         return render::no_install(&on, &installed.unknown[0].why, &notes).map(Ok);
@@ -242,7 +253,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         }
     }
     if let Some(commit) = commit {
-        notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, (held.job, own.is_some()), |stand| installed.note(stand, held.job && own.is_none())));
+        notes.extend(stands::hits(&rested, since.iter().zip(&stood), commit, held.job, &parted, |stand| installed.note(stand, held.job && !parted(stand))));
     } else {
         notes.extend(installed.note(None, false));
     }
@@ -319,13 +330,12 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     let entries = entries.unwrap_or_default();
     all.state.answered(&entries.held.iter().map(String::as_str).collect());
-    stands::pick(&mut all.state, coverage.test_path.len() as u32, &rested, since.iter().zip(&stood));
+    stands::pick(&mut all.state, coverage.test_path.len() as u32, &rested, &since, &stood);
     stands::doubted(&mut all.state, coverage.test_path.len() as u32, &since, doubts);
     let own = match &own {
-        Some((own, ignored)) => {
-            let Some(mut mine) = charge::charged(&held, &coverage, &dictionary, &known, &proven, &own.files, ignored) else { return damaged() };
-            lost().for_each(|(one, _)| one.imported(&mut mine.state, (&coverage, &dictionary), tree, held.job));
-            Some(render::Mine { own, state: mine.state })
+        Some(own) => {
+            let Some(mine) = own.charge(&coverage, &dictionary, &since, &paths, |files, ignored| charge::charged(&held, &coverage, &dictionary, &known, &proven, files, ignored)) else { return damaged() };
+            Some(mine)
         },
         None => None,
     };
@@ -335,7 +345,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         leg,
         coverage: &coverage,
         text: &dictionary,
-        unrun: commit.map(|commit| stands::unrun(&since, commit, &coverage, &dictionary, || mainline::head(root_text))).unwrap_or_default(),
+        unrun: commit.map(|commit| stands::unrun(&since, commit, &coverage, &dictionary, || mainline_fork::head(root_text))).unwrap_or_default(),
     });
     let told = render::Told {
         leg,

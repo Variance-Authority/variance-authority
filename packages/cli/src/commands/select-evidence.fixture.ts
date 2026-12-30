@@ -60,6 +60,8 @@ export async function recordedAt(
 export interface Ran {
   readonly test: Coverage['tests'][number];
   readonly entered: Readonly<Record<string, readonly string[]>>;
+  /** Another test had loaded those modules, so this one entered no root of them. */
+  readonly loadedBefore?: boolean;
 }
 
 /**
@@ -82,7 +84,7 @@ export function recordOfRun(root: string, commit: string, ran: readonly Ran[]): 
         instrumented: true,
         blocks: cut.rows.map((row) => ({
           ...row,
-          testFiles: loaders.filter(({ entered }) => row.kind === 'module' || entered[file]!.includes(row.name))
+          testFiles: loaders.filter(({ entered, loadedBefore }) => (row.kind === 'module' ? loadedBefore !== true : entered[file]!.includes(row.name)))
             .map(({ test }) => test.file).sort(codeUnitOrder),
         })),
       };

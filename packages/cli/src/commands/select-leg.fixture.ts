@@ -15,6 +15,7 @@ export function inLeg(selection: TestSelection, input: SelectInput, leg: Leg | u
     whole: ground?.narrowing.whole ?? [],
     mainline: ground?.mainline?.tests ?? [],
     added: ground?.mainline?.added ?? [],
+    leftTo: 'the mainline',
     placed: [] as string[],
     unrunAtHead: ground?.unrunAtHead ?? [],
     legNotes: 1,

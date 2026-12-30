@@ -50,6 +50,15 @@ use crate::record_coverage_recut::{around, is_top, reaches, recut, write_cut, Re
 use crate::record_coverage_time::CaseTimes;
 use crate::record_layout::LAYOUT;
 
+/// How a test's own last run stands in `tests.complete`. A reader that asks only
+/// whether a test finished compares with [`FINISHED`].
+const UNFINISHED: u8 = 0;
+const FINISHED: u8 = 1;
+/// It finished, and another test's run has since recorded a region it entered
+/// under other text. Every region it entered still names it, so its reach is
+/// whole and only its result is owed.
+pub(crate) const OUTRUN: u8 = 2;
+
 /// What a lay reads besides the two records.
 #[napi(object)]
 #[derive(Default)]
@@ -213,12 +222,15 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
 
     let previous_members = |set: u32| crossing_sets::decode_set(crossing_sets::set_slice(&previous.set_bytes, &previous.set_offsets, set)?, previous.tests());
     let current_members = |set: u32| crossing_sets::decode_set(crossing_sets::set_slice(&current.set_bytes, &current.set_offsets, set)?, current.tests());
-    let mut stale = vec![false; previous.tests()];
-    let mut staled = vec![false; previous.set_offsets.len() - 1];
-    let mut lose = |set: u32, stale: &mut [bool]| -> Result<(), String> {
-        if !std::mem::replace(&mut staled[set as usize], true) {
+    // How each previous test stands once the rows below are laid, and what each set was last told.
+    let mut stands = previous.test_complete.clone();
+    let mut told = vec![FINISHED; previous.set_offsets.len() - 1];
+    let mut lower = |set: u32, to: u8, stands: &mut [u8]| -> Result<(), String> {
+        if ![to, UNFINISHED].contains(&told[set as usize]) {
+            told[set as usize] = to;
             for test in previous_members(set)? {
-                stale[test as usize] |= !again[test as usize];
+                let stand = &mut stands[test as usize];
+                *stand = if *stand == UNFINISHED { UNFINISHED } else { to };
             }
         }
         Ok(())
@@ -226,14 +238,16 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
     // A region of `row` with no place in the new cut owes a run to each test
     // it held that the region around it, the nearest one `taken` placed, does
     // not hold: that region kept what the test ran there, and nothing else did.
-    let owe_unplaced = |row: usize, taken: &FxHashSet<usize>, unplaced: &[usize], stale: &mut [bool]| -> Result<(), String> {
+    let owe_unplaced = |row: usize, taken: &FxHashSet<usize>, unplaced: &[usize], stands: &mut [u8]| -> Result<(), String> {
         let blocks = previous.blocks(row);
         let own: Vec<Option<usize>> = blocks.clone().map(|block| taken.contains(&block).then_some(block)).collect();
         let kept = around(previous, blocks.clone(), &own);
         for held in unplaced {
             let around = kept[held - blocks.start].map(|kept| previous_members(previous.block_set[kept])).transpose()?.unwrap_or_default();
             for test in previous_members(previous.block_set[*held])? {
-                stale[test as usize] |= !around.contains(&test) && !again[test as usize];
+                if !around.contains(&test) {
+                    stands[test as usize] = UNFINISHED;
+                }
             }
         }
         Ok(())
@@ -278,17 +292,18 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
                             Recut::Kept => {}
                             Recut::Mislaid => {
                                 for block in previous.blocks(row) {
-                                    lose(previous.block_set[block], &mut stale)?;
+                                    lower(previous.block_set[block], UNFINISHED, &mut stands)?;
                                 }
                             }
                             Recut::Cut { from, owed, .. } => {
+                                // Each is a region the fresh cut took, so its crossers are still held there.
                                 for held in owed {
-                                    lose(previous.block_set[held], &mut stale)?;
+                                    lower(previous.block_set[held], OUTRUN, &mut stands)?;
                                 }
                                 // A crosser the new text holds no region for has nowhere a diff could reach it.
                                 let taken: FxHashSet<usize> = from.iter().flatten().copied().collect();
                                 let unplaced: Vec<usize> = previous.blocks(row).filter(|held| !taken.contains(held)).collect();
-                                owe_unplaced(row, &taken, &unplaced, &mut stale)?;
+                                owe_unplaced(row, &taken, &unplaced, &mut stands)?;
                                 write_cut(&mut out, path, (fresh, again_ranks), module, from, |held, loaded| match held {
                                     Some(held) => remap(&mut pool, if loaded { previous.block_loaded_set[held] } else { previous.block_set[held] }),
                                     None => Ok(pool.intern(&[])),
@@ -361,17 +376,17 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
                             && before[previous.block_digest[held] as usize] != now[current.block_digest[*block] as usize]
                             && reaches(readings, cs.at(current.module_path[module]), ps.at(previous.module_source[row]), cs.at(current.module_source[module]), previous.block_kind[held])
                         {
-                            lose(previous.block_set[held], &mut stale)?;
+                            lower(previous.block_set[held], OUTRUN, &mut stands)?;
                         }
                     }
                     _ if measured => unplaced.push(held),
-                    _ => lose(previous.block_set[held], &mut stale)?,
+                    _ => lower(previous.block_set[held], UNFINISHED, &mut stands)?,
                 }
             }
         }
         let around = around(current, blocks.clone(), &surviving);
         if let Some(row) = claimed.filter(|_| !unplaced.is_empty()) {
-            owe_unplaced(row, &surviving.iter().flatten().copied().collect(), &unplaced, &mut stale)?;
+            owe_unplaced(row, &surviving.iter().flatten().copied().collect(), &unplaced, &mut stands)?;
         }
         out.module(path, source, current.blob_in(module, |id| now[id as usize]), current.module_instrumented[module] == 1);
         for (at, block) in blocks.enumerate() {
@@ -392,12 +407,12 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
             });
         }
     }
-    // Every previous region `current` claimed has been seen, so staleness is known.
+    // Every previous region `current` claimed has been seen, so how each test stands is known.
     for (path, row) in written {
         match row {
             Row::Current(test) => {
                 let inputs = settled(current, cs, test).into_iter().map(|(name, digest)| (now[name as usize], now[digest as usize]));
-                let (file, complete) = (cs.at(current.test_path[test]), current.test_complete[test] == 1);
+                let (file, complete) = (cs.at(current.test_path[test]), current.test_complete[test] == FINISHED);
                 let ((duration, phases), start, lane) = match held.get(file).filter(|before| !complete && previous.timed(**before)) {
                     Some(&before) => (times.laid(file, (previous, before), (current, test)), previous.start(before), previous.lane(before)),
                     None => ((current.duration(test), current.phases(test)), current.start(test), current.lane(test)),
@@ -407,7 +422,7 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
                     Some(&held) => previous.started(held).ranked(|id| before[id as usize]).joined(seen),
                     None => seen,
                 };
-                out.test(path, u8::from(complete), duration, phases, start, lane, started, inputs);
+                out.test(path, current.test_complete[test], duration, phases, start, lane, started, inputs);
             }
             Row::Previous(test) => {
                 let inputs: Vec<(u32, u32)> = if ascending(previous, test) {
@@ -415,8 +430,7 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
                 } else {
                     settled(previous, ps, test)
                 };
-                let complete = previous.test_complete[test] == 1 && !stale[test];
-                out.test(path, u8::from(complete), previous.duration(test), previous.phases(test), previous.start(test), previous.lane(test), previous.started(test).ranked(|id| before[id as usize]), inputs.into_iter().map(|(name, digest)| (before[name as usize], before[digest as usize])));
+                out.test(path, stands[test], previous.duration(test), previous.phases(test), previous.start(test), previous.lane(test), previous.started(test).ranked(|id| before[id as usize]), inputs.into_iter().map(|(name, digest)| (before[name as usize], before[digest as usize])));
             }
         }
     }

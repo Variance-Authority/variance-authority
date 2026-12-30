@@ -46,7 +46,7 @@ pub(crate) fn recut(answer: &str, leg: Leg) -> Option<String> {
     let (left, notes) = leg.cut(&tests, &names(held, "unrunAtHead")?.into_iter().collect());
     let outside: HashSet<_> = left.iter().copied().collect();
     let skipped: HashSet<_> = skip.iter().chain(&left).copied().collect();
-    let on = Counts { skipped: skip.len(), whole: whole.len(), to_mainline: names(held, "mainline")?.len(), added: names(held, "added")?.len() };
+    let on = Counts { skipped: skip.len(), whole: whole.len(), to_mainline: names(held, "mainline")?.len(), to: held.get("leftTo")?.as_str()?, added: names(held, "added")?.len() };
     cut["because"] = leg.because(&on, left.len(), skipped.len()).into();
     if leg.later() {
         let runs: HashSet<_> = whole.iter().copied().chain(tests.iter().map(|&(test, _)| test)).filter(|test| !skipped.contains(test)).collect();

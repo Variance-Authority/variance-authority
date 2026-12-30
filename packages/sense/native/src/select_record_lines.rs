@@ -6,23 +6,24 @@ use super::super::patch::{File, Range};
 use crate::line_map::{Hunk, LineMap};
 
 /// Where a later change stands in the recorded text. `record` is the change
-/// since the record that ends where `change` ends, `change` the later one's
-/// hunks and `whole` its own lines, which answer for it when it has no hunk.
+/// since the record that ends where `change` ends, `change` the later one,
+/// whose own lines answer for it when it has no hunk.
 /// No range names the whole file.
-pub(super) fn in_record(record: Option<&File<'_>>, change: &[Hunk], whole: &[Range]) -> Vec<Range> {
-    if change.is_empty() {
-        return whole.to_vec();
+pub(super) fn in_record(record: Option<&File<'_>>, change: &File<'_>) -> Vec<Range> {
+    let at = change.at();
+    if at.is_empty() {
+        return change.ranges();
     }
     let hunks = match record {
         Some(record) if record.hunks.is_empty() => return record.ranges(),
         Some(record) => record.hunks.as_slice(),
         None => &[],
     };
-    let stand: LineMap = change.iter().copied().collect();
-    let held: LineMap = hunks.iter().map(|hunk| hunk.at).collect();
+    let stand: LineMap = at.iter().copied().collect();
+    let held: LineMap = record.map(File::at).unwrap_or_default().into_iter().collect();
     let mut found: Vec<_> =
         hunks.iter().filter(|hunk| stand.meets(&hunk.at)).flat_map(|hunk| hunk.ranges.iter().cloned()).collect();
-    for hunk in change {
+    for hunk in &at {
         carried(hunk, &held, &mut found);
     }
     found.sort_by_key(place);

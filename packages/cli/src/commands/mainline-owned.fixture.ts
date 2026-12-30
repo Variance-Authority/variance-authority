@@ -19,7 +19,6 @@
 import { RUNTIME_EDGES, affectedBy, idOf, type Relations } from '@variance-authority/core/relate';
 import { diffNames, isTestPath } from '@variance-authority/sense/checkout';
 import { changeInRecord, changeOfDiff, changeReadOf, withWholeFiles, type Change } from '@variance-authority/sense/change';
-import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
 import { lineOfReader } from '../share-lines.js';
 import { installDiffs } from './installed.js';
@@ -199,37 +198,4 @@ function changeOfSides(record: Change, stands: readonly Change[], files: readonl
   }));
   const hunks = [...record.hunks].filter(([file]) => lines.has(file) && stands.every((side) => !side.lines.has(file) || side.hunks.has(file)));
   return { lines, hunks: new Map(hunks) };
-}
-
-/**
- * The tests of `narrowing`, charged the whole diff, that `reached`, the ones
- * the checkout's own change enters, does not hold, and apart from them the
- * files the mainline added as tests: `undefined` when there are neither. A test
- * the record never saw whole runs whatever changed, so it is not left.
- */
-export function leftToMainline(
-  narrowing: ExecutionNarrowing,
-  reached: readonly string[],
-  { past: { fork, base }, added: files }: Pick<OwnChange, 'past' | 'added'>,
-): LeftToMainline | undefined {
-  // With nothing recorded whole the suite runs whatever changed.
-  if (narrowing.whole.length === 0) return undefined;
-  const entered = new Set(narrowing.entered);
-  const ours = new Set(reached);
-  const tests = narrowing.whole.filter((test) => entered.has(test) && !ours.has(test));
-  // A run of this checkout's own may have recorded one since.
-  const held = new Set([...narrowing.whole, ...narrowing.incomplete ?? []]);
-  const added = files.filter((file) => !held.has(file));
-  if (tests.length === 0 && added.length === 0) return undefined;
-  const commits = `from ${fork.slice(0, 12)} to ${base.slice(0, 12)}`;
-  const why = 'nothing this checkout changed since then reaches';
-  const [count, them] = tests.length === 1 ? ['1 test file is', 'it'] : [`${tests.length} test files are`, 'them'];
-  return {
-    tests,
-    added,
-    says: [
-      ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: ${why} ${them}`]),
-      ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: ${why} it`]),
-    ],
-  };
 }

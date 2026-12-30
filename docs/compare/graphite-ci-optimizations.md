@@ -37,7 +37,7 @@ request in a merge queue or merging as a stack. It also says that an
 organization with fewer than 10 people who stack is unlikely to see a
 difference.
 
-## The run of #1 is as long as before
+## Graphite does not make a run shorter
 
 Five runs are now two, but Graphite's answer only decides **whether** a pull
 request runs CI, so it does not make the run of #1 shorter. If the suite takes
@@ -51,27 +51,31 @@ the tests that your diff cannot change:
 npm exec -- variance select --suite unit --since origin/main
 ```
 
-The two methods answer different questions, so you can use both: Graphite skips
-#2 to #4, and selection shortens #1 and #5.
-
-## Why #5 saves less than #1
-
-Selection does not shorten those two runs equally, because the diff is measured
-from the commit the record was made at, and that is usually a commit on `main`.
-For #1 the diff is one small change. For #5 it is all five changes, so #5 runs
-every test that any of them needs.
-
-That is the correct result for the top of a stack, which has to prove that the
-whole stack works, but it means that the saving is large at the bottom and
-smaller with each level. The bottom can also take the saving away from the rest:
-if #1 renames a module that every test imports, no pull request above it saves
-much either.
-
-For either run, CI also needs
+In #5 the command is the same, `origin/main` included. The record comes from
+`main`, and `select` finds the branch of #4 by itself, from the pull request's base
+branch that GitHub Actions gives it. CI also needs
 [enough Git history](../selecting.md#what-a-ci-checkout-needs) to compute the
 diff, and the record of a recent run on `main`.
 
-## Which to set up first
+## With both, nothing tests all five together
+
+Selection runs the tests that a pull request's own change needs. #5 merges into
+the branch of #4, so its own change is the settings page and nothing below it.
+If #1 renames a module that every test imports, #1 runs almost every test, and #5
+still runs only its own. The output of #5
+[counts the tests it leaves](../selecting.md#stacked-pull-requests) to the pull
+requests below.
+
+So the run of the top no longer checks all five, although #5 contains their code.
+Keep it on for the change that #5 itself makes, or run only the bottom. And
+because Graphite skipped #2 to #4, the tests that only they need have not run at
+all. Each of them runs CI when it reaches the bottom of the stack, before it
+merges.
+
+To hear about those failures earlier, use selection without Graphite's setting.
+All five pull requests then run CI, and each runs only its own tests.
+
+## Which to use
 
 Start with Graphite's setting, and stay with it alone, if your problem is the
 number of runs: many people stack, and runners are busy with pull requests like
@@ -79,8 +83,12 @@ number of runs: many people stack, and runners are busy with pull requests like
 no knowledge of your tests.
 
 Start with selection if the run of #1 is already too slow, which can be true
-without any stack. It takes more work, because your suite
+without any stack. All five run CI, each with its own tests, so a failure that
+only #3 has is reported on #3. It takes more work, because your suite
 [has to be recorded](../test-level-coverage.md) first.
+
+Use both if five short runs are still too many, and a failure in the middle can
+wait until that pull request is the bottom one.
 
 If your whole suite takes three minutes, use neither. When all five pull
 requests run everything, CI shows exactly which change broke a test, and the

@@ -1,24 +1,19 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { updateSourceIndex } from '@variance-authority/sense/published';
-import { afterEach, onTestFinished, vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { distinct, replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/own-change.cases.json' with { type: 'json' };
-import { PUSH, cloneOf, git, publishTo, shareConfig } from './mainline-fixture.js';
+import { PUSH, cloneOf, git } from './mainline-fixture.js';
+import { SUITE, commit, firstCheckout, publishRecord, sourceOf, testOf, testing, writeRecord } from './recorded-checkout.fixture.js';
+import { DEV } from './select-tested.fixture.js';
 import { selectSuite } from './select-command.js';
-import { recordOfRun } from './select-evidence.fixture.js';
 import { npmLock } from './select-install-fixture.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/OwnChange.tla */
 
-const SUITE = { suite: 'unit' } as const;
 const SETUP = 'test/setup.ts';
 const BUMPED = "import pad from 'left-pad';\nit('runs', () => pad(1));\n";
-const testOf = (name: string) => `test/${name}.test.ts`;
-const sourceOf = (name: string, returned: number) => `export function ${name}() {\n  return ${returned};\n}\n`;
 const bridge = (over: boolean) => over
   ? "import { mine } from './mine';\nexport function bridge() {\n  return mine();\n}\n"
   : sourceOf('bridge', 0);
@@ -28,37 +23,31 @@ const importer = (returned: number) =>
 /** One file of three functions: two that a test each enters, and `rest`, which none does. */
 const halves = (half: number, rest: number, beside: number) =>
   sourceOf('half', half) + sourceOf('rest', rest) + sourceOf('beside', beside);
-const testing = (...names: readonly string[]) =>
-  `${names.map((name) => `import { ${name} } from '../src/${name}';\n`).join('')}it('runs', () => [${names.map((name) => `${name}()`).join(', ')}]);\n`;
+/** Two functions of one file, and a caller of the first, or of both. */
+const pair = (second: number) => sourceOf('first', 0) + sourceOf('second', second);
+const caller = (both: boolean) => both
+  ? "import { first, second } from './pair';\nexport function caller() {\n  return first() + second();\n}\n"
+  : "import { first } from './pair';\nexport function caller() {\n  return first();\n}\n";
+/** The same, where the name was imported already and only the call is new. */
+const laterCall = (both: boolean) =>
+  `import { first, second } from './pair';\nexport function laterCall() {\n  return first()${both ? ' + second()' : ''};\n}\n`;
+/** The same, where `main` made it call a function beside it that calls `second` already. */
+const localCall = (both: boolean) =>
+  `import { second } from './pair';\nexport function localCall() {\n  return ${both ? 'viaSecond()' : 0};\n}\nexport const viaSecond = () => second();\n`;
+/** Two functions of one file: `main` made the first call the second, which the branch edits. */
+const within = (inner: number, calls: boolean) =>
+  `export function within() {\n  return ${calls ? 'inner()' : 0};\n}\n\n\n\n${sourceOf('inner', inner)}`;
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function commit(root: string, message: string, files: Readonly<Record<string, string>>): Promise<string> {
-  for (const [file, text] of Object.entries(files)) await writeFile(join(root, file), text);
-  await git(root, 'add', '-A');
-  await git(root, '-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', 'commit', '--quiet', '-m', message);
-  return git(root, 'rev-parse', 'HEAD');
-}
-
 replays('on $place with a record $record, where $setup changed the setup', cases, async ({ place, record, setup }) => {
-  const directory = await mkdtemp(join(tmpdir(), 'variance-own-change-'));
-  onTestFinished(() => rm(directory, { recursive: true, force: true }));
-  const home = await realpath(directory);
-  const origin = join(home, 'origin.git');
-  const ci = join(home, 'ci');
-  await git(home, 'init', '--quiet', '--bare', '--initial-branch', 'main', origin);
-  await git(home, 'init', '--quiet', '--initial-branch', 'main', ci);
-  await git(ci, 'remote', 'add', 'origin', origin);
-  await mkdir(join(ci, 'src'));
-  await mkdir(join(ci, 'test'));
   const behind = record !== 'at the base';
   const onBranch = record === 'on the branch';
   const mainSetup = setup === 'main' || setup === 'put back';
 
-  const left = await commit(ci, 'the branch leaves here', {
-    'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share', before: [SETUP] } }, share: shareConfig(home).share }),
+  const { home, origin, ci, first } = await firstCheckout({
     [SETUP]: 'globalThis.ready = 0;\n',
     'package-lock.json': npmLock('1.3.0'),
     'src/mine.ts': sourceOf('mine', 0),
@@ -69,6 +58,11 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     'src/half.ts': halves(0, 0, 0),
     'src/importer.ts': importer(0),
     'src/bridge.ts': bridge(!behind),
+    'src/pair.ts': pair(0),
+    'src/caller.ts': caller(!behind),
+    'src/laterCall.ts': laterCall(!behind),
+    'src/localCall.ts': localCall(!behind),
+    'src/within.ts': within(0, !behind),
     [testOf('mine')]: testing('mine'),
     [testOf('main')]: testing('main'),
     [testOf('both')]: testing('mine', 'main'),
@@ -80,10 +74,12 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     [testOf('half')]: testing('half', 'main'),
     [testOf('beside')]: "import { beside } from '../src/half';\nit('runs', () => beside());\n",
     [testOf('importer')]: testing('importer'),
+    [testOf('called')]: testing('caller'),
+    [testOf('called-later')]: testing('laterCall'),
+    [testOf('called-locally')]: testing('localCall'),
+    [testOf('called-within')]: testing('within'),
     ...(behind ? {} : { [testOf('main-new')]: "it('runs', () => {});\n", [testOf('bumped')]: BUMPED }),
-  });
-  await git(ci, 'push', '--quiet', 'origin', 'main');
-  await git(ci, 'fetch', '--quiet', 'origin');
+  }, [SETUP]);
   const entered = {
     mine: { 'src/mine.ts': ['mine'] },
     main: { 'src/main.ts': ['main'] },
@@ -96,29 +92,32 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     half: { 'src/half.ts': ['half'], 'src/main.ts': ['main'] },
     beside: { 'src/half.ts': ['beside'] },
     importer: { 'src/importer.ts': ['importer'] },
+    called: { 'src/caller.ts': ['caller'], 'src/pair.ts': behind ? ['first'] : ['first', 'second'] },
+    'called-later': { 'src/laterCall.ts': ['laterCall'], 'src/pair.ts': behind ? ['first'] : ['first', 'second'] },
+    'called-locally': { 'src/localCall.ts': behind ? ['localCall'] : ['localCall', 'viaSecond'], 'src/pair.ts': behind ? [] : ['second'] },
+    'called-within': { 'src/within.ts': behind ? ['within'] : ['within', 'inner'] },
     ...(behind ? {} : { 'main-new': {}, bumped: {} }),
   };
-  const writeRecord = (root: string, at: string) =>
-    writeTestCoverage(testCoverageFile(root, SUITE), recordOfRun(root, at, Object.entries(entered)
-      .map(([name, files]) => ({ test: { file: testOf(name), complete: true, preconditions: [] }, entered: files }))));
   const asking = onBranch ? await cloneOf(home, origin) : undefined;
   if (asking === undefined) {
-    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
-    await writeRecord(ci, left);
-    await publishTo(home, ci, left, PUSH, 'mainline main', Object.keys(entered).map(testOf).sort());
+    await publishRecord(home, ci, first, entered);
   } else {
     await git(asking, 'checkout', '--quiet', '-b', 'mine');
     const ran = await commit(asking, 'edited, then run', {
       'src/same.ts': sourceOf('same', 1), 'src/undone.ts': sourceOf('undone', 1), 'src/half.ts': halves(1, 0, 0),
     });
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'asking-cache'));
-    await writeRecord(asking, ran);
+    await writeRecord(asking, ran, entered);
   }
 
   if (behind) {
     await commit(ci, 'main moves on', {
       'src/main.ts': sourceOf('main', 1),
       'src/bridge.ts': bridge(true),
+      'src/caller.ts': caller(true),
+      'src/laterCall.ts': laterCall(true),
+      'src/localCall.ts': localCall(true),
+      'src/within.ts': within(0, true),
       'src/importer.ts': importer(1),
       'src/half.ts': halves(onBranch ? 0 : 1, 0, 1),
       [testOf('main-new')]: "it('runs', () => {});\n", [testOf('bumped')]: BUMPED,
@@ -131,12 +130,14 @@ replays('on $place with a record $record, where $setup changed the setup', cases
   const root = asking ?? await cloneOf(home, origin);
   if (asking !== undefined) {
     await git(root, 'fetch', '--quiet', 'origin');
-    await git(root, '-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', 'merge', '--quiet', '--no-edit', 'origin/main');
+    await git(root, ...DEV, 'merge', '--quiet', '--no-edit', 'origin/main');
   } else if (place === 'branch') await git(root, 'checkout', '--quiet', '-b', 'mine');
   if (place === 'branch') {
     await commit(root, 'mine', {
       'src/mine.ts': sourceOf('mine', 1),
       'src/half.ts': halves(0, 1, behind ? 1 : 0),
+      'src/pair.ts': pair(1),
+      'src/within.ts': within(1, true),
       'package-lock.json': npmLock('1.4.0'),
       [testOf('new')]: "it('runs', () => {});\n",
       ...(record === 'behind' ? { 'src/same.ts': sourceOf('same', 0) } : {}),
@@ -155,7 +156,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
   await updateSourceIndex(root);
   const { skip, reading } = await selectSuite({ root, ...SUITE });
 
-  const tests = ['mine', 'main', 'both', 'bridged', 'clear', 'same', 'mixed', 'undone', 'half', 'main-new', 'bumped', 'beside', 'importer', ...(place === 'branch' ? ['new'] : [])];
+  const tests = ['mine', 'main', 'both', 'bridged', 'clear', 'same', 'mixed', 'undone', 'half', 'main-new', 'bumped', 'beside', 'importer', 'called', 'called-later', 'called-locally', 'called-within', ...(place === 'branch' ? ['new'] : [])];
   const mainline = new Set([...reading.mainline ?? [], ...reading.added ?? []]);
   return {
     run: distinct(tests.filter((name) => !skip.has(testOf(name)))),

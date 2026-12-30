@@ -28,10 +28,14 @@ Here:
 - "a doubt" is a part of the change, or a test, that some evidence cannot answer
   for: a missing or incomplete record, a graph out of date, or a lockfile that
   cannot be compared
-- "its own change" is what the branch changed since it left the main branch,
-  edits not committed yet included. On the main branch it is every commit since
-  the record
-- "left to the main branch" is not run, and counted in the output
+- "its own change" is what the branch changed since it left the branch it merges
+  into, edits not committed yet included. That is the main branch, or in a stack
+  the branch of the pull request below. On the main branch it is every commit
+  since the record
+- "left to the main branch", or to the pull request below, is not run, and
+  counted in the output
+- a stack whose lower branch is not in the checkout cannot be told apart: its
+  commits count as this change's own, and the output says so
 - the local loop runs the nearest tests that cover the change and leaves the
   others to CI, by name
 - what selection does not keep yet is in the gap column of

@@ -30,6 +30,7 @@ cost:
 | --- | --- |
 | at your merge base with the mainline | the tests your change needs |
 | behind your merge base, as when a pull request's check merges into a mainline tip newer than the last publish | the tests your change needs; the tests only the mainline's commits since the record reach are [left to the mainline](sharing.md#a-suite-your-checkout-has-not-recorded) |
+| your pull request merges into another pull request's branch | the tests your change needs; the tests only the pull requests below reach are [left to them](selecting.md#stacked-pull-requests) |
 | past your merge base, as when your branch has not taken the mainline's latest commits | those, plus the tests the mainline's commits between your merge base and the record change |
 | none, or one with no coverage | the test files that [import a changed file](selection-safety.md#before-the-first-recorded-run), by the [source index](source-index.md) |
 

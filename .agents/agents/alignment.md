@@ -28,8 +28,10 @@ next, so the design can be read apart from what the diff made of it:
    which existing module should carry it, what the smallest change is, and what
    it costs per file, per case and per run. Name prior art if there is one.
 2. **Read.** The diff, then the code it touches. Then list every function,
-   type, option and file the diff adds, the private helpers too, and beside each
-   the nearest thing that already answers the same question: ask
+   type, option and file the diff adds, the private helpers too, and each closure
+   or condition that works an answer out from another type's fields, such as a
+   hunk's line numbers, and beside each the nearest thing that already answers
+   the same question: read that type's own methods, ask
    `yarn variance ask search --query <what it does>` in the words of the
    question it answers, not of its name, and open what comes back. Write the
    list into the report, with `nothing` where nothing does. A second

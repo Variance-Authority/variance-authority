@@ -10,9 +10,9 @@ use super::imports;
 use super::distance::Distance;
 use super::leg::{Asked, Counts as Before, Cutting, Leg};
 use super::local::LocalEntries;
-use super::mainline::{Left, Own};
+use super::mainline::{Left, Mine};
 use super::notes::{Notes, Positioned};
-use super::regions::{Reason, Selected, Selection};
+use super::regions::{Reason, Selected};
 use super::unmeasured::Missing;
 use crate::import_choice::many;
 use crate::order::code_unit;
@@ -67,6 +67,8 @@ struct Held<'a> {
     changed: Vec<&'a str>,
     /// The tests left to the mainline, and those it added.
     mainline: Vec<&'a str>,
+    #[serde(rename = "leftTo")]
+    left_to: &'a str,
     added: Vec<&'a str>,
     /// The tests no record holds that run because they import the change.
     unheld: Vec<&'a str>,
@@ -170,12 +172,6 @@ pub(super) struct Told<'a> {
     pub(super) stale_index: Option<&'a str>,
 }
 
-/// The checkout's part of a change its mainline moved too, and what it charged.
-pub(super) struct Mine<'a> {
-    pub(super) own: &'a Own<'a>,
-    pub(super) state: Selection<'a, 'a>,
-}
-
 /// The notes, then how each changed file was read.
 pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
     for note in notes {
@@ -198,19 +194,12 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
     incomplete.extend(&failed);
     incomplete.sort_unstable_by(|a, b| code_unit(a, b));
     let mut walked = HashSet::new();
-    let parted = own.map(|mine| (mine.own, mine.state.finish().2));
-    let split = parted.is_some();
+    let split = own.is_some();
     let mut mainline = Left::default();
-    if let Some((own, mine)) = parted {
-        let named = |rows: &[Selected<'a>]| -> HashSet<_> { rows.iter().map(|one| one.test).collect() };
-        let (all, reached) = (named(&entered), named(&mine));
-        mainline = own.left(&whole, &incomplete, &all, &reached);
+    if let Some(mut mine) = own {
+        mine.outrun.retain(|test| !failed.contains(test));
+        (mainline, walked) = mine.split(&whole, &mut incomplete, &mut entered);
         notes.append(&mut mainline.says);
-        if !(mainline.tests.is_empty() && mainline.added.is_empty()) {
-            entered.retain(|one| !reached.contains(one.test) && !mainline.tests.contains(one.test));
-            entered.splice(0..0, mine.into_iter().filter(|one| all.contains(one.test)));
-        }
-        walked = own.files.iter().map(|file| file.change.file.as_str()).collect();
     }
     let recorded = Counts { whole: whole.len(), entered: entered.len() };
     let from = if split { &walked } else { changed };
@@ -292,7 +281,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
         "no test file is recorded whole, so the record skips none; a test file this record does not hold runs when it imports a changed file".to_owned()
     } else {
         let tail = if job { "every doubt runs the job" } else { "a test file this record does not hold runs when it imports a changed file" };
-        let to_mainline = if tests_left == 0 { String::new() } else { format!("{tests_left} left to the mainline; ") };
+        let to_mainline = if tests_left == 0 { String::new() } else { format!("{tests_left} left to {}; ", mainline.to) };
         let entered_moved = if install.is_some() { " or entered a file the install moved" } else { "" };
         format!(
             "skipping {unreached} of {} recorded whole: none covered a changed line{entered_moved}; {to_mainline}{tail}",
@@ -309,7 +298,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
             only = asked.leg.later().then(Vec::new);
         }
         Some(asked) if widened.is_none() => {
-            let before = Before { skipped: skip.len(), whole: whole.len(), to_mainline: tests_left, added: mainline.added.len() };
+            let before = Before { skipped: skip.len(), whole: whole.len(), to_mainline: tests_left, to: mainline.to, added: mainline.added.len() };
             let cut = asked.cut(&Cutting { tree, entered: &entered, imported: &imported, incomplete: &incomplete, readings: &readings })?;
             skip.extend(&cut.left);
             skip.sort_unstable_by(|a, b| code_unit(a, b));
@@ -393,6 +382,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
                 whole: sorted(whole.iter().copied()),
                 changed: sorted(changed.iter().copied()),
                 mainline: sorted(mainline.tests.iter().copied()),
+                left_to: mainline.to,
                 added: sorted(mainline.added.iter().copied()),
                 unheld: sorted(unheld),
                 job,
