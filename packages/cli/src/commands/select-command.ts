@@ -2,7 +2,7 @@
 
 import { isTestCoverageFile, recordDigestAt } from '@variance-authority/sense/coverage';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
-import { selectionNeedsJourneyConversion } from '@variance-authority/sense/suites';
+import { selectionJourneyConversion } from '@variance-authority/sense/suites';
 import { isCI } from 'ci-info';
 import { resolve } from 'node:path';
 import { oneRecord } from '../args.js';
@@ -13,7 +13,7 @@ import { budgetedSuite } from './select-budget.js';
 import { withCases } from './select-cases.js';
 import { explainedOutput } from './select-explain.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
-import { handedChange, journeyAsked } from './select-handed.js';
+import { handedChange } from './select-handed.js';
 import type { Leg } from './select-leg.js';
 import { entered, readOnce, selectionOnce, type Cutting } from './select-recorded.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
@@ -111,10 +111,12 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // A journey file is no suite's record, so a suite beside it names whose settings read the change.
   if (read !== undefined) oneRecord(request.suite, request.execution, '--execution');
   const patch = await handedChange(request);
-  if (request.execution !== undefined && found.held && read === undefined) journeyAsked(patch, request);
-  const journey = named !== undefined && read === undefined && selectionNeedsJourneyConversion(named)
-    ? encodeAsSetExecutionIndex(await readExecutionIndex(named))
-    : undefined;
+  let journey: Uint8Array | undefined;
+  if (named !== undefined && read === undefined) {
+    const conversion = selectionJourneyConversion(named, patch, request.since !== undefined, request.atDistance !== undefined);
+    if (conversion.refused !== undefined) throw new OperatorError(conversion.refused);
+    if (conversion.needed) journey = encodeAsSetExecutionIndex(await readExecutionIndex(named));
+  }
   const { root, since, ranAt, suite } = request;
   const noGit = request.noGit === true;
   const once = await readOnce({

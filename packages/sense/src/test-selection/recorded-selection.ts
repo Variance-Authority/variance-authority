@@ -7,9 +7,14 @@ import type { DistanceBounds, SelectionAnswered, SelectionAsked } from '../nativ
 import picomatch from 'picomatch';
 import { declaredSuites, onlySuite } from './suites.js';
 
-/** Whether the named file has a journey encoding older than the native reader. */
-export function selectionNeedsJourneyConversion(file: string): boolean {
-  return native()?.selectionNeedsJourneyConversion?.(file) === true;
+/** Whether the named file needs journey conversion and whether the native reader accepts its request. */
+export function selectionJourneyConversion(
+  file: string,
+  patch: string | undefined,
+  since: boolean,
+  atDistance: boolean,
+): { readonly needed: boolean; readonly refused?: string } {
+  return native()?.selectionJourneyConversion?.(file, patch, since, atDistance) ?? { needed: false };
 }
 
 /** `undefined` where the record cannot be read natively. */

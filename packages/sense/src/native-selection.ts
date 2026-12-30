@@ -39,7 +39,10 @@ export interface DistanceBounds {
 export interface NativeSelection {
   cutMeasuredDistance?(distances: readonly { readonly test: string; readonly hops?: number }[], from: number, to: number, outside: boolean): string[];
   parseDistanceRange?(text: string): DistanceBounds | null;
-  selectionNeedsJourneyConversion?(file: string): boolean;
+  selectionJourneyConversion?(file: string, patch: string | undefined, since: boolean, atDistance: boolean): {
+    readonly needed: boolean;
+    readonly refused?: string;
+  };
   /** Nothing where the record cannot be read natively. */
   selectRecorded?(asked: SelectionAsked & { readonly ignoreExpressions?: readonly string[] }): SelectionAnswered | null;
   /** An answer given for the hops `0-` as other hops cut it, or nothing where it is no such answer. */

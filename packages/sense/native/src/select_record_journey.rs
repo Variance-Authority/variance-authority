@@ -8,7 +8,7 @@ use std::path::Path;
 
 use super::super::{patch, source, Read, Reading, Unread};
 use super::{install, local::LocalEntries, regions::Selected, render, resting, rowless, Request, Snapshot};
-use super::unmeasured::{unparsed, unsince, Answered};
+use super::unmeasured::{unindexed, unparsed, unsince, Answered};
 use crate::journey_columns::FileFrame;
 use crate::journey_query::JourneyChange;
 use crate::journey_select;
@@ -42,28 +42,59 @@ pub(in crate::cli) fn legacy_journey(path: &Path) -> bool {
     false
 }
 
-pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, bytes: impl FnOnce() -> Result<Vec<u8>, String>) -> Option<Answered> {
-    // It records no imports to count hops by.
-    if request.leg.is_some() {
-        return Some(Err("`--at-distance` cuts the selection by import hops, and a journey file records no imports to count them by. Run without `--at-distance`, or select from the recorded suite.".to_owned()));
+/// What a journey can be asked, including before conversion of an older encoding.
+pub(in crate::cli) fn validate_journey(patch: Option<&str>, since: bool, at_distance: bool) -> Result<(), String> {
+    if at_distance {
+        return Err("`--at-distance` cuts the selection by import hops, and a journey file records no imports to count them by. Run without `--at-distance`, or select from the recorded suite.".to_owned());
+    }
+    if patch.is_none() && !since {
+        return Err("a journey file names no commit, so the change has to be given: pass `--diff <patch>` (`-` reads stdin) or `--since <ref>`".to_owned());
+    }
+    patch.map_or(Ok(()), validate_journey_patch)
+}
+
+fn validate_journey_patch(patch: &str) -> Result<(), String> {
+    let mut lines = patch.split(['\n', '\r', '\u{2028}', '\u{2029}']);
+    if lines.clone().any(|line| line.starts_with("diff --git ")) {
+        return Ok(());
+    }
+    let first = patch.trim_start_matches(crate::text_cut::blank).split('\n').next().unwrap_or_default();
+    if lines.any(|line| line.starts_with("@@ ")) {
+        return Err(format!("`--execution` reads the lines a change moved from the blobs `git diff` names on its `index` line, and the patch handed in is a plain unified diff, starting `{first}`, which names none. Hand in `git diff` of the change, committed or in the working tree."));
+    }
+    Err(format!("`--execution` selects by changed lines, and the change handed in is a list of paths, starting `{first}`. Hand in the patch — `git diff`, not `git diff --name-only`. A list of paths can only be answered by the import graph, and that is `variance reach`."))
+}
+
+pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, waiting: &mut impl FnMut(&str), bytes: impl FnOnce() -> Result<Vec<u8>, String>) -> Option<Answered> {
+    if let Err(why) = validate_journey(request.patch, request.since.is_some(), request.leg.is_some()) {
+        return Some(Err(why));
     }
     let mut unwritten = None;
-    let text = match (request.patch, request.since) {
-        (Some(patch), None) => patch.to_owned(),
-        (None, Some(since)) => {
+    let text = match request.patch {
+        Some(patch) => patch.to_owned(),
+        None => {
+            let since = request.since?;
             let Some(base) = super::mainline_fork::said(root.to_str()?, &["merge-base", "--end-of-options", since, "HEAD"]) else {
                 return Some(unsince(since));
             };
             let now = source::Worktree::take(root, request.no_git)?;
             unwritten = now.beside();
-            now.diff(&base, None)?
+            let diff = now.diff(&base, None)?;
+            if let Err(why) = validate_journey_patch(&diff) {
+                return Some(Err(why));
+            }
+            diff
         }
-        _ => return Some(Err("a journey file names no commit, so the change has to be given: pass `--diff <patch>` (`-` reads stdin) or `--since <ref>`".to_owned())),
     };
     let Some(mut files) = patch::changes(&text) else { return Some(unparsed()) };
+    let index = held.layers.top.join("source-index.bin");
+    if crate::cli::follow_ups::source_readied(&index, waiting).is_none() {
+        return Some(unindexed(&index));
+    }
     let names: Vec<String> = files.iter().map(|file| file.change.file.clone()).collect();
     let source::Indexed { tree, stale } = source::read(root, request.no_git, held.tsconfig.clone(), &names)?;
-    let installed = install::since(root, request.since, &tree, stale.as_deref(), &mut files)?;
+    let base = request.since.filter(|_| request.patch.is_none());
+    let installed = install::since(root, base, &tree, stale.as_deref(), &mut files)?;
     let mut ignored: Vec<String> = files.extract_if(.., |file| held.ignores(&file.change.file)).map(|file| file.change.file).collect();
     sort(&mut ignored);
     let mut notes: Vec<String> = request.source.map(str::to_owned).into_iter().chain(unwritten).collect();

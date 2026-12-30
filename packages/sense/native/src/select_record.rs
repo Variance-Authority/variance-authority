@@ -64,7 +64,7 @@ mod rowless;
 mod unmeasured;
 
 pub(super) use leg::{DistanceRange, Leg};
-pub(super) use journey::legacy_journey;
+pub(super) use journey::{legacy_journey, validate_journey};
 pub(super) use recut::recut;
 pub(super) use render::NODE;
 
@@ -98,26 +98,26 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         Some(path) => crate::conditions::normalize(&root.join(path)),
         None => held.file.clone(),
     };
-    let places = &held.layers;
-    let index = places.top.join("source-index.bin");
-    if follow_ups::source_readied(&index, waiting).is_none() {
-        return Some(unmeasured::unindexed(&index));
-    }
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let torn = |why: String| Some(Err(format!("the recorded execution journal at {at} could not be read: {why}. A run that ignored it would look exactly like a run that never had one.")));
     if let Some(bytes) = request.journey {
-        return journey::answer(root, &request, &held, at, || Ok(bytes.to_vec()));
+        return journey::answer(root, &request, &held, at, waiting, || Ok(bytes.to_vec()));
     }
-    let mut opened = match (FileFrame::open(&file), &held.unnamed) {
+    let opened = match FileFrame::open(&file) {
+        Ok(Some(mut opened)) if journey::is(&opened) => return journey::answer(root, &request, &held, at, waiting, || opened.whole()),
+        other => other,
+    };
+    let index = held.layers.top.join("source-index.bin");
+    if follow_ups::source_readied(&index, waiting).is_none() {
+        return Some(unmeasured::unindexed(&index));
+    }
+    let mut opened = match (opened, &held.unnamed) {
         (Ok(Some(opened)), _) => opened,
         (_, Some(why)) => return Some(Err(why.clone())),
         (Ok(None), _) => return unmeasured(root, &request, &held, at, Missing::journal(at)),
         (Err(why), _) => return torn(why.to_string()),
     };
-    if journey::is(&opened) {
-        return journey::answer(root, &request, &held, at, || opened.whole());
-    }
     if let Some(why) = held.unnamed {
         return Some(Err(why));
     }

@@ -2989,7 +2989,7 @@
         "runOrder": "function",
         "selectRecorded": "function",
         "selectedLines": "function",
-        "selectionNeedsJourneyConversion": "function",
+        "selectionJourneyConversion": "function",
         "shardArgument": "function",
         "shardOf": "function",
         "testPlaces": "function"

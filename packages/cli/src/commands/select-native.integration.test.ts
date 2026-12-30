@@ -26,6 +26,10 @@ it.each([
   { format: 'plain', edit: 'declared' },
   { format: 'json', edit: 'load' },
   { format: 'json', edit: 'ignore-install' },
+  { format: 'plain', edit: 'paths' },
+  { format: 'plain', edit: 'unified' },
+  { format: 'plain', edit: 'empty' },
+  { format: 'plain', edit: 'since-empty' },
 ])('selects a $edit patch from a journey in $format with Node absent from PATH', ({ format, edit }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/choose.ts';
@@ -64,16 +68,27 @@ it.each([
       writeFileSync(file, revised);
     }
     const patch = '.git/change.patch';
-    const change = edit === 'since' ? ['--since', 'HEAD'] : ['--diff', edit === 'stdin' ? '-' : patch];
+    const since = edit === 'since' || edit === 'since-empty';
+    const change = since ? ['--since', 'HEAD'] : ['--diff', edit === 'stdin' || edit === 'empty' ? '-' : patch];
     if (edit === 'ignore-install') {
       writeFileSync('yarn.lock', '# yarn lockfile v1\n\nwidget@^1:\n  version "1.1.0"\n');
       writeFileSync(patch, execFileSync('git', ['diff', '--', 'yarn.lock']));
-    } else if (edit !== 'since' && edit !== 'stdin') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
+    } else if (edit === 'paths') writeFileSync(patch, `${file}\n`);
+    else if (edit === 'unified') writeFileSync(patch, handed.slice(handed.indexOf('\n') + 1));
+    else if (!since && edit !== 'stdin' && edit !== 'empty') writeFileSync(patch, fromGit ? execFileSync('git', ['diff', '--', file]) : handed);
     const args = ['select', '--execution', execution, ...change, '--format', format];
     const { native, oracle } = commands(root);
-    const input = edit === 'stdin' ? handed : undefined;
+    const input = edit === 'stdin' ? handed : edit === 'empty' ? '' : undefined;
     const actual = native(args, input);
     const expected = oracle(args, input);
+    if (edit === 'paths' || edit === 'unified' || edit === 'empty' || edit === 'since-empty') {
+      expect(expected.status, expected.stderr).toBe(2);
+      const refusal = expected.stderr.split('\n')[0]!;
+      expect(refusal).toContain(edit === 'unified' ? 'plain unified diff' : 'list of paths');
+      expect([actual.status, actual.stdout, actual.stderr.split('\n')[0]]).toEqual([2, '', refusal]);
+      expect(actual.stderr.split(refusal)).toHaveLength(2);
+      return;
+    }
     expect(expected.status, expected.stderr).toBe(0);
     if (format === 'plain') expect(expected.stdout).toBe(edit === 'declared' ? '' : `${tests[1]}\n`);
     else expect(JSON.parse(expected.stdout)).toMatchObject({ ground: 'read', skip: edit === 'comment' ? tests : edit === 'ignore-install' ? [] : [tests[1]] });

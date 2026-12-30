@@ -93,7 +93,16 @@ fn leg(mut leg: Leg, environment: Option<bool>, partition: Option<bool>) -> Leg 
     leg
 }
 
+#[napi(object, object_from_js = false)]
+pub struct JourneyConversion {
+    pub needed: bool,
+    pub refused: Option<String>,
+}
+
+/// Check the request before the shell converts an older journey encoding.
 #[napi]
-pub fn selection_needs_journey_conversion(file: String) -> bool {
-    record::legacy_journey(Path::new(&file))
+pub fn selection_journey_conversion(file: String, patch: Option<String>, since: bool, at_distance: bool) -> JourneyConversion {
+    let needed = record::legacy_journey(Path::new(&file));
+    let refused = needed.then(|| record::validate_journey(patch.as_deref(), since, at_distance).err()).flatten();
+    JourneyConversion { needed, refused }
 }

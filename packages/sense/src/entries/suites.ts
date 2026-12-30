@@ -17,5 +17,5 @@ export {
   type Carrier, type DeclaredSuite, type SuiteKind,
 } from '../test-selection/suites.js';
 export { assumedOf, lastRunsOf, testPlaces, type CasesLastRan, type TestPlace } from '../test-selection/test-places.js';
-export { recutSelection, selectRecorded, selectionNeedsJourneyConversion } from '../test-selection/recorded-selection.js';
+export { recutSelection, selectRecorded, selectionJourneyConversion } from '../test-selection/recorded-selection.js';
 export type { SelectionAnswered, SelectionAsked } from '../native-selection.js';
