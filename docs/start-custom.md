@@ -366,13 +366,15 @@ more than the simplicity of this page, acquire inside a browser — the
 
 ### Where the approved images live
 
-Track and push `.variance/baselines` so the next checkout can read your
-approvals. A missing baseline gives `new` and leaves the candidate awaiting
+If you commit the approved images, track and push `.variance/baselines` so the
+next checkout can read your approvals. If your CI cache keeps them, git ignores
+that folder instead, and [baseline placement](placement.md) has the config and
+the workflows. A missing baseline gives `new` and leaves the candidate awaiting
 approval. If the store cannot be read, fix that error before accepting
 anything. An unexpected set of new subjects is a reason to check the path
 and the checkout.
 
-The wildcard is the mistake to avoid. `.variance/` also contains the report and
+If you commit them, the wildcard is the mistake to avoid. `.variance/` also contains the report and
 candidate images that genuinely are per-run junk, so exclude the contents
 rather than the directory, and git still descends:
 

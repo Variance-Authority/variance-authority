@@ -249,9 +249,12 @@ directory rather than the working directory.
 | `fonts` | fonts this machine asserts it has, each as `family/weight/style/hash`. Defaults to `[]`, which asserts nothing |
 | `report` | where `run` writes and where `report` and `accept` read. Defaults to `.variance/report.json` |
 
-`.variance/baselines` is what every later run compares against, so it has to be
-tracked. `.variance/` also contains captures, a report and candidate images, so
-ignore the contents and keep the baselines:
+`.variance/baselines` is what every later run compares against. If your CI cache
+keeps it, ignore all of `.variance/` and follow
+[baseline placement](https://variance-authority.dev/docs/placement).
+
+If you commit it, it has to be tracked. `.variance/` also contains captures, a
+report and candidate images, so ignore the contents and keep the baselines:
 
 ```gitignore
 .variance/*
