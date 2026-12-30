@@ -90,7 +90,8 @@ describe('`variance select` over a source index that could not be updated', () =
 
     expect(said.err).toContain('no execution journal at');
     expect(said.out).toBe('test/total.test.ts\n');
-    expect(said.err).toContain(TRACED);
+    expect(said.err.split(TRACED)).toHaveLength(2);
+    expect(said.err).toContain('so the imports are read as an earlier checkout left them');
   });
 
   describe('with `--execution`', () => {

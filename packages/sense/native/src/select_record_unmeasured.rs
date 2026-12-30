@@ -115,9 +115,7 @@ pub(super) fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at
     if request.execution.is_some() && missing.ground == "no-journal" {
         return Some(Err(format!("the recorded execution journal at {at} could not be read: no execution journal exists at this path")));
     }
-    let mut source = source;
-    source.extend(install.notes(false));
-    let fell = imports::Fell { missing, at, format: request.format, leg: request.leg, source };
+    let fell = imports::Fell { missing, at, format: request.format, leg: request.leg, stale: stale.as_deref(), source };
     let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
     imports::fallback(&tree, &changed, &failed, &install, fell).map(Ok)
 }

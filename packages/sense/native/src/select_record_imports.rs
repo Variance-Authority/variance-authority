@@ -41,6 +41,7 @@ pub(super) struct Fell<'a> {
     pub(super) at: &'a str,
     pub(super) format: Option<&'a str>,
     pub(super) leg: Option<Leg>,
+    pub(super) stale: Option<&'a str>,
     /// What is said of where the record was looked for.
     pub(super) source: Vec<String>,
 }
@@ -90,7 +91,7 @@ pub(super) fn fallback<'a>(
         partial: failed.iter().map(String::as_str).collect(),
         unheld: reach.missing.iter().filter(|file| !install.read.contains(*file)).chain(&install.unplaced).map(String::as_str).collect(),
         unchanged: changed.is_empty(),
-        stale: None,
+        stale: fell.stale,
     };
     let unheld = render::sorted(walked.unheld.iter().copied());
     let Choice { selected, left, because, mut notes } = choose(tree.files(), failed.iter().map(String::as_str).chain(fell.missing.tests.iter().copied()), &walked, &fell.missing.from);
