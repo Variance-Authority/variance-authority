@@ -65,6 +65,18 @@ export async function loadRenderless(path: string): Promise<Pick<Config, 'cacheR
   return { cacheRoot, ...(daemon === undefined ? {} : { daemon }) };
 }
 
+/** The settings only the file at the repository root may hold, and how a refusal of one elsewhere ends. */
+const ROOT_ONLY = {
+  suites: 'where every test runner looks for it; this file is not that one, so declare them there',
+  before: 'where `variance select` looks for it; this file is not that one, so declare it there',
+  entrypoints: 'where `variance coverage --from` looks for it; this file is not that one, so declare them there',
+  view: 'where the live Map looks for it',
+  tiers: 'where `variance layers` and every `maxTier` rule look for it; this file is not that one, so declare them there',
+  typescript: 'where every scan looks for it; this file is not that one, so declare it there',
+  conventions: 'where `variance ask orient --roles` looks for it; this file is not that one, so set it there',
+  daemon: 'because one daemon keeps the whole checkout; this file is not that one, so set it there',
+} as const;
+
 /**
  * What only the repository root answers, and the refusal of a file that answers
  * it anyway. Asked of every file, rendering or not: where a setting may stand does
@@ -88,72 +100,13 @@ function rootAnswers(
         'looks for it; this file is not that one, so set it there',
     );
   }
-  // The same rule for `suites`, `before`, `entrypoints`, `tiers`, `typescript`, `conventions` and `daemon`, compared by file rather than
-  // by value: two files declaring the same suites today are two places to
-  // change tomorrow.
+  // The same rule, compared by file rather than by value: two files declaring
+  // the same suites today are two places to change tomorrow.
   const atRoot = realpathSync(baseDir) === realpathSync(repositoryRoot(baseDir));
-  if (settings['suites'] !== undefined && !atRoot) {
-    throw new ConfigError(
-      source,
-      'suites',
-      'is read from the variance.config.json at the repository root, where every test runner ' +
-        'looks for it; this file is not that one, so declare them there',
-    );
-  }
-  if (settings['before'] !== undefined && !atRoot) {
-    throw new ConfigError(
-      source,
-      'before',
-      'is read from the variance.config.json at the repository root, where `variance select` ' +
-        'looks for it; this file is not that one, so declare it there',
-    );
-  }
-  if (settings['entrypoints'] !== undefined && !atRoot) {
-    throw new ConfigError(
-      source,
-      'entrypoints',
-      'is read from the variance.config.json at the repository root, where `variance coverage --from` ' +
-        'looks for it; this file is not that one, so declare them there',
-    );
-  }
-  if (settings['view'] !== undefined && !atRoot) {
-    throw new ConfigError(
-      source,
-      'view',
-      'is read from the variance.config.json at the repository root, where the live Map looks for it',
-    );
-  }
-  if (settings['tiers'] !== undefined && !atRoot) {
-    throw new ConfigError(
-      source,
-      'tiers',
-      'is read from the variance.config.json at the repository root, where `variance layers` and every ' +
-        '`maxTier` rule look for it; this file is not that one, so declare them there',
-    );
-  }
-  if (settings['typescript'] !== undefined && !atRoot) {
-    throw new ConfigError(
-      source,
-      'typescript',
-      'is read from the variance.config.json at the repository root, where every scan looks for it; ' +
-        'this file is not that one, so declare it there',
-    );
-  }
-  if (settings['conventions'] !== undefined && !atRoot) {
-    throw new ConfigError(
-      source,
-      'conventions',
-      'is read from the variance.config.json at the repository root, where `variance ask orient --roles` ' +
-        'looks for it; this file is not that one, so set it there',
-    );
-  }
-  if (settings['daemon'] !== undefined && !atRoot) {
-    throw new ConfigError(
-      source,
-      'daemon',
-      'is read from the variance.config.json at the repository root, because one daemon keeps the whole ' +
-        'checkout; this file is not that one, so set it there',
-    );
+  for (const [key, why] of Object.entries(ROOT_ONLY)) {
+    if (settings[key] !== undefined && !atRoot) {
+      throw new ConfigError(source, key, `is read from the variance.config.json at the repository root, ${why}`);
+    }
   }
   const suites = declaredSuites(baseDir);
   // Again once the root's suites are in, against the file they came from: a

@@ -1,9 +1,9 @@
 /** `variance serve`, one connection of it: which tools it serves, and the daemon it keeps while an agent holds it. */
 
-// compass: variance-authority.reach.source-index
+// compass: variance-authority.report.agent-surface
 
 import { once } from 'node:events';
-import { setTimeout } from 'node:timers/promises';
+import { realpathSync } from 'node:fs';
 import { isCI } from 'ci-info';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { loadConfig, loadRenderless } from '../config-load.js';
@@ -33,22 +33,17 @@ export async function serveConnection(
   else (await import('@variance-authority/help')).serveWorkspace(process.cwd(), { justAnswer });
 
   if ((config ?? renderless)?.daemon === true && !justAnswer && !isCI && streams.launch !== undefined) {
-    await keepCheckout(repositoryRoot(process.cwd()), streams.launch, streams.err, connection.signal).catch((error: unknown) => {
-      streams.err(`variance: no daemon keeps this checkout: ${messageOf(error)}\n`);
-    });
+    // Every line goes to stderr: stdout is the protocol.
+    const { launch, err } = streams;
+    const none = (why: string): void => err(`variance: no daemon keeps this checkout: ${why}\n`);
+    const root = realpathSync(repositoryRoot(process.cwd()));
+    // The tools answer from the index of the folder the server runs in, and the daemon would keep the root's.
+    if (realpathSync(process.cwd()) !== root) none(`start \`variance serve\` at ${root}, the repository root, to have one`);
+    else {
+      const { keepCheckout } = await import('./daemon-run.js');
+      await keepCheckout(root, launch, { out: err, err }, connection.signal).catch((error: unknown) => none(messageOf(error)));
+    }
   }
   if (!connection.signal.aborted) await once(connection.signal, 'abort');
   return EXIT_CLEAN;
-}
-
-/** Keep the checkout for as long as the connection lasts, waiting while another daemon does. */
-async function keepCheckout(root: string, launch: Launch, err: (text: string) => void, connection: AbortSignal): Promise<void> {
-  const { runDaemon } = await import('./daemon-run.js');
-  while (!connection.aborted) {
-    // Every line goes to stderr: stdout is the protocol.
-    if (await runDaemon(root, launch, { out: err, err }, connection) === 'ended') return;
-    // The system lets the claim go even when its holder is killed, and tells nobody. Waiting inside the lock call
-    // instead could not be given up when the connection closes, so this asks again.
-    await setTimeout(1_000, undefined, { signal: connection }).catch(() => undefined);
-  }
 }

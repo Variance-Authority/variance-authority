@@ -1,16 +1,27 @@
 # The source index format
 
 Two scans of the same unchanged checkout should not do the same work twice. The
-**source index** is where the first one leaves its answer for the second: one
-parse per set of file bytes, and one resolved record per file, with its outgoing
-edges, the declarations it publishes and the directories its specifiers looked
-in. A missing, incomplete or corrupt index costs a scan and cannot change what a
-scan finds.
+**source index** is where the first one leaves its answer for the second.
 
-`variance index` writes it. [Source orientation](orientation.md) and test
-selection read it. Read this page to decide whether [a daemon should keep it
-current](#keeping-it-current), to cache it in CI, to predict what a change to
-your tree costs, or to read the bytes from another language.
+`variance index` writes the index, and the commands that use the file graph
+read it without scanning. Everything in it is derived from the checkout, so a
+missing, incomplete or corrupt index costs a scan and cannot change what a scan
+finds. It stores the two things a repeated scan would otherwise redo:
+
+- One parse per set of file bytes.
+- **One resolved record per file.** It lists that file's outgoing edges, the
+  declarations it publishes, and the directories its specifiers looked in.
+
+Both are published together, so no scan can read a parse state and a record
+state that never existed at the same time.
+
+[Source orientation](orientation.md) reads the declarations and relations in
+that record to find a name inside one import neighbourhood. Test selection reads
+the same relations to decide what a change can affect. This page owns the index
+itself: how it is produced, cached, invalidated and read.
+
+Read this page to keep the index current, to cache it in CI, to predict what a change to your tree
+costs, or to read the bytes from another language.
 
 ## Keeping it current
 
@@ -52,9 +63,6 @@ changed in:
 | 100,084 | 290 ms | 94 ms |
 | 3,084 | 10 ms | 38 ms |
 
-For a size in between, time `git status`, which is most of that look: above a
-tenth of a second, the daemon is faster.
-
 To have it run whenever an agent works in the checkout, set `daemon` in the
 `variance.config.json` at the repository root:
 
@@ -66,7 +74,8 @@ and [connect your agent to `variance serve`](agent-workspace-api.md#add-the-mcp-
 or reconnect it if it already is. The daemon runs while that connection is open
 and stops with it. With several
 agents in one checkout, one connection runs it, and when that one closes another
-takes over. None is started in CI or with `--just-answer`.
+takes over. None is started in CI, with `--just-answer`, or when the server starts
+below the repository root.
 
 To turn it off, remove the key or set it to `false`, and reconnect the agent.
 Then a daemon runs only where somebody types `variance daemon`.

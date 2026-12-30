@@ -3,6 +3,8 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { setTimeout as pause } from 'node:timers/promises';
 import { stageableChanges, stageableChangesAmong } from '@variance-authority/sense/checkout';
 import { indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { machine, moves, tracking, type Look, type Looked, type Step } from './daemon.js';
@@ -25,6 +27,8 @@ export interface DaemonStreams {
  * keeps it already. `displaced`: another took it over. What it cannot go on after rejects, with the checkout let go.
  */
 export async function runDaemon(root: string, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'busy' | 'displaced'> {
+  // A claim makes its folders, which are in the checkout by default: it would create a deleted checkout again.
+  if (!existsSync(root)) return 'ended';
   const index = sourceIndexPath(root);
   const claimed = claim(index, root);
   if (claimed === undefined) return 'busy';
@@ -32,6 +36,16 @@ export async function runDaemon(root: string, launch: Launch, streams: DaemonStr
     return await keep(root, index, claimed, launch, streams, lifetime);
   } finally {
     claimed.release();
+  }
+}
+
+/** Keep the checkout at `root` for as long as `connection` lasts, waiting while another daemon does. */
+export async function keepCheckout(root: string, launch: Launch, streams: DaemonStreams, connection: AbortSignal): Promise<void> {
+  while (!connection.aborted) {
+    if (await runDaemon(root, launch, streams, connection) === 'ended') return;
+    // The system lets the claim go even when its holder is killed, and tells nobody. Waiting inside the lock call
+    // instead could not be given up when the connection closes, so this asks again.
+    await pause(1_000, undefined, { signal: connection }).catch(() => undefined);
   }
 }
 
@@ -109,7 +123,7 @@ async function keep(root: string, index: string, claimed: Claim, launch: Launch,
 
   const tree = await hearTree(root, index, git, { moved: tell, asked: lookNow }, (line) => streams.err(`${line}\n`));
   lookNow();
-  const beat = setInterval(() => {
+  const check = (): void => {
     const kept = claimed.keep();
     if (kept === 'taken' || kept === 'gone') {
       streams.err(kept === 'gone' ? `The checkout at ${root} is gone; its daemon stops\n` : 'Another daemon keeps this checkout now; this one stops\n');
@@ -118,6 +132,14 @@ async function keep(root: string, index: string, claimed: Claim, launch: Launch,
     tree.beat(kept === 'again');
     // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
     lookNow();
+  };
+  // Thrown from a timer it would end the process, and with it a server that answers without the daemon.
+  const beat = setInterval(() => {
+    try {
+      check();
+    } catch (error) {
+      fail(error);
+    }
   }, 1_000);
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);

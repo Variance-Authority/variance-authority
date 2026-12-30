@@ -3,7 +3,7 @@
 /// <depends path="./commands/serve-connection.ts" />
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -50,7 +50,11 @@ function commit(): void {
 const kept = () => daemonCaughtUp(sourceIndexPath(root), () => undefined);
 
 function connect(...args: string[]) {
-  const child = spawn(process.execPath, [BIN, 'serve', ...args], { cwd: root });
+  return connectFrom(root, ...args);
+}
+
+function connectFrom(cwd: string, ...args: string[]) {
+  const child = spawn(process.execPath, [BIN, 'serve', ...args], { cwd });
   const ended = once(child, 'close');
   const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let log = '';
@@ -75,7 +79,7 @@ function connect(...args: string[]) {
 
 it('keeps the checkout while a connection lasts, and the next connection takes over when the first ends', async () => {
   const first = connect();
-  let second: ReturnType<typeof connect> | undefined;
+  let second: ReturnType<typeof connectFrom> | undefined;
   try {
     expect(await first.list()).toMatchObject({ result: { tools: expect.arrayContaining([expect.objectContaining({ name: 'docs_symbol' })]) } });
     await vi.waitFor(() => expect(first.log()).toContain('update 1: done'), { timeout: 15_000 });
@@ -158,6 +162,55 @@ it('still answers when the daemon cannot start, and says why', async () => {
     await server.close();
   }
 }, 20_000);
+
+it('still answers when the daemon fails after it started, and says why', async () => {
+  const server = connect();
+  try {
+    await vi.waitFor(() => expect(server.log()).toContain('update 1: done'), { timeout: 15_000 });
+    // A file where the daemon's folder of questions was: its next read of the folder throws.
+    const { questions } = daemonPlaces(sourceIndexPath(root));
+    rmSync(questions, { recursive: true });
+    writeFileSync(questions, '');
+    await vi.waitFor(() => expect(server.log()).toContain('no daemon keeps this checkout'), { timeout: 10_000 });
+    expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
+  } finally {
+    await server.close();
+  }
+}, 40_000);
+
+it('starts no daemon below the repository root, where its answers come from another index, and says so', async () => {
+  const below = join(root, 'packages', 'app');
+  mkdirSync(below, { recursive: true });
+  writeFileSync(join(below, 'package.json'), '{"name":"app","type":"module","exports":"./c.ts"}');
+  writeFileSync(join(below, 'c.ts'), 'export const c = 3;\n');
+  const server = connectFrom(below, '--config', join(root, 'variance.config.json'));
+  try {
+    await vi.waitFor(() => expect(server.log()).toContain(`no daemon keeps this checkout: start \`variance serve\` at ${root}`), { timeout: 10_000 });
+    expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
+    expect(await kept()).toBeUndefined();
+  } finally {
+    await server.close();
+  }
+}, 20_000);
+
+it('leaves a deleted checkout deleted while another connection waits to keep it', async () => {
+  // The cache is in the checkout, as it is by default, so a claim would create the checkout again.
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', undefined);
+  const first = connect();
+  let second: ReturnType<typeof connectFrom> | undefined;
+  try {
+    await vi.waitFor(() => expect(first.log()).toContain('update 1: done'), { timeout: 15_000 });
+    second = connect();
+    await second.list();
+    rmSync(root, { recursive: true });
+    await vi.waitFor(() => expect(first.log()).toContain('is gone; its daemon stops'), { timeout: 10_000 });
+    // Longer than the waiting connection takes to ask for the checkout again.
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(existsSync(root)).toBe(false);
+  } finally {
+    await Promise.all([first.close(), second?.close()]);
+  }
+}, 40_000);
 
 it('answers what was asked before the connection closed', async () => {
   const said = execFileSync(process.execPath, [BIN, 'serve'], {
