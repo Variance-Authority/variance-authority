@@ -362,8 +362,11 @@ impl<'r> Held<'r> {
 
         // An ignored file is cut from what selection infers, not from what a test declared.
         let own = ignored.iter().map(String::as_str);
-        let readers: Vec<_> = changed.iter().copied().chain(own.clone())
-            .flat_map(|file| self.declarers(&mut walk, state, file))
+        let files = changed.iter().copied().chain(own.clone());
+        let targets = self.tree.declared_behind(files.clone());
+        let readers: Vec<_> = files
+            .filter_map(|file| targets.get(file).map(|targets| (file, targets)))
+            .flat_map(|(file, targets)| self.declarers(&mut walk, state, file, targets))
             .collect();
         if walk.failed {
             return None;

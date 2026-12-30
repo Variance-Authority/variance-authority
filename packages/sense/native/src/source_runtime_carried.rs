@@ -2,7 +2,7 @@
 
 // compass: variance-authority.reach
 
-use super::{RuntimeTree, EDGE_KINDS};
+use super::{breadth_first, RuntimeTree, EDGE_KINDS};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// The moved names a file hands on, each with the changed name it carries, in order.
@@ -23,17 +23,60 @@ impl RuntimeTree {
         })
     }
 
-    /// The files some `/// <depends>` names that load `file`, itself among them.
-    pub(crate) fn declared_behind(&self, file: &str) -> Vec<&str> {
-        let rows = &self.tree.graph.backward;
-        let named = |id| rows.of(id).any(|edge| EDGE_KINDS[rows.kind[edge] as usize] == "depends");
-        let mut behind: Vec<_> = self.tree.graph.id(file).filter(|&id| named(id)).into_iter().collect();
-        self.importers_until(file, |kind| kind != "type", |other, _| {
-            behind.extend(self.tree.graph.id(other).filter(|&id| named(id)));
-            false
+    /// For each changed file, the declared targets that load it, in graph order.
+    pub(crate) fn declared_behind<'a>(&'a self, files: impl Iterator<Item = &'a str>) -> HashMap<&'a str, Vec<&'a str>> {
+        let graph = &self.tree.graph;
+        let backward = &graph.backward;
+        let mut seeds: Vec<_> = files.filter_map(|file| graph.id(file)).collect();
+        seeds.sort_unstable();
+        seeds.dedup();
+        if seeds.is_empty() {
+            return HashMap::new();
+        }
+
+        // Find relevant declared targets with one reverse walk over all changed files.
+        let mut imports_change = vec![false; graph.nodes()];
+        let mut targets = breadth_first(&backward.offset, &backward.target, &seeds, |from, next| {
+            !backward.by_type(from) && !std::mem::replace(&mut imports_change[next as usize], true)
         });
-        behind.sort_unstable();
-        behind.into_iter().map(|id| self.tree.graph.path(id)).collect()
+        targets.retain(|&id| backward.of(id).any(|edge| EDGE_KINDS[backward.kind[edge] as usize] == "depends"));
+        if targets.is_empty() {
+            return HashMap::new();
+        }
+        targets.sort_unstable();
+
+        if let [seed] = seeds.as_slice() {
+            return HashMap::from([(graph.path(*seed), targets.into_iter().map(|id| graph.path(id)).collect())]);
+        }
+
+        // Join from the smaller set. Either direction stays within the reverse reach found above.
+        let from_change = seeds.len() <= targets.len();
+        let (rows, starts, ends) = if from_change {
+            (backward, seeds, targets)
+        } else {
+            (&graph.forward, targets, seeds)
+        };
+        let ends: HashSet<_> = ends.into_iter().collect();
+        let mut visited = vec![None; graph.nodes()];
+        let mut behind = HashMap::<_, Vec<_>>::new();
+        for start in starts {
+            breadth_first(&rows.offset, &rows.target, &[start], |from, next| {
+                let at = next as usize;
+                if rows.by_type(from) || !imports_change[at] || visited[at] == Some(start) {
+                    return false;
+                }
+                visited[at] = Some(start);
+                if ends.contains(&next) {
+                    let (file, target) = if from_change { (start, next) } else { (next, start) };
+                    behind.entry(graph.path(file)).or_default().push(graph.path(target));
+                }
+                true
+            });
+        }
+        for targets in behind.values_mut() {
+            targets.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+        }
+        behind
     }
 
     /// What `file` loads by its own imports, itself left out.

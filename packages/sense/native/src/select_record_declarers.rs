@@ -10,10 +10,10 @@ use super::{reached, Held, Walk};
 impl<'r> Held<'r> {
     /// Charge the files that declare `file`, or a file that loads it. A declaring file no row
     /// answers for is asked of its own importers, and returned where the suite declines those.
-    pub(super) fn declarers(&self, walk: &mut Walk, state: &mut Selection<'_, 'r>, file: &str) -> Vec<String> {
+    pub(super) fn declarers(&self, walk: &mut Walk, state: &mut Selection<'_, 'r>, file: &str, targets: &[&str]) -> Vec<String> {
         let seed = Some(file.to_owned());
         let mut left = Vec::new();
-        for target in self.tree.declared_behind(file) {
+        for &target in targets {
             let lead = if target == file { &[][..] } else { &[file][..] };
             self.tree.importers_until(target, |kind| kind == "depends", |other, trail| {
                 let trail = [lead, trail].concat();
