@@ -18,6 +18,7 @@ import pathVisualReview from "../../../docs/path-visual-review.md?raw";
 import pathCodeReview from "../../../docs/path-code-review.md?raw";
 import pathLeanSuite from "../../../docs/path-lean-suite.md?raw";
 import pathAgentOrientation from "../../../docs/path-agent-orientation.md?raw";
+import pathManyMerges from "../../../docs/path-many-merges.md?raw";
 import pathTestFailure from "../../../docs/path-test-failure.md?raw";
 import betterTests from "../../../docs/better-tests.md?raw";
 import cache from "../../../docs/cache.md?raw";
@@ -170,6 +171,7 @@ const documents = [
   ["path-code-review", pathCodeReview, "docs/path-code-review.md"],
   ["path-lean-suite", pathLeanSuite, "docs/path-lean-suite.md"],
   ["path-agent-orientation", pathAgentOrientation, "docs/path-agent-orientation.md"],
+  ["path-many-merges", pathManyMerges, "docs/path-many-merges.md"],
   ["path-test-failure", pathTestFailure, "docs/path-test-failure.md"],
   ["better-tests", betterTests, "docs/better-tests.md"],
   ["own-fewer-tests", ownFewerTests, "docs/own-fewer-tests.md"],
