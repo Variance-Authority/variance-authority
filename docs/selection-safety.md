@@ -426,9 +426,6 @@ start, so put `variance trial run` in front of it:
 `variance trial run` works out what selection would choose, then runs your command
 with selection off, and the step passes or fails as your command does. When
 `test` holds several commands, put it in front of the one that runs the tests.
-In CI without the action, put it in front of your test command where
-[selection is already on](selecting.md), and read the line it prints in the log.
-`variance trial report` reads only what the action uploads.
 
 Leave out any option that stops the run at its first failure, such as `--bail`:
 a skipped file that never finished can show no miss.

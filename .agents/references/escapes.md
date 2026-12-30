@@ -197,7 +197,7 @@ which then says which question would have seen the test.
    for as a mode of the review action. The first build gave the action an input
    that turned the same step from one that skips tests into one that runs them
    all, with a pair of commands only the action could call. The action already
-   takes the test command, so a command that wraps it holds the trial, runs in
-   any CI, and leaves the action one behaviour. The issue's own wording was read
+   takes the test command, so a command that wraps it holds the trial and
+   leaves the action one behaviour. The issue's own wording was read
    as the design. The `occam` agent asks it of an idea that adds an input, an
    option or a mode. #3270.
