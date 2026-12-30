@@ -223,6 +223,9 @@ export function routeCollector(
     // Held for the run's lifetime when a directory is being served, and closed
     // with the collector: a file server outliving the run holds the port.
     let served: StaticServer | undefined;
+    // Whether a server has answered this run. The world opened above, so one
+    // did unless the address was the empty page.
+    const answers = { answered: recipe.harness.url !== 'about:blank' };
 
     // Everything a reading needs that is not the world, in one place so the
     // shared collection and the isolated one cannot be given different recipes.
@@ -234,6 +237,7 @@ export function routeCollector(
       routes: resolved ?? options.routes ?? {},
       roots,
       portable,
+      served: answers,
       ...(source !== undefined ? { source } : {}),
     });
 
@@ -265,6 +269,8 @@ export function routeCollector(
           } else {
             resolved = await discover(from);
           }
+
+          answers.answered = true;
 
           return widthsOf(
             {
