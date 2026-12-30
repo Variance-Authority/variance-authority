@@ -1,3 +1,4 @@
+import { regionRole } from '@variance-authority/report';
 import type {
   FindingRecord,
   IgnoreLedger,
@@ -61,10 +62,9 @@ export function docket(subjects: readonly SubjectView[]): readonly Cause[] {
 
   for (const subject of subjects) {
     for (const region of subject.regions) {
-      if (!region.cause) {
-        collateral += region.pixels;
-        continue;
-      }
+      const role = regionRole(region);
+      if (role === 'collateral') collateral += region.pixels;
+      if (role !== 'cause') continue;
       const name = region.component ?? '(unattributed)';
       const entry = causes.get(name) ?? { subjects: new Set<string>(), pixels: 0 };
       entry.pixels += region.pixels;

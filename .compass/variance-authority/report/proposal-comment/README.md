@@ -47,7 +47,8 @@ approvals and is invisible in the comparison in front of them.
 
 The docket exists exactly when the check is red over a report, and one function
 decides both. Two bodies stand in its place, each read from the config alone: a
-clean run replaces an earlier docket with *nothing to review*, and a run that did
+clean run replaces an earlier docket with *nothing to review*, naming who
+accepted when the poster was told, and a run that did
 not happen says that and links the job, because it left no report to render. A
 second rule here would drift from that one on the cases that matter most, and either
 direction is fatal in the same way — a red check with no comment sends a

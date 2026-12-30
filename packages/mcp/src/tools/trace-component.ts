@@ -1,3 +1,4 @@
+import { regionRole } from '@variance-authority/report';
 import { stringArg, type Tool } from './tool.js';
 
 /**
@@ -48,7 +49,7 @@ export const trace: Tool = {
       '',
       ...hits.map(({ observation, regions }) => {
         const pixels = regions.reduce((sum, region) => sum + region.pixels, 0);
-        const role = regions.some((region) => region.cause) ? 'cause' : 'collateral';
+        const role = regionRole({ component, cause: regions.some((region) => region.cause) });
         return `  ${observation.subject}: ${pixels}px in ${regions.length} region(s) [${role}]`;
       }),
     ].join('\n');

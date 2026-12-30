@@ -99,6 +99,12 @@ export interface TestSelection {
   readonly distances?: readonly TestDistance[];
   /** The test files the run landed at HEAD left unrun: a leg past 0 hops also runs the nearer of them. Present when a leg was cut beside such a run. */
   readonly unrunAtHead?: readonly string[];
+  /**
+   * The changed files the record holds a row of, where functions were edited and no recorded test entered
+   * the change at the record's commit. Absent when one entered, when a test may have without the record showing it,
+   * and for a journey file, which names no commit.
+   */
+  readonly unentered?: readonly string[];
   /** The recorded test files in `skip` that only the mainline's commits reach, left to its own run. */
   readonly mainline?: readonly string[];
   /** The test files in `skip` that no record holds: the mainline added them, and they are left to it. */

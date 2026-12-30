@@ -34,6 +34,7 @@ interface Answered extends Omit<TestSelection, 'causes' | 'at' | 'commit' | 'sou
     readonly added?: readonly string[];
     readonly unheld?: readonly string[];
     readonly unrunAtHead?: readonly string[];
+    readonly unentered?: readonly string[];
     readonly stands?: boolean;
     readonly job?: boolean;
   };
@@ -100,7 +101,7 @@ export function selectionOnce({ answer, source }: ReadOnce, { leg, placing, part
 
 function said(answer: string, source?: RecordSource): SuiteReading {
   const { reasons = [], selected, journal, held, ...printed } = JSON.parse(answer) as Answered;
-  const some = (key: 'mainline' | 'added' | 'unheld' | 'unrunAtHead') => (held?.[key]?.length ? { [key]: held[key] } : {});
+  const some = (key: 'mainline' | 'added' | 'unheld' | 'unrunAtHead' | 'unentered') => (held?.[key]?.length ? { [key]: held[key] } : {});
   const reading: TestSelection = {
     ...printed,
     ...journal,
@@ -112,6 +113,7 @@ function said(answer: string, source?: RecordSource): SuiteReading {
     ...some('added'),
     ...some('unheld'),
     ...some('unrunAtHead'),
+    ...some('unentered'),
     ...(held?.job === true ? { job: true } : {}),
   };
   const edited = reading.distances !== undefined || reading.ground === 'before' ? held?.changed : undefined;

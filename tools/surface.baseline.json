@@ -1886,6 +1886,7 @@
         "observeNetwork": "function",
         "pinnedRegion": "function",
         "unresizable": "function",
+        "unserved": "function",
         "unwidened": "function",
         "watchArrivals": "function",
         "widthsOf": "function"
@@ -2670,6 +2671,7 @@
         "parseCommitMessage": "function",
         "parseRoot": "function",
         "promotionOf": "function",
+        "regionRole": "function",
         "renderCommitMessage": "function",
         "selectByShape": "function",
         "sensitivitySays": "function",

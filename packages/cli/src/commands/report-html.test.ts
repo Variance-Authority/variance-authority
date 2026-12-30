@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ObservationRecord } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { formatReport } from './report.js';
 import { CHANGED, reportHtml, reportOf } from './report-html-fixture.js';
@@ -66,6 +67,15 @@ describe('the page leads with the cause', () => {
     expect(html).toContain('v1:2c4f9a1e0b7d3856a91c4e2f8b06d735');
     expect(html).toContain('variance accept --shape v1:2c4f9a1e0b7d3856a91c4e2f8b06d735');
     expect(html).toContain('variance again story:toggle');
+  });
+
+  it('gives a region no role when no component owns it, and calls one that is not a cause collateral', () => {
+    const { component: _, ...region } = { ...CHANGED.regions[0]!, cause: false };
+    const role = (regions: ObservationRecord['regions']): string =>
+      /<tr data-region="0"[^>]*><td>(.*?)<\/td>/.exec(reportHtml(reportOf({ observations: [{ ...CHANGED, regions }] })))![1]!;
+
+    expect(role([region])).toBe('');
+    expect(role([{ ...region, component: 'Stack' }])).toBe('<span class="mark quiet">collateral</span>');
   });
 
   it('marks a change no region attributed, without implying a named one is grouped by more', () => {

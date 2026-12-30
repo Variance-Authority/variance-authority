@@ -204,7 +204,7 @@ variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
-variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared | --did-not-run [--run-url <url>]
+variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
 ```
 
 | command | what it does |
@@ -3448,7 +3448,8 @@ previous docket; it is printed by a separate flag because it is needed in
 exactly the case where there is no body to read it out of. It names the config's
 `project`, so two configs gating one pull request keep a comment each.
 `--cleared` prints what a poster writes over its previous docket once a later run
-finds nothing to review, and is apart from the render for the same reason.
+finds nothing to review, and is apart from the render for the same reason. Add
+`--by <name>` when that run accepted the changes, and the text says who accepted them.
 `--did-not-run` prints what a poster writes after a run that did not happen, such as one that
 exited `2`: no verdict was reached, there is nothing to accept, and `--run-url` links the job
 whose log says why. Exit `0`

@@ -7,6 +7,7 @@ import {
   findingTotals,
   isUnstable,
   mixedAges,
+  regionRole,
 } from '@variance-authority/report';
 import type {
   FindingRecord,
@@ -326,7 +327,7 @@ function regionLine(region: RegionRecord): string {
     : (region.component ?? region.path ?? 'unknown');
 
   return [
-    `  ${region.cause ? 'cause     ' : 'collateral'} ${region.pixels}px ` +
+    `  ${(regionRole(region) ?? '').padEnd(10)} ${region.pixels}px ` +
       `at ${region.x},${region.y} ${region.width}×${region.height} — ${head}`,
     region.where !== undefined ? `      in ${region.where}` : null,
     region.file !== undefined ? `      ${region.file}` : null,

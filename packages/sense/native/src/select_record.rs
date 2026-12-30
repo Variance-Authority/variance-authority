@@ -298,6 +298,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
 
     let damaged = || torn("it names tests or regions it does not hold".to_owned());
     let Some(mut all) = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files, &here) else { return damaged() };
+    // Before a later run or a pass over uncommitted edits answers for a test the change entered.
+    let unentered = all.unentered(&known);
     for one in &since {
         if one.charge(&mut all, &held, (&coverage, &dictionary), &known, &proven).is_none() {
             return damaged();
@@ -348,6 +350,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         notes,
         probes,
         readings,
+        unentered,
         stale,
         unread,
         install: installed.install,

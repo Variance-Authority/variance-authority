@@ -284,7 +284,7 @@
       "packages/route-collector/src/index.ts",
       "packages/storybook-collector/src/index.ts"
     ],
-    "count": 4
+    "count": 3
   },
   {
     "files": [

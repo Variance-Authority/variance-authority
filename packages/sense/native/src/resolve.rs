@@ -18,7 +18,7 @@ use variance_sense_instrument::native::declaration_stem;
 
 use crate::emitted::{Emitted, Origin};
 
-pub(crate) use project::{FileRequests, ResolutionKind};
+pub(crate) use project::{typed_by, FileRequests, ResolutionKind};
 
 type Resolver = ResolverGeneric<Emitted>;
 
@@ -341,7 +341,7 @@ impl Resolvers {
     /// A declaration chosen by a source condition or main field may sit
     /// beside an executable package entry. Ask for the implementation under
     /// the runtime conditions before accepting the declaration-only miss.
-    fn lookup(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, (root, mut candidates): (&Path, Option<&mut Vec<String>>), mapped_root: Option<&Path>) -> Option<Target> {
+    fn lookup<W: Witness>(&self, resolver: &Resolver, project: &Resolver, from: &Path, request: &str, kind: ResolutionKind, (root, mut candidates): (&Path, Option<&mut W>), mapped_root: Option<&Path>) -> Option<Target> {
         let answer = Target::from_result(self.with_witnesses(resolver, from, request, root, candidates.as_deref_mut()))?;
         let Target::File(file) = &answer else { return Some(answer); };
         if kind == ResolutionKind::Type || !is_declaration(file.path()) { return Some(answer); }
@@ -363,11 +363,11 @@ impl Resolvers {
     }
 
     /// The runtime entry and its provider manifest, including installed packages.
-    pub fn resolution(&self, root: &Path, from: &Path, request: &str) -> Option<oxc_resolver::Resolution> {
+    pub fn resolution(&self, root: &Path, from: &Path, request: &str, probed: Option<&mut Vec<PathBuf>>) -> Option<oxc_resolver::Resolution> {
         if is_declaration(from) { return None; }
         let request = request_of(request)?;
         let modules = self.project_for(from, ResolutionKind::Runtime).1;
-        self.runtime_target(root, from, request, &modules, None, &mut true, |_, file| Target::File(file))
+        self.runtime_target(root, from, request, &modules, probed, &mut true, |_, file| Target::File(file))
     }
 
     fn canonical(&self, path: &Path) -> PathBuf {
@@ -487,6 +487,7 @@ mod project;
 
 #[path = "resolve_witness.rs"]
 mod witness;
+use witness::Witness;
 
 /// The root a scan resolves from: the resolver follows links and answers with
 /// canonical paths, so a repository path is cut from the canonical root, and
