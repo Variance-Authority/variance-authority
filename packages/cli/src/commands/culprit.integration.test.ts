@@ -63,7 +63,7 @@ describe('variance culprit', () => {
     expect(code).toBe(EXIT_CLEAN);
   });
 
-  it("reads a suite's record alone beside one left from before the project declared suites", async () => {
+  it("reads a declared suite's record alone beside those left from before the declaration changed", async () => {
     const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
     const { out, ran } = await ask(made, [failed], { leftover: [{ ...passed, ended: 'failed' }] });
 

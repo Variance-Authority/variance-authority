@@ -69,13 +69,13 @@ describe('whose record answers a worktree', () => {
 
 describe('which files of a copied cache are its repository\'s records', () => {
   const fetched = join(mainlineReadRoot('run', 'unit'), '4f1c', 'coverage.bin');
-  const files = ['run/key/coverage.bin', 'run/key/suites/unit/coverage.bin', fetched, 'run/key/coverage.bin.runs'];
+  const files = ['run/key/coverage.bin', 'run/key/suites/unit/coverage.bin', 'run/key/suites/retired/coverage.bin', fetched, 'run/key/coverage.bin.runs'];
 
   it('takes the one record where no suite is declared', () => {
     expect(files.filter((file) => copiedRecord(file, undefined))).toEqual(['run/key/coverage.bin']);
   });
 
-  it("takes a suite's records alone where suites are declared", () => {
+  it("takes the declared suites' records alone where suites are declared", () => {
     expect(files.filter((file) => copiedRecord(file, [{ name: 'unit', kind: 'unit' }]))).toEqual(['run/key/suites/unit/coverage.bin']);
   });
 });

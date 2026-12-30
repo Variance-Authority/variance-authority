@@ -97,14 +97,15 @@ export function cachedRecord(file: string, root: string, cacheRoot?: string): st
 
 /**
  * Whether `file`, by its path inside a copied cache (a CI artifact), is a record of a
- * repository that declares `declared`: a suite's, or the one record when it
- * declares none. A cache may still hold the other kind, from before the
+ * repository that declares `declared`: one of those suites', or the one record
+ * when it declares none. A cache may still hold another, from before the
  * declaration changed, and a record fetched from the mainline, which no run
  * here wrote: neither is one.
  */
 export function copiedRecord(file: string, declared: readonly DeclaredSuite[] | undefined): boolean {
-  if (declared !== undefined) return cachedSuite(file) !== undefined;
-  return basename(file) === 'coverage.bin' && cachedSuite(file) === undefined && !isMainlineRead(file);
+  const suite = cachedSuite(file);
+  if (declared !== undefined) return declared.some(({ name }) => name === suite);
+  return basename(file) === 'coverage.bin' && suite === undefined && !isMainlineRead(file);
 }
 
 /** The suite whose run wrote `file`, inside a layer or a copied cache (a CI artifact): none for the one record. */

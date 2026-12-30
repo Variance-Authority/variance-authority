@@ -54,7 +54,7 @@ export interface Over extends Partial<ParsedCulprit> {
   /** The run's jobs, a hundred of them to a page. */
   readonly jobs?: readonly object[];
   readonly shard?: readonly RanCase[];
-  /** The cases of a record from before the project declared suites, still in the first shard's layer. */
+  /** The cases of two records still in the first shard's layer: one from before the project declared suites, one of a suite it declares no longer. */
   readonly leftover?: readonly RanCase[];
   /** Whether the jobs stopped before they wrote a record. */
   readonly unrecorded?: boolean;
@@ -138,7 +138,7 @@ export function culpritFixture() {
         await writeFile(join(dir, 'notes.txt'), '');
         if (unrecorded !== true) await recorded(dir, commits.at(-1)!, cases, { crashed, layout });
         if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, { shard: 1, layout });
-        if (leftover !== undefined) await recorded(dir, commits.at(-1)!, leftover, { layout: '' });
+        for (const old of leftover === undefined ? [] : ['', 'suites/retired']) await recorded(dir, commits.at(-1)!, leftover!, { layout: old });
         return { stdout: '' };
       }
       const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure', ...facts };
