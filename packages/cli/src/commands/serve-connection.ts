@@ -35,7 +35,10 @@ export async function serveConnection(
   for (const over of ['end', 'close'] as const) process.stdin.once(over, () => connection.abort());
 
   if (config !== undefined) await (await import('./serve.js')).serve(config, justAnswer ? { justAnswer } : {});
-  else (await import('@variance-authority/help')).serveWorkspace(root, { justAnswer });
+  else {
+    const [{ serveWorkspace }, { mainlineAsked }] = await Promise.all([import('@variance-authority/help'), import('./serve-mainline.js')]);
+    serveWorkspace(root, { justAnswer, mainline: mainlineAsked(root) });
+  }
 
   const inGit = (await topLevel(root)) !== undefined;
   const { launch, why } = daemonFor({ setting, justAnswer, ci: isCI, launch: streams.launch, inGit });

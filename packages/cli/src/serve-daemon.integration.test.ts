@@ -3,11 +3,14 @@
 /// <depends path="./commands/serve-connection.ts" />
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, realpathSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { digestString } from '@variance-authority/core/format';
+import { landRun } from '@variance-authority/sense/landing';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { daemonCaughtUp, daemonPlaces, holdFile, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { BIN, REPORT, writeConfig } from './serve.fixture.js';
 
@@ -120,6 +123,68 @@ it('keeps the checkout and serves the workspace tools when no config is written'
   }
 }, 30_000);
 
+it.each([[[]], [['--just-answer']]])('selects the mainline for the questions measured from it when no config is written, served with %j', async (args) => {
+  rmSync(join(root, 'variance.config.json'));
+  execFileSync('git', ['remote', 'add', 'origin', root], { cwd: root });
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/trunk', 'HEAD'], { cwd: root });
+  execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk'], { cwd: root });
+  const server = connect(...args);
+  try {
+    const answer = await server.request('tools/call', { name: 'docs_landed', arguments: { files: ['a.ts'] } });
+    expect(answer).toMatchObject({ result: { content: [{ text: expect.stringContaining('refs/remotes/origin/trunk') }] } });
+    expect(answer).not.toMatchObject({ result: { isError: true } });
+  } finally {
+    await server.close();
+  }
+}, 30_000);
+
+it('refuses a question measured from the mainline as `variance ask` does, and answers the next, where no mainline is found', async () => {
+  rmSync(join(root, 'variance.config.json'));
+  const server = connect();
+  try {
+    expect(await server.request('tools/call', { name: 'docs_landed', arguments: { files: ['a.ts'] } })).toMatchObject({
+      result: { isError: true, content: [{ text: expect.stringContaining('No mainline to measure from: none is configured') }] },
+    });
+    expect(await server.request('tools/call', { name: 'docs_symbol', arguments: { name: 'a' } })).toMatchObject({
+      result: { content: [{ text: expect.stringContaining('a.ts') }] },
+    });
+  } finally {
+    await server.close();
+  }
+}, 30_000);
+
+it('answers what ran from the last run over an uncommitted edit, where no config is written', async () => {
+  rmSync(join(root, 'variance.config.json'));
+  const run = (duration: number): Promise<unknown> => {
+    const text = readFileSync(join(root, 'a.ts'), 'utf8');
+    return landRun(testCoverageFile(root), {
+      version: 3,
+      instrumentation: 'fixture',
+      commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+      tests: [{ file: 'a.test.ts', complete: true, start: Date.now() + 1_000, duration, preconditions: [] }],
+      modules: [{
+        file: 'a.ts',
+        sourceDigest: digestString(text),
+        instrumented: true,
+        blocks: [{ ordinal: 0, kind: 'module', digest: digestString(text), name: '', path: '', startLine: 1, endLine: 1, source: true, testFiles: ['a.test.ts'] }],
+      }],
+    }, root);
+  };
+  writeFileSync(join(root, 'a.test.ts'), "import './a.js';\n");
+  commit();
+  await run(1_000);
+  writeFileSync(join(root, 'a.ts'), 'export const a = 2;\n');
+  await run(7_000);
+  const server = connect();
+  try {
+    expect(await server.request('tools/call', { name: 'docs_slowest_tests', arguments: {} })).toMatchObject({
+      result: { content: [{ text: expect.stringMatching(/\b7(?:\.0+)? ?s\b/u) }] },
+    });
+  } finally {
+    await server.close();
+  }
+}, 30_000);
+
 it.each(['other.json', 'variance.config.json'])('refuses %s named by path when it is not there', (named) => {
   rmSync(join(root, 'variance.config.json'));
   const refused = spawnSync(process.execPath, [BIN, 'serve', '--config', named], { cwd: root, encoding: 'utf8', input: '' });
@@ -170,7 +235,7 @@ it('obeys the root\'s `daemon: false` from a folder that has no config', async (
 }, 20_000);
 
 it('keeps the checkout for a config that renders, beside its report tools', async () => {
-  await writeConfig(root);
+  await writeConfig(root, { daemon: true });
   writeFileSync(join(root, 'report.json'), JSON.stringify(REPORT));
   const server = connect();
   try {

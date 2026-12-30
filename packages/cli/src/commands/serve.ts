@@ -13,12 +13,12 @@ import {
 import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
 import { caughtUp, foundNothingAnswer, generationSourceIndex, keptCurrent, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
-import { FROM_MAINLINE, HELP, HELP_TOOLS, RECORDED, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
+import { HELP, HELP_TOOLS, RECORDED, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
 import { refreshViews } from '@variance-authority/sense/commit-runs';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Config } from '../config.js';
 import { costsSubject } from './ask-costs.js';
-import { measuredMainline } from './mainline-selected.js';
+import { mainlineAsked } from './serve-mainline.js';
 import { reviewSubject } from './ask-review.js';
 import { reportSource } from './report-source.js';
 
@@ -75,10 +75,6 @@ interface Bench {
   readonly review?: Reviewed;
   /** Why it could not be read, in the sentence `variance ask` prints for the same question. */
   readonly reviewRefused?: string;
-  /** The mainline's tracking ref and remote, selected when a question measured from it is asked and at no other time. */
-  readonly mainline?: { readonly ref: string; readonly remote: string };
-  /** Why none was selected, in the sentence `variance ask` prints for the same question. */
-  readonly mainlineRefused?: string;
   /** The line and commit the report was read from, when it came from the share. */
   readonly says?: string;
   /** `<kind> <name> at <commit>`: the line the report was read from, when it came from the share. */
@@ -92,9 +88,6 @@ const COMPARES_PREVIOUS = 'variance_diff';
 const REVIEWING: readonly ReviewTool[] = REVIEW_TOOLS;
 
 const SOURCE_QUESTIONS: ReadonlySet<string> = new Set(HELP_TOOLS.map((tool) => tool.name));
-
-/** The source questions measured from the mainline, which this host selects as `variance ask` does. */
-const MEASURED: ReadonlySet<string> = new Set(FROM_MAINLINE.map((tool) => tool.name));
 
 /**
  * One tool, over the half of the bench it is about.
@@ -118,15 +111,13 @@ function over<Inner>(
     run: (bench: Bench, input: Readonly<Record<string, unknown>>, invocation?): string => {
       const inner = half(bench);
       if (inner === undefined) throw new Error(typeof absent === 'string' ? absent : absent(bench));
-      // Set only for a question measured from the mainline, when none was selected.
-      if (bench.mainlineRefused !== undefined) throw new Error(bench.mainlineRefused);
       const previous = invocation?.previous === undefined ? undefined : half(invocation.previous);
       return tool.run(inner, input, {
         ...(previous === undefined ? {} : { previous }),
         ...(invocation?.tree === undefined ? {} : { tree: invocation.tree }),
         ...(invocation?.root === undefined ? {} : { root: invocation.root }),
         ...(invocation?.unseen === undefined ? {} : { unseen: invocation.unseen }),
-        ...(bench.mainline === undefined ? {} : { mainline: bench.mainline }),
+        ...(invocation?.mainline === undefined ? {} : { mainline: invocation.mainline }),
       });
     },
   }));
@@ -267,6 +258,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
     // reports; cloning a whole workspace reading on every successful call would
     // buy that comparison nothing.
     remember: (bench) => ({ report: structuredClone(bench.report), ...(bench.from === undefined ? {} : { from: bench.from }) }),
+    mainline: mainlineAsked(root),
     subject: async (asked, input) => {
       if (says !== undefined) {
         // A line's record does not change under its digest. The checkout's own
@@ -312,13 +304,6 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
           (refused: unknown) => ({ costsRefused: refused instanceof Error ? refused.message : String(refused) }),
         )
         : {};
-      // Selected per request, as `variance ask` selects it: the share or the remote's head can change.
-      const mainline = asked !== undefined && MEASURED.has(asked)
-        ? await measuredMainline(root).then(
-          (mainline) => ({ mainline }),
-          (refused: unknown) => ({ mainlineRefused: refused instanceof Error ? refused.message : String(refused) }),
-        )
-        : {};
       // Read for the window this call names, so a reversal made a minute ago is in it.
       const reviewing = REVIEWING.find((tool) => tool.name === asked);
       const review = reviewing !== undefined
@@ -332,7 +317,6 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
         ...(help === undefined ? {} : { help }),
         ...costs,
         ...review,
-        ...mainline,
         ...(says === undefined ? {} : { says }),
         ...(from === undefined ? {} : { from }),
       };
