@@ -3082,8 +3082,9 @@ download --pattern` reads them, and the failing files go where the command says
 records of one suite, the one the command runs: a file of another suite cannot
 run under it. A project that declares no suites has one record, and it is read
 the same way. A record of another commit, such as one a restored cache left in
-the artifact, is not read. A record that cannot be read ends the command, which
-names it: it may hold a failure.
+the artifact, is not read, and neither is the one record kept from before the
+project declared its suites. Any other record that cannot be read ends the
+command, which names it: it may hold a failure.
 
 A run with no record of its tests, such as a Rust one, takes the command whole,
 with neither:

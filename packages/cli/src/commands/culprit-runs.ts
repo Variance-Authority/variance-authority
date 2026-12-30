@@ -5,6 +5,7 @@ import { rm } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { firstParentChangesBetween, type CommitChange } from '@variance-authority/sense/checkout';
 import { recordedCommit } from '@variance-authority/sense/coverage';
+import { cachedSuite } from '@variance-authority/sense/record-location';
 import { recordedFailures, type RecordedFailure } from '@variance-authority/sense/recorded';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { OperatorError } from '../exit.js';
@@ -102,10 +103,12 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   const byFile = new Map<string, RecordedFailure>();
   let others = 0;
   try {
-    for (const file of got.files) {
-      // Suites, their names and the directories an artifact keeps all vary: only the record itself says which commit ran.
-      const at = await recordedCommit(file);
-      if (at !== undefined && at !== red) {
+    // Suites, their names and the directories an artifact keeps all vary: only the record itself says which commit ran.
+    const records = await Promise.all(got.files.map(async (file) => ({ file, suite: cachedSuite(file), at: await recordedCommit(file) })));
+    // A project keeps a record a suite or one of no suite, never both: a suite's from this commit makes the other an earlier run's.
+    const suited = records.some(({ suite, at }) => suite !== undefined && at === red);
+    for (const { file, suite, at } of records) {
+      if (at === undefined ? suited && suite === undefined : at !== red) {
         others += 1;
         continue;
       }
@@ -121,7 +124,7 @@ export async function failuresOf(root: string, { id, repo, red, going }: RedRun,
   } finally {
     await rm(got.dir, { recursive: true, force: true });
   }
-  const beside = others === 0 ? '' : ` (passed over ${others} of another commit)`;
+  const beside = others === 0 ? '' : ` (passed over ${others} of another run)`;
   const read = going === true ? `run ${id} still goes, and no test failed in the records named \`${pattern}\` it has so far${beside}: upload the failed job's record first, or give` : `run ${id} failed, and no test failed in its records named \`${pattern}\`${beside}: give`;
   if (byFile.size === 0) throw new OperatorError(`${read} the command that failed after \`--\`, without --records and {files}`);
   return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));

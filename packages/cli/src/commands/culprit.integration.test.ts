@@ -71,6 +71,25 @@ describe('variance culprit', () => {
     expect(ran).not.toContain(OTHER);
   });
 
+  it.each([
+    ['names no commit', [{ ...passed, ended: 'failed' }]],
+    ['cannot be read', 'unreadable'],
+  ] as const)("answers from a suite's record alone when the one left from before the project declared suites %s", async (_, undeclared) => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const { out, ran } = await ask(made, [failed], { undeclared });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(ran).not.toContain(OTHER);
+  });
+
+  it("reads the record of a project that declares no suites beside a retired suite's", async () => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const { out, ran } = await ask(made, [failed], { layout: '', uncommitted: true, leftover: [{ ...passed, ended: 'failed' }] });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(ran).not.toContain(OTHER);
+  });
+
   it('reads a record made where git gave no commit', async () => {
     const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
     const { out } = await ask(made, [failed], { uncommitted: true });

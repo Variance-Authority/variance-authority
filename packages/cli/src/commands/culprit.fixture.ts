@@ -59,6 +59,8 @@ export interface Over extends Partial<ParsedCulprit> {
   readonly unrecorded?: boolean;
   /** The run's tests ran where git gave no commit, such as a container without the checkout's `.git`. */
   readonly uncommitted?: boolean;
+  /** What a cache kept from before the project declared suites holds as its one record: cases with no commit named, or a file that cannot be read. */
+  readonly undeclared?: readonly RanCase[] | 'unreadable';
   /** Whether a second shard's record was cut short. */
   readonly truncated?: boolean;
   /** The first word of the `gh` call that fails. */
@@ -127,7 +129,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, layout, leftover, unrecorded, uncommitted, truncated, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, layout, leftover, unrecorded, uncommitted, undeclared, truncated, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -140,18 +142,16 @@ export function culpritFixture() {
         await writeFile(join(dir, 'notes.txt'), '');
         if (unrecorded !== true) await recorded(dir, uncommitted === true ? undefined : commits.at(-1)!, cases, { crashed, layout });
         if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, { shard: 1, layout });
-        if (truncated === true) {
-          const cut = join(dir, 'variance-shard-unit-1', 'key', layout ?? 'suites/unit', 'coverage.bin');
-          await mkdir(dirname(cut), { recursive: true });
-          await writeFile(cut, 'unreadable');
-        }
+        const unreadable = async (...at: readonly string[]) => {
+          await mkdir(join(dir, ...at), { recursive: true });
+          await writeFile(join(dir, ...at, 'coverage.bin'), 'unreadable');
+        };
+        if (truncated === true) await unreadable('variance-shard-unit-1', 'key', layout ?? 'suites/unit');
+        if (undeclared === 'unreadable') await unreadable('variance-shard-unit-0', 'key');
+        else if (undeclared !== undefined) await recorded(dir, undefined, undeclared, { layout: '' });
         for (const old of leftover === undefined ? [] : ['', 'suites/unit']) await recorded(dir, commits[0]!, leftover!, { shard: 2, layout: old });
-        if (leftover !== undefined) {
-          // A record of main another version of the CLI fetched into the same cache.
-          const fetched = join(dir, 'variance-shard-unit-2', 'key', 'share', 'read', 'unit', commits[0]!, 'coverage.bin');
-          await mkdir(dirname(fetched), { recursive: true });
-          await writeFile(fetched, 'unreadable');
-        }
+        // A record of main another version of the CLI fetched into the same cache.
+        if (leftover !== undefined) await unreadable('variance-shard-unit-2', 'key', 'share', 'read', 'unit', commits[0]!);
         return { stdout: '' };
       }
       const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure', ...facts };
