@@ -74,6 +74,7 @@ struct Held<'a> {
     /// The tests that last ran before the commit the record landed at.
     #[serde(rename = "unrunAtHead")]
     unrun: Vec<&'a str>,
+    unentered: Vec<String>,
     /// Whether a test was measured from another commit than the record's.
     stands: bool,
     #[serde(rename = "staleIndex", skip_serializing_if = "Option::is_none")]
@@ -152,6 +153,7 @@ pub(super) struct Told<'a> {
     pub(super) notes: Vec<String>,
     pub(super) probes: Option<Positioned<'a>>,
     pub(super) readings: Vec<Reading>,
+    pub(super) unentered: Vec<String>,
     pub(super) stale: Vec<String>,
     /// The changed files neither the record nor the graph holds.
     pub(super) unread: Vec<String>,
@@ -186,7 +188,7 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 }
 
 pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec<Selected<'a>>)) -> Option<(String, String)> {
-    let Told { at, commit, has_coverage, format, job, tree, changed, journal_paths, mut notes, probes, mut readings, stale, unread, install, declined, ignored, own, local, leg, stands, stale_index } = told;
+    let Told { at, commit, has_coverage, format, job, tree, changed, journal_paths, mut notes, probes, mut readings, mut unentered, stale, unread, install, declined, ignored, own, local, leg, stands, stale_index } = told;
     let (mut whole, mut incomplete, entered) = found;
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));
@@ -223,11 +225,12 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
         entered.sort_by(|a, b| code_unit(a.test, b.test));
     }
     let mut imported = HashSet::new();
-    let mut unheld = Vec::new();
+    let (mut unheld, mut may_have_entered) = (Vec::new(), false);
     if !job {
         let held: HashSet<_> = whole.iter().chain(&incomplete).copied().chain(kept).collect();
         let (mut reached, others, note) = imports::unrecorded(tree, from, &held);
         notes.extend(note);
+        may_have_entered = !reached.is_empty();
         let passed: HashSet<_> = local.held.iter().map(String::as_str).collect();
         left = others;
         left.extend(reached.iter().map(|one| one.test).filter(|test| passed.contains(test)));
@@ -243,6 +246,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
     skip.extend(left);
     skip.sort_unstable_by(|a, b| code_unit(a, b));
     skip.dedup();
+    if may_have_entered || recorded.entered + incomplete.len() + tests_left + mainline.added.len() + leg.as_ref().map_or(0, |asked| asked.unrun.len()) > 0 { unentered.clear() }
     incomplete.retain(|test| !mainline.added.contains(test));
     if !unread.is_empty() {
         if let Some(why) = stale_index {
@@ -393,6 +397,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
                 unheld: sorted(unheld),
                 job,
                 unrun,
+                unentered,
                 stands,
                 stale_index,
                 placed,

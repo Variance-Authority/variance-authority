@@ -272,8 +272,13 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 - **Read the first stderr line.** `variance-authority: selected N of M` is the
   run you asked for. `declined:` means a file the suite names in `before` changed
   and every file ran; the reason follows it. `selected none of M, so none of them runs:
-  the change reached none of them` means the edit reached no recorded test: a
-  type or comment edit, or a file no test ran. Ending `N test files are left for
+  the change reached none of them` means no test is left to run for the edit: a
+  type or comment edit, a file no test ran, a branch no test enters, or an edit
+  whose tests already passed over it. When no test entered an edit that changes
+  what a function does, in a file the record holds, a line below
+  it, `this suite's record holds no test that entered the change to <file>`,
+  names the file and the `variance covering --since` command that lists the
+  lines no test covers. Ending `N test files are left for
   a later run` instead, a leg left them, and the lines below name the run that takes them. That run passes, with nothing run. A run that
   found no test file at all has nothing to select from and fails: check
   `testMatch` and the working directory.
