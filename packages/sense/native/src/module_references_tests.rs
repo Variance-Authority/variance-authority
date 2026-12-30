@@ -3,6 +3,7 @@ use super::used_within;
 fn within(text: &str, wrote: u32) -> Vec<[u32; 2]> {
     let mut found = used_within("a.ts", text, |line| line == wrote).unwrap();
     found.sort_unstable();
+    found.dedup();
     found
 }
 
@@ -23,4 +24,26 @@ fn follows_a_member_of_the_class_and_a_value_given_later() {
 fn takes_the_name_the_scope_binds() {
     let text = "const one = 1;\nfunction first(one) {\n  return one;\n}\n";
     assert_eq!(within(text, 3), [[2, 2]]);
+}
+
+#[test]
+fn takes_every_member_where_this_is_read_without_a_name() {
+    for read in ["this[\"b\"]()", "this[name]()", "(({ b }) => b())(this)"] {
+        let text = format!("class One {{\n  a() {{ return {read}; }}\n  b() {{}}\n}}\nconst apart = 2;\n");
+        assert_eq!(within(&text, 2), [[2, 2], [3, 3]], "{read}");
+    }
+}
+
+#[test]
+fn follows_a_member_of_an_object_literal() {
+    let text = "export const one = {\n  a() { return this.b(); },\n  b() {},\n  c() {},\n};\n";
+    assert_eq!(within(text, 2), [[3, 3]]);
+}
+
+#[test]
+fn follows_a_member_the_class_inherits() {
+    for read in ["this.b()", "super.b()"] {
+        let text = format!("class Base {{\n  b() {{}}\n}}\nclass One extends Base {{\n  a() {{ return {read}; }}\n}}\n");
+        assert_eq!(within(&text, 5), [[1, 3], [4, 4]], "{read}");
+    }
 }
