@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -58,30 +58,46 @@ async function asked(worktree: string, file = 'src/total.ts') {
     .catch((error: unknown) => ({ refused: String(error) }));
 }
 
-/** The answer names each test file of `tests` once, and `says` neither claims an old ledger nor leaves out the mainline commit. */
-function readBeside(answer: Awaited<ReturnType<typeof asked>>, tests: readonly string[], commit: string) {
-  expect(answer).toMatchObject({ source: { commit } });
+/**
+ * The answer names the test files `tests` and no other, the first by its one case, from the record `by` names:
+ * the mainline's at `commit`, or this checkout's own, whose note says it keeps no ledger.
+ */
+function answered(answer: Awaited<ReturnType<typeof asked>>, tests: readonly string[], by: { readonly mainline: string } | 'own') {
+  expect(answer).not.toHaveProperty('refused');
   if ('refused' in answer) return;
-  expect([...new Set(answer.tests?.map((test) => test.file))]).toEqual(tests);
-  expect(answer.tests?.filter((test) => test.file === tests[0])).toHaveLength(1);
-  expect(answer.source?.says).not.toMatch(/before checkouts kept a ledger/);
-  expect(answer.source?.says).toContain(commit.slice(0, 9));
+  expect(answer.files?.map(({ file }) => file)).toEqual(tests);
+  // Its one case, read from one record alone.
+  expect(answer.files?.[0]).toMatchObject({ cases: 1, of: 1 });
+  if (by === 'own') {
+    expect(answer.source).toMatchObject({ from: 'checkout', says: expect.stringMatching(/keeps no ledger: its first run was laid on no base/) });
+    return;
+  }
+  expect(answer).toMatchObject({ at: by.mainline, source: { from: 'mainline' } });
+  expect(answer.source?.says).toContain(`at ${by.mainline.slice(0, 12)}, because this checkout's own, which keeps no ledger, never loaded the file`);
 }
 
 it('a first run under other probes than the mainline record, of one test file, still leaves the mainline answering the files it did not load', async () => {
   const { origin, first } = await gitPublished(home);
   const { worktree, own } = await worktreeOf(origin);
+  await writeFile(join(worktree, 'notes.md'), 'an edit no test reads\n');
+  await git(worktree, 'add', 'notes.md');
+  await git(worktree, 'commit', '--quiet', '-m', 'an edit no test reads');
+  const head = (await git(worktree, 'rev-parse', 'HEAD')).trim();
   expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
   expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });
-  await ranOther(own, worktree, first, 'next-probes');
+  await ranOther(own, worktree, head, 'next-probes');
   expect(await readOwnLayer(own)).toBeUndefined();
 
-  readBeside(await asked(worktree), ['test/total.test.ts'], first);
-  // A file the run here entered is answered by its own row.
-  readBeside(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], first);
+  const answer = await asked(worktree);
+  answered(answer, ['test/total.test.ts'], { mainline: first });
+  // It ran where the mainline ran it, not where this checkout ran its own.
+  expect(answer).toMatchObject({ ran: { stands: [{ commit: first, tests: ['test/total.test.ts'] }] } });
+  expect(head).not.toBe(first);
+  // A file the run here entered is answered by the own record alone.
+  answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');
   // The question wrote nothing: the next run under the new probes lands on the checkout's record.
   await ranOther(own, worktree, first, 'next-probes');
-  readBeside(await asked(worktree), ['test/total.test.ts'], first);
+  answered(await asked(worktree), ['test/total.test.ts'], { mainline: first });
 });
 
 it('a first run before any mainline record is kept, of one test file, still leaves the mainline record fetched later answering the files it did not load', async () => {
@@ -96,8 +112,8 @@ it('a first run before any mainline record is kept, of one test file, still leav
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
   expect(await suiteBase(worktree, { env: LOCAL, fetch: 'always' })).toMatchObject({ from: 'own' });
 
-  readBeside(await asked(worktree), ['test/total.test.ts'], first);
-  readBeside(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], first);
+  answered(await asked(worktree), ['test/total.test.ts'], { mainline: first });
+  answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');
 });
 
 it('a test file the mainline record holds and this checkout deleted is not named, and a file no record holds is still refused as unloaded', async () => {
@@ -112,5 +128,19 @@ it('a test file the mainline record holds and this checkout deleted is not named
   await ranOther(own, worktree, head, 'next-probes');
 
   expect(await asked(worktree)).toMatchObject({ refused: expect.stringMatching(/is not in the index at/) });
-  readBeside(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], first);
+  answered(await asked(worktree, 'src/probed.ts'), ['test/other.test.ts'], 'own');
+});
+
+it('a file the first run did not load, edited here since the mainline ran it, is framed by the mainline record\'s own text of it', async () => {
+  const { origin, first } = await gitPublished(home);
+  const { worktree, own } = await worktreeOf(origin);
+  expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
+  expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });
+  await ranOther(own, worktree, first, 'next-probes');
+  await appendFile(join(worktree, 'src/total.ts'), '// a line the mainline never ran\n');
+
+  const answer = await asked(worktree);
+  answered(answer, ['test/total.test.ts'], { mainline: first });
+  // The mainline's snapshot maps the edited text onto the one it ran; the own record holds no text of the file to map it by.
+  expect(answer).toMatchObject({ frame: 'mapped' });
 });

@@ -21,7 +21,7 @@ import type { LastFetched, RecordOrigin } from '@variance-authority/sense/mainli
 import type { OwnLayer } from '@variance-authority/sense/record-location';
 import type { Repin } from '@variance-authority/sense/job-record';
 import type { Env } from '../share-lines.js';
-import { checkoutRead } from './checkout-read.js';
+import { besideRead, checkoutRead } from './checkout-read.js';
 import { mainlineBase, mainlineMissed, mainlineRead, mainlineReading, primaryRead, type MainlineAsk, type MainlineMissed, type MainlineRecord } from './mainline-base.js';
 import { recordHeld } from './mainline-selected.js';
 import { namedSuite, recordedSuite } from './suite-record.js';
@@ -165,12 +165,7 @@ export async function recordedOrMainline(
     const pinned = base.layer?.pinned === undefined ? {} : { pinned: base.layer.pinned };
     return { at: base.file, held: true, origin: 'own', ...selected, ...pinned, source: { from: 'checkout', says: await checkoutRead(suite, request.root, base) } };
   }
-  if (base.from === 'mainline') {
-    const read = base.mainline;
-    const distance = read.distance === undefined ? {} : { distance: read.distance };
-    const pinned = { mainline: read.mainline, commit: read.commit, ...(read.partial === true ? { partial: true as const } : {}) };
-    return { at: read.coverage, held: true, origin: 'mainline', ...selected, pinned, source: { from: 'mainline', mainline: read.mainline, ...distance, says: mainlineRead(read) } };
-  }
+  if (base.from === 'mainline') return mainlineFound(base.mainline, selected, mainlineRead(base.mainline));
   const mainline = base.missed?.mainline === undefined ? {} : { mainline: base.missed.mainline };
   if (base.from === 'primary') {
     const missed = base.missed === undefined ? {} : { missed: base.missed };
@@ -178,6 +173,32 @@ export async function recordedOrMainline(
   }
   if (base.missed === undefined) return { at: base.file, held: false, ...selected };
   return { at: base.file, held: false, ...selected, source: { ...mainline, says: mainlineMissed(base.missed) }, missed: base.missed };
+}
+
+/** A mainline record as the record a reader was given, with the note `says` on whose it is. */
+function mainlineFound(read: MainlineRecord, selected: Pick<FoundRecord, 'suite' | 'fetchCommand'>, says: string): FoundRecord {
+  const distance = read.distance === undefined ? {} : { distance: read.distance };
+  const pinned = { mainline: read.mainline, commit: read.commit, ...(read.partial === true ? { partial: true as const } : {}) };
+  return { at: read.coverage, held: true, origin: 'mainline', ...selected, pinned, source: { from: 'mainline', mainline: read.mainline, ...distance, says } };
+}
+
+/**
+ * The mainline record a question asks instead of this checkout's own, when
+ * `found` is a record of the checkout's own that keeps no ledger: its first run
+ * was laid on no base, so it holds only the test files that ran here, and a file
+ * none of them loaded is the mainline's to answer. It is the record `suiteBase`
+ * would have read had this checkout run nothing, as this machine holds it:
+ * nothing is fetched for it. Absent for any other record, and when the machine
+ * holds no mainline record of the suite.
+ */
+export async function mainlineBeside(root: string, found: FoundRecord): Promise<FoundRecord | undefined> {
+  if (found.origin !== 'own' || found.suite === undefined) return undefined;
+  const { readOwnLayer, testCoverageFile } = await import('@variance-authority/sense/record-location');
+  if ((await readOwnLayer(testCoverageFile(root, { suite: found.suite }))) !== undefined) return undefined;
+  const { declared } = await namedSuite(root, found.suite);
+  const read = await mainlineBase(root, declared, { fetch: 'never' });
+  if (read === undefined || 'miss' in read) return undefined;
+  return mainlineFound(read, { suite: read.suite }, besideRead(read.suite, read));
 }
 
 /**

@@ -5,14 +5,17 @@
  * far HEAD has moved from it; in record terms, which tests this checkout ran
  * itself, over which state. Every other test is read from the milestone.
  *
- * The record's ledger (`own-layer.ts` in sense) holds both. A record laid
- * before there was a ledger holds neither, and the note says only whose
- * record it is.
+ * The record's ledger (`own-layer.ts` in sense) holds both. A record with
+ * no ledger holds neither: its first run was laid on no base, or before
+ * checkouts kept one. The note then says only whose record it is; a file
+ * such a record never loaded is asked of the mainline's instead
+ * (`covering-beside.ts`), and {@link besideRead} says so.
  */
 
 import type { OwnLayer, OwnState } from '@variance-authority/sense/record-location';
 import type { Repin, RepinRefusal } from '@variance-authority/sense/job-record';
 import { ask, countPast } from '../clone-cut.js';
+import type { MainlineRecord } from './mainline-base.js';
 
 /** Test files a state lists by name; past it, a count. */
 const LISTED = 20;
@@ -25,8 +28,8 @@ export async function checkoutRead(
   const { layer, repin } = base;
   const head = `record of "${suite}": read from this checkout's own`;
   if (layer === undefined) {
-    return `${head}, which its runs landed on the base the first of them was laid on; ` +
-      "it was laid before checkouts kept a ledger, so which of its tests ran here is not known";
+    return `${head}, which keeps no ledger: its first run was laid on no base, or before checkouts kept one, ` +
+      'so which of its tests ran here is not known';
   }
   const pinned = layer.pinned;
   const tests = layer.ran.flatMap((state) => state.files).length;
@@ -45,6 +48,12 @@ export async function checkoutRead(
   const offHead = await elsewhere;
   return `${head}, ${over}${moved}; ${String(tests)} test file(s) ran here, every other is the mainline's: ` +
     statesRead(layer.ran, offHead) + casedRead;
+}
+
+/** The note for a file asked of the mainline record `beside`, because this checkout's own, which keeps no ledger, never loaded it. */
+export function besideRead(suite: string, beside: Pick<MainlineRecord, 'mainline' | 'commit'>): string {
+  return `record of "${suite}": read from mainline ${beside.mainline} at ${short(beside.commit)}, because this checkout's own, ` +
+    'which keeps no ledger, never loaded the file; the test files the own record ran here are not read from it';
 }
 
 /**
