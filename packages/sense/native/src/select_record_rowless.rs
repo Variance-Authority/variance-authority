@@ -2,6 +2,7 @@
 
 // compass: variance-authority.reach
 
+use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -337,13 +338,13 @@ impl<'r> Held<'r> {
             if self.tree.imported_as_asset(file) {
                 self.tree.importers_until(file, |kind| kind == "asset", |other, trail| {
                     if !self.tree.imported_as_asset(other) {
-                        self.meet(&mut walk, state, other, reached(trail, &seed, None, None));
+                        self.meet(&mut walk, state, other, || reached(&trail(), &seed, None, None));
                     }
                     false
                 });
             } else if !rowed.contains(file) {
                 self.tree.importers_until(file, |kind| kind != "type", |other, trail| {
-                    self.meet(&mut walk, state, other, reached(trail, &seed, Some(file), None))
+                    self.meet(&mut walk, state, other, || reached(&trail(), &seed, Some(file), None))
                 });
             }
         }
@@ -351,10 +352,10 @@ impl<'r> Held<'r> {
         whole.sort_unstable_by(|a, b| code_unit(a, b));
         for file in whole {
             let at = |trail: &[&str]| reached(trail, &None, Some(file), Some(file));
-            if !self.tree.holds(file) || self.meet(&mut walk, state, file, at(&[file])) {
+            if !self.tree.holds(file) || self.meet(&mut walk, state, file, || at(&[file])) {
                 continue;
             }
-            self.tree.importers_until(file, |kind| kind != "type", |other, trail| self.meet(&mut walk, state, other, at(trail)));
+            self.tree.importers_until(file, |kind| kind != "type", |other, trail| self.meet(&mut walk, state, other, || at(&trail())));
         }
         if walk.failed {
             return None;
@@ -430,7 +431,8 @@ impl<'r> Held<'r> {
     }
 
     /// Take the tests an importer answers with; false when the walk has to go past it.
-    fn meet(&self, walk: &mut Walk, state: &mut Selection<'_, 'r>, file: &str, entry: Rc<Reached>) -> bool {
+    fn meet(&self, walk: &mut Walk, state: &mut Selection<'_, 'r>, file: &str, entry: impl FnOnce() -> Rc<Reached>) -> bool {
+        let entry = LazyCell::new(entry);
         let test = self.test(file);
         let rows = [self.rows(file), &self.built(file)].concat();
         walk.reached.extend(test.map(|&test| (test, Rc::clone(&entry))));

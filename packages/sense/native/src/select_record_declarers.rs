@@ -2,6 +2,7 @@
 
 // compass: variance-authority.reach
 
+use std::cell::LazyCell;
 use std::rc::Rc;
 
 use super::super::regions::Selection;
@@ -16,10 +17,13 @@ impl<'r> Held<'r> {
         for &target in targets {
             let lead = if target == file { &[][..] } else { &[file][..] };
             self.tree.importers_until(target, |kind| kind == "depends", |other, trail| {
-                let trail = [lead, trail].concat();
-                let entry = reached(&trail, &seed, None, None);
+                if self.tree.imported_as_asset(other) {
+                    return false;
+                }
+                let trail = LazyCell::new(|| [lead, &trail()].concat());
+                let entry = LazyCell::new(|| reached(&trail, &seed, None, None));
                 let governs = self.built.known_as(other).any(|name| self.unmeasured.contains(name));
-                if self.tree.imported_as_asset(other) || self.meet(walk, state, other, Rc::clone(&entry)) || governs {
+                if self.meet(walk, state, other, || Rc::clone(&entry)) || governs {
                     return false;
                 }
                 for name in self.built.known_as(other) {
@@ -30,8 +34,10 @@ impl<'r> Held<'r> {
                     return false;
                 }
                 self.tree.importers_until(other, |kind| kind != "type", |next, rest| {
-                    let trail = [&trail[..], &rest[1..]].concat();
-                    self.meet(walk, state, next, reached(&trail, &seed, Some(other), None))
+                    self.meet(walk, state, next, || {
+                        let trail = [&trail[..], &rest()[1..]].concat();
+                        reached(&trail, &seed, Some(other), None)
+                    })
                 });
                 false
             });

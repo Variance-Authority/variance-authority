@@ -123,12 +123,12 @@ impl RuntimeTree {
     }
 
     /// The files that import `seed` over the edges `through` takes, nearest first, each with the
-    /// way to it; one that `answers` is not walked past.
-    pub(crate) fn importers_until(
-        &self,
+    /// way to it on demand; one that `answers` is not walked past.
+    pub(crate) fn importers_until<'a>(
+        &'a self,
         seed: &str,
         through: impl Fn(&str) -> bool,
-        mut answers: impl FnMut(&str, &[&str]) -> bool,
+        mut answers: impl FnMut(&'a str, &dyn Fn() -> Vec<&'a str>) -> bool,
     ) {
         let graph = &self.tree.graph;
         let Some(seed) = graph.id(seed) else { return };
@@ -136,7 +136,7 @@ impl RuntimeTree {
         let mut via: HashMap<u32, Option<u32>> = HashMap::from([(seed, None)]);
         let mut queue = VecDeque::from([seed]);
         while let Some(at) = queue.pop_front() {
-            if at != seed {
+            if at != seed && answers(graph.path(at), &|| {
                 let mut trail = vec![graph.path(at)];
                 let mut step = at;
                 while let Some(from) = via[&step] {
@@ -144,9 +144,9 @@ impl RuntimeTree {
                     step = from;
                 }
                 trail.reverse();
-                if answers(graph.path(at), &trail) {
-                    continue;
-                }
+                trail
+            }) {
+                continue;
             }
             for edge in rows.of(at) {
                 let next = rows.target[edge];
