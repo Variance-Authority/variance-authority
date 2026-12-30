@@ -3449,8 +3449,8 @@ exactly the case where there is no body to read it out of. It names the config's
 `project`, so two configs gating one pull request keep a comment each.
 `--cleared` prints what a poster writes over its previous docket once a later run
 finds nothing to review, and is apart from the render for the same reason.
-`--did-not-run` prints what a poster writes after a run that exited `2`: no
-verdict was reached, there is nothing to accept, and `--run-url` links the job
+`--did-not-run` prints what a poster writes after a run that did not happen, such as one that
+exited `2`: no verdict was reached, there is nothing to accept, and `--run-url` links the job
 whose log says why. Exit `0`
 means *this rendered*, never *the run was clean* — the verdict belongs to `run`,
 which already decided it.
@@ -4213,8 +4213,8 @@ variance comment --config variance.config.json --marker
 That prints the invisible marker the rendered body embeds, and nothing else. It
 names the config's `project`, so each config's poster finds its own comment.
 `--cleared` prints the text to replace that comment with when the render comes
-back empty, and `--did-not-run` the text to replace it with when the run exited
-`2` and there is no report to render.
+back empty, and `--did-not-run` the text to replace it with when the run did
+not happen and there is no report to render.
 Finding a previous comment by it and updating that comment — rather than adding
 one per run — is the whole of the "one comment, updated in place" rule; on
 Bitbucket that is a `GET` of

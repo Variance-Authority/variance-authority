@@ -4,10 +4,10 @@ import { OperatorError } from './exit.js';
 
 /**
  * `marker`: the line a poster finds its comment by. `cleared`: what a clean run
- * leaves in a docket's place. `did-not-run`: what a run that exited `2` leaves.
+ * leaves in a docket's place. `did-not-run`: what a run that did not happen leaves.
  */
 const PRINTS = ['marker', 'cleared', 'did-not-run'] as const;
-export type CommentPrint = (typeof PRINTS)[number];
+type CommentPrint = (typeof PRINTS)[number];
 
 export interface ParsedComment {
   readonly command: 'comment';

@@ -127,7 +127,8 @@ inputs:
   comment:
     description: >-
       Post the docket to the pull request: one comment for the config's
-      `project`, updated in place.
+      `project`, updated in place. A run that did not happen leaves one that
+      says so and links the job.
     required: false
     default: 'true'
 
@@ -466,9 +467,9 @@ runs:
         if $VARIANCE_COMMAND "${args[@]}"; then code=0; else code=$?; fi
 
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
-        # A 0 or a 1 is a verdict, and only a run that happened gives one. The
-        # steps below ask this and never the code: a step that did not run leaves
-        # no output, and GitHub reads a missing one as equal to '0'.
+        # A 0 or a 1 is a verdict, and only a run that happened gives one. A
+        # step below that needs only that asks this and not the code: a step that
+        # did not run leaves no output, and GitHub reads a missing one as '0'.
         if [ "$code" = 0 ] || [ "$code" = 1 ]; then echo "happened=true" >> "$GITHUB_OUTPUT"; fi
         # What the code means: under the flag a change is 0, and a 1 is a hole.
         echo "exit-zero-on-changes=$VARIANCE_EXIT_ZERO_ON_CHANGES" >> "$GITHUB_OUTPUT"
@@ -694,9 +695,7 @@ runs:
             echo "::warning::the comment for a run that did not happen could not be written, so the pull request does not say so; the config could not be read, or this CLI is older than the action"
             exit 0
           fi
-          # shellcheck disable=SC2086
-          marker=$($VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --marker)
-          echo "marker=$marker" >> "$GITHUB_OUTPUT"
+          echo "marker=$(head -n 1 "$RUNNER_TEMP/variance-comment.md")" >> "$GITHUB_OUTPUT"
           exit 0
         fi
 

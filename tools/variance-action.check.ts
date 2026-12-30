@@ -23,7 +23,7 @@ const WORKFLOW = join(ROOT, '.github/workflows/variance.yml');
 
 describe('the variance action', () => {
   it('keeps the store an accepting run promoted, whatever the comparison after it found', async () => {
-    const keep = await conditionOf('what the host keeps');
+    const keep = conditionOf('what the host keeps');
 
     expect(keep).toContain("(inputs.accept == 'true' || steps.tick.outputs.accept == 'true')");
     expect(keep).toContain("steps.promote.outcome == 'success'");
@@ -31,11 +31,11 @@ describe('the variance action', () => {
   });
 
   it('promotes as the step the keep step reads', async () => {
-    expect(await conditionOf('id: promote')).toBe("${{ inputs.accept == 'true' || steps.tick.outputs.accept == 'true' }}");
+    expect(conditionOf('promote')).toBe("${{ inputs.accept == 'true' || steps.tick.outputs.accept == 'true' }}");
   });
 
   it('reads a tick only where it was asked to, on the pull request the tick belongs to', async () => {
-    expect(await conditionOf('id: tick')).toBe("${{ inputs.tick-to-accept == 'true' && github.event_name == 'pull_request' }}");
+    expect(conditionOf('tick')).toBe("${{ inputs.tick-to-accept == 'true' && github.event_name == 'pull_request' }}");
   });
 
   it('reads the tick before it promotes, and names the person in what it records', async () => {
@@ -60,8 +60,8 @@ describe('the variance action', () => {
   });
 
   it('keeps the accept even when a step after the gate failed', async () => {
-    expect(await conditionOf('what the host keeps')).toMatch(/^\$\{\{ !cancelled\(\) && /);
-    expect(await conditionOf('id: saved')).toMatch(/^\$\{\{ !cancelled\(\) && /);
+    expect(conditionOf('what the host keeps')).toMatch(/^\$\{\{ !cancelled\(\) && /);
+    expect(conditionOf('saved')).toMatch(/^\$\{\{ !cancelled\(\) && /);
   });
 
   it('lets the gate finish, so the keep step runs after a red comparison', async () => {
@@ -87,7 +87,7 @@ describe('the sweep', () => {
     try {
       const fake = join(at, 'variance');
       await writeFile(fake, `#!/bin/bash\nprintf '%s\\n' "$@" > "${at}/said"\n`, { mode: 0o755 });
-      execFileSync('/bin/bash', ['-c', await runBlock('variance run')], {
+      execFileSync('/bin/bash', ['-c', runBlock('variance run')], {
         env: {
           ...process.env,
           VARIANCE_COMMAND: fake,
@@ -174,7 +174,7 @@ describe('the docket a tick needs', () => {
         `#!/bin/bash\nwhile [ $# -gt 0 ]; do if [ "$1" = --to-accept ]; then printf %s "$2" > "${at}/said"; fi; shift; done\n`,
         { mode: 0o755 },
       );
-      execFileSync('/bin/bash', ['-c', await runBlock('render the docket')], {
+      execFileSync('/bin/bash', ['-c', runBlock('render the docket')], {
         env: {
           ...process.env,
           VARIANCE_HAPPENED: 'true',

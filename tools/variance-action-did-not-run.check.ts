@@ -1,11 +1,10 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { commentMarker } from '@variance-authority/cli';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
-import { ACTION, conditionOf, ROOT, runScript } from './variance-action-steps.ts';
+import { ACTION, actionAt, conditionOf, ROOT, runBlock, runScript, stepOf, WORKSPACE } from './variance-action-steps.ts';
 
 /**
  * What the pull request says after a run that did not happen.
@@ -14,19 +13,6 @@ import { ACTION, conditionOf, ROOT, runScript } from './variance-action-steps.ts
  * its comment steps in order, each only when its `if:` holds for the job so far,
  * with the built CLI and against a local GitHub that keeps the comments in memory.
  */
-
-interface Step {
-  readonly id?: string;
-  readonly name?: string;
-  readonly if?: string;
-  readonly env?: Readonly<Record<string, string>>;
-  readonly run?: string;
-}
-
-interface Action {
-  readonly inputs: Readonly<Record<string, { readonly default?: string }>>;
-  readonly runs: { readonly steps: readonly Step[] };
-}
 
 /** How far the job got before the comment. */
 interface Job {
@@ -76,7 +62,7 @@ afterEach(async () => {
 
 /** Runs the action's run step, when the job reached it, and the steps that render and post the comment. */
 async function comment(job: Job): Promise<string> {
-  const action = parse(await readFile(ACTION, 'utf8')) as Action;
+  const action = actionAt(ACTION);
   const { steps } = action.runs;
   const command = join(at, 'variance');
   const refused = job.old === true ? '[[ " $* " != *" --did-not-run "* ]] || exit 2\n' : '';
@@ -102,17 +88,16 @@ async function comment(job: Job): Promise<string> {
       .replace(/^\$\{\{|\}\}$/gu, '')
       .replace(/\b(?:inputs|steps|github|job)\.[\w.-]+/gu, (path) => JSON.stringify(read(path)))
       .replace(new RegExp(String.raw`${value}\s*([=!])=\s*${value}`, 'gu'), (_, left, sign, right) => `${sign === '!' ? '!' : ''}same(${left}, ${right})`);
-    return new Function('same', 'cancelled', 'success', `return ${js}`)(same, () => false, () => job.failed !== true);
+    return new Function('same', 'cancelled', 'success', `return ${js}`)(same, () => false, () => !failed);
   };
 
-  const workspace = join(ROOT, 'work', 'repository');
   let printed = '';
+  let failed = job.failed === true;
   for (const id of [...(job.run === undefined ? [] : ['run']), 'render', 'post']) {
-    const step = steps.find((one) => one.id === id);
-    if (step === undefined) throw new Error(`the action has no step ${id}`);
+    const step = stepOf(id);
     if (id !== 'run') {
       const condition = step.if ?? 'success()';
-      if (job.failed === true && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
+      if (failed && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
       if (evaluate(condition) !== true) continue;
     }
     const env = Object.fromEntries(
@@ -120,10 +105,7 @@ async function comment(job: Job): Promise<string> {
     );
     const output = join(at, 'output');
     await writeFile(output, '');
-    const script = (step.run ?? '')
-      .replaceAll('${{ github.action_path }}', dirname(ACTION))
-      .replaceAll('${{ github.workspace }}', workspace);
-    const ran = await runScript(script, {
+    const ran = await runScript(runBlock(id), {
       cwd: at,
       env: {
         PATH: process.env['PATH'],
@@ -134,12 +116,12 @@ async function comment(job: Job): Promise<string> {
         GITHUB_REPOSITORY: 'o/r',
         GITHUB_RUN_ID: '99',
         GITHUB_SERVER_URL: 'https://github.test',
-        GITHUB_WORKSPACE: workspace,
+        GITHUB_WORKSPACE: WORKSPACE,
         RUNNER_TEMP: at,
       },
     });
     printed += ran.printed;
-    if (ran.status !== 0) throw new Error(`step ${id} exited ${ran.status}: ${printed}`);
+    if (ran.status !== 0) failed = true;
     const lines = (await readFile(output, 'utf8')).split('\n').filter((line) => line.includes('='));
     outputs[id] = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
   }
@@ -212,6 +194,19 @@ describe('a run that did not happen', () => {
     expect(pull.comments).toEqual([]);
   });
 
+  it('leaves the comment alone when the docket of a run that happened could not be rendered', async () => {
+    await reported('changed');
+    await comment({ run: 1 });
+    const [{ body }] = pull.comments as [{ body: string }];
+
+    await rm(join(at, 'report.json'));
+    // The same job used the action for another suite first, and its docket is still in the runner's folder.
+    await writeFile(join(at, 'variance-comment.md'), 'the docket of another suite');
+    await comment({ run: 1 });
+
+    expect(pull.comments.map((one) => one.body)).toEqual([body]);
+  });
+
   it('warns and posts nothing on a CLI older than the action, which v1 moves ahead of', async () => {
     const printed = await comment({ run: 2, old: true });
 
@@ -221,8 +216,8 @@ describe('a run that did not happen', () => {
 
   it.each(['write the report page', 'publish the suite index and the subject costs', 'commit regenerated baselines'])(
     'has nothing for the step "%s" to act on, after a crash as after a 2',
-    async (step) => {
-      expect(await conditionOf(step)).toMatch(/ && steps\.run\.outputs\.happened == 'true' \}\}$/u);
+    (step) => {
+      expect(conditionOf(step)).toMatch(/ && steps\.run\.outputs\.happened == 'true' \}\}$/u);
     },
   );
 });
