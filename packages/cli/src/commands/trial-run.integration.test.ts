@@ -3,9 +3,8 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { main } from '../bin.js';
-import { EXIT_OPERATOR } from '../exit.js';
 import { parseArgs } from '../parse.js';
 import type { ParsedTrial } from '../trial-args.js';
 import { git } from './review-fixture.js';
@@ -123,11 +122,13 @@ describe('variance trial run', () => {
     expect(row).toMatchObject({ suite: 'unit', selection: { skip: [] } });
   });
 
-  it('is what the program runs for `trial`', async () => {
+  it('is what the program runs for `trial`, and the program exits as the command does', async () => {
+    vi.stubEnv('VARIANCE_AUTHORITY_SINCE', undefined);
+    onTestFinished(() => { vi.unstubAllEnvs(); });
     let said = '';
-    const exit = await main(['trial', 'run', '--', 'no-such-command-here'], { out: () => {}, err: (text) => { said += text; } });
-    expect(exit).toBe(EXIT_OPERATOR);
-    expect(said).toContain('`no-such-command-here` could not be started');
+    const exit = await main(['trial', 'run', '--', process.execPath, '-e', 'process.exit(3)'], { out: () => {}, err: (text) => { said += text; } });
+    expect(exit).toBe(3);
+    expect(said).toContain('selection is off');
   });
 
   it('refuses a command that does not exist', async () => {

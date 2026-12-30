@@ -45,6 +45,11 @@ describe('the line of one run', () => {
     expect(line).toContain('did not finish 1 test file that selection would have skipped');
   });
 
+  it('says why selection would have run the whole suite', () => {
+    expect(trialLine(row(1, { selection: { skip: [], widened: 'vitest.config.ts changed' } })))
+      .toBe('Selection trial: selection would have run the whole suite, because vitest.config.ts changed.');
+  });
+
   it('names every failure selection would have skipped, in one order, and why imports chose', () => {
     const failed = ['c.test.ts', 'b.test.ts'].map((file) => ({ file, cases: ['works'] }));
     const selection = {
