@@ -26,6 +26,7 @@ const OIDS: &str = "listing.oids";
 const REGULAR: &str = "listing.regular";
 const UNHASHED: &str = "listing.unhashed";
 const META: &str = "listing.meta";
+const LIST_AGAIN: &str = "VARIANCE_AUTHORITY_LIST_AGAIN";
 
 /// When a held listing still stands, beside it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -101,8 +102,9 @@ fn stands_but(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[S
 /// The tree under `root` for an update of the index at `index`: the held one when
 /// Watchman vouches for it, else git's, with what makes it carried when a watch covers `root`.
 /// `listing` is called once git is to list, before it does.
+/// The daemon sets `LIST_AGAIN` once it finds a write Watchman never told: no clock would name that file, so git lists in full.
 pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String], listing: impl FnOnce()) -> Option<(Snapshot, Option<Change>)> {
-    let (held, socket) = crate::stages::summed(crate::stages::Sum::Held, || (held(index), watchman::socket(&watchman::kept(index))));
+    let (held, socket) = crate::stages::summed(crate::stages::Sum::Held, || (std::env::var_os(LIST_AGAIN).is_none().then(|| held(index)).flatten(), watchman::socket(&watchman::kept(index))));
     // What the update writes, and what git writes as it answers, are left out of what Watchman is asked.
     let below = |dir: &Path| dir.strip_prefix(root).ok().map(|dir| dir.to_string_lossy().into_owned()).filter(|dir| !dir.is_empty());
     let index_dir = Path::new(index).parent().and_then(below);

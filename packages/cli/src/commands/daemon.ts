@@ -6,15 +6,9 @@
  *
  *     idle --change--> dirty --pause and rest over, or somebody asks--> running --> idle or dirty
  *
- * The path in an event is read only to decide whether an update is due, never
- * what the update reads: it asks git, or Watchman, for that. So a thousand
- * events and one cost the same, and an event that names no file is as good as
- * one that does.
- *
- * A question asks with a file. It writes one beside the index and waits until
- * the daemon removes it. The file is seen by the watcher that sees the edits, so
- * every edit made before the question was seen before it. A socket would not do:
- * an agent's sandbox refuses it, and lets the checkout be written.
+ * The watcher names candidates. Git decides which ones still differ. A runner
+ * that asks what changed is told as soon as git has, and waits for no update.
+ * A question for the index waits for these states, then its file disappears.
  *
  * Nothing here reads a file, a clock or git. `daemon-run.ts` hands in what they
  * say, and does what is returned.
@@ -22,10 +16,18 @@
 
 // compass: variance-authority.reach.source-index
 
+import type { Question } from '@variance-authority/sense/source-index';
+
 /** How long the checkout is quiet before an update nobody asked for. */
 const PAUSE = 300;
 /** An update nobody asked for is followed by this many times its own length of rest: a tenth of the time at most. */
 const REST = 9;
+
+/** A path that moved, and the folder whose files git lists by the rules in it: undefined for a file without rules, '' for the whole checkout. */
+export interface Moved {
+  readonly path: string;
+  readonly rules: string | undefined;
+}
 
 /** What moved since the last look. */
 export interface Moves {
@@ -56,7 +58,7 @@ export function moves(): Moves {
 /** What to do now. */
 export interface Step {
   /** These questions are let go, told whether the index was brought up to date. */
-  readonly answer?: { readonly questions: readonly string[]; readonly updated: boolean };
+  readonly answer?: { readonly questions: readonly Question[]; readonly updated: boolean };
   /** Start an update, and say `ended` when it has; or wait this many ms, and say `rested`. Either one ends the wait before it. */
   readonly next?: 'update' | number;
 }
@@ -64,7 +66,7 @@ export interface Step {
 /** `at` is the time, in ms. */
 export interface Machine {
   changed(at: number): Step;
-  asked(question: string, at: number): Step;
+  asked(question: Question, at: number): Step;
   /** The wait is over. Git is `busy` in the middle of a checkout, a rebase step or a commit. */
   rested(busy: boolean, at: number): Step;
   ended(updated: boolean, at: number): Step;
@@ -77,8 +79,8 @@ export function machine(): Machine {
   let started = 0;
   let restUntil = 0;
   // Questions the running update answers, and those that wait for the next one.
-  let going: string[] = [];
-  let waiting: string[] = [];
+  let going: Question[] = [];
+  let waiting: Question[] = [];
 
   const run = (at: number): Step => {
     going = waiting;
@@ -121,21 +123,154 @@ export function machine(): Machine {
 /** Which questions were heard, and which were not though they are there. */
 export interface Questions {
   /** Whether this is the first time `question` is heard. */
-  first(question: string): boolean;
+  first(question: Question): boolean;
   /** Of the questions there `now`, those that were there at the last call too and were never heard: events were lost, and edits with them. */
-  missed(now: readonly string[]): readonly string[];
+  missed(now: readonly Question[]): readonly Question[];
 }
 
 export function questions(): Questions {
   let known = new Set<string>();
   let before = new Set<string>();
+  // One process may ask twice at one time, once for each kind.
+  const key = ({ kind, name }: Question): string => `${kind}/${name}`;
   return {
-    first: (question) => known.size < known.add(question).size,
+    first: (question) => known.size < known.add(key(question)).size,
     missed: (now) => {
-      const lost = now.filter((question) => before.has(question) && !known.has(question));
-      before = new Set(now);
-      known = new Set(now.filter((question) => known.has(question)));
+      const lost = now.filter((question) => before.has(key(question)) && !known.has(key(question)));
+      before = new Set(now.map(key));
+      known = new Set([...before].filter((question) => known.has(question)));
       return lost;
+    },
+  };
+}
+
+/** One look at the checkout: what git is asked, and what is looked at beside it. */
+export interface Look {
+  /** Undefined leaves git alone, null asks about the whole checkout, [] is known clean. */
+  readonly names: readonly string[] | null | undefined;
+  /** The files told to have moved; undefined is every file. */
+  readonly paths: readonly string[] | undefined;
+  /** Where every tracked file is looked at for what nobody told: the other files to look at with them. */
+  readonly known: readonly string[] | undefined;
+  readonly question: Question | undefined;
+  /** Whether the question waits for follow-ups that the last update left out. */
+  readonly followUps: boolean;
+  /** The look that this one repeats, for what was found moved beside it. */
+  readonly after?: Look;
+}
+
+/** What a look saw. `changes` is undefined where git gave none, `moved` is of the files told, and `found` of the others. */
+export interface Saw {
+  readonly changes: { readonly changed: readonly string[]; readonly gone: readonly string[] } | undefined;
+  readonly moved: readonly string[];
+  /** Undefined where nobody can say. Counts only where the look has `known`: elsewhere nothing was looked at beside what was told. */
+  readonly found: readonly Moved[] | undefined;
+}
+
+/** What to do after a look. */
+export interface Looked {
+  /** Look again first: nothing else is to be done yet. */
+  readonly again?: Look;
+  /** The runners to give a list, told before the index is looked at: what an update does moves nothing that git read. */
+  readonly lists: readonly { readonly question: Question; readonly list: string }[];
+  /** The runners that get no list, and ask git themselves. */
+  readonly without: readonly Question[];
+  /** The questions that wait for the index. */
+  readonly waits: readonly Question[];
+  /** The files that moved; undefined is any. */
+  readonly paths: readonly string[] | undefined;
+  readonly followUps: boolean;
+}
+
+/** Decisions about the paths to check and the work each question must wait for. */
+export function tracking() {
+  // Git is given at most this many names; past it, it reads the whole checkout.
+  // Git takes longer for each name the more files it tracks. Naming 200 costs what a whole look does, 0.2 s, on 100,000 files, and a third of it on Kibana.
+  const limit = 200;
+  let candidates: Set<string> | undefined;
+  let reconciled = 0;
+  let sourceOnly = false;
+  let runnerAskedLast = false;
+  // Whether the listing the index holds may miss a write no watcher told; one may predate this daemon.
+  let listAgain = true;
+  let updating = false;
+  // Whether an update may have read a file after the watcher told of it and before the last look.
+  let raced = false;
+  const ordinary = new Set<Question>();
+  // This checkout's own, at its top. A `.git` further down is another repository's, whose commits git answers for.
+  const gitInternal = (path: string): boolean => path === '.git' || path.startsWith('.git/');
+  const pathsOf = (moved: readonly Moved[] | undefined): readonly string[] | undefined => moved?.map(({ path }) => path);
+
+  /** What git and the disk are to be asked, for `question` or for none, once `moved` did. */
+  const reads = (question: Question | undefined, moved: readonly Moved[] | undefined, at: number) => {
+    // Git's look at tracked files finds an unheard edit, and never an unheard new file: only a full listing does.
+    const due = at - reconciled > 600_000;
+    if (moved === undefined || due) candidates = undefined;
+    else for (const { path, rules } of moved) {
+      if (gitInternal(path)) continue;
+      // Ignore and attribute changes affect siblings below the rule, including untracked files.
+      const scope = rules ?? path;
+      if (scope === '') candidates = undefined;
+      else candidates?.add(scope);
+    }
+    const check = question?.kind === 'selection' || due || moved === undefined;
+    const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
+    return { names, paths: due ? undefined : pathsOf(moved) };
+  };
+  /** Of what the watcher told since the last look, what `moved`, and what was `found` moved untold. Undefined where either cannot say. */
+  const unheard = (moved: readonly string[] | undefined, found: readonly Moved[] | undefined): void => {
+    listAgain ||= moved === undefined || found === undefined || found.length > 0 || (raced && moved.length > 0);
+    raced = updating;
+  };
+
+  return {
+    /** Look, for `question` or for none, once `moved` did. A checkout is `partial` where it is one folder of a repository. */
+    look(question: Question | undefined, moved: readonly Moved[] | undefined, partial: boolean, at: number): Look {
+      const followUps = question?.kind === 'index' && sourceOnly;
+      if (question !== undefined) runnerAskedLast = question.kind !== 'index';
+      if (question?.kind === 'index') ordinary.add(question);
+      // What a folder of a repository imports from beside it is not in what git says of the folder, so nobody is given a list.
+      if (partial) return { names: undefined, paths: pathsOf(moved), known: undefined, question, followUps };
+      const { names, paths } = reads(question, moved, at);
+      // A run is answered from what git tracks as it is on the disk, whatever a watcher told. A look at every file finds that by itself.
+      const sweep = question !== undefined && question.kind !== 'index' && paths !== undefined;
+      return { names, paths, known: sweep ? [...candidates ?? []] : undefined, question, followUps };
+    },
+    /** What to do once `look` saw this. */
+    checked(look: Look, { changes, moved, found }: Saw, at: number): Looked {
+      const { names, question, after, followUps } = look;
+      if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
+      if (names === null) reconciled = at;
+      if (after === undefined) unheard(look.paths && moved, found);
+      const paths = after === undefined ? look.paths : after.paths && look.paths && [...after.paths, ...look.paths];
+      const done = { lists: [], without: [], waits: [], paths, followUps };
+      // Git may have read a file before it was found moved, so it reads that one again.
+      if (look.known !== undefined && found?.length !== 0) return { ...done, again: { ...reads(question, found, at), known: undefined, question, followUps, after: look } };
+      if (question === undefined) return done;
+      if (question.kind !== 'selection') return { ...done, waits: [question] };
+      return changes === undefined ? { ...done, without: [question] } : { ...done, lists: [{ question, list: JSON.stringify(changes) }] };
+    },
+    /** How to update: a runner reads the source index alone, and whoever asks about the code also reads what follows it. */
+    update() {
+      sourceOnly = runnerAskedLast && ordinary.size === 0;
+      return sourceOnly ? '--fast-index' : '--wait';
+    },
+    /** An update begins. Whether git must list every file for it, not only what Watchman says moved. */
+    begins(): boolean {
+      const again = listAgain;
+      listAgain = false;
+      updating = true;
+      raced = true;
+      return again;
+    },
+    /** The update that began with `again` ended. */
+    ends(again: boolean, done: boolean) {
+      updating = false;
+      if (!done) listAgain ||= again;
+    },
+    /** An index question was let go. */
+    answered(question: Question) {
+      ordinary.delete(question);
     },
   };
 }

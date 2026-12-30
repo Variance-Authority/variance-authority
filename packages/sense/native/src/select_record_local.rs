@@ -418,7 +418,8 @@ pub fn local_entries(root: String, file: String, asked: Vec<Obligation>, since: 
         if asked.is_empty() || candidates(&root, &record, &asked)?.is_empty() {
             return None;
         }
-        let (tree, now) = (refreshed(&root, no_git)?, Worktree::take(&root)?);
+        let now = Worktree::take(&root, no_git)?;
+        let tree = refreshed(&root, no_git)?;
         entries(&at, &Checkout { root: &root, now: &now, tree: &tree, since: &since }, &asked)
     };
     compared().or(Some(LocalEntries { held: Vec::new(), failed }))

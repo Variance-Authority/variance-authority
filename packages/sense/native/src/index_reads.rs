@@ -9,7 +9,7 @@ use std::path::{Component, Path};
 /// git ignores. What git or the lexicon cannot say counts as read.
 pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
     let (at, index) = (Path::new(root), Path::new(index));
-    let own = index.parent().and_then(|directory| directory.strip_prefix(at).ok()).filter(|own| !own.as_os_str().is_empty());
+    let own = own(at, index);
     let mut unsure = Vec::new();
     for path in paths {
         match by_name(path, own) {
@@ -21,22 +21,26 @@ pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
     !unsure.is_empty() && (!crate::git::worktree_moved::ignores_all(root, &unsure) || crate::dependency_lexicon::moved(at, index))
 }
 
+/// The folder of the index, where it is below `root`: what an update writes there is no edit.
+pub(crate) fn own<'a>(root: &Path, index: &'a Path) -> Option<&'a Path> {
+    index.parent()?.strip_prefix(root).ok().filter(|own| !own.as_os_str().is_empty())
+}
+
 /// As far as the name of `path` tells; `own` is the folder the index is kept in.
 fn by_name(path: &str, own: Option<&Path>) -> Option<bool> {
+    let ruled = crate::git::worktree_moved::ruled(path.as_bytes()).is_some();
     let path = Path::new(path);
     let names: Vec<&str> = path.components().filter_map(|part| if let Component::Normal(name) = part { name.to_str() } else { None }).collect();
     // Git's folder is compared by its files instead.
     if own.is_some_and(|own| path.starts_with(own)) || names.contains(&".git") {
         return Some(false);
     }
-    // Tools write their caches there while they run, so it is no install; a package may still be linked from it.
-    if names.windows(2).any(|two| two == ["node_modules", ".cache"]) {
-        return None;
-    }
     // Git ignores installed packages, and the index holds their declarations and the configuration a `tsconfig.json`
     // extends. An install may rename the folder itself into place. A list of rules may ignore itself, and git
-    // follows it all the same.
-    (names.contains(&"node_modules") || matches!(names.last(), Some(&(".gitignore" | ".gitattributes")))).then_some(true)
+    // follows it all the same. A test runner writes into a dot folder there, such as `.vite`, on every run, so that
+    // is no install by its name; a package manager may keep packages in one, and links them from a name without a dot.
+    let installed = names.iter().enumerate().any(|(at, name)| *name == "node_modules" && names.get(at + 1).is_none_or(|next| !next.starts_with('.')));
+    (installed || ruled).then_some(true)
 }
 
 #[cfg(test)]
@@ -53,6 +57,8 @@ mod tests {
             (".git/index", Some(false)),
             ("vendor/a/.git/HEAD", Some(false)),
             ("node_modules/.cache/x", None),
+            ("node_modules/.vite/vitest/results.json", None),
+            ("node_modules/.pnpm/a@1.0.0/node_modules/a/index.d.ts", Some(true)),
             ("cache/source-index.bin", Some(false)),
             ("cached/a.ts", None),
             (".cache/a.ts", None),

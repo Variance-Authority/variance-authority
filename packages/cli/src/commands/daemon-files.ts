@@ -2,9 +2,9 @@
 
 // compass: variance-authority.reach.source-index
 
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { daemonPlaces, daemonRuns, holdFile, type HeldFile } from '@variance-authority/sense/source-index';
+import { daemonPlaces, daemonRuns, holdFile, type HeldFile, type Question } from '@variance-authority/sense/source-index';
 
 /** This process's hold on a checkout. */
 export interface Claim {
@@ -19,9 +19,9 @@ export interface Claim {
 
 /** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
 export function claim(index: string, root: string): Claim | undefined {
-  const { hold, runs, questions } = daemonPlaces(index);
+  const { hold, runs, questions, sources, selections } = daemonPlaces(index);
   const take = (): HeldFile | undefined => {
-    mkdirSync(questions, { recursive: true });
+    for (const folder of [questions, sources, selections]) mkdirSync(folder, { recursive: true });
     const checkout = holdFile(hold);
     if (checkout === undefined) return undefined;
     try {
@@ -39,7 +39,7 @@ export function claim(index: string, root: string): Claim | undefined {
       if (!existsSync(root)) return 'gone';
       const holder = held?.holder();
       if (holder === 'another') return 'taken';
-      if (holder === 'this' && existsSync(hold) && existsSync(runs) && existsSync(questions)) return 'kept';
+      if (holder === 'this' && [hold, runs, questions, sources, selections].every((path) => existsSync(path))) return 'kept';
       // A held file went with the cache, so what is held is no longer what another daemon would find.
       held?.release();
       held = take();
@@ -50,18 +50,48 @@ export function claim(index: string, root: string): Claim | undefined {
 }
 
 /** The questions left beside the index: every file there is one that still waits. */
-export function questionsAt(index: string): readonly string[] {
-  return readdirSync(daemonPlaces(index).questions);
+export function questionsAt(index: string): readonly Question[] {
+  return (['index', 'source', 'selection'] as const).flatMap((kind) => readdirSync(folderOf(index, kind)).map((name) => ({ kind, name })));
 }
 
-/** Let a question go: its file away, or written in when the update failed. */
-export function answer(index: string, question: string, updated: boolean): void {
-  const path = join(daemonPlaces(index).questions, question);
-  if (updated) return rmSync(path, { force: true });
+function folderOf(index: string, kind: Question['kind']): string {
+  const { questions, sources, selections } = daemonPlaces(index);
+  return { index: questions, source: sources, selection: selections }[kind];
+}
+
+/** Let a question go: its file away. */
+export function letGo(index: string, question: Question): void {
+  rmSync(join(folderOf(index, question.kind), question.name), { force: true });
+}
+
+/** Say in a question's file that the update failed. Whoever asked reads a file taken away as a current index, so where nothing can be written the error stands. */
+export function sayFailed(index: string, question: Question): void {
+  write(join(folderOf(index, question.kind), question.name), 'failed\n');
+}
+
+/** Give a test run the `list` of what changed. Where it cannot be written the question is taken away, and the run asks git itself. */
+export function giveList(index: string, question: Question, list: string): void {
+  const path = join(folderOf(index, question.kind), question.name);
   try {
-    // Never made here: the question that wrote it may have given up and taken it away.
-    writeFileSync(path, 'failed\n', { flag: 'r+' });
+    write(path, list);
+  } catch {
+    rmSync(path, { recursive: true, force: true });
+  }
+}
+
+/** Write in the question at `path`. Never made here: the question that wrote it may have given up and taken it away. */
+function write(path: string, text: string): void {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  try {
+    const file = fstatSync(fd);
+    if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, text);
+  } finally {
+    closeSync(fd);
   }
 }

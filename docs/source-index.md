@@ -37,26 +37,42 @@ you never need `variance index`: it updates the index once when it starts and
 again after files change, and prints a line such as `update 3: done in 240 ms`
 each time. A question from `variance ask` or from an MCP server in the same
 directory waits until the index covers every change made before the question.
+A test run that selects tests asks the daemon which files changed, so it does
+not look through the checkout itself. The daemon answers that before it updates
+the index. If the run then needs the index to choose its tests, it waits for the
+update as a question does. A daemon started in one folder of a repository keeps
+the index current but gives test runs no such list, and they look for themselves.
+
+The daemon can run outside an agent's sandbox while the agent's questions and
+test runs stay inside it. The sandbox has to let them write in the cache folder
+that holds the index, `node_modules/.cache/variance-authority` unless you moved
+it, because each one leaves a small file there for the daemon to answer.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
-  Files git ignores cause no update, except those of installed packages, in
-  `node_modules` or in the folder of the checkout a link there leads to. A new
-  test recording causes none either, so `variance ask orient` may show the calls
-  of the recording before it until a file changes. When the system
+  Of the files git ignores, only installed packages cause an update: a change
+  in `node_modules`, outside folders there whose name starts with a dot, or in a
+  package linked from a folder git ignores. A test run that
+  records which code each test ran causes none either, so `variance ask orient`
+  may show the calls of the run before it until a file changes. When the system
   drops events, everything counts as changed. A checkout the system cannot
   watch, such as one with more folders than Linux allows watches, costs an update
   at every question, and the daemon says so; let Watchman watch a checkout that
-  large. An edit behind a link that leaves the checkout
-  is not heard.
+  large. An edit reached through a symbolic link that leaves the
+  checkout is not heard. A test run is still told of an edit to a tracked file
+  that the system sent no event for. A new file it sent none for is found within
+  ten minutes, when the daemon next has Git list the whole checkout.
 - **Many changes at once.** One update runs at a time, and it covers everything
   that changed before it started. After an update the daemon rests for nine times
   as long as the update took, and it waits while git holds a lock. A question
-  skips both.
+  or a test run waits for neither the rest nor the lock.
 - **When it cannot help.** A question stops waiting when the daemon dies, when
   the update fails, or after 30 seconds. It then answers from the last published
-  index and says why on stderr. With no daemon, a question answers at once, as
-  it always did.
+  index and says why on stderr. A test run waits 2 seconds for the changed files
+  and up to 30 for the index, and then looks through the checkout itself.
+- **With no daemon.** Run `variance index` after an edit and before a question:
+  the question answers at once from the last published index, which may miss the
+  edit. A test run needs nothing: it looks through the checkout itself.
 
 ## Publishing it
 

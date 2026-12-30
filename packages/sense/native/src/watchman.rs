@@ -108,8 +108,7 @@ pub(crate) fn socket(kept: &Path) -> Option<String> {
         return socket.into_string().ok();
     }
     let command = command()?;
-    let held = std::fs::read(kept).ok().and_then(|bytes| serde_json::from_slice::<Named>(&bytes).ok());
-    if let Some(held) = held.filter(|held| held.command == command) {
+    if let Some(held) = held(kept).filter(|held| held.command == command) {
         return held.socket;
     }
     let output = Command::new(&command.path).args(["--no-spawn", "--no-pretty", "get-sockname"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok();
@@ -127,10 +126,22 @@ pub(crate) fn socket(kept: &Path) -> Option<String> {
     socket
 }
 
+fn held(kept: &Path) -> Option<Named> {
+    serde_json::from_slice(&std::fs::read(kept).ok()?).ok()
+}
+
+/// Have `socket` ask the command again if `kept` says it named no server. A sandbox can refuse the command, and that
+/// answer would hold outside it too. Every question in a sandbox would pay 100 ms if it were never kept.
+pub(crate) fn ask_again(kept: &Path) {
+    if held(kept).is_some_and(|held| held.socket.is_none()) {
+        let _ = std::fs::remove_file(kept);
+    }
+}
+
 /// How long, in ms, a synced command may wait for Watchman to see its cookie.
 /// A settled watch answers one in well under a second, on a loaded machine and
 /// a checkout of half a million files alike; a watch that cannot is not settled.
-const SETTLED: u32 = 1_000;
+pub(crate) const SETTLED: u32 = 1_000;
 
 /// One command over a fresh connection, and its answer; `None` on any error.
 fn ask(socket: &str, command: &Value) -> Option<Value> {
@@ -190,9 +201,15 @@ pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
     moved(watch, json!(["name"]), Some(Value::Array(expression)), SETTLED)
 }
 
-/// What the watch has already seen move since its clock, without waiting for it to see more.
-pub(crate) fn seen(watch: &Watch) -> Option<Since> {
-    moved(watch, json!(["name"]), Some(json!(["not", ["type", "d"]])), 0)
+/// A directory can replace a tracked file without Watchman marking its name new.
+/// Keep those names for Git. Sync cookies change .git itself on every question.
+/// `own` is the folder an update writes, relative to the watch's root; `sync` is how long the watch may take to catch up.
+pub(crate) fn seen(watch: &Watch, own: Option<&str>, sync: u32) -> Option<Since> {
+    let mut expression = vec![json!("allof"), json!(["not", ["name", ".git", "wholename"]])];
+    if let Some(own) = own {
+        expression.extend([json!(["not", ["name", own, "wholename"]]), json!(["not", ["dirname", own]])]);
+    }
+    moved(watch, json!(["name"]), Some(Value::Array(expression)), sync)
 }
 
 /// What moved below the watch's root since its clock, directories included: a

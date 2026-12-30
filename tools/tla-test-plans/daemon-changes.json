@@ -1,0 +1,121 @@
+{
+  "model": "tools/tla-test-plans/evidence/DaemonChanges.tla",
+  "replays": [
+    "packages/cli/src/commands/daemon-changes.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Listed"
+  ],
+  "checks": [
+    {
+      "name": "a run is told what git read after its question",
+      "config": [
+        "CONSTANTS Policy = \"checked-once-asked\" Changes = 2",
+        "VIEW State"
+      ]
+    },
+    {
+      "name": "the same, told as histories",
+      "config": [
+        "CONSTANTS Policy = \"checked-once-asked\" Changes = 1",
+        "VIEW History",
+        "INVARIANT Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/daemon-changes.cases.json",
+        "count": 387
+      }
+    },
+    {
+      "name": "starts clean",
+      "config": [
+        "CONSTANTS Policy = \"starts-clean\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "silence is clean",
+      "config": [
+        "CONSTANTS Policy = \"silence-is-clean\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "found is read",
+      "config": [
+        "CONSTANTS Policy = \"found-is-read\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "seen once read",
+      "config": [
+        "CONSTANTS Policy = \"seen-once-read\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "loss is nothing",
+      "config": [
+        "CONSTANTS Policy = \"loss-is-nothing\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "rule is one file",
+      "config": [
+        "CONSTANTS Policy = \"rule-is-one-file\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "commits unseen",
+      "config": [
+        "CONSTANTS Policy = \"commits-unseen\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "heard meanwhile is checked",
+      "config": [
+        "CONSTANTS Policy = \"heard-meanwhile-is-checked\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "failed is clean",
+      "config": [
+        "CONSTANTS Policy = \"failed-is-clean\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "answered before git",
+      "config": [
+        "CONSTANTS Policy = \"answered-before-git\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "list withheld",
+      "config": [
+        "CONSTANTS Policy = \"list-withheld\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Listed"
+    }
+  ]
+}

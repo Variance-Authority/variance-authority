@@ -192,7 +192,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let handed = request.diff.is_some();
     let mut notes = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
-    let now = if handed { None } else { Some(source::Worktree::take(root)?) };
+    let now = if handed { None } else { Some(source::Worktree::take(root, request.no_git)?) };
     let (patch, past) = match (request.diff, &now) {
         (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
         (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),

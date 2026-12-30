@@ -16,11 +16,11 @@
 // compass: variance-authority.reach
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { native, nativeRefusal } from '../addon.js';
+import type { PrivateTree } from '../native-source-index.js';
 import type { CoverageTest } from './coverage.js';
 import { writeCoverageBytes } from './record-bytes.js';
 
@@ -215,6 +215,28 @@ export function ownTests(layer: OwnLayer): ReadonlySet<string> {
 }
 
 /**
+ * Use native selection's private tree when the daemon can name the edits.
+ * The caller closes it after reading every diff, just as for a local snapshot.
+ */
+export async function selectionTree(repository: string, noGit: boolean): Promise<Snapshot> {
+  try {
+    return borrowed(await native()?.selectionTree(repository, noGit));
+  } catch (error) {
+    return { unwritten: gitSaid(error) };
+  }
+}
+
+function borrowed(held: PrivateTree | undefined): Snapshot {
+  if (held === undefined) return { unwritten: nativeRefusal() ?? 'the native scanner could not be loaded' };
+  return {
+    tree: held.tree,
+    ...(held.beside === undefined ? {} : { beside: held.beside }),
+    env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: held.alternate },
+    close: () => rmSync(held.scratch, { recursive: true, force: true }),
+  };
+}
+
+/**
  * The git tree of the working state of `repository`, untracked files included
  * and ignored ones not, written through a copy of the index so the user's own
  * is never touched. `undefined` when it is HEAD's own tree, or git cannot
@@ -234,8 +256,8 @@ export function workingTree(repository: string): string | undefined {
 /**
  * The working state written as one tree, readable until `close`: run git with
  * `env` to read it. `beside` is what git said of the files it could not write,
- * which the tree holds as the index does. Or why git could not write the tree
- * at all. Git's lines are joined by `; ` so a note holds them on one line.
+ * which the tree holds as the index does. When Git cannot write a tree,
+ * `unwritten` gives its reason on one line.
  */
 export type Snapshot =
   | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string }
@@ -254,34 +276,9 @@ export type Snapshot =
  * `close` removes the scratch store, and the tree with it.
  */
 export function snapshotTree(repository: string): Snapshot {
-  const scratch = mkdtempSync(join(tmpdir(), 'variance-tree-'));
-  const close = () => rmSync(scratch, { recursive: true, force: true });
   try {
-    const path = (name: string) => resolve(repository, execFileSync('git', ['rev-parse', '--git-path', name], { cwd: repository, encoding: 'utf8' }).trim());
-    const real = path('index');
-    const alternates = (process.env['GIT_ALTERNATE_OBJECT_DIRECTORIES'] ?? '').split(delimiter).filter((dir) => dir !== '');
-    const objects = join(scratch, 'objects');
-    mkdirSync(objects);
-    const copy = join(scratch, 'index');
-    copyFileSync(real, copy);
-    // The copy keeps the index's time: git reads an entry as new as it again, so an edit in that second is not taken for clean.
-    const { atime, mtime } = statSync(real);
-    utimesSync(copy, atime, mtime);
-    const store = { GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: [path('objects'), ...alternates].join(delimiter) };
-    const writing = { cwd: repository, env: { ...process.env, ...store, GIT_INDEX_FILE: copy }, encoding: 'utf8' as const, stdio: 'pipe' as const };
-    let beside: string | undefined;
-    try {
-      execFileSync('git', ['add', '-A', '--ignore-errors'], writing);
-    } catch (error) {
-      // Git exits 1 for a file it passed over, and otherwise for an add it gave up on.
-      if ((error as { status?: unknown }).status !== 1) throw error;
-      beside = gitSaid(error);
-    }
-    // A read keeps the repository's store as its own and borrows the scratch one, so a blob a partial clone fetches for it stays.
-    const env = { GIT_ALTERNATE_OBJECT_DIRECTORIES: [objects, ...alternates].join(delimiter) };
-    return { tree: execFileSync('git', ['write-tree'], writing).trim(), env, close, ...(beside === undefined ? {} : { beside }) };
+    return borrowed(native()?.snapshotTree(repository));
   } catch (error) {
-    close();
     return { unwritten: gitSaid(error) };
   }
 }
