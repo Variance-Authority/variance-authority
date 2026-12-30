@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { missBound, trialReport } from './trial-report.js';
+import { missBound, trialLine, trialReport } from './trial-report.js';
 import { outcomeOf, type KeptRow, type TrialRow } from './trial-row.js';
 
 const row = (pull: number, over: Partial<KeptRow> = {}): TrialRow => ({
@@ -33,6 +33,15 @@ describe('what a run did', () => {
   });
 });
 
+describe('the line of one run', () => {
+  it('says how many ran, and never that all did where the tests stopped early', () => {
+    expect(trialLine(row(1))).toContain('All 2 ran.');
+    const line = trialLine(row(1, { ran: { 'a.test.ts': 100 }, ...failing('a.test.ts') }));
+    expect(line).not.toContain('All');
+    expect(line).toContain('did not finish 1 test file that selection would have skipped');
+  });
+});
+
 describe('the trial report', () => {
   it('prints the bound when no failure was missed', () => {
     const report = trialReport(Array.from({ length: 59 }, (_, at) => row(at + 1, failing('a.test.ts'))));
@@ -53,7 +62,7 @@ describe('the trial report', () => {
   it('counts a selection that could not be computed as a run of the whole suite, with its reason', () => {
     const { selection: _, ...refused } = row(1, { refused: 'the record is of another format' });
     const report = trialReport([refused]);
-    expect(report).toContain('0.0% of the test files (0 of 2)');
+    expect(report).toContain('0.0% of the test files that ran (0 of 2)');
     expect(report).toContain('1 of 1 fell back');
     expect(report).toContain('1 run to the whole suite: the record is of another format.');
   });
@@ -71,7 +80,7 @@ describe('the trial report', () => {
 
   it('gives no share of the time when no file recorded one', () => {
     const report = trialReport([row(1, { ran: { 'a.test.ts': null, 'b.test.ts': null } })]);
-    expect(report).toContain('50.0% of the test files (1 of 2). 2 test files recorded no time');
+    expect(report).toContain('50.0% of the test files that ran (1 of 2). 2 test files recorded no time');
   });
 
   it('counts apart the runs whose tests did not finish or left nothing to read', () => {

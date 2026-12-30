@@ -55,7 +55,8 @@ async function wrapped({ run, suite }: ParsedTrialRun, { err }: Pick<Streams, 'e
   const line = oneLine(typeof kept === 'string' ? uncountedLine(kept) : trialLine(kept));
   err(`${line}\n`);
   // A run that asked for no selection is no part of the trial, so a push to the mainline says nothing to its workflow.
-  if (asked !== undefined) await written(env, { 'trial-line': line });
+  const lost = asked === undefined ? undefined : await attempted(() => written(env, { 'trial-line': line }));
+  if (lost !== undefined) err(`The trial's line could not be handed to the workflow: ${oneLine(lost)}\n`);
   return exit;
 }
 

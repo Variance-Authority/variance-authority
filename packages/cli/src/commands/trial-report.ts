@@ -59,7 +59,7 @@ function savedLine(kept: readonly KeptRow[]): string {
     for (const key of Object.keys(total) as (keyof typeof total)[]) total[key] += tally[key];
   }
   const { files, skipped, ms, skippedMs, untimed } = total;
-  return `Selection would have skipped ${ratio(skipped, files)} of the test files (${skipped} of ${files})${ms === 0 ? '' : ` and ${ratio(skippedMs, ms)} of the test time (${durationText(skippedMs)} of ${durationText(ms)})`}.`
+  return `Selection would have skipped ${ratio(skipped, files)} of the test files that ran (${skipped} of ${files})${ms === 0 ? '' : ` and ${ratio(skippedMs, ms)} of the test time (${durationText(skippedMs)} of ${durationText(ms)})`}.`
     + (untimed === 0 ? '' : ` ${many(untimed, 'test file')} recorded no time and ${untimed === 1 ? 'is' : 'are'} left out of the time.`);
 }
 
@@ -165,7 +165,9 @@ export function trialLine(row: TrialRow): string {
   const { files, skipped, ms, skippedMs } = tallyOf(row);
   if (fell?.to === 'suite') return `Selection trial: selection would have run the whole suite, because ${fell.why}.`;
   const missed = missedIn(row).map(({ file }) => `\`${file}\``);
+  const unknown = unknownIn(row).length;
   return `Selection trial: selection would have run ${files - skipped} of ${files} test files, ${durationText(ms - skippedMs)} of ${durationText(ms)}`
-    + `${fell === undefined ? '' : `, chosen by imports because ${fell.why}`}. All ${files} ran.`
+    + `${fell === undefined ? '' : `, chosen by imports because ${fell.why}`}. `
+    + (unknown === 0 ? `All ${files} ran.` : `The run did not finish ${many(unknown, 'test file')} that selection would have skipped, so these counts are of the files that ran.`)
     + (missed.length === 0 ? '' : ` It would have skipped ${listed(missed)}, which failed.`);
 }

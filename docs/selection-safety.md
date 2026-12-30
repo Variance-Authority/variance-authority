@@ -455,7 +455,7 @@ variance trial report --suite unit
 
 It downloads what each pull request kept, runs no test, and says:
 
-- the share of the test files and of the test time selection would have skipped;
+- the share of the test files that ran and of the test time selection would have skipped;
 - how many pull requests [fell back](#what-each-doubt-prints) to the whole suite
   or to the tests that import the change, and why;
 - every test file that failed, and whether selection would have run it. One it

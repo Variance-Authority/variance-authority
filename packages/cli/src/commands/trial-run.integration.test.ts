@@ -81,6 +81,15 @@ describe('variance trial run', () => {
     expect(existsSync(temp)).toBe(false);
   });
 
+  it('exits as the command does where the outputs of the step cannot be written', async () => {
+    const { cwd } = await project();
+    let said = '';
+    const parsed = parseArgs(['trial', 'run', '--suite', 'unit', '--', process.execPath, '-e', 'process.exit(3)']) as ParsedTrial;
+    const exit = await runTrial(parsed, { out: () => {}, err: (text) => { said += text; } }, { cwd, env: { VARIANCE_AUTHORITY_SINCE: '', RUNNER_TEMP: cwd, GITHUB_OUTPUT: cwd } });
+    expect(exit).toBe(3);
+    expect(said).toContain('EISDIR');
+  });
+
   it('runs the command when the trial cannot name its suite, and says so', async () => {
     const { run } = await project();
     const { exit, ran, said } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 0, 'nowhere');
