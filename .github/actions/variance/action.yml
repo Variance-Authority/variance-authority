@@ -529,7 +529,7 @@ runs:
         empty=$($VARIANCE_COMMAND report --config "$VARIANCE_CONFIG" --format json --exit-zero-on-changes ${reports[@]+"${reports[@]}"} |
           node -e '
             const { emptyStore, observations } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            console.log(emptyStore && observations.some(({ verdict }) => verdict === "new"));
+            console.log(emptyStore && (observations.length === 0 || observations.some(({ verdict }) => verdict === "new")));
           ') || say unknown
         [ "$empty" != false ] || say none
 

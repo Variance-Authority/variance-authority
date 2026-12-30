@@ -335,8 +335,8 @@ whether the pull request's check was green, red, unfinished, or never run becaus
 the project is new: you judge a change on its pull request, and what you merge is
 what `main` draws. The push saves as the tick's run does, so a push whose
 second comparison fails is red and still records what `main` renders. Every
-pull request compares against the newest store saved on `main`, except for the
-subjects accepted on it, including one that was already open when that push landed.
+pull request, including one that was already open when that push landed, compares
+against the newest store saved on `main`, except for the subjects accepted on it.
 
 A dispatch is the third. Run the workflow from the Actions tab with **accept**
 ticked, and it accepts what that branch renders into the branch's own cache

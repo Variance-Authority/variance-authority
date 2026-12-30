@@ -45,7 +45,7 @@ const reportOf = (index: number, empty: boolean | undefined, verdict = 'new'): s
     at: '2026-08-01T10:00:00.000Z',
     identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
     retention: 'durable',
-    observations: [{ subject: `story:${index}`, verdict, because: 'no baseline', changedPixels: 0, regions: [] }],
+    observations: verdict === 'none' ? [] : [{ subject: `story:${index}`, verdict, because: 'no baseline', changedPixels: 0, regions: [] }],
     notObserved: [],
     ...(empty === undefined ? {} : { emptyStore: empty }),
   });
@@ -62,7 +62,7 @@ interface Asked {
   readonly empty?: readonly (boolean | undefined)[];
   /** The repository's default branch, when the pull request targets another. */
   readonly mainline?: string;
-  /** The verdict of each report's one subject. */
+  /** The verdict of each report's one subject, or `none` for a run that drew nothing. */
   readonly verdict?: string;
 }
 
@@ -168,6 +168,8 @@ describe('baselines the base branch had and the cache no longer holds', () => {
 
   it('are not asked after when what the pull request accepted answered for every subject', async () => {
     expect(await asked({ base: configOf('shop', CARRIED), verdict: 'unchanged' })).toBe('none');
+    // A run that drew nothing compared nothing.
+    expect(await asked({ base: configOf('shop', CARRIED), verdict: 'none' })).toBe('gone');
   });
 
   it('are unknown when the CLI or the store cannot say what the store held', async () => {
