@@ -203,18 +203,24 @@ edited text. See [test selection](../variance-authority/references/test-selectio
 
 ```bash
 gh pr checks <number>                             # each failed check, with the URL of its run
-gh run view <run id> --log-failed | grep FAIL     # Vitest and Jest print FAIL before the file
+gh run view <run id> --log-failed > failed.log    # the log of every failed job in that run
+grep FAIL failed.log                              # Vitest and Jest print FAIL before the file
 ```
 
-The whole log can be thousands of lines, so search it for what your runner
-prints on a failure. A job that failed before any test ran, such as a build or
-a lint, prints its error there instead.
+For another runner, search for what it prints on a failure. A job that failed
+before any test ran, such as a build or a lint, prints its error there instead.
 
-Run the file it names by itself, with the runner and the configuration the job
-used. GitHub tests a pull request merged with its base: when the file passes on
-your branch, merge the base branch and run it again. Once it fails here, go on
-to [the failing test](#a-test-fails-find-where-it-went). When it passes on the
-merge too, start from that section's row for a test that fails on some runs.
+Read the error in the log, then run the file by itself, with the runner and the
+configuration the job used. When it fails here with the same error, go on to
+[the failing test](#a-test-fails-find-where-it-went). When it passes here:
+
+- **The base has commits your branch does not.** GitHub tests a pull request
+  merged with its base, and the job's checkout step prints both commits. Merge
+  that base commit and run the file again.
+- **The error names something the machine supplies**, such as a git identity, an
+  environment variable, a tool or the operating system. Give the test the
+  values the job had, for that command only, and run the file again.
+- **Neither.** Start from the row below for a test that fails on some runs.
 
 ## A test fails: find where it went
 
