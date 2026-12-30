@@ -392,9 +392,8 @@ it('test runs stop making updates once an edit is indexed, though git lists the 
   for (let run = 0; run < 7 && quiet < 2; run += 1) {
     const before = updates();
     (await takenTree(root)).close();
-    // Longer than an update and the rest after it.
-    await new Promise((resolve) => { setTimeout(resolve, 2_000); });
-    quiet = updates() === before ? quiet + 1 : 0;
+    // The deadline is longer than an update and the rest after it.
+    quiet = await vi.waitFor(() => { expect(updates()).toBeGreaterThan(before); }, 2_000).then(() => 0, () => quiet + 1);
   }
   expect(quiet).toBe(2);
   await stopped();
