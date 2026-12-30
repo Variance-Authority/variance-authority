@@ -53,8 +53,8 @@ function commit(): void {
 /** Whether a daemon keeps the checkout: undefined says none does. */
 const kept = () => daemonCaughtUp(sourceIndexPath(root), () => undefined);
 
-/** Longer than a waiting connection takes to find the checkout taken and ask for it again, which it says nowhere. */
-const askedAgain = () => new Promise((resolve) => setTimeout(resolve, 2_500));
+/** Time for what is said nowhere. 2.5 s is longer than a waiting connection takes to find the checkout taken and ask for it again. */
+const waited = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function connect(...args: string[]) {
   return connectFrom(root, ...args);
@@ -79,7 +79,7 @@ function connectFrom(cwd: string, ...args: string[]) {
     keeps: () => vi.waitFor(() => expect(log).toContain(KEEPING), { timeout: 15_000 }),
     // The first answer comes before a daemon would start, and closing then would stop one that should not have been.
     keepsNone: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await waited(3_000);
       expect(log).not.toContain(KEEPING);
     },
     close: async () => {
@@ -97,7 +97,7 @@ it('keeps the checkout while a connection lasts, and the next connection takes o
     await vi.waitFor(() => expect(first.log()).toContain('update 1: done'), { timeout: 15_000 });
     second = connect();
     expect(await second.list()).toMatchObject({ result: { tools: expect.any(Array) } });
-    await askedAgain();
+    await waited(2_500);
     expect(second.log()).not.toContain(KEEPING);
     await first.close();
     await second.keeps();
@@ -360,7 +360,7 @@ it('makes no folder in a checkout that is being deleted, and keeps it again once
     // As far as deleting the checkout comes: the cache is gone, other files are not yet.
     rmSync(join(root, 'node_modules'), { recursive: true, maxRetries: 10, retryDelay: 50 });
     writeFileSync(join(root, 'a.ts'), 'export const a = 2;\n');
-    await askedAgain();
+    await waited(2_500);
     expect(existsSync(join(root, 'node_modules'))).toBe(false);
     mkdirSync(join(root, 'node_modules'));
     await vi.waitFor(() => expect(kept()).toBeDefined(), { timeout: 5_000 });
@@ -384,7 +384,7 @@ it('makes no folder again from an update that runs while the packages are delete
     await vi.waitFor(() => expect(existsSync(lock)).toBe(true), { timeout: 45_000, interval: 5 });
     rmSync(join(root, 'node_modules'), { recursive: true, maxRetries: 10, retryDelay: 5 });
     await vi.waitFor(() => expect(connected.log()).toContain('update 2: '), { timeout: 15_000 });
-    await askedAgain();
+    await waited(2_500);
     expect(existsSync(join(root, 'node_modules'))).toBe(false);
   } finally {
     await connected.close();
@@ -416,7 +416,7 @@ it('leaves a deleted checkout deleted while another connection waits to keep it'
     rmSync(root, { recursive: true, maxRetries: 10, retryDelay: 50 });
     // The claim is deleted before the folder is, so the second connection may keep the checkout for that moment.
     await vi.waitFor(() => expect(first.log() + second?.log()).toContain('is gone; its daemon stops'), { timeout: 10_000 });
-    await askedAgain();
+    await waited(2_500);
     expect(existsSync(root)).toBe(false);
   } finally {
     await Promise.all([first.close(), second?.close()]);
