@@ -49,7 +49,7 @@ public final class RecordLocation {
   static final String CONFIG = "variance.config.json";
   /** A string is matched first, so that nothing inside one is taken for a comment or a comma. */
   private static final String STRING = "\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"?";
-  private static final Pattern STRING_OR_COMMENT = Pattern.compile(STRING + "|\\A\uFEFF|(?://|#)[^\n]*+|/\\*.*?(?:\\*/|\\z)", Pattern.DOTALL);
+  private static final Pattern STRING_OR_COMMENT = Pattern.compile(STRING + "|\\A\uFEFF|(?://|#)[^\n]*+|/\\*.*?\\*/", Pattern.DOTALL);
   private static final Pattern STRING_OR_TRAILING_COMMA = Pattern.compile(STRING + "|,(?=\\s*+[}\\]])", Pattern.DOTALL);
   private static final Pattern GITDIR = Pattern.compile("(?m)^gitdir:\\s*(.+?)\\s*$");
   private static final Pattern SUITE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
