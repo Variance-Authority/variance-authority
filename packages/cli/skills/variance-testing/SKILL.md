@@ -496,7 +496,7 @@ verdict for each reason:
 | `flake` | do not look for a commit in this run: compare a passing and a failing run with `story --compare outcome` |
 | `order` | find what the files it ran with leave behind: `story --compare alone,file` |
 | `environment` | look outside the repository: a service, a clock, an unpinned install |
-| `undecided` | read what it says is left; exit `1` |
+| `undecided` | read what it says is left, assign it to somebody with the link to the run, and revert nothing: no merge was shown to cause it; exit `1` |
 
 A run whose tests left no record, such as Cargo's, takes the whole command,
 without `--records` and `{files}`.
