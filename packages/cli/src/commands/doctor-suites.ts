@@ -1,10 +1,8 @@
 // compass: variance-authority.reach
 
 import type { RecordOrigin } from '@variance-authority/sense/mainline';
-import { asOperator } from './suite-record.js';
+import { asOperator } from '../as-operator.js';
 import { selectedRecordOf } from './mainline-selected.js';
-import { OperatorError } from '../exit.js';
-import { messageOf } from '../config-values.js';
 
 /**
  * Whether each declared suite has recorded, as this machine holds it. Only a
@@ -32,13 +30,7 @@ export async function suitesFinding(root: string): Promise<SuitesFinding | undef
   if (declared === undefined) return undefined;
   const suites: SuiteReading[] = [];
   for (const suite of declared) {
-    let record: Awaited<ReturnType<typeof selectedRecordOf>>;
-    try {
-      record = await selectedRecordOf(root, suite.name, suite);
-    } catch (error) {
-      if (error instanceof OperatorError) throw error;
-      throw new OperatorError(messageOf(error), { cause: error });
-    }
+    const record = await asOperator(() => selectedRecordOf(root, suite.name, suite));
     suites.push({ name: suite.name, kind: suite.kind, ...record });
   }
   return { suites };
