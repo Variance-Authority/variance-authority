@@ -2,7 +2,8 @@
 
 Capture one route from a running application, inspect the image and approve
 it as the baseline. Run the same comparison again to verify that the route
-returns `unchanged`.
+returns `unchanged`. Then [run it in CI](#run-it-in-ci), where a pull request
+shows a reviewer the change and lets them accept it.
 
 Use the [route collector](../packages/route-collector/README.md) for a URL
 the browser can load directly. If a test already handles login or navigation,
@@ -108,15 +109,29 @@ change what the run sees.
 | `fonts` | Fonts you assert the rendering machine has, each written `family/weight/style/hash`; a bare family name is refused, because two cuts of one family paint differently. The list is part of the renderer identity a baseline records, so editing it compares every subject with the font list named as the cause, and the renderer reports any family you asserted that it could not resolve. `[]` asserts nothing and is a complete config — you then have no font check, and `variance doctor` is what shows you what the machine actually resolves. |
 | `report` | Where `run` writes its report, and where `report` and `accept` read it. |
 
-### Commit the baselines
+### Choose who keeps the baselines
 
-With `baselines.kind: "directory"`, the images under `.variance/baselines` are
-ordinary tracked files, and committing them is how the next run and CI find the
-approved state. Each subject gets a `.webp` and a `.json` beside it — the image,
-and the record of which renderer painted it and what it may be compared against.
+The run writes approved images under `.variance/baselines`: a `.webp` and a
+`.json` for each subject, the image and the record of which renderer painted it.
+The next run and CI must find them there.
 
-If your repository ignores `.variance/`, exclude its contents rather than the
-directory, so git still descends into it:
+On GitHub, let the CI cache keep them, so a reviewer accepts a change
+[in the pull request](#run-it-in-ci) and no baseline enters git. Add `carry` to
+`baselines` in the config:
+
+```json
+"baselines": { "kind": "directory", "root": ".variance/baselines", "carry": "actions-cache" }
+```
+
+and ignore the directory:
+
+```gitignore
+.variance/
+```
+
+To keep the images in git, leave `carry` out and commit them. If your repository
+ignores `.variance/`, exclude its contents rather than the directory, so git still
+descends into it:
 
 ```gitignore
 .variance/*
@@ -298,23 +313,47 @@ approving another image.
 
 ## Run it in CI
 
-Nothing here starts your application, so the job has to. Either run the same
-server you run locally as a step before `variance run` — the URLs in the
-collector must resolve from the CI machine, not from your laptop — or build the
-static output and point the collector at `directory: './build'`, which the
+A pull request that changes a route should show the reviewer the change and let
+them accept it there. On GitHub, add
+[the three workflow files of the whole job](placement.md#the-whole-job). The pull
+request then gets a red check and one comment, with the leading change before and
+after, a link to the full report and a box that accepts the change.
+
+If you [keep the baselines in git](#choose-who-keeps-the-baselines), use
+[the job for git](placement.md#git) instead. Its comment has the pictures and the
+report, and a reviewer accepts by running the workflow on the branch.
+
+Two things differ for a served route.
+
+**Start your application in the job.** Nothing in Variance starts it. In
+`variance.yml`, replace `npm run build-storybook` with your build and your server,
+and wait until the server answers:
+
+```yaml
+- run: npm run build
+- run: |
+    npm start &
+    curl --silent --fail --output /dev/null --retry 30 --retry-delay 2 --retry-connrefused http://localhost:3000
+```
+
+The URLs in the collector must resolve on the CI machine. For static output, leave
+out the server and point the collector at `directory: './build'`, which the
 collector serves itself.
 
-Read the exit code and the report together. A run with only new routes
-can exit `0`. On `1`, inspect the reported changes or collection failures.
-On `2`, correct the setup before you rely on a comparison. Keep approval
-manual. Publish `.variance/report.html`, `.variance/report.json` and the
-`.variance/images/` directory together so reviewers can see the images.
+**Let CI paint the baselines.** The runner's browser and fonts are not your
+laptop's, so an image you approved on the laptop can differ from the one CI
+paints. With the whole job, the first push to `main` records the baselines in the
+CI cache. An image you approve on your laptop does not change
+what a pull request is compared with.
 
-With committed baselines, restore those files on the branch under review.
-Inspect the report, accept only the ids you reviewed and commit their
-`.webp` and `.json` baseline files. A remote store keeps approvals outside
-the repository. For other storage options and an example of review through
-a CI comment, see [baseline placement](placement.md#the-whole-job).
+On another CI system, `variance run` gives the exit code and the files. `0` means
+nothing needs review, and a run with only new routes can exit `0`. `1` means a
+changed route or a failed collection. `2` means the run did not happen, so correct
+the setup first. An exit code alone gives a reviewer a red check with nothing to
+look at, so publish `.variance/report.html`, `.variance/report.json` and
+`.variance/images/` together, and link them from the pull request.
+[Baseline placement](placement.md#who-accepts-a-change) compares the ways a
+reviewer can accept.
 
 ## Go deeper
 

@@ -32,9 +32,10 @@ steps:
 `v1` is the major of the action's inputs and outputs, and every release that
 keeps them compatible moves it. The action calls the CLI from your
 `node_modules`, whatever version your lockfile holds, and downloads nothing
-during the run. These steps are the action alone:
-[the whole job](https://variance-authority.dev/docs/placement#the-whole-job)
-adds Node, the browser and the accept.
+during the run. Do not copy these steps as your setup: the comment they post has
+no pictures and nothing to accept with.
+[The whole job](https://variance-authority.dev/docs/placement#the-whole-job)
+prints the workflow files that give a reviewer both.
 
 Every input is described in [`action.yml`](action.yml). The
 [CLI reference](https://variance-authority.dev/docs/cli-reference#run-it-in-ci) covers
@@ -417,29 +418,9 @@ What a sweep finds and how a flake rate is counted from it is in
 `tick-to-accept: 'true'` puts a box in the comment, under `to-accept`. A reviewer
 ticks it, and the check runs again and accepts in their name. A tick arrives on
 the default branch, outside the pull request's cache and its check, so it needs a
-second workflow, which reads none of the pull request's code:
-
-```yaml
-name: variance tick
-on:
-  issue_comment:
-    types: [edited]
-
-permissions:
-  actions: write # the rerun
-  pull-requests: write # the name, in the comment
-
-jobs:
-  tick:
-    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.sender.type != 'Bot'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    concurrency:
-      group: variance-tick-${{ github.event.comment.id }}
-      cancel-in-progress: false
-    steps:
-      - uses: Variance-Authority/action/tick@v1
-```
+second workflow, which reads none of the pull request's code.
+[The whole job](https://variance-authority.dev/docs/placement#the-whole-job)
+prints it.
 
 The person needs write access, and the box must go from unticked to ticked on the
 head the pull request is still at. Anything else accepts nothing and says why in
@@ -653,25 +634,9 @@ after on the comment's first screen. The action pushes them to
 of the job, the install and the build included: a pull request from a branch of
 this repository runs its own code with it, while a fork's pull request gets a
 read-only token. The images outlive the branch unless a job deletes them when the
-pull request closes, merged or not:
-
-```yaml
-name: variance images
-on:
-  pull_request:
-    types: [closed]
-
-permissions:
-  contents: write # deleting the refs
-
-jobs:
-  images:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: Variance-Authority/action/images@v1
-        with:
-          image-ref-prefix: refs/variance/project
-```
+pull request closes, merged or not.
+[The whole job](https://variance-authority.dev/docs/placement#the-whole-job)
+prints the workflow that does.
 
 It deletes every project's ref for that branch and no other branch's, so
 closing `feature` leaves `feature/x`'s images. A fork's pull request is skipped

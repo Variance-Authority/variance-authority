@@ -3895,8 +3895,9 @@ steps:
 
 It runs the CLI from your `node_modules`, whatever version your lockfile holds,
 and downloads nothing during the run.
-[The whole job](placement.md#the-whole-job)
-adds Node, the browser and the accept.
+Do not copy these steps as your setup: the comment they post has no pictures and
+nothing to accept with. [The whole job](placement.md#the-whole-job) prints the
+workflow files that give a reviewer both.
 Its inputs are in its
 [`action.yml`](https://github.com/Variance-Authority/action/blob/main/action.yml).
 
