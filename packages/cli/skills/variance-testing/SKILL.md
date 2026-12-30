@@ -201,13 +201,15 @@ edited text. See [test selection](../variance-authority/references/test-selectio
 
 ## A test fails: find where it went
 
-**A failing test is an opportunity, not a problem.** Unless you turned it red
-on purpose, either the code is wrong, usually in the change just made, or the
-test is. Fix the one that is wrong and the project improves. Fix the other and
-the test passes just the same, but now it protects the mistake. So before you
-edit either, say what should be true, from the requirement and not from the code
-or the test, and which of the two breaks it. When the requirement does not say,
-ask or report it; do not pick the edit that passes. To see what the code did:
+**A failing test is an opportunity, not a problem.** First make sure the failure
+is real: a stale build, a busy machine or an outside service can fail a test when
+nothing in the repository is wrong, and a test that fails only on some runs starts
+from the table below. Then, unless you turned it red on purpose, either the code
+is wrong or the test is. Fix the one that is wrong and the project improves. Fix
+the other and the test passes just the same, but now it protects the mistake. So
+before you edit either, say what should be true,
+[from the requirement](references/writing.md#start-from-the-requirement-not-the-code)
+and not from the code or the test, and which of the two breaks it.
 
 Take the failing test's file and name from the runner's output. When the stack
 trace names the line, open the line. When it does not — the assertion failed on

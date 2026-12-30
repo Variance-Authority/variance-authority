@@ -256,11 +256,10 @@ for CI. A file whose own tests entered every changed region stops there, and a
 file with no own test reaches its nearest tests. Widening by hops is a
 decision: `VARIANCE_AUTHORITY_AT_DISTANCE=0-` takes the importers too, nearest
 first, under the same budget. An edit that keeps no test says so in its
-`selected none of` line: nothing near it failed, and no test ran. A red
-comes before any other edit, and it is
-[an opportunity](packages/cli/skills/variance-testing/SKILL.md#a-test-fails-find-where-it-went):
-the change is bad or the test is, and either edit turns it green, so say which,
-from the requirement, before you make one.
+`selected none of` line: nothing near it failed, and no test ran. A red is
+fixed before any other edit. When it is a test you did not turn red on purpose,
+[settle what is wrong](packages/cli/skills/variance-testing/SKILL.md#a-test-fails-find-where-it-went)
+before you edit the code or the test.
 
 An edit in another realm — Rust, the crate's manifests, its build scripts — does
 not run `test:loop` at all: no unit test covers it, and the loop would charge
