@@ -1,10 +1,9 @@
 // compass: variance-authority.retention
 
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { heldByAnother, placedForIn } from './claims.js';
 import { holdsAny, isRecord, walk } from './held.js';
-import { KEPT, imageOf, rawRecord, replacePair, type Places } from './pair.js';
+import { copyPair, rawRecord, type Places } from './pair.js';
 
 /** What {@link layBaselines} did. */
 export interface Laid {
@@ -31,7 +30,6 @@ export async function layBaselines(layer: string, root: string, recordRoot: stri
   let laid = 0;
   let over: { readonly any?: boolean } | undefined;
   for await (const { directory, under, entries } of walk(layer, () => true)) {
-    const files = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
     for (const entry of entries) {
       if (!isRecord(entry)) continue;
       // Asked before the first one goes in, and only when there is one.
@@ -41,10 +39,7 @@ export async function layBaselines(layer: string, root: string, recordRoot: stri
       const to: Places = { image: join(root, under, leaf), record: join(recordRoot, under, leaf) };
       const placed = placedForIn(await rawRecord(from));
       if (placed !== undefined && heldByAnother(placedForIn(await rawRecord(to)), placed)) continue;
-
-      const as = KEPT.find((one) => files.has(`${leaf}.${one}`));
-      const image = as === undefined ? undefined : { as, bytes: await readFile(imageOf(from, as)) };
-      await replacePair(to, await readFile(`${from.record}.json`, 'utf8'), image);
+      await copyPair(from, to);
       laid += 1;
     }
   }

@@ -332,7 +332,7 @@ export function createDurableStore(root: string, options: DurableStoreOptions = 
       // that both read nothing there, the second is refused by name rather than
       // overwriting the first.
       if (before === null) await create(`${places.record}.json`, record, key, path);
-      await replacePair(places, record, kept === undefined ? undefined : { as: KEPT_AS, bytes: kept });
+      await replacePair(places, record, new Map(kept === undefined ? [] : [[KEPT_AS, kept]]));
       // Written first, then the old copy removed, so a write that dies between
       // the two leaves a baseline twice rather than nowhere. The pull request
       // shows the pair moving, which is what the upgrade did.

@@ -49,7 +49,7 @@ export function placedForIn(record: unknown): PlacedFor | undefined {
   };
 }
 
-function samePlace(a: PlacedFor, b: PlacedFor): boolean {
+function same(a: PlacedFor, b: PlacedFor): boolean {
   return a.subject === b.subject && a.label === b.label && a.project === b.project;
 }
 
@@ -70,7 +70,7 @@ export function claim(claims: Claims, key: BaselineKey, path: string, template: 
     claims.set(folded, { placed, path });
     return;
   }
-  if (samePlace(holder.placed, placed)) return;
+  if (same(holder.placed, placed)) return;
   // Both spellings, because two paths that differ only in case are one file
   // on the checkout that folds them, and the reader is looking at the other.
   const at = holder.path === path ? path : `${holder.path} and ${path}`;
@@ -91,7 +91,7 @@ export function claim(claims: Claims, key: BaselineKey, path: string, template: 
  * and the project that took its place takes it over.
  */
 export function heldByAnother(record: PlacedFor | undefined, placed: PlacedFor, projects?: ReadonlySet<string>): record is PlacedFor {
-  if (record === undefined || samePlace(record, placed)) return false;
+  if (record === undefined || same(record, placed)) return false;
   return record.project === undefined || projects === undefined || projects.has(record.project);
 }
 

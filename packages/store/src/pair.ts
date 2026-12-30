@@ -319,22 +319,26 @@ export async function rawRecord(places: Places): Promise<unknown> {
 
 /**
  * Put one pair where another may be: the image, then the record that vouches
- * for it.
- *
- * No image for a subject that has none: the record alone is the whole baseline,
- * and an image left from an earlier accept would contradict it. And one image:
- * a PNG an earlier accept kept goes when the WebP comes.
+ * for it. An image `images` does not hold is removed: one left from an earlier
+ * accept would contradict the record.
  */
-export async function replacePair(
-  places: Places,
-  record: string,
-  image: { readonly as: KeptAs; readonly bytes: Uint8Array } | undefined,
-): Promise<void> {
+export async function replacePair(places: Places, record: string, images: ReadonlyMap<KeptAs, Uint8Array>): Promise<void> {
   await mkdir(dirname(places.record), { recursive: true });
-  if (image !== undefined) {
-    await mkdir(dirname(places.image), { recursive: true });
-    await writeFile(imageOf(places, image.as), image.bytes);
+  if (images.size > 0) await mkdir(dirname(places.image), { recursive: true });
+  for (const as of KEPT) {
+    const bytes = images.get(as);
+    if (bytes === undefined) await rm(imageOf(places, as), { force: true });
+    else await writeFile(imageOf(places, as), bytes);
   }
-  for (const as of KEPT) if (as !== image?.as) await rm(imageOf(places, as), { force: true });
   await writeFile(`${places.record}.json`, record, 'utf8');
+}
+
+/** Copy the pair at `from` over the one at `to`, as it is: whether it is whole is the lookup's to say. */
+export async function copyPair(from: Places, to: Places): Promise<void> {
+  const images = new Map<KeptAs, Uint8Array>();
+  for (const as of KEPT) {
+    const bytes = await orAbsent(() => readFile(imageOf(from, as)), imageOf(from, as));
+    if (bytes !== null) images.set(as, bytes);
+  }
+  await replacePair(to, await readFile(`${from.record}.json`, 'utf8'), images);
 }
