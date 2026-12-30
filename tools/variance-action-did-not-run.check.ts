@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commentMarker } from '@variance-authority/cli';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CANDIDATE } from '../packages/cli/src/commands/accept.fixture.js';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
 import { ACTION, actionAt, conditionOf, ROOT, runBlock, runScript, stepOf, WORKSPACE } from './variance-action-steps.ts';
 
@@ -36,8 +37,6 @@ function same(left: unknown, right: unknown): boolean {
 const MARKER = commentMarker('shop');
 const CHECK_RUN = '4242';
 const JOB = `https://github.test/o/r/actions/runs/99/job/${CHECK_RUN}`;
-/** A PNG of one black pixel. */
-const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC';
 const BOX = '- [ ] accept every change';
 
 let at = '';
@@ -238,10 +237,9 @@ describe('a tick that accepted', () => {
     await reported('changed');
     await comment({ run: 1 });
     await reported(proposes);
-    // What another use of the action accepted earlier in the same job.
-    await writeFile(join(at, 'variance-accepted.txt'), 'accept baselines');
-    await writeFile(join(at, 'after.png'), Buffer.from(PIXEL, 'base64'));
-    await writeFile(join(at, 'after.json'), JSON.stringify({ identity: {}, documentDigest: 'd' }));
+    const { bytes = '', ...sidecar } = CANDIDATE;
+    await writeFile(join(at, 'after.png'), Buffer.from(bytes, 'base64'));
+    await writeFile(join(at, 'after.json'), JSON.stringify(sidecar));
     return comment(job);
   }
 

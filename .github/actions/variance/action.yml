@@ -406,10 +406,8 @@ runs:
         $VARIANCE_COMMAND "${args[@]}" || [ $? -eq 1 ]
         # The comment names who accepted only when something was: a rerun that
         # renders the baseline again accepts nothing, whoever ticked, and
-        # `accept` writes no message then. An earlier use of this action in the
-        # job may have left one.
-        accepted="$RUNNER_TEMP/variance-accepted.txt"
-        rm -f "$accepted"
+        # `accept` writes no message then.
+        accepted="$(mktemp)"
         # shellcheck disable=SC2086
         $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} ${VARIANCE_BY:+--message-file "$accepted"}
         if [ -s "$accepted" ]; then echo "by=$VARIANCE_BY" >> "$GITHUB_OUTPUT"; fi
