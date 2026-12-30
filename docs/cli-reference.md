@@ -3061,14 +3061,15 @@ variance trial report --suite unit --since 4w
 
 Where `VARIANCE_AUTHORITY_SINCE` asks for a selection, `run` computes it from
 [the mainline's record](sharing.md#a-suite-your-checkout-has-not-recorded), then
-runs the command without that variable, so every test runs. Afterwards it adds what
-ran, how long it took and what failed, and prints one line on stderr. Where the
+runs the command without that variable, so every test runs. Afterwards it reads what
+ran, how long it took and what failed, and prints one line on stderr. A run over
+uncommitted edits is not counted, and the line says so. Where the
 variable is not set, it runs the command, and the line says that selection is off.
 It exits with the command's own code, and a trial that fails is reported in that
 line and never stops the tests.
 
-In a GitHub Actions step, `run` also sets three outputs: `trial` is the path of
-the file it kept, `trial-artifact` the name to upload it under, and `trial-line`
+In a GitHub Actions step, `run` also keeps the run in a file and sets three
+outputs: `trial` is the path of that file, `trial-artifact` the name to upload it under, and `trial-line`
 the line it printed. The [review action](review-coverage.md#add-the-job) uploads
 the file and adds the line to its review.
 

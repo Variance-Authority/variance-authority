@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -42,7 +43,7 @@ describe('variance trial run', () => {
   it('says why a run whose tests left no record is not counted, and never that nothing failed', async () => {
     const { run } = await project();
     const { said, output, row } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 1);
-    expect(said).toContain('this run is not counted, because the tests left no record of this run');
+    expect(said).toContain('this run is not counted, because the tests left no record of this run at its commit');
     expect(output).toMatchObject({ 'trial-artifact': 'variance-trial-unit', 'trial-line': said.trim() });
     expect(row).not.toHaveProperty('failed');
     expect(row).toHaveProperty('unread');
@@ -63,6 +64,21 @@ describe('variance trial run', () => {
     expect(ran).toBe('since unset');
     expect(said).toContain(why);
     expect(output).not.toHaveProperty('trial');
+  });
+
+  it('counts a run whose host leaves the attempt empty', async () => {
+    const { run } = await project();
+    expect((await run({ VARIANCE_AUTHORITY_SINCE: '', GITHUB_RUN_ATTEMPT: '' })).said).not.toContain('attempt');
+  });
+
+  it('writes no file where no workflow would be told of it', async () => {
+    const { cwd } = await project();
+    const temp = join(cwd, 'temp');
+    const parsed = parseArgs(['trial', 'run', '--suite', 'unit', '--', process.execPath, '-e', '']) as ParsedTrial;
+    let said = '';
+    await runTrial(parsed, { out: () => {}, err: (text) => { said += text; } }, { cwd, env: { VARIANCE_AUTHORITY_SINCE: '', RUNNER_TEMP: temp } });
+    expect(said).toContain('Selection trial');
+    expect(existsSync(temp)).toBe(false);
   });
 
   it('runs the command when the trial cannot name its suite, and says so', async () => {

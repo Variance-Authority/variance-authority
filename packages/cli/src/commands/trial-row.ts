@@ -3,6 +3,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { AskedEnvironment } from '@variance-authority/sense/selection-run';
+import { hostRunOf } from './carry.js';
 import type { TestSelection } from './select.js';
 
 /** The part of `select --format json` a trial reads. The row keeps the whole answer. */
@@ -60,7 +61,7 @@ const NARROWED = [['grain', 'VARIANCE_AUTHORITY_GRAIN'], ['atDistance', 'VARIANC
  */
 export function uncounted(asked: AskedEnvironment | undefined, env: NodeJS.ProcessEnv): string | undefined {
   if (asked === undefined) return `selection is off: ${SINCE} is not set`;
-  const attempt = env['GITHUB_RUN_ATTEMPT'] ?? '1';
+  const attempt = hostRunOf(env).attempt ?? '1';
   if (attempt !== '1') return `it is attempt ${attempt}, which selects from a record that already holds the first attempt's failures`;
   const cut = NARROWED.find(([field]) => asked[field] !== undefined)?.[1];
   return cut === undefined ? undefined : `${cut}=${env[cut]} runs less than the test files selection chooses, and a trial counts whole files: unset it for the trial`;
@@ -68,7 +69,7 @@ export function uncounted(asked: AskedEnvironment | undefined, env: NodeJS.Proce
 
 /** What the tests did, from what their record says ran and the exit of the command. */
 export function outcomeOf({ ran, failed }: { readonly ran: ReadonlyMap<string, number | null>; readonly failed: readonly TrialFailure[] }, exit: number): TrialOutcome {
-  if (ran.size === 0) return { unread: 'the tests left no record of this run' };
+  if (ran.size === 0) return { unread: 'the tests left no record of this run at its commit; a run over uncommitted edits is not one' };
   if (exit !== 0 && failed.length === 0) return { unread: `the test command ended with exit code ${exit} and the record names no test that failed` };
   return { ran: Object.fromEntries(ran), failed: failed.map(({ file, cases }) => ({ file, cases })) };
 }

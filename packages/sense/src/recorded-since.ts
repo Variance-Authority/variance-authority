@@ -5,7 +5,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { recordedTimes } from './recorded-durations.js';
 import { failuresOver, landedFiles, type RecordedFailure } from './recorded-failures.js';
-import { localRecordOf, readCommitRuns } from './test-selection/commit-runs-read.js';
+import { readCommitRuns } from './test-selection/commit-runs-read.js';
 
 export interface RecordedSince {
   /** Each test file that ran, in code-unit order, with its time in ms, or null where none was recorded. */
@@ -17,27 +17,17 @@ export interface RecordedSince {
 /**
  * What the runs at `commit` recorded into `recording` at `after`, an instant in ms, or later.
  *
- * A run over uncommitted edits is kept beside the commits' record, and answers
- * for a file both hold. Nothing ran when `ran` is empty.
+ * A run over uncommitted edits is not one of them: it ran a text no commit
+ * holds. Nothing ran when `ran` is empty.
  */
 export async function recordedSince(recording: string, commit: string | undefined, after: number): Promise<RecordedSince> {
-  const ran = new Map<string, number | null>();
-  const failed = new Map<string, RecordedFailure>();
-  for (const record of [recording, localRecordOf(recording)]) {
-    const runs = await readCommitRuns(record);
-    if (runs === undefined || runs.commit !== commit) continue;
-    const landed = landedFiles(runs.landings.filter(({ latest }) => latest !== undefined && Date.parse(latest) >= after));
-    if (landed.length === 0) continue;
-    const times = recordedTimes(record);
-    if ('unread' in times) throw new Error(times.unread);
-    for (const { file } of landed) {
-      ran.set(file, times.times.get(file) ?? null);
-      failed.delete(file);
-    }
-    for (const failure of failuresOver(record, landed)) failed.set(failure.file, failure);
-  }
-  return {
-    ran: new Map([...ran].sort(([left], [right]) => codeUnitOrder(left, right))),
-    failed: [...failed.values()].sort((left, right) => codeUnitOrder(left.file, right.file)),
-  };
+  const runs = await readCommitRuns(recording);
+  const landed = runs === undefined || runs.commit !== commit
+    ? []
+    : landedFiles(runs.landings.filter(({ latest }) => latest !== undefined && Date.parse(latest) >= after));
+  if (landed.length === 0) return { ran: new Map(), failed: [] };
+  const times = recordedTimes(recording);
+  if ('unread' in times) throw new Error(times.unread);
+  const files = landed.map(({ file }) => file).sort(codeUnitOrder);
+  return { ran: new Map(files.map((file) => [file, times.times.get(file) ?? null])), failed: failuresOver(recording, landed) };
 }

@@ -124,7 +124,7 @@ it('reads what ran at a commit since an instant, with no time where none was rec
   expect((await recordedSince(at, 'e'.repeat(40), 0)).ran.size).toBe(0);
 });
 
-it('takes the run over uncommitted edits for a file both records hold', async () => {
+it('reads nothing from a run over uncommitted edits, which is not a run of the commit', async () => {
   const at = await recorded(['test/broken.test.ts', 'test/sound.test.ts']);
   const local = await recorded(['test/sound.test.ts', 'test/crashed.test.ts']);
   copyFileSync(local, localRecordOf(at));
@@ -132,8 +132,8 @@ it('takes the run over uncommitted edits for a file both records hold', async ()
   writeFileSync(commitRunsFile(localRecordOf(at)), JSON.stringify({ ...runs, snapshot: recordDigestAt(local) }));
 
   const { ran, failed } = await recordedSince(at, COMMIT, 0);
-  expect([...ran.keys()]).toEqual(['test/broken.test.ts', 'test/crashed.test.ts', 'test/sound.test.ts']);
-  expect(failed.map(({ file }) => file)).toEqual(['test/broken.test.ts', 'test/crashed.test.ts']);
+  expect([...ran.keys()]).toEqual(['test/broken.test.ts', 'test/sound.test.ts']);
+  expect(failed.map(({ file }) => file)).toEqual(['test/broken.test.ts']);
 });
 
 it('refuses a record that holds cases and no coverage, as every reader of its coverage does', async () => {

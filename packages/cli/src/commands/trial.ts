@@ -71,9 +71,12 @@ async function attempted<Answer>(step: () => Promise<Answer>): Promise<Answer | 
 /** `$GITHUB_OUTPUT` is read line by line, so a line break in a file's name or an error would write an output of its own. */
 const oneLine = (text: string): string => text.replaceAll(/\s*[\r\n]+\s*/gu, ' ');
 
+/** The file a workflow reads a step's outputs from, and undefined outside one. */
+const outputsOf = (env: NodeJS.ProcessEnv): string | undefined => env['GITHUB_OUTPUT'] || undefined;
+
 async function written(env: NodeJS.ProcessEnv, outputs: Readonly<Record<string, string>>): Promise<void> {
-  const file = env['GITHUB_OUTPUT'];
-  if (file === undefined || file === '') return;
+  const file = outputsOf(env);
+  if (file === undefined) return;
   await appendFile(file, Object.entries(outputs).map(([name, value]) => `${outputLine(name, value)}\n`).join(''));
 }
 
@@ -95,9 +98,10 @@ async function selected(cwd: string, named: string | undefined, asked: AskedEnvi
   }
 }
 
-/** The whole row, kept in a file the workflow is told of. */
+/** The whole row, kept in a file where a workflow is told of it. */
 async function finished(cwd: string, start: TrialStart, exit: number, env: NodeJS.ProcessEnv): Promise<TrialRow> {
   const row = { ...start, ...(await outcome(repositoryRoot(cwd), start, exit)) };
+  if (outputsOf(env) === undefined) return row;
   const name = trialArtifact(start.suite);
   const dir = env['RUNNER_TEMP'] ?? tmpdir();
   const at = join(dir, `${name}.json`);
