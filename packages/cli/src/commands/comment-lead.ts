@@ -98,18 +98,15 @@ function leadLine(docket: Docket): readonly string[] {
 /**
  * Where to look, and what to do after looking.
  *
- * The command line is the fallback for a comment with no report to link: it
- * reads a report on disk, which a reviewer on a pull request does not have.
- * How to accept is left out when `accept` would promote nothing: a step that
- * would be refused is not one to offer.
+ * With no report to link there is no line for it: a command would need the run's
+ * files, which a reviewer on a pull request does not have. How to accept is left
+ * out when `accept` would promote nothing: a step that would be refused is not
+ * one to offer.
  */
 function footerBlocks(options: CommentOptions, promotes: boolean): readonly string[] {
-  return [
-    [
-      options.runUrl === undefined
-        ? 'Per subject: `variance report --subject <id>`'
-        : `[Full report and images](${options.runUrl})`,
-      ...(options.toAccept === undefined || !promotes ? [] : [`To accept: ${options.toAccept}`]),
-    ].join('  \n'),
+  const lines = [
+    ...(options.runUrl === undefined ? [] : [`[Full report and images](${options.runUrl})`]),
+    ...(options.toAccept === undefined || !promotes ? [] : [`To accept: ${options.toAccept}`]),
   ];
+  return lines.length === 0 ? [] : [lines.join('  \n')];
 }
