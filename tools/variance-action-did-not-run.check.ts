@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commentMarker } from '@variance-authority/cli';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CANDIDATE } from '../packages/cli/src/commands/accept.fixture.js';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
 import { ACTION, actionAt, conditionOf, ROOT, runBlock, runScript, stepOf, WORKSPACE } from './variance-action-steps.ts';
 
 /**
- * What the pull request says after a run that did not happen.
+ * What the pull request says after a run that did not happen, and after a tick
+ * that accepted.
  *
  * The action's run step is driven with a run that exits as the case says, then
  * its comment steps in order, each only when its `if:` holds for the job so far,
@@ -20,8 +22,10 @@ interface Job {
   readonly run?: number;
   /** Whether a step before the comment failed the job, so a step with no status function is skipped. */
   readonly failed?: boolean;
-  /** Whether the CLI is one from before `comment --did-not-run`. */
-  readonly old?: boolean;
+  /** The flag a CLI older than the action refuses. */
+  readonly refuses?: '--did-not-run' | '--by';
+  /** Who ticked the box, when this job is the rerun a tick started. */
+  readonly tickedBy?: string;
 }
 
 /** Whether GitHub's `==` holds: two types are compared as numbers, so an output no step wrote equals `'0'`. */
@@ -65,11 +69,13 @@ async function comment(job: Job): Promise<string> {
   const action = actionAt(ACTION);
   const { steps } = action.runs;
   const command = join(at, 'variance');
-  const refused = job.old === true ? '[[ " $* " != *" --did-not-run "* ]] || exit 2\n' : '';
+  const refused = job.refuses === undefined ? '' : `[[ "$1" != comment || " $* " != *" ${job.refuses} "* ]] || exit 2\n`;
   await writeFile(command, `#!/bin/bash\n[ "$1" != run ] || exit ${job.run ?? 0}\n${refused}exec node "${join(ROOT, 'packages/cli/dist/bin.js')}" "$@"\n`, { mode: 0o755 });
   await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7 } }));
 
-  const outputs: Record<string, Record<string, string>> = { tick: { box: BOX } };
+  const outputs: Record<string, Record<string, string>> = {
+    tick: { box: BOX, ...(job.tickedBy === undefined ? {} : { accept: 'true', by: job.tickedBy }) },
+  };
   const inputs: Record<string, string> = { comment: 'true', command, config: 'variance.config.json', 'github-token': 'token' };
   /** One name in a GitHub expression, `null` for an output no step wrote. GitHub reads an undeclared name as `null` too, which would hide a typo here. */
   const read = (path: string): string | null => {
@@ -93,8 +99,10 @@ async function comment(job: Job): Promise<string> {
 
   let printed = '';
   let failed = job.failed === true;
-  for (const id of [...(job.run === undefined ? [] : ['run']), 'render', 'post']) {
+  for (const id of ['promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post']) {
     const step = stepOf(id);
+    // What the accept left is what the gate's run compares against.
+    if (id === 'run' && job.tickedBy !== undefined) await reported('unchanged');
     if (id !== 'run') {
       const condition = step.if ?? 'success()';
       if (failed && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
@@ -135,6 +143,7 @@ async function reported(verdict: 'changed' | 'unchanged'): Promise<void> {
     JSON.stringify({
       runVersion: 1,
       at: '2026-08-01T10:00:00.000Z',
+      run: { id: '99', commit: 'c0ffee' },
       identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
       retention: 'ephemeral',
       observations: [{ subject: 'cart/empty', verdict, because: verdict === 'changed' ? '12 pixel(s) differ' : 'identical', regions: [], images: { after: 'after.png' } }],
@@ -208,7 +217,7 @@ describe('a run that did not happen', () => {
   });
 
   it('warns and posts nothing on a CLI older than the action, which v1 moves ahead of', async () => {
-    const printed = await comment({ run: 2, old: true });
+    const printed = await comment({ run: 2, refuses: '--did-not-run' });
 
     expect(printed).toContain('::warning::');
     expect(pull.comments).toEqual([]);
@@ -220,4 +229,41 @@ describe('a run that did not happen', () => {
       expect(conditionOf(step)).toMatch(/ && steps\.run\.outputs\.happened == 'true' \}\}$/u);
     },
   );
+});
+
+describe('a tick that accepted', () => {
+  /** The docket a reviewer ticks, and the image the rerun proposes in its place. */
+  async function ticked(proposes: 'changed' | 'unchanged', job: Job): Promise<string> {
+    await reported('changed');
+    await comment({ run: 1 });
+    await reported(proposes);
+    const { bytes = '', ...sidecar } = CANDIDATE;
+    await writeFile(join(at, 'after.png'), Buffer.from(bytes, 'base64'));
+    await writeFile(join(at, 'after.json'), JSON.stringify(sidecar));
+    return comment(job);
+  }
+
+  it('leaves the name of who accepted in the comment', async () => {
+    await ticked('changed', { run: 0, tickedBy: 'ana' });
+
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.comments[0]?.body).toContain('nothing to review');
+    expect(pull.comments[0]?.body).toContain('Accepted by `ana`');
+  });
+
+  it('names nobody when the rerun proposed nothing, so nothing was accepted', async () => {
+    const printed = await ticked('unchanged', { run: 0, tickedBy: 'ana' });
+
+    expect(printed).toContain('accepted 0 subject(s)');
+    expect(pull.comments[0]?.body).toContain('nothing to review');
+    expect(pull.comments[0]?.body).not.toContain('ana');
+  });
+
+  it('clears the docket without the name on a CLI older than the action', async () => {
+    const printed = await ticked('changed', { run: 0, tickedBy: 'ana', refuses: '--by' });
+
+    expect(printed).not.toContain('::warning::');
+    expect(pull.comments[0]?.body).toContain('A later run found nothing to review');
+    expect(pull.comments[0]?.body).not.toContain('ana');
+  });
 });
