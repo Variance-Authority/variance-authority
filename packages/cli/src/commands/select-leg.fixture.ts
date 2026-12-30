@@ -36,7 +36,7 @@ export function inLeg(selection: TestSelection, input: SelectInput, leg: Leg | u
   const answer = recutSelection(JSON.stringify({
     ...selection, leg: { from: 0 }, left: [], notes: ['', ...selection.notes], held, distances,
   }), {
-    atDistance: `${leg.from}-${leg.to === Number.MAX_SAFE_INTEGER ? '' : leg.to}`,
+    atDistance: leg,
     environment: leg.by === 'environment',
     partition: leg.partition === true,
   });

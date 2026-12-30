@@ -88,7 +88,7 @@ async function finishProbes(answer: string, { root, suite }: Pick<SelectionAsked
 export function selectionOnce({ answer, source }: ReadOnce, { leg, placing, partition }: Cutting): SuiteReading | undefined {
   if (leg === undefined) return said(answer, source);
   const cut = (span: Pick<Leg, 'from' | 'to'>, apart: boolean) => recutSelection(answer, {
-    atDistance: `${span.from}-${span.to === Number.MAX_SAFE_INTEGER ? '' : span.to}`,
+    atDistance: span,
     environment: leg.by === 'environment',
     partition: apart,
   });

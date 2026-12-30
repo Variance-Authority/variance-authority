@@ -3,7 +3,7 @@
 // compass: variance-authority.reach
 
 import { native, nativeRefusal } from '../addon.js';
-import type { SelectionAnswered, SelectionAsked } from '../native-selection.js';
+import type { DistanceBounds, SelectionAnswered, SelectionAsked } from '../native-selection.js';
 import picomatch from 'picomatch';
 import { declaredSuites, onlySuite } from './suites.js';
 
@@ -29,7 +29,7 @@ export function selectRecorded(asked: SelectionAsked): SelectionAnswered | undef
  */
 export function recutSelection(
   answer: string,
-  leg: { readonly atDistance: string; readonly environment?: boolean; readonly partition?: boolean },
+  leg: { readonly atDistance: string | DistanceBounds; readonly environment?: boolean; readonly partition?: boolean },
 ): string | undefined {
   const recut = native()?.recutSelection;
   if (recut === undefined) throw new Error(`selecting tests requires the Sense native addon: ${nativeRefusal() ?? 'it lacks `recutSelection`'}`);

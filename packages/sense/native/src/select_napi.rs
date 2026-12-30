@@ -4,9 +4,10 @@
 
 use std::path::Path;
 
+use napi::bindgen_prelude::Either;
 use napi_derive::napi;
 
-use super::record::{self, Leg, Request, NODE};
+use super::record::{self, DistanceRange, Leg, Request, NODE};
 
 /// What one selection is asked for.
 #[napi(object)]
@@ -47,7 +48,7 @@ pub struct SelectionAnswered {
 #[napi]
 pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
     let leg = match asked.at_distance.as_deref() {
-        Some(raw) => Some(leg(raw, asked.environment, asked.partition)?),
+        Some(raw) => Some(leg(Leg::parse(raw)?, asked.environment, asked.partition)),
         None => None,
     };
     // The record is kept under the checkout's physical name, whichever link it was asked through.
@@ -78,15 +79,18 @@ pub fn select_recorded(asked: SelectionAsked) -> Option<SelectionAnswered> {
 /// An answer to `atDistance: '0-'`, cut to other hops, or nothing where it is no such answer.
 /// bound: in, the tests one answer holds, and out, the same tests cut by hops
 #[napi]
-pub fn recut_selection(answer: String, at_distance: String, environment: Option<bool>, partition: Option<bool>) -> Option<String> {
-    record::recut(&answer, leg(&at_distance, environment, partition)?)
+pub fn recut_selection(answer: String, at_distance: Either<String, DistanceRange>, environment: Option<bool>, partition: Option<bool>) -> Option<String> {
+    let bounds = match at_distance {
+        Either::A(raw) => Leg::parse(&raw)?,
+        Either::B(range) => Leg::of(range)?,
+    };
+    record::recut(&answer, leg(bounds, environment, partition))
 }
 
-fn leg(raw: &str, environment: Option<bool>, partition: Option<bool>) -> Option<Leg> {
-    let mut leg = Leg::parse(raw)?;
+fn leg(mut leg: Leg, environment: Option<bool>, partition: Option<bool>) -> Leg {
     leg.environment = environment.unwrap_or_default();
     leg.partition = partition.unwrap_or_default();
-    Some(leg)
+    leg
 }
 
 #[napi]

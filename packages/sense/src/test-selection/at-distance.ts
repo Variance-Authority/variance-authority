@@ -54,6 +54,7 @@
 
 import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { native, nativeRefusal } from '../addon.js';
 import type { TestDistance } from './distance.js';
 
 /** Every test the change reached in `hops` hops. */
@@ -101,13 +102,7 @@ export function atDistance(
   from: number,
   to: number,
 ): readonly string[] {
-  const placed = distances.filter(
-    (distance) => distance.hops !== undefined && distance.hops >= from && distance.hops <= to,
-  );
-  const unplacedAt = furthestOrOpen(distances);
-  const carried =
-    unplacedAt >= from && unplacedAt <= to ? distances.filter((distance) => distance.hops === undefined) : [];
-  return [...new Set([...placed, ...carried].map(({ test }) => test))].sort(codeUnitOrder);
+  return cutDistance(distances, from, to, false);
 }
 
 /**
@@ -121,10 +116,13 @@ export function remaining(
   from: number,
   to: number,
 ): readonly string[] {
-  const ran = new Set(atDistance(distances, from, to));
-  return [...new Set(distances.map(({ test }) => test))]
-    .filter((test) => !ran.has(test))
-    .sort(codeUnitOrder);
+  return cutDistance(distances, from, to, true);
+}
+
+function cutDistance(distances: readonly TestDistance[], from: number, to: number, outside: boolean): readonly string[] {
+  const cut = native()?.cutMeasuredDistance;
+  if (cut === undefined) throw new Error(`cutting test distances requires the Sense native addon: ${nativeRefusal() ?? 'it lacks `cutMeasuredDistance`'}`);
+  return cut(distances, from, to, outside);
 }
 
 /**
@@ -137,27 +135,7 @@ export function remaining(
 export function distanceRange(
   text: string,
 ): { readonly from: number; readonly to: number } | undefined {
-  const parsed = /^(\d+)(?:-(\d*))?$/.exec(text.trim());
-  if (parsed === null) return undefined;
-  const from = Number(parsed[1]);
-  if (parsed[2] === undefined) return { from, to: from };
-  const to = parsed[2] === '' ? Number.MAX_SAFE_INTEGER : Number(parsed[2]);
-  return to < from ? undefined : { from, to };
-}
-
-/**
- * The hop the unplaced ride at: the furthest the reading measured, or the open
- * end when it measured none.
- *
- * A leg carries them when it holds this hop, not when its top is at or past
- * it: every open leg's top is past it, so `0-2` and `3-` would both carry them
- * when nothing was measured beyond two hops. A reading that placed nothing is
- * the case worth being careful about: every test in it is unplaced, and only an
- * open range reaches `Number.MAX_SAFE_INTEGER`, so a loop of closed legs leaves
- * them to {@link remaining} rather than running them twice.
- */
-function furthestOrOpen(distances: readonly TestDistance[]): number {
-  let furthest = -1;
-  for (const { hops } of distances) if (hops !== undefined && hops > furthest) furthest = hops;
-  return furthest === -1 ? Number.MAX_SAFE_INTEGER : furthest;
+  const parse = native()?.parseDistanceRange;
+  if (parse === undefined) throw new Error(`reading a distance range requires the Sense native addon: ${nativeRefusal() ?? 'it lacks `parseDistanceRange`'}`);
+  return parse(text) ?? undefined;
 }

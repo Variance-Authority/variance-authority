@@ -137,13 +137,13 @@ function blocksOf(
   const hops = groupByDistance(measured).flatMap((group) => (group.hops === undefined ? [] : [group.hops]));
   const blocks: Block[] = hops.map((hop) => ({ label: many(hop, 'hop'), range: `${hop}`, tests: atDistance(measured, hop, hop).filter(lays) }));
   const furthest = hops.at(-1);
+  const end = (furthest ?? -1) + 1;
   const named = new Set(measured.map((distance) => distance.test));
   const open = [
-    // With no hop measured, `atDistance` carries the unplaced in the open leg.
-    ...(furthest === undefined ? measured.map((distance) => distance.test) : []),
+    ...atDistance(measured, end, Number.MAX_SAFE_INTEGER),
     ...(selection.incomplete ?? []).filter((test) => !named.has(test)),
   ].filter(lays).sort(codeUnitOrder);
-  if (open.length > 0) blocks.push({ label: 'no measured distance', range: `${furthest === undefined ? 0 : furthest + 1}-`, tests: open });
+  if (open.length > 0) blocks.push({ label: 'no measured distance', range: `${end}-`, tests: open });
   return blocks.filter((block) => block.tests.length > 0);
 }
 

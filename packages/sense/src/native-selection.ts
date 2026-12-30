@@ -31,10 +31,17 @@ export type SelectionAnswered =
   | { readonly answer: string; readonly refused?: undefined; readonly probeGap?: true }
   | { readonly answer?: undefined; readonly refused: string };
 
+export interface DistanceBounds {
+  readonly from: number;
+  readonly to: number;
+}
+
 export interface NativeSelection {
+  cutMeasuredDistance?(distances: readonly { readonly test: string; readonly hops?: number }[], from: number, to: number, outside: boolean): string[];
+  parseDistanceRange?(text: string): DistanceBounds | null;
   selectionNeedsJourneyConversion?(file: string): boolean;
   /** Nothing where the record cannot be read natively. */
   selectRecorded?(asked: SelectionAsked & { readonly ignoreExpressions?: readonly string[] }): SelectionAnswered | null;
   /** An answer given for the hops `0-` as other hops cut it, or nothing where it is no such answer. */
-  recutSelection?(answer: string, atDistance: string, environment?: boolean, partition?: boolean): string | null;
+  recutSelection?(answer: string, atDistance: string | DistanceBounds, environment?: boolean, partition?: boolean): string | null;
 }

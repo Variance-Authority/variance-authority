@@ -84,7 +84,7 @@ it.each([
   }
 });
 
-it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance', 'ignore-lockfile', 'ignore-exception', 'ignore-dot', 'ignore-globstar-root', 'handed-manifest', 'external-record', 'local-record', 'retired-probes', 'load-probes', 'handed-no-commit', 'named-shared-current', 'named-shared-retired', 'named-shared-retired-uncached'] as const)(
+it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'distance', 'distance-bom', 'ignore-lockfile', 'ignore-exception', 'ignore-dot', 'ignore-globstar-root', 'handed-manifest', 'external-record', 'local-record', 'retired-probes', 'load-probes', 'handed-no-commit', 'named-shared-current', 'named-shared-retired', 'named-shared-retired-uncached'] as const)(
   'reads the named suite coverage against a %s change',
   async (edit) => {
     const previous = process.cwd();
@@ -158,6 +158,7 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       }
       const args = ['select', '--format', 'json', ...(handed ? ['--execution', journal, '--diff', patch] : explicit ? ['--execution', journal] : ['--suite', suite])];
       if (edit === 'distance' || edit === 'retired-probes') args.push('--at-distance', '0-');
+      if (edit === 'distance-bom') args.push('--at-distance', '\uFEFF0-');
       const expected = oracle(args);
       expect(expected.status, expected.stderr).toBe(0);
       if (edit === 'missing' || edit === 'case-only') {
@@ -173,6 +174,12 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       }
       const actual = edit === 'ignore-exception' || edit === 'named-shared-retired' ? withNode(args) : native(args);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+      if (edit === 'distance-bom') {
+        const large = [...args.slice(0, -1), '1152921504606847000'];
+        const [expectedLarge, actualLarge] = [oracle(large), native(large)];
+        expect(expectedLarge.status, expectedLarge.stderr).toBe(0);
+        expect([actualLarge.status, actualLarge.stdout, actualLarge.stderr]).toEqual([expectedLarge.status, expectedLarge.stdout, expectedLarge.stderr]);
+      }
       if (edit === 'ignore-lockfile') expect(JSON.parse(actual.stdout).install).toMatchObject({ packages: ['widget'] });
       if (edit === 'ignore-exception' || edit === 'ignore-dot' || edit === 'ignore-globstar-root') expect(JSON.parse(actual.stdout).ignored).toEqual([]);
       if (edit === 'handed-manifest') expect(JSON.parse(actual.stdout).install).toMatchObject({ moved: ['src/package.json'] });

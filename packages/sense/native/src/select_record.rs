@@ -63,7 +63,7 @@ mod rowless;
 #[path = "select_record_unmeasured.rs"]
 mod unmeasured;
 
-pub(super) use leg::Leg;
+pub(super) use leg::{DistanceRange, Leg};
 pub(super) use journey::legacy_journey;
 pub(super) use recut::recut;
 pub(super) use render::NODE;

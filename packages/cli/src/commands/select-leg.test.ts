@@ -77,6 +77,14 @@ describe('--at-distance on the command line', () => {
 });
 
 describe('one leg of the selection', () => {
+  it('passes parsed hop counts to the cut without parsing their printed form', () => {
+    const input = read();
+    const range = parseAtDistance('1000000000000000000000')!;
+    const selection = inLeg(skippableTests(input), input, range);
+    expect(selection.leg).toEqual({ from: 1e21, to: 1e21 });
+    expect(selection.skip).toEqual(WHOLE);
+  });
+
   it('leaves the selection alone when no leg is asked', () => {
     const input = read();
     expect(inLeg(skippableTests(input), input, undefined)).toEqual(skippableTests(input));

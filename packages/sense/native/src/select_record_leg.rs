@@ -4,7 +4,8 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use serde::Serialize;
+use napi_derive::napi;
+use serde::{Serialize, Serializer};
 
 use super::super::{Read, Reading, Unread};
 use super::distance::{self, Distance, Ran};
@@ -14,12 +15,14 @@ use crate::order::code_unit;
 use crate::record_coverage::{Coverage, Text};
 use crate::source_query::RuntimeTree;
 
+/// The sentinel the public range uses for an open upper bound.
+const OPEN: f64 = 9_007_199_254_740_991.0;
+
 /// The hops asked for, both ends in; an open leg has no far end.
 #[derive(Clone, Copy, Serialize)]
 pub(crate) struct Leg {
-    from: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    to: Option<usize>,
+    #[serde(flatten)]
+    range: DistanceRange,
     /// The environment asked, so the notes name its variable.
     #[serde(skip)]
     pub(crate) environment: bool,
@@ -31,33 +34,21 @@ pub(crate) struct Leg {
 impl Leg {
     /// `2`, `0-3`, or `3-` for three and beyond.
     pub(crate) fn parse(raw: &str) -> Option<Self> {
-        let count = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit()).then(|| text.parse().ok()).flatten();
-        let raw = raw.trim();
-        let Some((from, to)) = raw.split_once('-') else {
-            let at = count(raw)?;
-            return Some(Self::of(at, Some(at)));
-        };
-        let from = count(from)?;
-        let to = if to.is_empty() { None } else { Some(count(to)?) };
-        to.is_none_or(|to| to >= from).then_some(Self::of(from, to))
+        Self::of(DistanceRange::parse(raw)?)
     }
 
-    fn of(from: usize, to: Option<usize>) -> Self {
-        Self { from, to, environment: false, partition: false }
+    pub(crate) fn of(range: DistanceRange) -> Option<Self> {
+        Some(Self { range: range.checked()?, environment: false, partition: false })
     }
 
     /// Whether an earlier leg runs what no hop places.
     pub(super) fn later(self) -> bool {
-        self.partition && self.from > 0
+        self.partition && self.range.from > 0.0
     }
 
     fn spelled(self) -> String {
         let name = if self.environment { "VARIANCE_AUTHORITY_AT_DISTANCE=" } else { "--at-distance " };
-        match self.to {
-            None => format!("`{name}{}-`", self.from),
-            Some(to) if to == self.from => format!("`{name}{to}`"),
-            Some(to) => format!("`{name}{}-{to}`", self.from),
-        }
+        format!("`{name}{}`", self.range.spelled())
     }
 
     /// What a leg says where nothing was narrowed, so it runs everything.
@@ -88,10 +79,76 @@ impl Leg {
     fn nearest(self, why: &str) -> String {
         format!("{} runs no test file: {why}, so the leg that starts at 0 hops runs every one", self.spelled())
     }
+}
 
-    fn holds(self, hops: usize) -> bool {
-        self.from <= hops && self.to.is_none_or(|to| hops <= to)
+/// Hop counts as the public range represents them. An open range ends at `OPEN`.
+#[napi(object)]
+#[derive(Clone, Copy, Serialize)]
+pub struct DistanceRange {
+    #[serde(serialize_with = "serialize_hops")]
+    pub from: f64,
+    #[serde(skip_serializing_if = "open_end", serialize_with = "serialize_hops")]
+    pub to: f64,
+}
+
+impl DistanceRange {
+    fn parse(raw: &str) -> Option<Self> {
+        let count = |text: &str| -> Option<f64> {
+            text.bytes().all(|byte| byte.is_ascii_digit()).then(|| text.parse().ok()).flatten()
+        };
+        let raw = raw.trim_matches(crate::text_cut::blank);
+        let (from, to) = match raw.split_once('-') {
+            Some((from, "")) => (count(from)?, OPEN),
+            Some((from, to)) => (count(from)?, count(to)?),
+            None => {
+                let at = count(raw)?;
+                (at, at)
+            }
+        };
+        Some(Self { from, to })
     }
+
+    fn checked(self) -> Option<Self> {
+        let count = |hops: f64| hops.is_infinite() || hops.fract() == 0.0;
+        (self.from >= 0.0 && self.from <= self.to && count(self.from) && count(self.to)).then_some(self)
+    }
+
+    fn holds(self, hops: f64) -> bool {
+        self.from <= hops && hops <= self.to
+    }
+
+    fn spelled(self) -> String {
+        let from = hop_text(self.from);
+        if open_end(&self.to) { return format!("{from}-") }
+        if self.from == self.to { return from }
+        format!("{from}-{}", hop_text(self.to))
+    }
+}
+
+fn open_end(to: &f64) -> bool {
+    *to == OPEN
+}
+
+fn serialize_hops<S: Serializer>(hops: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    if *hops <= OPEN {
+        return serializer.serialize_u64(*hops as u64);
+    }
+    if let Ok(integer) = hop_text(*hops).parse::<u64>() {
+        return serializer.serialize_u64(integer);
+    }
+    serializer.serialize_f64(*hops)
+}
+
+fn hop_text(hops: f64) -> String {
+    if hops.is_infinite() { return "Infinity".to_owned() }
+    if hops >= 1e21 { return format!("{hops:e}").replace('e', "e+") }
+    hops.to_string()
+}
+
+/// Read a distance flag or environment value in the same grammar as standalone selection.
+#[napi]
+pub fn parse_distance_range(raw: String) -> Option<DistanceRange> {
+    DistanceRange::parse(&raw)?.checked()
 }
 
 /// A leg asked of a record, with what measures it.
@@ -187,20 +244,38 @@ impl<'a> Asked<'a> {
 }
 
 /// The tests in `leg`. Those at no measured distance run with the furthest that are.
-fn within<'a>(tests: &[(&'a str, Place)], leg: Leg) -> HashSet<&'a str> {
-    let measured = || tests.iter().filter_map(|&(test, place)| Some((test, place.measured()?)));
-    let furthest = measured().filter_map(|(_, hops)| hops).max();
-    let open = furthest.map_or(leg.to.is_none(), |hops| leg.holds(hops));
-    measured().filter(|&(_, hops)| hops.map_or(open, |hops| leg.holds(hops))).map(|(test, _)| test).collect()
+fn within<'a>(measured: impl Iterator<Item = (&'a str, Option<f64>)> + Clone, range: DistanceRange) -> HashSet<&'a str> {
+    let furthest = measured.clone().filter_map(|(_, hops)| hops).filter(|&hops| hops > -1.0).reduce(f64::max).unwrap_or(OPEN);
+    measured.filter(|&(_, hops)| range.holds(hops.unwrap_or(furthest))).map(|(test, _)| test).collect()
+}
+
+/// A report's already measured test. A missing hop count is distinct from zero.
+#[napi(object, object_to_js = false)]
+pub struct MeasuredTest {
+    pub test: String,
+    pub hops: Option<f64>,
+}
+
+/// Cut an already measured set by the same placement rule as a recorded suite.
+/// bound: the supplied test distances
+#[napi]
+pub fn cut_measured_distance(distances: Vec<MeasuredTest>, from: f64, to: f64, outside: bool) -> Vec<String> {
+    let measured = distances.iter().map(|one| (one.test.as_str(), one.hops));
+    let runs = within(measured.clone(), DistanceRange { from, to });
+    let mut names: Vec<_> = measured.map(|(name, _)| name).filter(|name| runs.contains(name) != outside).collect();
+    names.sort_unstable_by(|a, b| code_unit(a, b));
+    names.dedup();
+    names.into_iter().map(str::to_owned).collect()
 }
 
 impl Leg {
     /// The tests outside this leg, and what is said of them.
     pub(super) fn cut<'a>(self, tests: &[(&'a str, Place)], unrun: &HashSet<&str>) -> (Vec<&'a str>, Vec<String>) {
         let leg = self;
-        let here = within(tests, leg);
-        let nearer_than = leg.from.checked_sub(1).map(|to| Leg { from: 0, to: Some(to), ..leg });
-        let before = nearer_than.map_or_else(HashSet::new, |near| within(tests, near));
+        let measured = tests.iter().filter_map(|&(test, place)| Some((test, place.measured()?.map(|hops| hops as f64))));
+        let here = within(measured.clone(), leg.range);
+        let nearer_than = (leg.range.from > 0.0).then_some(Leg { range: DistanceRange { from: 0.0, to: leg.range.from - 1.0 }, ..leg });
+        let before = nearer_than.map_or_else(HashSet::new, |near| within(measured, near.range));
         let (mut cut, mut nearer, mut overdue, mut held) = (Vec::new(), 0, 0, 0);
         for &(test, place) in tests {
             let due = !leg.partition && before.contains(test) && unrun.contains(test);
@@ -213,7 +288,7 @@ impl Leg {
             overdue += usize::from(elsewhere);
             held += usize::from(matches!(place, Place::Hopped(_)));
         }
-        let unseen: Vec<_> = tests.iter().filter(|(_, place)| leg.to.is_some() && matches!(place, Place::Unseen)).map(|&(test, _)| test).collect();
+        let unseen: Vec<_> = tests.iter().filter(|(_, place)| !open_end(&leg.range.to) && matches!(place, Place::Unseen)).map(|&(test, _)| test).collect();
         let further = cut.len() - nearer;
 
         let again = |leg: Leg| format!("the same {} with {}", if leg.environment { "run" } else { "command" }, leg.spelled());
@@ -233,8 +308,8 @@ impl Leg {
         if held > 0 {
             notes.push(format!("{} placed in this leg by the hops {} ran to a changed file", unwhole(held), one(held, "it", "they")));
         }
-        if let Some(to) = leg.to {
-            let next = again(Leg { from: to + 1, to: None, ..leg });
+        if leg.range.to < OPEN {
+            let next = again(Leg { range: DistanceRange { from: leg.range.to + 1.0, to: OPEN }, ..leg });
             if further > 0 {
                 notes.push(format!("{} {} left for a later leg: {next} runs {}", many(further, "selected test file"), one(further, "is", "are"), one(further, "it", "them")));
             }
@@ -243,11 +318,12 @@ impl Leg {
             }
         }
         if let Some(near) = nearer_than.filter(|_| nearer > 0) {
+            let from = hop_text(leg.range.from);
+            let hops = if leg.range.from == 1.0 { "hop" } else { "hops" };
             notes.push(format!(
-                "{} {} left for an earlier leg, nearer than {}: {} runs {}",
+                "{} {} left for an earlier leg, nearer than {from} {hops}: {} runs {}",
                 many(nearer, "selected test file"),
                 one(nearer, "is", "are"),
-                many(leg.from, "hop"),
                 again(near),
                 one(nearer, "it", "them")
             ));
