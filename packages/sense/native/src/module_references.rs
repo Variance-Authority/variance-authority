@@ -132,7 +132,8 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
         let from = class.filter(|class| !class.body.body.iter().any(|one| is(one.property_key(), name, false))).and_then(|class| class.heritage.as_ref());
         read(name).into_iter().chain(from.map(|from| from.expression.span())).collect()
     };
-    let mut uses: Vec<(u32, Vec<Span>)> = Vec::new();
+    let span_lines = |span: Span| [lines.at(span.start), lines.at(span.end.saturating_sub(1))];
+    let mut uses: Vec<([u32; 2], Vec<Span>)> = Vec::new();
     for node in nodes.iter() {
         let held = match node.kind() {
             AstKind::IdentifierReference(it) => {
@@ -159,17 +160,21 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
             },
             _ => continue,
         };
-        uses.push((lines.at(node.kind().span().start), held));
+        // A read is written on each line from the object to the name, and what is destructured names its object last.
+        let destructured = matches!(node.kind(), AstKind::BindingProperty(_) | AstKind::AssignmentTargetPropertyIdentifier(_) | AstKind::AssignmentTargetPropertyProperty(_));
+        let at = nodes.ancestors(node.id()).take_while(|one| destructured && !matches!(one.kind(), AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)))
+            .find(|one| matches!(one.kind(), AstKind::VariableDeclarator(_) | AstKind::AssignmentExpression(_))).unwrap_or(node);
+        uses.push((span_lines(at.span()), held));
     }
     let mut taken = HashSet::new();
     let mut found: Vec<[u32; 2]> = Vec::new();
     let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span]| {
-        found.extend(spans.iter().filter(|span| taken.insert(**span)).map(|span| [lines.at(span.start), lines.at(span.end.saturating_sub(1))]));
+        found.extend(spans.iter().filter(|span| taken.insert(**span)).map(|span| span_lines(*span)));
     };
-    uses.iter().filter(|(line, _)| wrote(*line)).for_each(|(_, spans)| take(&mut found, spans));
+    uses.iter().filter(|([from, to], _)| (*from..=*to).any(&wrote)).for_each(|(_, spans)| take(&mut found, spans));
     let mut next = 0;
     while let Some(&[first, last]) = found.get(next) {
-        uses.iter().filter(|(line, _)| (first..=last).contains(line)).for_each(|(_, spans)| take(&mut found, spans));
+        uses.iter().filter(|([from, _], _)| (first..=last).contains(from)).for_each(|(_, spans)| take(&mut found, spans));
         next += 1;
     }
     Some(found)

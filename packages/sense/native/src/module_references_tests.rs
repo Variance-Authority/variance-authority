@@ -94,3 +94,21 @@ fn follows_a_member_read_as_an_element() {
         assert!(found.contains(&[3, 3]) && !found.contains(&[4, 4]), "{read}: {found:?}");
     }
 }
+
+#[test]
+fn follows_a_read_written_over_several_lines_from_each_of_them() {
+    let reads = [
+        "return held\n    .b()\n    .d();", "return held[\n    \"b\"\n  ]();", "const {\n    b,\n  } = held;", "let b; ({\n    b,\n  } = held);",
+    ];
+    let mut missed = Vec::new();
+    for read in reads {
+        let text = format!("function a(held) {{\n  {read}\n}}\nclass Held {{\n  b() {{}}\n  c() {{}}\n}}\n");
+        let last = if read.contains(".b()") { 3 } else { 4 };
+        for line in 2..=last {
+            let found = within(&text, line);
+            assert!(!found.contains(&[8, 8]), "{read} from {line}: {found:?}");
+            if !found.contains(&[7, 7]) { missed.push((read, line)); }
+        }
+    }
+    assert_eq!(missed, [("", 0); 0]);
+}
