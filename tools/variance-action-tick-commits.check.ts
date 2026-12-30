@@ -55,6 +55,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     execFileSync('git', ['init', '--quiet', '--bare', origin]);
     execFileSync('git', ['clone', '--quiet', origin, workspace], { stdio: 'pipe' });
     git(workspace, 'checkout', '--quiet', '-b', 'feature');
+    git(workspace, 'commit', '--quiet', '--allow-empty', '-m', 'start');
   });
   afterEach(async () => { await rm(at, { recursive: true, force: true }); });
 
@@ -198,6 +199,18 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
 
     expect(status).not.toBe(0);
     expect(git(origin, 'rev-parse', 'feature')).toBe(pushed);
+    expect(kept).toBe('false');
+  });
+
+  it('commits nothing, and fails, when the branch was taken back while the job ran', async () => {
+    const { status, kept } = await rerun({
+      tickedBy: 'ana',
+      // A push from here would be a fast-forward, and would bring the dropped commit back.
+      meanwhile: async () => { git(origin, 'update-ref', 'refs/heads/feature', `${tip}~1`); },
+    });
+
+    expect(status).not.toBe(0);
+    expect(git(origin, 'rev-parse', 'feature')).toBe(git(origin, 'rev-parse', `${tip}~1`));
     expect(kept).toBe('false');
   });
 });

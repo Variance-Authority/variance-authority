@@ -78,7 +78,7 @@ the last column says what each of them can do about the tenth image:
 | Baselines are in | Somebody accepts by | One image at a time |
 |---|---|---|
 | The CI cache | ticking a box in the pull request comment | no, the tick accepts all |
-| Git | running a job that commits the new images to the branch | in the diff, as files |
+| Git | ticking the same box, or running a job; both commit the new images to the branch | in the diff, as files |
 | A review service that you host | approving or refusing each image | yes |
 
 The first is the nearest to reg-suit, although the box belongs to one commit, so

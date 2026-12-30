@@ -962,7 +962,10 @@ runs:
               commit -m "$VARIANCE_MESSAGE"
         fi
 
-        git push origin "HEAD:refs/heads/$VARIANCE_BRANCH"
+        # Only onto the commit the checkout fetched. A plain push refuses a branch
+        # that moved forward, but one taken back to an older commit accepts it,
+        # and the commits its author dropped would return with the images.
+        git push --force-with-lease="refs/heads/$VARIANCE_BRANCH" origin "HEAD:refs/heads/$VARIANCE_BRANCH"
         if [ -n "${VARIANCE_ACCEPTED:-}" ]; then echo "kept=true" >> "$GITHUB_OUTPUT"; fi
 
     # Saved under this commit and this run, so the next comparison restores this
