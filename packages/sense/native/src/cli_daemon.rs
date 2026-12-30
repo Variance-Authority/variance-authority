@@ -14,8 +14,11 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-/// A question is answered from what is published rather than kept longer than this.
-const PATIENCE: Duration = Duration::from_secs(30);
+/// A question is kept no longer than this: then the answer comes from what is published, or, for the changed files,
+/// from git. Git reads 135,000 files in about 1 s, so waiting longer than 2 s for them costs more than it saves.
+fn patience(kind: Kind) -> Duration {
+    Duration::from_secs(if kind == Kind::Selection { 2 } else { 30 })
+}
 
 /// The file beside the index that the daemon holds locked while it keeps the checkout. Only another daemon asks for it.
 pub(crate) fn hold(index: &str) -> String {
@@ -117,7 +120,7 @@ fn ask(index: &Path, kind: Kind) -> Option<Result<Vec<u8>, String>> {
             }
             _ => {}
         }
-        let why = if started.elapsed() > PATIENCE {
+        let why = if started.elapsed() > patience(kind) {
             "is still at it after 30 s"
         } else if !alive(index) {
             "stopped"
@@ -134,3 +137,7 @@ fn ask(index: &Path, kind: Kind) -> Option<Result<Vec<u8>, String>> {
 fn alive(index: &str) -> bool {
     File::open(runs(index)).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
 }
+
+#[cfg(test)]
+#[path = "cli_daemon_tests.rs"]
+mod tests;

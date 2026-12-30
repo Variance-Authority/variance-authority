@@ -146,6 +146,7 @@ export function questions(): Questions {
 
 /** Decisions about the paths to check and the work each question must wait for. */
 export function tracking(partial: boolean) {
+  // Git is given at most this many names; past it, it reads the whole checkout.
   const limit = 1_000;
   let candidates: Set<string> | undefined;
   let reconciled = 0;
@@ -184,11 +185,11 @@ export function tracking(partial: boolean) {
       const names = !check ? undefined : candidates && candidates.size <= limit ? [...candidates] : null;
       return { names, followUps, paths: due ? undefined : paths?.map(({ path }) => path) };
     },
-    /** What git said of `names`: the list to give the runner that asked, undefined where git gave none or a long one. */
+    /** What git said of `names`: the list to give the runner that asked, undefined where git gave none. */
     checked(changes: { changed: readonly string[]; gone: readonly string[] } | undefined, names: readonly string[] | null | undefined, at: number): string | undefined {
       if (names !== undefined) candidates = changes && new Set([...changes.changed, ...changes.gone]);
       if (names === null) reconciled = at;
-      return changes && changes.changed.length + changes.gone.length <= limit ? JSON.stringify(changes) : undefined;
+      return changes && JSON.stringify(changes);
     },
     /** How to update: a runner reads the source index alone, and whoever asks about the code also reads what follows it. */
     update() {

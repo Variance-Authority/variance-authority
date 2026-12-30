@@ -177,13 +177,15 @@ it('keeps follow-ups pending for a question across a concurrent run', () => {
   expect(state.update()).toBe('--fast-index');
 });
 
-it('has a list for a runner as soon as git has read one, and none where git failed or the list is long', () => {
+it('has a list for a runner as soon as git has read one, however long, and none where git failed', () => {
   const state = tracking(false);
   const changes = { changed: ['edit'], gone: [] };
   state.look(runner.a, [], 1);
   expect(state.checked(changes, null, 2)).toBe(JSON.stringify(changes));
   expect(state.checked(undefined, ['edit'], 3)).toBeUndefined();
-  expect(state.checked({ changed: Array.from({ length: 1_001 }, (_, i) => String(i)), gone: [] }, null, 4)).toBeUndefined();
+  // Withheld, a long list would have the runner read the whole checkout a second time.
+  const long = { changed: Array.from({ length: 1_001 }, (_, i) => String(i)), gone: [] };
+  expect(state.checked(long, null, 4)).toBe(JSON.stringify(long));
 });
 
 it('rechecks a failed scan on the next runner question', () => {

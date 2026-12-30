@@ -45,7 +45,8 @@ published index, as before.
   the next ordinary question makes the rest.
 - **When it cannot be kept, the answer says so.** The daemon died, the update
   failed, or 30 seconds passed: the answer comes from the last published index
-  and the reason goes to stderr.
+  and the reason goes to stderr. A test run waits 2 seconds for the changed
+  files and then has git read the checkout, as it does where no daemon runs.
 
 ## 3. The states
 
@@ -75,10 +76,34 @@ daemon. It is also asked over a socket, which an agent's sandbox may close: git
 then reports an error and reads the checkout, in 0.90 s.
 
 A file written through a memory map makes no event for either watcher until it is
-closed. So before it answers a test run, the daemon also has git compare the
-times and size of every tracked file, which takes 0.17 s on Kibana, and reads
-what moved unheard. A source question does not pay for this, and can miss such an
-edit until the file is closed or a run asks.
+closed, though git would see it. So while git reads what was heard, the daemon
+compares the times and size of every tracked file with those it holds in memory,
+which takes 0.08 s on Kibana, and has git read what moved unheard. A test run and
+a source question both wait for this; an ordinary question does not, and can miss
+such an edit until the file is closed or one of those two asks.
+
+```mermaid
+sequenceDiagram
+  participant R as Test run
+  participant D as Daemon
+  participant O as Watcher
+  participant G as git
+  R->>R: stamp git's index file
+  R->>O: leave an empty question file
+  O->>D: edits, then the question, in order
+  D->>D: stamp the files heard of
+  par
+    D->>G: status of the files heard of or known to differ
+  and
+    D->>D: compare every tracked file with its last stamp
+  end
+  opt some file moved unheard
+    D->>G: status again, with those files
+  end
+  D->>R: write the list in the question file
+  R->>R: use it if git's index file kept its stamp
+  D->>D: update the source index, when it is behind
+```
 
 When Watchman goes away the daemon says so and carries on with its own.
 Large checkouts are better served by Watchman: on Linux the daemon's watcher
