@@ -131,69 +131,32 @@ impl Worktree {
     /// The tree of `root` with `changes` staged, or everything that differs where no daemon named them.
     /// They are what differs from git's `index` as it was `asked`, so another index by now is staged whole.
     fn staged(root: &Path, real_index: &Path, asked: Option<Stamp>, changes: Option<DaemonChanges>) -> Result<Self, String> {
-        use std::fs::{self, File, FileTimes};
-
         let real_objects = private_path(root, "objects")?;
-        let io = |e: std::io::Error| e.to_string();
-        let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().map_err(io)?;
-        let objects = scratch.path().join("objects");
-        let index = scratch.path().join("index");
-        let stamp = fs::metadata(real_index).map_err(io)?;
-        fs::create_dir(&objects).map_err(io)?;
-        fs::copy(real_index, &index).map_err(io)?;
-        File::options().write(true).open(&index).map_err(io)?
-            .set_times(FileTimes::new().set_accessed(stamp.accessed().map_err(io)?).set_modified(stamp.modified().map_err(io)?))
-            .map_err(io)?;
+        let ordinary = Stage::copy(root, real_index, alternate(&real_objects)?)?;
         let changes = changes.filter(|_| asked.is_some() && asked == crate::file_stamp::stamp(real_index));
-        let inherited = std::env::var_os("GIT_ALTERNATE_OBJECT_DIRECTORIES");
-        let alternate = |first: &Path| {
-            std::env::join_paths(std::iter::once(first.to_owned()).chain(inherited.as_ref().into_iter().flat_map(std::env::split_paths)))
-                .map_err(|e| e.to_string())
-        };
-        let writing = alternate(&real_objects)?;
-        let borrowing = alternate(&objects)?;
-        let mut beside = None;
-        let mut git = |args: &[&str], stdin: Stdio| {
-            let mut command = Command::new("git");
-            command.current_dir(root).args(args).stdin(stdin);
-            command.env("GIT_INDEX_FILE", &index).env("GIT_OBJECT_DIRECTORY", &objects);
-            let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().map_err(io)?;
-            if !out.status.success() {
-                let said = String::from_utf8_lossy(&out.stderr).lines().collect::<Vec<_>>().join("; ");
-                if args[0] != "add" || out.status.code() != Some(1) {
-                    return Err(said);
+        if let Some(changes) = changes {
+            if ordinary.stage(&changes.gone, &["--force-remove"]).is_ok() {
+                let names: Vec<_> = changes.changed.iter().map(|name| name.trim_end_matches('/')).collect();
+                if names.is_empty() {
+                    return ordinary.finish(true, None);
                 }
-                beside = Some(said);
+                if let Ok(input) = ordinary.names(&names) {
+                    #[cfg(unix)]
+                    if let Some(tree) = pack::take(&ordinary, &names, &input) {
+                        return Ok(tree);
+                    }
+                    if ordinary.add_names(&input).is_ok() {
+                        return ordinary.finish(true, None);
+                    }
+                }
             }
-            Ok(out.stdout)
-        };
-        // By path rather than `git add`, which matches each name against the whole index and loses to adding everything.
-        let mut named = |changes: DaemonChanges| -> Result<(), String> {
-            let mut stage = |names: Vec<String>, how: &[&str]| -> Result<(), String> {
-                if names.is_empty() { return Ok(()); }
-                let list = scratch.path().join("names");
-                fs::write(&list, names.join("\0")).map_err(io)?;
-                git(&[&["update-index", "-z"], how, &["--stdin"]].concat(), File::open(&list).map_err(io)?.into()).map(drop)
-            };
-            // What went comes first, so a folder can take the place of a file. It leaves the index though git may ignore a file still there.
-            stage(changes.gone, &["--force-remove"])?;
-            // A nested repository is listed with a slash.
-            stage(changes.changed.into_iter().map(|name| name.trim_end_matches('/').to_owned()).collect(), &["--add", "--remove"])
-        };
-        let by_name = changes.is_some_and(|changes| named(changes).is_ok());
-        if !by_name {
-            git(&["add", "-A", "--ignore-errors"], Stdio::null())?;
         }
-        let tree = String::from_utf8(git(&["write-tree"], Stdio::null())?).map_err(|e| e.to_string())?.trim().to_owned();
-        Ok(Self {
-            root: root.to_owned(),
-            borrowing,
-            #[cfg(test)]
-            by_name,
-            tree,
-            scratch,
-            beside,
-        })
+        let output = ordinary.git(&["add", "-A", "--ignore-errors"], Stdio::null())?;
+        let beside = if output.status.code() == Some(1) { Some(diagnostic(&output)) } else { None };
+        if !output.status.success() && beside.is_none() {
+            return Err(diagnostic(&output));
+        }
+        ordinary.finish(false, beside)
     }
 
     /// `git diff-tree` between two trees, the checkout's own where `to` names none.
@@ -217,6 +180,111 @@ impl Worktree {
         Some(out.split('\0').filter(|name| !name.is_empty()).map(str::to_owned).collect())
     }
 }
+
+fn alternate(first: &Path) -> Result<OsString, String> {
+    let inherited = std::env::var_os("GIT_ALTERNATE_OBJECT_DIRECTORIES");
+    std::env::join_paths(std::iter::once(first.to_owned()).chain(inherited.as_ref().into_iter().flat_map(std::env::split_paths)))
+        .map_err(|error| error.to_string())
+}
+
+fn diagnostic(output: &std::process::Output) -> String {
+    String::from_utf8_lossy(&output.stderr).lines().collect::<Vec<_>>().join("; ")
+}
+
+/// The index and objects of one staging attempt. A packed attempt has its own
+/// copy so a failed Git command cannot leave object references in the ordinary one.
+struct Stage<'a> {
+    root: &'a Path,
+    scratch: tempfile::TempDir,
+    index: PathBuf,
+    objects: PathBuf,
+    writing: OsString,
+}
+
+impl<'a> Stage<'a> {
+    fn copy(root: &'a Path, from: &Path, writing: OsString) -> Result<Self, String> {
+        use std::fs::{self, File, FileTimes};
+
+        let io = |error: std::io::Error| error.to_string();
+        let scratch = tempfile::Builder::new().prefix("variance-tree-").tempdir().map_err(io)?;
+        let objects = scratch.path().join("objects");
+        let index = scratch.path().join("index");
+        let stamp = fs::metadata(from).map_err(io)?;
+        fs::create_dir(&objects).map_err(io)?;
+        fs::copy(from, &index).map_err(io)?;
+        File::options().write(true).open(&index).map_err(io)?
+            .set_times(FileTimes::new().set_accessed(stamp.accessed().map_err(io)?).set_modified(stamp.modified().map_err(io)?))
+            .map_err(io)?;
+        Ok(Self { root, scratch, index, objects, writing })
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new("git");
+        command.current_dir(self.root).args(args)
+            .env("GIT_INDEX_FILE", &self.index)
+            .env("GIT_OBJECT_DIRECTORY", &self.objects)
+            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &self.writing);
+        command
+    }
+
+    fn git(&self, args: &[&str], stdin: Stdio) -> Result<std::process::Output, String> {
+        self.command(args).stdin(stdin).output().map_err(|error| error.to_string())
+    }
+
+    fn names(&self, names: &[&str]) -> Result<PathBuf, String> {
+        use std::io::Write;
+        let path = self.scratch.path().join("names");
+        let mut file = std::io::BufWriter::new(std::fs::File::create(&path).map_err(|error| error.to_string())?);
+        for name in names {
+            file.write_all(name.as_bytes()).and_then(|_| file.write_all(&[0])).map_err(|error| error.to_string())?;
+        }
+        file.flush().map_err(|error| error.to_string())?;
+        Ok(path)
+    }
+
+    fn update(&self, input: &Path, how: &[&str]) -> Result<(), String> {
+        let file = std::fs::File::open(input).map_err(|error| error.to_string())?;
+        if file.metadata().map_err(|error| error.to_string())?.len() == 0 {
+            return Ok(());
+        }
+        let output = self.git(&[&["update-index", "-z"], how, &["--stdin"]].concat(), file.into())?;
+        if output.status.success() { Ok(()) } else { Err(diagnostic(&output)) }
+    }
+
+    fn stage(&self, names: &[String], how: &[&str]) -> Result<(), String> {
+        if names.is_empty() {
+            return Ok(());
+        }
+        let names: Vec<_> = names.iter().map(String::as_str).collect();
+        self.update(&self.names(&names)?, how)
+    }
+
+    fn add_names(&self, input: &Path) -> Result<(), String> {
+        // Git add matches each path against the index and loses to adding everything.
+        self.update(input, &["--add", "--remove"])
+    }
+
+    fn finish(self, _by_name: bool, beside: Option<String>) -> Result<Worktree, String> {
+        let output = self.git(&["write-tree"], Stdio::null())?;
+        if !output.status.success() {
+            return Err(diagnostic(&output));
+        }
+        let tree = String::from_utf8(output.stdout).map_err(|error| error.to_string())?.trim().to_owned();
+        Ok(Worktree {
+            root: self.root.to_owned(),
+            borrowing: alternate(&self.objects)?,
+            #[cfg(test)]
+            by_name: _by_name,
+            tree,
+            scratch: self.scratch,
+            beside,
+        })
+    }
+}
+
+#[cfg(unix)]
+#[path = "select_source_pack.rs"]
+mod pack;
 
 /// What the checkout changed since `commit`.
 #[cfg(test)]
