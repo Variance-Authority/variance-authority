@@ -45,8 +45,8 @@ A `new` subject has no approved baseline. It stays `new` until someone
 accepts it. A `new` or `ignored` verdict, a configured exclusion or a
 `warn` diagnostic alone leaves the gate at `0`.
 
-The comment `variance comment` writes names each subject with an `error`
-diagnostic and gives the diagnostic's message.
+The comment `variance comment` writes counts the subjects with an `error`
+diagnostic. It gives each message with the first subjects that logged it.
 
 For a reporting job, `--exit-zero-on-changes` allows changes and instability
 without blocking the job. A failed observation, a missing `notObserved` list
