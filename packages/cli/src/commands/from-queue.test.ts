@@ -73,6 +73,18 @@ describe('recordsFromQueue', () => {
     await expect(stat(into!)).rejects.toThrow('ENOENT');
   });
 
+  it("goes on to the pull request's run when the queue's artifacts hold only a record of no suite, which `share` publishes none of", async () => {
+    const got = await recordsFromQueue({ root: '.', pattern: 'p', commit: SHA, env: ENV }, async (args) => {
+      if (args[0] === 'api') return { stdout: JSON.stringify({ workflow_runs: [green] }) };
+      const layer = join(args[args.indexOf('--dir') + 1]!, 'variance-shard-unit-1', 'key');
+      await mkdir(layer, { recursive: true });
+      await writeFile(join(layer, 'coverage.bin'), '');
+      return { stdout: '' };
+    });
+
+    expect(got).toEqual({ none: `run 7 kept no record in its artifacts named p; ${NO_MERGE}` });
+  });
+
   it('refuses outside a GitHub Actions run, which names the repository and the workflow', async () => {
     const got = await recordsFromQueue({ root: '.', pattern: 'p', commit: SHA, env: {} }, gh([green]));
 

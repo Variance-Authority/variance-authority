@@ -129,7 +129,7 @@ async function witnessed(asked: Asked, witness: Witness, exec: Gh): Promise<{ re
   if (id === undefined) return { none: witness.missing };
   const proof = witness.prove === undefined ? undefined : await witness.prove(id);
   if (proof !== undefined && 'none' in proof) return proof;
-  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue' }, exec);
+  const got = await recordsOfRun({ root: asked.root, id, repo: asked.repo, pattern: asked.pattern, flag: '--from-queue', suitesOnly: true }, exec);
   if ('none' in got) return got;
   try {
     const refused = proof === undefined ? undefined : await restated(got.dir, got.files, id, proof, asked.commit);

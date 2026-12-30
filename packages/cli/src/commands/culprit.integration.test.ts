@@ -53,6 +53,24 @@ describe('variance culprit', () => {
     expect(code).toBe(EXIT_CLEAN);
   });
 
+  it('names the merge from the shards of a project that declares no suites', async () => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }, { [OTHER]: 'process.exit(1);\n' }]);
+    const { out, err, code } = await ask(made, [failed], { shard: [{ ...passed, ended: 'failed' }], suites: false });
+
+    expect(err).toBe('');
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(out).toContain(`commit: ${made.commits[3]!.slice(0, 12)} change 3\n`);
+    expect(code).toBe(EXIT_CLEAN);
+  });
+
+  it("reads a suite's record alone beside one left from before the project declared suites", async () => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const { out, ran } = await ask(made, [failed], { leftover: [{ ...passed, ended: 'failed' }] });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(ran).not.toContain(OTHER);
+  });
+
   it('answers a run that still goes from the records it has', async () => {
     const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
     const { out } = await ask(made, [failed, passed], { facts: { conclusion: null } });

@@ -43,7 +43,7 @@ export interface Asked {
   readonly calls: readonly (readonly string[])[];
 }
 
-/** What to ask of the run beside its command: the facts `gh` gives of it, the green runs it lists, and a second shard's record. */
+/** What to ask of the run beside its command: the facts `gh` gives of it, the green runs it lists, and which records its artifacts hold. */
 export interface Over extends Partial<ParsedCulprit> {
   readonly crashed?: readonly string[];
   readonly facts?: Readonly<Record<string, unknown>>;
@@ -51,6 +51,10 @@ export interface Over extends Partial<ParsedCulprit> {
   /** The run's jobs, a hundred of them to a page. */
   readonly jobs?: readonly object[];
   readonly shard?: readonly RanCase[];
+  /** Whether the project declares suites; without them it keeps one record at the top of its layer. */
+  readonly suites?: boolean;
+  /** The cases of a record from before the project declared suites, still in the first shard's layer. */
+  readonly leftover?: readonly RanCase[];
   /** The first word of the `gh` call that fails. */
   readonly down?: string;
 }
@@ -84,8 +88,8 @@ export function culpritFixture() {
   };
 
   /** Writes the record a red shard uploads under `dir`; a file of `crashed` ran and reported no case. */
-  const recorded = async (dir: string, commit: string, cases: readonly RanCase[], crashed: readonly string[] = [], shard = 0): Promise<void> => {
-    const at = join(dir, `variance-shard-unit-${shard}`, 'key', 'suites', 'unit', 'coverage.bin');
+  const recorded = async (dir: string, commit: string, cases: readonly RanCase[], crashed: readonly string[] = [], shard = 0, suites = true): Promise<void> => {
+    const at = join(dir, `variance-shard-unit-${shard}`, 'key', ...(suites ? ['suites', 'unit'] : []), 'coverage.bin');
     await mkdir(dirname(at), { recursive: true });
     const files = [...new Set([...cases.map(({ file }) => file), ...crashed])];
     const passed = (file: string) => !crashed.includes(file) && cases.every((one) => one.file !== file || one.ended === 'passed');
@@ -117,7 +121,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, suites, leftover, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -126,8 +130,10 @@ export function culpritFixture() {
       calls.push(args);
       if (args[0] === down) throw Object.assign(new Error('gh failed'), { stderr: 'HTTP 502' });
       if (args[0] === 'run') {
-        await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, cases, crashed);
-        if (shard !== undefined) await recorded(args[args.indexOf('--dir') + 1]!, commits.at(-1)!, shard, [], 1);
+        const dir = args[args.indexOf('--dir') + 1]!;
+        await recorded(dir, commits.at(-1)!, cases, crashed, 0, suites);
+        if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, [], 1, suites);
+        if (leftover !== undefined) await recorded(dir, commits.at(-1)!, leftover, [], 0, false);
         return { stdout: '' };
       }
       const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure', ...facts };
