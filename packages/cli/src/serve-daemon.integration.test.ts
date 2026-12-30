@@ -158,7 +158,7 @@ it('refuses a question measured from the mainline as `variance ask` does, and an
   }
 }, 30_000);
 
-it('answers what ran from the last run over an uncommitted edit, where no config is written', async () => {
+it.each([[7, []], [1, ['--just-answer']]])('answers what ran with the %i s run after an uncommitted edit, where no config is written, served with %j', async (seconds, args) => {
   rmSync(join(root, 'variance.config.json'));
   const run = (duration: number): Promise<unknown> => {
     const text = readFileSync(join(root, 'a.ts'), 'utf8');
@@ -180,11 +180,11 @@ it('answers what ran from the last run over an uncommitted edit, where no config
   await run(1_000);
   writeFileSync(join(root, 'a.ts'), 'export const a = 2;\n');
   await run(7_000);
-  const server = connect();
+  execFileSync(process.execPath, [BIN, 'index'], { cwd: root, stdio: 'ignore' });
+  const server = connect(...args);
   try {
-    expect(await server.request('tools/call', { name: 'docs_slowest_tests', arguments: {} })).toMatchObject({
-      result: { content: [{ text: expect.stringMatching(/\b7(?:\.0+)? ?s\b/u) }] },
-    });
+    const answer = JSON.stringify(await server.request('tools/call', { name: 'docs_slowest_tests', arguments: {} }));
+    expect(answer).toMatch(new RegExp(`\\b${seconds}(?:\\.0+)? ?s\\b`, 'u'));
   } finally {
     await server.close();
   }

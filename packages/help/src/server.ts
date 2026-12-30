@@ -47,8 +47,7 @@ const NOTHING_READ: Help = { packages: [], deep: [], unfollowed: [], byPath: [],
  * Returns the stop function because stopping is the only thing a caller can
  * usefully do to a running transport. Ordinary mode checks manifests once before
  * serving, so a path that is not a workspace fails at startup. `justAnswer`
- * compares no source: it answers from the recorded generation, whose absence is
- * the refusal.
+ * touches only the recorded generation and lets its absence be the refusal.
  */
 export function serveWorkspace(root: string, options: WorkspaceOptions = {}): () => void {
   const { input, output, justAnswer = false, refreshAfterMs = 60 * 60 * 1000, mainline, ...reading } = options;
@@ -127,7 +126,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     remember: (help: Help) => help,
     subject: async (asked) => {
       if (asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
-      await refreshRecorded(root, asked);
+      if (!justAnswer) await refreshRecorded(root, asked);
       // Connecting and listing the tools read no source.
       if (asked !== undefined) await kept.ask();
       try {
