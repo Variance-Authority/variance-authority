@@ -60,6 +60,12 @@ export interface AcceptOptions {
   /** Directory the report's relative image paths resolve against. */
   readonly reportDir: string;
   readonly store: RasterStore;
+  /**
+   * Where a pull request keeps the subjects accepted on it: see
+   * `carry-accepted.ts`. A restamped baseline does not go there, because nobody
+   * decided it here and it would hide the subject's next change on the base.
+   */
+  readonly layer?: RasterStore;
   /** Subject ids named on the command line. Ignored when {@link all} is set. */
   readonly subjects: readonly string[];
   readonly all: boolean;
@@ -263,17 +269,19 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     }
 
     const { kind, address } = observation.origin ?? {};
-    await options.store.put(
-      {
-        subject: observation.subject,
-        ...observation.baselineKey,
-        ...(kind === undefined ? {} : { kind }),
-        ...(address === undefined ? {} : { address }),
-      },
-      await keptRaster(raster),
-    );
+    const key = {
+      subject: observation.subject,
+      ...observation.baselineKey,
+      ...(kind === undefined ? {} : { kind }),
+      ...(address === undefined ? {} : { address }),
+    };
+    const kept = await keptRaster(raster);
+    await options.store.put(key, kept);
     if (observation.verdict === 'unchanged') restamped += 1;
-    else accepted.push({ subject: observation.subject, from: after });
+    else {
+      await options.layer?.put(key, kept);
+      accepted.push({ subject: observation.subject, from: after });
+    }
   }
 
   return {

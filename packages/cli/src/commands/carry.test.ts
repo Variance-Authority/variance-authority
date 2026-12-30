@@ -8,7 +8,8 @@ import { recordedEyesAt } from '@variance-authority/sense/cases';
 import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { Config } from '../config.js';
-import { baseOf, carryPlan, carryText, githubOutput, hostRunOf, lineOf, type HostRun } from './carry.js';
+import { hostRunOf, lineOf, type HostRun } from '../host-run.js';
+import { baseOf, carryPlan, carryText, githubOutput } from './carry.js';
 
 const SHA = 'c'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -199,6 +200,12 @@ describe('baselines and a report', () => {
         restoreKeys: [`variance-shop-baselines:main:${SHA}-`, 'variance-shop-baselines:main:'],
       },
       {
+        artifact: 'accepted',
+        paths: ['/r/.variance/accepted/shop/pr-3'],
+        key: `variance-shop-accepted:pr-3:${SHA}`,
+        restoreKeys: [`variance-shop-accepted:pr-3:${SHA}-`, 'variance-shop-accepted:pr-3:'],
+      },
+      {
         artifact: 'report',
         paths: ['/r/.variance/run.json', '/r/.variance/images'],
         key: `variance-shop-report:main:${SHA}`,
@@ -215,7 +222,7 @@ describe('baselines and a report', () => {
         config: project({ reportCarry: 'actions-cache' }),
         run: { ...PULL, baseRef: 'feat/stacked' },
         mainlines,
-      }).cached.map((one) => one.restoreKeys);
+      }).cached.filter((one) => one.artifact !== 'accepted').map((one) => one.restoreKeys);
 
     expect(into({ names: ['main', 'release/2'] })).toEqual([
       [
@@ -248,8 +255,14 @@ describe('baselines and a report', () => {
       mainlines: MAIN,
     });
 
-    expect(plan.cached.map((one) => one.key)).toEqual([`variance-shop-baselines:main:${SHA}-8-2`]);
+    expect(plan.cached.map((one) => one.key)).toEqual([`variance-shop-accepted:pr-3:${SHA}-8-2`]);
     expect(plan.notes).toEqual(['the report is carried by `variance share`', 'suite stories is carried by `variance share`']);
+  });
+
+  it('save the whole store from a push, whose accept is every later run\'s baseline', () => {
+    const plan = carryPlan({ direction: 'save', root, config: project(), run: PUSH, mainlines: MAIN });
+
+    expect(plan.cached.map((one) => one.key)).toEqual([`variance-shop-baselines:main:${SHA}-7-1`]);
   });
 
   it('have no key off a host run, and the plan says why', () => {
@@ -276,6 +289,14 @@ describe('the output the host reads', () => {
       'baselines-restore-keys<<VARIANCE_CARRY_END',
       `variance-shop-baselines:main:${SHA}-`,
       'variance-shop-baselines:main:',
+      'VARIANCE_CARRY_END',
+      'accepted-path<<VARIANCE_CARRY_END',
+      '/r/.variance/accepted/shop/pr-3',
+      'VARIANCE_CARRY_END',
+      `accepted-key=variance-shop-accepted:pr-3:${SHA}`,
+      'accepted-restore-keys<<VARIANCE_CARRY_END',
+      `variance-shop-accepted:pr-3:${SHA}-`,
+      'variance-shop-accepted:pr-3:',
       'VARIANCE_CARRY_END',
       'baselines-root=/r/.variance/baselines',
       'baselines-pathspecs<<VARIANCE_CARRY_END',

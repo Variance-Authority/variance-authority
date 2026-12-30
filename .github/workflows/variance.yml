@@ -39,8 +39,8 @@ name: variance
 #
 # - **On a pull request, by ticking the docket's box.** `variance-tick.yml`
 #   checks the person may, names them in the comment and reruns this check,
-#   which accepts into the pull request's own cache scope, which its later runs
-#   read first. The box is the head's, and the next push brings a new one.
+#   which keeps the accepted baselines for the pull request's later runs. They
+#   lay them over `main`'s newest. The box is the head's: a push brings a new one.
 # - **On `main`, by landing there.** A pull request is where a change is
 #   judged, and merging it is the person's answer, whatever its check said at
 #   the time: green, red, still running, or never run because the check is new.

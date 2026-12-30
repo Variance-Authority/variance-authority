@@ -109,6 +109,10 @@ builds no key.**
 - **An Actions cache key is `variance-<artifact>:<line>:<sha>`**, and a save
   appends `-<run>-<attempt>`. This key is the `actions-cache` carrier's alone
   ([`carry.ts`](../../../packages/cli/src/commands/carry.ts)).
+  - What a pull request accepted is `variance-<project>-accepted:pr-<n>:<sha>`,
+    an entry apart from the baselines, laid over them by `run`. A pull request's
+    entries hide its base's under a shared key, so the whole store saved there
+    would hide every baseline the base saves later.
   - `<artifact>` is `<project>-baselines`, `<project>-report`, or
     `suite-<name>-<layer>` for a recording. `<layer>` is the digest
     `repositoryLayers` already keys the recording directory by, so a recording

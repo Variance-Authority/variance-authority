@@ -99,6 +99,7 @@ describe('accept', () => {
 
   it('re-stamps an unchanged subject under a moved identity on --all, so the move is named once', async () => {
     const { store, puts } = recordingStore();
+    const layer = recordingStore();
 
     const result = await accept({
       report: reportOf([
@@ -110,6 +111,7 @@ describe('accept', () => {
       ]),
       reportDir: '/repo/out',
       store,
+      layer: layer.store,
       subjects: [],
       all: true,
       read: async () => CANDIDATE,
@@ -117,6 +119,8 @@ describe('accept', () => {
 
     expect(result.refused).toHaveLength(0);
     expect(puts).toEqual([[{ subject: 'fixture:a' }, KEPT]]);
+    // Nor is it this pull request's: kept there, it would hide the subject's next change on the base.
+    expect(layer.puts).toEqual([]);
     // Its pixels did not move, so nobody approved a change: no approval, no
     // commit-message entry, and the count says what was written instead.
     expect(result.accepted).toEqual([]);

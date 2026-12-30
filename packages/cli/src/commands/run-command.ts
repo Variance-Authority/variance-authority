@@ -1,8 +1,10 @@
 import type { Config } from '../config.js';
 import { reported, type ExitCode } from '../exit.js';
 import { said } from '../here.js';
+import { hostRunOf } from '../host-run.js';
 import type { Parsed } from '../parse.js';
 import { rendererFor } from '../renderer.js';
+import { layAccepted } from './carry-accepted.js';
 import { costsToPlace, publishedCostsLine } from './costs.js';
 import { withLiveIgnores } from './ignores.js';
 import { pruneWhenDueLines } from './prune-cache.js';
@@ -96,7 +98,7 @@ export async function runCommand(
       ...narrowing,
       deps: {
         collector,
-        store: await storeFor(effective),
+        store: await layAccepted(await storeFor(effective), effective, hostRunOf(process.env)),
         renderer: () => rendererFor(effective),
         now: () => new Date().toISOString(),
         elapsed: () => performance.now(),

@@ -39,13 +39,13 @@ const configOf = (project: string, baselines: object): string =>
   });
 
 /** A report whose one subject had no baseline, from a run whose store held others or held none. */
-const reportOf = (index: number, empty: boolean | undefined): string =>
+const reportOf = (index: number, empty: boolean | undefined, verdict = 'new'): string =>
   JSON.stringify({
     runVersion: 1,
     at: '2026-08-01T10:00:00.000Z',
     identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
     retention: 'durable',
-    observations: [{ subject: `story:${index}`, verdict: 'new', because: 'no baseline', changedPixels: 0, regions: [] }],
+    observations: [{ subject: `story:${index}`, verdict, because: 'no baseline', changedPixels: 0, regions: [] }],
     notObserved: [],
     ...(empty === undefined ? {} : { emptyStore: empty }),
   });
@@ -62,10 +62,12 @@ interface Asked {
   readonly empty?: readonly (boolean | undefined)[];
   /** The repository's default branch, when the pull request targets another. */
   readonly mainline?: string;
+  /** The verdict of each report's one subject. */
+  readonly verdict?: string;
 }
 
 /** What the step prints to `$GITHUB_OUTPUT` as `baselines`, on a shallow clone of the pull request. */
-async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): Promise<string | undefined> {
+async function asked({ base, sha, empty = [true], mainline = 'main', verdict: said }: Asked): Promise<string | undefined> {
   const at = await mkdtemp(join(tmpdir(), 'variance-baselines-gone-'));
   made.push(at);
   const origin = join(at, 'origin');
@@ -88,7 +90,7 @@ async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): P
   await mkdir(join(clone, 'visual/.variance'));
   await writeFile(join(clone, '.git/info/exclude'), '.variance/\n');
   const paths = empty.length === 1 ? [own] : empty.map((_, index) => join(at, `run-${index}.json`));
-  await Promise.all(empty.map((held, index) => writeFile(paths[index]!, reportOf(index, held))));
+  await Promise.all(empty.map((held, index) => writeFile(paths[index]!, reportOf(index, held, said))));
   const output = join(at, 'output');
   await writeFile(output, '');
   const host = {
@@ -162,6 +164,10 @@ describe('baselines the base branch had and the cache no longer holds', () => {
     expect(await asked({ base, empty: [false, false] })).toBe('none');
     // One shard the cache missed compared nothing, whatever the others restored.
     expect(await asked({ base, empty: [true, false] })).toBe('gone');
+  });
+
+  it('are not asked after when what the pull request accepted answered for every subject', async () => {
+    expect(await asked({ base: configOf('shop', CARRIED), verdict: 'unchanged' })).toBe('none');
   });
 
   it('are unknown when the CLI or the store cannot say what the store held', async () => {

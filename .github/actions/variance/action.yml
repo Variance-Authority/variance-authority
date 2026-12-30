@@ -316,9 +316,7 @@ runs:
 
     # Saved keys end in the run, so no key is exact and the newest prefix match
     # wins: this commit's accept first, then the newest on the line, then the
-    # newest on another mainline, for a line nobody accepted on. A pull
-    # request searches its own cache scope before its base's, which is how an
-    # accept made on it outranks what the base painted since.
+    # newest on another mainline, for a line nobody accepted on.
     - id: restored
       if: ${{ steps.carry.outputs.baselines-key != '' && inputs.reports == '' }}
       name: restore the newest accepted baselines
@@ -327,6 +325,18 @@ runs:
         path: ${{ steps.carry.outputs.baselines-path }}
         key: ${{ steps.carry.outputs.baselines-key }}
         restore-keys: ${{ steps.carry.outputs.baselines-restore-keys }}
+
+    # The subjects accepted on this pull request, which the run lays over what
+    # the step above restored. Apart from it, so an accept here never hides a
+    # baseline the base saved later.
+    - id: layer
+      if: ${{ steps.carry.outputs.accepted-key != '' && inputs.reports == '' }}
+      name: restore what was accepted on this pull request
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.carry.outputs.accepted-path }}
+        key: ${{ steps.carry.outputs.accepted-key }}
+        restore-keys: ${{ steps.carry.outputs.accepted-restore-keys }}
 
     # Before anything compares, because the run meets an LFS pointer only at a
     # subject whose document moved: one that did not is settled from its `.json`
@@ -488,6 +498,9 @@ runs:
     # it. The base's path has to match with its key, because the cache tells
     # entries apart by both, and a moved store is a miss over an entry still there.
     #
+    # `emptyStore` does not count what the pull request accepted. A run it covers
+    # whole has no `new` subject, and it compared everything it drew.
+    #
     # Only the default branch is known to record. A pull request stacked on the
     # one that adds variance finds the config at its base and no store ever made,
     # so any other base is `unknown`: said, and not red.
@@ -514,7 +527,10 @@ runs:
         # The flag, because a run that exited 0 under it exits 0 here too.
         # shellcheck disable=SC2086
         empty=$($VARIANCE_COMMAND report --config "$VARIANCE_CONFIG" --format json --exit-zero-on-changes ${reports[@]+"${reports[@]}"} |
-          node -e 'console.log(JSON.parse(require("node:fs").readFileSync(0, "utf8")).emptyStore)') || say unknown
+          node -e '
+            const { emptyStore, observations } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            console.log(emptyStore && observations.some(({ verdict }) => verdict === "new"));
+          ') || say unknown
         [ "$empty" != false ] || say none
 
         # A checkout holds one commit unless it asked for more.
@@ -939,6 +955,14 @@ runs:
         path: ${{ steps.keep.outputs.baselines-path }}
         key: ${{ steps.keep.outputs.baselines-key }}
 
+    - id: saved-layer
+      if: ${{ !cancelled() && steps.keep.outputs.accepted-key != '' }}
+      name: keep what was accepted for this pull request's later runs
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.keep.outputs.accepted-path }}
+        key: ${{ steps.keep.outputs.accepted-key }}
+
     - name: verdict
       # `always()`, so the exit code still decides the check even if the comment
       # step failed. A comment that could not be posted is a real failure and the
@@ -949,7 +973,7 @@ runs:
       shell: bash
       env:
         CODE: ${{ steps.run.outputs.exit-code || steps.doctor.outputs.exit-code }}
-        KEPT: ${{ steps.saved.outcome == 'success' }}
+        KEPT: ${{ steps.saved.outcome == 'success' || steps.saved-layer.outcome == 'success' }}
         EXIT_ZERO_ON_CHANGES: ${{ steps.run.outputs.exit-zero-on-changes == 'true' }}
         DOCKET_URL: ${{ steps.post.outputs.comment-url }}
         REPORT_URL: ${{ steps.upload.outputs.artifact-url }}

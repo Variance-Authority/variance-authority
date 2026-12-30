@@ -62,6 +62,7 @@ describe('the variance action', () => {
   it('keeps the accept even when a step after the gate failed', async () => {
     expect(conditionOf('what the host keeps')).toMatch(/^\$\{\{ !cancelled\(\) && /);
     expect(conditionOf('saved')).toMatch(/^\$\{\{ !cancelled\(\) && /);
+    expect(conditionOf('saved-layer')).toMatch(/^\$\{\{ !cancelled\(\) && /);
   });
 
   it('lets the gate finish, so the keep step runs after a red comparison', async () => {
@@ -73,7 +74,7 @@ describe('the variance action', () => {
   it('names a red check after a kept accept as the subject, not as a change to review', async () => {
     const action = await readFile(ACTION, 'utf8');
 
-    expect(action).toContain("KEPT: ${{ steps.saved.outcome == 'success' }}");
+    expect(action).toContain("KEPT: ${{ steps.saved.outcome == 'success' || steps.saved-layer.outcome == 'success' }}");
     expect(action).toMatch(/if \[ "\$KEPT" = true \]; then\s*(#.*\s*)*echo "::error::variance kept what this run accepted/);
   });
 });

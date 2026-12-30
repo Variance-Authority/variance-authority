@@ -11,13 +11,14 @@
  *
  * A key is `variance-<artifact>:<line>:<commit>`, and a save appends the run
  * and its attempt, because an Actions cache key is never overwritten.
- * - `<artifact>` is `<project>-baselines`, `<project>-report` or
- *   `suite-<name>-<layer>`. Only a recording carries the layer, which is the
+ * - `<artifact>` is `<project>-baselines`, `<project>-accepted`,
+ *   `<project>-report` or `suite-<name>-<layer>`. Only a recording carries the layer, which is the
  *   digest of the checkout path its directory is keyed by: a recording
  *   restored to another path lands in a directory nobody reads. Baselines and
  *   reports hold no path, so they carry none.
  * - `<line>` is the branch a pull request targets, or the branch a push
- *   lands on. The colons around it are there because git refuses a colon in a
+ *   lands on. What a pull request accepted is under `pr-<n>` instead, and has
+ *   no other line to fall back to. The colons around it are there because git refuses a colon in a
  *   ref name, so `main` never matches a key of `main-2`.
  *
  * A restore looks under the line, then under each other mainline, so a line
@@ -52,7 +53,9 @@ import type { Mainlines } from '../share-lines.js';
 import type { Config } from '../config.js';
 import { loadConfig } from '../config-load.js';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
+import { hostRunOf, lineOf, pullOf, type HostRun } from '../host-run.js';
 import { projectSegment } from '../project-segment.js';
+import { acceptedLayer } from './carry-accepted.js';
 
 /** What the cache moves: `restore` before the run, `save` after it. */
 export type CarryDirection = 'restore' | 'save';
@@ -73,21 +76,9 @@ export type CarryMerge = 'merge';
  */
 export const REVIEW_OUT = '.variance/review';
 
-/** What the host says about this run. Every field is absent off a host. */
-export interface HostRun {
-  readonly event?: string;
-  readonly sha?: string;
-  readonly ref?: string;
-  readonly baseRef?: string;
-  readonly run?: string;
-  readonly attempt?: string;
-  /** Where the change starts: see {@link baseOf}. */
-  readonly base?: string;
-}
-
 /** One artifact the host cache moves: what `actions/cache` is handed. */
 export interface Cached {
-  /** `baselines`, `report`, or `suite-<name>`: the prefix of every output it prints. */
+  /** `baselines`, `accepted`, `report`, or `suite-<name>`: the prefix of every output it prints. */
   readonly artifact: string;
   /** Paths, then the paths left out, as `actions/cache` spells them with `!`. */
   readonly paths: readonly string[];
@@ -143,26 +134,6 @@ export interface CarryPlan {
   readonly notes: readonly string[];
 }
 
-/** The host's answers, read from what GitHub Actions sets. */
-export function hostRunOf(env: NodeJS.ProcessEnv): HostRun {
-  const read = (name: string): string | undefined => (env[name] === undefined || env[name] === '' ? undefined : env[name]);
-  const event = read('GITHUB_EVENT_NAME');
-  const sha = read('GITHUB_SHA');
-  const ref = read('GITHUB_REF');
-  const baseRef = read('GITHUB_BASE_REF');
-  const run = read('GITHUB_RUN_ID');
-  const attempt = read('GITHUB_RUN_ATTEMPT');
-
-  return {
-    ...(event === undefined ? {} : { event }),
-    ...(sha === undefined ? {} : { sha }),
-    ...(ref === undefined ? {} : { ref }),
-    ...(baseRef === undefined ? {} : { baseRef }),
-    ...(run === undefined ? {} : { run }),
-    ...(attempt === undefined ? {} : { attempt }),
-  };
-}
-
 const git = promisify(execFile);
 
 /**
@@ -203,12 +174,6 @@ async function commit(root: string, spec: string): Promise<string | undefined> {
   }
 }
 
-/** The branch a pull request targets, or the branch a push or a dispatch runs on. */
-export function lineOf(run: HostRun): string | undefined {
-  if (run.event === 'pull_request' || run.event === 'pull_request_target') return run.baseRef;
-  return run.ref?.startsWith('refs/heads/') === true ? run.ref.slice('refs/heads/'.length) : undefined;
-}
-
 export interface CarryInput {
   readonly direction: CarryDirection;
   /** The checkout the recordings belong to. */
@@ -237,12 +202,12 @@ export function carryPlan(input: CarryInput): CarryPlan {
   // Every restore ends with the other mainlines, so a line that saves none,
   // pushed to or targeted by a pull request, restores what a mainline saved.
   const mainlines = 'names' in input.mainlines ? input.mainlines.names.filter((name) => name !== line) : [];
-  const keyed = (artifact: string, paths: readonly string[], prefix: string, restoreFrom: string | undefined): void => {
+  const keyed = (artifact: string, paths: readonly string[], prefix: string, restoreFrom: string | undefined, own?: string): void => {
     if (line === undefined || run.sha === undefined) {
       notes.push(offHost(artifact));
       return;
     }
-    const at = `variance-${prefix}:${line}:`;
+    const at = `variance-${prefix}:${own ?? line}:`;
     if (direction === 'save') {
       if (run.run === undefined || run.attempt === undefined) {
         notes.push(`${artifact} is not saved: the host named no run to key it by`);
@@ -252,14 +217,18 @@ export function carryPlan(input: CarryInput): CarryPlan {
       return;
     }
     const from = restoreFrom ?? run.sha;
-    const fallback = mainlines.map((name) => `variance-${prefix}:${name}:`);
+    const fallback = (own === undefined ? mainlines : []).map((name) => `variance-${prefix}:${name}:`);
     cached.push({ artifact, paths, key: `${at}${from}`, restoreKeys: [`${at}${from}-`, at, ...fallback] });
   };
 
   if (config?.baselines?.kind === 'directory' && config.baselines.carry === 'actions-cache') {
     // Keyed by this commit, so a re-run of it finds what an accept in it saved,
-    // then by the newest under the line, then under another mainline.
-    keyed('baselines', [config.baselines.root], `${config.project}-baselines`, undefined);
+    // then by the newest under the line, then under another mainline. A pull
+    // request keeps the subjects it accepted under its own number and never the
+    // whole root, which would hide every baseline its base saves after it.
+    const layer = acceptedLayer(config, run);
+    if (layer === undefined || direction === 'restore') keyed('baselines', [config.baselines.root], `${config.project}-baselines`, undefined);
+    if (layer !== undefined) keyed('accepted', [layer], `${config.project}-accepted`, undefined, `pr-${pullOf(run)}`);
   }
   if (config?.reportCarry === 'actions-cache') {
     keyed('report', [config.report, config.images], `${config.project}-report`, undefined);
@@ -308,17 +277,14 @@ export function carryPlan(input: CarryInput): CarryPlan {
 }
 
 /**
- * The pull request's own key for what its last push ran. A `pull_request`
- * run's ref is `refs/pull/<n>/merge`; a `pull_request_target` run checks out
- * the base, so it ran nothing of the change worth keeping. A restore asks for
+ * The pull request's own key for what its last push ran. A restore asks for
  * this commit's first, so a re-run finds what its own first attempt kept, then
  * for the newest under the pull request.
  */
 function pushedOf(direction: CarryDirection, root: string, run: HostRun, suites: readonly DeclaredSuite[]): Cached | undefined {
-  if (run.event !== 'pull_request' || run.sha === undefined) return undefined;
   if (!suites.some((suite) => suite.carry === 'actions-cache' || suite.carry === 'share')) return undefined;
-  const pull = /^refs\/pull\/(\d+)\/merge$/u.exec(run.ref ?? '')?.[1];
-  if (pull === undefined) return undefined;
+  const pull = pullOf(run);
+  if (pull === undefined || run.sha === undefined) return undefined;
   const at = `variance-pushed:pr-${pull}:`;
   const paths = [resolve(root, PUSHED)];
   if (direction === 'restore') return { artifact: 'pushed', paths, key: `${at}${run.sha}`, restoreKeys: [at] };
