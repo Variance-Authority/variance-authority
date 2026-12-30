@@ -2,9 +2,9 @@
 
 // compass: variance-authority.reach.source-index
 
-import { closeSync, constants, fstatSync, openSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { daemonPlaces, daemonRuns, holdFile, type HeldFile, type Question } from '@variance-authority/sense/source-index';
+import { daemonPlaces, daemonRuns, holdFile, makeCacheFolder, type HeldFile, type Question } from '@variance-authority/sense/source-index';
 
 /** This process's hold on a checkout, or its wait for one. */
 export interface Claim {
@@ -33,21 +33,10 @@ export function claim(index: string, root: string): Claim {
     const stat = statSync(join(root, top!), { throwIfNoEntry: false });
     return stat && `${stat.ino} ${stat.birthtimeMs}`;
   };
-  /** Make `folder`: in the checkout one level at a time, so what was deleted since it was looked at is refused by the system and not made again. */
-  const make = (folder: string): void => {
-    if (outside) return void mkdirSync(folder, { recursive: true });
-    let at = existsSync(dirname(folder)) ? dirname(folder) : root;
-    for (const name of relative(at, folder).split(sep)) {
-      at = join(at, name);
-      try {
-        mkdirSync(at);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      }
-    }
-  };
-  const take = (): HeldFile | undefined => {
-    for (const folder of [questions, sources, selections]) make(folder);
+  // What was deleted since it was looked at is not made again: the folder of the index, or the checkout.
+  const kept = (): string => existsSync(dirname(index)) ? dirname(index) : root;
+  const take = (below: string): HeldFile | undefined => {
+    for (const folder of [questions, sources, selections]) makeCacheFolder(folder, below);
     const checkout = holdFile(hold);
     if (checkout === undefined) return undefined;
     try {
@@ -73,10 +62,11 @@ export function claim(index: string, root: string): Claim {
       // A held file went with the cache, so what is held is no longer what another daemon would find.
       release();
       tried = true;
+      const below = kept();
       try {
-        held = take();
+        held = take(below);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        if (existsSync(below)) throw error;
         before = made();
         return existsSync(root) ? 'away' : 'gone';
       }

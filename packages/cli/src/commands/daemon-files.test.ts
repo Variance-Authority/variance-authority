@@ -7,15 +7,15 @@ import { claim, type Claim, giveList, letGo, questionsAt, sayFailed } from './da
 
 /** Run once, right before the next folder is made. */
 let beforeAFolder: (() => void) | undefined;
-vi.mock('node:fs', async (original) => {
-  const fs = await original<typeof import('node:fs')>();
+vi.mock('@variance-authority/sense/source-index', async (original) => {
+  const sense = await original<typeof import('@variance-authority/sense/source-index')>();
   return {
-    ...fs,
-    mkdirSync: (...given: Parameters<typeof fs.mkdirSync>) => {
+    ...sense,
+    makeCacheFolder: (...given: Parameters<typeof sense.makeCacheFolder>) => {
       const run = beforeAFolder;
       beforeAFolder = undefined;
       run?.();
-      return fs.mkdirSync(...given);
+      sense.makeCacheFolder(...given);
     },
   };
 });

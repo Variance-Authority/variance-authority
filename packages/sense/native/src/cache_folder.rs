@@ -17,10 +17,14 @@ pub(crate) fn made(folder: &Path) -> io::Result<()> {
     within(folder, std::env::var_os(KEPT).as_deref().map(Path::new))
 }
 
-/// `made`, for the writers in TypeScript.
+/// `made`, for the writers in TypeScript. `kept` names the folder this may not make, in place of the one in `KEPT`.
 #[napi(catch_unwind)]
-pub fn make_cache_folder(folder: String) -> napi::Result<()> {
-    made(Path::new(&folder)).map_err(|error| napi::Error::from_reason(format!("{folder}: {error}")))
+pub fn make_cache_folder(folder: String, kept: Option<String>) -> napi::Result<()> {
+    let made = match kept {
+        Some(kept) => within(Path::new(&folder), Some(Path::new(&kept))),
+        None => made(Path::new(&folder)),
+    };
+    made.map_err(|error| napi::Error::from_reason(format!("{folder}: {error}")))
 }
 
 fn within(folder: &Path, kept: Option<&Path>) -> io::Result<()> {
