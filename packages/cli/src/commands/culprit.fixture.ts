@@ -55,6 +55,8 @@ export interface Over extends Partial<ParsedCulprit> {
   readonly suites?: boolean;
   /** The cases of a record from before the project declared suites, still in the first shard's layer. */
   readonly leftover?: readonly RanCase[];
+  /** The artifact holds a file and no record. */
+  readonly unrecorded?: boolean;
   /** The first word of the `gh` call that fails. */
   readonly down?: string;
 }
@@ -121,7 +123,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, suites, leftover, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, suites, leftover, unrecorded, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -131,6 +133,10 @@ export function culpritFixture() {
       if (args[0] === down) throw Object.assign(new Error('gh failed'), { stderr: 'HTTP 502' });
       if (args[0] === 'run') {
         const dir = args[args.indexOf('--dir') + 1]!;
+        if (unrecorded) {
+          await writeFile(join(dir, 'notes.txt'), '');
+          return { stdout: '' };
+        }
         await recorded(dir, commits.at(-1)!, cases, crashed, 0, suites);
         if (shard !== undefined) await recorded(dir, commits.at(-1)!, shard, [], 1, suites);
         if (leftover !== undefined) await recorded(dir, commits.at(-1)!, leftover, [], 0, false);
