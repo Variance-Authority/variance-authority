@@ -131,7 +131,7 @@ export async function reviewProject({ stepNamed, runReviewShell }: ReviewSteps, 
       const step = stepNamed(name);
       const filled = Object.entries(step.env ?? {}).map(([key, expression]) => {
         const value = inputs[expression.replace(/^\$\{\{ (.*?) \}\}$/u, '$1')];
-        if (value === undefined) throw new Error(`No fixture value for ${expression}`);
+        expect(value, `the fixture has a value for ${expression}`).toBeDefined();
         return [key, value];
       });
       const output = join(scratch, name.replaceAll(/\W/gu, '-'));

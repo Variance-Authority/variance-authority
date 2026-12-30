@@ -10,20 +10,20 @@ import { git } from './review-fixture.js';
 import { ownRecord } from './suite-record.js';
 import { runTrial } from './trial.js';
 
-async function project() {
+async function project(config = '{"suites":{"unit":{"kind":"unit"}}}\n') {
   const cwd = await mkdtemp(join(tmpdir(), 'va-trial-run-'));
   git(cwd, ['init', '-q']);
-  await writeFile(join(cwd, 'variance.config.json'), '{"suites":{"unit":{"kind":"unit"}}}\n');
+  await writeFile(join(cwd, 'variance.config.json'), config);
   git(cwd, ['add', '-A']);
   git(cwd, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'first']);
   /** Runs `trial run` over a command that writes what it saw of the variable and exits as told. */
-  const run = async (env: NodeJS.ProcessEnv, code = 0, suite = 'unit') => {
+  const run = async (env: NodeJS.ProcessEnv, code = 0, asked: readonly string[] = ['--suite', 'unit']) => {
     let said = '';
     const seen = join(cwd, '..', `${basename(cwd)}-seen`);
     const outputs = `${seen}-output`;
     await writeFile(outputs, '');
     const child = `require('node:fs').writeFileSync(process.argv[1], 'since ' + (process.env.VARIANCE_AUTHORITY_SINCE ?? 'unset')); process.exit(${code})`;
-    const parsed = parseArgs(['trial', 'run', '--suite', suite, '--', process.execPath, '-e', child, seen]) as ParsedTrial;
+    const parsed = parseArgs(['trial', 'run', ...asked, '--', process.execPath, '-e', child, seen]) as ParsedTrial;
     const exit = await runTrial(parsed, { out: () => {}, err: (text) => { said += text; } }, { cwd, env: { ...env, RUNNER_TEMP: `${seen}-temp`, GITHUB_OUTPUT: outputs } });
     const output: Record<string, string> = Object.fromEntries((await readFile(outputs, 'utf8')).split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
     const row = output['trial'] === undefined ? undefined : JSON.parse(await readFile(output['trial'], 'utf8')) as Record<string, unknown>;
@@ -92,9 +92,16 @@ describe('variance trial run', () => {
 
   it('runs the command when the trial cannot name its suite, and says so', async () => {
     const { run } = await project();
-    const { exit, ran, said } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 0, 'nowhere');
+    const { exit, ran, said } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 0, ['--suite', 'nowhere']);
     expect({ exit, ran }).toEqual({ exit: 0, ran: 'since unset' });
     expect(said).toMatch(/not counted, because .*nowhere/u);
+  });
+
+  it('runs the command where the project declares no suite and none is named, and asks for one', async () => {
+    const { run } = await project('{}\n');
+    const { exit, ran, said } = await run({ VARIANCE_AUTHORITY_SINCE: '' }, 0, []);
+    expect({ exit, ran }).toEqual({ exit: 0, ran: 'since unset' });
+    expect(said).toMatch(/not counted, because .*needs --suite/u);
   });
 
   it('computes the selection from the reading the run was handed, as the runner would', async () => {
