@@ -172,6 +172,16 @@ export interface Acquired {
 }
 
 /**
+ * The answer for a page that holds none of the request's roots.
+ *
+ * Returned and not thrown: it is a fact about the page, and a thrown error
+ * reaches the driver as text it cannot tell from a fault in this bundle.
+ */
+export interface Rootless {
+  readonly rootless: true;
+}
+
+/**
  * The subject's root, never the whole page.
  *
  * A route's document holds a header, a nav and a footer that are not the subject,
@@ -180,12 +190,12 @@ export interface Acquired {
  * the normalizer, and that ratio is a property of a *bounded* subject. `body` is
  * accepted and is the caller saying the page is the subject.
  */
-function rootOf(selectors: readonly string[]): Element {
+function rootOf(selectors: readonly string[]): Element | undefined {
   for (const selector of selectors) {
     const found = window.document.querySelector(selector);
     if (found !== null) return found;
   }
-  throw new Error(`no story root among ${selectors.join(', ')}`);
+  return undefined;
 }
 
 /**
@@ -222,8 +232,10 @@ function idle(): Promise<void> {
   });
 }
 
+/** One reading of the subject, as the JSON of an {@link Acquired} or a {@link Rootless}. */
 export async function acquire(tap: CommitTap, request: AcquireRequest): Promise<string> {
   const root = rootOf(request.roots);
+  if (root === undefined) return JSON.stringify({ rootless: true } satisfies Rootless);
   const steps = stepClock(() => performance.now());
 
   // Before the Suspense read, because a document React has not committed into
