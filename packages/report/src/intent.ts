@@ -336,8 +336,7 @@ function unclaimedBecause(change: Change): string {
 
   return (
     `${named} moved and no claim covers it — ${change.subjects.length} subject(s), ` +
-    `${change.pixels} pixel(s), ${settle}` +
-    (change.cause ? '' : '; it was displaced rather than edited')
+    `${change.pixels} pixel(s), ${settle}`
   );
 }
 

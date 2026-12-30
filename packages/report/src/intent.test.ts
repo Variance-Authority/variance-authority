@@ -192,6 +192,22 @@ describe('what the run did that nobody claimed', () => {
     );
   });
 
+  it.each([
+    { resolved: {}, named: '(no component resolved)' },
+    { resolved: { component: 'Card' }, named: 'Card' },
+  ])('does not say what moved $named when the run recorded no cause for it', ({ resolved, named }) => {
+    const [entry] = adjudicateRun(
+      report([changed('story:a', [region({ fingerprint: BRAND, cause: false, ...resolved })])]),
+      [],
+    ).unclaimed;
+
+    // `cause: false` also covers a region with no component and a run that computed
+    // no causes, so it is no evidence that something else pushed the region.
+    expect(entry?.because).toBe(
+      `${named} moved and no claim covers it — 1 subject(s), 100 pixel(s), settles 1 of them`,
+    );
+  });
+
   it('never counts a changed subject with no shape as collateral', () => {
     const result = adjudicateRun(report([changed('story:opaque', [region({})])]), []);
 
