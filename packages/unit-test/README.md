@@ -245,7 +245,7 @@ directory rather than the working directory.
 | `viewport` | the fallback for a subject that arrives without one. Every capture sets its own, and that is the one used for its subject |
 | `retention` | `durable` compares against a stored image and requires `baselines`; `ephemeral` renders both sides inside one run, keeps neither, and requires `baselines` to be absent |
 | `subjects.kind` | `collector` for a module like the one above, `storybook` for a built story index, or `list` for ids you write down |
-| `baselines.kind` | `directory` for files you commit, `lfs` for the same files through the Git LFS filter, or `remote` for an HTTP endpoint — `{ "kind": "remote", "endpoint": "https://…", "token": "…" }` — with nothing in the repository, where a run that cannot call the endpoint stops |
+| `baselines.kind` | `directory` for a folder of files that you commit or your CI cache keeps, `lfs` for files you commit through the Git LFS filter, or `remote` for an HTTP endpoint — `{ "kind": "remote", "endpoint": "https://…", "token": "…" }` — with nothing in the repository, where a run that cannot call the endpoint stops |
 | `fonts` | fonts this machine asserts it has, each as `family/weight/style/hash`. Defaults to `[]`, which asserts nothing |
 | `report` | where `run` writes and where `report` and `accept` read. Defaults to `.variance/report.json` |
 
