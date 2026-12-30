@@ -456,10 +456,11 @@ skips the edit, and the box does nothing.
 When a job that tests your main branch fails, `Variance-Authority/action/revert`
 finds the merge that broke it with
 [`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red)
-and opens the pull request that reverts it. You decide whether to merge it. It is
-the last step of the job that runs the tests, so it starts at the first job that
-fails and does not wait for the others. It reverts what a pull request merged: a
-commit pushed straight to the main branch is named and left to you.
+and opens the pull request that reverts it. It never merges that pull request: whoever
+answers for the main branch does, a person or an agent. It is the last step of the
+job that runs the tests, so it starts at the first job that fails and does not wait
+for the others. It reverts what a pull request merged: a commit pushed straight to
+the main branch is named, and no revert is opened for it.
 
 ### Set up the revert
 
