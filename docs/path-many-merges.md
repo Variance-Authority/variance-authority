@@ -84,5 +84,3 @@ its `variance-testing` skill.
   splits a group that fails.
 - **Your test runner or CI** keeps the list of quarantined tests, the flaky ones
   whose failure does not stop a merge.
-- **Your branch rules** decide who may merge a revert, and whether it needs an
-  approval.
