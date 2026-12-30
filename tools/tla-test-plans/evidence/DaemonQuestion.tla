@@ -7,8 +7,8 @@
 \* If wrong: an agent edits a file, asks who uses a function, and is answered from before its
 \*   edit with no word that it may be so.
 \* Leaves out: which paths count as an edit, how long the pauses are, and a question whose
-\*   caller stops waiting. An edit nobody hears of is looked for when a run asks, and an `ask`
-\*   does not look for one; every question here is a run's.
+\*   caller stops waiting. An edit nobody hears of is looked for when a caller needs the
+\*   source index, and an `ask` does not look for one; every question here is the first kind.
 \* Held by: `machine` in `packages/cli/src/commands/daemon.ts`, through `daemon.tla.test.ts`
 \*   beside it. That edits and questions come in order is the watcher's, and is held by
 \*   `daemon.integration.test.ts` in a real checkout. That an edit nobody heard is listed again
@@ -25,7 +25,7 @@ EXTENDS Naturals, Sequences, TLC, Json
 \*   `loss-is-nothing`: the system says that it lost events, and nothing is done about it.
 \*   `asks-aside`: the question comes by another way than the edits, and may come before them.
 \*   `never-again`: a question that a running update cannot answer is left waiting.
-\*   `listed-as-heard`: an edit nobody heard is found when a run asks, and the update after it reads
+\*   `listed-as-heard`: an edit nobody heard is found when a question looks for it, and the update after it reads
 \*      only the files that were heard of, so it leaves that edit out and is taken for current.
 \*   `listed-once`: the update that was to list every file fails, and the next one does not.
 CONSTANT Policy

@@ -6,8 +6,8 @@
 \*   does a run that cannot have such a list get none?
 \* If wrong: a run takes an edited file for unchanged, and skips the test that fails on it.
 \* Leaves out: whether the index holds the edits, which no list waits for and which is
-\*   DaemonQuestion.tla's; a file git ignores, which no list holds; more changed files than the daemon
-\*   keeps; the full check that is due every ten minutes; and an unheard edit that leaves a file's
+\*   DaemonQuestion.tla's; a file git ignores, which no list holds; a batch so long that
+\*   git reads the whole checkout for it; the full check that is due every ten minutes; and an unheard edit that leaves a file's
 \*   size and times as they were, which git does not see either.
 \* Held by: `tracking` in `packages/cli/src/commands/daemon.ts`, through `daemon-changes.tla.test.ts`
 \*   beside it. `daemon-watch.ts` finds unheard edits.
@@ -25,6 +25,7 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC, Json
 \*   `commits-unseen`: a commit writes no file of the checkout, and nobody compares git's own state.
 \*   `heard-meanwhile-is-checked`: a file heard of while git was reading is taken for read.
 \*   `failed-is-clean`: git could not answer, and that is taken for no change.
+\*   `list-withheld`: git read the files, and the run is told nothing and reads them again.
 \*   `answered-before-git`: the list is what the daemon knew before the question, and nobody asks git.
 CONSTANTS Policy, Changes
 VARIABLES edits, stamp, differs, events, git, seen, may, check, asked, was, wasnt, said, list, steps, whole, spent
@@ -114,7 +115,7 @@ Read == /\ check.on = "asked" /\ check' = [check EXCEPT !.on = "read", !.names =
 Checked(good) ==
   /\ check.on = "read" /\ check.swept /\ (good \/ Once("failure"))
   /\ IF good THEN UNCHANGED spent ELSE Spend("failure")
-  /\ LET found == check.names
+  /\ LET found == IF good THEN check.names ELSE {}
          moved == IF Policy = "found-is-read" THEN {} ELSE check.moved
          now == IF good THEN found \cup moved ELSE IF Policy = "failed-is-clean" THEN {} ELSE Unknown
          \* What moved unheard is read by git after it was seen to move, beside all that may differ.
@@ -128,7 +129,7 @@ Checked(good) ==
         /\ steps' = steps \o <<IF good THEN "checked" ELSE "failed">> \o IF again THEN <<"found-a">> ELSE <<>>
         /\ whole' = whole + IF again /\ "all" \in now THEN 1 ELSE 0
         \* The question's own answer waits for nothing more: not for the index, nor for what moves next.
-        /\ IF check.asks /\ ~again THEN list' = found /\ said' = (IF good THEN "list" ELSE "none") ELSE UNCHANGED <<said, list>>
+        /\ IF check.asks /\ ~again THEN list' = found /\ said' = (IF good /\ Policy # "list-withheld" THEN "list" ELSE "none") ELSE UNCHANGED <<said, list>>
   /\ UNCHANGED <<edits, differs, events, git, asked, was, wasnt>>
 
 \* The wrong one: what the daemon holds when the question comes is given, and git is not asked.
@@ -154,6 +155,8 @@ claims == IF said = "list" THEN {Finding(path, IF path \in list THEN "yes" ELSE 
 \* Keeps: ../promises/nobody-looked-is-said.md
 \* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == IF said = "none" THEN requested ELSE {}
+\* Keeps: ../promises/answer-what-can-be-answered.md
+Listed == said = "none" => "failure" \in spent.once
 
 \* The proof takes two histories that lead to one state as one: no step and no law reads `steps` or `whole`.
 State == <<edits, stamp, differs, events, git, seen, may, check, asked, was, wasnt, said, list, spent>>

@@ -7,7 +7,7 @@
     "INIT Init",
     "NEXT Next",
     "CHECK_DEADLOCK FALSE",
-    "INVARIANTS Grounded Accounted"
+    "INVARIANTS Grounded Accounted Listed"
   ],
   "checks": [
     {
@@ -108,6 +108,14 @@
         "VIEW State"
       ],
       "violates": "Grounded"
+    },
+    {
+      "name": "list withheld",
+      "config": [
+        "CONSTANTS Policy = \"list-withheld\" Changes = 2",
+        "VIEW State"
+      ],
+      "violates": "Listed"
     }
   ]
 }

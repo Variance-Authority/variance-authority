@@ -277,11 +277,17 @@ it('a runner is told what changed while the index is still being updated, and th
   // No update can start while another process has the index's turn.
   await inIndexTurn(root, async () => {
     write('src/edited.ts', "import { price } from './price.js';\nexport const edited = price;\n");
-    const tree = await selectionTree(root, false);
-    if ('tree' in tree) tree.close();
-    expect(tree).toHaveProperty('confirmed', true);
-    indexed = daemonCaughtUp(index, () => {}, 'source');
-    expect(await Promise.race([indexed, new Promise((done) => { setTimeout(done, 1_000, 'waits'); })])).toBe('waits');
+    const run = async (): Promise<void> => {
+      const tree = await selectionTree(root, false);
+      if ('tree' in tree) tree.close();
+      expect(tree).toHaveProperty('confirmed', true);
+    };
+    await run();
+    let letGo = false;
+    indexed = daemonCaughtUp(index, () => {}, 'source').finally(() => { letGo = true; });
+    // Asked after it and answered before it.
+    await run();
+    expect(letGo).toBe(false);
   }, () => {}, () => {});
   expect(await indexed).toBe(true);
   expect(uses(native)).toContain('src/edited.ts');
