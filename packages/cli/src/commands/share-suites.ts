@@ -89,9 +89,8 @@ export async function suitesShare(
   // The queue's record only comes ahead of the whole run's, so finding none leaves the mainline to that run.
   if ('none' in found) return { lines: [`nothing published from the merge queue: ${found.none}; the whole run at this commit publishes its record.`], exit: EXIT_CLEAN };
   try {
-    const { cachedSuite } = await import('@variance-authority/sense/record-location');
-    // A file named beside `--suite` is taken as that suite's, so only its own are named.
-    const records = options.suite === undefined ? found.files : found.files.filter((file) => cachedSuite(file) === options.suite);
+    // A file named beside `--suite` is taken as that suite's; a directory gives only the records of it.
+    const records = options.suite === undefined ? found.files : [found.dir];
     const done = await sharedSuites(root, { ...options, records }, here, true);
     return found.from === undefined ? done : { ...done, lines: [found.from, ...done.lines] };
   } finally {
