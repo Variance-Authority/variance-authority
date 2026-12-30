@@ -295,8 +295,9 @@ runs:
   using: composite
   steps:
     # First, so nothing is restored, rendered or kept under inputs that cannot
-    # stand together. A merge restores no baselines, so an accept there would
-    # take every subject as new and keep them all.
+    # stand together. A merge restores no baselines and writes no run
+    # report, so an accept there would take every subject as new and keep them
+    # all, or push the images of an older run's report.
     - name: refuse the inputs no run can use
       shell: bash
       env:

@@ -7,9 +7,8 @@ import { ACTION, actionAt, envOf, expressions, runScript } from './variance-acti
 /**
  * A job that merges the shards' reports restores no baselines, renders nothing
  * and writes no run report, so an accept there would take every subject as new,
- * or promote the report of an older run. The action's
- * first step is run as a runner runs it, before any step can restore, render or
- * keep anything.
+ * or promote the report of an older run. The action's first step is run as a
+ * runner runs it, before any step can restore, render or keep anything.
  */
 
 let at = '';
