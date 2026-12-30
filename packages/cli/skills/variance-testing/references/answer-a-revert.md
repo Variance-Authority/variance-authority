@@ -16,7 +16,7 @@ the revert.
 
    ```bash
    gh run list --branch main --workflow <workflow> --status completed --limit 1
-   gh run view <run id> --log-failed
+   gh run view <run id> --log
    ```
 
    If the test ran there and passed, close the revert.
@@ -61,15 +61,20 @@ gh run list --commit <merge commit> --workflow <workflow>
   test, the command that runs it, and the revert. To land the change again, the
   author runs `gh pr revert <revert>`, pushes the fix to the branch that makes, and
   merges it once the test passes.
-- **The test still fails.** The revert was wrong. Put the change back with
-  `gh pr revert <revert>`, through the same checks and approval, and give the
-  failure to a person.
+- **The test still fails.** Another merge may break it too, so find out before you
+  undo anything: [`variance culprit`](../SKILL.md#find-why-a-branch-went-red) with
+  `--run` and the new run. If it names another merge, keep this revert: the action
+  opens the next one. If it names none, put the change back with
+  `gh pr revert <revert>`, through the same checks and approval, and give the failure
+  to a person.
 
 ## When to stop
 
-- **After one wrong revert.** Merge no other until a person has read why the
-  search named that merge.
+- **After one revert you had to put back.** Merge no other until a person has read
+  why the search named that merge.
 - **When the break is `undecided`.** Assign it to somebody, with the link to the run,
   and revert nothing: no merge was shown to cause it.
-- **When somebody switches you off.** They revoke the token you approve with, or
-  suspend its app. Reverts are still opened, and each one waits for a person.
+- **When somebody switches you off.** They revoke every token you can merge with, or
+  suspend its app. Revoking only the one that approves is not enough on a branch that
+  requires no approval. The action still opens reverts, with its own token, and each one
+  waits for a person.
