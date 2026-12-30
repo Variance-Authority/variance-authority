@@ -319,9 +319,10 @@ runs:
         VARIANCE_COMMAND: ${{ inputs.command }}
         REVIEW: ${{ steps.carry.outputs.review }}
         ROW: ${{ steps.test.outputs.trial }}
+        CODE: ${{ steps.test.outputs.exit-code }}
       run: |
         # shellcheck disable=SC2086
-        if line=$($VARIANCE_COMMAND trial keep --row "$ROW"); then
+        if line=$($VARIANCE_COMMAND trial keep --row "$ROW" --exit-code "$CODE"); then
           [ ! -f "$REVIEW/review.md" ] || printf '\n%s\n' "$line" >> "$REVIEW/review.md"
           printf '\n%s\n' "$line" >> "$GITHUB_STEP_SUMMARY"
         else

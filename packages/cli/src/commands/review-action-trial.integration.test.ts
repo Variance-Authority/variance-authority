@@ -22,7 +22,7 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
     git(root, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
     const test = (name: string) => `test/${name}.test.${runner.extension}`;
 
-    const pull = async (number: number, value: number, config?: string) => {
+    const pull = async (number: number, value: number, config?: string, command?: string) => {
       git(root, ['checkout', '-qfB', `change-${number}`, 'origin/main']);
       await rm(project.cache, { recursive: true, force: true });
       await writeFile(join(root, `src/affected.${runner.extension}`), runner.source(value));
@@ -37,6 +37,7 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
       await mkdir(review);
       await writeFile(join(review, 'review.md'), 'the review\n');
       const given = {
+        ...(command === undefined ? {} : { 'inputs.test': command }),
         'inputs.selection': 'shadow', 'steps.carry.outputs.review': review,
         'steps.carry.outputs.pushed-key': outputOf(await project.restored(host, saved), 'pushed-key'),
       };
@@ -45,7 +46,9 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
       expect([...await project.ran()].sort(), `pull request ${number} ran the whole suite`).toEqual(['affected', 'other']);
       const row = outputOf(tested.output, 'trial');
       expect(row, tested.stderr).not.toBe('');
-      const kept = await project.step('keep what selection would have run', host, { ...given, 'steps.test.outputs.trial': row });
+      const kept = await project.step('keep what selection would have run', host, {
+        ...given, 'steps.test.outputs.trial': row, 'steps.test.outputs.exit-code': outputOf(tested.output, 'exit-code'),
+      });
       expect(kept.status, kept.stderr).toBe(0);
       const at = join(scratch, `row-${number}.json`);
       await writeFile(at, await readFile(row, 'utf8'));
@@ -70,6 +73,12 @@ describe.each(Object.entries(runners))('a selection trial under %s', (_name, run
     const whole = await pull(4, 2, `${readFileSync(join(root, runner.config), 'utf8')}\n// changed\n`);
     expect(whole.row.selection.skip).toEqual([]);
     expect(whole.comment).toContain('would have run the whole suite');
+
+    const crashed = await pull(5, 2, undefined, `"$NODE" "$RUNNER_PROGRAM" ${runner.args} "$RUNNER_REPORT"\nexit 3`);
+    expect(crashed.exit).toBe('3');
+    expect(crashed.row).toMatchObject({ unread: expect.stringContaining('exit code 3') });
+    expect(crashed.row).not.toHaveProperty('failed');
+    expect(crashed.comment).toContain('this run is not counted');
 
     const report = trialReport(await Promise.all([narrowed, caught, missed, whole].map(async ({ at }) => JSON.parse(await readFile(at, 'utf8')))));
     expect(report).toContain('4 pull requests');

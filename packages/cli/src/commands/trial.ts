@@ -44,7 +44,7 @@ export async function runTrial(parsed: ParsedTrial, streams: Pick<Streams, 'out'
     return EXIT_CLEAN;
   }
   const row = await rowAt(at);
-  const kept = { ...row, ...(await outcome(root, row)) };
+  const kept = { ...row, ...(await outcome(root, row, parsed.exitCode)) };
   await writeFile(at, `${JSON.stringify(kept)}\n`);
   streams.out(`${trialLine(kept)}\n`);
   return EXIT_CLEAN;
@@ -81,11 +81,12 @@ function wholeSelection(env: NodeJS.ProcessEnv): void {
 }
 
 /** What this checkout's record says ran after the selection was computed. */
-async function outcome(root: string, { suite, at }: TrialRow): Promise<Pick<TrialRow, 'ran' | 'failed' | 'unread'>> {
+async function outcome(root: string, { suite, at }: TrialRow, exitCode: number): Promise<Pick<TrialRow, 'ran' | 'failed' | 'unread'>> {
   const { recordedSince } = await import('@variance-authority/sense/recorded');
   try {
     const { ran, failed } = await recordedSince(await ownRecord(root, suite), await headOf(root), Date.parse(at));
     if (ran.size === 0) return { unread: 'the tests left no record of this run' };
+    if (exitCode !== 0 && failed.length === 0) return { unread: `the test command ended with exit code ${exitCode} and the record names no test that failed` };
     return { ran: Object.fromEntries(ran), failed: failed.map(({ file, cases }) => ({ file, cases })) };
   } catch (error) {
     return { unread: error instanceof Error ? error.message : String(error) };

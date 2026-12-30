@@ -201,7 +201,7 @@ variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
 variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...
-variance trial   select [--suite <name>] --row <file> | keep --row <file> | report [--suite <name>] [--since <window>]
+variance trial   select [--suite <name>] --row <file> | keep --row <file> --exit-code <n> | report [--suite <name>] [--since <window>]
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
@@ -3066,7 +3066,9 @@ runs `trial select` before the tests, which computes the selection from
 [the mainline's record](sharing.md#a-suite-your-checkout-has-not-recorded), and
 `trial keep` after them, which adds what ran, how long it took and what failed.
 When no selection can be computed, the report counts the run as one of the whole
-suite, with the reason.
+suite, with the reason. When the test command exits with an error and the record
+names no test that failed, the run is not counted, because the runner may have
+stopped before it reached every test.
 
 A test file that selection would have skipped and that a failed run did not
 finish is listed as `Not known`, since the record cannot say whether it fails. A

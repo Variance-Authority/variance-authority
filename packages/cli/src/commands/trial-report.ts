@@ -91,10 +91,7 @@ function failureLines(pulls: ReadonlyMap<string, readonly KeptRow[]>): readonly 
   const caught: string[] = [];
   const unknown: string[] = [];
   for (const [whose, rows] of pulls) {
-    const unfinished = [...new Set(rows.flatMap(unknownIn))];
-    if (unfinished.length > 0) {
-      unknown.push(`  Not known: ${whose} ${unfinished[0]}${unfinished.length === 1 ? '' : ` and ${many(unfinished.length - 1, 'more test file')}`} did not finish, and selection would have skipped ${unfinished.length === 1 ? 'it' : 'them'}`);
-    }
+    for (const file of new Set(rows.flatMap(unknownIn))) unknown.push(`  Not known: ${whose} ${file} did not finish, and selection would have skipped it`);
     const seen = new Map<string, { readonly file: string; readonly miss: boolean; readonly cases: Set<string>; readonly unread: Set<string> }>();
     for (const row of rows) {
       const misses = new Set(missedIn(row));

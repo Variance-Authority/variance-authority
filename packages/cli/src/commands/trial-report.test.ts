@@ -80,6 +80,12 @@ describe('the trial report', () => {
     expect(report).toContain('says nothing yet about how often selection misses a failure');
   });
 
+  it('names every skipped file that did not finish, one to a line', () => {
+    const selection = { skip: ['b.test.ts', 'c.test.ts'] };
+    const report = trialReport([row(1, { ...failing('a.test.ts'), selection, ran: { 'a.test.ts': 100 } })]);
+    expect(report).toContain('  Not known: #1 b.test.ts did not finish, and selection would have skipped it\n  Not known: #1 c.test.ts did not finish, and selection would have skipped it\n');
+  });
+
   it('counts the miss a run did see, whatever else did not finish', () => {
     const selection = { skip: ['b.test.ts', 'c.test.ts'] };
     expect(trialReport([row(1, { ...failing('b.test.ts'), selection })])).toContain('on 1 of the 1 pull request ');
