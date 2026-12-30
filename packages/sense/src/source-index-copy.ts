@@ -22,9 +22,10 @@
 // compass: variance-authority.reach.source-index
 
 import { randomUUID } from 'node:crypto';
-import { copyFile, link, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { copyFile, link, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
+import { makeCacheFolder } from './index-turn.js';
 import { digestPieces, sha256Hex } from './digest.js';
 import { decodeManifest, segmentDirectory, segmentPath, type SegmentReference } from './immutable-log.js';
 import { processAlive } from './process-alive.js';
@@ -298,7 +299,7 @@ async function readPiece(at: Piece): Promise<Uint8Array> {
  */
 async function linkedSegment(from: string, file: string, length: number): Promise<boolean> {
   if ((await stat(from).catch(() => undefined))?.size !== length) return false;
-  await mkdir(dirname(file), { recursive: true });
+  makeCacheFolder(dirname(file));
   return link(from, file).catch(() => copyFile(from, file)).then(() => true, () => false);
 }
 
@@ -309,7 +310,7 @@ async function placeSegment(
   digest: Digest,
   length: number,
 ): Promise<boolean> {
-  await mkdir(dirname(file), { recursive: true });
+  makeCacheFolder(dirname(file));
   const part = `${file}.${String(process.pid)}-${randomUUID()}.part`;
   const handle = await open(part, 'w');
   const hash = digestPieces();

@@ -42,7 +42,7 @@ pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str
 /// between the read of what is named and its removal.
 fn adopted(seeded: &str, files: &StoreFiles, at: &str) -> std::io::Result<bool> {
     let directory = format!("{at}.segments");
-    std::fs::create_dir_all(&directory)?;
+    crate::cache_folder::made(Path::new(&directory))?;
     let mut linked = Vec::new();
     let mut outcome = Ok(false);
     for segment in files.segments() {

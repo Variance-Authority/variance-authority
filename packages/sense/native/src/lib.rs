@@ -96,6 +96,7 @@ mod held;
 mod file_stamp;
 mod files_seen;
 #[cfg(unix)]
+mod cache_folder;
 mod held_listing;
 mod help;
 use help::*;

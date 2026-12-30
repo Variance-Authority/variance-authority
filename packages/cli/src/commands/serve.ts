@@ -13,8 +13,7 @@ import {
 import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
 import { caughtUp, foundNothingAnswer, generationSourceIndex, keptCurrent, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
-import { HELP, HELP_TOOLS, RECORDED, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
-import { refreshViews } from '@variance-authority/sense/commit-runs';
+import { HELP, HELP_TOOLS, refreshRecorded, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Config } from '../config.js';
 import { costsSubject } from './ask-costs.js';
@@ -279,7 +278,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
           // not wrong.
         }
       }
-      if (RECORDED.some((one) => one.name === asked)) await refreshViews(root).catch(() => undefined);
+      await refreshRecorded(root, asked);
       if (asked !== undefined && SOURCE_QUESTIONS.has(asked)) {
         await kept.ask();
         try {

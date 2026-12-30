@@ -79,6 +79,8 @@ export interface NativeSourceIndexes {
   /** Drop what no chain in `chains` names from the parse store at `store`, past `graceMs`; how many parses went (`native/src/parse_store.rs`). */
   pruneParseStore(store: string, chains: string[], graceMs: number): number;
   /** The index turn at `path`, `holder` written beside it; `null` while another process holds it (`native/src/index_turn.rs`). */
+  /** Make a folder for the index, but not the index's own while a daemon keeps it and it is deleted. */
+  makeCacheFolder(folder: string): void;
   takeIndexTurn(path: string, holder: string): { release(): void } | null;
   /** The modules in the index at `index` whose `import.meta.glob` patterns could load one of `files`, in the tree or not; `null` when there is no index (`native/src/glob_importers.rs`). */
   globImporters(index: string, files: string[], codeExtensions: string[]): Promise<readonly GlobImport[] | null>;

@@ -12,6 +12,7 @@ import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { daemonCaughtUp, daemonPlaces, holdFile, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { followUpsLockPath } from './commands/index-follow-ups.js';
 import { BIN, REPORT, writeConfig } from './serve.fixture.js';
 
 /** `daemon` in variance.config.json: whether a `variance serve` connection keeps the checkout's daemon. */
@@ -52,6 +53,9 @@ function commit(): void {
 /** Whether a daemon keeps the checkout: undefined says none does. */
 const kept = () => daemonCaughtUp(sourceIndexPath(root), () => undefined);
 
+/** Longer than a waiting connection takes to find the checkout taken and ask for it again, which it says nowhere. */
+const askedAgain = () => new Promise((resolve) => setTimeout(resolve, 2_500));
+
 function connect(...args: string[]) {
   return connectFrom(root, ...args);
 }
@@ -88,6 +92,7 @@ it('keeps the checkout while a connection lasts, and the next connection takes o
     await vi.waitFor(() => expect(first.log()).toContain('update 1: done'), { timeout: 15_000 });
     second = connect();
     expect(await second.list()).toMatchObject({ result: { tools: expect.any(Array) } });
+    await askedAgain();
     expect(second.log()).not.toContain(KEEPING);
     await first.close();
     await second.keeps();
@@ -328,6 +333,45 @@ it('keeps the index its answers come from when it starts below the repository ro
   }
 }, 40_000);
 
+it('makes no folder in a checkout that is being deleted, and keeps it again once its packages are installed anew', async () => {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', undefined);
+  const [first, second] = [connect(), connect()];
+  try {
+    await vi.waitFor(() => expect(first.log() + second.log()).toContain('update 1: done'), { timeout: 15_000 });
+    // As far as deleting the checkout comes: the cache is gone, other files are not yet.
+    rmSync(join(root, 'node_modules'), { recursive: true, maxRetries: 10, retryDelay: 50 });
+    writeFileSync(join(root, 'a.ts'), 'export const a = 2;\n');
+    await askedAgain();
+    expect(existsSync(join(root, 'node_modules'))).toBe(false);
+    mkdirSync(join(root, 'node_modules'));
+    await vi.waitFor(() => expect(kept()).toBeDefined(), { timeout: 5_000 });
+  } finally {
+    await Promise.all([first.close(), second.close()]);
+  }
+}, 40_000);
+
+it('makes no folder again from an update that runs while the packages are deleted', async () => {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', undefined);
+  const source = (name: string) => { for (let at = 0; at < 1_500; at += 1) writeFileSync(join(root, `f${at}.ts`), `export const ${name}${at} = ${at};\n`); };
+  source('a');
+  execFileSync('git', ['add', '.'], { cwd: root });
+  const connected = connect();
+  try {
+    await vi.waitFor(() => expect(connected.log()).toContain('update 1: done'), { timeout: 15_000 });
+    const lock = followUpsLockPath(sourceIndexPath(root));
+    await vi.waitFor(() => expect(existsSync(lock)).toBe(false), { timeout: 15_000 });
+    source('b');
+    // The update takes this lock before it writes anything.
+    await vi.waitFor(() => expect(existsSync(lock)).toBe(true), { timeout: 15_000, interval: 5 });
+    rmSync(join(root, 'node_modules'), { recursive: true, maxRetries: 10, retryDelay: 5 });
+    await vi.waitFor(() => expect(connected.log()).toContain('update 2: '), { timeout: 15_000 });
+    await askedAgain();
+    expect(existsSync(join(root, 'node_modules'))).toBe(false);
+  } finally {
+    await connected.close();
+  }
+}, 40_000);
+
 it('leaves a deleted checkout deleted while another connection waits to keep it', async () => {
   // The cache is in the checkout, as it is by default, so a claim would create the checkout again.
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', undefined);
@@ -339,9 +383,9 @@ it('leaves a deleted checkout deleted while another connection waits to keep it'
     await second.list();
     // The daemon may write its index into a folder that is just being emptied.
     rmSync(root, { recursive: true, maxRetries: 10, retryDelay: 50 });
-    await vi.waitFor(() => expect(first.log()).toContain('is gone; its daemon stops'), { timeout: 10_000 });
-    // Longer than the waiting connection takes to ask for the checkout again.
-    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    // The claim is deleted before the folder is, so the second connection may keep the checkout for that moment.
+    await vi.waitFor(() => expect(first.log() + second?.log()).toContain('is gone; its daemon stops'), { timeout: 10_000 });
+    await askedAgain();
     expect(existsSync(root)).toBe(false);
   } finally {
     await Promise.all([first.close(), second?.close()]);

@@ -289,7 +289,7 @@ fn rebuilt(index: &str, chain: &[crate::index_chain::Reference], base: usize, in
 /// The writer lock of the source index at `index`, which every publication beside it is written under: the
 /// catalogue and its requests file are written as one, and a reader holding it sees both of one refresh.
 fn writing(index: &str) -> napi::Result<crate::log::Locked> {
-    if let Some(parent) = Path::new(index).parent() { fs::create_dir_all(parent).map_err(failed)?; }
+    if let Some(parent) = Path::new(index).parent() { crate::cache_folder::made(parent).map_err(failed)?; }
     crate::log::Locked::at(index, crate::log::Over::Anything).map_err(failed)?.ok_or_else(|| failed("a lock over anything is always held"))
 }
 

@@ -3,8 +3,8 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import timers from 'node:timers/promises';
+import { dirname } from 'node:path';
 import { stageableChanges, stageableChangesAmong } from '@variance-authority/sense/checkout';
 import { indexReads, sourceIndexPath, type Question } from '@variance-authority/sense/source-index';
 import { messageOf } from '../config-values.js';
@@ -27,17 +27,9 @@ export interface DaemonStreams {
  * Keep the checkout at `root` until `lifetime` ends or the checkout is gone, both `ended`. `busy`: another daemon
  * keeps it already. `displaced`: another took it over. What it cannot go on after rejects, with the checkout let go.
  */
-export async function runDaemon(root: string, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'busy' | 'displaced'> {
-  // A claim makes its folders, which are in the checkout by default: it would create a deleted checkout again.
-  if (!existsSync(root)) return 'ended';
+export function runDaemon(root: string, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'busy' | 'displaced'> {
   const index = sourceIndexPath(root);
-  const claimed = claim(index, root);
-  if (claimed === undefined) return 'busy';
-  try {
-    return await keep(root, index, claimed, launch, streams, lifetime);
-  } finally {
-    claimed.release();
-  }
+  return keep(root, index, claim(index, root), launch, streams, lifetime);
 }
 
 /**
@@ -46,8 +38,10 @@ export async function runDaemon(root: string, launch: Launch, streams: DaemonStr
  */
 export async function keepCheckout(root: string, launch: Launch, streams: DaemonStreams, connection: AbortSignal): Promise<void> {
   try {
+    const index = sourceIndexPath(root);
+    const claimed = claim(index, root);
     while (!connection.aborted) {
-      if (await runDaemon(root, launch, streams, connection) === 'ended') return;
+      if (await keep(root, index, claimed, launch, streams, connection) === 'ended') return;
       // The system lets the claim go even when its holder is killed, and tells nobody. Waiting inside the lock call
       // instead could not be given up when the connection closes, so this asks again.
       await timers.setTimeout(1_000, undefined, { signal: connection }).catch(() => undefined);
@@ -57,7 +51,18 @@ export async function keepCheckout(root: string, launch: Launch, streams: Daemon
   }
 }
 
-async function keep(root: string, index: string, claimed: Claim, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'displaced'> {
+async function keep(root: string, index: string, claimed: Claim, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'busy' | 'displaced'> {
+  const how = claimed.keep();
+  if (how === 'gone') return 'ended';
+  if (how !== 'again') return 'busy';
+  try {
+    return await keeping(root, index, claimed, launch, streams, lifetime);
+  } finally {
+    claimed.release();
+  }
+}
+
+async function keeping(root: string, index: string, claimed: Claim, launch: Launch, streams: DaemonStreams, lifetime: AbortSignal): Promise<'ended' | 'displaced'> {
   const seen = moves();
   const git = await hearGit(root);
   let stop!: (how: 'ended' | 'displaced') => void;
@@ -74,7 +79,7 @@ async function keep(root: string, index: string, claimed: Claim, launch: Launch,
   const update = async (): Promise<boolean> => {
     const started = Date.now();
     const again = tracked.begins();
-    const { code, said } = await indexed(root, tracked.update(), again, launch, (spawned) => { child = spawned; });
+    const { code, said } = await indexed(root, index, tracked.update(), again, launch, (spawned) => { child = spawned; });
     child = undefined;
     tracked.ends(again, code === 0);
     await git.compared(seen.heard);
@@ -137,6 +142,7 @@ async function keep(root: string, index: string, claimed: Claim, launch: Launch,
       streams.err(kept === 'gone' ? `The checkout at ${root} is gone; its daemon stops\n` : 'Another daemon keeps this checkout now; this one stops\n');
       return stop(kept === 'gone' ? 'ended' : 'displaced');
     }
+    if (kept === 'away') return;
     tree.beat(kept === 'again');
     // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
     lookNow();
@@ -168,11 +174,16 @@ async function keep(root: string, index: string, claimed: Claim, launch: Launch,
   }
 }
 
-/** Update the source index and, for ordinary questions, the follow-ups too. With `again`, git lists every file, not only what Watchman says moved. */
-function indexed(root: string, mode: string, again: boolean, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
+/**
+ * Update the source index and, for ordinary questions, the follow-ups too. With `again`, git lists every file, not only
+ * what Watchman says moved.
+ * The update is told the folder of `index`, which is the claim's to make and never its own.
+ */
+function indexed(root: string, index: string, mode: string, again: boolean, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
   return new Promise((resolve) => {
     let said = '';
-    const child = launch(['index', mode], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: again ? { ...process.env, VARIANCE_AUTHORITY_LIST_AGAIN: '1' } : process.env });
+    const env = { ...process.env, VARIANCE_AUTHORITY_INDEX_FOLDER: dirname(index), ...(again ? { VARIANCE_AUTHORITY_LIST_AGAIN: '1' } : {}) };
+    const child = launch(['index', mode], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
     started(child);
     // Which of the two carries the reason depends on what failed.
     for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', (text: string) => { said += text; });

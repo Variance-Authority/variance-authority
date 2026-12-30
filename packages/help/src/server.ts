@@ -2,14 +2,13 @@ import type { Readable, Writable } from 'node:stream';
 import { serve } from '@variance-authority/mcp';
 import type { Tree } from '@variance-authority/mcp/tools';
 import { readOfferings, type Help } from '@variance-authority/package/help';
-import { refreshViews } from '@variance-authority/sense/commit-runs';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { caughtUp, foundNothingAnswer, outlived } from './caught-up.js';
 import { keptCurrent } from './kept-current.js';
 import { generationSourceIndex } from './names-read.js';
 import { readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
 import { readAgain, workspaceGeneration } from './snapshot.js';
-import { concurrent, containment, HELP, landed, RECORDED, UNCOMPARED_HELP } from './tools.js';
+import { concurrent, containment, HELP, landed, refreshRecorded, UNCOMPARED_HELP } from './tools.js';
 import type { Mainline } from './tools/concurrent.js';
 
 /**
@@ -127,7 +126,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     remember: (help: Help) => help,
     subject: async (asked) => {
       if (asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
-      if (RECORDED.some((one) => one.name === asked)) await refreshViews(root).catch(() => undefined);
+      await refreshRecorded(root, asked);
       // Connecting and listing the tools read no source.
       if (asked !== undefined) await kept.ask();
       try {

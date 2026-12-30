@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Question } from '@variance-authority/sense/source-index';
 import { daemonFor, machine, moves, questions, tracking, type Moves, type Saw, type Step } from './daemon.js';
+import type { Launch } from './daemon-run.js';
 import { withRules } from './daemon-watch.js';
 
 const asking = (kind: Question['kind']): Record<'a' | 'b' | 'c', Question> => ({ a: { kind, name: 'a' }, b: { kind, name: 'b' }, c: { kind, name: 'c' } });
@@ -274,11 +275,14 @@ it('has git list again what no watcher told, or told before an update that may h
   expect(state.begins()).toBe(true);
 });
 
-const WANTED = { setting: undefined, justAnswer: false, ci: false, launch: 'start', inGit: true };
+const launch: Launch = () => {
+  throw new Error('the rule starts nothing');
+};
+const WANTED = { setting: undefined, justAnswer: false, ci: false, launch, inGit: true };
 
 it.each([
-  ['nothing says otherwise', {}, { launch: 'start' }],
-  ['the config says so', { setting: true }, { launch: 'start' }],
+  ['nothing says otherwise', {}, { launch }],
+  ['the config says so', { setting: true }, { launch }],
   ['the config says no', { setting: false }, {}],
   ['the server is only to answer', { justAnswer: true }, {}],
   ['it is in CI', { ci: true }, {}],

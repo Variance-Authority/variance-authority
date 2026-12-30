@@ -34,11 +34,12 @@ variance daemon
 
 It runs until you stop it, one per checkout, and needs no config. If your
 agent is connected to `variance serve`, [it may already run](#running-it-with-your-agent).
-While it runs
-you never need `variance index`: it updates the index once when it starts and
-again after files change, and prints a line such as `update 3: done in 240 ms`
-each time. A question from `variance ask` or from an MCP server in the same
-directory waits until the index covers every change made before the question.
+While it runs it updates the index once when it starts and again after files
+change, and prints a line such as `update 3: done in 240 ms` each time, so you do
+not run `variance index` yourself. The one exception is after you delete the cache
+folder alone: run it once, and the daemon carries on from there. A question from
+`variance ask` or from an MCP server in the same directory waits until the index
+covers every change made before the question.
 A test run that selects tests asks the daemon which files changed, so it does
 not look through the checkout itself. The daemon answers that before it updates
 the index. If the run then needs the index to choose its tests, it waits for the

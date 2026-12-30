@@ -2,24 +2,37 @@
 
 // compass: variance-authority.reach.source-index
 
-import { closeSync, constants, fstatSync, openSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, constants, fstatSync, openSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { daemonPlaces, daemonRuns, holdFile, type HeldFile, type Question } from '@variance-authority/sense/source-index';
 
-/** This process's hold on a checkout. */
+/** This process's hold on a checkout, or its wait for one. */
 export interface Claim {
   /**
-   * Whether this process still keeps the checkout. `again`: the cache was deleted with
-   * the daemon's files, and they are written anew. `taken`: another daemon has it
-   * since. `gone`: the checkout itself was deleted.
+   * Take the checkout or keep it, and say how it stands. `again`: it was taken now, or the
+   * daemon's files were deleted and are written anew. `away`: the folder of the index was
+   * deleted, and the daemon may not make it. `taken`: another daemon has the checkout.
+   * `gone`: the checkout itself was deleted.
    */
-  keep(): 'kept' | 'again' | 'taken' | 'gone';
+  keep(): 'kept' | 'away' | 'again' | 'taken' | 'gone';
   release(): void;
 }
 
-/** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
-export function claim(index: string, root: string): Claim | undefined {
+/**
+ * The checkout at `root`, not taken until the first `keep`.
+ *
+ * A checkout being deleted loses the folder of the index before the rest, and a folder made there again stops the
+ * deletion. So one deleted in the checkout is left to others: to whoever makes it, such as `variance index`, or makes
+ * the folder it was in anew, as an install does `node_modules`. Nothing else in the daemon makes that folder.
+ */
+export function claim(index: string, root: string): Claim {
   const { hold, runs, questions, sources, selections } = daemonPlaces(index);
+  const [top] = relative(root, dirname(index)).split(sep);
+  const outside = top === '..' || isAbsolute(top!);
+  const made = (): string | undefined => {
+    const stat = statSync(join(root, top!), { throwIfNoEntry: false });
+    return stat && `${stat.ino} ${stat.birthtimeMs}`;
+  };
   const take = (): HeldFile | undefined => {
     for (const folder of [questions, sources, selections]) mkdirSync(folder, { recursive: true });
     const checkout = holdFile(hold);
@@ -32,20 +45,26 @@ export function claim(index: string, root: string): Claim | undefined {
       throw error;
     }
   };
-  let held = take();
-  if (held === undefined) return undefined;
+  let held: HeldFile | undefined;
+  // The first folder on the way to the index, as it was when this process last made its own there.
+  let before: string | undefined;
+  let tried = false;
+  const release = (): void => { held?.release(); held = undefined; };
   return {
     keep: () => {
       if (!existsSync(root)) return 'gone';
+      if (tried && !outside && !existsSync(dirname(index)) && [undefined, before].includes(made())) return 'away';
       const holder = held?.holder();
       if (holder === 'another') return 'taken';
       if (holder === 'this' && [hold, runs, questions, sources, selections].every((path) => existsSync(path))) return 'kept';
       // A held file went with the cache, so what is held is no longer what another daemon would find.
-      held?.release();
+      release();
       held = take();
+      tried = true;
+      before = made();
       return held === undefined ? 'taken' : 'again';
     },
-    release: () => held?.release(),
+    release,
   };
 }
 

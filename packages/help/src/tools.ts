@@ -1,5 +1,6 @@
 import type { Served, Tool } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
+import { refreshViews } from '@variance-authority/sense/commit-runs';
 import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { snapshotLine } from '@variance-authority/sense/source-index';
 import { operatorError } from './operator.js';
@@ -66,6 +67,11 @@ function dated(tool: Tool<Help>, unseen: boolean): Tool<Help> {
  * generation dates its answer.
  */
 export const RECORDED: readonly Tool<unknown>[] = [orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool];
+
+/** Before `asked` is answered, bring what it reads of the recording up to date. One that cannot be is answered from what is there. */
+export async function refreshRecorded(root: string, asked: string | undefined): Promise<void> {
+  if (RECORDED.some((one) => one.name === asked)) await refreshViews(root).catch(() => undefined);
+}
 
 /** The questions measured from the mainline, which only the host selects: each reads it through `selectedMainline` from the invocation. */
 export const FROM_MAINLINE: readonly Tool<unknown>[] = [concurrent, landed];
