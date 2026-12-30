@@ -126,7 +126,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     remember: (help: Help) => help,
     subject: async (asked) => {
       if (asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
-      if (!justAnswer) await refreshRecorded(root, asked);
+      await refreshRecorded(root, asked, justAnswer);
       // Connecting and listing the tools read no source.
       if (asked !== undefined) await kept.ask();
       try {

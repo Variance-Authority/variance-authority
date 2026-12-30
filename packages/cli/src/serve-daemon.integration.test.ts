@@ -158,8 +158,17 @@ it('refuses a question measured from the mainline as `variance ask` does, and an
   }
 }, 30_000);
 
-it.each([[7, []], [1, ['--just-answer']]])('answers what ran with the %i s run after an uncommitted edit, where no config is written, served with %j', async (seconds, args) => {
+it.each([
+  [7, 'no config', []],
+  [1, 'no config', ['--just-answer']],
+  [7, 'a report', []],
+  [1, 'a report', ['--just-answer']],
+])('answers what ran with the %i s run after an uncommitted edit, serving %s with %j', async (seconds, serving, args) => {
   rmSync(join(root, 'variance.config.json'));
+  if (serving === 'a report') {
+    await writeConfig(root);
+    writeFileSync(join(root, 'report.json'), JSON.stringify(REPORT));
+  }
   const run = (duration: number): Promise<unknown> => {
     const text = readFileSync(join(root, 'a.ts'), 'utf8');
     return landRun(testCoverageFile(root), {
@@ -326,7 +335,11 @@ it('keeps the index its answers come from when it starts below the repository ro
   try {
     await vi.waitFor(() => expect(server.log()).toContain('update 1: done'), { timeout: 15_000 });
     expect(server.log()).toContain(`Keeping the index of ${below} current`);
-    writeFileSync(join(below, 'c.ts'), 'export const c = 4;\n');
+    writeFileSync(join(below, 'c.ts'), 'export const renamed = 4;\n');
+    // A question ends the rest after an update, which is nine times as long as the update was.
+    expect(await server.request('tools/call', { name: 'docs_symbol', arguments: { name: 'renamed' } })).toMatchObject({
+      result: { content: [{ text: expect.stringContaining('c.ts') }] },
+    });
     await vi.waitFor(() => expect(server.log()).toContain('update 2: done'), { timeout: 15_000 });
   } finally {
     await server.close();
@@ -361,8 +374,8 @@ it('makes no folder again from an update that runs while the packages are delete
     const lock = followUpsLockPath(sourceIndexPath(root));
     await vi.waitFor(() => expect(existsSync(lock)).toBe(false), { timeout: 15_000 });
     source('b');
-    // The update takes this lock before it writes anything.
-    await vi.waitFor(() => expect(existsSync(lock)).toBe(true), { timeout: 15_000, interval: 5 });
+    // The update takes this lock before it writes anything, and starts after a rest nine times as long as the last one was.
+    await vi.waitFor(() => expect(existsSync(lock)).toBe(true), { timeout: 45_000, interval: 5 });
     rmSync(join(root, 'node_modules'), { recursive: true, maxRetries: 10, retryDelay: 5 });
     await vi.waitFor(() => expect(connected.log()).toContain('update 2: '), { timeout: 15_000 });
     await askedAgain();
@@ -370,7 +383,7 @@ it('makes no folder again from an update that runs while the packages are delete
   } finally {
     await connected.close();
   }
-}, 40_000);
+}, 90_000);
 
 it.each([{}, { share: { kind: 'git', sourceIndex: true } }])('makes no folder from an update that starts once the packages are deleted, with %j', (config) => {
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', undefined);

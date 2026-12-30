@@ -155,7 +155,7 @@ async function keep(root: string, index: string, claimed: Claim, launch: Launch,
       }
     }, 1_000);
 
-    streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
+    streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved.\n`);
 
     const end = (): void => stop('ended');
     lifetime.addEventListener('abort', end, { once: true, signal: over.signal });
