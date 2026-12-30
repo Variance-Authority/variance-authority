@@ -82,8 +82,10 @@ The step never merges the revert. The agent or person who answers it checks that
 main still fails for this reason, that nobody is already fixing it, that no
 later change uses what the revert removes, and that the revert's own checks ran
 the failed tests and passed. After the merge, the next run of main that includes
-the revert shows whether the failed tests pass. The author's change can then
-come back, with its fix, as an ordinary pull request.
+the revert shows whether the failed tests pass. When the bad merge added the
+failed test, the revert removes that test, so check that its job passes instead.
+The author's change can then come back, with its fix, as an ordinary pull
+request.
 
 [Answer the revert](https://github.com/Variance-Authority/action#answer-the-revert)
 links the full steps for an agent, which come with `@variance-authority/cli` in
