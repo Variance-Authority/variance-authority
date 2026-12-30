@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use napi_derive::napi;
 use serde_json::Value;
 
+use crate::jsonc::value_of;
 use crate::resolve::Tsconfig;
 
 /// A checkout's own cache layer over its primary checkout's.
@@ -193,7 +194,7 @@ pub(crate) fn primary_checkout(root: &Path) -> PathBuf {
 pub(crate) fn config_read(checkout: &Path) -> Result<Option<Value>, String> {
     let at = checkout.join("variance.config.json");
     match std::fs::read(&at) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| format!("{} does not parse: {error}", at.display())),
+        Ok(bytes) => value_of(&bytes).map(Some).map_err(|why| format!("{}:{why}", at.display())),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("{} does not open: {error}", at.display())),
     }

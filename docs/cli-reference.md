@@ -91,6 +91,10 @@ passed to `--config` defaults to `variance.config.json`, and relative paths
 inside the file resolve against the file's own directory rather than the
 working directory.
 
+The file is JSON that may also hold comments (`//` and `/* */`) and trailing
+commas. A file that does not parse is refused with exit 2, by its path, line and
+column.
+
 `profile` and `browser` are two different choices and the synopsis below shows
 only one of them. `profile` sets how much of the page is observed: `chromium`
 for a full render, `jsdom` for structure with no layout engine and no animation

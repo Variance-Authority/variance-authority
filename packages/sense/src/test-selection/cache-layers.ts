@@ -49,6 +49,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { makeCacheFolder } from '../cache-folder.js';
 import { digestString } from '../digest.js';
 import { gitDirectoryNamed } from '../git-pointer.js';
+import { jsoncOf } from '../jsonc.js';
 import { physical as resolvedPath } from '../physical.js';
 import { WORKTREE_LIST, worktreeList } from '../worktree-list.js';
 import { repositoryRoot } from './repository-root.js';
@@ -175,12 +176,7 @@ function readRootConfig(repository: string): RootConfig | undefined {
 
 /** The root config `text` holds, read as the file at `file`: what {@link rootConfig} reads, for a text taken from any commit. */
 export function rootConfigOf(file: string, text: string): RootConfig {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    throw new Error(`${file} is not JSON, so the settings it holds cannot be read: ${(error as Error).message}`);
-  }
+  const value = jsoncOf(file, text);
 
   return {
     file,

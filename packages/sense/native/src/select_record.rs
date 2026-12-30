@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 use declared::listed;
 use std::path::Path;
 
-use crate::cli::{follow_ups, root_config};
+use crate::checkout_layers::config_read;
+use crate::cli::follow_ups;
 use crate::journey_columns::FileFrame;
 use crate::probe_note::ProbeGap;
 use crate::read_any::{language_of, Language};
@@ -90,9 +91,13 @@ pub(super) struct Request<'a> {
 }
 
 pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str), probe_gap: Option<&mut bool>) -> Option<Answered> {
-    let held = match snapshot(root, request.suite, request.ignore_expressions) {
+    let config = match config_read(root) {
+        Ok(config) => config,
+        Err(why) => return Some(Err(why)),
+    };
+    let held = match snapshot(root, config.as_ref(), request.suite, request.ignore_expressions) {
         Some(held) => held,
-        None => return suite::unknown_suite(root, request.suite).map(Err),
+        None => return suite::unknown_suite(root, config.as_ref(), request.suite).map(Err),
     };
     let file = match request.execution.or(request.located) {
         Some(path) => crate::conditions::normalize(&root.join(path)),
@@ -190,7 +195,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let past = match &now {
         Some(now) => {
             let groups: Vec<_> = std::iter::once(commit).chain(since.iter().map(|one| one.lost.is_none().then_some(one.stand.commit.as_str()))).collect();
-            mainline::past(root_text, root_config(root)?.as_ref(), &groups, now, &mut notes)
+            mainline::past(root_text, config.as_ref(), &groups, now, &mut notes)
         }
         None => None,
     };

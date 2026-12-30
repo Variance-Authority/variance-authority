@@ -3016,6 +3016,7 @@
         "cachedSuite": "function",
         "directoriesIn": "function",
         "isRecordFile": "function",
+        "jsoncOf": "function",
         "layeredFiles": "function",
         "markCarriedOwnStates": "function",
         "readOwnLayer": "function",

@@ -119,6 +119,7 @@ mod journey_format;
 mod journey_grade;
 mod journey_graph;
 mod journey_groups;
+mod jsonc;
 mod journal_files;
 mod journal_scan;
 mod journey_journal;

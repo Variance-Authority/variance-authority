@@ -47,6 +47,10 @@ import java.util.regex.Pattern;
  */
 public final class RecordLocation {
   static final String CONFIG = "variance.config.json";
+  /** A string is matched first, so that nothing inside one is taken for a comment or a comma. */
+  private static final String STRING = "\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"?";
+  private static final Pattern STRING_OR_COMMENT = Pattern.compile(STRING + "|\\A\uFEFF|(?://|#)[^\n]*+|/\\*.*?(?:\\*/|\\z)", Pattern.DOTALL);
+  private static final Pattern STRING_OR_TRAILING_COMMA = Pattern.compile(STRING + "|,(?=\\s*+[}\\]])", Pattern.DOTALL);
   private static final Pattern GITDIR = Pattern.compile("(?m)^gitdir:\\s*(.+?)\\s*$");
   private static final Pattern SUITE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
   private static final List<String> KINDS = Arrays.asList("unit", "integration", "e2e", "visual", "job");
@@ -145,7 +149,22 @@ public final class RecordLocation {
     return names;
   }
 
-  /** The root config's object, or null when there is no file. A file that is not a JSON object sets nothing. */
+  /** {@code text} with everything {@code pattern} finds outside a string blanked, so that a position in it is one in the file. */
+  private static String without(Pattern pattern, String text) {
+    char[] plain = text.toCharArray();
+    for (Matcher found = pattern.matcher(text); found.find();) {
+      if (plain[found.start()] == '"') continue;
+      for (int at = found.start(); at < found.end(); at++) {
+        if (plain[at] != '\n') plain[at] = ' ';
+      }
+    }
+    return new String(plain);
+  }
+
+  /**
+   * The root config's object, or null when there is no file. It may hold comments and trailing commas, as sense's
+   * {@code jsonc.ts} reads them. A value that is not an object sets nothing.
+   */
   @SuppressWarnings("unchecked")
   private static Map<String, Object> config(Path file) {
     String text;
@@ -158,7 +177,7 @@ public final class RecordLocation {
     }
     Object value;
     try {
-      value = Coverage.Json.parse(text);
+      value = Coverage.Json.parse(without(STRING_OR_TRAILING_COMMA, without(STRING_OR_COMMENT, text)));
     } catch (RuntimeException e) {
       throw new IllegalStateException(file + " is not JSON, so the settings it holds cannot be read: " + e.getMessage(), e);
     }

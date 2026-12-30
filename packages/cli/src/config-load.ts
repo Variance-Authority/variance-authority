@@ -12,7 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
 import { cacheRootFor, repositoryRoot } from '@variance-authority/sense/cache-root';
-import { CACHE_CONFIG, rootConfig } from '@variance-authority/sense/record-location';
+import { CACHE_CONFIG, jsoncOf, rootConfig } from '@variance-authority/sense/record-location';
 import { ConfigError } from './config-error.js';
 import { messageOf, optionalFlag, type ParseOptions } from './config-values.js';
 import { OperatorError } from './exit.js';
@@ -144,14 +144,7 @@ async function readConfig(path: string): Promise<{ value: unknown; source: strin
     throw new OperatorError(`cannot read the config file ${source}: ${because}`, { cause: error });
   }
 
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    throw new ConfigError(source, '(file)', `is not valid JSON: ${messageOf(error)}`);
-  }
-
-  return { value, source, baseDir: dirname(resolve(path)) };
+  return { value: jsoncOf(source, text), source, baseDir: dirname(resolve(path)) };
 }
 
 /** Whether a failed read is the file simply not being there. */
