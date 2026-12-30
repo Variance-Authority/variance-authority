@@ -296,8 +296,8 @@ changed file, and is left out otherwise. The same holds for the whole suite
 [before the first recorded run](selection-safety.md#before-the-first-recorded-run)
 and when the record cannot be used; the first line names the reason. Only a
 change to a file the suite names in
-[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
-prints `declined:` and runs every file.
+[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
+or to a package that file loads, prints `declined:` and runs every file.
 [What a skipped test promises](selection-safety.md) lists each doubt, and the
 changed files that keep no test. If a test reads a fixture with `fs`, name it in
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs
