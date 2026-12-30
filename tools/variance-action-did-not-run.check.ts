@@ -144,6 +144,7 @@ async function reported(verdict: 'changed' | 'unchanged'): Promise<void> {
     JSON.stringify({
       runVersion: 1,
       at: '2026-08-01T10:00:00.000Z',
+      run: { id: '99', commit: 'c0ffee' },
       identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
       retention: 'ephemeral',
       observations: [{ subject: 'cart/empty', verdict, because: verdict === 'changed' ? '12 pixel(s) differ' : 'identical', regions: [], images: { after: 'after.png' } }],
@@ -237,6 +238,8 @@ describe('a tick that accepted', () => {
     await reported('changed');
     await comment({ run: 1 });
     await reported(proposes);
+    // What another use of the action accepted earlier in the same job.
+    await writeFile(join(at, 'variance-accepted.txt'), 'accept baselines');
     await writeFile(join(at, 'after.png'), Buffer.from(PIXEL, 'base64'));
     await writeFile(join(at, 'after.json'), JSON.stringify({ identity: {}, documentDigest: 'd' }));
     return comment(job);

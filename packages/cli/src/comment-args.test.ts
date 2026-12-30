@@ -38,7 +38,7 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     ['--cleared', 'takes --by alone'],
   ])('refuses every other flag and a report beside %s, which reads the config alone', (print, why) => {
     for (const beside of ['a.json', '--did-not-run', '--body-file=out.md', '--run-url=u', '--to-accept=x', '--image-root=y']) {
-      expect(refusal(['comment', print, ...beside.split('=')])).toMatch(new RegExp(`${why}|takes no other flag`));
+      expect(refusal(['comment', print, ...beside.split('=')])).toContain(why);
     }
   });
 
