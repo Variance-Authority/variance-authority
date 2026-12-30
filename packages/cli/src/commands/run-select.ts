@@ -108,9 +108,10 @@ export interface Selection {
  * config cannot know where components are declared, and narrowing on an empty
  * index would rule out the entire suite. That is an operator error and is raised
  * as one; the alternative is a green run over nothing. `--against` refuses on the
- * same ground and one more: with no file graph there are no chains, and a section
- * that named components without saying how they were reached would be an
- * assertion a reviewer has no way to check.
+ * same ground. Alone it reads the file graph unasked, since its answer is the
+ * chain; beside a `--since` that narrows without the graph it is refused, since
+ * a graph that explained but did not choose could name a component as reached
+ * while its subject was skipped.
  */
 export async function selectionFor(
   plan: Plan,
@@ -152,13 +153,14 @@ export async function selectionFor(
 
   const source = await scan(config.source.dirs);
 
-  // Both are optional and both only ever *add*: the graph turns "a changed file
+  // `--against` alone narrows nothing and is answered by the graph, so it needs
+  // no `relations`. For `--since` both are optional and only ever *add*: the graph turns "a changed file
   // declaring nothing" from a whole run into an exact answer, and the monorepo
   // tool contributes the dependencies the scan cannot see because they run
   // through built output no `tsconfig` maps back to source. Neither can rule
   // anything out on its own.
   const relations =
-    config.source.relations === true && deps.scanRelations !== undefined
+    (config.source.relations === true || options.since === undefined) && deps.scanRelations !== undefined
       ? await deps.scanRelations(config.source.dirs)
       : undefined;
 
@@ -187,10 +189,10 @@ export async function selectionFor(
 
   if (options.against !== undefined && relations === undefined) {
     throw new OperatorError(
-      '`--against` explains a run by the chain from a changed file to a component, and needs a ' +
-        'file graph to walk. Add `source: { relations: true }` to the config. Without it the ' +
-        'run could name components the diff touched but not how it reached them, which is a ' +
-        'claim nobody reading the report could check.',
+      '`--against` explains a run by the file graph, and `--since` narrows without that graph ' +
+        'while `source.relations` is off, so the report could name a component as reached whose ' +
+        'subject the run skipped. Add `source: { relations: true }` to the config, or pass ' +
+        '`--against` without `--since`.',
     );
   }
 

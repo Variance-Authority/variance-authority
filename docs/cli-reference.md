@@ -3896,7 +3896,9 @@ changed file inside it that reaches no component forces a whole run, a changed
 file outside it was never claimed to affect a render. `relations: true` reads
 what imports what, so `tokens.css` is answered by walking to the components that
 rest on it instead of running the suite — it costs one scan of the tree, which
-is cached by content and by tree shape and so is paid once. The graph reads the
+is cached by content and by tree shape and so is paid once. It is a setting for
+narrowing: `--against` without `--since` reads the graph from `dirs` alone, and
+needs `relations: true` only when `--since` is passed too. The graph reads the
 mocks as it goes: a test that calls `vi.mock('./api')` is not reached by a
 change to `api.ts`, at any depth, because its run never covers that module.
 `taints` names JSON tables that list what else a file imports beyond, or short

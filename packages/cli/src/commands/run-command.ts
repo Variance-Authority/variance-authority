@@ -46,6 +46,8 @@ export async function runCommand(
   const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
   const scanRelations = async (dirs: readonly string[]) => {
     if (parsed.since !== undefined) await upToCheckout();
+    // `--against` alone asks for no `relations`, so its pipeline may publish no index: CI builds it here.
+    else if (effective.source?.relations !== true) await indexUpToCheckout(process.cwd(), false);
     const changed = [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])];
     return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed);
   };

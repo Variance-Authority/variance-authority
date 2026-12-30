@@ -1,6 +1,6 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { CliRunReport } from './run-report.js';
 import * as renderers from '../renderer.js';
@@ -24,6 +24,11 @@ import { scratch, written } from './select-tested.fixture.js';
  */
 
 const home = scratch();
+
+// `ci-info` decides CI once, when it loads, so the module is cut: a test that runs as CI sets `ci.isCI`.
+const ci = vi.hoisted(() => ({ isCI: false }));
+vi.mock('ci-info', () => ({ get isCI() { return ci.isCI; } }));
+afterEach(() => { ci.isCI = false; });
 
 const COMPONENTS: Readonly<Record<string, string>> = { 'fixture:label': 'Label', 'fixture:peer': 'Peer', 'fixture:price': 'Price' };
 const SUBJECTS = Object.keys(COMPONENTS);
@@ -58,8 +63,8 @@ async function refusing(dir: string): Promise<void> {
   await mkdir(lock);
 }
 
-/** The report of `variance run --since HEAD`, as the binary runs it, over a fake page and store. */
-async function runSince(relations = true): Promise<CliRunReport> {
+/** The report of `variance run` with `flags`, as the binary runs it, over a fake page and store. */
+async function ran(flags: { since?: string; against?: string }, source: { dirs: string[]; relations?: boolean } | undefined): Promise<CliRunReport> {
   const plan = { subjects: SUBJECTS.map((id) => ({ subject: { id, kind: 'fixture' as const } })), notObserved: [], warnings: [] };
   const baselines = new Map(SUBJECTS.map((id) => {
     const baseline = whiteBaselineOf(documentFor(id));
@@ -76,13 +81,14 @@ async function runSince(relations = true): Promise<CliRunReport> {
   vi.spyOn(renderers, 'rendererFor').mockResolvedValue(fakeRenderer());
   const wrote = vi.spyOn(reports, 'writeCliRunReport').mockResolvedValue(undefined);
   await runCommand(
-    { command: 'run', config: 'variance.config.json', since: 'HEAD', flakes: false, exitZeroOnChanges: false },
-    configOf({ source: { dirs: ['src'], relations }, report: 'out/report.json', images: 'out/images' }),
+    { command: 'run', config: 'variance.config.json', ...flags, flakes: false, exitZeroOnChanges: false },
+    configOf({ ...(source === undefined ? {} : { source }), report: 'out/report.json', images: 'out/images' }),
     { out: () => {}, err: () => {} },
   );
   return wrote.mock.lastCall![1];
 }
 
+const runSince = (relations = true) => ran({ since: 'HEAD' }, { dirs: ['src'], relations });
 const observed = (report: CliRunReport) => report.observations.map(({ subject }) => subject);
 
 describe('`variance run --since` over a source index of an older commit', () => {
@@ -148,5 +154,47 @@ describe('`variance run --since` over a source index of an older commit', () => 
 
     expect(observed(report)).toEqual(['fixture:label', 'fixture:peer']);
     expect(report.warnings?.join('\n')).toMatch(/was not narrowed by execution: the source index at .* could not be updated to the checkout/u);
+  });
+});
+
+describe('`variance run --against` with no `source.relations`', () => {
+  const DIRS = { dirs: ['src'] };
+  const reached = (report: CliRunReport) => report.reach?.components.map(({ component }) => component).sort();
+
+  it('reads the graph itself, names what the change reaches, and observes every subject', async () => {
+    await changed();
+
+    const report = await ran({ against: 'HEAD' }, DIRS);
+
+    expect(reached(report)).toEqual(['Label', 'Price']);
+    expect(observed(report)).toEqual(SUBJECTS);
+  });
+
+  it('builds the index CI never published', async () => {
+    const dir = await changed();
+    await rm(sourceIndexPath(dir), { force: true });
+    ci.isCI = true;
+
+    expect(reached(await ran({ against: 'HEAD' }, DIRS))).toEqual(['Label', 'Price']);
+  });
+
+  it('leaves a config that asks for the graph refused in CI with no index published', async () => {
+    const dir = await changed();
+    await rm(sourceIndexPath(dir), { force: true });
+    ci.isCI = true;
+
+    await expect(ran({ against: 'HEAD' }, { ...DIRS, relations: true })).rejects.toThrow(/no source index is published/u);
+  });
+
+  it('is refused beside `--since`, whose narrowing would not have read the graph', async () => {
+    await changed();
+
+    await expect(ran({ since: 'HEAD', against: 'HEAD' }, DIRS)).rejects.toThrow(/Add `source: \{ relations: true \}`/u);
+  });
+
+  it('asks a config with no `source` for the directories alone', async () => {
+    await changed();
+
+    await expect(ran({ against: 'HEAD' }, undefined)).rejects.toThrow(/Add `source: \{ dirs: \[\.\.\.\] \}` to the config/u);
   });
 });

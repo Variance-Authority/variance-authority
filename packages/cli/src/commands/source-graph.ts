@@ -64,7 +64,8 @@ export function sourceFiles(root: string, dirs: readonly string[]): readonly str
  *
  * A missing index is refused in CI (`ci-info`), naming the step the pipeline
  * lacks, and built once on a workstation, said on stderr. `variance select`
- * brings it up to the checkout first ({@link indexUpToCheckout}), in CI too.
+ * brings it up to the checkout first ({@link indexUpToCheckout}), in CI too, and
+ * so does `variance run --against` alone in a project without `source.relations`.
  * `--no-git` has that local build read bytes from the working tree instead of
  * Git's object store, and changes nothing about what is read.
  */
@@ -99,7 +100,8 @@ function indexNames(records: readonly FileRecord[]): IndexNames {
 export async function indexUpToCheckout(root: string, ci = isCI, packs = true): Promise<string | undefined> {
   // A published index may be another commit's, so CI updates it too. One CI
   // never published is not built for a caller that asks as CI, whose reader
-  // refuses it; `variance select` asks with `ci` false, and builds it.
+  // refuses it; `variance select` asks with `ci` false, and builds it, as does
+  // `variance run --against` with no `source.relations`.
   if (ci && !(await isPublished(root))) return undefined;
   const path = sourceIndexPath(resolve(root));
   let refused: string | undefined;
