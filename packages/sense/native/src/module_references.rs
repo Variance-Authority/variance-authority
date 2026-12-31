@@ -95,21 +95,23 @@ fn references_in(reading: &Reading, references: Vec<ModuleReference>) -> ModuleR
     }
 }
 
+fn read(file: &str, text: &str) -> Option<Reading> {
+    let allocator = oxc_allocator::Allocator::default();
+    let program = crate::module_shape::parse(&allocator, file, text, true)?;
+    Some(reading_of(&program, &Lines::new(text)))
+}
+
 /// Every reference one file makes to what it imports. Nothing when the text
 /// does not parse.
 #[napi(catch_unwind)]
 pub fn module_references(file: String, text: String) -> Option<ModuleReferences> {
-    let allocator = oxc_allocator::Allocator::default();
-    let program = crate::module_shape::parse(&allocator, &file, &text, true)?;
-    let reading = reading_of(&program, &Lines::new(&text));
+    let reading = read(&file, &text)?;
     Some(references_in(&reading, named(&reading, &reading.reads)))
 }
 
 /// The same, with every read of a parameter or a local spelled like an import, which may hold it.
 pub(crate) fn may_reference(file: &str, text: &str) -> Option<ModuleReferences> {
-    let allocator = oxc_allocator::Allocator::default();
-    let program = crate::module_shape::parse(&allocator, file, text, true)?;
-    let reading = reading_of(&program, &Lines::new(text));
+    let reading = read(file, text)?;
     Some(references_in(&reading, named(&reading, reading.reads.iter().chain(&reading.shadowed))))
 }
 

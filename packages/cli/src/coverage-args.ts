@@ -34,6 +34,14 @@ export interface ParsedCoverage {
   readonly format: CoverageFormat;
 }
 
+/** The flags that add a section, and what a format that prints counts alone draws of each. */
+const SECTIONS = [
+  ['--bridges', 'no bridges'],
+  ['--at-load', 'nothing of what ran at load'],
+  ['--module-state', 'no module state'],
+  ['--deferrable-imports', 'no imports'],
+] as const;
+
 export function parseCoverageArgs(flags: Flags): ParsedCoverage {
   noPositionals(flags.positionals, 'coverage');
   const format = flags.values.get('--format') ?? 'text';
@@ -55,13 +63,13 @@ export function parseCoverageArgs(flags: Flags): ParsedCoverage {
   if (served !== undefined && sessions.length === 0) throw new OperatorError('`--served` places a session\'s scripts; pass `--session <name>=<path>` with it.');
   if (format === 'html' && sessions.length > 0) throw new OperatorError('`--format html` draws no session; pass `--session` with `--format text`, `markdown` or `json`.');
   const bridges = flags.present.has('--bridges');
-  if ((format === 'html' || format === 'badge') && bridges) throw new OperatorError(`\`--format ${format}\` draws no bridges; pass \`--bridges\` with \`--format text\`, \`markdown\` or \`json\`.`);
   const atLoad = flags.present.has('--at-load');
-  if ((format === 'html' || format === 'badge') && atLoad) throw new OperatorError(`\`--format ${format}\` draws nothing of what ran at load; pass \`--at-load\` with \`--format text\`, \`markdown\` or \`json\`.`);
   const moduleState = flags.present.has('--module-state');
-  if ((format === 'html' || format === 'badge') && moduleState) throw new OperatorError(`\`--format ${format}\` draws no module state; pass \`--module-state\` with \`--format text\`, \`markdown\` or \`json\`.`);
   const deferrableImports = flags.present.has('--deferrable-imports');
-  if ((format === 'html' || format === 'badge') && deferrableImports) throw new OperatorError(`\`--format ${format}\` draws no imports; pass \`--deferrable-imports\` with \`--format text\`, \`markdown\` or \`json\`.`);
+  const undrawn = SECTIONS.find(([flag]) => flags.present.has(flag));
+  if ((format === 'html' || format === 'badge') && undrawn !== undefined) {
+    throw new OperatorError(`\`--format ${format}\` draws ${undrawn[1]}; pass \`${undrawn[0]}\` with \`--format text\`, \`markdown\` or \`json\`.`);
+  }
   return {
     command: 'coverage',
     ...(against === undefined ? {} : { against: resolve(against) }),

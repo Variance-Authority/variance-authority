@@ -203,5 +203,10 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
       const state = 'let count = 0;\nexport function bump() {\n  count += 1;\n}\nexport function read() {\n  return count;\n}\nexport function name() {\n  return "n";\n}\n';
       expect(verdictOf(state, state.replace('+= 1', '+= 2'))?.moved).toEqual(['bump', 'read']);
     });
+
+    it('leaves out an export whose parameter is spelled like the binding that changed', () => {
+      const limits = 'const LIMIT = 10;\nexport const given = ({ LIMIT }) => LIMIT;\nexport const own = () => LIMIT;\n';
+      expect(verdictOf(limits, limits.replace('10', '20'))?.moved).toEqual(['own']);
+    });
   });
 });
