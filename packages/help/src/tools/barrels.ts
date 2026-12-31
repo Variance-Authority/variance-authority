@@ -11,8 +11,9 @@ const SHOWN = 20;
 /**
  * `docs_barrels` — the modules that export only names they take from other modules, and what each import through one would name instead.
  *
- * It lists and changes nothing. A barrel a package entry publishes or another package imports is left out, since it
- * is its package's boundary, and one that its package's `sideEffects` names says so, since removing it changes what loads.
+ * It lists and changes nothing. A barrel a package entry publishes or another package imports is its package's
+ * boundary and is left out; so is one git marks generated or a fixture package holds. One that its package's
+ * `sideEffects` names says so, since removing it changes what loads.
  */
 export const barrels: Tool<Help> = {
   name: 'docs_barrels',

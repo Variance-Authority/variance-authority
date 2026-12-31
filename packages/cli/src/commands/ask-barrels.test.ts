@@ -138,6 +138,18 @@ describe('barrels no entry publishes', () => {
     expect((await run(['ask', 'barrels', '--from', 'packages/lib/__fixtures__/shop/index.ts'])).err).toContain('is in a fixture package');
   });
 
+  it('leaves out a barrel git marks generated, since a rewrite would be written over', async () => {
+    const out = await barrels({
+      ...INTERNAL,
+      '.gitattributes': '**/made/** linguist-generated\n',
+      'packages/lib/src/made/index.ts': "export { addTax } from '../internal/math.js';\n",
+      'packages/lib/src/total.ts': "import { addTax } from './made/index.js';\nexport const total = addTax(2);\n",
+    });
+    expect(out).not.toMatch(/^packages\/lib\/src\/made/mu);
+    expect(out).toContain('1 barrel git marks generated is left out');
+    expect((await run(['ask', 'barrels', '--from', 'packages/lib/src/made/index.ts'])).err).toContain('is marked generated for git');
+  });
+
   it('names the package a name comes from, as the last file of its own package writes it', async () => {
     const said = await barrels({
       'packages/lib/src/outside/index.ts': "export { slug as slugged } from './inner.js';\nexport { readFile } from 'node:fs/promises';\n",

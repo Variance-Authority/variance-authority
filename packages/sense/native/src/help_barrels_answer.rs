@@ -5,13 +5,13 @@
 //!
 //! The name an import takes is followed by ECMAScript's export resolution
 //! (`resolve_export.rs`), so a name behind ten barrels answers with the file
-//! that holds it. What a package publishes is read off the code map. This answer lists and writes no code: a barrel loaded for
-//! what it does is said to be one, and an import that takes the module whole
-//! is said to.
+//! that holds it. What a package publishes is read off the code map. This
+//! answer lists and writes no code: a barrel loaded for what it does is said
+//! to be one, and an import that takes the module whole is said to.
 
 // compass: variance-authority.report.agent-surface
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use napi_derive::napi;
 
@@ -40,6 +40,32 @@ struct Checkout<'a> {
     barrels: HashSet<&'a str>,
 }
 
+/// Why a barrel is not listed, in the order the answer counts them.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Apart { Published, Generated, Fixture, Crossed }
+
+impl Apart {
+    /// What it says of one barrel, asked about by name.
+    fn one(self) -> &'static str {
+        match self {
+            Apart::Published => "is published by an entry of its package, so its imports may come from outside this checkout",
+            Apart::Generated => "is marked generated for git, and what writes it would write over a rewrite",
+            Apart::Fixture => "is in a fixture package, whose entries are the business of the test that loads it",
+            Apart::Crossed => "is imported by another package, which should not name a module inside this one",
+        }
+    }
+
+    /// Which barrels it is, and why they are left out, said before "it" or "them".
+    fn many(self) -> (&'static str, &'static str) {
+        match self {
+            Apart::Published => ("a package entry publishes", "code outside this checkout may import"),
+            Apart::Generated => ("git marks generated", "what writes a generated file would write over"),
+            Apart::Fixture => ("of a fixture package", "the test that loads the package may import"),
+            Apart::Crossed => ("another package imports", "a rewrite would name a module inside"),
+        }
+    }
+}
+
 /// The barrels no package entry publishes, most imported first; refused when `from` names none of them.
 pub(crate) fn barrels(root: &str, index: &str, owners: &Ownership, layers: &[Layer], asked: &Asked) -> Result<String, String> {
     let Some((current, map)) = crate::orient_map_state::kept(index) else {
@@ -50,34 +76,39 @@ pub(crate) fn barrels(root: &str, index: &str, owners: &Ownership, layers: &[Lay
     let barrels = files.iter().copied().filter(|file| Parsed::of(layers, file).is_some_and(|parsed| parsed.is_barrel())).collect();
     let checkout = Checkout { owners, layers, barrels };
     let by_path = ByPath::new();
-    let fixture = |file: &str| match owners.owner(file) { NO_OWNER => false, by => by_path.fixture(owners.directory(by)) };
+    let generated: HashSet<&str> = map.made.iter().map(String::as_str).collect();
+    let apart = |file: &str| {
+        let fixture = || match owners.owner(file) { NO_OWNER => false, by => by_path.fixture(owners.directory(by)) };
+        if published.contains(file) { Some(Apart::Published) } else if generated.contains(file) { Some(Apart::Generated) } else if fixture() { Some(Apart::Fixture) } else { None }
+    };
 
     let from = asked.from.map(|from| from.trim_start_matches("./").trim_end_matches('/')).filter(|from| !from.is_empty() && *from != ".");
     let within = |file: &str| from.is_none_or(|from| file == from || file.strip_prefix(from).is_some_and(|rest| rest.starts_with('/')));
     if let Some(from) = from.filter(|from| files.contains(from)) {
-        if published.contains(from) { return Err(format!("{from} is published by an entry of its package, so its imports may come from outside this checkout and it is not listed.")) }
-        if checkout.barrels.contains(from) && fixture(from) { return Err(format!("{from} is in a fixture package, whose entries are the business of the test that loads it, so it is not listed.")) }
-        if checkout.barrels.contains(from) && crossed(&checkout, from, &importers(layers, from)) { return Err(format!("{from} is imported by another package, which should not name a module inside this one, so it is not listed.")) }
         if !checkout.barrels.contains(from) { return Err(format!("{from} is no barrel: it declares something of its own, or exports nothing it takes from another module.")) }
+        if let Some(why) = apart(from).or_else(|| crossed(&checkout, from, &importers(layers, from)).then_some(Apart::Crossed)) { return Err(format!("{from} {}, so it is not listed.", why.one())) }
     }
     if let Some(from) = from.filter(|_| !files.iter().any(|file| within(file))) {
         return Err(format!("The source index holds no JavaScript or TypeScript file at {from}."));
     }
 
-    let (across, mut listed): (Vec<_>, Vec<_>) = checkout
-        .barrels
-        .iter()
-        .filter(|file| within(file) && !published.contains(*file) && !fixture(file))
-        .map(|&file| (file, importers(layers, file)))
-        .partition(|(file, by)| crossed(&checkout, file, by));
+    let mut left: BTreeMap<Apart, usize> = BTreeMap::new();
+    let mut listed = Vec::new();
+    for &file in checkout.barrels.iter().filter(|file| within(file)) {
+        let by = importers(layers, file);
+        match apart(file).or_else(|| crossed(&checkout, file, &by).then_some(Apart::Crossed)) {
+            Some(why) => *left.entry(why).or_default() += 1,
+            None => listed.push((file, by)),
+        }
+    }
     listed.sort_unstable_by(|a, b| b.1.len().cmp(&a.1.len()).then_with(|| code_unit(a.0, b.0)));
 
-    let fixtures = checkout.barrels.iter().filter(|file| within(file) && fixture(file)).count();
-    let published = checkout.barrels.iter().filter(|file| within(file) && published.contains(*file)).count();
-    let left = [(published, "a package entry publishes", "code outside this checkout may import"), (fixtures, "of a fixture package", "the test that loads the package may import"), (across.len(), "another package imports", "a rewrite would name a module inside")]
+    let left = left
         .into_iter()
-        .filter(|(count, ..)| *count > 0)
-        .map(|(count, which, why)| format!("{} {which} {} left out: {why} {}.", counted(count, "barrel", "barrels"), if count == 1 { "is" } else { "are" }, if count == 1 { "it" } else { "them" }))
+        .map(|(why, count)| {
+            let ((which, because), (is, them)) = (why.many(), if count == 1 { ("is", "it") } else { ("are", "them") });
+            format!("{} {which} {is} left out: {because} {them}.", counted(count, "barrel", "barrels"))
+        })
         .chain((!current).then(|| "What a package publishes is read from a map of an earlier source index; `variance index` folds it again.".to_owned()))
         .reduce(|one, other| format!("{one}\n{other}"));
     if listed.is_empty() {
