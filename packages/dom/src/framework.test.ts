@@ -74,6 +74,40 @@ describe('a page read with several frameworks', () => {
     expect(mounting.diagnostics.map(({ code }) => code)).toEqual(['a-mounted', 'b-mounted']);
   });
 
+  it('stops waiting for a script that could bring one framework once another has mounted the page', async () => {
+    const asked: string[] = [];
+    const absentUntilNothingArrives: FrameworkAdapter = {
+      ...framework('b', { present: false }),
+      mounted: async (_root, { outstanding }) => {
+        while ((await outstanding?.('script')) === true) continue;
+        return { present: false, diagnostics: [] };
+      },
+    };
+    const never = (of: string) => new Promise<boolean>(() => asked.push(of));
+    const mounting = await frameworks(framework('a', { present: true }), absentUntilNothingArrives)
+      .mounted(document.body, { ...request, outstanding: never });
+
+    expect(asked).toEqual(['script']);
+    expect(mounting.diagnostics.map(({ code }) => code)).toEqual(['a-mounted']);
+  });
+
+  it('waits for a framework that is on the page and still mounting, though another has mounted', async () => {
+    let arrive!: (more: boolean) => void;
+    const mountingStill: FrameworkAdapter = {
+      ...framework('b', { present: true }),
+      mounted: async (_root, { outstanding }) => {
+        const more = await outstanding?.('any');
+        return { present: true, ...(more === true ? {} : { refusal: 'b never mounted' }), diagnostics: [] };
+      },
+    };
+    const waiting = frameworks(framework('a', { present: true }), mountingStill)
+      .mounted(document.body, { ...request, outstanding: () => new Promise((resolve) => (arrive = resolve)) });
+    await new Promise((resolve) => setTimeout(resolve));
+    arrive(true);
+
+    expect((await waiting).refusal).toBeUndefined();
+  });
+
   it('is mounted without a word from a framework that is not on the page', async () => {
     const read = frameworks(framework('a', { present: false, refusal: 'no a here' }), framework('b', { present: true }));
     const mounting = await read.mounted(document.body, request);

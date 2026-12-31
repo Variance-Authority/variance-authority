@@ -19,6 +19,7 @@ source file behind a difference. For each element it answers:
   it. A component's own element, such as `<app-card>`, belongs to the component;
 - **the source** — the file and line where the author's class is declared.
   Angular records that position and not the element's own line in the template.
+  An element with no author gives the file of the nearest component around it.
 
 For the page as a whole it answers two more questions: which overlays belong to
 the part being captured, wherever in the document they were placed, and whether
@@ -94,11 +95,19 @@ It is read under Angular 20, 21 and 22.
 - **A block that waits for the visitor is a finished page.** `on interaction`,
   `on hover`, `on viewport` and `when` do not hold a capture. `on idle`,
   `on immediate` and `on timer` do, because they fire on their own.
+- **A timed block needs a clock that moves.** Angular times `on timer`, and the
+  `minimum` of `@placeholder` and `@loading`, by `Date`, which the route
+  collector [holds still](https://variance-authority.dev/docs/stabilization) by
+  default. Such a page is refused, and the refusal names `freeze-clock`. Leave
+  it out of `stabilize`: `DEFAULT_STABILIZE.filter((id) => id !== 'freeze-clock')`.
 - **A block with no `@loading` does not say when its code is on the way.**
   Angular reports it as not started. Once triggered by `on viewport` or `when`,
   it is recorded as it stands, and the same holds while the delay in
   `@loading (after …)` runs. An `on idle` block whose code fails to load, with no
   `@error`, is refused as still loading.
+- **An application inside a shadow root is not recognised.** A page whose
+  `<app-root>` stands in one is read as a page Angular did not render: its
+  components are not named and a loading `@defer` block does not hold it.
 - **Markup added through `innerHTML` has no author.** The components around it
   are still named.
 - **Server markup that Angular never started in** names no component and carries

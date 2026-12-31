@@ -32,14 +32,27 @@ export function isLoading({ state, triggers = [], incrementalHydrationState }: D
   return (state === 'initial' || state === 'placeholder') && triggers.some((trigger) => UNPROMPTED.test(trigger));
 }
 
+/**
+ * Whether Angular opens the block by comparing `Date`, as it does for a timer
+ * and for a `minimum`. Under a `Date` that is held still it never opens.
+ */
+function isTimed({ triggers = [], loadingBlock, placeholderBlock }: DeferBlock): boolean {
+  return (
+    triggers.some((trigger) => trigger.startsWith('on timer')) ||
+    (loadingBlock?.minimumTime ?? placeholderBlock?.minimumTime ?? null) !== null
+  );
+}
+
 /** A block as the template spells it, with the component whose template holds it. */
-export function describeDeferred({ state, triggers = [], rootNodes = [], hostNode }: DeferBlock): string {
+export function describeDeferred(block: DeferBlock): string {
+  const { state, triggers = [], rootNodes = [], hostNode } = block;
   const ng = angularDebug();
   const node = rootNodes[0] ?? hostNode;
   const view = ng === undefined || node === undefined ? undefined : viewOf(ng, node);
   const author = view === undefined ? undefined : authorOf(view);
   return (
     `@defer${triggers.length > 0 ? ` (${triggers.join('; ')})` : ''}` +
-    `${author === undefined ? '' : ` written by ${nameOf(author)}`}, in its ${state} state`
+    `${author === undefined ? '' : ` written by ${nameOf(author)}`}, in its ${state} state` +
+    (isTimed(block) ? ', timed by `Date`, which `freeze-clock` holds still' : '')
   );
 }

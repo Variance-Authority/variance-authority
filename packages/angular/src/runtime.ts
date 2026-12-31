@@ -17,6 +17,8 @@ export interface DeferBlock {
   readonly state?: string;
   readonly triggers?: readonly string[];
   readonly incrementalHydrationState?: string;
+  readonly loadingBlock?: { readonly minimumTime?: number | null };
+  readonly placeholderBlock?: { readonly minimumTime?: number | null };
   readonly rootNodes?: readonly Node[];
   readonly hostNode?: Node;
 }
@@ -42,6 +44,8 @@ interface ComponentClass {
 }
 
 const HOST = 0;
+/** `true` in a container of inserted views, and the template's description in a view. */
+const TYPE = 1;
 const PARENT = 3;
 const CONTEXT = 8;
 const DECLARATION_COMPONENT_VIEW = 15;
@@ -83,14 +87,15 @@ export function authorOf(view: View): Component | undefined {
 }
 
 /**
- * The node a view was opened from: the anchor of the container it was inserted
- * in, or the host of the component around it. `undefined` when nothing on the
- * page opened it.
+ * The node a view was opened from: the host of the component whose template it
+ * is, or the anchor of the container it was inserted in. `undefined` when
+ * nothing on the page opened it.
  */
 export function openerOf(view: View): Node | undefined {
   const parent = view[PARENT];
   if (!Array.isArray(parent)) return undefined;
-  let node: unknown = parent[HOST];
+  // In a container the slot holds the element the view was first placed in, which an overlay has since left.
+  let node: unknown = (parent[TYPE] === true ? undefined : view[HOST]) ?? parent[HOST];
   // A container on a component's own host keeps that component's view in the slot.
   while (Array.isArray(node)) node = node[HOST];
   return typeof (node as Node | null | undefined)?.nodeType === 'number' ? (node as Node) : undefined;

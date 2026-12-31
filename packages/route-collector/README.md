@@ -390,9 +390,10 @@ commit and the client's, and names the components that committed after
 hydrating.
 
 An Angular application is waited for in the same way, until it has rendered its
-root component and nothing it needs for that is still arriving. Since either
-framework can be brought by a script, every page waits here while a script it
-asked for is still arriving, a React page that has hydrated included.
+root component and no script it asked for is still arriving. Once either
+framework has mounted the page, a script that might bring the other is not waited
+for: a page that mounts React and imports an Angular application afterwards can
+be read before that application starts.
 
 With `wiring: false` the collector waits for neither framework to start, gives
 none of these warnings, and reads no hooks, contexts or keys. Components already

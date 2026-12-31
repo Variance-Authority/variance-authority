@@ -153,7 +153,7 @@ describe('an overlay', () => {
   it('is found through a container on the opening component’s own host', () => {
     const { cardView } = shop();
     document.querySelector('#overlays')!.innerHTML = '<u><s></s></u>';
-    const container = [cardView];
+    const container = [cardView, true];
     const opened = view({ parent: container });
     rendered('u', opened);
     rendered('s', opened);
@@ -169,7 +169,7 @@ describe('a menu opened inside a dialog that a service opened', () => {
     shop();
     document.querySelector('#overlays')!.innerHTML = '<app-dialog></app-dialog><menu></menu>';
     const dialog = rendered('app-dialog', view({}));
-    const menu = rendered('menu', view({ parent: [dialog] }));
+    const menu = rendered('menu', view({ parent: [dialog, true] }));
     const { portalsOf } = angularAdapter().readers();
 
     expect(portalsOf?.(document.querySelector('app-shop')!)).toEqual([dialog, menu]);
@@ -203,6 +203,18 @@ describe('a @defer block', () => {
     expect(angularAdapter().settled(document.body, request).refusal(0)).toContain(
       '@defer (on idle) written by Card, in its loading state',
     );
+  });
+
+  it.each<[boolean, DeferBlock]>([
+    [true, { state: 'placeholder', triggers: ['on timer(500ms)'] }],
+    [true, { state: 'loading', triggers: ['on idle'], loadingBlock: { minimumTime: 500 } }],
+    [true, { state: 'placeholder', triggers: ['on idle'], placeholderBlock: { minimumTime: 500 } }],
+    [false, { state: 'loading', triggers: ['on idle'], loadingBlock: { minimumTime: null } }],
+  ])('names the clock it is timed by: %s, for %o', (timed, block) => {
+    shop();
+    blocks = [block];
+
+    expect(angularAdapter().settled(document.body, request).refusal(0).includes('freeze-clock')).toBe(timed);
   });
 
   it('is read through the function Angular 20 and 21 publish', () => {

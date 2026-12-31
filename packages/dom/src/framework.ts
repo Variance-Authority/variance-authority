@@ -84,7 +84,7 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
 
   return {
     mounted: async (root, request) => {
-      const heard = onPage(await Promise.all(adapters.map((adapter) => adapter.mounted(root, request))));
+      const heard = onPage(await mountedTogether(adapters, root, request));
       const refused = heard.find(({ refusal }) => refusal !== undefined);
       return { ...(refused ?? heard[0]), diagnostics: heard.flatMap(({ diagnostics }) => diagnostics) };
     },
@@ -128,6 +128,35 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
       };
     },
   };
+}
+
+/**
+ * What each framework found of its mount.
+ *
+ * A framework that is not on the page asks only whether a script is arriving
+ * that could bring it. Once another has mounted the subject the answer is no:
+ * a script that never comes would otherwise hold a page that is ready.
+ */
+async function mountedTogether(
+  adapters: readonly FrameworkAdapter[],
+  root: Element,
+  { outstanding, ...request }: MountRequest,
+): Promise<readonly Mounting[]> {
+  let found!: () => void;
+  const mounted = new Promise<false>((resolve) => (found = () => resolve(false)));
+  const told: MountRequest = {
+    ...request,
+    ...(outstanding === undefined
+      ? {}
+      : { outstanding: (of) => (of === 'script' ? Promise.race([mounted, outstanding(of)]) : outstanding(of)) }),
+  };
+  return Promise.all(
+    adapters.map(async (adapter) => {
+      const mounting = await adapter.mounted(root, told);
+      if (mounting.present) found();
+      return mounting;
+    }),
+  );
 }
 
 /** Those whose framework is on the page, or the first when none is, so that an unrecognised page is reported once. */

@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { causesBetween, hashComponents } from '@variance-authority/core/attribute';
 import type { SemanticNode, Snapshot } from '@variance-authority/core/format';
-import { routeCollector, type RouteCollectorOptions } from '@variance-authority/route-collector';
+import { DEFAULT_STABILIZE, routeCollector, type RouteCollectorOptions } from '@variance-authority/route-collector';
 import { unbuilt } from '../../unbuilt.mjs';
 import { buildFixture, CASE, type Mode } from './build.js';
 
@@ -19,7 +19,9 @@ const BROWSER_AVAILABLE = ((): boolean => {
 })();
 
 if (!BROWSER_AVAILABLE) {
-  unbuilt('\ncases/angular-case: skipped.\n  no browser — npx playwright install chromium\n');
+  unbuilt(
+    '\ncases/angular-case: skipped.\n  no browser — npx playwright install chromium\n',
+  );
 }
 
 let built = '';
@@ -157,6 +159,21 @@ describe.skipIf(!BROWSER_AVAILABLE)('an Angular page in development', () => {
     }
   }, 60_000);
 
+  it('reads an element a component moved out of the page with the subject that holds the component', async () => {
+    const menu = await recorded('/shop', { roots: ['#navigation'] });
+    const products = await recorded('/shop', { roots: ['#products'] });
+
+    expect(origin(menu, 'moved-by-the-drawer')).toMatchObject({
+      createdBy: 'SideDrawer',
+      owners: ['SideDrawer', 'NavMenu', 'ShopPage'],
+    });
+    expect(origin(menu, 'moved-with-the-toast')).toMatchObject({
+      createdBy: 'SavedToast',
+      owners: ['SavedToast', 'NavMenu', 'ShopPage'],
+    });
+    for (const moved of ['moved-by-the-drawer', 'moved-with-the-toast']) expect(saying(products, moved)).toBeUndefined();
+  }, 60_000);
+
   it('names the component that changed, and not the one it pushed down the page', async () => {
     const before = await recorded('/shop');
     const after = await recorded('/shop', { edited: true });
@@ -179,6 +196,14 @@ describe.skipIf(!BROWSER_AVAILABLE)('an Angular page in development', () => {
 
     expect(origin(page, 'Sales')).toMatchObject({ createdBy: 'ReportChart', owners: ['ReportChart', 'LoadedReport'] });
     expect(declared).toMatchObject({ ok: false, because: expect.stringContaining('declared as a loading-state capture') });
+  }, 60_000);
+
+  it('says when the clock a capture holds still is what keeps a block from opening', async () => {
+    const held = await capture('/timed');
+    const running = await recorded('/timed', { stabilize: DEFAULT_STABILIZE.filter((id) => id !== 'freeze-clock') });
+
+    expect(held).toMatchObject({ ok: false, because: expect.stringContaining('`freeze-clock` holds still') });
+    expect(origin(running, 'Sales')).toMatchObject({ createdBy: 'ReportChart' });
   }, 60_000);
 
   it('records a block that waits for the visitor as a finished page', async () => {

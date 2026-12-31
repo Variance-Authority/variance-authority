@@ -23,3 +23,11 @@ export class LoadedReport {}
   template: `@defer (on interaction) { <app-chart /> } @placeholder { <button>Show</button> }`,
 })
 export class IdleReport {}
+
+/** Opens at once by any clock that moves, and never by one that is held still. */
+@Component({
+  selector: 'app-root',
+  imports: [ReportChart],
+  template: `@defer (on timer(20ms)) { <app-chart /> } @placeholder { <p>Loading</p> }`,
+})
+export class TimedReport {}

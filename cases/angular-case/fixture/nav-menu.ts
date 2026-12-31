@@ -10,6 +10,7 @@ import {
   ViewContainerRef,
   type TemplateRef,
 } from '@angular/core';
+import { SavedToast, SideDrawer } from './moved';
 
 @Component({ selector: 'app-hint', template: `<i>{{ kind() }}</i>` })
 export class MenuHint {
@@ -31,13 +32,15 @@ export class HelpDialog {
 /** Opens one overlay in each of the ways the CDK has to place content at the end of the document. */
 @Component({
   selector: 'app-menu',
-  imports: [OverlayModule],
+  imports: [OverlayModule, SavedToast, SideDrawer],
   template: `
     <button cdkOverlayOrigin #origin="cdkOverlayOrigin">Menu</button>
     <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin" [cdkConnectedOverlayOpen]="open()">
       <ul><li>Lamps</li></ul>
     </ng-template>
     <ng-template #panel><div>Offers</div></ng-template>
+    <app-drawer />
+    <app-toast />
   `,
 })
 export class NavMenu {

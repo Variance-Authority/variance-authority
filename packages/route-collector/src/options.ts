@@ -8,6 +8,7 @@ import type { SourceScan } from './source.js';
  * machinery that consumes it: every field here is a fact only the project
  * holds, and the reason each one could not be defaulted is the documentation.
  */
+
 export interface RouteCollectorOptions {
   /**
    * Subject id to the URL that serves it.
@@ -181,7 +182,7 @@ export interface RouteCollectorOptions {
    * markup did not. It is a band of its own rather than part of `rendering`, so
    * a subject that never had it read still hashes to what it hashed before.
    *
-   * Off is for a page this project's adapter cannot read anyway — a non-React
+   * Off is for a page no adapter here reads — neither React nor Angular, but a
    * host mounted into the same route table — where the walk buys an absent band
    * at the price of visiting every node.
    */
