@@ -139,9 +139,12 @@ export interface Docket {
   /**
    * Subjects `accept` would promote, asked of `promotionOf` rather than decided
    * here: the comment offers accept only when it would land, and a second rule
-   * for that would drift from the one `accept` applies.
+   * for that would drift from the one `accept` applies. None when the run keeps
+   * no baselines: `accept` then has nowhere to keep one.
    */
   readonly promotable: number;
+  /** Those of {@link Docket.reviewable} that are {@link Docket.promotable} too. */
+  readonly acceptable: number;
   readonly failed: readonly NotObserved[];
   /**
    * Subjects that logged an `error`, which `exitFor` holds the run open over even
@@ -200,13 +203,15 @@ export function docketOf(report: CliRunReport): Docket {
   let reviewable = 0;
   let fresh = 0;
   let promotable = 0;
+  let acceptable = 0;
   let collateralRegions = 0;
   let collateralPixels = 0;
   let unrecorded = 0;
   let unrecordedPixels = 0;
 
   for (const observation of report.observations) {
-    if (promotionOf(observation).kind === 'promotable') promotable += 1;
+    const promotes = report.retention === 'durable' && promotionOf(observation).kind === 'promotable';
+    if (promotes) promotable += 1;
 
     for (const font of observation.missingFonts ?? []) {
       missingFonts.set(font, (missingFonts.get(font) ?? 0) + 1);
@@ -233,7 +238,10 @@ export function docketOf(report: CliRunReport): Docket {
 
     if (observation.verdict === 'unchanged' || observation.verdict === 'ignored') continue;
     if (observation.verdict === 'new') fresh += 1;
-    else reviewable += 1;
+    else {
+      reviewable += 1;
+      if (promotes) acceptable += 1;
+    }
 
     const lead = observation.regions.find((region) => region.cause) ?? observation.regions[0];
 
@@ -334,6 +342,7 @@ export function docketOf(report: CliRunReport): Docket {
     reviewable,
     fresh,
     promotable,
+    acceptable,
     failed: notObserved.filter((entry) => entry.kind === 'failed'),
     errored: byReason(errors),
     erring: errors.length,
