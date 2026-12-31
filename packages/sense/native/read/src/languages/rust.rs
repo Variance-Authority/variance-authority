@@ -284,7 +284,9 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             // A `use` may name a module, and is counted as it always was.
                             item: false,
                             binds: false,
-                            prefix: false,
+                            // `a::*` takes what is inside `a`, never an item `a`
+                            // beside the module.
+                            prefix: glob,
                         },
                     );
                     // `pub use` is a re-export, and is the only thing in Rust

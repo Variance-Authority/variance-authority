@@ -226,6 +226,17 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(left).toContain('tests/passing.rs');
   });
 
+  it('leaves out a test that takes all of a module when a function of its name beside it changes', async () => {
+    const left = await leftOutAfter({
+      ...CRATE,
+      'src/lib.rs': `pub mod add;\npub mod b;\n${SUM}`,
+      'src/add.rs': HELPER,
+      'tests/whole.rs': testing('let _ = helper();', 'use tiny::add::*;\n\n'),
+    }, 'src/lib.rs');
+
+    expect(left).toContain('tests/whole.rs');
+  });
+
   it('keeps the tests that take a function a macro call makes, which a `pub use` names beside a module of its name', async () => {
     const files = {
       ...CRATE,
