@@ -30,6 +30,8 @@ chain that reached each one.
 - [`closure`](../closure/README.md) — the structure the digest is folded over
 - [`selection`](../selection/README.md) — what a change reaches, and the chain
   that explains each arrival
+- [`source-scan`](../source-scan/README.md) — the export walk, which says whether
+  a Rust module has an item of a name
 
 ## Boundary
 

@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use rayon::prelude::*;
 use regex::Regex;
 
-use crate::resolve_rust::name_of;
+use crate::tree::basename;
 use crate::world::World;
 
 /// Every Cargo manifest's directory, by the crate name a `use` spells: the
@@ -21,7 +21,7 @@ pub(crate) fn crates(world: &World) -> HashMap<String, String> {
         .map(|path| {
             let directory = &path[..path.len().saturating_sub("/Cargo.toml".len())];
             let text = world.text(path);
-            (text.as_deref().and_then(manifest_name).unwrap_or_else(|| name_of(directory)).replace('-', "_"), directory)
+            (text.as_deref().and_then(manifest_name).unwrap_or_else(|| basename(directory)).replace('-', "_"), directory)
         })
         .collect();
     // In path order, so a name two manifests give goes to the later one.

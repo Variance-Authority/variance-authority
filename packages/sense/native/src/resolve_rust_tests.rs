@@ -97,7 +97,7 @@ fn lands_a_path_attribute_inside_an_inline_module_under_that_modules_directory()
 #[test]
 fn takes_as_a_files_top_level_items_none_its_inline_modules_declare() {
     let read = read("src/shapes.rs", "fn top() {}\nmod tests {\n    fn fixture() {}\n    mod deep {}\n}\n");
-    let items = super::top_level_items(&read.symbols, &std::collections::HashSet::new(), Vec::new());
+    let items = crate::rust_modules::top_level_items(&read.symbols, &std::collections::HashSet::new(), Vec::new());
     assert_eq!(items.declared, ["top".to_owned()].into());
     assert_eq!(items.inline, ["tests".to_owned()].into());
 }
@@ -330,7 +330,7 @@ fn lands_an_item_a_file_does_not_declare_on_it_only_where_the_file_re_exports_na
 /// The index read on one thread, rendered so two can be compared: every map
 /// and set sorted.
 #[cfg(feature = "grammars")]
-fn rendered(index: &super::Index) -> Vec<String> {
+fn rendered(index: &crate::rust_modules::Index) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     lines.extend(index.parent.iter().map(|(file, place)| format!("parent {file} {} {:?}", place.file, place.inline)));
     for (file, children) in &index.children {
@@ -369,7 +369,7 @@ fn builds_the_same_index_on_one_thread_as_on_many() {
     let borrowed: Vec<(&str, &str)> = files.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect();
     let built = |threads: usize| {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
-        pool.install(|| written(&borrowed, |world| rendered(&super::Index::of(world))))
+        pool.install(|| written(&borrowed, |world| rendered(&crate::rust_modules::Index::of(world))))
     };
     let alone = built(1);
     assert!(alone.contains(&"crate twin c46".to_owned()), "the later manifest names the crate");

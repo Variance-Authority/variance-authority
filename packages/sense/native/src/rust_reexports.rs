@@ -5,8 +5,8 @@
 //! gives one module two things named `add`, and a path that ends in the module
 //! may mean the function. The export walk ([`crate::resolve_export`]) answers
 //! over the lines read here, for a path that is a module already
-//! ([`gives_item`]). One that is not needs an item to mean anything, so there
-//! what is not read counts as one ([`has_item`]).
+//! ([`Reexports::gives_item`]). One that is not needs an item to mean anything, so there
+//! what is not read counts as one ([`Reexports::has_item`]).
 
 // compass: variance-authority.reach.source-scan
 
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use rayon::prelude::*;
 
 use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes, Reached};
-use crate::resolve_rust::{walk, Index, Place, Walk};
+use crate::rust_modules::{walk, Index, Place, Walk};
 use crate::world::World;
 
 /// One file's `pub use` lines, each path walked.
@@ -28,25 +28,53 @@ struct Passed {
     stars: Vec<Option<Place>>,
 }
 
-/// Every file's re-exports.
-#[derive(Debug, Default)]
-pub(crate) struct Reexports(HashMap<String, Passed>);
+/// The module tree, and what each file of it re-exports.
+#[derive(Debug)]
+pub(crate) struct Reexports {
+    pub(crate) modules: Index,
+    passed: HashMap<String, Passed>,
+}
 
 impl Reexports {
-    /// The re-exports of every file of `modules`, whose tree and crates are read.
-    pub(crate) fn of(world: &World, modules: &Index) -> Self {
+    /// The tree `world`'s `.rs` files declare, and the re-exports of every file of it.
+    pub(crate) fn of(world: &World) -> Self {
+        let modules = Index::of(world);
         let passing = modules.items.par_iter().filter(|(_, items)| !items.passed.is_empty());
-        Self(passing.map(|(file, items)| {
+        let passed = passing.map(|(file, items)| {
             let mut passed = Passed::default();
             for (exported, from) in &items.passed {
-                let walked = walk(world, modules, file, from);
+                let walked = walk(world, &modules, file, from);
                 match exported {
                     None => passed.stars.push(walked.filter(|walk| walk.left == 0).map(|walk| walk.place)),
                     Some(name) => passed.named.push((name.clone(), walked.and_then(module_of))),
                 }
             }
             (file.clone(), passed)
-        }).collect())
+        }).collect();
+        Self { modules, passed }
+    }
+
+    /// Whether the module at `at`, which has a module `name`, is shown to have an
+    /// item of that name beside it. A line of its own that gives the name shows
+    /// it, wherever it leads: it cannot bring a second module `name`.
+    pub(crate) fn gives_item(&self, at: &Place, name: &str) -> bool {
+        let named = |passed: &Passed| passed.named.iter().any(|(exported, _)| exported == name);
+        (at.inline.is_empty() && self.passed.get(&at.file).is_some_and(named))
+            || resolve_export(self, at, name) == Reached::Declaration(())
+    }
+
+    /// Whether the module at `at` declares an item `name` itself.
+    pub(crate) fn declares_item(&self, at: &Place, name: &str) -> bool {
+        at.inline.is_empty() && self.modules.items.get(&at.file).is_some_and(|items| items.declared.contains(name))
+    }
+
+    /// Whether the module at `at` has an item `name`, or may have one: what an
+    /// inline module holds is not all read, and a file with a `pub use` gathers
+    /// names from elsewhere.
+    pub(crate) fn has_item(&self, at: &Place, name: &str) -> bool {
+        !at.inline.is_empty()
+            || self.passed.contains_key(&at.file)
+            || self.modules.items.get(&at.file).is_none_or(|items| items.declared.contains(name))
     }
 }
 
@@ -61,16 +89,16 @@ fn module_of(walk: Walk) -> Option<(Place, String)> {
 /// names no `pub` item of a `pub` one. A star into a crate outside the checkout or
 /// into an inline module shows nothing, or every `pub use a::*` would add its
 /// file to each module path that ends there.
-impl Modules for Index {
+impl Modules for Reexports {
     type File = Place;
     type Declaration = ();
 
     fn exports(&self, at: &Place, name: &str) -> Exports<Place, ()> {
-        if declares_item(self, at, name) {
+        if self.declares_item(at, name) {
             return Exports::Own(Bound::Declared(()));
         }
         let none = Passes { named: None, stars: Vec::new() };
-        let Some(passed) = self.reexports.0.get(&at.file).filter(|_| at.inline.is_empty()) else { return Exports::Passes(none) };
+        let Some(passed) = self.passed.get(&at.file).filter(|_| at.inline.is_empty()) else { return Exports::Passes(none) };
         let mut named = passed.named.iter().filter(|(exported, _)| exported == name).map(|(_, to)| to);
         let stars: Vec<_> = passed.stars.iter().flatten().cloned().map(Some).collect();
         // One line that names a module is followed to what stands beside it.
@@ -83,27 +111,4 @@ impl Modules for Index {
             _ => Exports::Own(Bound::Declared(())),
         }
     }
-}
-
-/// Whether the module at `at`, which has a module `name`, is shown to have an
-/// item of that name beside it. A line of its own that gives the name shows
-/// it, wherever it leads: it cannot bring a second module `name`.
-pub(crate) fn gives_item(modules: &Index, at: &Place, name: &str) -> bool {
-    let named = |passed: &Passed| passed.named.iter().any(|(exported, _)| exported == name);
-    (at.inline.is_empty() && modules.reexports.0.get(&at.file).is_some_and(named))
-        || resolve_export(modules, at, name) == Reached::Declaration(())
-}
-
-/// Whether the module at `at` declares an item `name` itself.
-pub(crate) fn declares_item(modules: &Index, at: &Place, name: &str) -> bool {
-    at.inline.is_empty() && modules.items.get(&at.file).is_some_and(|items| items.declared.contains(name))
-}
-
-/// Whether the module at `at` has an item `name`, or may have one: what an
-/// inline module holds is not all read, and a file with a `pub use` gathers
-/// names from elsewhere.
-pub(crate) fn has_item(modules: &Index, at: &Place, name: &str) -> bool {
-    !at.inline.is_empty()
-        || modules.reexports.0.contains_key(&at.file)
-        || modules.items.get(&at.file).is_none_or(|items| items.declared.contains(name))
 }

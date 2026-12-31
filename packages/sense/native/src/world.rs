@@ -34,7 +34,7 @@ pub(crate) struct World<'a> {
     texting: Option<Texting<'a>>,
     sorted: OnceLock<Vec<&'a str>>,
     python: OnceLock<crate::source_roots::SourceRoots>,
-    rust: OnceLock<crate::resolve_rust::Index>,
+    rust: OnceLock<crate::rust_reexports::Reexports>,
     swift: OnceLock<crate::resolve_swift::Index>,
     jvm: OnceLock<crate::resolve_jvm::Index>,
 }
@@ -69,8 +69,8 @@ impl<'a> World<'a> {
 
     /// The module tree the crates' `mod` lines declare, and the crates by name.
     /// Built on rayon, so `prewarm` builds it before any pool resolves through it.
-    pub(crate) fn rust_index(&self) -> &crate::resolve_rust::Index {
-        self.rust.get_or_init(|| crate::resolve_rust::Index::of(self))
+    pub(crate) fn rust_index(&self) -> &crate::rust_reexports::Reexports {
+        self.rust.get_or_init(|| crate::rust_reexports::Reexports::of(self))
     }
 
     /// The targets every `Package.swift` declares, by module name.
