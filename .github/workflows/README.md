@@ -159,9 +159,11 @@ what each one needs:
   accepts what `main` renders.
 - **git**, the `variance` job's second run, skips the cache and turns on the
   action's `commit-baselines` for a dispatch with `accept` on a pull request's
-  branch, which is what a dispatch checks out. That run stays red, because it found
-  the change it then committed. The push starts the run that checks the new
-  commit, which is why the token has to be one whose push starts a workflow.
+  branch, which is what a dispatch checks out. That run is green when what it accepted
+  renders the same way again, and it commits when it is red too. The push starts
+  the run that checks the new commit. With `GITHUB_TOKEN` that run is held until
+  somebody with write access starts it; set `VARIANCE_PUSH_TOKEN` and it starts
+  by itself.
   On `main` a change is a warning, since the images merged with the code. For
   `lfs`, install git-lfs in a step before the checkout, leave the checkout's
   `lfs` off, and run `git lfs install --local --skip-smudge` after it: the run

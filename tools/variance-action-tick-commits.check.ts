@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -34,8 +34,10 @@ interface Job {
   readonly tickedBy?: string;
   /** What the config says of its store, beside where it is. */
   readonly store?: Readonly<Record<string, string>>;
-  /** What the first run finds; the gate's always finds a change. */
+  /** What the first run finds. */
   readonly proposes?: 'changed' | 'unchanged';
+  /** How the gate's run ends: 0 when nothing changed, 1 on a change, 2 when it could not run. */
+  readonly gateExits?: 0 | 1 | 2;
   /** A step between the gate and the commit fails, as a refused comment does. */
   readonly commentFails?: boolean;
   /** `commit-baselines`, which accepts with no tick. */
@@ -64,7 +66,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
   afterEach(async () => { await rm(at, { recursive: true, force: true }); });
 
   /** Runs the job's steps, and answers what they printed, how the last one that ran ended, and whether the verdict may say it kept the accept. */
-  async function rerun({ tickedBy, store = {}, proposes = 'changed', commentFails = false, commitBaselines = false, stagedBefore, meanwhile }: Job): Promise<{ readonly status: number; readonly printed: string; readonly kept: string }> {
+  async function rerun({ tickedBy, store = {}, proposes = 'changed', gateExits = 1, commentFails = false, commitBaselines = false, stagedBefore, meanwhile }: Job): Promise<{ readonly status: number; readonly printed: string; readonly kept: string; readonly gate: string }> {
     await writeFile(
       join(workspace, 'variance.config.json'),
       JSON.stringify({
@@ -100,7 +102,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     }
     await writeFile(
       command,
-      `#!/bin/bash\n[ "$1" = run ] || exec node "${BIN}" "$@"\necho run >> "${at}/runs"\nrm -rf out && cp -R "${at}/$(grep -c run "${at}/runs")" out\nexit 1\n`,
+      `#!/bin/bash\n[ "$1" = run ] || exec node "${BIN}" "$@"\necho run >> "${at}/runs"\nrm -rf out && cp -R "${at}/$(grep -c run "${at}/runs")" out\n[ "$(grep -c run "${at}/runs")" = 1 ] && exit 1\nexit ${gateExits}\n`,
       { mode: 0o755 },
     );
 
@@ -109,11 +111,11 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
       tick: tickedBy === undefined ? {} : { accept: 'true', by: tickedBy, intent: 'Move a button' },
     };
     const github: Readonly<Record<string, string>> = { event_name: 'pull_request', head_ref: 'feature', ref_name: '7/merge', ref_type: 'branch' };
-    // Without a tick the stand-in's first run is the gate's own.
-    if (tickedBy === undefined) await writeFile(join(at, 'runs'), 'run\n');
+    // When nothing is accepted the stand-in's first run is the gate's own.
+    if (tickedBy === undefined && !commitBaselines) await writeFile(join(at, 'runs'), 'run\n');
 
     const { status, printed, evaluate } = await runSteps({
-      ids: ['carry', 'promote', 'run', 'commit regenerated baselines'],
+      ids: ['carry', 'branch', 'promote', 'run', 'commit regenerated baselines'],
       job: { inputs, github },
       outputs,
       cwd: workspace,
@@ -124,7 +126,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
         if (commentFails) return 'failed';
       },
     });
-    return { status, printed, kept: envOf(stepOf('verdict'), (text) => (text.includes('steps.') ? evaluate(text) : ''))['KEPT'] ?? '' };
+    return { status, printed, gate: String(evaluate('${{ steps.run.outputs.exit-code }}')), kept: envOf(stepOf('verdict'), (text) => (text.includes('steps.') ? evaluate(text) : ''))['KEPT'] ?? '' };
   }
 
   const committed = () => git(origin, 'log', '--format=%an%n%B', `${tip}..feature`);
@@ -146,6 +148,31 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     // The gate compares against the accept. What it rendered, nobody accepted.
     expect(sidecars()).not.toContain('sha256-the gate');
     expect(kept).toBe('true');
+  });
+
+  it('commits what the first run found when commit-baselines asked, and says the accept was kept', async () => {
+    const { status, printed, kept } = await rerun({ commitBaselines: true });
+
+    expect(printed).not.toContain('::error::');
+    expect(status).toBe(0);
+    expect(sidecars()).toContain('sha256-the first run');
+    expect(sidecars()).not.toContain('sha256-the gate');
+    expect(committed()).toContain('Variance-Run:');
+    // The gate is the second run: it compared against what the first one found and the accept kept.
+    expect(await readFile(join(at, 'runs'), 'utf8')).toBe('run\nrun\n');
+    expect(kept).toBe('true');
+  });
+
+  it.each([
+    ['green when the accepted images render the same again', 0, 'true'],
+    ['red, with the images pushed all the same, when they do not', 1, 'true'],
+    ['red, with nothing pushed, when the comparison could not run', 2, 'false'],
+  ] as const)('ends a commit-baselines run %s', async (_, gateExits, pushed) => {
+    const { gate, kept } = await rerun({ commitBaselines: true, gateExits });
+
+    expect(gate).toBe(String(gateExits));
+    expect(kept).toBe(pushed);
+    expect(String(git(origin, 'rev-parse', 'feature') !== tip)).toBe(pushed);
   });
 
   it('commits what it accepted when the comment could not be posted', async () => {
@@ -179,9 +206,13 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     expect(kept).toBe('false');
   });
 
-  it('commits nothing when the rerun proposed nothing', async () => {
-    const { kept } = await rerun({ tickedBy: 'ana', proposes: 'unchanged' });
+  it.each([
+    ['a tick', { tickedBy: 'ana' }],
+    ['commit-baselines', { commitBaselines: true }],
+  ])('commits nothing, and does not fail, when %s asked and the first run proposed nothing', async (_, job) => {
+    const { status, kept } = await rerun({ ...job, proposes: 'unchanged' });
 
+    expect(status).toBe(0);
     expect(git(origin, 'rev-parse', 'feature')).toBe(tip);
     expect(kept).toBe('false');
   });
