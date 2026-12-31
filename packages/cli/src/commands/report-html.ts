@@ -87,6 +87,7 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
     '<main>',
     rail(report, docket, reviewable),
     '<div class="pane">',
+    asked(docket),
     narrowNote(wide, reviewable),
     errors(docket),
     wide.changes,
@@ -118,6 +119,16 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
       yield piece;
     }
   }
+}
+
+/**
+ * The decision the page is opened for, in the pane so it scrolls away with it.
+ * Accepting is left out only where `accept` would refuse every changed subject.
+ */
+function asked(docket: Docket): string {
+  if (docket.reviewable === 0) return '';
+  const answers = docket.acceptable > 0 ? 'if it is, accept it; if not,' : 'if it is not,';
+  return `<p class="asked">Decide whether each change is intended: ${answers} fix the code and run again.</p>`;
 }
 
 /**

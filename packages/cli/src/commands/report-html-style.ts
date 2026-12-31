@@ -124,6 +124,8 @@ export const STYLE = `${PAGE}
 main{display:grid;grid-template-columns:19rem minmax(0,1fr);align-items:start}
 @media (max-width:900px){main{grid-template-columns:1fr}.rail{position:static!important;height:auto!important}
 header{position:static}}
+/* what is asked, above the evidence for it */
+.asked{margin:0 0 1rem;font-size:14px;color:var(--ivory)}
 /* A phone shows each subject and its images; .narrow-note names what it leaves out. */
 .narrow-note{display:none}
 @media (max-width:700px){
