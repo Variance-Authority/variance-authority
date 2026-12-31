@@ -18,7 +18,7 @@ import { addressKey } from './carried-rows.js';
 import { askCoverageFile } from './coverage-file.js';
 import type { TestCoverageView } from './format-view.js';
 import { testPathOf } from './lookup.js';
-import { loadSites, type LoadSite, type RecordOfRows } from './region-effects.js';
+import { loadSites, unreadFiles, type LoadSite, type RecordOfRows } from './region-effects.js';
 
 /** One use a module makes as it loads. */
 export interface LoadUse {
@@ -110,7 +110,7 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
   const uses = [...rows.values()]
     .map(({ use, ran, around }): LoadUse => (ran.size > 0 ? { ...use, testFiles: ran.size } : { ...use, conditional: true, testFiles: around.size }))
     .sort((left, right) => right.testFiles - left.testFiles || codeUnitOrder(left.file, right.file) || left.line - right.line);
-  const notRead = [...unread].map(([file, why]) => ({ file, why })).sort((left, right) => codeUnitOrder(left.file, right.file));
+  const notRead = unreadFiles(unread);
   if (ask.reaches === undefined) return { uses, unread: notRead, unplaced: [] };
   const told = setupModules([...new Set(uses.map((use) => use.file))], [...testFiles].sort(codeUnitOrder), ask.harness, ask.reaches);
   if (told === undefined) return { uses, unread: notRead, unplaced: [] };

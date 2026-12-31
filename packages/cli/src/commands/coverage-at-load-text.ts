@@ -10,9 +10,8 @@
  */
 
 import type { LoadUse, LoadUses } from '@variance-authority/sense/coverage-count';
-import { code } from './comment-text.js';
-import { grouped, table } from './coverage-summary.js';
-import { listed, many } from './prose-counts.js';
+import { cell, grouped, inFiles, moreInJson, notRead, table } from './coverage-summary.js';
+import { listed } from './prose-counts.js';
 
 /** How many uses each list names; the JSON has every one. */
 const NAMED_USES = 20;
@@ -27,8 +26,8 @@ export function atLoadLines(loads: LoadUses | undefined): readonly string[] {
   const lines: string[] = [];
   for (const { title, uses } of lists(loads)) {
     if (uses.length === 0) continue;
-    lines.push(`${title}: ${tally(uses)}`, ...table([['  at', 'test files', '', 'name', 'from'], ...uses.slice(0, NAMED_USES).map(row).map(([at, ...rest]) => [`  ${at}`, ...rest])]));
-    if (uses.length > NAMED_USES) lines.push(`  ${more(uses)}`);
+    lines.push(`${title}: ${inFiles(uses)}`, ...table([['  at', 'test files', '', 'name', 'from'], ...uses.slice(0, NAMED_USES).map(row).map(([at, ...rest]) => [`  ${at}`, ...rest])]));
+    if (uses.length > NAMED_USES) lines.push(`  ${moreInJson(uses, NAMED_USES)}`);
   }
   return [...lines, ...unreadLines(loads)];
 }
@@ -39,17 +38,12 @@ export function atLoadMarkdown(loads: LoadUses | undefined): readonly string[] {
   const lines = ['', '<details><summary>What modules ran as they loaded</summary>'];
   for (const { title, uses } of lists(loads)) {
     if (uses.length === 0) continue;
-    lines.push('', `**${title}**: ${tally(uses)}`, '', '| At | Test files |  | Name | From |', '|---|--:|---|---|---|');
+    lines.push('', `**${title}**: ${inFiles(uses)}`, '', '| At | Test files |  | Name | From |', '|---|--:|---|---|---|');
     lines.push(...uses.slice(0, NAMED_USES).map(row).map(([at, files, did, name, from]) => `| ${cell(at)} | ${files} | ${did} | ${cell(name)} | ${from === '' ? '' : cell(from)} |`));
-    if (uses.length > NAMED_USES) lines.push('', more(uses));
+    if (uses.length > NAMED_USES) lines.push('', moreInJson(uses, NAMED_USES));
   }
   lines.push(...unreadLines(loads).flatMap((line) => ['', line]), '', '</details>');
   return lines;
-}
-
-/** A name is the source's own text, which may hold a backtick or a bar. */
-function cell(text: string): string {
-  return code(text).replaceAll('|', '\\|');
 }
 
 function lists({ uses, setup }: LoadUses) {
@@ -61,18 +55,10 @@ function row(use: LoadUse): readonly [string, string, string, string, string] {
   return [`${use.file}:${use.line}`, grouped(use.testFiles), use.conditional === true ? `maybe ${DID[use.kind]}` : DID[use.kind], use.name, use.from ?? ''];
 }
 
-function tally(uses: readonly LoadUse[]): string {
-  return `${grouped(uses.length)} in ${many(new Set(uses.map((use) => use.file)).size, 'file', grouped)}`;
-}
-
-function more(uses: readonly LoadUse[]): string {
-  return `${grouped(uses.length - NAMED_USES)} more: \`--format json\``;
-}
-
 function unreadLines({ setup, unread, unplaced }: LoadUses): readonly string[] {
   return [
     ...(setup === undefined ? ['what only the setup loaded is not told apart: no source tree that holds a setup file was read'] : []),
     ...(unplaced.length === 0 ? [] : [`not in the source tree, so what only they import may stand with the setup: ${listed(unplaced)}`]),
-    ...(unread.length === 0 ? [] : [`not read, so what they run as they load is not known: ${listed(unread.map(({ file, why }) => `${file} (${why})`))}`]),
+    ...notRead(unread, 'what they run as they load'),
   ];
 }
