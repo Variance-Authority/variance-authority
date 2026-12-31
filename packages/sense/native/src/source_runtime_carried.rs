@@ -96,32 +96,6 @@ impl RuntimeTree {
             .collect()
     }
 
-    /// `files` and everything they load, a file the graph does not hold as itself.
-    pub(crate) fn loaded_from<'f>(&self, files: impl Iterator<Item = &'f str>) -> Vec<String> {
-        let graph = &self.tree.graph;
-        let (mut loaded, mut queue, mut seen) = (Vec::new(), VecDeque::new(), HashSet::new());
-        for file in files {
-            match graph.id(file) {
-                Some(id) => {
-                    if seen.insert(id) {
-                        queue.push_back(id);
-                    }
-                }
-                None => loaded.push(file.to_owned()),
-            }
-        }
-        while let Some(at) = queue.pop_front() {
-            loaded.push(graph.path(at).to_owned());
-            for edge in graph.forward.of(at) {
-                let next = graph.forward.target[edge];
-                if EDGE_KINDS[graph.forward.kind[edge] as usize] != "type" && seen.insert(next) {
-                    queue.push_back(next);
-                }
-            }
-        }
-        loaded
-    }
-
     /// The files that import `seed` over the edges `through` takes, nearest first, each with the
     /// way to it on demand; one that `answers` is not walked past.
     pub(crate) fn importers_until<'a>(

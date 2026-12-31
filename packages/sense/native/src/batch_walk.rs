@@ -431,22 +431,23 @@ pub(super) fn resolve_all(
                     return reached;
                 }
                 let from = root.join(file);
+                let listing = known.map(|paths| paths as &dyn crate::repo_path::Listing);
                 let language = language_of(file).unwrap_or(Language::Module);
                 let runtime = ResolutionKind::Runtime.for_file();
                 let compiler = ResolutionKind::Type.for_file();
                 for (index, request) in held.requests.iter().enumerate() {
                     let landed: Vec<String> = match language {
                         Language::Style => {
-                            resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
+                            resolvers.resolve_style(root, &from, &request.value, listing, &mut reached.candidates).into_iter().collect()
                         },
                         Language::Module if request.glob => {
                             crate::resolve_glob::bounded(world, file, &request.value, &mut reached.listed)
                         },
                         Language::Module => {
                             let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };
-                            resolvers.resolve_from(root, &from, &request.value, known, requests, &mut reached.candidates).into_iter().collect()
+                            resolvers.resolve_from(root, &from, &request.value, listing, requests, &mut reached.candidates).into_iter().collect()
                         },
-                        _ => world.resolve(language, file, &request.value, request.item, &mut reached.candidates),
+                        _ => world.resolve(language, file, &request.value, request.item, request.prefix, &mut reached.candidates),
                     };
                     let mut landed = landed.into_iter();
                     reached.first.push(landed.next().unwrap_or_default());

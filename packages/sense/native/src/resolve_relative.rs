@@ -12,12 +12,12 @@
 
 // compass: variance-authority.reach.source-scan
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use oxc_resolver::{FileSystem, TsconfigDiscovery};
 
-use super::{is_declaration, to_repo_path, ResolutionKind, Resolvers, EXTENSION_ALIASES, MODULE_EXTENSIONS, STYLE_EXTENSIONS};
+use crate::repo_path::{to_repo_path, Listing};
+use super::{is_declaration, ResolutionKind, Resolvers, EXTENSION_ALIASES, MODULE_EXTENSIONS, STYLE_EXTENSIONS};
 use crate::emitted::Entry;
 
 /// What the scan's filesystem view settles for a relative request.
@@ -33,7 +33,7 @@ pub(super) enum Relative {
 impl Resolvers {
     /// One relative settlement before OXC: a validated listed file, a proven
     /// absent parent, or a request whose resolver must decide.
-    pub(super) fn relative(&self, root: &Path, from: &Path, request: &str, kind: ResolutionKind, known: Option<&HashMap<String, u32>>) -> Relative {
+    pub(super) fn relative(&self, root: &Path, from: &Path, request: &str, kind: ResolutionKind, known: Option<&dyn Listing>) -> Relative {
         let Some(path) = joined(root, from, request) else { return Relative::Unsettled };
         let absolute = root.join(&path);
         let can_list = !path.split('/').any(|part| part == "node_modules");
@@ -42,7 +42,7 @@ impl Resolvers {
         if (!can_list && !can_end) || self.emitted.emits(&absolute) { return Relative::Unsettled; }
         if can_list {
             if let Relative::File(file) = self.listed(&path) {
-                if (kind == ResolutionKind::Type || !is_declaration(&file)) && known.is_some_and(|paths| paths.contains_key(&file))
+                if (kind == ResolutionKind::Type || !is_declaration(&file)) && known.is_some_and(|listing| listing.holds(&file))
                     && to_repo_path(root, &root.join(&file), known).as_ref() == Some(&file)
                 {
                     return Relative::File(file);
@@ -209,13 +209,13 @@ mod tests {
             ("./missing", None),
         ];
         for (request, settled) in requests {
-            let answer = match listed.relative(&root, &from, request, ResolutionKind::Runtime, Some(&files)) {
+            let answer = match listed.relative(&root, &from, request, ResolutionKind::Runtime, Some(&*files)) {
                 Relative::File(file) => Some(file),
                 Relative::Missing | Relative::Unsettled => None,
             };
             assert_eq!(answer.as_deref(), settled, "{request} from the listing");
             if let Some(file) = settled {
-                let resolved = disk.resolve(&root, &from, request, Some(&files));
+                let resolved = disk.resolve(&root, &from, request, Some(&*files));
                 assert_eq!(resolved.as_deref(), Some(file), "{request} from the resolver");
             }
         }

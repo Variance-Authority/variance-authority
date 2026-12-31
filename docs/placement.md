@@ -353,9 +353,19 @@ diff. A push after an accept does not dismiss a reviewer's approval of the pull
 request, and it does not need to: a push that changes a pixel turns the check
 red again. The store lasts as long as GitHub keeps the cache entry. GitHub
 removes an entry nothing has restored for seven days. The next pull request then
-has nothing to compare against, so its check goes red and says so. Dispatch the
+has nothing to compare against, so its check goes red, and the check and the
+comment say so. That comment has no box. Dispatch the
 workflow on `main` with **accept** ticked to record the store again, then re-run
-the check. A pull request from a fork runs with a read-only token, so it gets no
+the check.
+
+In a job with a `container:`, another user owns the checkout, and git refuses to
+read it. The action handles that, except in two cases, where the check passes
+with a warning instead of going red: the checkout step has a `path:`, or the
+image's git is older than 2.38. In either case, add a step after the checkout
+that runs `git config --global --add safe.directory "$GITHUB_WORKSPACE"`, with
+`/<path>` after `$GITHUB_WORKSPACE` when the checkout has a `path:`.
+
+A pull request from a fork runs with a read-only token, so it gets no
 comment and no box: its change is accepted by the push to `main` after the
 merge, and a required `variance` check that is red blocks that merge.
 
@@ -632,11 +642,11 @@ ticked. The images are then in the pull request's diff beside the change that
 caused them, and the merge takes them to `main` with the code. Never dispatch it
 with **accept** on `main`: that run would push the images to `main` itself.
 
-To set it up, save the `VARIANCE_PUSH_TOKEN` secret [described
-below](#what-git-needs-from-the-repository), then copy the three workflow files of
-[the whole job](#the-whole-job). In the config, set `retention` as it does and
-leave `carry` out. Skip its `.gitignore` step, since the root stays tracked. In
-`variance.yml`, use these permissions:
+To set it up, copy the three workflow files of [the whole job](#the-whole-job).
+Without [a token of your own](#what-git-needs-from-the-repository), a person
+starts the check on each commit that accepts images. In the config, set
+`retention` as the whole job does and leave `carry` out. Skip its `.gitignore`
+step, since the root stays tracked. In `variance.yml`, use these permissions:
 
 ```yaml
 permissions:
@@ -692,10 +702,12 @@ images.
 
 #### What git needs from the repository
 
-- **A token whose push starts a workflow.** A push made with `GITHUB_TOKEN`
-  starts none, so the commit with the accepted images gets no check, and a rule
-  that requires the check blocks the merge. Save a GitHub App token or a
-  fine-grained token with `contents: write` as the `VARIANCE_PUSH_TOKEN` secret.
+- **A check on the commit with the accepted images.** GitHub holds the run for
+  a commit pushed with `GITHUB_TOKEN`, and a rule that requires the check blocks
+  the merge until somebody with write access presses **Approve workflows to run**
+  on the pull request. To have the run start by itself, save a GitHub App token
+  or a fine-grained token with `contents: write` as the `VARIANCE_PUSH_TOKEN`
+  secret.
 - **A branch in this repository.** A pull request from a fork runs with no
   secrets and a read-only token, and a dispatch runs only on a branch of this
   repository. Its baselines are committed by hand.

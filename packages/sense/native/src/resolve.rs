@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use dashmap::DashMap;
@@ -17,6 +17,7 @@ use napi::Either;
 use variance_sense_instrument::native::declaration_stem;
 
 use crate::emitted::{Emitted, Origin};
+use crate::repo_path::{to_repo_path, Listing};
 
 pub(crate) use project::{typed_by, FileRequests, ResolutionKind};
 
@@ -222,7 +223,7 @@ impl Resolvers {
         root: &Path,
         from: &Path,
         written: &str,
-        known: Option<&HashMap<String, u32>>,
+        known: Option<&dyn Listing>,
     ) -> Option<String> {
         if is_declaration(from) { return None; }
         let request = request_of(written)?;
@@ -239,7 +240,7 @@ impl Resolvers {
         root: &Path,
         from: &Path,
         written: &str,
-        known: Option<&HashMap<String, u32>>,
+        known: Option<&dyn Listing>,
         requests: &FileRequests,
         candidates: &mut Vec<String>,
     ) -> Option<String> {
@@ -267,7 +268,7 @@ impl Resolvers {
         root: &Path,
         from: &Path,
         request: &str,
-        known: Option<&HashMap<String, u32>>,
+        known: Option<&dyn Listing>,
         modules: &Arc<Resolver>,
         kind: ResolutionKind,
         mut candidates: Option<&mut Vec<String>>,
@@ -312,7 +313,7 @@ impl Resolvers {
     /// Where a path a resolver found lands: a repository file, somewhere a scan
     /// records nothing, or a file that only matched because the disk ignores case.
     /// A mapped result has already verified the full spelling of its route.
-    fn land(&self, root: &Path, spelling: Spelling, path: &Path, known: Option<&HashMap<String, u32>>) -> Landing {
+    fn land(&self, root: &Path, spelling: Spelling, path: &Path, known: Option<&dyn Listing>) -> Landing {
         let (unchecked, emitted) = match spelling {
             Spelling::Request(request) => (Some(request), &self.emitted),
             Spelling::Mapped(emitted) => (None, emitted),
@@ -327,7 +328,7 @@ impl Resolvers {
         };
         let resolved = resolved.as_ref();
         if let Some(file) = to_repo_path(root, resolved, known) {
-            if known.is_some_and(|paths| paths.contains_key(&file)) {
+            if known.is_some_and(|listing| listing.holds(&file)) {
                 return if unchecked.is_some_and(|request| case_folded(request, resolved)) { Landing::Folded } else { Landing::File(file) };
             }
         }
@@ -440,38 +441,6 @@ fn stem(name: &str) -> &str {
         Some(0) | None => name,
         Some(at) => &name[..at],
     }
-}
-
-/// Where `absolute` sits in the repository, or nothing when it is outside the
-/// checkout or under a directory the scan declines. A `build/` is declined
-/// unless `known`, Git's listing, holds the file: the evidence the seeder
-/// reads, so an import lands on every file a scan would read and on nothing
-/// the disk alone put there.
-fn to_repo_path(root: &Path, absolute: &Path, known: Option<&HashMap<String, u32>>) -> Option<String> {
-    let (file, only_listed) = repo_path(root, absolute)?;
-    (!only_listed || known.is_some_and(|paths| paths.contains_key(&file))).then_some(file)
-}
-
-/// The path from the root, and whether only a listing can admit it.
-fn repo_path(root: &Path, absolute: &Path) -> Option<(String, bool)> {
-    let relative = absolute.strip_prefix(root).ok()?;
-    if relative.as_os_str().is_empty() {
-        return None;
-    }
-    let mut parts = Vec::new();
-    let mut only_listed = false;
-    for component in relative.components() {
-        let Component::Normal(part) = component else {
-            return None;
-        };
-        let part = part.to_str()?;
-        if crate::path::excluded_when_listed(part) {
-            return None;
-        }
-        only_listed |= crate::path::excluded(part);
-        parts.push(part);
-    }
-    Some((parts.join("/"), only_listed))
 }
 
 #[cfg(test)]

@@ -230,7 +230,7 @@ jobs:
 
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
+      image: ghcr.io/variance-authority/ci:d4057c59d754ae52c3a0095f8189bc49386232f4
       # Chromium's renderer processes need more shared memory than a container's
       # default 64MB, and the failure without this is a browser that dies partway
       # through a suite — which arrives as a coverage hole, not as a crash.
@@ -451,9 +451,8 @@ jobs:
           to-accept: 'check the report, then run the **variance** workflow on this branch with **accept** ticked. The accepted images are committed to this branch through git-LFS, and the next run compares against them.'
           # Only on a dispatch with `accept` ticked, never on every run:
           # without a person behind it, `accept --all` promotes the regression
-          # the check was added to catch, and the next run is green. The run
-          # itself stays red, because it found the change it then committed;
-          # the push starts the run that checks the new commit, when
+          # the check was added to catch, and the next run is green. The push
+          # starts the run that checks the new commit, when
           # `VARIANCE_PUSH_TOKEN` made it. Not on `main`: a dispatch there
           # with `accept` records the cached checks' first baseline, and the
           # images reach `main` with the merge of the branch that changed them.
@@ -535,7 +534,7 @@ jobs:
 
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
+      image: ghcr.io/variance-authority/ci:d4057c59d754ae52c3a0095f8189bc49386232f4
       options: --ipc=host
 
     steps:

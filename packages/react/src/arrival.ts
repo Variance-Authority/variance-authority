@@ -1,4 +1,4 @@
-import { arrivalReason, arrivalRefusal, awaitArrival, type ArrivalReading } from '@variance-authority/core/format';
+import { arrivalRefusal, awaitArrival, suspenseReason, type ArrivalReading } from '@variance-authority/core/format';
 import { boundariesUnder, type SuspenseBoundary } from './suspense.js';
 
 /**
@@ -175,44 +175,24 @@ export function suspenseRefusal(
  * when something is pending, loading when nothing is. It rules on nothing.
  */
 export function arrivalSentence(settlement: SuspenseSettlement, subjectId?: string): string {
-  return arrivalReason({
+  return suspenseReason({
     ...(subjectId === undefined ? {} : { subjectId }),
-    kind: 'Suspense boundary',
     waitedMs: settlement.waitedMs,
-    loading: settlement.pending.map(describeBoundary),
-    finished:
-      settlement.outcome === 'unobserved'
-        ? 'no React tree was found under its root at all'
-        : settlement.boundaries === 0
-          ? 'it holds no Suspense boundary at all'
-          : `all ${settlement.boundaries} of its Suspense boundaries had resolved ` +
-            `after ${Math.round(settlement.waitedMs)}ms`,
+    waiting: settlement.pending.map((boundary) => ({ ...boundary, details: detailsOf(boundary) })),
+    held: settlement.outcome === 'unobserved' ? null : settlement.boundaries,
+    tree: 'React tree',
   });
 }
 
-/**
- * One boundary, as much of it as React knew.
- *
- * Every clause is conditional because every source of it is: `createdBy` is
- * development-only, a key exists only if somebody wrote one, and a boundary at
- * the top of the subject has no owners. A sentence that printed `written by
- * undefined` would be this project reporting a field it does not have.
- */
-function describeBoundary(boundary: SuspenseBoundary): string {
-  const parts: string[] = [
-    boundary.owners.length > 0
-      ? `<Suspense> inside ${boundary.owners.join(' ← ')}`
-      : '<Suspense> at the root of the subject',
+/** What React alone knows of a boundary. A key exists only if somebody wrote one. */
+function detailsOf({ key, depth, state }: SuspenseBoundary): string[] {
+  return [
+    ...(key === undefined ? [] : [`key ${key}`]),
+    ...(depth > 0 ? [`nested ${depth} deep`] : []),
+    // A different problem with a different fix, and folding it into the same
+    // sentence would send somebody to look for a request that was never made.
+    ...(state === 'dehydrated' ? ['awaiting hydration, not data'] : []),
   ];
-
-  if (boundary.createdBy !== undefined) parts.push(`written by ${boundary.createdBy}`);
-  if (boundary.key !== undefined) parts.push(`key ${boundary.key}`);
-  if (boundary.depth > 0) parts.push(`nested ${boundary.depth} deep`);
-  // A different problem with a different fix, and folding it into the same
-  // sentence would send somebody to look for a request that was never made.
-  if (boundary.state === 'dehydrated') parts.push('awaiting hydration, not data');
-
-  return parts.join(', ');
 }
 
 function now(): number {

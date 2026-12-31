@@ -3,100 +3,59 @@ import {
   RUNTIME_EDGES,
   idOf,
   nodeAt,
-  nodesOfKind,
   type NodeId,
   type Relations,
 } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
-import { onlyListed } from '../repo-path.js';
+import type { NativeModuleVerdict } from '../native-module-reads.js';
+import { nativePaths } from '../package-owner.js';
 import { declaredTsconfig } from '../typescript.js';
 
 /**
- * Of a changed file and what the imports it started or stopped binding load,
- * the files whose package declares that loading them does something.
+ * The addon's verdict on `file`'s change, settled by what the graph says it
+ * loads: a file declared to do something as it loads that the change starts or
+ * stops loading makes it `load`, with those files in `effects`. The rule is the
+ * addon's (`module_settled.rs`); this hands it the graph. `null` when either
+ * text does not parse, `undefined` without the addon.
  *
- * An added import loads its target and everything the target loads, so a
- * declared module behind an undeclared one is as much a load of the importer
- * as a declared module imported directly — the rule a bundler keeps it by. A
- * declared module the importer's other imports already load ran before the
- * change and runs after it, and charges nothing. The graph owns what each
- * file loads, and is walked for it; a target outside the graph, a package in
- * `node_modules`, answers for itself alone.
- *
- * Nothing is asked without a `root`, which leaves the assumption that loading
- * a module only declares what it exports.
+ * Without `relations` that hold the file, or the `root` a source is resolved from, a
+ * change that binds or drops an import is `load`. Without a `root` no package
+ * is asked what it declares.
  */
-export function declaredEffects(
+export function settledVerdict(
   root: string | undefined,
   relations: Relations | undefined,
   file: string,
-  imported: readonly string[],
-): readonly string[] {
-  const scanner = native();
-  if (root === undefined || scanner?.declaredEffects === undefined) return [];
-  const targets = resolvedImports(root, relations, file, imported)?.filter(Boolean) ?? [];
-  const loaded = new Set(targets.flatMap((target) => loadedFrom(relations, [target])));
-  for (const already of loadedFrom(relations, unchangedImports(relations, file, targets))) loaded.delete(already);
-  loaded.delete(file);
-  return scanner.declaredEffects(root, [file, ...[...loaded].sort()]);
+  before: string,
+  after: string,
+): NativeModuleVerdict | null | undefined {
+  const graph = root === undefined || relations === undefined ? undefined : {
+    holds: (from: string) => idOf(relations, 'file', from) !== undefined,
+    lands: (from: string, sources: string[]) => [...resolvedImports(root, relations, from, sources)],
+    imports: (files: string[]) => files.flatMap((from) => importsOf(relations, from)),
+  };
+  return native()?.moduleVerdict?.(file, before, after, root, graph);
 }
 
 /**
  * Where each of `specifiers`, written in `file`, lands at the checkout, in
  * order: a root-relative file, an absolute path outside the checkout, or `''`
- * where it lands nowhere. `undefined` without the addon.
+ * where it lands nowhere. The graph's files are
+ * the listing a landing under a tracked `build/` needs, because a scan records
+ * a file there only where Git lists it.
  */
-export function resolvedImports(root: string, relations: Relations | undefined, file: string, specifiers: readonly string[]): readonly string[] | undefined {
-  const scanner = native();
-  if (scanner?.resolveSources === undefined) return undefined;
-  return specifiers.length === 0 ? [] : scanner.resolveSources(root, file, [...specifiers], listedIn(relations), declaredTsconfig(root));
+export function resolvedImports(root: string, relations: Relations | undefined, file: string, specifiers: readonly string[]): readonly string[] {
+  return specifiers.length === 0 ? [] : nativePaths().resolveSources(root, file, [...specifiers], relations && ((path) => idOf(relations, 'file', path) !== undefined), declaredTsconfig(root));
 }
 
-const LISTED = new WeakMap<Relations, string[]>();
-
-/**
- * The files the graph holds under a tracked `build/`, which a landing there
- * needs the listing's word for ([`repo-path.ts`](../repo-path.ts)). A scan
- * records a file under `build/` only where Git lists it, so the graph carries
- * that word, and passing it lands an added import on the name the graph walks
- * from. Once per graph, because every changed file asks about the same one.
- */
-export function listedIn(relations: Relations | undefined): string[] | undefined {
-  if (relations === undefined) return undefined;
-  let listed = LISTED.get(relations);
-  if (listed === undefined) {
-    listed = nodesOfKind(relations, 'file').map((id) => relations.names[id]!).filter(onlyListed);
-    LISTED.set(relations, listed);
-  }
-  return listed;
-}
-
-/** What `file` imports at runtime, as the graph holds it, less the targets the change moved. */
-function unchangedImports(relations: Relations | undefined, file: string, moved: readonly string[]): readonly string[] {
-  const id = relations === undefined ? undefined : idOf(relations, 'file', file);
-  if (relations === undefined || id === undefined) return [];
-  const skip = new Set(moved);
+/** What `file` imports at runtime, as the graph holds it. */
+function importsOf(relations: Relations, file: string): string[] {
+  const id = idOf(relations, 'file', file);
+  if (id === undefined) return [];
   return runtimeTargets(relations, id).flatMap((target) => {
     const node = nodeAt(relations, target);
-    return node?.kind === 'file' && !skip.has(node.name) ? [node.name] : [];
+    return node?.kind === 'file' ? [node.name] : [];
   });
-}
-
-/** These files and every file they load at runtime, at any depth, as the graph holds them. */
-function loadedFrom(relations: Relations | undefined, files: readonly string[]): readonly string[] {
-  const loaded: string[] = [];
-  const seen = new Set<NodeId>();
-  for (const file of files) {
-    const id = relations === undefined ? undefined : idOf(relations, 'file', file);
-    if (relations === undefined || id === undefined) loaded.push(file);
-    else seen.add(id);
-  }
-  for (const id of seen) {
-    const node = nodeAt(relations!, id);
-    if (node?.kind === 'file') loaded.push(node.name);
-    for (const target of runtimeTargets(relations!, id)) seen.add(target);
-  }
-  return loaded;
 }
 
 /** The files `id` loads at runtime, itself left out. */

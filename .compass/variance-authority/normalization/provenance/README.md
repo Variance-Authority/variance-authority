@@ -71,6 +71,8 @@ Nothing here waits, retries or holds anything still.
 - `packages/react/src/resolve.ts` — `resolveProvenance`, `NO_FIBER`,
   `UNMOUNTED`
 - `packages/react/src/portal.ts` — `portalContentOf`
+- `packages/vue/src/adapter.ts`, `component.ts`, `vnode.ts` — the same chains, author
+  and teleported subtrees from the tree Vue keeps on its container
 - `packages/react/src/fiber.ts`, `names.ts`, `traversal.ts` — structural access,
   display-name unwrapping, and the bounded walk every traversal carries
 - `packages/angular/src/provenance.ts` — `provenanceReader`, the same two edges

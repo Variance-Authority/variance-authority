@@ -1,5 +1,6 @@
 import { include } from '@variance-authority/core/append';
 import type { FileSet } from '@variance-authority/mcp/tools';
+import { askedNamesOf } from '@variance-authority/sense/names';
 import { listArg } from './discover-operands.js';
 import { FoundNothing } from './find.js';
 
@@ -11,7 +12,7 @@ type Input = Readonly<Record<string, unknown>>;
  * one name said as a string, which is read whole.
  */
 export function namesOf(input: Input): readonly string[] {
-  const names = listArg(input, 'name');
+  const names = askedNamesOf(listArg(input, 'name'));
   if (names.length === 0) throw new Error('`name` is required and must name at least one name');
   return names;
 }

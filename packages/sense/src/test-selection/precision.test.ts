@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { relationsOfFiles, type EdgeUse, type FileRecord } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import { encodeTestCoverage } from './format.js';
@@ -147,6 +150,32 @@ describe('the precision a suite declares, from coarsest to finest', () => {
       sourceAt,
     });
     expect(onOther.entered).toContain('test/omega.test.ts');
+  });
+
+  it.each([
+    ['[]', false],
+    ['["./src/paint.ts"]', true],
+  ])('walks the file whole at symbol when it newly re-exports a module, where the package says `sideEffects: %s`: %s', (declared, whole) => {
+    const root = mkdtempSync(join(tmpdir(), 'va-precision-'));
+    try {
+      mkdirSync(join(root, 'src'));
+      writeFileSync(join(root, 'package.json'), `{ "sideEffects": ${declared} }`);
+      writeFileSync(join(root, 'src/paint.ts'), 'export const paint = 1;\n');
+      const reexported = `--- a/src/decide.ts
++++ b/src/decide.ts
+@@ -7,0 +8,1 @@
++export { paint } from './paint.js';`;
+      const said = narrowByExecutionFromView(openTestCoverage(encodeTestCoverage(coverage)), reexported, {
+        relations,
+        precision: 'symbol',
+        root,
+        sourceAt: (file) => (file === 'src/decide.ts' ? RECORDED : undefined),
+      });
+      // `omega` imports another name of the file, and only the graph names it.
+      expect(said.entered.includes('test/omega.test.ts')).toBe(whole);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('walks the file whole at symbol when no export reading was taken', () => {

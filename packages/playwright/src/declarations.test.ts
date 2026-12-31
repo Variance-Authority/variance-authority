@@ -9,7 +9,7 @@ import { createDeclarationReader } from './declarations.js';
  */
 function decliningPage(names: readonly string[]): Page {
   return {
-    evaluate: async () => ({ id: 'g1', names: [...names] }),
+    evaluate: async () => ({ id: 'g1', names: [...names], places: [] }),
     context: () => ({
       newCDPSession: async () => {
         throw new Error('Protocol error: CDP is only available in Chromium');
@@ -36,5 +36,30 @@ describe('the declaration reader without CDP', () => {
     const reader = createDeclarationReader(page);
     expect(await reader.read()).toEqual({});
     await reader.close();
+  });
+
+  it('answers a component whose compiler wrote its file without asking the engine', async () => {
+    const page = {
+      evaluate: async () => ({
+        id: 'g1',
+        names: [],
+        places: [
+          { name: 'Badge', file: '/repo/src/Badge.vue', line: 1 },
+          { name: 'Badge', file: '/repo/src/other/Badge.vue', line: 1 },
+          { name: 'Button', file: '/repo/node_modules/ui/Button.vue', line: 1 },
+        ],
+      }),
+      context: () => {
+        throw new Error('asked the engine');
+      },
+    } as unknown as Page;
+    const reader = createDeclarationReader(page, { root: '/repo' });
+    expect(await reader.read()).toEqual({
+      Badge: [
+        { file: 'src/Badge.vue', line: 1, via: 'engine' },
+        { file: 'src/other/Badge.vue', line: 1, via: 'engine' },
+      ],
+    });
+    expect(reader.stats).toEqual({ asked: 0, located: 0 });
   });
 });

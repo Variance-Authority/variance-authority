@@ -5,7 +5,8 @@ import { commentMarker } from '@variance-authority/cli';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CANDIDATE } from '../packages/cli/src/commands/accept.fixture.js';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
-import { conditionOf, ROOT, runSteps, WORKSPACE } from './variance-action-steps.ts';
+import { pullRequestJob } from './variance-action-pull-request.ts';
+import { conditionOf, runSteps } from './variance-action-steps.ts';
 
 /**
  * What the pull request says after a run that did not happen, and after a tick
@@ -60,10 +61,7 @@ afterEach(async () => {
 
 /** Runs the action's run step, when the job reached it, and the steps that render and post the comment. */
 async function comment(job: Job): Promise<string> {
-  const command = join(at, 'variance');
-  const refused = job.refuses === undefined ? '' : `[[ "$1" != comment || " $* " != *" ${job.refuses} "* ]] || exit 2\n`;
-  await writeFile(command, `#!/bin/bash\n[ "$1" != run ] || exit ${job.run ?? 0}\n${refused}exec node "${join(ROOT, 'packages/cli/dist/bin.js')}" "$@"\n`, { mode: 0o755 });
-  await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7 } }));
+  const { command, env } = await pullRequestJob(at, pull, { run: job.run ?? 0, refuses: job.refuses });
 
   const outputs: Record<string, Record<string, string>> = {
     tick: { box: BOX, ...(job.tickedBy === undefined ? {} : { accept: 'true', by: job.tickedBy }) },
@@ -74,17 +72,7 @@ async function comment(job: Job): Promise<string> {
     job: { inputs, checkRun: CHECK_RUN },
     outputs,
     cwd: at,
-    env: {
-      PATH: process.env['PATH'],
-      GITHUB_API_URL: pull.url,
-      GITHUB_EVENT_PATH: join(at, 'event.json'),
-      GITHUB_OUTPUT: join(at, 'output'),
-      GITHUB_REPOSITORY: 'o/r',
-      GITHUB_RUN_ID: '99',
-      GITHUB_SERVER_URL: 'https://github.test',
-      GITHUB_WORKSPACE: WORKSPACE,
-      RUNNER_TEMP: at,
-    },
+    env,
     before: async (id) => {
       // What the accept left is what the gate's run compares against.
       if (id === 'run' && job.tickedBy !== undefined) await reported('unchanged');

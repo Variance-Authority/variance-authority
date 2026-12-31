@@ -21,6 +21,7 @@ use super::sites::State;
 use super::{entry, files::Files, looked::Looked, relative, stamps, wanted, Api, Owner};
 use crate::package_owners::is_manifest;
 use crate::publication_inputs::{Seen, State as Observed};
+use crate::read_any::{language_of, Language};
 use crate::resolve::{Resolvers, Tsconfig};
 
 /// The pairs of each install, in the order they come, installs in the order each first does. An install is read
@@ -50,7 +51,7 @@ fn code_opening(opening: &str) -> bool {
     let lower = last.to_ascii_lowercase();
     if lower == "package.json" || lower.starts_with("readme") || lower.starts_with("license") { return false; }
     let extension = last.rsplit_once('.').map_or("", |(_, extension)| extension);
-    extension.is_empty() || ["js", "mjs", "cjs", "ts", "mts", "cts", "tsx", "jsx"].contains(&extension)
+    extension.is_empty() || language_of(last) == Some(Language::Module)
 }
 
 /// The subpaths an installed manifest names one by one. A pattern such as `./*` opens every file under it, which

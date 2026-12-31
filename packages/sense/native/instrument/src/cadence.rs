@@ -21,11 +21,10 @@
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::Parser;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, SourceType};
 
 use crate::cadence_map::mappings;
-use crate::dialect::dialect;
+use crate::dialect::parser_or;
 use crate::header::json_string;
 
 /// A cut test file, with the `mappings` of its source map and the shifts they
@@ -60,8 +59,7 @@ const DECLARATION: &str =
 /// one realm and nothing in it tells the hook running apart from the test.
 pub fn cadence(source: &str, file: &str, awaited: bool) -> Option<Cadence> {
     let allocator = Allocator::new();
-    let source_type = dialect(file).unwrap_or_default();
-    let parsed = Parser::new(&allocator, source, source_type).parse();
+    let parsed = parser_or(&allocator, file, source, SourceType::default()).parse();
     if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return None;
     }

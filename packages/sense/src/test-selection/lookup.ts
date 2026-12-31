@@ -109,6 +109,16 @@ export function testPathOf(coverage: TestCoverageView, test: number): string {
   return pathAt(coverage, coverage.testPath, decoded(coverage).tests, test);
 }
 
+/** The recorded test files: those held `whole`, every case run and none cut short, and those `incomplete`. */
+export function testsByCompletion(coverage: TestCoverageView): { readonly whole: string[]; readonly incomplete: string[] } {
+  const whole: string[] = [];
+  const incomplete: string[] = [];
+  for (let test = 0; test < coverage.testPath.length; test += 1) {
+    (coverage.testComplete.at(test) === 1 ? whole : incomplete).push(testPathOf(coverage, test));
+  }
+  return { whole, incomplete };
+}
+
 /**
  * The id this snapshot interned a string under, if it interned it at all.
  *

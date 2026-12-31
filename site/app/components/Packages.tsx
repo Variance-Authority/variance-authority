@@ -145,6 +145,10 @@ const PACKAGES: {
       { name: "react", role: "fibers → owner chains, props digests, portals" },
       { name: "angular", role: "Angular's debug functions → owner chains, input digests, overlays" },
       {
+        name: "vue",
+        role: "Vue 3 tree → owner chains, authors, props digests, teleported content",
+      },
+      {
         name: "jsx-source",
         role: "the file and line that wrote an element, carried as far as the DOM node",
       },

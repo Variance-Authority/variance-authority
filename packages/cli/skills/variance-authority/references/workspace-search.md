@@ -51,10 +51,11 @@ specifier before it is the import line you will write, and it goes to
 unpublished line has a `path:line` instead of a specifier, and the first paragraph
 of its doc comment when it has one: open the file, or pass its name to
 `symbol` and `uses`, which answer it from the source index.
-A line under *declared … without being exported* is a name its file does not
-export, matched by its name or its documentation: `symbol` gives its signature
+A line under *declared …, outside the file's exports* is a name its file does not
+list among them, matched by its name or its documentation: `symbol` gives its signature
 and who can reach it, which is only that file in a JavaScript or TypeScript
-module, its module in Rust, and any module that spells it in Python; `uses` says
+module, its module in Rust or any file for an item on an exported module's path,
+and any module that spells it in Python; `uses` says
 the same in one line. CommonJS is read on a best-effort basis: the static keys
 of an object literal that `export =` or `module.exports =` assigns at the top
 level are the file's exports when every key is spelled, and a read off a

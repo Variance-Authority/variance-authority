@@ -11,6 +11,8 @@ pub(crate) use carried::Moved;
 #[path = "source_runtime_distance.rs"]
 mod distance;
 pub(crate) use distance::Walked;
+#[path = "source_runtime_lands.rs"]
+mod lands;
 #[path = "source_runtime_narrowed.rs"]
 mod narrowed;
 #[path = "source_runtime_packages.rs"]

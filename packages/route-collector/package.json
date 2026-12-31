@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/route-collector",
-  "version": "0.42.0",
+  "version": "0.43.0",
   "description": "Turn pages your application already serves into Variance Authority subjects.",
   "keywords": [
     "variance-authority",
@@ -46,12 +46,15 @@
     "@variance-authority/playwright": "workspace:^",
     "@variance-authority/react": "workspace:^",
     "@variance-authority/reads": "workspace:^",
-    "@variance-authority/sense": "workspace:^"
+    "@variance-authority/sense": "workspace:^",
+    "@variance-authority/vue": "workspace:^"
   },
   "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
     "playwright": "^1.64.1",
     "react-18": "npm:react@^18.3.1",
     "react-dom-18": "npm:react-dom@^18.3.1",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "vue": "^3.5.43"
   }
 }

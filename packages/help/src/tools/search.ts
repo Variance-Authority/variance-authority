@@ -2,6 +2,7 @@ import { formatCandidateMap } from './search-map-format.js';
 import type { FileSet, Spelling, Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
 import { limitOf, notShownPast, pageOf, START_POINT_SCHEMA, saysStartPoint, spellingOf, startPointArg, stringArg } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
+import { askedNamesOf } from '@variance-authority/sense/names';
 import type { SearchIndex } from '../search-index.js';
 import { areaLine } from './area.js';
 import { describedLine, thirdLine, thirdScope } from './third-party.js';
@@ -124,7 +125,8 @@ import { searchReading, renderedFiles } from './search-reading.js';
  * `limit` that is no whole number of rows is refused as `spell` names it.
  */
 export function searchQuestionOf(input: Readonly<Record<string, unknown>>, spell: Spelling = spellingOf(undefined)): SearchQuestion {
-  const question = { query: stringArg(input, 'query'), from: startPointArg(input, 'from'), to: startPointArg(input, 'to'), ...(input['map'] === undefined ? {} : { map: stringArg(input, 'map') }) };
+  const [query = ''] = askedNamesOf([stringArg(input, 'query')]);
+  const question = { query, from: startPointArg(input, 'from'), to: startPointArg(input, 'to'), ...(input['map'] === undefined ? {} : { map: stringArg(input, 'map') }) };
   // Absent rather than a default, so a question that says none asks, caches and answers as it did before `limit`.
   const paging = input['map'] === undefined || input['offset'] === undefined ? question : { ...question, offset: pageOf(input, 1, spell).offset };
   return input['limit'] === undefined ? paging : { ...paging, limit: limitOf(input, 0, spell) };
@@ -263,7 +265,7 @@ function spoken({ answer, area }: Searched, asked: SearchQuestion, root: string 
   const insideSection = section(`${inside.total} ${inside.total === 1 ? 'name is' : 'names are'} held by a container or a function ${place}:`, inside, heldLine, spell);
   const aliases = answer.aliases ?? { total: 0, shown: [] };
   const aliasSection = section(`${aliases.total} ${aliases.total === 1 ? 'import binds' : 'imports bind'} it as a local name:`, aliases, aliasLine, spell);
-  const namesSection = [...section(`${declared.total} more ${declared.total === 1 ? 'name is' : 'names are'} declared ${place} without being exported:`, declared, declaredLine, spell), ...unread];
+  const namesSection = [...section(`${declared.total} more ${declared.total === 1 ? 'name is' : 'names are'} declared ${place}, outside the file's exports:`, declared, declaredLine, spell), ...unread];
   const tests = answer.tests ?? { total: 0, shown: [] };
   const testSection = section(`${tests.total} recorded test ${tests.total === 1 ? 'case holds' : 'cases hold'} every word, as the last run wrote it:`, tests, testLine, spell);
   const declaredSection = [...namesSection, ...insideSection, ...testSection, ...casesUnder(answer.tests, ownFound), ...aliasSection];

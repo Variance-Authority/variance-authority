@@ -210,7 +210,7 @@ export async function taintRecords(
   const root = realPath(resolve(options.root));
   const resolvers = resolversFor(withDeclaredTsconfig(root, options));
   // A landing under `build/` needs the listing's word
-  // ([`repo-path.ts`](../repo-path.ts)), and the records carry it: every file
+  // (`repo_path.rs`), and the records carry it: every file
   // the scan read or resolved an edge to is one the listing held.
   // FIXME: a tracked `build/` file no record names resolves to nothing, where
   // any other file outside the scanned directories arrives `unknown`.

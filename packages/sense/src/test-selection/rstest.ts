@@ -235,6 +235,10 @@ export function withTestSelection(
   const coverageFile = recordFileFor(root, configRoot, options);
   const mode = options.mode ?? 'presence';
   const run = runFor(coverageFile, root, mode);
+  // TODO: a file named on the command line leaves the others out as well, and is not read here; only Vitest's sequencer reads one.
+  const leftFilesOut = (): void => {
+    run.part = true;
+  };
 
   const setupId = seamModuleId(configRoot, run, 'setup');
   run.shims.add(setupId);
@@ -333,7 +337,7 @@ export function withTestSelection(
         ? { ...project, plugins: [...array((project as RstestConfig).plugins), buildingPlugin(run)] }
         : project
     ));
-    return { ...config, projects, reporters: [...reporters, reporter], ...rootSelection(options, coverageFile, root, configRoot) };
+    return { ...config, projects, reporters: [...reporters, reporter], ...rootSelection(options, coverageFile, root, configRoot, { leftFilesOut }) };
   }
 
   // Both spellings of the same registrar, because a project may use either and
@@ -363,7 +367,7 @@ export function withTestSelection(
     // First, so a setup file of the project's that loads an instrumented
     // module finds the probe log its header resolves.
     setupFiles: [seam, ...setupFiles],
-    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries, loaded), ...selectionPlugins(options, coverageFile, root, configRoot)],
+    plugins: [...array(config.plugins), pagePlugin(setupId, run, mode, story !== undefined, own, entries, loaded), ...selectionPlugins(options, coverageFile, root, configRoot, { leftFilesOut })],
     reporters: [...reporters, reporter],
     tools: {
       ...config.tools,

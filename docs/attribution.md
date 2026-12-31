@@ -17,7 +17,7 @@ Five hops, each one a pure function over data the run already has.
 |---|---|---|---|
 | isolate | a change mask | regions with boxes and grades | nothing but the mask |
 | join | regions and a snapshot | a node per region | a snapshot with rects |
-| name | a node's provenance | a component | React's owner links or [Angular's](../packages/angular/README.md), which a development build keeps |
+| name | a node's provenance | a component | React's owner links or [Angular's](../packages/angular/README.md), which a development build keeps, or the tree Vue 3 keeps in every build |
 | orient | a node's path | a landmark phrase | landmarks, roles and list position in the snapshot |
 | locate | a fiber's evidence | `file:line` | a call site on the fiber, and a source map fetch |
 
@@ -235,9 +235,9 @@ Both are kept because the two names are written in different places: a
 component hash is named for the enclosure and a region for its author, so
 anything matching one against the other has to try both.
 
-`createdBy` is a development-build artefact. In production React's owner links
-are gone, and absent degrades to the enclosure: coarser, never wrong in a new
-direction.
+In React, `createdBy` is a development-build artefact. In production React's
+owner links are gone, and absent degrades to the enclosure: coarser, never wrong
+in a new direction. Vue 3 records it in both builds.
 
 ## Where, in words
 
@@ -284,6 +284,8 @@ exact call site in every common development configuration.
 | **React 18 development**, automatic JSX, or classic output carrying `__source` | `_debugSource` | none |
 | **React 18 development**, classic `createElement` output with no `__source` | none | switch to automatic development JSX and add [`@variance-authority/jsx-source`](https://variance-authority.dev/reference/packages/jsx-source), when exact lines are required |
 | **production React artifact** | none | automatic development JSX plus [`@variance-authority/jsx-source`](https://variance-authority.dev/reference/packages/jsx-source), when exact lines are required |
+| **Vue 3 development** | none: the compiler names the `.vue` file, without a line | none |
+| **Vue 3 production** | none | none |
 
 React 19 constructs an `Error` inside its own element factory and keeps it on
 every fiber, so a call site is present in any development build — every dev
@@ -367,6 +369,10 @@ the engine located replaces the scan's candidates for it, and a name the engine
 never met keeps them. That is what turns an ambiguous name into one file,
 because the engine only has a location for a component that rendered, which is
 exactly the one the report is about.
+
+A Vue component needs no such query. A development build writes the path of the
+`.vue` file on the component, and the collector lays that path over the scan in
+the same way.
 
 The engine's answer is written into the run's own `source` and the composed
 report's `files` field, and `@variance-authority/playwright-test` lays it over

@@ -1,3 +1,4 @@
+import type { Relations } from '@variance-authority/core/relate';
 import type { Config } from '../config.js';
 import { reported, type ExitCode } from '../exit.js';
 import { said } from '../here.js';
@@ -45,16 +46,12 @@ export async function runCommand(
   // A graph is read of this checkout, and a run that reads none leaves the index alone.
   let refused: Promise<string | undefined> | undefined;
   const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
-  const scanRelations = async (dirs: readonly string[]) => {
-    await upToCheckout();
-    const changed = [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])];
-    return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed);
-  };
-
-  const collector = await loadCollector(collectorPath(effective.subjects), {
-    config: withLiveIgnores(effective, new Date().toISOString()),
-    ...(plan !== undefined ? { plan } : {}),
-  });
+  // Read once: the narrowing and the run ask for the same graph.
+  let graph: Promise<Relations> | undefined;
+  const graphOver = (changed: readonly string[]) =>
+    (graph ??= upToCheckout().then(() => relationsFor(process.cwd(), effective.source?.dirs ?? ['.'], effective.source?.taints, effective.before, false, changed)));
+  const scanRelations = async () =>
+    graphOver([...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])]);
 
   // Resolved here, from the flags and the process environment, so that `run`
   // itself stays free of both — it is handed an identity or it is not, and a
@@ -73,10 +70,10 @@ export async function runCommand(
     {
       ...(parsed.since !== undefined ? { since: parsed.since } : {}),
       ...(parsed.against !== undefined ? { against: parsed.against } : {}),
-      relations,
       ...(parsed.suite !== undefined ? { suite: parsed.suite } : {}),
     },
     effective.source?.dirs ?? [],
+    relations ? graphOver : undefined,
   );
   // An older graph may lack the import a change arrives through, so nothing is ruled out or explained on it.
   const older = stale === undefined ? {} : { install: { whole: stale } };
@@ -91,6 +88,12 @@ export async function runCommand(
   const identity = identityOf(parsed, process.env);
 
   const ignore = await suiteIgnore(process.cwd(), parsed.suite);
+
+  // Loaded last: what fails above leaves no collector open.
+  const collector = await loadCollector(collectorPath(effective.subjects), {
+    config: withLiveIgnores(effective, new Date().toISOString()),
+    ...(plan !== undefined ? { plan } : {}),
+  });
 
   try {
     const report = await run({
@@ -117,7 +120,7 @@ export async function runCommand(
         scanRelations,
         // A suite with no `source` is read over the checkout, as `variance select` reads it.
         readJourney: async (diff, relations) => {
-          const read = await suiteJourney(process.cwd(), diff, relations, parsed.suite, async () => scanRelations(effective.source?.dirs ?? ['.']));
+          const read = await suiteJourney(process.cwd(), diff, relations, parsed.suite, scanRelations);
           const older = await refused;
           return read === undefined || older === undefined ? read : { ...read, refused: older };
         },

@@ -6,12 +6,12 @@
 //! can be a hole, a `use` path names an item whose module prefix is a fact about
 //! the disk, so every `use` is guessed and a written `mod` beats it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use tree_sitter::{Node, Range, Tree};
 
 use super::rust_js_export::{js_export, napi_module};
-use super::rust_paths::{anchored, called, qualified, scope_of, used, Named};
+use super::rust_paths::{anchored, called, name_of, qualified, scope_of, unraw, used, Named, Scope, Written};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
 use crate::grammar::{self, Grammar};
@@ -21,6 +21,8 @@ struct Gathering {
     requests: Vec<Request>,
     exports: Vec<Export>,
     at: HashMap<String, usize>,
+    /// The paths called whole that a `use` also names, by path.
+    called: BTreeMap<String, Request>,
     broken: bool,
 }
 
@@ -30,10 +32,12 @@ pub fn read(source: &str, tree: &Tree) -> Read {
         requests: Vec::new(),
         exports: Vec::new(),
         at: HashMap::new(),
+        called: BTreeMap::new(),
         broken: false,
     };
 
-    block(root, source, &[], &mut held);
+    block(root, source, &[], None, &mut held);
+    held.requests.extend(std::mem::take(&mut held.called).into_values());
 
     Read {
         requests: held.requests,
@@ -52,15 +56,17 @@ pub fn read(source: &str, tree: &Tree) -> Read {
 /// Every item the file declares, `pub` or not, each with the doc lines above
 /// it and past its attributes. One inside an inline module is named on the
 /// path from the file's own module, `tests::fixture`, the way rustdoc names it.
-/// A `pub` one whose inline modules are all `pub` is left out: the file
-/// exports the outermost module, and the item is named through it.
+/// The file's export list names only the outermost module, so one that is
+/// `pub` or `pub(crate)`, as every inline module around it is, says itself that
+/// another file can name it. The outermost module may be `pub(super)` too: the
+/// module that names is another file's.
 pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
     let mut held = Vec::new();
     declared_in(tree.root_node(), source, &[], true, None, &mut held);
     held
 }
 
-/// `open` is whether every inline module of `prefix` is `pub`, and `namespace`
+/// `open` is whether every inline module of `prefix` can be named from another file, and `namespace`
 /// what the one `node` is the body of gives its items in JavaScript.
 fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, namespace: Option<&str>, held: &mut Vec<SourceSymbol>) {
     let children = named_children(node);
@@ -69,32 +75,37 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, namespac
     for at in 0..children.len() {
         let node = children[at];
         let Some(name) = (match node.rust_kind() {
-            "mod_item" | "macro_definition" => node.child_by_field_name("name").map(|name| text_of(name, source).to_string()),
-            _ => named(node, source),
+            "mod_item" | "macro_definition" => node.child_by_field_name("name"),
+            _ => named(node),
         }) else {
             continue;
         };
         let Some(kind) = kind_of(node.rust_kind()) else { continue };
-        let path: Vec<String> = prefix.iter().cloned().chain([name]).collect();
-        let shared = published(node, source);
-        if prefix.is_empty() || !(open && shared) {
-            // A `macro_rules!` has no module path: it is named as written.
-            let named = if node.rust_kind() == "macro_definition" { path[path.len() - 1].clone() } else { path.join("::") };
-            let mut symbol = declaration(&children, at, named, kind, source, between_doc_and_item);
-            // A `macro_rules!` is in scope by where it is written, and
-            // `#[macro_export]` or `#[macro_use]` carry it further: never by
-            // the module rule an item's visibility follows. A `pub` item
-            // inside a private inline module reaches as far as the modules
-            // around it let it, which the item alone does not say.
-            if node.rust_kind() != "macro_definition" && (prefix.is_empty() || !shared) {
-                symbol.reach = Some("module");
-            }
-            symbol.js_export = js_export(&attributes(&children[..at]), &path[path.len() - 1], kind, namespace, source);
-            held.push(symbol);
-        }
+        // The binding macros read the name as it is spelled.
+        let spelled = text_of(name, source);
+        let path: Vec<String> = prefix.iter().cloned().chain([unraw(spelled).to_string()]).collect();
+        let from = visible_from(node, source);
+        let leaves = if prefix.is_empty() { published(node, source) } else { from == Visible::Crate };
+        // A `macro_rules!` has no module path: it is named as written.
+        let is_macro = node.rust_kind() == "macro_definition";
+        let named = if is_macro { path[path.len() - 1].clone() } else { path.join("::") };
+        let mut symbol = declaration(&children, at, named, kind, source, between_doc_and_item);
+        symbol.reach = match (prefix.is_empty(), from != Visible::Inside) {
+            // It is in scope by where it is written, and `#[macro_export]` or
+            // `#[macro_use]` carry it further: never by the module rule an
+            // item's visibility follows.
+            _ if is_macro => None,
+            (true, _) | (false, false) => Some("module"),
+            (false, true) if open && leaves => Some("exported"),
+            // It reaches as far as the private modules around it let it,
+            // which the item alone does not say.
+            (false, true) => None,
+        };
+        symbol.js_export = js_export(&attributes(&children[..at]), spelled, kind, namespace, source);
+        held.push(symbol);
         if let Some(body) = (node.rust_kind() == "mod_item").then(|| node.child_by_field_name("body")).flatten() {
-            let namespace = napi_module(&attributes(&children[..at]), &path[path.len() - 1], source);
-            declared_in(body, source, &path, open && shared, namespace.as_deref(), held);
+            let namespace = napi_module(&attributes(&children[..at]), spelled, source);
+            declared_in(body, source, &path, open && leaves, namespace.as_deref(), held);
         }
     }
 }
@@ -165,13 +176,14 @@ fn between_doc_and_item(node: Node) -> bool {
 
 /// `prefix` is the inline-module path this block sits inside. `mod b;` inside
 /// `mod a { … }` is the file `a/b.rs`, so the nesting has to be carried down,
-/// and `self` and `super` in a `use` name that module, not the file.
-fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
+/// and `self` and `super` in a `use` name that module, not the file. `around` is
+/// the scope of the block it sits in.
+fn block(node: Node, source: &str, prefix: &[String], around: Option<&Scope>, held: &mut Gathering) {
     let top = prefix.is_empty();
     let children = named_children(node);
     let written = written_among(&children, source);
     let children = spliced(&children, &written);
-    let scope = scope_of(&children, source, prefix);
+    let scope = scope_of(&children, source, prefix, around);
     for (at, child) in children.iter().enumerate() {
         if child.rust_kind() == "ERROR" || child.is_missing() {
             held.broken = true;
@@ -180,7 +192,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
             "mod_item" => {
                 let Some(name) = child
                     .child_by_field_name("name")
-                    .map(|name| text_of(name, source).to_string())
+                    .map(|name| name_of(name, source).to_string())
                 else {
                     continue;
                 };
@@ -224,6 +236,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                                 guessed: false,
                                 item: false,
                                 binds: false,
+                                prefix: false,
                             },
                         );
                     }
@@ -233,7 +246,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                         // the name is carried instead (`rust.test.ts` todo).
                         let mut inner = prefix.to_vec();
                         inner.push(name.clone());
-                        block(body, source, &inner, held);
+                        block(body, source, &inner, Some(&scope), held);
                     }
                 }
 
@@ -254,10 +267,10 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                 };
                 let line = line_of(*child);
                 let shared = published(*child, source);
-                for (path, local, _) in used(argument, source, &[]) {
+                for (path, local, glob) in used(argument, source, &Written::default()) {
                     // A path that names the file itself, as `use super::*`
                     // in a `mod tests` does, asks for nothing.
-                    let path = anchored(&path, &scope).unwrap_or(path);
+                    let path = anchored(path, &scope);
                     if path == ["self"] {
                         continue;
                     }
@@ -283,6 +296,9 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             // A `use` may name a module, and is counted as it always was.
                             item: false,
                             binds: false,
+                            // `a::*` takes what is inside `a`, never an item `a`
+                            // beside the module.
+                            prefix: glob,
                         },
                     );
                     // `pub use` is a re-export, and is the only thing in Rust
@@ -291,9 +307,10 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                     // `inner::B`, which is no name of the file.
                     if shared && top {
                         held.exports.push(Export {
-                            exported: Some(local),
+                            // `pub use a::*` binds no name: every one `a` has.
+                            exported: (!glob).then_some(local),
                             from: Some(value),
-                            imported: Some(last),
+                            imported: Some(if glob { NAMESPACE_NAME.to_string() } else { last }),
                             type_only: false,
                             line,
                             ..Export::default()
@@ -311,7 +328,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                     Some(call) => called(call, source, &scope, &mut found),
                     None => qualified(*child, source, &scope, &mut found),
                 }
-                for Named { path, binding, line, item } in found {
+                for Named { path, binding, line, item, prefix } in found {
                     want(
                         held,
                         Request {
@@ -328,13 +345,14 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             guessed: true,
                             item,
                             binds: false,
+                            prefix,
                         },
                     );
                 }
                 if !top {
                     continue;
                 }
-                if let Some(name) = named(*child, source) {
+                if let Some(name) = named(*child).map(|name| name_of(name, source).to_string()) {
                     if published(*child, source) {
                         held.exports.push(Export {
                             exported: Some(name.clone()),
@@ -370,10 +388,15 @@ fn want(held: &mut Gathering, request: Request) {
     // Written beats guessed. One `mod order;` and one `use self::order::X` name
     // the same file, and the first is the one that can be a hole. A `use` beats
     // an item asked for by the same path: `use crate::graph;` imports the module
-    // a `crate::graph::reach()` also passes through.
-    let held_request = &held.requests[index];
-    if (held_request.guessed && !request.guessed) || (held_request.item && !request.item) {
-        held.requests[index] = request;
+    // a `crate::graph::reach()` also passes through, and that path whole beats
+    // what a longer one passes through.
+    let least = |request: &Request| (request.guessed, request.item, request.prefix);
+    let kept = &mut held.requests[index];
+    let other = if least(kept) > least(&request) { std::mem::replace(kept, request) } else { request };
+    // `use tiny::add` may take the module and `tiny::add(1)` takes the function
+    // beside it, so the call is asked for too.
+    if other.item && !other.prefix && !kept.item {
+        held.called.entry(other.value.clone()).or_insert(other);
     }
 }
 
@@ -389,24 +412,42 @@ pub(super) const ITEMS: [&str; 8] = [
     "static_item",
 ];
 
-fn named(node: Node, source: &str) -> Option<String> {
+fn named(node: Node) -> Option<Node> {
     if !ITEMS.contains(&node.rust_kind()) {
         return None;
     }
     node.child_by_field_name("name")
-        .map(|name| text_of(name, source).to_string())
 }
 
-/// Whether another file can name the item: any `pub`, `pub(crate)` and
-/// `pub(super)` among them, but not `pub(self)` or `pub(in self)`, which are
-/// no `pub` at all.
-fn published(node: Node, source: &str) -> bool {
+/// How far the visibility an item is written with lets it be named, before the
+/// modules around it are asked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Visible {
+    /// In its own module alone: no `pub`, or `pub(self)` and `pub(in self)`, which are none.
+    Inside,
+    /// Up to a module above it, by `pub(super)` or `pub(in a::b)`. Inside an
+    /// inline module that one may be this file's; at a file's top it is another's.
+    Above,
+    /// In the whole crate at least.
+    Crate,
+}
+
+fn visible_from(node: Node, source: &str) -> Visible {
     let mut cursor = node.walk();
-    let published = node
+    let written = node
         .named_children(&mut cursor)
-        .filter(|child| child.rust_kind() == "visibility_modifier")
-        .any(|modifier| !matches!(visibility(modifier, source).as_str(), "pub(self)" | "pub(inself)"));
-    published
+        .find(|child| child.rust_kind() == "visibility_modifier")
+        .map(|modifier| visibility(modifier, source));
+    match written.as_deref() {
+        None | Some("pub(self)" | "pub(inself)") => Visible::Inside,
+        Some("pub" | "pub(crate)" | "pub(incrate)") => Visible::Crate,
+        Some(_) => Visible::Above,
+    }
+}
+
+/// Whether another file can name an item written at a file's top.
+fn published(node: Node, source: &str) -> bool {
+    visible_from(node, source) != Visible::Inside
 }
 
 /// The filename in `#[path = "other.rs"]`, when `node` is that attribute.

@@ -37,6 +37,7 @@ import { noteABusyIndex, withIndexLock } from './index-lock.js';
 import { heldToLeftOut, laidProbes } from './commit-runs.js';
 import { landRun } from './landing.js';
 import { configuredWorkers } from './machine.js';
+import { selectionLeftFilesOut } from './jest-selection.js';
 import { readMachine } from './machine-read.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
@@ -139,6 +140,9 @@ class JestCoverageReporter {
   /** Where Jest runs from, so where its own packages are found. */
   readonly #rootDir: string | undefined;
 
+  /** Whether this run is one shard, which leaves the other shards' files out of its record. */
+  readonly #sharded: boolean;
+
   constructor(
     globalConfig: { readonly rootDir?: string; readonly shard?: unknown; readonly testNamePattern?: string; readonly maxWorkers?: unknown } | undefined,
     config: JestReporterConfig,
@@ -148,8 +152,8 @@ class JestCoverageReporter {
     this.#workers = configuredWorkers(globalConfig?.maxWorkers);
     this.#named = (globalConfig?.testNamePattern ?? '') !== '';
     const selected = 'selected' in config && config.selected === true;
-    const sharded = globalConfig?.shard != null;
-    this.#alone = recordsAlone(sharded, selected, 'coverageFile' in config && readsHanded(sharded, config.root, config.coverageFile));
+    this.#sharded = globalConfig?.shard != null;
+    this.#alone = recordsAlone(this.#sharded, selected, 'coverageFile' in config && readsHanded(this.#sharded, config.root, config.coverageFile));
   }
 
   onTestFileResult(test: JestTest): void {
@@ -295,7 +299,9 @@ class JestCoverageReporter {
       // onto nothing. A no-op in the primary checkout and after the first run,
       // and not asked by a shard that is a part of one whole run.
       await prepareRecord(lock, root, laidProbes(current), { alone: this.#alone });
-      const laid = await heldToLeftOut(coverageFile, current, cases, leftOut);
+      // TODO: a file named on the command line leaves the others out as well, and is not read here; only Vitest's sequencer reads one.
+      const part = this.#sharded || selectionLeftFilesOut() ? { part: true as const } : {};
+      const laid = await heldToLeftOut(coverageFile, { ...current, ...part }, cases, leftOut);
       await landRun(coverageFile, laid.current, root, laid.cases);
       markCheckout(repositoryRoot(root));
     });

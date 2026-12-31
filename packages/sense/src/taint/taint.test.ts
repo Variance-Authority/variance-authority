@@ -137,42 +137,13 @@ describe('a static taint table', () => {
     expect(result.additions.size).toBe(0);
   });
 
-  it('resolves direct implementations and leaves package retries unresolved without the native addon', async () => {
-    const at = await mkdtemp(join(tmpdir(), 'variance-taint-portable-'));
+  it('refuses an added import it cannot place without the native addon', async () => {
     const scanner = vi.spyOn(addon, 'native').mockReturnValue(undefined);
     try {
-      await write(at, 'package.json', JSON.stringify({
-        name: 'fixture', imports: { '#direct': './direct.js' },
-        exports: {
-          './choice': { source: './types.d.css.ts', browser: './browser.js', default: './server.js' },
-          './project': { editor: './types.d.css.ts', browser: './browser.js', import: './server.js' },
-          './conditional': { workspace: './browser.js' },
-          './invalid': { workspace: './browser.js', browser: '../invalid.js', import: '../invalid.js', default: './server.js' },
-        },
-      }));
-      await write(at, 'tsconfig.json', JSON.stringify({ compilerOptions: { paths: { '#direct': ['./types.d.css.ts'] }, customConditions: ['workspace', 'editor', 'browser'] } }));
-      for (const file of ['add.ts', 'cut.ts', 'direct.js', 'browser.js', 'server.js', 'types.d.css.ts']) await write(at, file, 'export {};');
-      const manual = taintTable('manual', {
-        'add.ts': { '+': ['#direct', 'fixture/choice', 'fixture/invalid'] }, 'cut.ts': { '-': ['fixture/choice', 'fixture/invalid'] },
-      });
-      const result = await taintRecords([{ file: 'add.ts' }, { file: 'cut.ts' }], [manual], {
-        root: at, tsconfig: join(at, 'tsconfig.json'), conditionNames: ['source', 'browser'],
-      });
-      expect.soft(result.records[0]?.unresolved).toEqual(['fixture/choice', 'fixture/invalid']);
-      expect.soft(result.additions.get('add.ts')).toEqual(['direct.js']);
-      expect(result.shadows.size).toBe(0);
-      const project = taintTable('project', { 'add.ts': { '+': ['#direct', 'fixture/project'] }, 'cut.ts': { '-': ['fixture/project'] } });
-      const inherited = await taintRecords([{ file: 'add.ts' }, { file: 'cut.ts' }], [project], { root: at, tsconfig: join(at, 'tsconfig.json') });
-      expect.soft(inherited.records[0]?.unresolved).toEqual(['fixture/project']);
-      expect.soft(inherited.additions.get('add.ts')).toEqual(['direct.js']);
-      expect.soft(inherited.shadows.size).toBe(0);
-      const auto = taintTable('auto', { 'add.ts': { '+': ['#direct', 'fixture/conditional', 'fixture/invalid'] } });
-      const automatic = await taintRecords([{ file: 'add.ts' }], [auto], { root: at });
-      expect(automatic.additions.get('add.ts')).toEqual(['direct.js']);
-      expect(automatic.records[0]?.unresolved).toEqual(['fixture/conditional', 'fixture/invalid']);
+      const taint = taintTable('hand', { 'src/relay.ts': { '+': ['./api'] } });
+      await expect(taintRecords([{ file: 'src/relay.ts' }], [taint], { root })).rejects.toThrow('a path is read by the native scanner');
     } finally {
       scanner.mockRestore();
-      await rm(at, { recursive: true, force: true });
     }
   });
 

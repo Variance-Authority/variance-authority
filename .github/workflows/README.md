@@ -68,8 +68,8 @@ git-LFS, on the install and build it already paid for, and `tribunal-service`
 deploys this commit's review service to workers.dev and pushes the build to it.
 That one needs the `CLOUDFLARE_API_TOKEN` secret and fails without it.
 
-`check.yml` runs one job per harness — the repository's rules, with the carry
-contract as one of their steps, the timed measurements, and the vitest suite —
+`check.yml` runs one job per harness — the repository's rules, with the timed
+measurements and the carry contract among their steps, and the vitest suite —
 and a `check` job that turns their results into the one check a branch rule
 names. In a merge group `plan` and `queue`
 replace the harness jobs, and `check` still runs, reading only their results.
@@ -159,9 +159,11 @@ what each one needs:
   accepts what `main` renders.
 - **git**, the `variance` job's second run, skips the cache and turns on the
   action's `commit-baselines` for a dispatch with `accept` on a pull request's
-  branch, which is what a dispatch checks out. That run stays red, because it found
-  the change it then committed. The push starts the run that checks the new
-  commit, which is why the token has to be one whose push starts a workflow.
+  branch, which is what a dispatch checks out. That run is green when what it accepted
+  renders the same way again, and it commits when it is red too. The push starts
+  the run that checks the new commit. With `GITHUB_TOKEN` that run is held until
+  somebody with write access starts it; set `VARIANCE_PUSH_TOKEN` and it starts
+  by itself.
   On `main` a change is a warning, since the images merged with the code. For
   `lfs`, install git-lfs in a step before the checkout, leave the checkout's
   `lfs` off, and run `git lfs install --local --skip-smudge` after it: the run
@@ -231,7 +233,7 @@ did.
 ## The pictures in the comment
 
 The comment shows the leading cause's change on its first screen, and each
-further cause's inside its fold. A change is one picture at its own size: each
+further cause's inside its fold, a subject once. A change is one picture at its own size: each
 of the largest changed regions with the rows around it, as before, after and the
 difference, top to bottom. A subject with no region to crop shows its whole
 before and after instead. The action pushes those images from the report to
@@ -356,9 +358,8 @@ renders, and a control that changes nothing any subject reaches. It proves:
 - the change's `variance` check is red because a change needs review, and the
   docket names the changed subject;
 - the control is green and nothing is pushed to it;
-- on `example-storybook`, the "What this change might do" and test evidence
-  comments name the one test that covers the changed file, and the test run
-  selected only it;
+- on `example-storybook`, the test evidence comment names the one test that ran
+  the changed file, and the test run selected only it;
 - on `example-tribunal`, the deployment holds exactly one build for the
   change's branch, listing the four changed product-card subjects;
 - after the tick on `example-storybook` and the dispatch on

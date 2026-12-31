@@ -40,8 +40,8 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::{Node, Tree, TreeCursor};
 
 use super::rust::{call_of, spliced, written_among, ITEMS};
-use super::rust_paths::{binding, used};
-use super::{line_of, text_of, Children, RustKind};
+use super::rust_paths::{binding, name_of, used, Written};
+use super::{line_of, Children, RustKind};
 use crate::help_own_uses::OwnUse;
 use crate::order::code_unit;
 
@@ -99,7 +99,7 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
     for child in spliced(&top, &written) {
         if child.rust_kind() == "use_declaration" {
             let Some(argument) = child.child_by_field_name("argument") else { continue };
-            imports.extend(used(argument, source, &[]).into_iter().filter_map(|(path, local, glob)| binding(&path, local, glob)));
+            imports.extend(used(argument, source, &Written::default()).into_iter().filter_map(|(path, local, glob)| binding(&path.segments, local, glob)));
             continue;
         }
         for (space, name) in item_names(child, source) {
@@ -122,7 +122,7 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
 
 /// The names an item binds where it is written, each in its namespace.
 fn item_names(node: Node, source: &str) -> Vec<(Space, String)> {
-    let name = |field: &str| node.child_by_field_name(field).map(|name| text_of(name, source).to_string());
+    let name = |field: &str| node.child_by_field_name(field).map(|name| name_of(name, source).to_string());
     let kind = node.rust_kind();
     let spaces: &[Space] = match kind {
         "function_item" | "const_item" | "static_item" => &[Space::Value],
@@ -141,7 +141,7 @@ fn item_names(node: Node, source: &str) -> Vec<(Space, String)> {
 
 impl<'a> Walker<'a> {
     fn text(&self, node: Node) -> &'a str {
-        text_of(node, self.source)
+        name_of(node, self.source)
     }
 
     /// Call `visit` with every named child of `node` and the field it sits in, in order.
@@ -236,7 +236,8 @@ impl<'a> Walker<'a> {
     /// recorded under that name.
     fn imports(&mut self, node: Node, depth: usize) {
         let Some(argument) = node.child_by_field_name("argument") else { return };
-        for (path, local, glob) in used(argument, self.source, &[]) {
+        for (path, local, glob) in used(argument, self.source, &Written::default()) {
+            let path = path.segments;
             // The segments that reach the file's own scope from this module:
             // `self` at the top, one `super` per inline module below it.
             let reach = if depth == 0 {

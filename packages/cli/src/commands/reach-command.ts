@@ -58,7 +58,7 @@ import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import { affectedFiles, refused } from './reach.js';
 import { listed, many } from './prose-counts.js';
-import { relationsFor } from './source-graph.js';
+import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { changedSince, diffPoint, movedSince } from './since.js';
 
 /** How the file list is written. `plain` is what a pipe wants. */
@@ -106,6 +106,8 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
     throw new OperatorError(`nothing has changed since \`${request.since}\`; there is nothing to walk from`);
   }
 
+  // One it could not update is still walked, but no edit is read against it: it may lack what a new import loads.
+  const older = await indexUpToCheckout(request.cwd, undefined, !request.noGit);
   const relations = await relationsFor(request.cwd, ['.'], [], [], request.noGit);
   const { READABLE } = await import('@variance-authority/sense/names');
 
@@ -135,7 +137,7 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
 
   const movedExports = request.wholeFiles
     ? undefined
-    : ((await movedSince(point, readable)) ?? new Map<string, readonly string[]>());
+    : ((await movedSince(point, readable, older === undefined ? relations : undefined)) ?? new Map<string, readonly string[]>());
   const quiet = movedExports && readable.filter((file) => movedExports.get(file)?.length === 0);
   const reach = affectedFiles(relations, readable, ['.'], [], movedExports);
   if (refused(reach)) throw stops(reach.whole);

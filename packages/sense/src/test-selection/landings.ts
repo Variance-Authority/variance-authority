@@ -53,6 +53,8 @@ export type RanTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
   /** The machine each test file ran on, where the run names one: a fold of shards can name two. */
   readonly machines?: (file: string) => Machine | undefined;
   readonly storyRun?: string;
+  /** It left test files of the suite out, as its seam knew it (`RunCoverage`). */
+  readonly part?: true;
 };
 
 /** What a run observed: the files it finished, and the ones it ran in part with the cases it laid of them. */

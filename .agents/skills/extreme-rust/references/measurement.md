@@ -14,11 +14,29 @@ Time the real invocation and record stage start/end times on a common clock, pro
 
 If calls grow with *all* files on a small edit, trace one path twice: who enumerated it, who queried it again, and which metadata field each consumer needed. Try passing the listing or metadata already obtained at the same snapshot. Count avoided calls and compare the resulting paths, types, missing entries and error handling with a fresh walk. A directory entry cannot establish every property a later stat checks. If repeat calls are genuinely needed, sweep bounded concurrency against single-worker wall time and call counts on the target filesystem.
 
-**A small change triggers a whole fold or rebuild.** Find the first predicate that invalidated the previous result. Count inputs that changed, outputs that depend on them, and outputs actually recomputed. Re-derive just the facts the changed inputs can affect and carry the rest. When dependency attribution is too coarse, recheck the cheaper upstream facts for all candidates and rebuild only where those facts differ. Compare the incremental result with a fresh build after an edit, deletion and a change to a previously absent input. Measure the same transition again; record avoided work and wall time through the last consumer.
+**A small change triggers a whole fold or rebuild.** Find the first predicate that invalidated the previous result. Count inputs that changed, outputs that depend on them, and outputs actually recomputed. Re-derive just the facts the changed inputs can affect and carry the rest. When dependency attribution is too coarse, recheck the cheaper upstream facts for all candidates and rebuild only where those facts differ. Compare the incremental result with a fresh build after an edit, a deletion, a rename and a change to a previously absent input. Measure the same transition again; record avoided work and wall time through the last consumer.
 
 **A child produces a byte stream.** Capture its bytes once. Compare three runs: the producer drained to a sink, the real consumer replaying the captured bytes from memory through its normal implementation, and the original pipeline. Preserve delimiters, byte order, malformed inputs and output consumption. Draining changes backpressure and replay removes pipe waits, so use the first two as attribution probes; subtracting their times does not recover overlapped pipeline stages. Compare any proposed scanner with the deployed byte-search routine. If the producer owns most of the delay, look for a repeated invocation or an existing listing to carry.
 
 **A handoff looks expensive because its payload is large.** Measure from the start of sending until the receiver has a usable result, including decode and queueing. Compare it with the work the receiver would otherwise repeat. For a serial 80 ms handoff in a 20 s job, even a free transfer saves at most 0.4% at the same schedule. If it replaces a second multi-second walk, keep the transfer and verify that the second walk disappeared. Only investigate serialization throughput when its measured contribution can meet the objective.
+
+## Scaling
+
+One size gives a speed. Several sizes show which variable the cost follows. Vary one at a time:
+
+| Hold fixed | Double, three times or more | A passing result |
+| --- | --- | --- |
+| the change and the answer | the repository | each counter grows as the design predicts: flat, or by a step per doubling for a `log` lookup; a stage declared linear stays within budget at the largest supported size |
+| the repository | the change | cost follows the change and what it affects, clustered and scattered |
+| the total number of edges | the largest single degree | no step multiplies the hub by its depth |
+| the input | workers | speedup until a named limit: cores, bandwidth or a lock |
+| the input | the memory limit | no slowdown at the budget, and a gradual one below it |
+
+Compute the exponent from three doubled sizes, as the `variance-authority` skill's `references/superlinear.md`, "Confirm it", describes; it cancels the fixed cost and works for times and counters too. When a step does not grow beyond the noise, the cost is flat and the formula has no answer. Look at every interval: a jump in one of them is a cache, memory or file-descriptor limit.
+
+Record work counters beside each time: files opened, bytes read, entries visited, blocks decoded, allocations. A counter shows growth before the timer can. For a CI gate, follow "A benchmark that gates counts" in `.agents/references/positions.md`.
+
+Use the same generator at every size, such as `packages/sense/scripts/distill-corpus.mjs` with `--scale` and `--hub`, and check its shape against a real input: degree distribution, duplication, path length and the largest hub. Two different repositories are two shapes, not two points on one curve. Never multiply a small project's rate up to a large one; mark an extrapolation as one.
 
 ## Benchmark design
 

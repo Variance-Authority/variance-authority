@@ -65,28 +65,34 @@ export function leadBlocks(
           // zero findings over it would be the tool inventing the reassurance.
           `${title} — this run cannot claim a clean result`;
 
-  const [first] = docket.causes;
-  const picture =
-    first !== undefined && first.namedIn > 0 && first.subjects[0] !== undefined
-      ? pictures(first.subjects[0])
-      : undefined;
+  const lost = options.lostBaselines;
+  const subject = leadSubject(docket);
+  const picture = subject === undefined ? undefined : pictures(subject);
 
   return [
     heading,
-    ...leadLine(docket),
+    ...(lost === undefined ? [] : [lost]),
+    ...leadLine(docket, lost !== undefined),
     ...(picture === undefined ? [] : [picture]),
     ...footerBlocks(options, docket.promotable > 0),
   ];
 }
 
+/** The subject pictured above the fold, absent when the run named no cause to lead with. */
+export function leadSubject(docket: Docket): string | undefined {
+  const [first] = docket.causes;
+  return first !== undefined && first.namedIn > 0 ? first.subjects[0] : undefined;
+}
+
 /**
  * The first cause, in the voice the docket gives it, or the first reason nothing
- * could be compared.
+ * could be compared. With `lost`, the line above already says why a `new`
+ * subject was not, so that reason is left to the fold.
  *
  * An entry the semantic tier did not name is left out rather than printed here:
  * "the largest region" is a size, and a size on the first line reads as a cause.
  */
-function leadLine(docket: Docket): readonly string[] {
+function leadLine(docket: Docket, lost: boolean): readonly string[] {
   const [first] = docket.causes;
   if (first !== undefined && first.namedIn > 0) {
     const label = first.named ? code(first.label) : first.label;
@@ -95,7 +101,7 @@ function leadLine(docket: Docket): readonly string[] {
       docket.causes.length > 1 ? `, and ${count(docket.causes.length - 1, 'more cause')}` : '';
     return [`Cause: **${label}**${at}${more}`];
   }
-  const [group] = docket.withoutCause;
+  const group = docket.withoutCause.find(({ verdict }) => !lost || verdict !== 'new');
   if (group !== undefined) {
     return [`**${group.verdict}** — ${count(group.subjects.length, 'subject')}: ${group.because}`];
   }

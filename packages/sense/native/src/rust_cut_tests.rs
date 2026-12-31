@@ -130,3 +130,25 @@ fn a_loop_a_loop_evaluates_once_is_a_region_of_its_own() {
     let paths: Vec<_> = cut(source).expect("parses").blocks.iter().map(|b| (b.owner, b.path.clone())).collect();
     assert_eq!(paths, [(None, "module"), (Some(0), "entry"), (Some(1), "loop#0/body"), (Some(1), "while#0/body")].map(|(owner, path)| (owner, path.to_owned())));
 }
+
+/// `ask` prints `one` for `fn r#one`, and rustc's symbol for it holds no prefix either, so a region is found by both.
+#[test]
+fn a_region_has_the_name_without_its_raw_prefix() {
+    let raw = "mod r#gen {
+    fn r#one(xs: &[i32]) { let r#held = |x: i32| x; xs.iter().r#each(|x| r#held(*x)); r#go(|| 1); r#gen::r#run(|| 1); }
+}
+impl r#gen::r#Type { fn a() {} }
+impl r#As<r#deep::B> for r#Type { fn b() {} }
+";
+    let names = |source: &str| cut(source).expect("parses").blocks.into_iter().map(|block| block.name).collect::<Vec<_>>();
+    let found = names(raw);
+    assert_eq!(found, names(&raw.replace("r#", "")));
+    assert!(found.contains(&"gen/one".to_owned()), "{found:?}");
+}
+
+#[test]
+fn a_raw_string_in_the_type_of_an_impl_keeps_its_prefix() {
+    let out = cut("impl r#Held<{ len(r#\"a\"#) }> { fn a() {} }\n").expect("parses");
+    let names: Vec<_> = out.blocks.iter().map(|block| block.name.as_str()).collect();
+    assert!(names.contains(&"Held<{ len(r#\"a\"#) }>/a"), "{names:?}");
+}

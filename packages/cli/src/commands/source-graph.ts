@@ -24,13 +24,14 @@ import {
   withChangedMatches,
 } from '@variance-authority/sense/published';
 import { runGraphOf, taintFile } from '@variance-authority/sense/taint';
-import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { sourceIndexPath, type SourceTree } from '@variance-authority/sense/source-index';
 import { isCI } from 'ci-info';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { indexOf } from './affected.js';
 import { installedDepends } from './installed.js';
 import { fetchFromMainline } from './source-index-share.js';
+import { treeAt } from './source-tree.js';
 
 /**
  * The component index, from the directories the config names.
@@ -63,13 +64,25 @@ export function sourceFiles(root: string, dirs: readonly string[]): readonly str
  * checkout's one source index, so a run that selects pays for the diff once.
  *
  * A missing index is refused in CI (`ci-info`), naming the step the pipeline
- * lacks, and built once on a workstation, said on stderr. `variance select`
- * brings it up to the checkout first ({@link indexUpToCheckout}), in CI too.
+ * lacks, and built once on a workstation, said on stderr. `select` and `reach`
+ * bring it up to the checkout first ({@link indexUpToCheckout}), in CI too.
  * `--no-git` has that local build read bytes from the working tree instead of
  * Git's object store, and changes nothing about what is read.
  */
 export async function relationsFor(...asked: Parameters<typeof sourceGraphFor>): Promise<Relations> {
   return (await sourceGraphFor(...asked)).relations;
+}
+
+/** The whole checkout's imports: as the graph a reference is resolved in, and as the tree the addon walks. */
+export interface CheckoutImports {
+  readonly relations: Relations;
+  /** Drawn when asked for, off the index that reading the graph brought up to the checkout. */
+  tree(): Promise<SourceTree>;
+}
+
+export async function importsOf(root: string): Promise<CheckoutImports> {
+  const relations = await relationsFor(root, ['.'], [], []);
+  return { relations, tree: () => treeAt(root) };
 }
 
 /** The graph {@link relationsFor} reads, and the files the index read source in to build it: a node the graph holds is not one, since an import of a file nothing reads is a node too. */

@@ -237,7 +237,7 @@ fn module(manifest: &str, bytes: &[u8]) -> Option<Package> {
 /// Every path in `paths` given its package, reading each tracked manifest
 /// under `root` once. A directory holding two is named by the first that
 /// names a package, in [`MANIFESTS`] order. A manifest under a directory the index
-/// scan declines even where git lists it (`crate::path::excluded_when_listed`)
+/// scan declines even where git lists it (`crate::repo_path::in_declined`)
 /// is a copy or an output, not a package, and names nothing.
 pub(crate) fn owners<'a>(root: &str, paths: &'a [String]) -> Owners<'a> {
     // A manifest that does not read, or declares no package, defers to the nearest above it.
@@ -346,7 +346,7 @@ pub(crate) fn is_manifest(path: &str) -> bool {
 /// Whether a manifest at `path` may name a package: no directory above
 /// it is one the index scan declines.
 pub(crate) fn is_package(path: &str) -> bool {
-    !parent(path).split('/').any(crate::path::excluded_when_listed)
+    !crate::repo_path::in_declined(path)
 }
 
 /// A directory's package: its own manifest's, or its parent's answer.

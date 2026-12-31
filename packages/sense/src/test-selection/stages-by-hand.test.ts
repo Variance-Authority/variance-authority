@@ -159,6 +159,16 @@ describe('the stages asked by hand', () => {
     expect(byHand(view, changeOfFiles([THEME]), options)).toEqual([PAINTING, DECLARING].sort());
   });
 
+  it('charges a measured file by its lines and a rowless one by its importers when the edit does not parse, and says so', () => {
+    const halfway = changeOfDiff(body.replace('value + value;', 'value + (;') + helper.replace('exports = 2;', 'exports = (;'));
+    const options: Asked = { sourceAt, relations };
+    const composed = narrowByChangeFromView(view(), halfway, options);
+
+    expect(composed.readings).toEqual([{ file: SOURCE, unread: 'parse' }, { file: HELPER, unread: 'parse' }]);
+    expect(composed.entered).toEqual([ENTERING, DECLARING, IMPORTING].sort());
+    expect(byHand(view, halfway, options)).toEqual(composed.entered);
+  });
+
   it('reads the precondition table once composed, and once for each stage that reads it by hand', () => {
     const change = both(changeOfDiff(body + helper + generated), changeOfFiles([THEME, LONE]));
     const options: Asked = { sourceAt, relations, ignore: [GENERATED, '**/*.css'] };

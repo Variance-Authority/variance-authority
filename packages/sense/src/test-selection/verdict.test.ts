@@ -1,5 +1,7 @@
+import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import { native, nativeAvailable } from '../addon.js';
+import { settledVerdict } from './effects.js';
 
 /**
  * The verdict the addon gives one file from its two texts, asked directly.
@@ -7,9 +9,12 @@ import { native, nativeAvailable } from '../addon.js';
  * Each case is an edit whose effect at runtime is known, and the verdict it
  * must not be read below: an edit that changes what runs is never `none`, one
  * that changes what the module does as it loads is `load`.
+ *
+ * The graph holds the file alone, so what a new import loads is looked up and declares nothing.
  */
 
-const verdictOf = (before: string, after: string) => native()!.moduleVerdict!('src/store.ts', before, after);
+const NOTHING_DECLARED = relationsOfFiles([{ file: 'src/store.ts', edges: [] }]);
+const verdictOf = (before: string, after: string) => settledVerdict('/nowhere', NOTHING_DECLARED, 'src/store.ts', before, after);
 
 describe.runIf(nativeAvailable())('a module verdict', () => {
   it('reads a changed member of a `const` enum as what the module runs as it loads', () => {
@@ -67,6 +72,43 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
     const after = "import { clamp } from './limits';\nimport { wrap } from './wrap';\nexport const f = () => wrap(clamp(1));\n";
     expect(verdictOf(before, after)).toMatchObject({ kind: 'bodies', imported: ['./wrap'] });
     expect(verdictOf(after, before)).toMatchObject({ kind: 'bodies', imported: ['./wrap'] });
+  });
+
+  describe('a re-export', () => {
+    const before = "export { a } from './a.js';\n";
+
+    it.each([
+      ['a name', "export { b } from './b.js';\n", 'b'],
+      ['a renamed name', "export { c as b } from './b.js';\n", 'b'],
+      ['a namespace under a name', "export * as b from './b.js';\n", 'b'],
+    ])('of %s moves that export, and names the source for its package to answer', (_, line, name) => {
+      expect(verdictOf(before, before + line)).toMatchObject({
+        kind: 'values', names: [], exports: [name], gone: [], imported: ['./b.js'],
+      });
+      expect(verdictOf(before + line, before)).toMatchObject({
+        kind: 'values', names: [], exports: [name], gone: [name], imported: ['./b.js'],
+      });
+    });
+
+    it('taken from another module moves that export, and names both sources', () => {
+      expect(verdictOf(before, before.replace('./a.js', './b.js'))).toMatchObject({
+        kind: 'values', names: [], exports: ['a'], gone: [], imported: ['./a.js', './b.js'],
+      });
+    });
+
+    it('of one more name from the same module names no source', () => {
+      expect(verdictOf(before, before.replace('{ a }', '{ a, b }'))).toMatchObject({
+        kind: 'values', exports: ['b'], imported: [],
+      });
+    });
+
+    it.each([
+      ['every name, which the text does not list', "export * from './b.js';\n"],
+      ['no name, which is there for what loading it does', "export {} from './b.js';\n"],
+    ])('of %s is load', (_, line) => {
+      expect(verdictOf(before, before + line)?.kind).toBe('load');
+      expect(verdictOf(before + line, before)?.kind).toBe('load');
+    });
   });
 
   describe('a specifier no text holds', () => {
@@ -141,7 +183,7 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
   });
 
   describe('a comment that sets a JSX pragma', () => {
-    const view = (before: string, after: string) => native()!.moduleVerdict!('src/view.tsx', before, after);
+    const view = (before: string, after: string) => settledVerdict(undefined, undefined, 'src/view.tsx', before, after);
     const body = 'export const View = () => <div />;\n';
 
     it('reads a changed import source as load, because the compiler imports the runtime from it', () => {
@@ -164,7 +206,7 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
     });
 
     it('reads JSX in a `.js` file, where the extension alone leaves it off', () => {
-      expect(native()!.moduleVerdict!('src/view.js', body, `// The view.\n${body}`)?.kind).toBe('none');
+      expect(settledVerdict(undefined, undefined, 'src/view.js', body, `// The view.\n${body}`)?.kind).toBe('none');
     });
   });
 
@@ -202,6 +244,11 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
     it('moves what reads a `let` that a changed function may write', () => {
       const state = 'let count = 0;\nexport function bump() {\n  count += 1;\n}\nexport function read() {\n  return count;\n}\nexport function name() {\n  return "n";\n}\n';
       expect(verdictOf(state, state.replace('+= 1', '+= 2'))?.moved).toEqual(['bump', 'read']);
+    });
+
+    it('moves a `let` that a function writes from a parameter spelled like the binding that changed', () => {
+      const state = 'export let held = 0;\nconst LIMIT = 1;\nfunction set(LIMIT) { held = LIMIT; return true; }\nexport const ready = set(LIMIT);\nexport const idle = () => 0;\n';
+      expect(verdictOf(state, state.replace('= 1', '= 2'))?.moved).toEqual(['held', 'ready']);
     });
   });
 });

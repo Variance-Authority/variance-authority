@@ -148,6 +148,7 @@ fn want(requests: &mut Vec<Request>, seen: &mut HashSet<String>, value: &str, lo
         guessed: true,
         item: false,
         binds: false,
+        prefix: false,
     });
 }
 

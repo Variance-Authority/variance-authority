@@ -1,6 +1,6 @@
 // compass: variance-authority/runtime/attention
-import type { Relations } from '@variance-authority/core/relate';
 import { readDistillRecords, type DistillRecords, type NativeDistillScope } from '@variance-authority/sense/distill';
+import type { SourceTree } from '@variance-authority/sense/source-index';
 import { withheldOf } from './file.js';
 import { importOf, SHARED, UNSEEN } from './own.js';
 import { formatPairs, pairOf, type PackagePair } from './pairs.js';
@@ -20,9 +20,9 @@ export interface ScopeDistillInput {
   readonly records: readonly ScopeRecord[];
   /** Declared suites with no record to read, named so a reading of every suite does not pass for one of all. */
   readonly unrecorded?: readonly string[];
-  /** As {@link FileDistillInput.relations}: given, each spill is the import that brought its modules in. */
-  readonly relations?: Relations;
-  /** The checkout the packages are read in, from its source index where one stands and from their manifests where none does. Given with `relations`, what the imports bring in is also summed by the packages it crosses between. */
+  /** As {@link FileDistillInput.tree}: given, each spill is the import that brought its modules in. */
+  readonly tree?: SourceTree;
+  /** The checkout the packages are read in, from its source index where one stands and from their manifests where none does. Given with `tree`, what the imports bring in is also summed by the packages it crosses between. */
   readonly root?: string;
 }
 
@@ -65,7 +65,7 @@ export interface ScopeDistillation {
   readonly lines: number;
   /** Imports heaviest first, then the shared and the unseen; with no file graph given, modules heaviest first. */
   readonly spills: readonly Spill[];
-  /** What the imports brought in across two packages, summed by the two, heaviest first; empty when nothing did. Absent when no `relations` or no `root` was given, so it was not read. */
+  /** What the imports brought in across two packages, summed by the two, heaviest first; empty when nothing did. Absent when no `tree` or no `root` was given, so it was not read. */
   readonly pairs?: readonly PackagePair[];
   /** Where the scope's worker time went, phase by phase. Absent when no test file of it reported its phases. */
   readonly time?: ScopeTime;
@@ -83,7 +83,7 @@ function recordsOf(records: readonly ScopeRecord[]): DistillRecords {
 /** Each test file of the scope read on its own, record by record; refuses a scope that holds none. */
 function scopeOf(input: ScopeDistillInput): { readonly within?: string; readonly scope: NativeDistillScope } {
   const within = input.within === undefined ? undefined : directoryOf(input.within);
-  const scope = recordsOf(input.records).scope(within, input.relations, input.root);
+  const scope = recordsOf(input.records).scope(within, input.tree, input.root);
   if (scope.readings.file.length === 0) {
     throw new Error(within === undefined ? 'The record holds no test file.' : `The record holds no test file under \`${within}\`.`);
   }
@@ -169,7 +169,7 @@ export function distillScope(input: ScopeDistillInput): ScopeDistillation {
     loads: scope.loads,
     lines: scope.lines,
     spills,
-    ...(input.relations === undefined || input.root === undefined ? {} : { pairs: scope.pairs.map(pairOf) }),
+    ...(input.tree === undefined || input.root === undefined ? {} : { pairs: scope.pairs.map(pairOf) }),
     ...timeOf(input.records, timed),
   };
 }

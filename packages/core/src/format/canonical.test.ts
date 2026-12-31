@@ -147,3 +147,43 @@ describe('propsDigest', () => {
     );
   });
 });
+
+describe('a prop holding an object Vue marked', () => {
+  /** A rendered node as Vue marks one: it holds the element, the instance and the app. */
+  const vnode = (type: unknown, el: object) => ({ __v_isVNode: true, __v_skip: true, type, el });
+
+  it('names a component that was passed as a value, so that the checkout it was built in does not reach the digest', () => {
+    const icon = (root: string, name = 'Star') => ({ __name: name, __file: `${root}/src/${name}.vue`, setup: () => {} });
+    const held = propsDigest({ icon: icon('/home/a') });
+    expect(propsDigest({ icon: icon('/builds/b') })).toBe(held);
+    expect(propsDigest({ icon: icon('/home/a', 'Moon') })).not.toBe(held);
+  });
+
+  it('digests a rendered node as its type, not as the page it was mounted into', () => {
+    const held = propsDigest({ icon: vnode({ name: 'Star' }, { mounted: 1 }) });
+    expect(propsDigest({ icon: vnode({ name: 'Star' }, { mounted: 2 }) })).toBe(held);
+    expect(propsDigest({ icon: vnode({ __name: 'Moon' }, { mounted: 1 }) })).not.toBe(held);
+    expect(propsDigest({ icon: vnode('svg', { mounted: 1 }) })).not.toBe(held);
+  });
+
+  it('digests a ref as the value it holds, not as the effects that read it', () => {
+    const ref = (value: unknown, version: number) => ({ __v_isRef: true, _value: value, dep: { version } });
+    expect(propsDigest({ open: ref(true, 1) })).toBe(propsDigest({ open: ref(true, 2) }));
+    expect(propsDigest({ open: ref(true, 1) })).not.toBe(propsDigest({ open: ref(false, 1) }));
+  });
+
+  it('digests what the application marked raw as it digests any other object', () => {
+    const raw = (icon: string) => Object.defineProperty({ icon }, '__v_skip', { value: true });
+    expect(propsDigest({ of: raw('star') })).not.toBe(propsDigest({ of: raw('moon') }));
+    expect(propsDigest({ of: raw('star') })).toBe(propsDigest({ of: { icon: 'star' } }));
+  });
+
+  it('names a component instance, whatever application it reaches', () => {
+    const instance = (name: string, app: object) => ({ vnode: vnode({ name }, app), type: { name }, app });
+    const exposed = (name: string, app: object) => ({ __v_skip: true, $: instance(name, app), _: app });
+    for (const held of [instance, exposed]) {
+      expect(propsDigest({ on: held('Map', { a: 1 }) })).toBe(propsDigest({ on: held('Map', { a: 2 }) }));
+      expect(propsDigest({ on: held('Map', {}) })).not.toBe(propsDigest({ on: held('List', {}) }));
+    }
+  });
+});

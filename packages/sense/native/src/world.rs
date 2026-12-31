@@ -34,9 +34,15 @@ pub(crate) struct World<'a> {
     texting: Option<Texting<'a>>,
     sorted: OnceLock<Vec<&'a str>>,
     python: OnceLock<crate::source_roots::SourceRoots>,
-    rust: OnceLock<crate::resolve_rust::Index>,
+    rust: OnceLock<crate::rust_reexports::Reexports>,
     swift: OnceLock<crate::resolve_swift::Index>,
     jvm: OnceLock<crate::resolve_jvm::Index>,
+}
+
+impl crate::repo_path::Listing for World<'_> {
+    fn holds(&self, path: &str) -> bool {
+        self.has(path)
+    }
 }
 
 impl<'a> World<'a> {
@@ -69,8 +75,8 @@ impl<'a> World<'a> {
 
     /// The module tree the crates' `mod` lines declare, and the crates by name.
     /// Built on rayon, so `prewarm` builds it before any pool resolves through it.
-    pub(crate) fn rust_index(&self) -> &crate::resolve_rust::Index {
-        self.rust.get_or_init(|| crate::resolve_rust::Index::of(self))
+    pub(crate) fn rust_index(&self) -> &crate::rust_reexports::Reexports {
+        self.rust.get_or_init(|| crate::rust_reexports::Reexports::of(self))
     }
 
     /// The targets every `Package.swift` declares, by module name.
@@ -122,20 +128,9 @@ impl<'a> World<'a> {
         self.below(directory).iter().copied().filter(move |path| path.split('/').count() == depth + 1)
     }
 
-    /// The importing file as the tree spells it: `toRepoPath` in
-    /// `repo-path.ts`, for a path already relative to the root.
+    /// The importing file as the tree spells it, where the tree admits it.
     pub(crate) fn importer<'f>(&self, file: &'f str) -> Option<&'f str> {
-        if file.is_empty() {
-            return None;
-        }
-        let mut only_listed = false;
-        for part in file.split('/') {
-            if part.is_empty() || part == "." || part == ".." || crate::path::excluded_when_listed(part) {
-                return None;
-            }
-            only_listed |= crate::path::excluded(part);
-        }
-        (!only_listed || self.has(file)).then_some(file)
+        crate::repo_path::admitted(file, Some(self)).then_some(file)
     }
 
     /// The source roots, with the top-level modules each holds.
@@ -190,13 +185,13 @@ impl<'a> World<'a> {
     /// Where `request`, written in a `language` file at `file`, lands.
     /// Every file it reaches, the first of them the request's target. A resolver
     /// that knows where it looked puts those paths in `tried`.
-    pub(crate) fn resolve(&self, language: Language, file: &str, written: &str, item: bool, tried: &mut Vec<String>) -> Vec<String> {
+    pub(crate) fn resolve(&self, language: Language, file: &str, written: &str, item: bool, prefix: bool, tried: &mut Vec<String>) -> Vec<String> {
         let (Some(request), Some(from)) = (crate::specifier::request_of(written), self.importer(file)) else {
             return Vec::new();
         };
         match language {
             Language::Python => crate::resolve_python::resolve(self, from, request),
-            Language::Rust => crate::resolve_rust::resolve(self, from, request, item),
+            Language::Rust => crate::resolve_rust::resolve(self, from, request, item, prefix),
             Language::Swift => crate::resolve_swift::resolve(self, from, request),
             Language::Java | Language::Kotlin => crate::resolve_jvm::resolve(self, from, request, item, tried),
             _ => Vec::new(),

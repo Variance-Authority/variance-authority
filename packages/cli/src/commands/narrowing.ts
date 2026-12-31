@@ -7,6 +7,7 @@
  * the hunks a ref names are all measured from the point that ref resolves to.
  */
 
+import type { Relations } from '@variance-authority/core/relate';
 import { installDiff, type InstallDiff } from './installed.js';
 import type { MovedExports } from './reach.js';
 import { changedSince, diffPoint, diffSince, indexPosition, movedSince } from './since.js';
@@ -17,31 +18,22 @@ export interface NarrowingRequest {
   readonly since?: string;
   /** `--against <ref>`. */
   readonly against?: string;
-  /** Whether the run reads the file graph, which is what makes `--since` imply `--against`. */
-  readonly relations: boolean;
   /** `--suite <name>`: whose record's commit the diff is measured from. */
   readonly suite?: string;
 }
 
 /**
- * Resolve every ref a run was given, and the coordinate it was not.
+ * Resolve every ref a run was given, and where the recorded index stands.
  *
- * One fetch for both verbs when they name the same ref, and `--since` implies
- * `--against` wherever a graph is configured: the walk has already happened by
- * then, and a run that narrowed itself and could not say why is the one shape
- * worth avoiding.
- *
- * `index` is read whether or not the run narrows, because it is the answer to
- * *what would `--since` have cost* — and a run that never asks cannot put that
- * in the report, which leaves narrowing an option nobody reading the run knows
- * is there. Its commit is also where the journal's diff is measured from, since
- * the journal's line ranges are in that commit's coordinates and nothing else's;
- * beyond that it is carried and never acted on. Narrowing is the operator's
- * decision and stays one.
+ * `index` is read whether or not the run narrows: its commit is what the
+ * journal's line ranges are measured from, and a report can say what `--since`
+ * would have cost. `graph` reads the file graph for the changed files, once. A
+ * run that reads none passes none, and then `--since` does not imply `--against`.
  */
 export async function narrowingFor(
   request: NarrowingRequest,
   dirs: readonly string[],
+  graph?: (changed: readonly string[]) => Promise<Relations>,
 ): Promise<{
   readonly since?: {
     readonly ref: string;
@@ -68,7 +60,13 @@ export async function narrowingFor(
   // The changed files are read at that point too, from both texts.
   const point = request.since === undefined ? undefined : await diffPoint(request.since, dirs);
   const installed = changed === undefined ? undefined : await installDiff(point, changed);
-  const movedExports = changed === undefined ? undefined : await movedSince(point, changed);
+  // A run that reads the graph and named one ref is explained by the diff that narrowed it.
+  const againstRef = request.against ?? (graph !== undefined ? request.since : undefined);
+  const changedAgainst =
+    againstRef === undefined || againstRef === request.since ? undefined : await changedSince(againstRef, dirs);
+  const all = [...(changed ?? []), ...(changedAgainst ?? [])];
+  const relations = all.length > 0 ? await graph?.(all) : undefined;
+  const movedExports = changed === undefined ? undefined : await movedSince(point, changed, relations);
   const since =
     request.since === undefined || changed === undefined
       ? undefined
@@ -79,7 +77,6 @@ export async function narrowingFor(
           ...(movedExports === undefined ? {} : { movedExports }),
           ...(diff === undefined ? {} : { diff }),
         };
-  const againstRef = request.against ?? (request.relations ? request.since : undefined);
   const against =
     againstRef === undefined
       ? undefined
@@ -91,13 +88,13 @@ export async function narrowingFor(
             ...(movedExports === undefined ? {} : { movedExports }),
           }
         : await (async () => {
-            const changed = await changedSince(againstRef, dirs);
+            const changed = changedAgainst ?? [];
             // A second ref is a second install. Explaining a run by one diff's
             // packages while narrowing it by another's would put a bump in the
             // report that no selected subject was selected for.
             const at = await diffPoint(againstRef, dirs);
             const read = await installDiff(at, changed);
-            const still = await movedSince(at, changed);
+            const still = await movedSince(at, changed, relations);
             return {
               ref: againstRef,
               changed,

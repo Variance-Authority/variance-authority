@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { nativeAvailable, nativeRefusal, refusal } from './addon.js';
-import { seedPaths } from './files.js';
 import { scanRelations } from './test-support/scan.js';
 import { gitDigests, gitTreeOf, treeOf, type Tree } from './tree.js';
 
@@ -187,9 +186,11 @@ describe('the native tree against the JavaScript one', () => {
     await write(root, 'src/untracked.ts', 'export const untracked = 1\n');
     const digests = await gitDigests(root);
     const tree = await gitTreeOf(root, ['src']);
-    const paths = [...digests!.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
 
-    expect(tree?.seeds).toEqual(seedPaths(root, ['src'], paths));
+    expect(tree?.seeds).toEqual([
+      'src/Button.tsx', 'src/caf\u00E9/\u00FCber.ts', 'src/panel/Panel.tsx', 'src/panel/deep/nested/leaf.ts',
+      'src/tokens.css', 'src/untracked.ts', 'src/\u{1F600}.ts', 'src/\uFF5E.ts',
+    ]);
     expect(tree?.seeds).toContain('src/untracked.ts');
     expect(tree?.seeds).not.toContain('src/generated/built.ts');
 

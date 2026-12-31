@@ -15,7 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { native } from '../addon.js';
 import { digestString } from '../digest.js';
-import { declaredEffects } from './effects.js';
+import { settledVerdict } from './effects.js';
 import { openTestCoverage } from './format-view.js';
 import type { TestCoverage } from './coverage.js';
 import { textAtRecording } from './recorded-text.js';
@@ -100,25 +100,11 @@ export async function editReadings(
  * reader does not claim the file or cannot read a text.
  */
 export function readEdit(root: string, file: string, before: string, after: string): EditReading | undefined {
-  const verdict = native()?.moduleVerdict?.(file, before, after);
-  return verdict === null || verdict === undefined ? undefined : readingOf(root, file, verdict);
-}
-
-function readingOf(
-  root: string,
-  file: string,
-  verdict: { readonly kind: 'none' | 'bodies' | 'values' | 'load'; readonly imported: readonly string[] },
-): EditReading {
-  if (verdict.kind === 'none' || verdict.kind === 'load') return verdict.kind;
-  // An import bound on one side only loads its target and everything behind
-  // it, and which of those declare an effect is the graph's to say. A landing
-  // holds no graph, so the import answers as a load.
-  if (verdict.imported.length > 0) return 'load';
-  if (declaredEffects(root, undefined, file, []).length > 0) return 'load';
+  const verdict = settledVerdict(root, undefined, file, before, after);
   // TODO: a moved value is charged by the selector to the regions that read it,
   // here and one importer further, which takes the graph and the readers'
   // rows. Until the landing reads them, a moved value demotes every loader.
-  return verdict.kind === 'values' ? 'load' : 'bodies';
+  return verdict?.kind === 'values' ? 'load' : verdict?.kind;
 }
 
 function hashingTo(text: string | undefined, digest: string): string | undefined {

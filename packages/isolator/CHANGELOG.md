@@ -1,5 +1,11 @@
 # @variance-authority/isolator
 
+## 0.43.0
+
+### Patch Changes
+
+- a8661d0: What a module puts in another module's `Map` through `getOrInsert` or `getOrInsertComputed` as it loads is in every session, as it is through `set`.
+
 ## 0.42.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

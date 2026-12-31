@@ -135,4 +135,93 @@ describe('variance ask uses over the paths a Rust file names an item by', () => 
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toMatch(/^packages\/kit\/src\/draw\.rs:1\b/m);
   });
+
+  it('credits a private item asked by its module path with no import of the public item beside it', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    fn hidden() {}\n}\npub fn hidden() {}\n',
+      'packages/kit/tests/imp.rs': 'use kit::hidden;\n\nfn runs() {\n    hidden();\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const asked = await run(['ask', 'uses', '--name', 'inner::hidden']);
+    expect(asked.code).toBe(EXIT_CLEAN);
+    expect(asked.out).toContain('`inner::hidden` [function] is declared, not exported, at packages/kit/src/lib.rs:2');
+    expect(asked.out).not.toContain('packages/kit/tests/imp.rs');
+    const consumer = await run(['ask', 'uses', '--name', 'inner::hidden', '--consumer', 'packages/kit/tests/imp.rs']);
+    expect(consumer.out).toContain('No indexed line of packages/kit/tests/imp.rs names `inner::hidden`');
+  });
+
+  it('says a use may be of the other item its file declares under the name', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    pub fn twice() {}\n}\npub fn twice() {}\n',
+      'packages/kit/tests/imp.rs': 'use kit::twice;\n\nfn runs() {\n    twice();\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const caveat = 'packages/kit/src/lib.rs:4 gives another item the name `twice`, and uses are matched by file and name';
+    expect((await run(['ask', 'uses', '--name', 'inner::twice'])).out).toContain(caveat);
+    expect((await run(['ask', 'uses', '--name', 'inner::twice', '--consumer', 'packages/kit/tests/imp.rs'])).out).toContain(caveat);
+  });
+
+  it.each([
+    ['pub use inner::plain;', 'src/lib.rs', 'kit::plain'],
+    ['pub use crate::shapes::inner::plain;', 'src/shapes.rs', 'kit::shapes::plain'],
+  ])('says nothing of another item when the file only re-exports the one asked about, by `%s` in %s', async (line, file, path) => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'pub mod shapes;\n',
+      [`packages/kit/${file}`]: `${line}\npub mod inner {\n    pub fn plain() {}\n}\n`,
+      'packages/kit/tests/imp.rs': `use ${path};\n\nfn runs() {\n    plain();\n}\n`,
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'uses', '--name', 'inner::plain']);
+    expect(out).toMatch(/^packages\/kit\/tests\/imp\.rs:1\b/m);
+    expect(out).not.toContain('gives another item the name');
+  });
+
+  it('says which uses of an item its module exports it did not read, when it lists no import', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    pub fn plain() {}\n}\n\nuse inner::plain;\n\nfn run() {\n    plain();\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'uses', '--name', 'inner::plain']);
+    expect(out).toContain('No import of it in another Rust file was read. Uses of `inner::plain` in packages/kit/src/lib.rs itself or by a glob import are not read.');
+    expect(out).not.toContain('imports it');
+  });
+
+  it('says that a path outside a `use` line is not read for an item two modules deep, and lists no import of its last name for a private one', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'mod user;\npub mod inner {\n    pub mod deep {\n        pub fn onlypath() {}\n    }\n}\nmod shut {\n    pub fn shy() {}\n}\n',
+      'packages/kit/src/user.rs': 'use crate::shut::shy;\n\nfn runs() {\n    shy();\n    crate::inner::deep::onlypath();\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect((await run(['ask', 'uses', '--name', 'inner::deep::onlypath'])).out).toContain('Uses of `inner::deep::onlypath` in packages/kit/src/lib.rs itself, by a path outside a `use` line or by a glob import are not read.');
+    expect((await run(['ask', 'uses', '--name', 'shut::shy'])).out).not.toMatch(/^packages\/kit\/src\/user\.rs:1\b/m);
+  });
+
+  it.each([
+    ['pub use add::add;', 'src/add.rs'],
+    ['pub use add::*;', 'src/add.rs'],
+    ['pub fn add(x: i32) -> i32 {\n    x + 1\n}', 'src/lib.rs'],
+  ])('answers for the function, not the module beside it, under a crate root with `pub mod add` and `%s`', async (line, declares) => {
+    checkout({
+      'Cargo.toml': '[package]\nname = "tiny"\nversion = "0.1.0"\nedition = "2021"\n',
+      'src/lib.rs': `pub mod add;\n${line}\n`,
+      'src/add.rs': declares === 'src/add.rs' ? 'pub fn add(x: i32) -> i32 {\n    x + 1\n}\n' : 'pub fn helper() {}\n',
+      'tests/imported.rs': 'use tiny::add;\n\n#[test]\nfn adds() {\n    let got = add(1);\n    assert_eq!(got, 2);\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'add', '--consumer', 'tests/imported.rs']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`\`add\` from ${declares}:`);
+    expect(out).toContain('let got = add(1);');
+  });
 });

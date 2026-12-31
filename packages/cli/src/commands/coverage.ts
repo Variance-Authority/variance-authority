@@ -16,9 +16,9 @@
  */
 
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
-import type { Relations } from '@variance-authority/core/relate';
+import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, deferrableImports, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type DeferrableImports, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
 import { keepsCases } from '@variance-authority/sense/cases';
@@ -34,9 +34,12 @@ import { coverageSource, harnessOf, readSource, readWithin, type CoverageSource,
 import { countEntries, packageOwnership, type CountedEntry } from './coverage-packages.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
-import { indexUpToCheckout, relationsFor } from './source-graph.js';
+import { importsOf, indexUpToCheckout } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
 import { nothingRecorded } from './suite-record.js';
+
+/** How many imports `--deferrable-imports` names, in every format: only the largest are worth a change. */
+const NAMED_IMPORTS = 20;
 
 /** One suite's record and its base, or why it has neither. */
 export interface CoverageSuite {
@@ -99,6 +102,12 @@ export interface Coverage {
    * writes: a band narrows tests, not what a function's text does.
    */
   readonly moduleState?: ModuleState;
+  /**
+   * With `--deferrable-imports`, each import only the top level of a file in
+   * scope uses, over every test file: a band narrows calls, and no import here
+   * waits for one.
+   */
+  readonly deferrableImports?: DeferrableImports;
   /**
    * With `--bridges`, the files recorded calls fan into and out of, over every
    * call the records hold: a band narrows tests, not calls. Only files
@@ -167,8 +176,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const scope = 'missed' in reading ? undefined : reading.scope;
   // The import graph, when a band or the in and out count asks how far each test is. It is still
   // the graph JavaScript builds from every record (#1618), the one read of records `coverage` keeps.
-  const relations = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined)
-    ? await relationsFor(request.root, ['.'], [], [])
+  const measured = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined)
+    ? await importsOf(request.root)
     : undefined;
   const suites: CoverageSuite[] = [];
   const now: CountedSuite[] = [];
@@ -239,7 +248,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     });
   }
   // Every suite at once: a region is in the band of its nearest test in any of them.
-  const walked: TestHops | undefined = relations === undefined ? undefined : testHops(now.map((one) => one.index), { relations });
+  const walked: TestHops | undefined = measured === undefined ? undefined : testHops(now.map((one) => one.index), { relations: measured.relations });
   // In and out are a distance split of their own: out is any other test, so they count every crossing, band or not.
   const unbanded = [...now];
   const narrowed = band === undefined || walked === undefined
@@ -254,6 +263,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, harness);
   for (const entry of harness) loaded.add(entry);
   const unloadedChange = await changeNoSuiteLoads(request.root, suites, loaded);
+  const imports = measured ?? (request.bridges === true || request.deferrableImports === true ? await importsOf(request.root) : undefined);
   return {
     ...(at === undefined ? {} : { at }),
     count,
@@ -263,7 +273,14 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(request.fanIn === true ? { fanIn: coverageFanIn(now) } : {}),
     ...(request.atLoad === true ? { atLoad: loadUses(request.root, { records: cuts, harness, ...('missed' in reading ? {} : { reaches: (entries, files) => reading.tree.harnessReaches(entries, files) }), ...(scope === undefined ? {} : { scope }) }) } : {}),
     ...(request.moduleState === true ? { moduleState: moduleState(request.root, now, cuts) } : {}),
-    ...(request.bridges === true ? { bridges: await bridgesOf(request.root, recordings, relations, scope) } : {}),
+    ...(request.deferrableImports === true ? {
+      deferrableImports: deferrableImports(request.root, {
+        records: await Promise.all(records.map((file) => readFile(file))),
+        // Not `reading.tree`: that one is read before the index is brought up to the checkout, and is absent when the reading is missed.
+        tree: await imports!.tree(), relations: imports!.relations, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
+      }),
+    } : {}),
+    ...(request.bridges === true ? { bridges: await coverageBridges(request.root, recordings, imports!.relations, scope) } : {}),
     ...(request.sessions === undefined ? {} : { sessions: await coverageSessions(request.root, request.sessions, request.served, records) }),
     ...(band === undefined ? {} : {
       atDistance: {
@@ -287,15 +304,6 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
           }),
         }),
   };
-}
-
-/**
- * The bridges in `records`, of the journeys `variance index` prepared: a
- * recording with none is named with why. The graph the answer gathered is
- * used, else the whole checkout's is read.
- */
-async function bridgesOf(root: string, records: readonly BridgesRecord[], graph: Relations | undefined, scope: ReadonlySet<string> | undefined): Promise<Bridges> {
-  return coverageBridges(root, records, graph ?? await relationsFor(root, ['.'], [], []), scope);
 }
 
 /** The base a suite is compared with: `--against`, or its mainline's published record. */

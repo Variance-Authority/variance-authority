@@ -126,6 +126,22 @@ describe('a review that cannot be made', () => {
       }
     });
 
+    it('reads an added import as a changed load when the source index cannot be brought up to the checkout, since it may lack what the import loads', async () => {
+      const { root, first } = await changed({
+        others: { 'src/uses.ts': ['export const one = 1;\n', "import { applyDiscount } from './total';\nexport const one = 1;\nexport const two = () => applyDiscount(2);\n"] },
+      });
+      const verdict = async () => (await review(parse(['--since', first, '--root', root]))).files.find(({ file }) => file === 'src/uses.ts')?.verdict;
+
+      expect(await verdict()).not.toBe('load');
+      await writeFile(join(root, 'NOTES.md'), 'notes\n');
+      update.fails = 'ENOSPC: no space left on device, write';
+      try {
+        expect(await verdict()).toBe('load');
+      } finally {
+        update.fails = undefined;
+      }
+    });
+
     it('says beside the answer that the record could not be read, and what that leaves open', async () => {
       const { root, first } = await changed();
       const runs = commitRunsFile(testCoverageFile(root));

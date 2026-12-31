@@ -183,7 +183,7 @@ export interface RouteCollectorOptions {
    * markup did not. It is a band of its own rather than part of `rendering`, so
    * a subject that never had it read still hashes to what it hashed before.
    *
-   * Off is for a page no adapter here reads — neither React nor Angular, but a
+   * Off is for a page this project's adapter cannot read anyway — a non-React
    * host mounted into the same route table — where the walk buys an absent band
    * at the price of visiting every node.
    */

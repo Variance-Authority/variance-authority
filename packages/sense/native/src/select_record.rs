@@ -61,6 +61,8 @@ mod regions;
 mod render;
 #[path = "select_record_rowless.rs"]
 mod rowless;
+#[path = "select_record_settled.rs"]
+mod settled;
 #[path = "select_record_unmeasured.rs"]
 mod unmeasured;
 
@@ -312,7 +314,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         tests,
         texts,
         files: &files,
-        tsconfig: rowless::spelled(&held.tsconfig),
+        tsconfig: &held.tsconfig,
+        older: stale_index.is_some(),
         declines: held.declines,
     };
 

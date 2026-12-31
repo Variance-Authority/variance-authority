@@ -105,6 +105,8 @@ const READ: readonly (readonly [string, ReadonlyMap<string, readonly LineRange[]
   ['a comment above a function', new Map([['src/api.ts', lines(1, 2)]]), new Map([['src/api.ts', 'bodies']])],
   ['a range across regions', new Map([['src/api.ts', lines(1, 10)]]), new Map([['src/api.ts', 'bodies']])],
   ['a change nothing runs', new Map([['src/api.ts', lines(1, 10)]]), new Map([['src/api.ts', 'none']])],
+  ['a moved value, charged by its lines', new Map([['src/api.ts', lines(1, 2)]]), new Map([['src/api.ts', 'values']])],
+  ['a moved load, charged by its lines', new Map([['src/api.ts', lines(1, 2)]]), new Map([['src/api.ts', 'load']])],
   ['a test file nothing runs differently', new Map([['test/other.test.ts', lines(1)]]), new Map([['test/other.test.ts', 'none']])],
 ];
 
@@ -254,6 +256,7 @@ describe('selecting off a journey file in the addon', () => {
       (await selectJourneyFile(FILE, above, { relations: plain, ...(read ? { read: new Map([['src/api.ts', read]]) } : {}) }))
         ?.entered;
     expect(await at()).toEqual(['test/card.test.ts', 'test/plain.test.ts', 'test/wire.test.ts']);
+    for (const kind of ['values', 'load'] as const) expect(await at(kind)).toEqual(await at());
     expect(await at('bodies')).toEqual([]);
     expect(await at('none')).toEqual([]);
 

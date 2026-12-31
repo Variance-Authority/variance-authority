@@ -41,27 +41,27 @@ finished its job by the time this runs.
   must resolve from the machine that runs the comparison, not only from your
   laptop.
 
-React is optional. The package declares no React dependency and imports nothing
-from React: it reads the `__reactFiber$…` expando `react-dom` writes onto host
-nodes.
+Any page can be compared. On a page React, Vue or Angular rendered, the
+review also names the components behind a difference. The package imports none of
+them: it reads what each one leaves on the page.
 
-| React | Status |
+| Framework | Status |
 | --- | --- |
-| 19, 18.3 | Exercised by this package's own suite |
-| 17 | Read by the same path — same expando, same work tags — and not exercised |
-| 16 | Read through the older `__reactInternalInstance$` expando, and not exercised |
+| React 19, 18.3 | Exercised by this package's own suite |
+| React 17 | Read by the same path — same expando, same work tags — and not exercised |
+| React 16 | Read through the older `__reactInternalInstance$` expando, and not exercised |
+| Vue 3.5 | Exercised by this package's own suite, in development and production builds |
+| Vue 3.0–3.4 | Not exercised |
+| Angular 22 | Exercised by this repository's Angular case, in development and production builds |
+| Angular 20, 21 | Read by the same path, and not exercised by a suite |
 
-Angular 20, 21 and 22 are read too, with nothing to set: a changed region names
-the component and the file its class is declared in. That needs a build that
-keeps component names, which a development build does and a production build does
-not. A page from a production build is collected in full with an
-`angular-names-absent` warning; [which builds name their
-components](https://variance-authority.dev/reference/packages/angular) gives the
-one setting that changes it.
-
-On a page neither rendered, the Suspense wait below reports the root as
-unobserved and collection continues. Set `wiring: false` to skip waiting for a
-framework to start.
+[`@variance-authority/vue`](https://variance-authority.dev/reference/packages/vue)
+and [`@variance-authority/angular`](https://variance-authority.dev/reference/packages/angular)
+list what each build gives you. An Angular production build keeps no component
+names: its page is collected in full with an `angular-names-absent` warning, and
+the Angular page gives the one setting that changes it. On a page no framework
+rendered, collection continues with no component names; set `wiring: false` to
+skip the wait for one.
 
 ## Put one route through review
 
@@ -360,7 +360,7 @@ loudest first: `a11y`, `geometry`, `token`, `content`, `texture`.
 | `network` | Asset bytes at stable URLs must affect render identity. | `true`. |
 | `portable` | The pixels will be made on a machine with no route to your asset origin. | `false`. Requires `network`; a resource that cannot be closed fails its route and names itself. |
 | `hashAssets` | Your asset URLs already include their own content hash. | `true`. Read only while `network` is on; GIF freezing, blanking and `portable` retention stay. |
-| `wiring` | Neither React nor Angular renders this route, so waiting for one and reading hooks and keys buys nothing. | `true`. A band of its own; turning it off changes no stored digest. |
+| `wiring` | This route is not React. Props, hooks and context are read from React only; a Vue or Angular route still names its components. | `true`. A band of its own; turning it off changes no stored digest. |
 | `holdings` | Application values behind the nodes are evidence you want recorded. | `false`. Changes the structure digest — an inert wrapper survives the collapse — so both sides of a comparison must be read the same way. |
 | `stabilize` | The application has its own determinism strategy, or a route should be read hovered, focused, animated or at the real time. | The standard collection recipe, which also takes the pointer off the page, releases focus, asks for reduced motion and fixes `Date`; `[]` records an untouched page. A list replaces the recipe: start from the exported `DEFAULT_STABILIZE` and filter out what you want read, as in `DEFAULT_STABILIZE.filter((id) => id !== 'freeze-clock')`. |
 | `now` | Your pages print a date and you want one other than the default. | `2024-06-15T12:00:00.000Z`. An ISO 8601 instant with its zone; anything else is refused when the collector is created. |
@@ -387,19 +387,18 @@ names no component for that reason; on a route React never loaded on, the
 warning says so. A route whose markup changed after its hydration commit
 carries a `hydration-changed-markup` warning that quotes the markup at that
 commit and the client's, and names the components that committed after
-hydrating.
+hydrating. With `wiring: false` the collector waits for no framework to start,
+and gives none of these warnings.
 
-An Angular application is waited for in the same way, until it has rendered its
-root component and no script it asked for is still arriving. Once either
-framework has mounted the page, a script that might bring the other is not waited
-for: a page that mounts React and imports an Angular application afterwards can
-be read before that application starts.
+A route Vue renders is waited for while a script is still arriving, until Vue
+has mounted it, and carries no `react-root-absent` warning. An Angular
+application is waited for until it has rendered its root component and no script
+it asked for is still arriving. Once one framework has mounted the route, a
+script that could bring another is not waited for: a page that mounts React and
+imports an Angular application afterwards can be read before that application
+starts.
 
-With `wiring: false` the collector waits for neither framework to start, gives
-none of these warnings, and reads no hooks, contexts or keys. Components already
-on the page are still named.
-
-Then it waits for every React Suspense boundary
+Then it waits for every React Suspense boundary and every Vue `<Suspense>`
 under the selected roots to resolve real content rather than still be showing a
 fallback. This runs before stabilization, because content that arrives late
 brings its own images and fonts.
@@ -575,6 +574,8 @@ console.log(routesFrom(xml));
 - **Component names have no source lines:** configure `source.dirs` and preserve
   component names in the production bundle. That resolves a name to where the
   component is *declared* — one line however many times the component renders.
+  `source.dirs` does not read `.vue` files: a development build of Vue names the
+  file itself, and a production build names none.
 - **Elements report their component's declaration rather than their own line:**
   a route served by `vite dev`, `next dev`, or any other development server
   reports exact lines with no build change. A production build, or React 18

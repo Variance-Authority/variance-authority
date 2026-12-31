@@ -106,9 +106,9 @@ export async function fake(name: keyof typeof FLOWS, behaviour: Behaviour, serve
     if (flow.unit !== undefined) {
       const unit = flow.unit;
       const id = check(sha, unit.check, 'success');
+      for (const name of flow.checks) if (name !== flow.gate && name !== unit.check) check(sha, name, 'success');
       const row = `| 🟢 | \`Panel\` | modified | [\`${unit.file}:3-10\`](x) | 1 | 1 | \`${unit.tests[0]}\` |`;
       const prose = `Not compared: \`${unit.untouched[0]}\` ran nothing this change touched.`;
-      comment(pull.number, `${unit.might}\n### 🧭 What this change might do\n\n| | | | | | | |\n${change ? row : ''}\n\n${prose}\n`);
       comment(pull.number, `${unit.evidence}\n### Test evidence\n\n${change ? row : ''}\n\n${prose}\n`);
       logs.set(id, change ? `${unit.selected}\n ✓ ${unit.tests[0]} (1 test)\n` : 'variance-authority: selected none of 2, so none of them runs\n');
     }
@@ -135,8 +135,8 @@ export async function fake(name: keyof typeof FLOWS, behaviour: Behaviour, serve
     if (!behaviour.untouched) check(state.pulls.get(pull)!.head.sha, flow.gate, 'success');
   };
 
-  // A dispatch with `accept` on the branch commits the images back, and its
-  // own run stays red on the change it committed.
+  // A dispatch with `accept` on the branch commits the images back. Its own run
+  // is red here, as one is whose images render differently the second time.
   const dispatched = (pull: Json) => {
     const sha = pull.head.sha;
     check(sha, flow.gate, 'failure', [`${NEEDS_REVIEW}; the docket is in the pull request comment at https://github.test/o/r/pull/${pull.number}#issuecomment-1`]);

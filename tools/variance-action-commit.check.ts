@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { envOf, expressions, runBlock, stepOf } from './variance-action-steps.ts';
+import { runSteps } from './variance-action-steps.ts';
 
 /**
  * A committed store accepts by a commit: `commit-baselines` pushes what `accept`
@@ -11,11 +12,10 @@ import { envOf, expressions, runBlock, stepOf } from './variance-action-steps.ts
  * as its head; a dispatch names it as the ref it ran on, and only when that ref
  * is a branch. Any other run has no branch a person asked about, and refuses.
  *
- * The step's script is run as the runner runs it, against a bare `origin`, with
- * its `env:` resolved from the `github` context of the run.
+ * The steps are run as the runner runs them, against a bare `origin`, with their
+ * expressions read from the `github` context of the run.
  */
 
-const STEP = 'commit regenerated baselines';
 const IMAGE = 'baselines/Button-chromium.png';
 const RENDERED = 'the button as this run drew it';
 
@@ -47,35 +47,29 @@ describe('the commit-back', () => {
     git(workspace, '-c', 'user.name=person', '-c', 'user.email=person@example.com', 'commit', '--quiet', '-m', 'app');
     git(workspace, 'checkout', '--quiet', '-b', 'feature');
     git(workspace, 'push', '--quiet', 'origin', 'feature');
-    // What the run rendered, and an `accept` that promotes it, as the CLI does.
+    // What the run rendered, and a CLI whose `accept` promotes it.
+    await writeFile(join(at, 'cli.sh'), `[ "$1" != accept ] || . "${join(at, 'accept.sh')}"\n`);
     await writeFile(join(at, 'rendered.png'), RENDERED);
     await writeFile(join(at, 'accept.sh'), `mkdir -p baselines && cp "${join(at, 'rendered.png')}" ${IMAGE}\n`);
     return { origin, workspace };
   }
 
-  /** What the step printed and exited with, run in `workspace` for `run`. */
-  async function commitBack(workspace: string, run: Run): Promise<{ readonly status: number; readonly out: string }> {
-    const resolved = envOf(stepOf(STEP), (text) => (text.includes('github.') ? expressions({ inputs: {}, github: { ...run } })(text) : ''));
-    try {
-      const out = execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', runBlock(STEP)], {
-        cwd: workspace,
-        encoding: 'utf8',
-        stdio: 'pipe',
-        env: {
-          ...process.env,
-          ...resolved,
-          VARIANCE_COMMAND: `bash ${join(at, 'accept.sh')}`,
-          VARIANCE_CONFIG: 'variance.config.json',
-          VARIANCE_BASELINES: join(workspace, 'baselines'),
-          VARIANCE_PATHSPECS: ':(glob)baselines/*.png',
-          VARIANCE_MESSAGE: 'chore(variance): regenerate baselines',
-        },
-      });
-      return { status: 0, out };
-    } catch (error) {
-      const failed = error as { status: number; stdout: string; stderr: string };
-      return { status: failed.status, out: `${failed.stdout}${failed.stderr}` };
-    }
+  /** What the accept and its commit printed, and the status of the step the job ended on, run in `workspace` for `run`. */
+  async function commitBack(workspace: string, run: Run, cacheKey = ''): Promise<{ readonly status: number; readonly out: string }> {
+    const { status, printed } = await runSteps({
+      ids: ['branch', 'promote', 'commit regenerated baselines'],
+      job: {
+        inputs: { command: `bash ${join(at, 'cli.sh')}`, config: 'variance.config.json', 'commit-baselines': 'true' },
+        github: { ...run },
+      },
+      outputs: {
+        carry: { 'baselines-root': join(workspace, 'baselines'), 'baselines-pathspecs': ':(glob)baselines/*.png', 'baselines-key': cacheKey },
+        run: { happened: 'true' },
+      },
+      cwd: workspace,
+      env: { ...process.env, GITHUB_OUTPUT: join(at, 'output') },
+    });
+    return { status, out: printed };
   }
 
   it('pushes what a dispatch on a branch accepted to that branch, where the next run finds the baseline it renders', async () => {
@@ -104,6 +98,7 @@ describe('the commit-back', () => {
     await writeFile(join(app, 'baselines/Old-chromium.png'), RENDERED);
     git(workspace, 'add', '-A');
     git(workspace, '-c', 'user.name=person', '-c', 'user.email=person@example.com', 'commit', '--quiet', '-m', 'a baseline');
+    git(workspace, 'push', '--quiet', 'origin', 'feature');
     // The commit reads names from the top, so git must not print them from here.
     git(workspace, 'config', 'diff.relative', 'true');
     await writeFile(join(at, 'accept.sh'), `mv baselines/Old-chromium.png ${IMAGE}\n`);
@@ -133,6 +128,7 @@ describe('the commit-back', () => {
     const { status, out } = await commitBack(workspace, dispatch('v1.0.0', 'tag'));
 
     expect(status).toBe(2);
+    expect(existsSync(join(workspace, IMAGE))).toBe(false);
     expect(out).toContain('::error::commit-baselines runs on a pull_request event or a workflow_dispatch of a branch; this is a workflow_dispatch run on a tag');
     expect(git(origin, 'rev-parse', 'feature')).toBe(tip);
   });
@@ -158,5 +154,27 @@ describe('the commit-back', () => {
     expect(status).toBe(2);
     expect(out).toContain('this is a push run on a branch');
     expect(git(origin, 'rev-parse', 'feature')).toBe(tip);
+  });
+
+  it('refuses a store the Actions cache keeps before it accepts, naming the input that accepts there', async () => {
+    const { workspace } = await checkout();
+
+    const { status, out } = await commitBack(workspace, dispatch('feature', 'branch'), 'variance-baselines-');
+
+    expect(status).toBe(2);
+    expect(out).toContain('use `accept` instead');
+    expect(existsSync(join(workspace, IMAGE))).toBe(false);
+  });
+
+  it('fails when subjects were accepted and git ignores the images, rather than say that nothing changed', async () => {
+    const { workspace } = await checkout();
+    await writeFile(join(workspace, '.gitignore'), 'baselines/\n');
+    await writeFile(join(at, 'accept.sh'), `mkdir -p baselines && cp "${join(at, 'rendered.png')}" ${IMAGE}
+while [ "$1" != --message-file ]; do shift; done; echo 'accepted a button' > "$2"\n`);
+
+    const { status, out } = await commitBack(workspace, dispatch('feature', 'branch'));
+
+    expect(status).toBe(2);
+    expect(out).toContain('::error::subjects were accepted, but git sees no changed baseline');
   });
 });

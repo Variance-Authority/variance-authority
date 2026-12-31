@@ -2,6 +2,7 @@ import { AGENT_GLOBAL, type CaptureRequest } from '@variance-authority/playwrigh
 import { angularAdapter } from '@variance-authority/angular';
 import { frameworks } from '@variance-authority/dom';
 import { reactAdapter, tapCommits, type CommitTap } from '@variance-authority/react';
+import { vueAdapter, type VuePlace } from '@variance-authority/vue';
 import { AGENT_VERSION, acquire, declared, type Acquired, type AcquireRequest, type Rootless } from './page-agent.js';
 
 /**
@@ -44,8 +45,11 @@ const TAP_GLOBAL = '__variance_authority_route_commits__';
 const scope = globalThis as unknown as Record<string, unknown>;
 const tap = (scope[TAP_GLOBAL] ??= tapCommits({ keep: 64 })) as CommitTap;
 
+/** The files Vue's compiler wrote on the components read so far. */
+const places: VuePlace[] = [];
+
 /** The frameworks this agent reads. Another one is another argument. */
-const framework = frameworks(reactAdapter({ tap, declared }), angularAdapter());
+const framework = frameworks(reactAdapter({ tap, declared }), vueAdapter({ places }), angularAdapter());
 
 async function acquireFor(request: CaptureRequest): Promise<string> {
   return await acquire(framework, {
@@ -61,7 +65,7 @@ async function acquireFor(request: CaptureRequest): Promise<string> {
 
 (globalThis as unknown as Record<string, unknown>)[AGENT_GLOBAL] = {
   version: AGENT_VERSION,
-  declared,
+  declared: { ...declared, places },
   acquire: (request: AcquireRequest) => acquire(framework, request),
   capture: async (request: CaptureRequest) => {
     const answer = JSON.parse(await acquireFor(request)) as Acquired | Rootless;

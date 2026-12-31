@@ -29,7 +29,11 @@ export interface Mounting extends Arrival {
 /** What a framework is told when its mount is waited for. */
 export interface MountRequest {
   readonly subjectId: string;
-  /** Whether anything of a kind the page requested is still arriving, after waiting for some of it. */
+  /**
+   * Whether anything of a kind the page requested is still arriving, after
+   * waiting for some of it. A framework not on the page yet asks for `script`,
+   * which alone could bring it.
+   */
   readonly outstanding?: (of: 'any' | 'script') => Promise<boolean>;
 }
 
@@ -77,7 +81,8 @@ export interface Frameworks extends Omit<FrameworkAdapter, 'settled'> {
  * those found on it are heard, or the first when none is. The page is loading
  * while any of them is, and each look at it asks them all, so no answer is older
  * than another. An adapter must therefore answer that it is not present once
- * nothing the page requested is still arriving.
+ * nothing the page requested is still arriving, and one that is not on the page
+ * is told so as soon as another has mounted the subject.
  */
 export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkAdapter[]): Frameworks {
   const adapters = [first, ...rest];
@@ -133,11 +138,11 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
 /**
  * What each framework found of its mount.
  *
- * A framework that has not loaded asks whether a script is arriving that could
- * bring it. Once another has mounted the subject the answer is no: a script
- * that never comes would otherwise hold a page that is ready. One that is on the
- * page asks the same of its own route, and is always answered. Which of the two
- * it is, only the framework says, and it can change while the script arrives.
+ * A framework that is not on the page asks whether a script is arriving that
+ * could bring it. Once another has mounted the subject the answer is no: a
+ * script that never comes would otherwise hold a page that is ready. One that is
+ * on the page asks the same of its own route, and is always answered. Which of
+ * the two it is, only the framework says, and it can change while the script arrives.
  */
 async function mountedTogether(
   adapters: readonly FrameworkAdapter[],

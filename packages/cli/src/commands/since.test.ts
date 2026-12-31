@@ -53,9 +53,12 @@ function stored(components: readonly string[]) {
   });
 }
 
+/** A reading that charged both subjects for an import it had no graph to follow. */
+const FOR_AN_IMPORT = { entered: ['fixture:a', 'fixture:b'], unread: [], readings: [{ file: 'src/Button.tsx', verdict: 'load' as const, names: [], unfollowed: ['./x.js'] }] };
+
 describe('narrowing a run to what a diff could have changed', () => {
   it('resolves an unnarrowed request without inventing either ref', async () => {
-    const narrowing = await narrowingFor({ relations: false }, []);
+    const narrowing = await narrowingFor({}, []);
 
     expect(narrowing.since).toBeUndefined();
     expect(narrowing.against).toBeUndefined();
@@ -207,11 +210,9 @@ describe('narrowing a run to what a diff could have changed', () => {
     });
 
     it('keeps a subject the diff ruled out when the last run recorded it entering the changed lines', async () => {
-      // The structural ground walks only the imports it could read. A chain
-      // through one it could not — a computed specifier, a file that did not
-      // parse — leaves a subject unreached on the graph, and the recording is the
-      // only party holding the answer. It keeps `fixture:a`; it has no say over
-      // `fixture:b`, which it never saw enter the change.
+      // A chain through an import the structural ground could not read leaves a
+      // subject unreached on the graph, and only the recording holds the answer. It
+      // keeps `fixture:a`, and has no say over `fixture:b`, which never entered the change.
       const { report } = await runWith(CONFIG, BOTH, stored(['Clock']), {
         since: { ref: 'origin/main', changed: ['src/Button.tsx'], diff: DIFF },
         scanSource: async () => SOURCE,
@@ -290,27 +291,29 @@ describe('narrowing a run to what a diff could have changed', () => {
       expect(scanned).toBe(false);
     });
 
-    it('asks the graph about a file the journal records nothing about, with no graph configured', async () => {
-      // A stylesheet no probe can sit in. The structural ground cannot place it
-      // without a graph and keeps both subjects; a journal read without one
-      // would hold nothing about it and rule both out.
-      const css = ['--- a/src/button.css', '+++ b/src/button.css', '@@ -1,1 +1,1 @@'].join('\n');
+    it.each([
+      // No probe sits in a stylesheet, so a journal read without the graph would rule out both subjects.
+      ['a file the journal records nothing about', 'src/button.css', { entered: [], unread: ['src/button.css'] }],
+      ['an import no reading could follow', 'src/Button.tsx', FOR_AN_IMPORT],
+      ['an import, and keeps the wider answer when the graph is refused', 'src/Button.tsx', FOR_AN_IMPORT, 'refused'],
+      ['an import, and keeps the wider answer when the graph is an older commit\'s', 'src/Button.tsx', FOR_AN_IMPORT, 'older'],
+      ['nothing when the file itself loads differently', 'src/Button.tsx', { ...FOR_AN_IMPORT, readings: [{ file: 'src/Button.tsx', verdict: 'load' as const, names: [] }] }, 'unasked'],
+    ])('asks the graph about %s, with no graph configured', async (_, file, alone, graph = 'read') => {
       const asked: boolean[] = [];
-
       const { report } = await runWith(CONFIG, BOTH, stored(['Button']), {
-        since: { ref: 'origin/main', changed: ['src/button.css'], diff: css },
+        since: { ref: 'origin/main', changed: [file], diff: `--- a/${file}\n+++ b/${file}\n@@ -1,1 +1,1 @@` },
         scanSource: async () => SOURCE,
-        scanRelations: async () => relationsOfFiles([]),
+        scanRelations: async () => (graph === 'refused' ? Promise.reject(new Error('no source index')) : relationsOfFiles([])),
         readJourney: async (_diff, relations) => {
           asked.push(relations !== undefined);
-          return relations === undefined
-            ? { whole: ['fixture:a', 'fixture:b'], entered: [], unread: ['src/button.css'], stale: [], because: [] }
-            : { whole: ['fixture:a', 'fixture:b'], entered: ['fixture:a'], unread: [], stale: [], because: [] };
+          const followed = { entered: ['fixture:a'], unread: [], ...(graph === 'older' && { refused: 'an older index' }) };
+          return { whole: ['fixture:a', 'fixture:b'], stale: [], because: [], ...(relations ? followed : alone) };
         },
       });
-
-      expect(asked).toEqual([false, true]);
-      expect(report.observations.map((entry) => entry.subject)).toEqual(['fixture:a']);
+      const subjects = report.observations.map((entry) => entry.subject);
+      const why = { refused: 'no source index', older: 'an older index' }[graph];
+      expect(report.warnings?.filter((line) => line.includes('no file graph could follow it')) ?? []).toEqual(why === undefined ? [] : [expect.stringContaining(why)]);
+      expect([asked, subjects]).toEqual([['read', 'older'].includes(graph) ? [false, true] : [false], graph === 'read' ? ['fixture:a'] : ['fixture:a', 'fixture:b']]);
     });
 
     it('observes the subjects that entered an importer of a package the lockfile bumped', async () => {

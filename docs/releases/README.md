@@ -21,7 +21,10 @@ Newest first. A number that is missing was not published, and its changes are in
 
 | Release | What it gives you | Date |
 |---|---|---|
-| [0.40](0.40.md) | See your whole repository on one map | December 2026 |
+| [0.43](0.43.md) | See what test selection would miss before you turn it on | 31 December 2026 |
+| [0.42](0.42.md) | When a merge breaks main, get the pull request that reverts it | 26 December 2026 |
+| [0.41](0.41.md) | One CI step runs only the tests a pull request needs | 23 December 2026 |
+| [0.40](0.40.md) | See your whole repository on one map | 20 December 2026 |
 | [0.37](0.37.md) | Narrow down which of your changes broke a test | 29 November 2026 |
 | [0.36](0.36.md) | Open a whole test run in your browser | 28 November 2026 |
 | [0.35](0.35.md) | Run your old tests against your new code | 22 November 2026 |

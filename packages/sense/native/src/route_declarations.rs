@@ -17,12 +17,11 @@ use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::{ast::*, AstKind};
-use oxc_parser::Parser;
 use oxc_semantic::{NodeId, Semantic, SemanticBuilder, SymbolId};
 use oxc_span::GetSpan;
 
 use crate::loads::constant;
-use crate::read::{dialect, Lines};
+use crate::read::{parser, Lines};
 
 #[path = "route_declarations_pages.rs"]
 mod pages;
@@ -182,9 +181,8 @@ pub(crate) fn declared(file: &str, source: &str, routers: &[&Router]) -> Result<
 }
 
 fn with_semantic<T>(file: &str, source: &str, routers: &[&Router], read: impl for<'e, 'a> FnOnce(&Module<'e, 'a>) -> T) -> Result<T, String> {
-    let kind = dialect(file).ok_or("it is not JavaScript or TypeScript")?;
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, kind).parse();
+    let parsed = parser(&allocator, file, source).ok_or("it is not JavaScript or TypeScript")?.parse();
     if parsed.fatal_error {
         return Err("it does not parse".to_owned());
     }
