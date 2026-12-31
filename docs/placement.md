@@ -293,6 +293,12 @@ request's branch. With a review service, a
 `variance push` step after the action sends the run there, as
 [A review service](#a-review-service) prints it.
 
+The action reads the report of `variance run`. Baselines that a Playwright test
+compares by itself, through `@variance-authority/playwright-test`, have no such
+report, so their pull request gets no comment and no box. [Review a change on a
+pull request](start-playwright.md#review-a-change-on-a-pull-request) says how
+those are accepted.
+
 ### The CI cache
 
 A pull request that changes a picture gets a red check and a comment with the
