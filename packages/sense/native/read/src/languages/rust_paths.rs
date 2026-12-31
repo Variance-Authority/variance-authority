@@ -29,12 +29,14 @@ pub(super) struct Scope {
 /// One path an item is named by: the path from its anchor, the name it takes,
 /// and the line it is written on. `item` is false for a macro called by its
 /// path: a macro the crate exports is named from the crate's root, which does
-/// not declare it, so it lands where a `use` of it lands.
+/// not declare it, so it lands where a `use` of it lands. `prefix` is true for
+/// what a longer path passes through, which is a module or a type.
 pub(super) struct Named {
     pub(super) path: Vec<String>,
     pub(super) binding: String,
     pub(super) line: u32,
     pub(super) item: bool,
+    pub(super) prefix: bool,
 }
 
 /// What the block's paths can start with besides `crate`, `self`, `super` and
@@ -224,8 +226,8 @@ fn named(path: Vec<String>, line: u32, call: bool, scope: &Scope, found: &mut Ve
     for end in anchor.max(1) + 1..=full.len() {
         let path = full[..end].to_vec();
         let binding = path.last().cloned().unwrap_or_default();
-        let item = !(call && end == full.len());
-        found.push(Named { path, binding, line, item });
+        let prefix = end < full.len();
+        found.push(Named { path, binding, line, item: prefix || !call, prefix });
     }
 }
 
