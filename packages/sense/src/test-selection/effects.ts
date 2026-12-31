@@ -19,7 +19,8 @@ import { declaredTsconfig } from '../typescript.js';
  * addon's (`module_settled.rs`); this hands it the graph. `null` when either
  * text does not parse, `undefined` without the addon.
  *
- * No package is asked without a `root`, which leaves the assumption that
+ * Without `relations`, what a source loads in turn is not known, so starting or
+ * stopping to load any is a load. No package is asked without a `root`, which leaves the assumption that
  * loading a module only declares what it exports.
  */
 export function settledVerdict(
@@ -29,11 +30,12 @@ export function settledVerdict(
   before: string,
   after: string,
 ): NativeModuleVerdict | null | undefined {
-  return native()?.moduleVerdict?.(file, before, after, root, {
-    lands: (from, sources) => [...(resolvedImports(root!, relations, from, sources) ?? [])],
-    imports: (from) => importsOf(relations, from),
-    loads: (files) => loadedFrom(relations, files),
-  });
+  const graph = relations && {
+    lands: (from: string, sources: string[]) => [...(resolvedImports(root!, relations, from, sources) ?? [])],
+    imports: (from: string) => importsOf(relations, from),
+    loads: (files: string[]) => loadedFrom(relations, files),
+  };
+  return native()?.moduleVerdict?.(file, before, after, root, graph);
 }
 
 /**
@@ -67,9 +69,9 @@ export function listedIn(relations: Relations | undefined): string[] | undefined
 }
 
 /** What `file` imports at runtime, as the graph holds it. */
-function importsOf(relations: Relations | undefined, file: string): string[] {
-  const id = relations === undefined ? undefined : idOf(relations, 'file', file);
-  if (relations === undefined || id === undefined) return [];
+function importsOf(relations: Relations, file: string): string[] {
+  const id = idOf(relations, 'file', file);
+  if (id === undefined) return [];
   return runtimeTargets(relations, id).flatMap((target) => {
     const node = nodeAt(relations, target);
     return node?.kind === 'file' ? [node.name] : [];

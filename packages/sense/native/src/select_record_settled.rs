@@ -47,6 +47,6 @@ pub(super) fn verdict(
     before: &str,
     after: &str,
 ) -> Option<ModuleVerdict> {
-    let Ok(verdict) = settled(Some(root), &Held { root, tree, tsconfig }, file, before, after);
+    let Ok(verdict) = settled(Some(root), Some(&Held { root, tree, tsconfig }), file, before, after);
     verdict
 }

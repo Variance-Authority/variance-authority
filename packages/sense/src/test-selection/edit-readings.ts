@@ -104,11 +104,7 @@ export function readEdit(root: string, file: string, before: string, after: stri
   // TODO: a moved value is charged by the selector to the regions that read it,
   // here and one importer further, which takes the graph and the readers'
   // rows. Until the landing reads them, a moved value demotes every loader.
-  if (verdict?.kind === 'values') return 'load';
-  // An import bound on one side only loads its target and everything behind
-  // it, and which of those declare an effect is the graph's to say. A landing
-  // holds no graph, so every such import counts as one that does.
-  return verdict?.kind === 'bodies' && verdict.imported.length > 0 ? 'load' : verdict?.kind;
+  return verdict?.kind === 'values' ? 'load' : verdict?.kind;
 }
 
 function hashingTo(text: string | undefined, digest: string): string | undefined {

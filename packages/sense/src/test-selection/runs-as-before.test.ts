@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import { nativeAvailable } from '../addon.js';
+import { readEdit } from './edit-readings.js';
 import { runsAsBefore } from './runs-as-before.js';
 
 /**
@@ -32,6 +33,9 @@ function write(root: string, files: Readonly<Record<string, string>>): void {
     writeFileSync(join(root, path), body);
   }
 }
+
+/** A graph of files that import nothing. */
+const alone = (...files: string[]) => relationsOfFiles(files.map((file) => ({ file, edges: [] })));
 
 describe.runIf(nativeAvailable())('what each changed file moves for its importers', () => {
   it('names no export for an edit that was a comment, a type or formatting, and the export whose code moved', () => {
@@ -95,7 +99,8 @@ describe.runIf(nativeAvailable())('what each changed file moves for its importer
         'src/quiet.ts': `${PRICE}export { plain } from './plain.js';\n`,
       });
       // `src/plain.ts` is declared by nobody, so its new name is all that moves.
-      expect(runsAsBefore(root, commit, ['src/index.ts', 'src/quiet.ts'])).toEqual({
+      const relations = alone('src/index.ts', 'src/paint.ts', 'src/plain.ts', 'src/quiet.ts');
+      expect(runsAsBefore(root, commit, ['src/index.ts', 'src/quiet.ts'], { root, relations })).toEqual({
         moved: new Map([['src/quiet.ts', ['plain']]]),
       });
     } finally {
@@ -126,7 +131,9 @@ describe.runIf(nativeAvailable())('what each changed file moves for its importer
     try {
       write(root, { 'src/index.ts': `${PRICE}${is}` });
       rmSync(join(root, 'src/paint.ts'));
-      expect(runsAsBefore(root, commit, ['src/index.ts'])).toEqual({ moved: new Map([['src/index.ts', exports]]) });
+      expect(runsAsBefore(root, commit, ['src/index.ts'], { root, relations: alone('src/index.ts') })).toEqual({
+        moved: new Map([['src/index.ts', exports]]),
+      });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -149,6 +156,18 @@ describe.runIf(nativeAvailable())('what each changed file moves for its importer
         { file: 'paint.ts', edges: [] },
       ]);
       expect(runsAsBefore(root, commit, ['app/index.ts'], { root: join(root, 'app'), relations })).toEqual({ moved: new Map() });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('charges a file whole for any new import when no graph says what it loads, as a landing does', () => {
+    const { root, commit } = checkout({ 'src/index.ts': PRICE, 'src/button.ts': 'export const button = 1;\n' });
+    try {
+      const after = `import { button } from './button.js';\n${PRICE}const inner = () => button;\n`;
+      write(root, { 'src/index.ts': after });
+      expect(runsAsBefore(root, commit, ['src/index.ts'])).toEqual({ moved: new Map() });
+      expect(readEdit(root, 'src/index.ts', PRICE, after)).toBe('load');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -88,20 +88,23 @@ pub fn module_verdict(
     before: String,
     after: String,
     root: Option<String>,
-    graph: ModuleGraph<'_>,
+    graph: Option<ModuleGraph<'_>>,
 ) -> napi::Result<Option<ModuleVerdict>> {
-    settled(root.as_deref(), &graph, &file, &before, &after)
+    settled(root.as_deref(), graph.as_ref(), &file, &before, &after)
 }
 
 /// The verdict on `file`'s change. A file declared to do something as it loads
 /// that the change starts or stops loading makes it a load, which every
-/// importer sees. Without a `root` no package is asked, which leaves the
-/// assumption that loading a module only declares what it exports.
-pub(crate) fn settled<G: Graph>(root: Option<&str>, graph: &G, file: &str, before: &str, after: &str) -> Result<Option<ModuleVerdict>, G::Error> {
+/// importer sees. Without a `graph`, what a source loads in turn is not known, so
+/// starting or stopping to load any is a load too, with no file to name for it.
+/// Without a `root` no package is asked, which leaves the assumption that loading
+/// a module only declares what it exports.
+pub(crate) fn settled<G: Graph>(root: Option<&str>, graph: Option<&G>, file: &str, before: &str, after: &str) -> Result<Option<ModuleVerdict>, G::Error> {
     let Some(verdict) = classified(file, before, after) else { return Ok(None) };
     let (Some(root), "values" | "bodies") = (root, verdict.kind.as_str()) else { return Ok(Some(verdict)) };
     let effects = effects(root, graph, file, &verdict.imported)?;
-    Ok(Some(if effects.is_empty() { verdict } else { ModuleVerdict { effects, ..ModuleVerdict::load() } }))
+    let unknown = graph.is_none() && !verdict.imported.is_empty();
+    Ok(Some(if effects.is_empty() && !unknown { verdict } else { ModuleVerdict { effects, ..ModuleVerdict::load() } }))
 }
 
 /// Of `file` and what the sources in `imported` load, the files whose package
@@ -112,9 +115,9 @@ pub(crate) fn settled<G: Graph>(root: Option<&str>, graph: &G, file: &str, befor
 /// load of the importer as one imported directly, the rule a bundler keeps it
 /// by. A declared module the file's other imports already load ran before the
 /// change and runs after it, and charges nothing.
-fn effects<G: Graph>(root: &str, graph: &G, file: &str, imported: &[String]) -> Result<Vec<String>, G::Error> {
+fn effects<G: Graph>(root: &str, graph: Option<&G>, file: &str, imported: &[String]) -> Result<Vec<String>, G::Error> {
     let mut asked = vec![file.to_owned()];
-    if !imported.is_empty() {
+    if let (Some(graph), false) = (graph, imported.is_empty()) {
         let mut targets = graph.lands(file, imported.to_vec())?;
         targets.retain(|target| !target.is_empty());
         let mut kept = graph.imports(file)?;
