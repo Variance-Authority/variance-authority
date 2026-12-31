@@ -94,11 +94,6 @@ fn bound_within(semantic: &Semantic, imports: &[Import]) -> HashSet<u32> {
     }).collect()
 }
 
-/// The same, for a reader of a module's bindings that takes no import of its own.
-pub(crate) fn bound_in(program: &Program) -> HashSet<u32> {
-    bound_within(&SemanticBuilder::new().with_build_nodes(true).build(program).semantic, &[])
-}
-
 struct Walker<'l> {
     requires: Requires,
     /// Where a name is read that a scope inside the module binds.

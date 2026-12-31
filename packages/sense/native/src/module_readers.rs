@@ -38,7 +38,6 @@ use crate::module_shape::Lines;
 #[path = "module_readers_walk.rs"]
 mod walker;
 use walker::reading_of;
-pub(crate) use walker::bound_in;
 
 #[path = "module_references.rs"]
 pub(crate) mod references;

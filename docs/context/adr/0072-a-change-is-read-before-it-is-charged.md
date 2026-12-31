@@ -82,8 +82,8 @@ the directory the diff's names are relative to. A graph that does not hold
 the file, or is an older commit's, like no graph, cannot tell what an added or removed import loads, so
 one is `load`.
 
-**A moved value is charged where it is read.** A name is followed by
-scope, so a parameter with the same name is no read. A read inside a function charges
+**A moved value is charged where it is read.** The reads are lexical, and a
+parameter with the same name counts as a read. A read inside a function charges
 the innermost region holding it. A read in a load-time statement charges the
 module. A read in another pure binding's value moves that binding too. An
 exported value is followed one file deep, into each direct importer on a
@@ -129,8 +129,8 @@ and its package say whether loading it does something, and both are read.
 
 - **A machine without the addon reads nothing.** Every file is charged by its
   lines, and each reading says `addon`.
-- **A read is not a use.** A value passed to an argument nothing uses still
-  selects. The compiler and the linter decide which
+- **A read is a name, not a use.** A shadowing parameter, or a value passed to an
+  argument nothing uses, still selects. The compiler and the linter decide which
   reads matter.
 - **What the file's text cannot show is not seen.** A getter on an imported
   object is a property read and counts as load. `Object.prototype` patched from

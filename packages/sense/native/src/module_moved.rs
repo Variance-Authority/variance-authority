@@ -8,11 +8,10 @@
 //! function body, which the verdict does not look inside — or when it refers,
 //! directly or through other top-level bindings of this file, to one that did.
 //!
-//! References are what the parser calls them, `IdentifierReference`s, followed
-//! by scope as every reader of the module follows them: a parameter named like
-//! a changed binding is not one. What a caller hands it moves the caller, which
-//! names the binding itself. Two rules keep the closure from moving less than
-//! runs:
+//! References are what the parser calls them, `IdentifierReference`s, and
+//! shadowing is not resolved: a parameter named like a changed binding counts,
+//! which moves more, never less. Two more rules keep the closure from moving
+//! less than runs:
 //!
 //! - a changed binding that refers to a `let` or a `var` may write it, so that
 //!   binding moves too, and so does everything that reads it;
@@ -20,14 +19,14 @@
 //!   `window.handler = handler` — hands it somewhere no import names, so the
 //!   answer is *every export*, and the caller charges the file whole.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_span::ContentEq;
 use oxc_syntax::scope::ScopeFlags;
 
-use crate::module_readers::{bound, bound_in};
+use crate::module_readers::bound;
 
 /// A top-level binding's whole declaration, bodies included.
 enum Definition<'s, 'a> {
@@ -59,21 +58,21 @@ pub struct Top<'s, 'a> {
     loose: BTreeSet<String>,
     /// Bindings declared with `let` or `var`.
     mutable: BTreeSet<String>,
-    /// Where a name is read that a scope inside the module binds.
-    shadowed: HashSet<u32>,
 }
 
-struct References<'t> {
-    found: BTreeSet<String>,
-    shadowed: &'t HashSet<u32>,
-}
+#[derive(Default)]
+struct References(BTreeSet<String>);
 
-impl<'a> Visit<'a> for References<'_> {
+impl<'a> Visit<'a> for References {
     fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
-        if !self.shadowed.contains(&it.span.start) {
-            self.found.insert(it.name.to_string());
-        }
+        self.0.insert(it.name.to_string());
     }
+}
+
+fn references(visit: impl FnOnce(&mut References)) -> BTreeSet<String> {
+    let mut found = References::default();
+    visit(&mut found);
+    found.0
 }
 
 impl<'s, 'a> Top<'s, 'a> {
@@ -84,7 +83,6 @@ impl<'s, 'a> Top<'s, 'a> {
             refers: BTreeMap::new(),
             loose: BTreeSet::new(),
             mutable: BTreeSet::new(),
-            shadowed: bound_in(program),
         };
         for statement in &program.body {
             match statement {
@@ -96,39 +94,29 @@ impl<'s, 'a> Top<'s, 'a> {
                 Statement::ExportDefaultDeclaration(it) => match &it.declaration {
                     ExportDefaultDeclarationKind::FunctionDeclaration(function) => {
                         let name = function.id.as_ref().map_or("default".to_string(), |id| id.name.to_string());
-                        let refers = top.references(|found| found.visit_function(function, ScopeFlags::Function));
+                        let refers = references(|found| found.visit_function(function, ScopeFlags::Function));
                         top.define(name, Definition::Function(function), refers);
                     }
                     ExportDefaultDeclarationKind::ClassDeclaration(class) => {
                         let name = class.id.as_ref().map_or("default".to_string(), |id| id.name.to_string());
-                        let refers = top.references(|found| found.visit_class(class));
-                        top.define(name, Definition::Class(class), refers);
+                        top.define(name, Definition::Class(class), references(|found| found.visit_class(class)));
                     }
                     ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => {}
                     // `export default name` hands on a binding the interface names.
                     ExportDefaultDeclarationKind::Identifier(_) => {}
                     declaration => {
                         let expression = declaration.to_expression();
-                        let refers = top.references(|found| found.visit_expression(expression));
+                        let refers = references(|found| found.visit_expression(expression));
                         top.define("default".to_string(), Definition::Expression(expression), refers);
                     }
                 },
                 statement => match statement.as_declaration() {
                     Some(declaration) => top.declaration(declaration),
-                    None => {
-                        let refers = top.references(|found| found.visit_statement(statement));
-                        top.loose.extend(refers);
-                    },
+                    None => top.loose.extend(references(|found| found.visit_statement(statement))),
                 },
             }
         }
         top
-    }
-
-    fn references(&self, visit: impl FnOnce(&mut References)) -> BTreeSet<String> {
-        let mut references = References { found: BTreeSet::new(), shadowed: &self.shadowed };
-        visit(&mut references);
-        references.found
     }
 
     fn define(&mut self, name: String, definition: Definition<'s, 'a>, refers: BTreeSet<String>) {
@@ -140,21 +128,20 @@ impl<'s, 'a> Top<'s, 'a> {
         match it {
             Declaration::FunctionDeclaration(function) => {
                 if let Some(id) = &function.id {
-                    let refers = self.references(|found| found.visit_function(function, ScopeFlags::Function));
+                    let refers = references(|found| found.visit_function(function, ScopeFlags::Function));
                     self.define(id.name.to_string(), Definition::Function(function), refers);
                 }
             }
             Declaration::ClassDeclaration(class) => {
                 if let Some(id) = &class.id {
-                    let refers = self.references(|found| found.visit_class(class));
-                    self.define(id.name.to_string(), Definition::Class(class), refers);
+                    self.define(id.name.to_string(), Definition::Class(class), references(|found| found.visit_class(class)));
                 }
             }
             Declaration::VariableDeclaration(variables) => {
                 for declarator in &variables.declarations {
                     let mut names = Vec::new();
                     bound(&declarator.id, &mut names);
-                    let refers = self.references(|found| found.visit_variable_declarator(declarator));
+                    let refers = references(|found| found.visit_variable_declarator(declarator));
                     for name in names {
                         if variables.kind != VariableDeclarationKind::Const {
                             self.mutable.insert(name.clone());
@@ -164,7 +151,7 @@ impl<'s, 'a> Top<'s, 'a> {
                 }
             }
             it => {
-                let refers = self.references(|found| found.visit_declaration(it));
+                let refers = references(|found| found.visit_declaration(it));
                 for name in crate::module_readers::declared(it, crate::module_readers::Erased::Kept) {
                     self.define(name, Definition::Declaration(it), refers.clone());
                 }

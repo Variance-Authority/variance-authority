@@ -246,9 +246,9 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
       expect(verdictOf(state, state.replace('+= 1', '+= 2'))?.moved).toEqual(['bump', 'read']);
     });
 
-    it('leaves out an export whose parameter is spelled like the binding that changed', () => {
-      const limits = 'const LIMIT = 10;\nexport const given = ({ LIMIT }) => LIMIT;\nexport const own = () => LIMIT;\n';
-      expect(verdictOf(limits, limits.replace('10', '20'))?.moved).toEqual(['own']);
+    it('moves a `let` that a function writes from a parameter spelled like the binding that changed', () => {
+      const state = 'export let held = 0;\nconst LIMIT = 1;\nfunction set(LIMIT) { held = LIMIT; return true; }\nexport const ready = set(LIMIT);\nexport const idle = () => 0;\n';
+      expect(verdictOf(state, state.replace('= 1', '= 2'))?.moved).toEqual(['held', 'ready']);
     });
   });
 });
