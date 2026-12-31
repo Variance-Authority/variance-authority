@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { jobMinutes } from '../.github/scripts/outer-loop/drive.mjs';
 import { FLOWS, NEEDS_REVIEW } from '../.github/scripts/outer-loop/flows.mjs';
 import { commentMarker } from '../packages/cli/src/commands/comment-marker.js';
+import { REVIEW_MARKER } from '../packages/cli/src/commands/review-text.js';
 import { buildProblems, changeProblems, commitProblems } from '../.github/scripts/outer-loop/observe.mjs';
 import { fake, type Behaviour } from './outer-loop.fake.js';
 
@@ -310,6 +311,10 @@ describe('what a consumer sees, held against the flow', () => {
   it("declares the docket marker the CLI on this branch still prints for each example whose marker names its project", () => {
     expect(FLOWS.cache.marker).toBe(commentMarker('example-storybook'));
     expect(FLOWS.lfs.marker).toBe(commentMarker('example-static-site'));
+  });
+
+  it('declares the review marker the CLI on this branch prints', () => {
+    expect(FLOWS.cache.unit.evidence).toBe(REVIEW_MARKER);
   });
 
   it('holds the deployment to exactly the declared subjects', () => {
