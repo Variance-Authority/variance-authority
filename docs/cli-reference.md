@@ -2927,6 +2927,8 @@ src/c.test.ts and 182 more) were read as changed whole.
 
 Each changed source file also gets a line on stderr saying how the parser read
 it, or why it could not, and `json` lists the same readings under `readings`.
+Over a journey file `json` also gives `byLines: true`: a `values` or a `load`
+there charged the changed lines alone.
 `variance run --since` adds the same lines to the run's warnings:
 
 ```

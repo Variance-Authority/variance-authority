@@ -48,18 +48,18 @@ describe.runIf(nativeAvailable())('reading a change for the journey selector', (
     expect([...readJourneyChange(body, () => BEFORE).read]).toEqual([[FILE, 'bodies']]);
   });
 
-  it('leaves a moved value to its lines', () => {
+  it('hands the selector a moved value as it was read', () => {
     const value = diff(['@@ -3,1 +3,1 @@', '-const LIMIT = 10;', '+const LIMIT = 20;'].join('\n'));
     const reading = readJourneyChange(value, () => BEFORE);
-    expect(reading.readings).toEqual([expect.objectContaining({ file: FILE, verdict: 'values', byLines: true })]);
-    expect(reading.read.size).toBe(0);
+    expect(reading.readings).toEqual([expect.objectContaining({ file: FILE, verdict: 'values' })]);
+    expect([...reading.read]).toEqual([[FILE, 'values']]);
   });
 
-  it('leaves a new import no graph follows to its lines, and names it', () => {
+  it('hands the selector a new import no graph follows as a `load`, and names it', () => {
     const added = diff(['@@ -1,1 +1,2 @@', " import { send } from './http';", "+import { x } from './x';"].join('\n'));
     const reading = readJourneyChange(added, () => BEFORE);
-    expect(reading.readings).toEqual([{ file: FILE, verdict: 'load', names: [], unfollowed: ['./x'], byLines: true }]);
-    expect(reading.read.size).toBe(0);
+    expect(reading.readings).toEqual([{ file: FILE, verdict: 'load', names: [], unfollowed: ['./x'] }]);
+    expect([...reading.read]).toEqual([[FILE, 'load']]);
   });
 
   it('reads only a file the module reader claims', () => {

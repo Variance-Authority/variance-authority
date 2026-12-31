@@ -133,6 +133,7 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
         notes,
         probes: None,
         readings,
+        by_lines: true,
         unentered: Vec::new(),
         stale: Vec::new(),
         unread: picked.unread,
@@ -176,9 +177,8 @@ fn read(root: &str, tree: &RuntimeTree, older: bool, held: &Snapshot, files: Vec
                     None => Read::Unread { unread: Unread::Hunk },
                     Some(None) => Read::Unread { unread: Unread::Parse },
                     Some(Some(moved)) => {
-                        file.change.read = matches!(moved.kind.as_str(), "none" | "bodies").then(|| moved.kind.clone());
-                        let by_lines = file.change.read.is_none();
-                        Read::Compared { verdict: moved.kind, names: moved.names, effects: moved.effects, unfollowed: moved.unfollowed, by_lines, unseen: None }
+                        file.change.read = Some(moved.kind.clone());
+                        Read::Compared { verdict: moved.kind, names: moved.names, effects: moved.effects, unfollowed: moved.unfollowed, unseen: None }
                     }
                 }
             }

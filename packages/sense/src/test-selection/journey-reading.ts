@@ -5,8 +5,8 @@
  * A journey file carries no text, so the old side is the one the patch was
  * written against: the caller reads it from the blob the patch names. The new
  * side is that text with the hunks applied (`patch.ts`). The verdict is the
- * addon's, the one `readChange` reads for the snapshot, and two of its answers
- * narrow what the lines alone would charge:
+ * addon's, the one `readChange` reads for the snapshot, handed on whole: the
+ * selector says what each charges. Two narrow what the lines alone would:
  *
  * - `none`: the runtime text is equal, and the file charges nothing.
  * - `bodies`: what the module does as it loads is equal, so its own region is
@@ -14,7 +14,7 @@
  *   that region, and the line path charges it to every file that imports the
  *   module.
  *
- * `values` and `load` are charged by their lines, and the reading says so (`byLines`). A new import that
+ * `values` and `load` are charged by their lines. A new import that
  * loads a module its package declares in `sideEffects` makes the verdict `load`.
  * Only a file the module reader
  * claims is read (`MODULE_EXTENSIONS`); a lockfile or a stylesheet is answered
@@ -82,14 +82,12 @@ export function readJourneyChange(
       continue;
     }
     const { kind, names, effects, unfollowed } = verdict;
-    const byLines = kind === 'values' || kind === 'load';
     readings.push({
       file, verdict: kind, names,
       ...(effects.length > 0 && { effects }),
       ...(unfollowed.length > 0 && { unfollowed }),
-      ...(byLines && { byLines }),
     });
-    if (!byLines) read.set(file, kind);
+    read.set(file, kind);
   }
 
   return { read, readings };

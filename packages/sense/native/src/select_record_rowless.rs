@@ -127,7 +127,7 @@ impl<'r> Held<'r> {
         let verdict = self.verdict(name, before, &after);
         let now = module_readers(name.to_owned(), after, Vec::new(), false);
         let (Some(verdict), Some(now)) = (verdict, now) else { return unread(Unread::Parse) };
-        let reading = Read::Compared { verdict: verdict.kind.clone(), names: verdict.names, effects: verdict.effects, unfollowed: verdict.unfollowed, by_lines: false, unseen: None };
+        let reading = Read::Compared { verdict: verdict.kind.clone(), names: verdict.names, effects: verdict.effects, unfollowed: verdict.unfollowed, unseen: None };
         match verdict.kind.as_str() {
             "load" => return Some(Some((reading, false))),
             "none" => return Some(Some((reading, true))),
@@ -165,7 +165,7 @@ impl<'r> Held<'r> {
             }
         };
         let read = |kind: &str, names, effects, unseen| Read::Compared {
-            verdict: kind.to_owned(), names, effects, unfollowed: verdict.unfollowed.clone(), by_lines: false, unseen,
+            verdict: kind.to_owned(), names, effects, unfollowed: verdict.unfollowed.clone(), unseen,
         };
         let names = verdict.names.clone();
         if !verdict.effects.is_empty() {

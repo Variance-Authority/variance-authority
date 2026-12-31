@@ -44,6 +44,7 @@ import { declaredBehindFiles } from './declared.js';
 import type { LineRange } from './diff-lines.js';
 import { importersOf, type ExecutionIndex, type ExecutionModule } from './reverse.js';
 import type { ExecutionNarrowing } from './narrowing.js';
+import type { FileReading } from './reading.js';
 import { ignoredBy, routeOf, type Unmeasured } from './route.js';
 import { ownedIn, shadowedFor } from './shadowed.js';
 
@@ -70,8 +71,8 @@ export interface JourneySelectionOptions {
   readonly read?: ReadonlyMap<string, JourneyRead>;
 }
 
-/** What a reading proved about a changed file: nothing at runtime moved, or nothing at load. */
-export type JourneyRead = 'none' | 'bodies';
+/** What a reading found of a changed file. `none` and `bodies` narrow it; any other is charged by its lines, as no reading is. */
+export type JourneyRead = NonNullable<FileReading['verdict']>;
 
 /**
  * Narrow a change against a journey file, in the shape the snapshot reader

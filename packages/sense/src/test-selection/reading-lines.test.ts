@@ -39,11 +39,11 @@ describe('what a selector prints about each changed file', () => {
     ]);
   });
 
-  it('claims no more than the changed lines for a `load` or a `values` a journey charges by them', () => {
+  it('claims no more than the changed lines for a `load` or a `values` a selection charges by them', () => {
     expect(readingLines([
-      { file: 'src/wrap.ts', verdict: 'load', names: [], byLines: true },
-      { file: 'src/limits.ts', verdict: 'values', names: ['LIMIT'], byLines: true },
-    ])).toEqual([
+      { file: 'src/wrap.ts', verdict: 'load', names: [] },
+      { file: 'src/limits.ts', verdict: 'values', names: ['LIMIT'] },
+    ], true)).toEqual([
       'read src/wrap.ts: load — its changed lines are charged',
       'read src/limits.ts: values (LIMIT)',
     ]);

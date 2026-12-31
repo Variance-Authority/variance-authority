@@ -86,8 +86,6 @@ export type FileReading =
       readonly effects?: readonly string[];
       /** The sources an edit adds or drops that no graph holding the file could follow, which made it `load`. */
       readonly unfollowed?: readonly string[];
-      /** A `values` or a `load` that charges the changed lines alone, as a journey does. */
-      readonly byLines?: true;
       /**
        * A `none` the parser never decided: every test that declared the file
        * ran the text the diff arrives at (`ran-over.ts`). Absent for every

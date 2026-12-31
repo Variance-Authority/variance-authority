@@ -87,9 +87,6 @@ enum Read {
         /// The sources the change adds or drops that no graph holding the file could follow.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         unfollowed: Vec<String>,
-        /// Whether a `values` or a `load` charges the changed lines alone, as a journey does.
-        #[serde(rename = "byLines", skip_serializing_if = "std::ops::Not::not")]
-        by_lines: bool,
         /// The tests that loaded the file through no importer its moved values were followed to.
         #[serde(skip_serializing_if = "Option::is_none")]
         unseen: Option<Vec<String>>,
@@ -117,8 +114,8 @@ impl Reading {
         let (how, unseen) = match &self.reading {
             Read::Unread { unread } => (How::Unread(*unread), None),
             Read::RanOver(_) => (How::Kept, None),
-            Read::Compared { verdict, names, effects, unfollowed, by_lines, unseen } => {
-                (How::Compared { verdict, names, effects, unfollowed, by_lines: *by_lines }, unseen.as_deref())
+            Read::Compared { verdict, names, effects, unfollowed, unseen } => {
+                (How::Compared { verdict, names, effects, unfollowed }, unseen.as_deref())
             }
         };
         Said { file: &self.file, how, unseen: unseen.unwrap_or_default() }

@@ -79,6 +79,8 @@ describe('selecting from a journey file', () => {
     writeFileSync(join(root, 'change.patch'), git('diff'));
     const said = await selectOutput({ cwd: root, format: 'plain', execution: 'journeys.bin', diff: 'change.patch', noGit: true });
     expect(said.err).toMatch(/^read src\/decide\.ts: load — its changed lines are charged$/mu);
+    const json = await selectOutput({ cwd: root, format: 'json', execution: 'journeys.bin', diff: 'change.patch', noGit: true });
+    expect(JSON.parse(json.out)).toMatchObject({ byLines: true, readings: [{ file: 'src/decide.ts', verdict: 'load' }] });
   });
 
   it('charges the lines as they fall when the patch names no blob to read', async () => {
