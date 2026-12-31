@@ -1,3 +1,4 @@
+import { isBuiltin } from 'node:module';
 import {
   EDGE_KINDS,
   RUNTIME_EDGES,
@@ -19,8 +20,8 @@ import { declaredTsconfig } from '../typescript.js';
  * An added import or named re-export loads its target and everything the
  * target loads, so a declared module behind an undeclared one is as much a
  * load of the importer as a declared module imported directly — the rule a
- * bundler keeps it by. A declared module the importer's other imports already load ran before the
- * change and runs after it, and charges nothing. The graph owns what each
+ * bundler keeps it by. A declared module the importer's other imports already
+ * load ran before the change and runs after it, and charges nothing. The graph owns what each
  * file loads, and is walked for it; a target outside the graph, a package in
  * `node_modules`, answers for itself alone.
  *
@@ -44,9 +45,14 @@ export function declaredEffects(
 
 /**
  * The exports `file`'s importers see move, and `undefined` when they may see
- * anything: the verdict named none, or a source the change starts or stops
- * naming loads a module its package declares ({@link declaredEffects}), which
- * runs for every importer whichever export it binds.
+ * anything: the verdict could not name them, or loading does something its
+ * package declares ({@link declaredEffects}), which runs for every importer
+ * whichever export it binds.
+ *
+ * A source that lands nowhere is unknown, not harmless: a change that drops an
+ * import and deletes its file leaves nothing to ask. A walk over the graph has
+ * only this file to reach the importers by, where a record still holds the
+ * deleted file's rows.
  */
 export function movedForImporters(
   root: string | undefined,
@@ -55,8 +61,11 @@ export function movedForImporters(
   verdict: NativeModuleVerdict | null | undefined,
 ): readonly string[] | undefined {
   if (verdict?.moved === undefined) return undefined;
-  const { imported, moved } = verdict;
-  return imported.length > 0 && declaredEffects(root, relations, file, imported).length > 0 ? undefined : moved;
+  const { kind, imported, moved } = verdict;
+  if (kind === 'none' || root === undefined) return moved;
+  const landed = resolvedImports(root, relations, file, imported) ?? [];
+  if (landed.some((target, at) => target === '' && !isBuiltin(imported[at]!))) return undefined;
+  return declaredEffects(root, relations, file, imported).length > 0 ? undefined : moved;
 }
 
 /**

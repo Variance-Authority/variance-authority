@@ -66,6 +66,14 @@ pub fn resolve_sources(
         .collect()
 }
 
+/// Whether one of these sources is a module nobody can ask about: it lands on no
+/// file, and is not one of Node's own.
+pub(crate) fn lands_nowhere(root: &str, file: &str, sources: &[String], tsconfig: Option<napi::Either<String, bool>>) -> bool {
+    let own = |source: &str| source.starts_with("node:") || include_str!("node_builtins.txt").lines().any(|name| name == source);
+    let asked: Vec<_> = sources.iter().filter(|source| !own(source)).cloned().collect();
+    !asked.is_empty() && resolve_sources(root.to_owned(), file.to_owned(), asked, None, tsconfig, None).iter().any(String::is_empty)
+}
+
 /// Of these files, repository-relative or absolute, those whose package
 /// declares that loading them does something, in the order asked.
 #[napi(catch_unwind)]

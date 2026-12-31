@@ -103,6 +103,39 @@ describe.runIf(nativeAvailable())('what each changed file moves for its importer
     }
   });
 
+  it('charges a file whole when its own package declares it, whichever export moves, and not for a comment', () => {
+    const { root, commit } = checkout({
+      'package.json': '{ "sideEffects": ["./src/*.ts"] }\n',
+      'src/index.ts': PRICE,
+      'src/quiet.ts': PRICE,
+    });
+    try {
+      write(root, { 'src/index.ts': `${PRICE}export const more = 1;\n`, 'src/quiet.ts': `// Prices.\n${PRICE}` });
+      expect(runsAsBefore(root, commit, ['src/index.ts', 'src/quiet.ts']).moved).toEqual(new Map([['src/quiet.ts', []]]));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["export { paint } from './paint.js';\n", { moved: new Map() }],
+    ["import { paint } from './paint.js';\nexport const painted = () => paint;\n", { moved: new Map() }],
+    ["import { sep } from 'node:path';\nexport const painted = () => sep;\n", { moved: new Map([['src/index.ts', ['painted']]]) }],
+  ])('charges a file whole when the source it stops naming lands nowhere now, and a builtin is no such source: %s', (dropped, said) => {
+    const { root, commit } = checkout({
+      'package.json': '{ "sideEffects": ["./src/paint.ts"] }\n',
+      'src/index.ts': `${PRICE}${dropped}`,
+      'src/paint.ts': 'export const paint = 1;\n',
+    });
+    try {
+      write(root, { 'src/index.ts': PRICE });
+      rmSync(join(root, 'src/paint.ts'));
+      expect(runsAsBefore(root, commit, ['src/index.ts'])).toEqual(said);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('charges a file whole when the declared module is loaded by the one it re-exports, as the graph holds it', () => {
     const files = {
       'package.json': '{ "sideEffects": ["./app/paint.ts"] }\n',

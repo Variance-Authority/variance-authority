@@ -23,10 +23,9 @@
  *
  * A file is named only when both sides were read and parsed and the verdict
  * could name its exports. A file added or deleted, one that does not parse, one
- * whose load moved, one that starts or stops loading a module its package declares
- * to do something on load, one in a language the addon has no verdict for, and every
- * file on a machine without the addon are absent — changed whole, which is the
- * answer the walk already gave them.
+ * whose load moved or may have ({@link movedForImporters}), one in a language
+ * the addon has no verdict for, and every file on a machine without the addon
+ * are absent — changed whole, which is the answer the walk already gave them.
  */
 
 import { readFileSync } from 'node:fs';
