@@ -59,17 +59,11 @@ type Owned = (u64, u32);
 
 #[napi]
 impl DistillRecords {
-    /// Every static import that alone brings a recorded line into some test file. `beside` names, for each
-    /// record, what its runner loads next to every test file: what those load no import owns there. Neither the
-    /// imports written in such a file nor those in a test file are named.
-    /// bound: `beside` is the setup files each runner's config names
+    /// Every static import that alone brings a recorded line into some test file. No import owns what a
+    /// test file's own setup files load, and an import written in one, or in a test file, is not named.
     #[napi(catch_unwind)]
-    pub fn brings(&mut self, graph: DistillGraph, beside: Vec<Vec<String>>) -> napi::Result<DistillBrings> {
+    pub fn brings(&mut self, graph: DistillGraph) -> napi::Result<DistillBrings> {
         let graph = FileGraph::new(&graph, &mut self.paths).map_err(napi::Error::from_reason)?;
-        if beside.len() != self.records.len() {
-            return Err(napi::Error::from_reason(format!("{} records were given {} lists of setup files", self.records.len(), beside.len())));
-        }
-        let beside: Vec<Vec<u32>> = beside.iter().map(|files| files.iter().filter_map(|file| self.paths.id(file)).collect()).collect();
         // A test file two records hold is one test file, read against each.
         let mut work: Vec<(u32, u32)> = self.records.iter().enumerate()
             .flat_map(|(at, record)| record.tests.iter().map(move |file| (*file, at as u32)))
@@ -86,7 +80,7 @@ impl DistillRecords {
             .fold(HashMap::<Edge, (Owned, u32)>::new, |mut sums, held| {
                 let mut owned: Vec<(Edge, Owned)> = Vec::new();
                 for (file, record) in held.iter().map(|(file, record)| (*file, *record as usize)) {
-                    scratches.with(|scratch| owned_by(&records[record], &graph, file, &beside[record], scratch, &mut owned));
+                    scratches.with(|scratch| owned_by(&records[record], &graph, file, scratch, &mut owned));
                 }
                 owned.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
                 owned.dedup_by_key(|(edge, _)| *edge);
@@ -102,7 +96,7 @@ impl DistillRecords {
                 }
                 into
             });
-        let own: HashSet<u32> = beside.iter().flatten().copied().chain(work.iter().map(|held| held[0].0)).collect();
+        let own: HashSet<u32> = work.iter().map(|held| held[0].0).collect();
         let mut rows: Vec<(Edge, (Owned, u32))> = brought.into_iter().filter(|((importer, _), _)| !own.contains(importer)).collect();
         let spill = |((importer, imported), ((lines, _), files)): &(Edge, (Owned, u32))| Ranked {
             kind: IMPORT, importer: self.paths.name(*importer), imported: self.paths.name(*imported), lazy: false, lines: *lines, files: *files as usize,
@@ -124,8 +118,8 @@ fn add(sums: &mut HashMap<Edge, (Owned, u32)>, edge: Edge, (owned, files): (Owne
 }
 
 /// Each static import that is the one way into a file `root` loaded, with what that file dominates.
-fn owned_by(record: &Record, graph: &FileGraph, root: u32, beside: &[u32], scratch: &mut Scratch, into: &mut Vec<(Edge, Owned)>) {
-    walk(record, graph, root, beside, scratch);
+fn owned_by(record: &Record, graph: &FileGraph, root: u32, scratch: &mut Scratch, into: &mut Vec<(Edge, Owned)>) {
+    walk(record, graph, root, scratch);
     let mut sums: Vec<Owned> = scratch.nodes.iter()
         .map(|file| record.row_of(*file).and_then(|row| row.lines).map_or((0, 0), |lines| (u64::from(lines), 1)))
         .collect();
@@ -139,7 +133,7 @@ fn owned_by(record: &Record, graph: &FileGraph, root: u32, beside: &[u32], scrat
         }
         let Some(way) = way_in(scratch, node).filter(|way| *way != 0) else { continue };
         let edge = (scratch.nodes[way as usize], scratch.nodes[node]);
-        if graph.imports(edge.0).contains(&edge.1) {
+        if graph.imports(edge.0).contains(&edge.1) && !record.beside(root).contains(&edge.0) {
             into.push((edge, sums[node]));
         }
     }

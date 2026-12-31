@@ -73,15 +73,15 @@ const LOADED: Readonly<Record<string, readonly [lines: number, by: readonly stri
 /** What `src/context.tsx` loads, asked about on its own. */
 const CONTEXT: typeof LOADED = { 'src/context.tsx': [6, [A]], 'src/theme.tsx': [70, [A]], 'src/registry.tsx': [30, [A]] };
 
-/** A record in which one case of every test file entered every module it loaded. */
-function recordOf(modules: typeof LOADED, only: readonly string[] = [A, B]): Uint8Array {
+/** A record in which one case of every test file entered every module it loaded, and `prepared` ones ran the setup file first. */
+function recordOf(modules: typeof LOADED, only: readonly string[] = [A, B], prepared = only): Uint8Array {
   const block = (file: string) => ({ name: 'run', path: 'run', source: true, startLine: 1, endLine: 1, digest: `${file}#run` });
   const by = (tests: readonly string[]) => tests.filter((test) => only.includes(test));
   const rows = Object.entries(modules);
   return withCaseSections(encodeTestCoverage({
     version: 3,
     instrumentation: 'fixture-instrumentation',
-    tests: only.map((file) => ({ file, complete: true, preconditions: [] })),
+    tests: only.map((file) => ({ file, complete: true, preconditions: prepared.includes(file) ? [{ name: SETUP, digest: 'setup' }] : [] })),
     modules: rows.map(([file, [lines, tests]]) => ({
       file, sourceDigest: file, instrumented: true,
       blocks: [
@@ -119,7 +119,7 @@ beforeAll(async () => {
 afterAll(() => rm(root, { recursive: true, force: true }));
 
 const ask = (given: Partial<DeferrableAsk> = {}) =>
-  deferrableImports(root, { records: [{ record: recordOf(LOADED), harness: [SETUP] }], relations: graphOf(EDGES), limit: 20, ...given });
+  deferrableImports(root, { records: [recordOf(LOADED)], relations: graphOf(EDGES), limit: 20, ...given });
 
 describe('deferrableImports', () => {
   it('names an import only the top level uses, the most code first, though a case entered what it imports', () => {
@@ -149,7 +149,7 @@ describe('deferrableImports', () => {
   });
 
   it('counts a test file two suites ran once, and the more code of the two', () => {
-    const chart = ask({ records: [[B], [A], [A]].map((only) => ({ record: recordOf(LOADED, only), harness: [SETUP] })) }).imports[0];
+    const chart = ask({ records: [[B], [A], [A]].map((only) => recordOf(LOADED, only)) }).imports[0];
 
     expect(chart).toMatchObject({ imported: 'src/chart.tsx', lines: 550, modules: 3, testFiles: 2 });
   });
@@ -157,19 +157,18 @@ describe('deferrableImports', () => {
   it('names a top-level `new`, and an import whose name a parameter of some function hides', () => {
     const relations = graphOf({ [A]: ['src/context.tsx'], 'src/context.tsx': ['src/theme.tsx', 'src/registry.tsx'] });
 
-    expect(ask({ records: [{ record: recordOf(CONTEXT, [A]), harness: [] }], relations }).imports.map(({ imported, uses }) => [imported, uses])).toEqual([
+    expect(ask({ records: [recordOf(CONTEXT, [A])], relations }).imports.map(({ imported, uses }) => [imported, uses])).toEqual([
       ['src/theme.tsx', [{ name: 'theme', line: 4 }]],
       ['src/registry.tsx', [{ name: 'Registry', line: 6 }]],
     ]);
   });
 
-  it('leaves what one suite sets up out of that suite alone', () => {
+  it('leaves what a setup file loads out of the test files that run it alone', () => {
     const relations = graphOf({ ...EDGES, [SETUP]: ['src/chart.tsx'] });
-    const [a, b] = [[A], [B]].map((only) => recordOf(LOADED, only));
-    const chart = (records: DeferrableAsk['records']) => ask({ records, relations }).imports.find(({ imported }) => imported === 'src/chart.tsx');
+    const chart = (prepared: string[]) => ask({ records: [recordOf(LOADED, [A, B], prepared)], relations }).imports.find(({ imported }) => imported === 'src/chart.tsx');
 
-    expect(chart([{ record: a!, harness: [] }, { record: b!, harness: [SETUP] }])).toMatchObject({ testFiles: 1 });
-    expect(chart([{ record: a!, harness: [SETUP] }, { record: b!, harness: [SETUP] }])).toBeUndefined();
+    expect(chart([B])).toMatchObject({ testFiles: 1 });
+    expect(chart([A, B])).toBeUndefined();
   });
 
   it('names nothing an `import()` already defers, nor what a test file imports itself', () => {

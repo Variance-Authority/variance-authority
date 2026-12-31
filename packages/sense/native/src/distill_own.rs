@@ -202,7 +202,7 @@ impl Scratch {
         (self.stamp[file as usize] == self.epoch).then(|| self.local[file as usize])
     }
 
-    fn discover(&mut self, file: u32, record: &Record, graph: &FileGraph, root: u32, beside: &[u32]) -> u32 {
+    fn discover(&mut self, file: u32, record: &Record, graph: &FileGraph, root: u32) -> u32 {
         let local = self.nodes.len() as u32;
         self.stamp[file as usize] = self.epoch;
         self.local[file as usize] = local;
@@ -214,6 +214,7 @@ impl Scratch {
             self.tick = 1;
         }
         let start = self.successors.len() as u32;
+        let beside = if file == root { record.beside(root) } else { &[] };
         for next in graph.imports(file).iter().chain(graph.lazily(file)).chain(beside) {
             if self.seen[*next as usize] == self.tick {
                 continue;
@@ -242,12 +243,12 @@ impl Scratch {
     }
 }
 
-/// What `root` loaded, walked from it and from what the runner loads `beside` it: each file's successors, its
+/// What `root` loaded, walked from it and from what the runner loads beside it: each file's successors, its
 /// predecessors and its dominator, the root first.
-pub(crate) fn walk(record: &Record, graph: &FileGraph, root: u32, beside: &[u32], s: &mut Scratch) {
+pub(crate) fn walk(record: &Record, graph: &FileGraph, root: u32, s: &mut Scratch) {
     s.reset();
     // Postorder by an explicit stack: an import chain is deeper than a call stack likes.
-    s.discover(root, record, graph, root, beside);
+    s.discover(root, record, graph, root);
     s.stack.push((0, 0));
     while let Some(&(node, cursor)) = s.stack.last() {
         let (from, to) = s.spans[node as usize];
@@ -259,7 +260,7 @@ pub(crate) fn walk(record: &Record, graph: &FileGraph, root: u32, beside: &[u32]
         s.stack.last_mut().unwrap().1 += 1;
         let next = s.successors[(from + cursor) as usize];
         if s.local_of(next).is_none() {
-            let child = s.discover(next, record, graph, root, &[]);
+            let child = s.discover(next, record, graph, root);
             s.stack.push((child, 0));
         }
     }
@@ -311,7 +312,7 @@ pub(crate) fn causes_of(
     scratch: &mut Scratch,
 ) -> Vec<(Cause, Option<(u32, u32)>)> {
     let s = scratch;
-    walk(record, graph, root, &[], s);
+    walk(record, graph, root, s);
     let count = s.nodes.len();
 
     s.entered.clear();

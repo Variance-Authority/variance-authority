@@ -44,10 +44,9 @@ export interface DistillRecords {
   places(file: string, importer: string, lines: readonly number[]): NativeDistillPlaces;
   /**
    * Every static import with the code it alone brings into a test file, a case
-   * having entered it or not. `beside` holds, for each record, the setup files
-   * its runner loads next to a test file: what those load too, no import owns there.
+   * having entered it or not.
    */
-  brings(relations: Relations, beside: readonly (readonly string[])[]): NativeDistillBrings;
+  brings(relations: Relations): NativeDistillBrings;
 }
 
 /** The edges a runtime evaluates a module through on load, and the one a literal `import()` leaves. */
@@ -124,7 +123,7 @@ export function readDistillRecords(given: readonly Uint8Array[]): DistillRecords
       return record === null ? [] : testsOf(record).filter((test) => test.file === file);
     },
     places: (file, importer, lines) => handle.places(file, importer, [...lines]),
-    brings: (relations, beside) => handle.brings(graphOf(relations)!, beside.map((files) => [...files])),
+    brings: (relations) => handle.brings(graphOf(relations)!),
   };
 }
 

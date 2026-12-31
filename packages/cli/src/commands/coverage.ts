@@ -275,7 +275,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(request.moduleState === true ? { moduleState: moduleState(request.root, now, cuts) } : {}),
     ...(request.deferrableImports === true ? {
       deferrableImports: deferrableImports(request.root, {
-        records: await Promise.all(records.map(async (file) => ({ record: await readFile(file), harness: harnessOf([file]) }))),
+        records: await Promise.all(records.map((file) => readFile(file))),
         relations: graph!, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
       }),
     } : {}),

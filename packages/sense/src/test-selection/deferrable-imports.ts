@@ -6,8 +6,9 @@
  * A static import runs its target as the importer loads, whatever uses it. One
  * the top level uses is held there by the line that uses it, `memo(Chart)` or a
  * route table, and cannot be lazy until that line is deferred too. One a
- * function uses is left out: whether that function runs is another question. The record sizes the import by what
- * it alone brings into a test file, and the importer's text names the line.
+ * function uses is left out: whether that function runs is another question.
+ * The record sizes the import by what it alone brings into a test file, and the
+ * importer's text names the line.
  */
 
 import type { Relations } from '@variance-authority/core/relate';
@@ -41,11 +42,8 @@ export interface DeferrableImports {
 }
 
 export interface DeferrableAsk {
-  /**
-   * Coverage records, each with its case index and the files every test of it
-   * rests on: what those load runs without any import a test file makes.
-   */
-  readonly records: readonly { readonly record: Uint8Array; readonly harness: readonly string[] }[];
+  /** Coverage records, each with its case index. */
+  readonly records: readonly Uint8Array[];
   /** The import graph of the checkout. */
   readonly relations: Relations;
   /** Only the imports of these files are named. Absent: every file's that is not a test file. */
@@ -59,7 +57,7 @@ const PAGE = 64;
 
 /** The largest imports of the records' modules that only the top level of their file uses. */
 export function deferrableImports(root: string, { records, relations, scope, limit }: DeferrableAsk): DeferrableImports {
-  const brings = readDistillRecords(records.map(({ record }) => record)).brings(relations, records.map(({ harness }) => harness));
+  const brings = readDistillRecords(records).brings(relations);
   const imports: DeferrableImport[] = [];
   const unread = new Map<string, string>();
   const read = new Map<string, FileReferences | undefined>();

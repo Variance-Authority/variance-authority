@@ -1985,6 +1985,8 @@ An import is listed only when it adds code by itself. When two imports load the
 same module, making one of them lazy still loads it, so neither is charged for
 it, and an import with nothing else to bring in has no row. An import used only
 for a type counts as such a second import unless it is written `import type`.
+Code reached in a way the source does not show, such as a computed `require`, is
+charged to the import that does show.
 
 `lines` is the length of every module that would not have loaded without the
 import, counted in the test file where that is the most, and `modules` is how

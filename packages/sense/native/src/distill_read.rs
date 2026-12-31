@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::coverage_rows::{CoverageRows, FUNCTION, MODULE, NO_LINE};
+use crate::coverage_rows::{CoverageRows, Preconditions, FUNCTION, MODULE, NO_LINE};
 use crate::distill_cases::{CaseIndex, Cases, DistillPlaces};
 
 /// Every path a distillation names, once.
@@ -82,6 +82,8 @@ pub(crate) struct Record {
     pub tests: Vec<u32>,
     held: HashSet<u32>,
     incomplete: HashSet<u32>,
+    /// Per test file, the other files its run rests on: its setup files, and what it says it reads.
+    beside: HashMap<u32, Vec<u32>>,
     pub rows: Vec<Row>,
     loaders: Vec<u32>,
     /// The last row for each file, which is the one a file's lookup answers.
@@ -97,13 +99,21 @@ impl Record {
     /// A coverage record that carries its case index, read for `distill`.
     pub fn read(bytes: &[u8], paths: &mut Paths) -> Result<Record, String> {
         let coverage = CoverageRows::read(bytes)?;
+        let preconditions = Preconditions::read(bytes)?;
         let mut tests = Vec::with_capacity(coverage.tests());
         let mut incomplete = HashSet::new();
+        let mut beside: HashMap<u32, Vec<u32>> = HashMap::new();
         for test in 0..coverage.tests() {
             let file = paths.intern(coverage.test_file(test)?);
             tests.push(file);
             if !coverage.complete(test) {
                 incomplete.insert(file);
+            }
+            for name in preconditions.of(test)? {
+                let name = paths.intern(coverage.precondition(*name)?);
+                if name != file {
+                    beside.entry(file).or_default().push(name);
+                }
             }
         }
         let held = tests.iter().copied().collect();
@@ -157,7 +167,7 @@ impl Record {
         drop(coverage);
 
         let index = CaseIndex::read(bytes, paths)?;
-        Ok(Record { tests, held, incomplete, rows, loaders, last, merged, loads, index })
+        Ok(Record { tests, held, incomplete, beside, rows, loaders, last, merged, loads, index })
     }
 
     /// Whether the coverage rows name `file` as a test file.
@@ -167,6 +177,11 @@ impl Record {
 
     pub fn incomplete(&self, file: u32) -> bool {
         self.incomplete.contains(&file)
+    }
+
+    /// The files the runner loads next to `file`: what they import ran whatever `file` imports.
+    pub fn beside(&self, file: u32) -> &[u32] {
+        self.beside.get(&file).map_or(&[], Vec::as_slice)
     }
 
     pub fn row(&self, row: u32) -> &Row {

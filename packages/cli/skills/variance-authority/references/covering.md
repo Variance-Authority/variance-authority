@@ -236,8 +236,7 @@ level of a file uses, the one that brings in the most code first, with the name
 and the line of each use: `memo(Chart)`, a route table that names a page,
 `styled(Button)`. Read it when a test loads far more than it uses. A static
 import runs what it imports as the file loads, so moving the use into a function
-defers nothing by itself: make the import lazy too. When the use takes one
-constant, move the constant to a small file instead. Start from the top and stop
+defers nothing by itself: make the import lazy too. Start from the top and stop
 where the lines get small. `lines` leaves out code that another import or a setup file
 loads too, and installed packages; rows overlap, so never add them up. An import
 has no row when a function uses it as well, or when another import loads all it
