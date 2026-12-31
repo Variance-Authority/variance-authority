@@ -11,6 +11,7 @@
 
 // compass: variance-authority.reach.source-scan
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
@@ -26,6 +27,15 @@ pub(super) fn name_of<'s>(node: Node, source: &'s str) -> &'s str {
 
 pub(super) fn unraw(name: &str) -> &str {
     name.strip_prefix("r#").unwrap_or(name)
+}
+
+/// A name or a module path somebody asks by, spelled as the index keeps it:
+/// `r#gen::r#match` is `gen::match`.
+pub fn unraw_path(path: &str) -> Cow<'_, str> {
+    if !path.contains("r#") {
+        return Cow::Borrowed(path);
+    }
+    Cow::Owned(path.split("::").map(unraw).collect::<Vec<_>>().join("::"))
 }
 
 /// What a block of items can start a path with: the inline modules it sits

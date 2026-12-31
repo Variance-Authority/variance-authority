@@ -259,6 +259,22 @@ describe('variance ask about a name declared and not exported', () => {
     }
   });
 
+  it('answers `symbol` and `uses` for a raw Rust name in either spelling, alone or on its module path', async () => {
+    checkout({
+      ...PRIVATE_RUST,
+      'packages/kit/src/lib.rs': 'mod r#gen {\n    fn r#match() {}\n}\npub fn r#loop() {}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    for (const asked of ['symbol', 'uses']) {
+      for (const [plain, raw, line] of [['loop', 'r#loop', 4], ['match', 'r#match', 2], ['gen::match', 'r#gen::r#match', 2]] as const) {
+        const answer = await run(['ask', asked, '--name', plain]);
+        expect(answer.out).toContain(`packages/kit/src/lib.rs:${line}`);
+        expect(await run(['ask', asked, '--name', raw])).toEqual(answer);
+      }
+    }
+  });
+
   it('answers `uses` for a Rust item that is not `pub` with who can name it', async () => {
     checkout(PRIVATE_RUST);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

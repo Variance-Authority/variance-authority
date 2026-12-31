@@ -23,6 +23,7 @@ pub mod shape;
 pub mod size;
 pub mod swift;
 
+pub use rust_paths::unraw_path;
 use tree_sitter::{Node, TreeCursor};
 
 use crate::grammar::{self, Grammar};
