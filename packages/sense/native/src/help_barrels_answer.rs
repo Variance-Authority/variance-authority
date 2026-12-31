@@ -193,8 +193,8 @@ fn through(checkout: &Checkout, file: &str, barrel: &str) -> Vec<String> {
             // An import exported again: naming another module in the import settles both.
             Taken::Passed { imported, exported: Some(_) } if bound.contains(&(*line, *imported)) => continue,
             Taken::Passed { imported: "*", exported: None } => {
-                let names = starred(checkout, barrel, file).into_iter().filter(|(name, _)| *name == "*" || star_passes(checkout.layers, file, barrel, name));
-                lines.extend(names.map(|(name, target)| format!("{file}:{line}  {name} → {target}, passed on by `export *`")));
+                let names = starred(checkout, barrel, file).into_iter().filter(|(name, _)| name.is_none_or(|name| star_passes(checkout.layers, file, barrel, name)));
+                lines.extend(names.map(|(name, target)| format!("{file}:{line}  {} → {target}, passed on by `export *`", name.unwrap_or("*"))));
                 continue;
             }
             Taken::Passed { imported: "*", exported: Some(name) } => format!("the whole module, passed on as {name}"),
@@ -209,12 +209,12 @@ fn through(checkout: &Checkout, file: &str, barrel: &str) -> Vec<String> {
 }
 
 /// The barrel's own export lines, which stand for an `export *` of it: each name beside what holds it, and each star
-/// with the module it names. No star is opened, so one that names another barrel says that barrel.
-fn starred<'a>(checkout: &'a Checkout, barrel: &'a str, importer: &str) -> Vec<(&'a str, String)> {
+/// without a name, beside the module it names. No star is opened, so one that names another barrel says that barrel.
+fn starred<'a>(checkout: &'a Checkout, barrel: &'a str, importer: &str) -> Vec<(Option<&'a str>, String)> {
     let Some(parsed) = Parsed::of(checkout.layers, barrel) else { return Vec::new() };
     parsed.handed_on().iter().filter_map(|one| match one.exported {
-        Some(name) => held(checkout, barrel, name, importer).map(|target| (name, target)),
-        None => Some(("*", module(checkout, barrel, barrel, one))),
+        Some(name) => held(checkout, barrel, name, importer).map(|target| (Some(name), target)),
+        None => Some((None, module(checkout, barrel, barrel, one))),
     }).collect()
 }
 
