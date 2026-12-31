@@ -3,9 +3,12 @@ import type { CoveringRegion } from './covering-change.js';
 import { regionLines, type LineRange } from './diff-lines.js';
 import { lineRuns, type LineRuns } from './line-runs.js';
 
+/** What placing an edit asks of a region. */
+type Placed = Pick<CoveringRegion, 'kind' | 'name' | 'startLine' | 'endLine'>;
+
 /** Regions of one kind and name on the same lines, which a change lands in together, and the lines of the functions nested in them. */
 interface Seat {
-  readonly region: CoveringRegion;
+  readonly region: Placed;
   readonly nested: LineRange[];
 }
 
@@ -14,11 +17,11 @@ interface Seat {
  * nested in it, so an edit inside a function changes that function, and not the
  * module or the function around it.
  */
-export function touchedRegions(regions: readonly CoveringRegion[], changed: readonly LineRange[]): ReadonlySet<CoveringRegion> {
+export function touchedRegions<Region extends Placed>(regions: readonly Region[], changed: readonly LineRange[]): ReadonlySet<Region> {
   if (changed.length === 0) return new Set();
   const lines = lineRuns(changed);
   const seats = new Map<string, Seat>();
-  const seatOf = ({ kind, name, startLine, endLine }: CoveringRegion): string => `${kind}\0${name}\0${startLine}\0${endLine}`;
+  const seatOf = ({ kind, name, startLine, endLine }: Placed): string => `${kind}\0${name}\0${startLine}\0${endLine}`;
   for (const region of regions) if (!seats.has(seatOf(region))) seats.set(seatOf(region), { region, nested: [] });
   nest([...seats.values()]);
   const touched = new Map([...seats].map(([key, seat]) => [key, landsIn(seat, lines)]));

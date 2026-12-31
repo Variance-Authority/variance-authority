@@ -45,6 +45,15 @@ describe('whether the change edited the function a moved region sits in', () => 
     expect(edits(index([block('Cart/add', 1, [0])]), now, hunks)).toEqual([['function', 'Cart/add', true]]);
   });
 
+  it('marks only the inner of two nested functions when the edit is inside it, and only the outer when it is not', () => {
+    const nested = (tests: readonly number[]) =>
+      index([{ ...block('total', 1, tests), endLine: 9 }, { ...block('total/sum', 3, tests), endLine: 5 }]);
+    const one = (line: number) => [{ oldStart: line, oldCount: 1, newStart: line, newCount: 1 }];
+
+    expect(edits(nested([0]), nested([]), one(4))).toEqual([['function', 'total', false], ['function', 'total/sum', true]]);
+    expect(edits(nested([0]), nested([]), one(8))).toEqual([['function', 'total', true], ['function', 'total/sum', false]]);
+  });
+
   it('marks a branch by its whole function, and the top level by the lines no function holds', () => {
     const around = (tests: readonly number[]) => [
       { ...block('', 1, tests, 'module'), endLine: 20 },

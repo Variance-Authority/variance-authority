@@ -145,15 +145,14 @@ const NAMED_FUNCTIONS = 4;
 /**
  * The regions a test file's reach gained or lost, said as the functions they
  * sit in, file by file: `native` and its branches are one function, and the
- * region count follows in brackets. A module's own top level is named so. Above
- * {@link NAMED_FUNCTIONS} they are only counted, unless `each` asks for the
- * first of them by name, and then a method is named apart from its class.
+ * region count follows in brackets. A method is named apart from its class, and a
+ * module's own top level is named so. Past {@link NAMED_FUNCTIONS} they are counted.
  */
-export function functionsIn(regions: readonly MovedRegion[], each = false): string {
+export function functionsIn(regions: readonly MovedRegion[]): string {
   if (regions.length === 0) return 'nothing';
   const byFile = new Map<string, Set<string>>();
   for (const region of regions) {
-    const name = each && region.name !== '' ? region.name : functionOf(region);
+    const name = region.name === '' ? functionOf(region) : region.name;
     const held = byFile.get(region.file);
     if (held === undefined) byFile.set(region.file, new Set([name]));
     else held.add(name);
@@ -161,7 +160,6 @@ export function functionsIn(regions: readonly MovedRegion[], each = false): stri
   const functions = [...byFile.values()].reduce((sum, names) => sum + names.size, 0);
   const count = `${regions.length} region${regions.length === 1 ? '' : 's'}`;
   const more = functions - NAMED_FUNCTIONS;
-  if (more > 0 && !each) return `${functions} functions in ${byFile.size} file${byFile.size === 1 ? '' : 's'} (${count})`;
   let left = NAMED_FUNCTIONS;
   const said = [...byFile].flatMap(([file, names]) => {
     const listed = [...names].slice(0, left);

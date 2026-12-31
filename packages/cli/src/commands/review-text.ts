@@ -220,8 +220,8 @@ function lostMarkdown(review: Review, code: (value: string) => string): readonly
   const lost = moved.regions.filter((region) => region.motion === 'lost' || region.motion === 'hidden');
   const thinned = moved.regions.filter((region) => region.motion === 'thinned');
   const said = [
-    byEdit('▼ No longer run by any case that ran them at the base', lost, review.files),
-    byEdit('▽ Run by fewer cases than at the base', thinned, review.files),
+    byEdit('▼ No longer run by any case that ran them at the base', lost),
+    byEdit('▽ Run by fewer cases than at the base', thinned),
   ].filter((line) => line !== '');
   return said.length === 0 ? [] : ['', said.join(' ')];
 }

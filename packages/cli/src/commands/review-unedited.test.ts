@@ -57,11 +57,6 @@ describe('regions that lost cases, said as edited by the change or not', () => {
     );
   });
 
-  it('says a file the change edited only comments of holds no edited code', () => {
-    expect(comment([{ file: 'src/total.ts', verdict: 'none' }], [moved('src/total.ts', 'total', true)]))
-      .toContain(`${LOST}, in code the change did not edit: total in src/total.ts (1 region).`);
-  });
-
   it('says it is not known, for a review.json kept before each region said whether it was edited', () => {
     const { edited: _, ...kept } = moved('src/total.ts', 'total', true);
 
@@ -72,16 +67,23 @@ describe('regions that lost cases, said as edited by the change or not', () => {
   const ARROW = 'export const applyDiscount = (prices: number[]) =>\n  prices\n    .filter(Boolean)\n    .map((p) => p * 0.9)\nexport const other = 1\n';
   const CUT = ARROW.replace('    .map((p) => p * 0.9)\n', '');
   const lines: TotalLines = { applyDiscount: [1, 3], round: [4, 4] };
+  const NOTED = BEFORE.replace('  return', '  // Ten percent off.\n  return');
 
   it.each([
     ['an untouched function of an edited file', { tree: `${BEFORE}\nexport function round(price: number): number {\n  return Math.round(price);\n}\n` }, 'did not edit'],
     ['a function whose last line is removed', { base: { text: ARROW, last: 4 }, tree: CUT, lines }, 'edited'],
     ['a function whose last line is removed beside an edited line', { base: { text: ARROW, last: 4 }, tree: CUT.replace('other = 1', 'other = 2'), lines }, 'edited'],
+    ['only a comment inside a function', { base: { text: NOTED, last: 4 }, tree: NOTED.replace('Ten', 'A tenth'), lines: { applyDiscount: [1, 4], round: [5, 5] } }, 'did not edit'],
   ])('reads from the diff and the record whether the change edited %s', async (_name, options, sort) => {
     const { root, first, against } = await changed({ ...options, stopped: true });
-    let out = '';
-    await main(['review', '--since', first, '--against', against, '--root', root, '--format', 'markdown'], { out: (text) => { out += text; }, err: () => {} });
+    const review = async (format: string): Promise<string> => {
+      let out = '';
+      await main(['review', '--since', first, '--against', against, '--root', root, '--format', format], { out: (text) => { out += text; }, err: () => {} });
+      return out;
+    };
 
-    expect(out).toContain(`${LOST}, in code the change ${sort}: applyDiscount in src/total.ts (1 region).`);
+    expect(await review('markdown')).toContain(`${LOST}, in code the change ${sort}: applyDiscount in src/total.ts (1 region).`);
+    expect((JSON.parse(await review('json')) as Review).motion?.moved?.regions.map((region) => [region.name, region.edited]))
+      .toEqual([['applyDiscount', sort === 'edited']]);
   });
 });

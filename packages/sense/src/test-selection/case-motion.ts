@@ -1,7 +1,6 @@
 // compass: variance-authority/runtime/attention
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { heldLines } from './blocks-around.js';
 import { regionAddress } from './carried-rows.js';
 import { matchedThrough, type Paired } from './paired-regions.js';
 import type { Hunk } from './placed.js';
@@ -9,6 +8,7 @@ import { sameCut } from './region-landing.js';
 import { markedIn } from './overwritten.js';
 import type { ExecutionBlock, ExecutionIndex, ExecutionModule, ExecutionTest } from './reverse.js';
 import { stoppedIn } from './stopped.js';
+import { touchedRegions } from './touched-regions.js';
 
 /**
  * What a region's cases did between two records.
@@ -35,10 +35,10 @@ export interface MovedRegion {
 export interface RegionMotion extends MovedRegion {
   readonly motion: RegionMotionKind;
   /**
-   * The diff between the two texts touches the function the region sits in, or,
-   * for a region in no function, a line no function holds. A region loses cases
-   * equally when a caller elsewhere stopped calling it, so its motion does not
-   * say this.
+   * The diff between the two texts touches the function the region sits in,
+   * outside every function nested in it, or, for a region in no function, a
+   * line no function holds. A region loses cases equally when a caller
+   * elsewhere stopped calling it, so its motion does not say this.
    */
   readonly edited: boolean;
   /** The cases that called into it at the base, as the base records them, and the retained cases that still do. */
@@ -188,6 +188,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
     let stopped: ReadonlySet<number> | undefined | null = null;
     const hunks = options.diff.get(module.file) ?? [];
     const paired = throughLines(held, module, hunks);
+    let edits: ReturnType<typeof editsOf> | undefined;
     // A loop, not a spread: V8 refuses a call past about 125k arguments.
     for (const block of paired.renumbered) renumbered.push(place(module.file, block));
     for (const [row, block] of paired.mismatched) {
@@ -234,7 +235,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       for (const file of is) if (!was.has(file) && !unknownOf.has(file)) reachOf(file).entered.push(region);
       for (const file of was) if (!is.has(file) && !unsureOf.has(file)) reachOf(file).left.push(region);
       const moved = { ...region, before, now: after };
-      const edited = (): boolean => editedBy(hunks, [held, row], [module, block]);
+      const edited = (): boolean => (edits ??= editsOf(held, module, hunks))(row, block);
       if (fewer && unsure.length + maybe.length > 0) {
         unmeasured.push(maybe.length === 0 ? moved : { ...moved, unknown: maybe });
       }
@@ -259,28 +260,26 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
   return { regions, counts, testFiles, unread: unread.sort(), renumbered: inOrder(renumbered), mismatched, unmeasured, unplaced: inOrder(unplaced) };
 }
 
-/** Whether a hunk removes a line of the code `row` sits in at the base, or writes one of the code `block` sits in now. */
-function editedBy(
-  hunks: readonly Hunk[],
-  [held, row]: readonly [ExecutionModule, ExecutionBlock],
-  [module, block]: readonly [ExecutionModule, ExecutionBlock],
-): boolean {
-  if (hunks.length === 0) return false;
-  const was = ownLines(held, row);
-  const is = ownLines(module, block);
-  return hunks.some((hunk) => was(hunk.oldStart, hunk.oldCount) || is(hunk.newStart, hunk.newCount));
+/** Whether the diff touched a region that `row` was and `block` is: its own lines at either end, and for a branch its function's. */
+function editsOf(held: ExecutionModule, module: ExecutionModule, hunks: readonly Hunk[]): (row: ExecutionBlock, block: ExecutionBlock) => boolean {
+  const was = touchedIn(held, hunks.map((hunk) => [hunk.oldStart, hunk.oldCount]));
+  const is = touchedIn(module, hunks.map((hunk) => [hunk.newStart, hunk.newCount]));
+  return (row, block) => was(row) || is(block);
 }
 
-/** Whether any of `count` lines from `start` is in the function `region` sits in, or, where it sits in none, in no function. */
-function ownLines(module: ExecutionModule, region: ExecutionBlock): (start: number, count: number) => boolean {
-  const functions = module.blocks.filter((block) => block.kind === 'function' && block.source);
-  // A branch carries its function's name. The innermost holds it, where a function holds another of its name.
-  const own = region.kind === 'function' ? region : functions
-    .filter((one) => one.name === region.name && one.startLine <= region.startLine && region.endLine <= one.endLine)
-    .reduce<ExecutionBlock | undefined>((least, one) => (least === undefined || one.endLine - one.startLine < least.endLine - least.startLine ? one : least), undefined);
-  if (own !== undefined) return (start, count) => start <= own.endLine && own.startLine < start + count && count > 0;
-  const held = heldLines({ start: (at) => functions[at]!.startLine, end: (at) => functions[at]!.endLine }, 0, functions.length);
-  return (start, count) => count > 0 && held.outside({ start, end: start + count - 1 }).length > 0;
+function touchedIn(module: ExecutionModule, runs: readonly (readonly [start: number, count: number])[]): (region: ExecutionBlock) => boolean {
+  const changed = runs.filter(([, count]) => count > 0).map(([start, count]) => ({ start, end: start + count - 1 }));
+  const touched = touchedRegions(module.blocks.filter((block) => block.source), changed);
+  const functions = new Map<string, ExecutionBlock[]>();
+  for (const block of touched) {
+    if (block.kind !== 'function') continue;
+    const named = functions.get(block.name);
+    if (named === undefined) functions.set(block.name, [block]);
+    else named.push(block);
+  }
+  // A branch carries its function's name.
+  return (region) => touched.has(region) || (functions.get(region.name) ?? [])
+    .some((one) => one.startLine <= region.startLine && region.endLine <= one.endLine);
 }
 
 function place(file: string, block: ExecutionBlock): MovedRegion {
