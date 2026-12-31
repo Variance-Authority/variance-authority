@@ -52,7 +52,8 @@ beforeAll(async () => {
   await writeFile(join(root, 'src/freeze.ts'), 'export const freeze = (at: number) => at;\n');
   await writeFile(join(root, 'src/setup.ts'), SETUP);
   await writeFile(join(root, 'src/shared.ts'), SHARED);
-  // No record holds the barrel, and \`b.test.ts\` is not in the checkout.
+  await writeFile(join(root, 'src/odd.ts'), SHARED);
+  // No record holds the barrel, and `b.test.ts` is not in the checkout.
   await writeFile(join(root, 'src/index.ts'), "export * from './shared';\n");
   await writeFile(join(root, 'src/a.test.ts'), "import './index';\nimport './clock';\n");
   const at = testCoverageFile(root, { suite: 'unit' });
@@ -74,6 +75,10 @@ beforeAll(async () => {
     }, {
       file: 'src/shared.ts', sourceDigest: digestString(SHARED), instrumented: true,
       blocks: [{ ordinal: 0, kind: 'module', digest: digestString('shared'), name: '', path: 'module', startLine: 1, endLine: 3, source: true, testFiles: tests, loadedBy: tests }],
+    }, {
+      // Cut without the region its text's call stands in.
+      file: 'src/odd.ts', sourceDigest: digestString(SHARED), instrumented: true,
+      blocks: [{ ordinal: 0, kind: 'function', digest: digestString('odd'), name: 'odd', path: 'entry', startLine: 1, endLine: 1, source: true, testFiles: tests, loadedBy: tests }],
     }, {
       file: 'src/page.vue', sourceDigest: digestString('<script>'), instrumented: true,
       blocks: [{ ordinal: 0, kind: 'module', digest: digestString('page'), name: '', path: 'module', startLine: 1, endLine: 1, source: true, testFiles: tests, loadedBy: tests }],
@@ -128,7 +133,7 @@ describe('coverage --at-load', () => {
       atLoad: {
         uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }, { file: 'src/shared.ts', line: 3 }],
         setup: [{ file: 'src/setup.ts', line: 4, testFiles: 2 }, { file: 'src/setup.ts', line: 4, testFiles: 2, conditional: true }],
-        unread: [{ file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' }],
+        unread: [{ file: 'src/odd.ts', why: 'the record holds none of the regions its text has' }, { file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' }],
         unplaced: ['src/b.test.ts'],
       },
     });
@@ -164,6 +169,12 @@ describe('the at-load lists', () => {
 
     expect(atLoadLines(loads)[0]).toBe('run as the setup loads: 1 in 1 file');
     expect(atLoadLines(loads).at(-1)).toBe('not read, so what they run as they load is not known: src/b.ts (it does not parse)');
+    expect(atLoadMarkdown(loads)).toEqual([
+      '', '<details><summary>What modules ran as they loaded</summary>', '',
+      '**run as the setup loads**: 1 in 1 file', '', '| At | Test files |  | Name | From |', '|---|--:|---|---|---|',
+      '| `src/a.ts:3` | 1 | constructed | `make` |  |', '',
+      'not read, so what they run as they load is not known: src/b.ts (it does not parse)', '', '</details>',
+    ]);
   });
 
   it('names the files whose imports it could not walk', () => {

@@ -66,6 +66,13 @@ describe('what a recorded run used as its modules loaded', () => {
     expect(loads.setup.map(said)).toEqual([['src/setup.ts', 3, 'call', 'polyfill', './polyfill', 2]]);
   });
 
+  it('keeps one list when no source tree says what the imports reach', () => {
+    const whole = loadUses(repository, { records: [{ snapshot: resolve(directory, 'presence', 'coverage.bin') }], harness: [at('src/setup.ts')] });
+
+    expect(whole).not.toHaveProperty('setup');
+    expect(whole.uses.map(said)).toContainEqual(['src/setup.ts', 3, 'call', 'polyfill', './polyfill', 2]);
+  });
+
   it('names only the files in scope', async () => {
     expect(await ask(new Set([at('src/clock.ts')]), 'presence')).toEqual({ uses: [], setup: [], unread: [], unplaced: [] });
   });
