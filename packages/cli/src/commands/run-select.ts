@@ -39,6 +39,7 @@ import { ignoredBy, type ExecutionNarrowing } from '@variance-authority/sense/na
 import { readingLines, withEveryReading, type FileReading } from '@variance-authority/sense/change';
 import type { ReachReport } from '@variance-authority/report';
 import type { SourceConfig } from '../config-source.js';
+import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { affectedSubjects, type Affected } from './affected.js';
 import type { Plan } from './collector.js';
@@ -247,11 +248,9 @@ export async function selectionFor(
     ...(options.ignore === undefined ? {} : { ignore: options.ignore }),
   });
 
-  // Absent all the way down: no diff text, no reader, or a reader that found no
-  // snapshot. Each of those is *the journal was not consulted*, which narrows
-  // nothing and is not an error — the probes are a build the operator opts into.
-  // So is a structural refusal over evidence the journal does not hold, which
-  // the note above the tally has already named.
+  // Absent with no diff text, no reader or no snapshot: the journal was not
+  // consulted, which narrows nothing and is not an error. So is a structural
+  // refusal over evidence it does not hold, which the note has already named.
   const install = options.since.install;
   const compared = install === undefined || 'whole' in install ? undefined : install;
   const journal =
@@ -292,6 +291,7 @@ export async function selectionFor(
     ]),
     notes: [
       ...(journal?.probes === undefined ? [] : [journal.probes]),
+      ...(journal?.ungraphed === undefined ? [] : [`an import the diff adds or drops is charged as its \`load\` line says, since no file graph could follow it: ${journal.ungraphed}`]),
       // Said once for the run: a file the suite ignores moves only a module that declares it.
       ...(ignored.length === 0 ? [] : [`${ignoredSaid(ignored)}, so only a \`/// <depends>\` on it selects`]),
       ...notesFor(
@@ -305,8 +305,7 @@ export async function selectionFor(
         },
         before,
       ),
-      // Declared but not walked: what an entry loads is found down the graph,
-      // and a run with none reads the declaration as nothing rather than guess.
+      // Declared but not walked: what an entry loads is found down the graph.
       ...(relations === undefined && config.before !== undefined
         ? [
             '`before` was not read: what its entries load is walked down the file graph, and ' +
@@ -352,15 +351,14 @@ function beyondTheJournal(install: InstallDiff | undefined, answer: Affected): b
  * it keeps no subject. The structural ground kept every subject because it could
  * not place that same file, so a journal read without the graph would rule out
  * every subject that renders it. The structural ground takes the graph only when
- * `source.relations` asks; this ground scans for one itself, when a first
- * reading left a path under `source.dirs` unread — a README outside them is not
- * in any graph the scan could build.
+ * `source.relations` asks; this ground scans for one itself, when a first reading
+ * left a path under `source.dirs` unread (the scan holds none outside them), or charged
+ * a file whole for an import it could not follow, which stands if no current graph is had.
  *
  * A bumped package is read as the files that import it, changed whole, and only
  * the graph can say which files those are, so a reading that carries one is
- * handed a graph from the start. With no scanner to build one the
- * journal is not consulted at all: it would hear nothing of the bump, and the
- * structural ground has already said it could not place it.
+ * handed a graph from the start. With no scanner to build one the journal is not consulted
+ * at all: it would hear nothing of the bump, which the structural ground could not place.
  */
 async function journalOf(
   deps: RunDeps,
@@ -368,12 +366,11 @@ async function journalOf(
   relations: Relations | undefined,
   install: Extract<InstallDiff, { readonly moved: unknown }> | undefined,
   dirs: readonly string[],
-): Promise<(ExecutionNarrowing & { readonly probes?: string; readonly refused?: string }) | undefined> {
+): Promise<(ExecutionNarrowing & { readonly probes?: string; readonly refused?: string; readonly ungraphed?: string }) | undefined> {
   const read = async (graph?: Relations) => {
     const beyond = beyondOf(graph, install);
     const narrowing = await deps.readJourney?.(withWhole(diff, beyond.files), graph);
-    // The lockfile and the manifests beside it are unread by the journal and
-    // answered by the install comparison, which has already said what moved.
+    // The install comparison has already answered for the lockfile and the manifests.
     return narrowing === undefined
       ? undefined
       : withEveryReading({ ...narrowing, unread: [...withoutManifests(narrowing.unread, install?.manifests ?? []), ...beyond.unplaced].sort() });
@@ -383,8 +380,12 @@ async function journalOf(
   if (deps.scanRelations === undefined) return needsGraph ? undefined : read();
   if (needsGraph) return read(await deps.scanRelations(dirs));
   const first = await read();
-  if (first === undefined || !first.unread.some((path) => within(path, dirs))) return first;
-  return read(await deps.scanRelations(dirs));
+  if (first?.unread.some((path) => within(path, dirs))) return read(await deps.scanRelations(dirs));
+  if (!first?.readings?.some((one) => one.verdict !== undefined && one.unfollowed)) return first;
+  const graph = await deps.scanRelations(dirs).catch(messageOf);
+  if (typeof graph === 'string') return { ...first, ungraphed: graph };
+  const followed = await read(graph);
+  return followed?.refused === undefined ? followed : { ...first, ungraphed: followed.refused };
 }
 
 /**

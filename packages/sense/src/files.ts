@@ -16,40 +16,16 @@
  * cache exists for ([`cache.ts`](./cache.ts)).
  */
 
-import { basename, extname, isAbsolute, join } from 'node:path';
+import { basename } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
 import type { ParseKey } from './cache.js';
 import { isDeclaration } from './case-insensitive-match.js';
-import { languageOf, READABLE, type LanguageId } from './language.js';
-import { excludedWhenListed, toRepoPath } from './repo-path.js';
+import { languageOf, type LanguageId } from './language.js';
+import { nativePaths } from './package-owner.js';
 
-/** Every Git-visible readable path below the configured roots. */
-export function seedPaths(
-  root: string,
-  dirs: readonly string[],
-  paths: readonly string[],
-): readonly string[] {
-  const prefixes = dirs.flatMap((dir) => {
-    const absolute = isAbsolute(dir) ? dir : join(root, dir);
-    const prefix = absolute === root ? '' : toRepoPath(root, absolute);
-    return prefix === undefined ? [] : [prefix];
-  });
-
-  return paths.filter((file) =>
-    READABLE.has(extname(file)) && prefixes.some((prefix) => below(file, prefix)));
-}
-
-function below(file: string, prefix: string): boolean {
-  const relative = prefix === ''
-    ? file
-    : file.startsWith(`${prefix}/`)
-      ? file.slice(prefix.length + 1)
-      : '';
-  if (relative === '') return false;
-  const directories = relative.split('/').slice(0, -1);
-  // Only a Git-visible path reaches this predicate, so the listed policy
-  // applies; the addon's filesystem walk still declines a `build/`.
-  return !directories.some(excludedWhenListed);
+/** Every readable path of `paths`, which Git lists, below the configured roots: the addon's `seed.rs` decides. */
+export function seedPaths(root: string, dirs: readonly string[], paths: readonly string[]): readonly string[] {
+  return nativePaths().seedPaths(root, [...dirs], [...paths]);
 }
 
 /** Files whose declarations are not components, matching the component index. */
@@ -89,7 +65,7 @@ export function parseWay(file: string): ParseWay {
  * Derived rather than carried, because the answer is wanted only where a file is
  * actually opened and the way is built for every file in the repository. Nothing
  * is the answer for a suffix no reader claims ([`language.ts`](./language.ts)),
- * which a walk seeded from {@link READABLE} cannot produce but a caller handed a
+ * which a walk seeded by {@link seedPaths} cannot produce but a caller handed a
  * path from somewhere else can.
  */
 export function languageFor(way: ParseWay): LanguageId | undefined {

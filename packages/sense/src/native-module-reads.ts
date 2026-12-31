@@ -11,14 +11,28 @@ export interface NativeModuleVerdict {
   readonly exports: string[];
   /** Exported names the new text no longer has. */
   readonly gone: string[];
-  /** Sources an import binds names from on one side only. */
+  /** Sources an import or a re-export names something of on one side only. */
   readonly imported: string[];
+  /** The ones of them no graph holding the file could follow. Any makes the verdict `load`. */
+  readonly unfollowed: string[];
   /**
    * Exports an importer sees behave differently, function bodies included.
    * Absent when every export may: the load moved, or a statement that binds
    * nothing hands a moved binding on.
    */
   readonly moved?: string[];
+  /** Files declared to do something as they load that the module starts or stops loading. */
+  readonly effects: string[];
+}
+
+/** What the caller's file graph holds, as `moduleVerdict` asks it. */
+export interface NativeModuleGraph {
+  /** Whether `file` is in the graph. */
+  readonly holds: (file: string) => boolean;
+  /** Where each source `file` names lands, `''` where it lands nowhere. */
+  readonly lands: (file: string, sources: string[]) => string[];
+  /** What `files` load by their own imports, nothing for a file the graph does not hold. */
+  readonly imports: (files: string[]) => string[];
 }
 
 export interface NativeModuleReaders {

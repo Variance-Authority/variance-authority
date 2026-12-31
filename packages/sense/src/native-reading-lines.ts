@@ -19,8 +19,8 @@ export interface NativeReadingLines {
     cut?: ProbeCutGap,
     readerFlag?: string,
   ): string;
-  /** One line per reading, and one per test in its `unseen`, what a verdict charges said once on the first line that prints it. */
-  readingLines?(readings: readonly FileReading[]): string[];
+  /** One line per reading, and one per test in its `unseen`, what a verdict charges said once on the first line that prints it. `byLines`: the selection charged a `values` or a `load` by its changed lines. */
+  readingLines?(readings: readonly FileReading[], byLines?: boolean): string[];
   /** `readings` with each of the `over` files' replaced in its place by the reading of a file whose text the record was taken over, and one added for an `over` file nothing read. */
   readingsRanOver?(readings: readonly FileReading[], over: readonly string[]): FileReading[];
 }

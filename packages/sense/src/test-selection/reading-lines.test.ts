@@ -33,6 +33,22 @@ describe('what a selector prints about each changed file', () => {
     expect(readingLines([])).toEqual([]);
   });
 
+  it('names the sources no file graph could follow behind a `load` verdict', () => {
+    expect(readingLines([{ file: 'src/wrap.ts', verdict: 'load', names: [], unfollowed: ['./x.js', './y.js'] }])).toEqual([
+      'read src/wrap.ts: load (no file graph follows ./x.js, ./y.js) — every test that loaded it is charged',
+    ]);
+  });
+
+  it('claims no more than the changed lines for a `load` or a `values` a selection charges by them', () => {
+    expect(readingLines([
+      { file: 'src/wrap.ts', verdict: 'load', names: [] },
+      { file: 'src/limits.ts', verdict: 'values', names: ['LIMIT'] },
+    ], true)).toEqual([
+      'read src/wrap.ts: load — its changed lines are charged',
+      'read src/limits.ts: values (LIMIT)',
+    ]);
+  });
+
   it('tells a text the record was taken over apart from a runtime text the parser found equal', () => {
     // The record a run lays is taken over that run's text, and it still names
     // the tests carried from an earlier one. The line claims nothing about

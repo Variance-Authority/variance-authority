@@ -32,8 +32,8 @@
  * to charge every test that loaded the file.
  *
  * A package can say otherwise, in the field every bundler reads for it:
- * `sideEffects`. A changed file its package declares, or an import added or
- * removed whose target's package declares it, makes the verdict `load`, and the
+ * `sideEffects`. A changed file its package declares, or an import or
+ * named re-export added or removed whose target's package declares it, makes the verdict `load`, and the
  * reading names the modules that made it so (`effects`). The manifest answers
  * through the resolver the scan uses, from `root`.
  *
@@ -56,7 +56,7 @@ import type { NativeModuleReaders } from '../native-module-reads.js';
 import { MODULE_EXTENSIONS } from '../read.js';
 import { blocksAround, blocksAroundAny, gapInside, heldRanges, moduleRegion, regionOf } from './blocks-around.js';
 import type { LineRange } from './diff-lines.js';
-import { declaredEffects } from './effects.js';
+import { settledVerdict } from './effects.js';
 import { arrivedFrame, commitFrame, frameOf, type Frame } from './frame.js';
 import type { TestCoverageView } from './format-view.js';
 import { walkImporters } from './importer-walk.js';
@@ -80,10 +80,12 @@ export type FileReading =
       readonly unseen?: readonly string[];
       /**
        * The files whose package declares that loading them does something, and
-       * which turned the verdict to `load`: the file itself, or a file an import
-       * it started or stopped binding loads, directly or through what it imports.
+       * which turned the verdict to `load`: the file itself, or a file that a
+       * source it started or stopped naming loads, directly or through what it imports.
        */
       readonly effects?: readonly string[];
+      /** The sources an edit adds or drops that no graph holding the file could follow, which made it `load`. */
+      readonly unfollowed?: readonly string[];
       /**
        * A `none` the parser never decided: every test that declared the file
        * ran the text the diff arrives at (`ran-over.ts`). Absent for every
@@ -146,19 +148,19 @@ export function readChange(
   }
   const patched = applied(frame.text, context.hunks.get(file) ?? []);
   if (patched === undefined) return { reading: { file, unread: 'hunk' }, charged: false };
-  const verdict = scanner.moduleVerdict(frame.name, frame.text, patched);
-  if (verdict === null) return { reading: { file, unread: 'parse' }, charged: false };
+  const verdict = settledVerdict(context.options.root, context.options.relations, file, frame.text, patched);
+  if (!verdict) return { reading: { file, unread: 'parse' }, charged: false };
 
-  const reading = { file, verdict: verdict.kind, names: verdict.names };
-  if (verdict.kind === 'load') return { reading, charged: false };
-  if (verdict.kind === 'none') return { reading, charged: true };
-  const effects = declaredEffects(context.options.root, context.options.relations, file, verdict.imported);
+  const { effects } = verdict;
   if (effects.length > 0) {
     // The lines of a body edit map to the body alone; a declared load is every
     // test that loaded the file.
     chargeModule(context, file, rowsOf, (at, block) => regionOf(context.coverage, at, block));
-    return { reading: { file, verdict: 'load', names: [], effects }, charged: true };
+    return { reading: { file, verdict: verdict.kind, names: verdict.names, effects }, charged: true };
   }
+  const reading = { file, verdict: verdict.kind, names: verdict.names };
+  if (verdict.kind === 'load') return { reading: verdict.unfollowed.length > 0 ? { ...reading, unfollowed: verdict.unfollowed } : reading, charged: false };
+  if (verdict.kind === 'none') return { reading, charged: true };
 
   // The regions the lines map to, as 0030 reads them, without the module's own:
   // the verdict proved that what the module does as it loads did not move.
@@ -217,14 +219,13 @@ export function readRowless(
   const frame = commitFrame(coverage, names, subject.name, sourceAt);
   const patched = applied(frame.text, context.hunks.get(file) ?? []);
   if (patched === undefined) return { reading: { file, unread: 'hunk' }, charged: false };
-  const verdict = scanner.moduleVerdict(frame.name, frame.text, patched);
+  const verdict = settledVerdict(context.options.root, context.options.relations, file, frame.text, patched);
   const now = scanner.moduleReaders(frame.name, patched, [], false);
-  if (verdict === null || now === null) return { reading: { file, unread: 'parse' }, charged: false };
-  const reading = { file, verdict: verdict.kind, names: verdict.names };
+  if (!verdict || now === null) return { reading: { file, unread: 'parse' }, charged: false };
+  const { effects } = verdict;
+  const reading = { file, verdict: verdict.kind, names: verdict.names, ...(effects.length > 0 && { effects }), ...(verdict.unfollowed.length > 0 && { unfollowed: verdict.unfollowed }) };
   if (verdict.kind === 'load') return { reading, charged: false };
   if (verdict.kind === 'none') return { reading, charged: true };
-  const effects = declaredEffects(context.options.root, context.options.relations, file, verdict.imported);
-  if (effects.length > 0) return { reading: { file, verdict: 'load', names: [], effects }, charged: false };
 
   const exports = [...new Set([...now.interface, ...verdict.gone])];
   // Nothing named means no reader can be asked about it, not that nothing reads

@@ -73,14 +73,17 @@ export function withEveryReading<N extends Listed>(
  * verdict, and the lines after it print the verdict alone: a change to forty
  * files that all read `bodies` is one explanation and forty names, not forty
  * copies of the explanation.
+ *
+ * `byLines` is the selection's own word that a `values` or a `load` charged the
+ * changed lines alone, as a journey file's selection does.
  */
-export function readingLines(readings: readonly FileReading[]): readonly string[] {
+export function readingLines(readings: readonly FileReading[], byLines = false): readonly string[] {
   if (readings.length === 0) return [];
   const addon = native();
   if (addon?.readingLines === undefined) {
     throw new Error(`how a changed file was read is said by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   }
-  return addon.readingLines(readings);
+  return addon.readingLines(readings, byLines);
 }
 
 /** The recipe a coverage record names and whether this build follows it. */

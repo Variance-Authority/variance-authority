@@ -105,7 +105,7 @@ pub(super) fn fallback<'a>(
         only.clear();
     }
     let mut err = format!("{because}.\n");
-    render::say(&mut err, &notes, &[]);
+    render::say(&mut err, &notes, &[], false);
     let out = if matches!(fell.format, Some("json" | render::NODE)) {
         let answer = Answer {
             ground: fell.missing.ground,

@@ -2649,9 +2649,8 @@ journal both read.
 ### `index`: publish the file graph once
 
 `select`, `reach`, `covering --since` and `run --since` all answer from the
-import graph of your checkout. None of them scans for it. They read the
-[source index](source-index.md), and `variance index` is the one
-command that writes it:
+import graph of your checkout. They read it from the
+[source index](source-index.md), which `variance index` publishes:
 
 ```bash
 variance index
@@ -2668,8 +2667,9 @@ questions: published at <cache>/test-selection/<digest>/source-index.bin.help.bi
 
 It scans the whole checkout, rebuilds only the records of files whose bytes
 changed, and appends them as a new layer, so one run costs the size of your diff
-and not the size of your repository. The readers answer from what it last
-published, so run it after the checkout changes and before them. The second
+and not the size of your repository. `select` and `reach` bring a published
+index up to the checkout themselves before they read it, so on your machine
+neither needs this command after each edit. The second
 line describes the code map it writes beside the index, which
 `variance ask orient` prints a page at a time. An unchanged index and unchanged
 manifests keep the map that is there. A checkout with no packages to put on it
@@ -2723,8 +2723,8 @@ stderr.
 `--no-git` reads every file's contents from the working tree rather than from
 Git's object store. Git still lists the files and names each blob, so the index
 is the same one either way. Use it for a partial clone or an object store on a
-network filesystem. `select` and `reach` take the flag for the build they make
-on your machine when nothing is published.
+network filesystem. `select` and `reach` take the flag for the build or the
+update they make before they read the index.
 
 Set `VARIANCE_AUTHORITY_INDEX_STAGES=1` to see where an update's time and memory
 go. Each stage of the update writes one line to stderr — listing, open, walk,
@@ -2981,6 +2981,8 @@ src/c.test.ts and 182 more) were read as changed whole.
 
 Each changed source file also gets a line on stderr saying how the parser read
 it, or why it could not, and `json` lists the same readings under `readings`.
+Over a journey file `json` also gives `byLines: true`: a `values` or a `load`
+there charged the changed lines alone.
 `variance run --since` adds the same lines to the run's warnings:
 
 ```

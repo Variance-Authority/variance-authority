@@ -64,8 +64,8 @@ export function sourceFiles(root: string, dirs: readonly string[]): readonly str
  * checkout's one source index, so a run that selects pays for the diff once.
  *
  * A missing index is refused in CI (`ci-info`), naming the step the pipeline
- * lacks, and built once on a workstation, said on stderr. `variance select`
- * brings it up to the checkout first ({@link indexUpToCheckout}), in CI too.
+ * lacks, and built once on a workstation, said on stderr. `select` and `reach`
+ * bring it up to the checkout first ({@link indexUpToCheckout}), in CI too.
  * `--no-git` has that local build read bytes from the working tree instead of
  * Git's object store, and changes nothing about what is read.
  */

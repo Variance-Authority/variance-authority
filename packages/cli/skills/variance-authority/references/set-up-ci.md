@@ -24,7 +24,7 @@ repository already does: baselines tracked by git mean images in git, and
 | Choose | The reviewer | Good when | It costs |
 |---|---|---|---|
 | **A box in the comment** | ticks a box under the pictures; the check runs again and goes green | the repository is on GitHub, and nobody wants images in git | the store is a cache entry, removed after seven days with no run, and recorded again by a dispatch on `main` |
-| **Images in git** | ticks the same box, or runs the workflow on the branch with **accept** ticked; a commit adds the images to the pull request | an image change must be reviewed as a file, or `CODEOWNERS` approves it | images in history, or LFS; a token whose push starts a workflow |
+| **Images in git** | ticks the same box, or runs the workflow on the branch with **accept** ticked; a commit adds the images to the pull request | an image change must be reviewed as a file, or `CODEOWNERS` approves it | images in history, or LFS; a token of your own, or a person starts the check on that commit |
 | **A review service** | approves or rejects each subject on a page, then re-runs the check | many subjects change at once, or decisions need a history | a Cloudflare deployment you run; an approval moves the baseline before the merge |
 
 Ask whether pull requests come from forks. A fork's run gets a read-only token
@@ -43,7 +43,7 @@ setup: read it, and do not copy it.
 | Choice | Take it from | What the person must do or grant |
 |---|---|---|
 | A box in the comment | [the whole job](https://variance-authority.dev/docs/placement#the-whole-job), three workflows; example: [a Storybook set up to accept by the box](https://github.com/Variance-Authority/example-storybook) | merge the tick workflow: the box works only once that file is on the default branch |
-| Images in git | [Git](https://variance-authority.dev/docs/placement#git), which changes the whole job; example: [built HTML pages with images in git-LFS](https://github.com/Variance-Authority/example-static-site), accepted only by a run with **accept** ticked | save a `VARIANCE_PUSH_TOKEN` secret, or the commit with the images gets no check; merge the tick workflow, as for the box above |
+| Images in git | [Git](https://variance-authority.dev/docs/placement#git), which changes the whole job; example: [built HTML pages with images in git-LFS](https://github.com/Variance-Authority/example-static-site), accepted only by a run with **accept** ticked | save a `VARIANCE_PUSH_TOKEN` secret, or a person starts the check on each commit with images; merge the tick workflow, as for the box above |
 | A review service | [A review service](https://variance-authority.dev/docs/placement#a-review-service), which changes the whole job | [deploy it](deploy-a-tribunal.md); that run prints the config, and `id-token: write` to add to the job's permissions: keep the others |
 
 Never set `tick-to-accept` with a service: a tick accepts into the CI cache or
@@ -71,8 +71,7 @@ Setup is done when somebody has turned a red check green from the pull request:
    shows how to accept, the report link, and the picture before and after when
    `image-ref-prefix` is set.
 3. Accept it the way the comment says. The pull request's check goes green. With
-   git, read the check on the commit that adds the images: a dispatched run that
-   commits them stays red itself.
+   git, read the check on the commit that adds the images.
 
 Do steps 1 and 2 and hand the person step 3, since accepting is theirs. If a
 part of the comment is missing, fix the setup before you report it done:
@@ -83,7 +82,7 @@ part of the comment is missing, fix the setup before you report it done:
 | a comment with no box | `tick-to-accept` is off |
 | a tick that does nothing | the tick workflow is not on the default branch, the person has no write access, a push came after the comment, or `github-token` is a person's token, not a bot's |
 | a comment with no pictures | `image-ref-prefix` is unset, or the job has no `contents: write` |
-| images committed, and no new check | `VARIANCE_PUSH_TOKEN` is unset: a push made with `GITHUB_TOKEN` starts no workflow |
+| images committed, and no new check | `VARIANCE_PUSH_TOKEN` is unset, and GitHub holds the run for a commit pushed with `GITHUB_TOKEN`: somebody with write access presses **Approve workflows to run** on the pull request, or the secret is set |
 | with the box, the base branch has no baselines | the run on `main` has not finished: re-run the check after it. Or the cache entry expired: dispatch the workflow on `main` with **accept** ticked, then re-run. Never do that with images in git, where it pushes to `main` |
 
 A subject that is red with no change to the code is not for the reviewer to

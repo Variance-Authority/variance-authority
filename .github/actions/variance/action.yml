@@ -166,8 +166,11 @@ inputs:
       dispatched branch on a `workflow_dispatch`; any other run, such as a
       dispatch on a tag, refuses. This is how a committed store accepts a
       change: the images arrive in the pull request's diff, and its review is
-      the approval. Turn it on only for a run a person asked for, such as a
-      dispatch. On every run, `accept --all` promotes
+      the approval. It accepts before the gate compares, as `accept` does: the
+      check is green when what was accepted renders the same way again. The
+      images are pushed when it is red too, but not when the comparison could
+      not run. Turn it on only for a run a person asked
+      for, such as a dispatch. On every run, `accept --all` promotes
       the regression the check was added to catch, in the run that found it.
       Needs `contents: write` and a checkout of that branch. Off by default.
     required: false
@@ -410,13 +413,67 @@ runs:
         marker=$($VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --marker)
         node "$here/tick/tick.mjs" read --marker "$marker"
 
+    # Before the accept, so nothing is accepted that could not then be committed:
+    # a comment would name an accept the branch never got.
+    - id: branch
+      if: ${{ inputs.commit-baselines == 'true' || (steps.tick.outputs.accept == 'true' && steps.carry.outputs.baselines-root != '' && steps.carry.outputs.baselines-key == '') }}
+      name: the branch an accept is committed to
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VARIANCE_BASELINES: ${{ steps.carry.outputs.baselines-root }}
+        VARIANCE_CACHE_KEY: ${{ steps.carry.outputs.baselines-key }}
+        VARIANCE_EVENT: ${{ github.event_name }}
+        VARIANCE_HEAD_REF: ${{ github.head_ref }}
+        VARIANCE_REF_NAME: ${{ github.ref_name }}
+        VARIANCE_REF_TYPE: ${{ github.ref_type }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "$VARIANCE_BASELINES" ]; then
+          echo "::error::commit-baselines is on, but this config keeps no baselines in the checkout: a remote store keeps them on the service, and ephemeral retention renders both sides in one run and keeps nothing"
+          exit 2
+        fi
+
+        if [ -n "$VARIANCE_CACHE_KEY" ]; then
+          echo "::error::commit-baselines is on, but the Actions cache keeps this config's baselines, so there is nothing to commit; use \`accept\` instead"
+          exit 2
+        fi
+
+        # The branch a person asked about: a pull request's head, which GitHub
+        # names in `head_ref` on a pull request's events and nowhere else, or the
+        # branch a dispatch ran on, which it names in `ref_name`. A push, a
+        # schedule or a dispatch on a tag has no such branch.
+        if [ -n "$VARIANCE_HEAD_REF" ]; then
+          VARIANCE_BRANCH="$VARIANCE_HEAD_REF"
+        elif [ "$VARIANCE_EVENT" = workflow_dispatch ] && [ "$VARIANCE_REF_TYPE" = branch ]; then
+          VARIANCE_BRANCH="$VARIANCE_REF_NAME"
+        else
+          echo "::error::commit-baselines runs on a pull_request event or a workflow_dispatch of a branch; this is a $VARIANCE_EVENT run on a ${VARIANCE_REF_TYPE:-ref of no type}, which names no branch to push the accepted images to"
+          exit 2
+        fi
+
+        # The check that prevents the worst outcome this step can produce. On a
+        # `pull_request` event `actions/checkout` leaves the workspace on a
+        # detached merge commit, and pushing from there would put the merge — not
+        # the contributor's work — on their branch. The workflow has to check out
+        # the head ref explicitly; refusing here is how that requirement becomes
+        # visible instead of becoming a corrupted branch. A dispatch's checkout
+        # is already on the branch it ran on.
+        current="$(git rev-parse --abbrev-ref HEAD)"
+        if [ "$current" != "$VARIANCE_BRANCH" ]; then
+          echo "::error::the workspace is on '$current', not '$VARIANCE_BRANCH'; check out the branch '$VARIANCE_BRANCH' so the accepted images can be committed to it (on a pull_request, give actions/checkout the head ref), because pushing from another commit would rewrite the branch with it"
+          exit 2
+        fi
+        echo "name=$VARIANCE_BRANCH" >> "$GITHUB_OUTPUT"
+
     # A 1 passes because this run is not asking: the person has already
     # decided, and a subject it could not observe is the gate run's to report.
     # A 2 still fails here, so a run whose browser did not launch never accepts
     # an empty report. The gate below then compares against what was promoted,
     # which is how a subject that does not render the same way twice is found.
     - id: promote
-      if: ${{ inputs.accept == 'true' || steps.tick.outputs.accept == 'true' }}
+      if: ${{ inputs.accept == 'true' || inputs.commit-baselines == 'true' || steps.tick.outputs.accept == 'true' }}
       name: promote what this run proposes
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -441,10 +498,11 @@ runs:
         # The comment names who accepted only when something was: a rerun that
         # renders the baseline again accepts nothing, whoever ticked, and
         # `accept` writes no message then. The message is the commit step's too,
-        # when the baselines are in the checkout.
+        # when the baselines are in the checkout: prose for whoever scrolls
+        # `git log`, opaque trailers for `variance changelog` a month later.
         accepted="$(mktemp)"
         # shellcheck disable=SC2086
-        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} ${VARIANCE_BY:+--message-file "$accepted" --message "$VARIANCE_MESSAGE"}
+        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} --message-file "$accepted" --message "$VARIANCE_MESSAGE"
         if [ -s "$accepted" ]; then printf 'by=%s\nmessage=%s\n' "$VARIANCE_BY" "$accepted" >> "$GITHUB_OUTPUT"; fi
 
     - id: run
@@ -832,73 +890,22 @@ runs:
         $VARIANCE_COMMAND share --publish --config "$VARIANCE_CONFIG" "${reports[@]}"
 
     # A tick commits too, when what it accepted is in the checkout and no cache
-    # keeps it: the images exist nowhere else once the job ends. `!cancelled()`
-    # for the tick alone, as `keep` below has it for the cache: a comment that
-    # could not be posted must not drop what a person accepted.
+    # keeps it: the images exist nowhere else once the job ends. `!cancelled()`,
+    # as `keep` below has it for the cache: a comment that could not be posted
+    # must not drop what a person accepted.
     - id: commit
       name: commit regenerated baselines
-      if: ${{ !cancelled() && ((success() && inputs.commit-baselines == 'true') || (steps.promote.outputs.message != '' && steps.carry.outputs.baselines-root != '' && steps.carry.outputs.baselines-key == '')) && steps.run.outputs.happened == 'true' }}
+      if: ${{ !cancelled() && steps.branch.outputs.name != '' && steps.promote.outcome == 'success' && steps.run.outputs.happened == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        VARIANCE_COMMAND: ${{ inputs.command }}
-        VARIANCE_CONFIG: ${{ inputs.config }}
+        VARIANCE_BRANCH: ${{ steps.branch.outputs.name }}
         VARIANCE_BASELINES: ${{ steps.carry.outputs.baselines-root }}
         VARIANCE_PATHSPECS: ${{ steps.carry.outputs.baselines-pathspecs }}
         VARIANCE_MESSAGE: ${{ inputs.commit-message }}
         VARIANCE_ACCEPTED: ${{ steps.promote.outputs.message }}
-        VARIANCE_EVENT: ${{ github.event_name }}
-        VARIANCE_HEAD_REF: ${{ github.head_ref }}
-        VARIANCE_REF_NAME: ${{ github.ref_name }}
-        VARIANCE_REF_TYPE: ${{ github.ref_type }}
       run: |
         set -euo pipefail
-
-        if [ -z "$VARIANCE_BASELINES" ]; then
-          echo "::error::commit-baselines is on, but this config keeps no baselines in the checkout: a remote store keeps them on the service, and ephemeral retention renders both sides in one run and keeps nothing"
-          exit 2
-        fi
-
-        # The branch a person asked about: a pull request's head, which GitHub
-        # names in `head_ref` on a pull request's events and nowhere else, or the
-        # branch a dispatch ran on, which it names in `ref_name`. A push, a
-        # schedule or a dispatch on a tag has no such branch.
-        if [ -n "$VARIANCE_HEAD_REF" ]; then
-          VARIANCE_BRANCH="$VARIANCE_HEAD_REF"
-        elif [ "$VARIANCE_EVENT" = workflow_dispatch ] && [ "$VARIANCE_REF_TYPE" = branch ]; then
-          VARIANCE_BRANCH="$VARIANCE_REF_NAME"
-        else
-          echo "::error::commit-baselines runs on a pull_request event or a workflow_dispatch of a branch; this is a $VARIANCE_EVENT run on a ${VARIANCE_REF_TYPE:-ref of no type}, which names no branch to push the accepted images to"
-          exit 2
-        fi
-
-        # The check that prevents the worst outcome this step can produce. On a
-        # `pull_request` event `actions/checkout` leaves the workspace on a
-        # detached merge commit, and pushing from there would put the merge — not
-        # the contributor's work — on their branch. The workflow has to check out
-        # the head ref explicitly; refusing here is how that requirement becomes
-        # visible instead of becoming a corrupted branch. A dispatch's checkout
-        # is already on the branch it ran on.
-        current="$(git rev-parse --abbrev-ref HEAD)"
-        if [ "$current" != "$VARIANCE_BRANCH" ]; then
-          echo "::error::the workspace is on '$current', not '$VARIANCE_BRANCH'; check out the branch '$VARIANCE_BRANCH' so the accepted images can be committed to it (on a pull_request, give actions/checkout the head ref), because pushing from another commit would rewrite the branch with it"
-          exit 2
-        fi
-
-        # `--message-file`, so the commit says what the change *was* rather than
-        # that baselines were regenerated. Prose for whoever scrolls `git log`,
-        # opaque trailers for `variance changelog` a month later. The message is
-        # written here and committed below, because `accept` promotes images and
-        # deliberately owns no branch policy.
-        # A tick accepted before the gate ran and left its message. Accepting
-        # again here would take what the gate rendered, which nobody accepted.
-        message="${VARIANCE_ACCEPTED:-}"
-        if [ -z "$message" ]; then
-          message="$(mktemp)"
-          # shellcheck disable=SC2086
-          $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all \
-            --message-file "$message" --message "$VARIANCE_MESSAGE"
-        fi
 
         # The paths `baselines.path` renders, never the root: collocated, the
         # root is the repository. Listed first, because `git add` refuses a
@@ -936,6 +943,11 @@ runs:
           git diff --cached -z --name-only --no-renames --no-relative -- "${pathspecs[@]}" > "$changed"
         fi
         if [ ! -s "$changed" ]; then
+          # A message says subjects were accepted, so images were written.
+          if [ -s "${VARIANCE_ACCEPTED:-}" ]; then
+            echo "::error::subjects were accepted, but git sees no changed baseline under '$VARIANCE_BASELINES'; check that no .gitignore covers it, because nothing was committed"
+            exit 2
+          fi
           echo "no baseline changed; nothing to commit"
           exit 0
         fi
@@ -958,8 +970,8 @@ runs:
         # still a changed baseline here, since `git diff --cached` said so. A
         # commit that failed because the explanation was missing would leave the
         # promoted images uncommitted with nothing saying why.
-        if [ -s "$message" ]; then
-          said=(-F "$message")
+        if [ -s "${VARIANCE_ACCEPTED:-}" ]; then
+          said=(-F "$VARIANCE_ACCEPTED")
         else
           echo "::warning::no changelog message was written for this update; committing without one"
           said=(-m "$VARIANCE_MESSAGE")
@@ -970,15 +982,13 @@ runs:
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit "${said[@]}" --only --pathspec-from-file="$changed" --pathspec-file-nul
 
-        # A tick accepts one commit, so its images go only onto that commit. A
+        # A person accepts one commit, so its images go only onto that commit. A
         # plain push refuses a branch that moved forward, but one taken back to
         # an older commit takes it, and the commits its author dropped would
         # return. The lease names the commit: without one it reads the tracking
         # ref, which any `git fetch` moves, and could overwrite a newer push.
-        lease=()
-        if [ -n "${VARIANCE_ACCEPTED:-}" ]; then lease=("--force-with-lease=refs/heads/$VARIANCE_BRANCH:$(git rev-parse HEAD~1)"); fi
-        git push ${lease[@]+"${lease[@]}"} origin "HEAD:refs/heads/$VARIANCE_BRANCH"
-        if [ -n "${VARIANCE_ACCEPTED:-}" ]; then echo "kept=true" >> "$GITHUB_OUTPUT"; fi
+        git push "--force-with-lease=refs/heads/$VARIANCE_BRANCH:$(git rev-parse HEAD~1)" origin "HEAD:refs/heads/$VARIANCE_BRANCH"
+        echo "kept=true" >> "$GITHUB_OUTPUT"
 
     # Saved under this commit and this run, so the next comparison restores this
     # store and not an older one. An Actions cache key is never overwritten,

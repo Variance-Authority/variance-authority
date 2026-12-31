@@ -57,7 +57,6 @@ export function importReferences(root: string, relations: Relations | undefined,
   if (found === null) return undefined;
   const sources = found.sources;
   const landed = resolvedImports(root, relations, file, sources);
-  if (landed === undefined) return undefined;
   // An absolute path lands outside the checkout, and `''` nowhere.
   const at = new Map(sources.flatMap((source, index) => {
     const target = landed[index];

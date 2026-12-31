@@ -9,6 +9,7 @@ import {
   lackedCallbackThenComment,
   lastRunAfterCarry,
   pathsThenRunElsewhere,
+  reexportWrittenThenRunElsewhere,
   typeWrittenThenRunElsewhere,
 } from './__fixtures__/carry-stories.js';
 import { endpointsThenRunElsewhere, endpointsByCli } from './__fixtures__/carry-endpoints.js';
@@ -64,6 +65,10 @@ describe('a record carried through a history, asked by the CLI after a restart',
 
   it('keeps every case and the load evidence when a run of other tests carries the record over a type written at the top', async () => {
     await typeWrittenThenRunElsewhere(selectedByCli);
+  });
+
+  it('owes every test that loaded a file a named re-export was written in, and keeps each branch\'s case, when a run of other tests carries the record over it', async () => {
+    await reexportWrittenThenRunElsewhere(selectedByCli);
   });
 
   it('leaves the commits\' record as it was when a run lands over an uncommitted edit, and skips that run\'s test until a region it entered moves', async () => {

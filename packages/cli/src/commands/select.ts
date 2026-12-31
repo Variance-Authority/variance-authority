@@ -83,6 +83,8 @@ export interface TestSelection {
    * same as a diff that changed nothing.
    */
   readonly readings?: readonly FileReading[];
+  /** A `values` or a `load` among `readings` charged its changed lines alone: the record is a journey file. */
+  readonly byLines?: true;
   /** The hops `--at-distance` asked for; `to` is absent for an open leg. Absent when no leg was asked. */
   readonly leg?: { readonly from: number; readonly to?: number };
   /** The selected test files this leg skipped and another leg runs. Present exactly when `leg` is. */
@@ -200,7 +202,7 @@ export function selectionNotes(selection: TestSelection): string {
       : [`skipping nothing: ${selection.widened}.`];
 
   for (const note of selection.notes) lines.push(`${note}.`);
-  lines.push(...readingLines(selection.readings ?? []));
+  lines.push(...readingLines(selection.readings ?? [], selection.byLines));
 
   return `${lines.join('\n')}\n`;
 }

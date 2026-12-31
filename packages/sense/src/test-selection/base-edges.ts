@@ -64,12 +64,12 @@ export function baseEdgesOf(root: string, relations: Relations, changes: readonl
     }
     const sides = [before, after].map((text) => scanner?.moduleReferences?.(file, text)?.sources);
     const [was, now] = sides;
-    const specifiers = was === undefined || now === undefined ? undefined : [...new Set([...was, ...now])];
-    const resolved = specifiers === undefined ? undefined : resolvedImports(root, relations, file, specifiers);
-    if (was === undefined || now === undefined || specifiers === undefined || resolved === undefined) {
+    if (was === undefined || now === undefined) {
       unknown.add(file);
       continue;
     }
+    const specifiers = [...new Set([...was, ...now])];
+    const resolved = resolvedImports(root, relations, file, specifiers);
     if (id === undefined) continue;
     const landing = new Map(specifiers.map((specifier, at) => [specifier, resolved[at]!]));
     const inGraph = (target: string) => target !== '' && !isAbsolute(target);

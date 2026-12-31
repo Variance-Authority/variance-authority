@@ -27,13 +27,12 @@
 import { realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ResolverFactory, type NapiResolveOptions, type ResolveResult } from 'oxc-resolver';
-import { native } from './addon.js';
 import { caseFolded, isDeclaration } from './case-insensitive-match.js';
 import { customConditionsFor } from './conditions.js';
 import { emittedFrom, type Emitted } from './emitted.js';
 import { STYLE_EXTENSIONS } from './language.js';
 import { MODULE_EXTENSIONS } from './read.js';
-import { toRepoPath } from './repo-path.js';
+import { nativePaths } from './package-owner.js';
 
 /** What a caller may say about resolution, and nothing about what to scan. */
 export interface ResolveOptions {
@@ -81,7 +80,7 @@ export interface Resolvers {
    * The repository paths a scan recorded, once a caller names them.
    *
    * The evidence a landing under `build/` needs: without it such a landing
-   * resolves to nothing ({@link toRepoPath}).
+   * resolves to nothing (`repo_path.rs`).
    */
   listed: { has(path: string): boolean } | undefined;
 }
@@ -271,17 +270,14 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
   const directory = dirname(from);
   const packageRequest = !request.startsWith('.') && !isAbsolute(request);
   const { tsconfig, conditionNames } = resolvers.options;
-  const resolveSources = native()?.resolveSources;
-  const nativeTarget = resolveSources && ((listed?: string[]) =>
-    resolveSources(root, relative(root, from), [request], listed, tsconfig, conditionNames && [...conditionNames])[0] || undefined);
+  const addon = nativePaths();
+  const nativeTarget = () =>
+    addon.resolveSources(root, relative(root, from), [request], holds(resolvers), tsconfig, conditionNames && [...conditionNames])[0] || undefined;
   // The npm binding can also report a success beyond an active null entry.
   // The native runtime resolver distinguishes that refusal from a package miss.
-  if (nativeTarget && packageRequest && (tsconfig === undefined || tsconfig === 'auto')) {
+  if (packageRequest && (tsconfig === undefined || tsconfig === 'auto')) {
     const target = nativeTarget();
-    if (target === undefined || !isAbsolute(target)) return target;
-    // A physical path under build/ needs the caller's listing to be a repository edge.
-    const { file } = landed(resolvers, root, target);
-    return file !== undefined && nativeTarget([file]) === file ? file : undefined;
+    return target === undefined || isAbsolute(target) ? undefined : target;
   }
   for (const resolver of [project, resolvers.exact]) {
     // Only the configured resolver may fill OXC's per-importer project cache.
@@ -294,12 +290,8 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
     // entries alike. The native resolver owns the typed refusal and the root retry.
     const packageMiss = packageRequest && path === undefined;
     if (declaration || packageMiss) {
-      if (nativeTarget) {
-        const target = nativeTarget();
-        path = target && resolve(root, target);
-      } else if (declaration) {
-        path = found(() => runtime.sync(directory, request));
-      }
+      const target = nativeTarget();
+      path = target && resolve(root, target);
     }
     if (typeof path === 'string' && !isDeclaration(path)) {
       const { disk, file } = landed(resolvers, root, path);
@@ -311,6 +303,11 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
     if (declaration || packageMiss) return undefined;
   }
   return undefined;
+}
+
+/** The caller's listing as the addon asks it, one file at a time. */
+function holds({ listed }: Resolvers): ((file: string) => boolean) | undefined {
+  return listed && ((file) => listed.has(file));
 }
 
 /** A file path, null for a builtin, or undefined when resolution missed. */
@@ -367,7 +364,7 @@ function landed(resolvers: Resolvers, root: string, path: string): Landing {
   const found = realPath(path);
   const source = resolvers.emitted(found);
   const disk = source === undefined || source === null ? found : realPath(source);
-  const landing: Landing = { disk, file: source === null ? undefined : toRepoPath(root, disk, resolvers.listed) };
+  const landing: Landing = { disk, file: source === null ? undefined : nativePaths().repositoryPath(root, disk, holds(resolvers)) ?? undefined };
   canonical.set(path, landing);
 
   return landing;

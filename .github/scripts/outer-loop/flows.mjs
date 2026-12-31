@@ -76,10 +76,10 @@ export const FLOWS = {
       removes: [/^baselines\/v1-[0-9a-f]{32}\/pricing\.(?:png|json)$/],
     },
     // The accept commit is pushed with the example's VARIANCE_PUSH_TOKEN; a
-    // commit pushed with GITHUB_TOKEN starts no workflow, so it gets no check.
+    // check on one pushed with GITHUB_TOKEN is held until somebody starts it.
     unchecked:
       'Variance-Authority/example-static-site pushes the accept commit with its own ' +
-      'VARIANCE_PUSH_TOKEN secret, and a commit pushed with GITHUB_TOKEN starts no workflow. ' +
+      'VARIANCE_PUSH_TOKEN secret, and the check on a commit pushed with GITHUB_TOKEN is held until somebody starts it. ' +
       'Set VARIANCE_PUSH_TOKEN there to a token with contents: write on that repository',
   },
 
