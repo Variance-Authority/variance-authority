@@ -182,19 +182,7 @@ describe('variance ask uses over the paths a Rust file names an item by', () => 
     expect(out).not.toContain('gives another item the name');
   });
 
-  it('lists the import of an item asked by its path that only the modules around it can name', async () => {
-    checkout({
-      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
-      'packages/kit/src/lib.rs': 'mod user;\nmod inner {\n    pub(super) fn parent() {}\n}\n',
-      'packages/kit/src/user.rs': 'use crate::inner::parent;\n\nfn runs() {\n    parent();\n}\n',
-    });
-    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
-
-    expect((await run(['ask', 'uses', '--name', 'inner::parent'])).out).toMatch(/^packages\/kit\/src\/user\.rs:1\b/m);
-    expect((await run(['ask', 'uses', '--name', 'inner::parent', '--consumer', 'packages/kit/src/user.rs'])).out).toMatch(/^  4: parent\(\);/m);
-  });
-
-  it('says that no other file imports an item its module exports, and that the uses in its own file are not read', async () => {
+  it('says which uses of an item its module exports it did not read, when it lists no import', async () => {
     checkout({
       'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
       'packages/kit/src/lib.rs': 'pub mod inner {\n    pub fn plain() {}\n}\n\nuse inner::plain;\n\nfn run() {\n    plain();\n}\n',
@@ -202,8 +190,20 @@ describe('variance ask uses over the paths a Rust file names an item by', () => 
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
     const { out } = await run(['ask', 'uses', '--name', 'inner::plain']);
-    expect(out).toContain('No other file in this workspace imports it; ');
-    expect(out).toContain('Uses of `inner::plain` in packages/kit/src/lib.rs itself are not read.');
+    expect(out).toContain('No import of it in another Rust file was read. Uses of `inner::plain` in packages/kit/src/lib.rs itself or by a glob import are not read.');
+    expect(out).not.toContain('imports it');
+  });
+
+  it('says that a path outside a `use` line is not read for an item two modules deep, and lists no import of its last name for a private one', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'mod user;\npub mod inner {\n    pub mod deep {\n        pub fn onlypath() {}\n    }\n}\nmod shut {\n    pub fn shy() {}\n}\n',
+      'packages/kit/src/user.rs': 'use crate::shut::shy;\n\nfn runs() {\n    shy();\n    crate::inner::deep::onlypath();\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect((await run(['ask', 'uses', '--name', 'inner::deep::onlypath'])).out).toContain('Uses of `inner::deep::onlypath` in packages/kit/src/lib.rs itself, by a path outside a `use` line or by a glob import are not read.');
+    expect((await run(['ask', 'uses', '--name', 'shut::shy'])).out).not.toMatch(/^packages\/kit\/src\/user\.rs:1\b/m);
   });
 
   it.each([

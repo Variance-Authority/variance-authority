@@ -670,8 +670,9 @@ a call, a read, a type, a Rust `self::name` path or a test module's
 and for one it keeps. The lines follow the language's scope, so a parameter, a
 local or an inner item of the same name is another name and is not listed, and
 neither is the declaration. For a Rust item inside `mod … { }` that its module
-exports, the answer says instead that its uses in that file are not read. A Python, Swift, Java or Kotlin file is answered by
-its imports alone.
+exports, the answer says instead which uses are not read: those in that file,
+by a glob import, and, two or more modules deep, by a path outside a `use` line. A
+Python, Swift, Java or Kotlin file is answered by its imports alone.
 
 Each file that declares a name declares another thing, so `docs_uses` answers
 for every one of them, each kept apart: under the line naming each file that

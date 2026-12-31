@@ -85,7 +85,7 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, namespac
         let spelled = text_of(name, source);
         let path: Vec<String> = prefix.iter().cloned().chain([unraw(spelled).to_string()]).collect();
         let from = visible_from(node, source);
-        let leaves = from == Visible::Crate || (from == Visible::Above && prefix.is_empty());
+        let leaves = if prefix.is_empty() { published(node, source) } else { from == Visible::Crate };
         // A `macro_rules!` has no module path: it is named as written.
         let is_macro = node.rust_kind() == "macro_definition";
         let named = if is_macro { path[path.len() - 1].clone() } else { path.join("::") };

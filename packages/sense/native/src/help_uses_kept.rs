@@ -6,15 +6,15 @@
 
 use std::collections::BTreeSet;
 
-use crate::harvest::is_bound;
+use crate::harvest::{is_bound, is_exported};
 use crate::compact::Layer;
 use crate::help_declared::{located, DeclaredName};
-use crate::help_js_export::{unimported, ToJavaScript};
+use crate::help_js_export::ToJavaScript;
 use crate::help_members::Member;
 use crate::help_surface::Value;
 use crate::help_member_words::{member_stop, USES_READ_FROM};
 use crate::help_reach::{Reach, Who};
-use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line, EXPORTED_ON_PATH};
+use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
 use crate::help_usage::{importers, Asked};
 use crate::member_declarations::{A_CLASS, A_TYPE_LITERAL};
@@ -91,7 +91,8 @@ pub(super) fn others_lines(name: &str, namesakes: Vec<String>, kept: &[&Declared
     let mut others = namesakes;
     let mut kept = kept.to_vec();
     kept.sort_by_key(|held| declaration_kind_order(held));
-    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, {}{}", held.at, held.line, spelled_as(&held.name, name), if exported(held) { EXPORTED_ON_PATH } else { "not exported" }, ToJavaScript::clause(listing(layers, held).as_ref()))));
+    // The heading has said that each is declared.
+    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, {}{}", held.at, held.line, spelled_as(&held.name, name), kept_as(held).trim_start_matches("declared, "), ToJavaScript::clause(listing(layers, held).as_ref()))));
     others.extend(members.iter().map(|site| format!("{}:{}, a member of `{}`", site.at, site.line, site.on)));
     if others.is_empty() { return others }
     let count = others.len();
@@ -240,20 +241,20 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     let declared: Vec<_> = importable.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
     let Imported { imports, own } = imported(asking, verb, own, home, &files_of(&importable), &files_of(&declared))?;
     if !imports.is_empty() || !own.is_empty() { rest.extend(namesake_line(asking, &declared)); }
-    let reachable = declaring.iter().find(|held| exported(held));
-    if let (true, Some(held)) = (imports.is_empty(), reachable) {
-        let nobody = if listing(asking.layers, held).is_some() { "no other Rust file in this workspace imports it" } else { "no other file in this workspace imports it" };
-        rest.push(format!("\n{}", unimported(nobody)));
-    }
+    let unlisted = imports.is_empty();
     rest.extend(imports.into_iter().chain(own));
-    rest.extend(declaring.iter().filter(|held| exported(held)).map(|held| format!("\nUses of `{}` in {} itself are not read.", held.name, held.at)));
+    rest.extend(declaring.iter().filter(|held| is_exported(held.reach.as_deref())).map(|held| unread_uses(held, unlisted)));
     rest.extend(javascript_uses(asking, declaring.iter().filter_map(|held| listing(asking.layers, held))));
     Some(Keeping { first: first_lines, rest })
 }
 
-/// Whether another file can name a kept declaration on its module path.
-fn exported(held: &DeclaredName) -> bool {
-    matches!(Reach::of(held, None).who, Who::Exported)
+/// The uses of an item exported on its module path that no import read here
+/// covers: the index keeps an item's own-file lines for the file's top level
+/// only, and follows no glob, and no path written in code, into its modules.
+fn unread_uses(held: &DeclaredName, unlisted: bool) -> String {
+    let none = if unlisted { "No import of it in another Rust file was read. " } else { "" };
+    let deep = if held.name.matches("::").count() > 1 { ", by a path outside a `use` line" } else { "" };
+    format!("\n{none}Uses of `{}` in {} itself{deep} or by a glob import are not read.", held.name, held.at)
 }
 
 /// What an import and a line write for a name asked by its module path: `plain` for `inner::plain`.
@@ -262,11 +263,11 @@ pub(super) fn own_name(name: &str) -> &str {
 }
 
 /// The name an import of `held` is matched by, asked as `name`: the last one of
-/// its path, and none for an item asked by its path that only its own module
-/// can name, since an import of that last name is another item's.
+/// its path, and none for an item asked by its path that no other file is known
+/// to reach on it, since an import of that last name may be another item's.
 fn imported_as<'a>(name: &'a str, held: &DeclaredName) -> Option<&'a str> {
     let own = own_name(name);
-    (own == name || held.reach.as_deref() != Some("module")).then_some(own)
+    (own == name || is_exported(held.reach.as_deref())).then_some(own)
 }
 
 /// Said of a name asked by its module path when its file declares another item
