@@ -74,8 +74,22 @@ export function isDigest(value: string): boolean {
   return /^v\d+:[0-9a-f]+$/.test(value);
 }
 
+/** Elements whose text is code for the browser. */
+const CODE: ReadonlySet<string> = new Set(['style', 'script']);
+
 /**
- * Document order, carrying what encloses what.
+ * Whether what this element holds is code, and no word of it a word on the page.
+ *
+ * Whatever reads a subject's words passes over such an element with everything
+ * in it, labelled or not. The snapshot and its hashes keep it: an edit to it is
+ * still a change.
+ */
+export function holdsCode(node: SemanticNode): boolean {
+  return CODE.has(node.tag);
+}
+
+/**
+ * Document order, carrying what encloses what, past what holds code.
  *
  * `visit` returns the index a child should call its enclosure, which is how
  * containment survives a tree whose intermediate nodes are nearly all
@@ -88,6 +102,7 @@ export function walk(
   within: number | undefined,
   visit: (node: SemanticNode, within: number | undefined) => number | undefined,
 ): void {
+  if (holdsCode(node)) return;
   const at = visit(node, within);
   for (const child of node.children) walk(child, at, visit);
 }

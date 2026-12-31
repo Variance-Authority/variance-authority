@@ -234,6 +234,16 @@ describe('label-mismatch', () => {
     ).toEqual([]);
   });
 
+  /** No computed style here, so nothing but the tag says the text is code. */
+  it.each(['style', 'script'])('holds for a control with a <%s> in it, whose text is not a label', (tag) => {
+    const code = node({ tag, children: [node({ tag: '#text', text: 'b { margin: 0; }' })] });
+    const label = node({ tag: '#text', text: 'Go' });
+
+    expect(
+      found(capture({ root: node({ tag: 'button', role: 'button', name: 'Go', children: [code, label] }) })),
+    ).toEqual([]);
+  });
+
   /**
    * The case that decides whether the rule is usable. Every design system has
    * icon buttons, and a rule that reported all of them would be switched off
