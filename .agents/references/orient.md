@@ -52,13 +52,19 @@ checkout's HEAD is whatever was last pulled: sites already fixed, lines moved,
 Computing an answer yourself is a defect (ADR-0069). Before writing a loop, name
 the party that already knows: git owns what files exist, what they contain and
 what moved; the manifest and the configuration own what a specifier means; the
-parser owns what a module declares; the recording owns what ran. Five rules
+parser owns what a module declares; the recording owns what ran. Six rules
 follow, and none of them needs a measurement to apply.
 
 - **Carry, never recompute.** A value an upstream stage produced is propagated,
   not derived again at the far end. When both ends of a join derive a key, the
   two drift apart without an error: carry it from where it was made and join on
   exact identity, or refuse the join.
+- **When one thing comes to hold two kinds, who still asks the whole?** A rule
+  that was the file's becomes the part's, and every reader that picks it by the
+  file is now guessing. List those readers with `ask uses` before the first
+  edit, and give them the part's answer. A component's script asks as a module
+  and its style as a stylesheet: the resolver took the rule from each request,
+  while the watched names and the missing imports took it from the file.
 - **Holding an answer and not using it is a bug.** `scan_graph_with_tree`
   computed every file's object name, spelled an identity out of it, and then
   opened all of them off the disk. Before a reader works a fact out from a

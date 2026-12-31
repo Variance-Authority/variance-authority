@@ -131,3 +131,41 @@ fn a_glob_gives_possible_edges_and_no_target() {
     assert_eq!(held.record.edges.unwrap(), [edge("src/parts/a.ts", true), edge("src/parts/b.ts", false)]);
     assert_eq!(held.targets.unwrap(), [None, Some("src/parts/b.ts".to_owned())]);
 }
+
+/// A component's request follows the rules of the block that wrote it, in the
+/// names it watches and in the package it is recorded as asking for.
+#[test]
+fn a_components_script_asks_as_a_module_and_its_style_as_a_stylesheet() {
+    let (builtins, code, directories) = (set(&[]), set(&[".ts"]), set(&["src/kit", "src/look"]));
+    let settling = Settling { builtins: &builtins, code: &code, remembering: true, directories: &directories };
+    let script = [("./price", "src/price.ts"), ("./kit", "src/kit/index.ts"), ("~@acme/kit/a", "")];
+    let style = [("./theme", "src/_theme.scss"), ("./look", "src/look/_index.scss"), ("~@acme/look/a", "")];
+    let held = |file: &str, asked: &[(&str, &str)], kind: Kind| {
+        let read = Read { requests: asked.iter().map(|(value, _)| request(value, kind)).collect(), ..Read::default() };
+        let first = asked.iter().map(|(_, target)| (*target).to_owned()).collect();
+        built(file, "git:x", &read, Outcome::Parsed, &Reached { first, ..Reached::default() }, &settling)
+    };
+    let (module, sheet) = (held("src/a.ts", &script, Kind::Imports), held("src/a.scss", &style, Kind::Asset));
+
+    let requests = [(&script, Kind::Imports), (&style, Kind::Asset)];
+    let read = Read {
+        requests: requests.iter().flat_map(|(asked, kind)| asked.iter().map(|(value, _)| request(value, *kind))).collect(),
+        ..Read::default()
+    };
+    let first = requests.iter().flat_map(|(asked, _)| asked.iter().map(|(_, target)| (*target).to_owned())).collect();
+    let component = built("src/a.vue", "git:x", &read, Outcome::Parsed, &Reached { first, ..Reached::default() }, &settling);
+
+    let mut both = [module.witnesses, sheet.witnesses].concat();
+    both.sort_unstable();
+    both.dedup();
+    assert_eq!(component.witnesses, both);
+    assert!(!component.witnesses.contains(&"src\0_price".to_owned()), "{:?}", component.witnesses);
+    assert!(!component.witnesses.contains(&"src/kit\0_index".to_owned()), "{:?}", component.witnesses);
+    assert_eq!(
+        component.record.packages.unwrap(),
+        [
+            Edge { to: "@acme/look".into(), kind: "asset".into(), possible: false },
+            Edge { to: "~@acme".into(), kind: "imports".into(), possible: false },
+        ]
+    );
+}

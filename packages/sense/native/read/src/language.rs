@@ -6,7 +6,7 @@
 
 use oxc_allocator::Allocator;
 
-use crate::read::{read_module, Read};
+use crate::read::{read_module, Kind, Read};
 
 /// A language some reader claims, as `LanguageId` in `language.ts` names it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,11 +43,20 @@ impl Language {
         matches!(self, Self::Module | Self::Style | Self::Component)
     }
 
-    /// Whether a request of it may be a stylesheet's. A component's are not told
-    /// apart by its file: a stylesheet's spellings hold a module's, so its script
-    /// witnesses a few names more and none fewer.
-    pub fn may_ask_as_style(self) -> bool {
-        matches!(self, Self::Style | Self::Component)
+    /// The language whose rules a request of `kind` in a file of this one
+    /// follows: a component's request is its own block's, and any other's its file's.
+    pub fn asking(self, kind: Kind) -> Self {
+        match (self, kind) {
+            (Self::Component, Kind::Asset) => Self::Style,
+            (Self::Component, _) => Self::Module,
+            (language, _) => language,
+        }
+    }
+
+    /// Every language [`asking`](Self::asking) answers for a file of this one.
+    pub fn asks(self) -> impl Iterator<Item = Self> {
+        let (script, style) = (self.asking(Kind::Imports), self.asking(Kind::Asset));
+        std::iter::once(script).chain((style != script).then_some(style))
     }
 }
 

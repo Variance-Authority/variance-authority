@@ -127,17 +127,9 @@ impl<'a> Records<'a> {
         if self.packages.range(row).any(|at| workspaces.contains(stored.text(self.package_to.at(at)))) {
             return true;
         }
-        let style = crate::read_any::language_of(stored.text(self.file.at(row))).is_some_and(|language| language.may_ask_as_style());
         self.unresolved.range(row)
             .filter_map(|at| crate::specifier::request_of(stored.text(self.unresolved_value.at(at))))
-            .any(|request| {
-                if request.starts_with('#') { return true }
-                if !style || !request.starts_with('~') { return false }
-                let builtins = std::collections::HashSet::new();
-                crate::style::style_requests(request).iter().any(|spelling| {
-                    crate::specifier::package_of(spelling, &builtins).is_some_and(|name| workspaces.contains(name))
-                })
-            })
+            .any(|request| request.starts_with('#'))
     }
 
     /// The rows of the records here whose imports resolve to `path`,

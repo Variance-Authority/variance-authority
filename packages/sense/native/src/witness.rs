@@ -81,7 +81,7 @@ pub fn witnesses_of<'a>(
     };
     for value in requests {
         let Some(request) = request_of(value) else { continue };
-        let spellings = if language.may_ask_as_style() { style_requests(request) } else { vec![request.to_owned()] };
+        let spellings = if language == Language::Style { style_requests(request) } else { vec![request.to_owned()] };
         for spelling in &spellings {
             let bare = spelling.strip_prefix('~').unwrap_or(spelling);
             if is_relative(bare) {
@@ -122,7 +122,7 @@ fn directory_names(language: Language) -> &'static [String] {
         let mains = oxc_resolver::ResolveOptions::default().main_files;
         std::iter::once("package".to_owned()).chain(mains.iter().flat_map(|main| spell(main))).collect()
     };
-    if language.may_ask_as_style() {
+    if language == Language::Style {
         STYLE.get_or_init(|| names(style_requests))
     } else {
         MODULE.get_or_init(|| names(|main| vec![main.to_owned()]))

@@ -179,7 +179,12 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
                 continue;
             }
             unresolved.push(request.value.as_str());
-            if let Some(named) = package_of(bare, settling.builtins) {
+            // A stylesheet's `~` says "a package", and is no part of its name.
+            let named = match language.asking(request.kind) {
+                Language::Style => bare.strip_prefix('~').unwrap_or(bare),
+                _ => bare,
+            };
+            if let Some(named) = package_of(named, settling.builtins) {
                 packages.push(Edge { to: named.to_owned(), kind: kind.to_owned(), possible: false });
             }
             if is_relative_in(language, bare) {
@@ -202,15 +207,24 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
     }
     let settled = dedupe(edges);
     let witnesses = if settling.remembering {
-        witnesses_of(
-            file,
-            language,
-            read.requests.iter().filter(|request| !request.glob).map(|request| request.value.as_str()),
-            settled.iter().map(|edge| edge.to.as_str()),
-            settling.directories,
-            reached.candidates.iter().map(String::as_str),
-            reached.listed.iter().map(String::as_str),
-        )
+        let landed = || read.requests.iter().zip(&reached.first).map(|(request, to)| (request.kind, to)).chain(
+            reached.more.iter().map(|(index, to)| (read.requests[*index as usize].kind, to)));
+        let mut found: Vec<String> = language.asks().flat_map(|asking| {
+            witnesses_of(
+                file,
+                asking,
+                read.requests.iter().filter(|request| !request.glob && language.asking(request.kind) == asking).map(|request| request.value.as_str()),
+                landed().filter(|(kind, to)| !to.is_empty() && language.asking(*kind) == asking).map(|(_, to)| to.as_str()),
+                settling.directories,
+                if asking == Language::Style { &reached.styled } else { &reached.candidates }.iter().map(String::as_str),
+                reached.listed.iter().map(String::as_str),
+            )
+        }).collect();
+        if language.asks().count() > 1 {
+            found.sort_unstable_by(|left, right| code_unit(left, right));
+            found.dedup();
+        }
+        found
     } else {
         Vec::new()
     };
