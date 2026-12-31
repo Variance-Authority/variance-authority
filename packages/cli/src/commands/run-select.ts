@@ -352,9 +352,9 @@ function beyondTheJournal(install: InstallDiff | undefined, answer: Affected): b
  * it keeps no subject. The structural ground kept every subject because it could
  * not place that same file, so a journal read without the graph would rule out
  * every subject that renders it. The structural ground takes the graph only when
- * `source.relations` asks; this ground scans for one itself, when a first
- * reading left a path under `source.dirs` unread — a README outside them is not
- * in any graph the scan could build.
+ * `source.relations` asks; this ground scans for one itself, when a first reading
+ * left a path under `source.dirs` unread (a README outside them is in no graph the
+ * scan could build), or charged a file whole that an import it adds may explain.
  *
  * A bumped package is read as the files that import it, changed whole, and only
  * the graph can say which files those are, so a reading that carries one is
@@ -383,8 +383,8 @@ async function journalOf(
   if (deps.scanRelations === undefined) return needsGraph ? undefined : read();
   if (needsGraph) return read(await deps.scanRelations(dirs));
   const first = await read();
-  if (first === undefined || !first.unread.some((path) => within(path, dirs))) return first;
-  return read(await deps.scanRelations(dirs));
+  const whole = first?.readings?.some((one) => one.verdict === 'load' && !one.effects?.length) ?? false;
+  return whole || first?.unread.some((path) => within(path, dirs)) ? read(await deps.scanRelations(dirs)) : first;
 }
 
 /**

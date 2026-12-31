@@ -54,8 +54,8 @@ export type RunsAsBefore =
  *
  * `root` is the repository's top level and `files` are relative to it, which is
  * what git names a path by at a commit. `graph` is the file graph and the
- * directory its files are named from; without it, a new import is assumed to load
- * only what it declares.
+ * directory its files are named from; without it, a file that binds or drops an
+ * import is charged whole.
  */
 export function runsAsBefore(root: string, commit: string, files: readonly string[], graph?: { readonly root: string; readonly relations: Relations }): RunsAsBefore {
   if (native()?.moduleVerdict === undefined) return { unread: 'addon' };

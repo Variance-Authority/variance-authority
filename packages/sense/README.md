@@ -293,7 +293,8 @@ selected each test, ask `narrowByChangeFromView`: every reason in its
 for the reading and `importer` for a walk.
 
 Without `root`, no stage reads a package's `sideEffects` or resolves an
-import, so an edit that adds an import is read by its verdict alone. A
+import, so an edit that adds or removes an import is read as `load`, as it is
+without `relations`. A
 simulation over a record and no checkout answers what the composition answers
 without `root`, not what it answers in the checkout.
 

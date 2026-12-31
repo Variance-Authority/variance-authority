@@ -290,22 +290,20 @@ describe('narrowing a run to what a diff could have changed', () => {
       expect(scanned).toBe(false);
     });
 
-    it('asks the graph about a file the journal records nothing about, with no graph configured', async () => {
-      // A stylesheet no probe can sit in. The structural ground cannot place it
-      // without a graph and keeps both subjects; a journal read without one
-      // would hold nothing about it and rule both out.
-      const css = ['--- a/src/button.css', '+++ b/src/button.css', '@@ -1,1 +1,1 @@'].join('\n');
+    it.each([
+      // No probe sits in a stylesheet, so a journal read without the graph would rule out both subjects.
+      ['a file the journal records nothing about', 'src/button.css', { entered: [], unread: ['src/button.css'] }],
+      // An import the diff adds loads something, and without the graph the file is charged whole.
+      ['what a file charged whole loads', 'src/Button.tsx', { entered: ['fixture:a', 'fixture:b'], unread: [], readings: [{ file: 'src/Button.tsx', verdict: 'load' as const, names: [] }] }],
+    ])('asks the graph about %s, with no graph configured', async (_, file, alone) => {
       const asked: boolean[] = [];
-
       const { report } = await runWith(CONFIG, BOTH, stored(['Button']), {
-        since: { ref: 'origin/main', changed: ['src/button.css'], diff: css },
+        since: { ref: 'origin/main', changed: [file], diff: `--- a/${file}\n+++ b/${file}\n@@ -1,1 +1,1 @@` },
         scanSource: async () => SOURCE,
         scanRelations: async () => relationsOfFiles([]),
         readJourney: async (_diff, relations) => {
           asked.push(relations !== undefined);
-          return relations === undefined
-            ? { whole: ['fixture:a', 'fixture:b'], entered: [], unread: ['src/button.css'], stale: [], because: [] }
-            : { whole: ['fixture:a', 'fixture:b'], entered: ['fixture:a'], unread: [], stale: [], because: [] };
+          return { whole: ['fixture:a', 'fixture:b'], stale: [], because: [], ...(relations === undefined ? alone : { entered: ['fixture:a'], unread: [] }) };
         },
       });
 

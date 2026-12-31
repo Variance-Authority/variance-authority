@@ -1,3 +1,4 @@
+import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import { native, nativeAvailable } from '../addon.js';
 import { settledVerdict } from './effects.js';
@@ -8,9 +9,12 @@ import { settledVerdict } from './effects.js';
  * Each case is an edit whose effect at runtime is known, and the verdict it
  * must not be read below: an edit that changes what runs is never `none`, one
  * that changes what the module does as it loads is `load`.
+ *
+ * The graph is empty, so what a new import loads is looked up and declares nothing.
  */
 
-const verdictOf = (before: string, after: string) => settledVerdict(undefined, undefined, 'src/store.ts', before, after);
+const NOTHING_DECLARED = relationsOfFiles([]);
+const verdictOf = (before: string, after: string) => settledVerdict('/nowhere', NOTHING_DECLARED, 'src/store.ts', before, after);
 
 describe.runIf(nativeAvailable())('a module verdict', () => {
   it('reads a changed member of a `const` enum as what the module runs as it loads', () => {

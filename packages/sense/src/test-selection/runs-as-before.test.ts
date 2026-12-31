@@ -161,12 +161,32 @@ describe.runIf(nativeAvailable())('what each changed file moves for its importer
     }
   });
 
-  it('names what a new import moves when no graph says what it loads, and a landing, which keeps its answer, calls it a load', () => {
+  it('charges a file whole for a declared module only its new re-export loads, though a file it imports imports it back', () => {
+    const { root, commit } = checkout({
+      'package.json': '{ "sideEffects": ["./src/paint.ts"] }\n',
+      'src/index.ts': `import { a } from './a.js';\n${PRICE}`,
+      'src/a.ts': "import { price } from './index.js';\nexport const a = () => price(1);\n",
+      'src/paint.ts': 'export const paint = 1;\n',
+    });
+    try {
+      write(root, { 'src/index.ts': `import { a } from './a.js';\n${PRICE}export { paint } from './paint.js';\n` });
+      const relations = relationsOfFiles([
+        { file: 'src/a.ts', edges: [{ to: 'src/index.ts', kind: 'imports' }] },
+        { file: 'src/index.ts', edges: [{ to: 'src/a.ts', kind: 'imports' }, { to: 'src/paint.ts', kind: 'imports' }] },
+        { file: 'src/paint.ts', edges: [] },
+      ]);
+      expect(runsAsBefore(root, commit, ['src/index.ts'], { root, relations })).toEqual({ moved: new Map() });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('charges a file whole, on a walk and on a landing alike, when it binds a new import and no graph says what that loads', () => {
     const { root, commit } = checkout({ 'src/index.ts': PRICE, 'src/button.ts': 'export const button = 1;\n' });
     try {
       const after = `import { button } from './button.js';\n${PRICE}const inner = () => button;\n`;
       write(root, { 'src/index.ts': after });
-      expect(runsAsBefore(root, commit, ['src/index.ts'])).toEqual({ moved: new Map([['src/index.ts', []]]) });
+      expect(runsAsBefore(root, commit, ['src/index.ts'])).toEqual({ moved: new Map() });
       expect(readEdit(root, 'src/index.ts', PRICE, after)).toBe('load');
     } finally {
       rmSync(root, { recursive: true, force: true });

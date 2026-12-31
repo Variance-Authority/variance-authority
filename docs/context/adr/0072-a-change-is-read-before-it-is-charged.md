@@ -78,7 +78,8 @@ already loaded runs whether or not the new import names it. A declared file
 left over makes the importer `load`. Either reading carries `effects`, the
 declared files, as repository paths. `false`, or no field, leaves the
 assumption standing. The manifest is asked only when the caller passes `root`,
-the directory the diff's names are relative to.
+the directory the diff's names are relative to. A caller that passes no graph
+cannot be told what an added or removed import loads, so one is `load`.
 
 **A moved value is charged where it is read.** The reads are lexical, and a
 parameter with the same name counts as a read. A read inside a function charges

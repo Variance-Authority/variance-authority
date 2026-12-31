@@ -17,9 +17,9 @@ import { declaredTsconfig } from '../typescript.js';
  * addon's (`module_settled.rs`); this hands it the graph. `null` when either
  * text does not parse, `undefined` without the addon.
  *
- * Without `relations` only `file`'s own package is asked, and without a `root`
- * none is, which leaves the assumption that loading a module only declares what
- * it exports.
+ * Without `relations`, or without the `root` a source is resolved from, a
+ * change that binds or drops an import is `load`. Without a `root` no package
+ * is asked what it declares.
  */
 export function settledVerdict(
   root: string | undefined,

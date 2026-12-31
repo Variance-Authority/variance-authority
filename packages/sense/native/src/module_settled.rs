@@ -90,42 +90,46 @@ pub fn module_verdict(
 
 /// The verdict on `file`'s change. A file declared to do something as it loads
 /// that the change starts or stops loading makes it a load, which every
-/// importer sees. Without a `graph` only `file`'s own package is asked, and without
-/// a `root` none is: what nobody was asked about is assumed to declare what it
-/// exports and do nothing else as it loads.
+/// importer sees. Without a `graph` nobody can say what an import the change
+/// starts or stops binding loads, so one is a load too, whoever asks. Without a
+/// `root` there is no package to ask what it declares.
 pub(crate) fn settled<G: Graph>(root: Option<&str>, graph: Option<&G>, file: &str, before: &str, after: &str) -> Result<Option<ModuleVerdict>, G::Error> {
     let Some(verdict) = classified(file, before, after) else { return Ok(None) };
-    let (Some(root), "values" | "bodies") = (root, verdict.kind.as_str()) else { return Ok(Some(verdict)) };
-    let effects = effects(root, graph, file, &verdict.imported)?;
+    if !matches!(verdict.kind.as_str(), "values" | "bodies") {
+        return Ok(Some(verdict));
+    }
+    let loaded = match graph {
+        _ if verdict.imported.is_empty() => Vec::new(),
+        Some(graph) => newly_loaded(graph, file, &verdict.imported)?,
+        None => return Ok(Some(ModuleVerdict::load())),
+    };
+    let Some(root) = root else { return Ok(Some(verdict)) };
+    let effects = declared_effects(root.to_owned(), [vec![file.to_owned()], loaded].concat());
     Ok(Some(if effects.is_empty() { verdict } else { ModuleVerdict { effects, ..ModuleVerdict::load() } }))
 }
 
-/// Of `file` and what the sources in `imported` load, the files whose package
-/// declares that loading them does something.
+/// What the sources in `imported` load that `file`'s other imports do not.
 ///
 /// An added import or named re-export loads its target and everything the
 /// target loads, so a declared module behind an undeclared one is as much a
 /// load of the importer as one imported directly, the rule a bundler keeps it
-/// by. A declared module the file's other imports already load ran before the
-/// change and runs after it, and charges nothing.
-fn effects<G: Graph>(root: &str, graph: Option<&G>, file: &str, imported: &[String]) -> Result<Vec<String>, G::Error> {
-    let mut asked = vec![file.to_owned()];
-    if let (Some(graph), false) = (graph, imported.is_empty()) {
-        let mut targets = graph.lands(file, imported.to_vec())?;
-        targets.retain(|target| !target.is_empty());
-        let mut kept = graph.imports(vec![file.to_owned()])?;
-        kept.retain(|one| !targets.contains(one));
-        let already = loaded_from(graph, kept)?;
-        let mut loaded: Vec<_> = loaded_from(graph, targets)?.into_iter().filter(|one| one != file && !already.contains(one)).collect();
-        loaded.sort_unstable_by(|a, b| code_unit(a, b));
-        asked.append(&mut loaded);
-    }
-    Ok(declared_effects(root.to_owned(), asked))
+/// by. A module the file's other imports already load ran before the change and
+/// runs after it, and charges nothing.
+fn newly_loaded<G: Graph>(graph: &G, file: &str, imported: &[String]) -> Result<Vec<String>, G::Error> {
+    let mut targets = graph.lands(file, imported.to_vec())?;
+    targets.retain(|target| !target.is_empty());
+    let mut kept = graph.imports(vec![file.to_owned()])?;
+    kept.retain(|one| !targets.contains(one));
+    let already = loaded_from(graph, file, kept)?;
+    let mut loaded: Vec<_> = loaded_from(graph, file, targets)?.into_iter().filter(|one| !already.contains(one)).collect();
+    loaded.sort_unstable_by(|a, b| code_unit(a, b));
+    Ok(loaded)
 }
 
-/// `files` and everything they load, asked of the graph a level at a time.
-fn loaded_from<G: Graph>(graph: &G, files: Vec<String>) -> Result<HashSet<String>, G::Error> {
-    let (mut loaded, mut level) = (HashSet::new(), files);
+/// `files` and everything they load, asked of the graph a level at a time. A
+/// cycle ends at `importer`: what it imports is what the change moved.
+fn loaded_from<G: Graph>(graph: &G, importer: &str, files: Vec<String>) -> Result<HashSet<String>, G::Error> {
+    let (mut loaded, mut level) = (HashSet::from([importer.to_owned()]), files);
     loop {
         level.retain(|file| loaded.insert(file.clone()));
         if level.is_empty() {
