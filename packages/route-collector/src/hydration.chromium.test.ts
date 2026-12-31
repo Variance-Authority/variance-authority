@@ -77,7 +77,8 @@ export function App({ ready }) {
  * case: `hold` is a response the server sends after that many milliseconds,
  * `timer` a timer the page sets itself. Beside it the page may open a stream
  * that never ends (`stream`) or send a request the server drops after that many
- * milliseconds (`fail`). `busy` keeps the page at work in short tasks for that
+ * milliseconds (`fail`), or, once it has loaded, ask for a script that never
+ * comes (`tag`). `busy` keeps the page at work in short tasks for that
  * many milliseconds before it starts to hydrate.
  */
 const READY = [
@@ -96,6 +97,11 @@ const READY = [
   '}',
   "if (query.has('stream')) new EventSource('/events');",
   "if (query.has('fail')) fetch(`/hold?ms=${query.get('fail')}&drop`).catch(() => undefined);",
+  "if (query.has('tag')) {",
+  "  addEventListener('load', () => {",
+  "    document.head.append(Object.assign(document.createElement('script'), { src: '/poll' }));",
+  '  });',
+  '}',
   "export const ready = query.has('timer')",
   "  ? new Promise((resolve) => setTimeout(resolve, Number(query.get('timer'))))",
   "  : fetch(`/hold?ms=${query.get('hold') ?? '0'}`).then(() => undefined);",
@@ -367,6 +373,13 @@ describe.skipIf(!BROWSER_AVAILABLE)('reading components off a route that hydrate
     expect(collected.because).toMatch(/nothing the page requested was still arriving/);
     expect(performance.now() - started).toBeLessThan(30_000);
   }, 120_000);
+
+  it('reads a page React has mounted beside a script that never comes', async () => {
+    const collected = await read(`${base}?tag`);
+
+    expect(authorOfLate(collected)).toBe('Slow');
+    expect(hydrationMs(collected)).toBeLessThan(1_000);
+  }, 30_000);
 
   it('stops waiting when the request it waited on fails', async () => {
     const started = performance.now();

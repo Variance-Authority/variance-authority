@@ -255,6 +255,8 @@
       },
       "./format": {
         "AccessibilitySnapshot": "interface",
+        "ArrivalReading": "interface",
+        "ArrivalWait": "interface",
         "CHROMIUM_PROFILE": "const",
         "COLLECT_RECIPE": "const",
         "CanonicalValue": "type",
@@ -317,17 +319,20 @@
         "StepTotal": "interface",
         "StyleProvenanceEntry": "interface",
         "SubjectRef": "interface",
+        "SuspenseFinding": "interface",
         "Tier": "type",
         "Trick": "type",
         "VALUE_RECIPE": "const",
         "ValueShaping": "interface",
         "Viewport": "interface",
+        "WaitingSuspense": "interface",
         "Widenable": "interface",
         "Wiring": "interface",
         "accessibilitySnapshot": "function",
         "arrivalRefusal": "function",
         "assetUrl": "function",
         "atWidth": "function",
+        "awaitArrival": "function",
         "blackBoxRefusal": "function",
         "canonicalNumber": "function",
         "canonicalize": "function",
@@ -368,6 +373,7 @@
         "navigationNote": "function",
         "occupiesPixels": "function",
         "pageOrigin": "function",
+        "parentAcross": "function",
         "parseStackFrames": "function",
         "picture": "function",
         "pictured": "function",
@@ -386,10 +392,12 @@
         "settleRecipe": "function",
         "shapeValue": "function",
         "stepClock": "function",
+        "suspenseReason": "function",
         "tierOfProfile": "function",
         "tierReaches": "function",
         "timeOn": "function",
         "totalsOf": "function",
+        "vueComponentName": "function",
         "waitForFonts": "const",
         "waitForImages": "const",
         "widenedFrom": "function",
@@ -888,7 +896,6 @@
         "ResolveIgnoresOptions": "interface",
         "ResolvedIgnores": "interface",
         "STABILIZE_ATTRIBUTE": "const",
-        "SettleRequest": "interface",
         "Settling": "interface",
         "Specificity": "type",
         "StabilizeOptions": "interface",
@@ -5205,6 +5212,34 @@
         "VarianceVitePlugin": "interface",
         "varianceCommands": "function",
         "variancePlugin": "function"
+      }
+    }
+  },
+  "@variance-authority/vue": {
+    "declared": {
+      "type": "module",
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/index.js"
+        }
+      },
+      "files": [
+        "dist",
+        "!dist/**/*.d.ts.map",
+        "mark.svg"
+      ],
+      "engines": {
+        "node": ">=22"
+      }
+    },
+    "names": {
+      ".": {
+        "VueAdapterOptions": "interface",
+        "VuePlace": "interface",
+        "vueAdapter": "function"
       }
     }
   },

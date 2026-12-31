@@ -1,3 +1,4 @@
+import { parentAcross } from '@variance-authority/core/format';
 import type { Commit, CommitTap } from './commits.js';
 import { containerFiber, fiberRootOf, findReactContainers } from './fiber.js';
 import { restlessIn } from './quiet.js';
@@ -341,7 +342,7 @@ export function rootsReaching(node: Node): Set<object> {
 
   // The subject itself and every ancestor, up to and including the Document,
   // which `querySelectorAll` can never return.
-  for (let at: Node | null = node; at !== null; at = parentOf(at)) {
+  for (let at: Node | null = node; at !== null; at = parentAcross(at)) {
     add(containerFiber(at)?.stateNode);
   }
 
@@ -354,13 +355,6 @@ export function rootsReaching(node: Node): Set<object> {
 
   add(fiberRootOf(node));
   return found;
-}
-
-/** Up the tree, crossing out of a shadow root to its host. */
-function parentOf(node: Node): Node | null {
-  if (node.parentNode !== null) return node.parentNode;
-  const host = (node as Partial<ShadowRoot>).host;
-  return host ?? null;
 }
 
 function now(): number {

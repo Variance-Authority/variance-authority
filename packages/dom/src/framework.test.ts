@@ -17,7 +17,12 @@ function framework(
       ...(refusal === undefined ? {} : { refusal }),
       diagnostics: [{ code: `${name}-mounted`, severity: 'warn', message: name }],
     }),
-    settled: async () => ({ present, pending, refusal: pending ? `${name} loads` : `${name} finished` }),
+    settled: () => ({
+      present,
+      pending,
+      final: !pending,
+      refusal: (waitedMs) => (pending ? `${name} loads after ${Math.round(waitedMs)}ms` : `${name} finished`),
+    }),
     readers: () => ({
       portalsOf: () => [...document.querySelectorAll(`[data-portal~="${name}"]`)],
       provenanceOf: (element) =>
@@ -69,6 +74,40 @@ describe('a page read with several frameworks', () => {
     expect(mounting.diagnostics.map(({ code }) => code)).toEqual(['a-mounted', 'b-mounted']);
   });
 
+  it('stops waiting for a script that could bring one framework once another has mounted the page', async () => {
+    const asked: string[] = [];
+    const absentUntilNothingArrives: FrameworkAdapter = {
+      ...framework('b', { present: false }),
+      mounted: async (_root, { outstanding }) => {
+        while ((await outstanding?.('script')) === true) continue;
+        return { present: false, diagnostics: [] };
+      },
+    };
+    const never = (of: string) => new Promise<boolean>(() => asked.push(of));
+    const mounting = await frameworks(framework('a', { present: true }), absentUntilNothingArrives)
+      .mounted(document.body, { ...request, outstanding: never });
+
+    expect(asked).toEqual(['script']);
+    expect(mounting.diagnostics.map(({ code }) => code)).toEqual(['a-mounted']);
+  });
+
+  it('waits for a framework that is on the page and still mounting, though another has mounted', async () => {
+    let arrive!: (more: boolean) => void;
+    const mountingStill: FrameworkAdapter = {
+      ...framework('b', { present: true }),
+      mounted: async (_root, { outstanding }) => {
+        const more = await outstanding?.('any');
+        return { present: true, ...(more === true ? {} : { refusal: 'b never mounted' }), diagnostics: [] };
+      },
+    };
+    const waiting = frameworks(framework('a', { present: true }), mountingStill)
+      .mounted(document.body, { ...request, outstanding: () => new Promise((resolve) => (arrive = resolve)) });
+    await new Promise((resolve) => setTimeout(resolve));
+    arrive(true);
+
+    expect((await waiting).refusal).toBeUndefined();
+  });
+
   it('is mounted without a word from a framework that is not on the page', async () => {
     const read = frameworks(framework('a', { present: false, refusal: 'no a here' }), framework('b', { present: true }));
     const mounting = await read.mounted(document.body, request);
@@ -78,14 +117,69 @@ describe('a page read with several frameworks', () => {
   });
 
   it.each([
-    { a: { present: true }, b: { present: true, pending: true }, content: 'b loads', loading: undefined },
+    { a: { present: true }, b: { present: true, pending: true }, content: 'b loads after 0ms', loading: undefined },
     { a: { present: true }, b: { present: true }, content: undefined, loading: 'a finished' },
     { a: { present: false, pending: true }, b: { present: true }, content: undefined, loading: 'b finished' },
   ])('is loading while any framework on it is, and refused when that is not what was asked for: %o', async (page) => {
     const read = frameworks(framework('a', page.a), framework('b', page.b));
 
-    expect((await read.settled(document.body, request)).refusal).toBe(page.content);
-    expect((await read.settled(document.body, { ...request, loading: true })).refusal).toBe(page.loading);
+    const now = { ...request, timeoutMs: 0 };
+
+    expect((await read.settled(document.body, now)).refusal).toBe(page.content);
+    expect((await read.settled(document.body, { ...now, loading: true })).refusal).toBe(page.loading);
+  });
+});
+
+/** A framework that is loading over the given stretches, in milliseconds from now, and counts how often it is read. */
+function loadingOver(name: string, ...stretches: readonly (readonly [from: number, to: number])[]) {
+  const started = performance.now();
+  const read = { times: 0 };
+  const adapter: FrameworkAdapter = {
+    ...framework(name, { present: true }),
+    settled: () => {
+      read.times += 1;
+      const at = performance.now() - started;
+      const pending = stretches.some(([from, to]) => at >= from && at < to);
+      return {
+        present: true,
+        pending,
+        final: stretches.length === 0,
+        refusal: (waitedMs) => (pending ? `${name} loads after ${waitedMs >= 200 ? 'the limit' : waitedMs}` : `${name} finished`),
+      };
+    },
+  };
+  return { adapter, read };
+}
+
+describe('a page whose frameworks load in turn', () => {
+  it('is refused when one starts to load again while the other is waited for, and says how long the page was waited for', async () => {
+    const read = frameworks(loadingOver('a', [40, Infinity]).adapter, loadingOver('b', [0, 80]).adapter);
+
+    expect(await read.settled(document.body, { ...request, timeoutMs: 200 })).toEqual({
+      present: true,
+      refusal: 'a loads after the limit',
+    });
+  });
+
+  it('is recorded when that content arrives within the same limit', async () => {
+    const started = performance.now();
+    const read = frameworks(loadingOver('a', [40, 160]).adapter, loadingOver('b', [0, 80]).adapter);
+
+    expect(await read.settled(document.body, { ...request, timeoutMs: 2000 })).toEqual({ present: true });
+    expect(performance.now() - started).toBeGreaterThanOrEqual(160);
+  });
+
+  it('is recorded as its loading state when that was declared', async () => {
+    const read = frameworks(loadingOver('a').adapter, loadingOver('b', [0, Infinity]).adapter);
+
+    expect(await read.settled(document.body, { ...request, timeoutMs: 0, loading: true })).toEqual({ present: true });
+  });
+
+  it('is read once when nothing on it can load, whatever a framework that is not on it says', async () => {
+    const { adapter, read } = loadingOver('a');
+    await frameworks(adapter, framework('b', { present: false, pending: true })).settled(document.body, request);
+
+    expect(read.times).toBe(1);
   });
 });
 

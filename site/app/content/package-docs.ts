@@ -35,6 +35,7 @@ import tribunal from "../../../packages/tribunal/README.md?raw";
 import unitTest from "../../../packages/unit-test/README.md?raw";
 import vantage from "../../../packages/vantage/README.md?raw";
 import vitestBrowser from "../../../packages/vitest-browser/README.md?raw";
+import vue from "../../../packages/vue/README.md?raw";
 import wire from "../../../packages/wire/README.md?raw";
 
 export interface PackageDocument {
@@ -81,6 +82,7 @@ const packages = [
   ["unit-test", unitTest],
   ["vantage", vantage],
   ["vitest-browser", vitestBrowser],
+  ["vue", vue],
   ["wire", wire],
 ] as const;
 
