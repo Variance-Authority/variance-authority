@@ -79,18 +79,18 @@ function importsOf(relations: Relations, file: string): string[] {
 }
 
 /** These files and every file they load at runtime, at any depth, as the graph holds them. */
-function loadedFrom(relations: Relations | undefined, files: readonly string[]): string[] {
+function loadedFrom(relations: Relations, files: readonly string[]): string[] {
   const loaded: string[] = [];
   const seen = new Set<NodeId>();
   for (const file of files) {
-    const id = relations === undefined ? undefined : idOf(relations, 'file', file);
-    if (relations === undefined || id === undefined) loaded.push(file);
+    const id = idOf(relations, 'file', file);
+    if (id === undefined) loaded.push(file);
     else seen.add(id);
   }
   for (const id of seen) {
-    const node = nodeAt(relations!, id);
+    const node = nodeAt(relations, id);
     if (node?.kind === 'file') loaded.push(node.name);
-    for (const target of runtimeTargets(relations!, id)) seen.add(target);
+    for (const target of runtimeTargets(relations, id)) seen.add(target);
   }
   return loaded;
 }
