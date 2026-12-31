@@ -380,6 +380,7 @@ export interface NativeBuilt {
   readonly record: FileRecord;
   readonly witnesses: readonly string[];
   readonly targets?: readonly (string | undefined)[];
+  readonly targetPackages?: readonly (string | null)[];
   readonly read?: Parsed;
   /** The bytes were parsed by this call, rather than kept or declined. */
   readonly parsed?: true;

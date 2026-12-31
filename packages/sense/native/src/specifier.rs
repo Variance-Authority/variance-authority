@@ -60,18 +60,6 @@ pub(crate) fn is_relative_in(language: crate::read_any::Language, request: &str)
     }
 }
 
-/// The package a request of `kind`, written in a file of `language`, names: what
-/// a record holds and what a reader joins its parse to the record by.
-pub(crate) fn package_asked<'a>(
-    language: crate::read_any::Language, kind: crate::read::Kind, request: &'a str, builtins: &HashSet<String>,
-) -> Option<&'a str> {
-    let named = match language.asking(kind) {
-        crate::read_any::Language::Style => crate::style::style_name(request),
-        _ => request,
-    };
-    package_of(named, builtins)
-}
-
 /// `packageOf`: the package a bare request names. `builtins` is Node's own
 /// list, handed over by the caller, because which names are builtin is the
 /// runtime's answer and not one to copy into a table here.

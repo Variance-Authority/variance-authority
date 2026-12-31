@@ -20,6 +20,7 @@ interface Crossed {
   readonly record: FileRecord;
   readonly witnesses: readonly string[];
   readonly targets?: readonly (string | null)[];
+  readonly targetPackages?: readonly (string | null)[];
 }
 
 /** What the batch settles its records against, and the digest each asked file is named by. */
@@ -38,7 +39,7 @@ export function recordOptions(options: NativeFrontierOptions, identities?: reado
 export function builtFromBatch(batch: NativeScanBatch): readonly NativeBuilt[] {
   if (batch.records === undefined) throw new Error('sense: the native batch was asked for records and built none');
   const crossed = JSON.parse(batch.records) as Crossed[];
-  return crossed.map(({ record, witnesses, targets }, index) => {
+  return crossed.map(({ record, witnesses, targets, targetPackages }, index) => {
     // A file not parsed holds its record alone: no targets, no witnesses, no parse.
     if (batch.parsed[index] !== 1) return { record, witnesses: [] };
     const encoded = batch.parses[index] ?? '';
@@ -48,6 +49,7 @@ export function builtFromBatch(batch: NativeScanBatch): readonly NativeBuilt[] {
       record,
       ...(read === undefined ? {} : { read }),
       targets: (targets ?? []).map((target) => target ?? undefined),
+      ...(targetPackages === undefined ? {} : { targetPackages }),
       witnesses,
       ...how,
     };

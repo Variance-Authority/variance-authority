@@ -68,6 +68,10 @@ follow, and none of them needs a measurement to apply.
   Then list who joins on the value the rule makes, which no reader of the rule
   shows: the record dropped a stylesheet's `~`, the parse kept it, and the
   reader that matched one to the other lost the request without an error.
+  Hand that reader the value, not the rule. The first repair gave both ends one
+  function, and the reader still had to rebuild its arguments from stored rows:
+  it had no list of builtins, so it counted Node's `buffer` as the package. When
+  a reader decodes what an earlier step held, ask what the earlier step dropped.
 - **Holding an answer and not using it is a bug.** `scan_graph_with_tree`
   computed every file's object name, spelled an identity out of it, and then
   opened all of them off the disk. Before a reader works a fact out from a

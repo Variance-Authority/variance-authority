@@ -52,7 +52,7 @@ pub fn record_strings<'s>(file: &'s str, held: &'s Indexed, into: &mut Collected
     into.extend(record.declares.iter().flatten().map(String::as_str));
     into.extend(record.unresolved.iter().flatten().map(String::as_str));
     into.extend(held.witnesses.iter().map(String::as_str));
-    into.extend(held.targets.iter().flatten().flatten().map(String::as_str));
+    into.extend(held.targets.iter().chain(&held.target_packages).flatten().flatten().map(String::as_str));
 }
 
 /// The record columns, in the encoder's order.
@@ -75,6 +75,7 @@ pub struct RecordColumns {
     targets_present: Vec<u8>,
     witness_directory: Vec<u32>,
     target_path: Vec<u32>,
+    target_package: Vec<u32>,
     edge_to: Vec<u32>,
     edge_kind: Vec<u32>,
     edge_possible: Vec<u8>,
@@ -98,6 +99,8 @@ impl RecordColumns {
             columns
                 .target_path
                 .extend(held.targets.iter().flatten().map(|target| strings.optional(target.as_deref())));
+            columns.target_package.extend(held.target_packages.iter().flatten().map(|package| strings.optional(package.as_deref())));
+            columns.target_package.resize(columns.target_path.len(), NONE);
             columns.digest.push(strings.optional(record.digest.as_deref()));
             columns.edges_present.push(u8::from(record.edges.is_some()));
             for edge in record.edges.iter().flatten() {
@@ -180,6 +183,7 @@ impl RecordColumns {
             u8s("records.targets-present", self.targets_present),
             u32s("witnesses.directory", self.witness_directory),
             u32s("targets.path", self.target_path),
+            u32s("targets.package", self.target_package),
             reverse_to,
             reverse,
             reverse_row,
