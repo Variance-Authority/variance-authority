@@ -4,7 +4,8 @@
 //! naming something from; whether loading one does anything is its package's
 //! to declare (`side_effects.rs`), and which files loading it loads is the file
 //! graph's. Each caller holds its own graph, so it brings the two lookups of
-//! [`Graph`] and nothing else: how far to follow them and which of those loads the change is charged for is
+//! [`Graph`] and nothing else: how far to follow them and which of those
+//! loads the change is charged for is
 //! decided here.
 
 // compass: variance-authority.reach

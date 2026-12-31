@@ -1,3 +1,6 @@
+//! Where a source written in a file lands, by the files the runtime tree holds.
+// compass: variance-authority.reach
+
 use super::RuntimeTree;
 use crate::repo_path::Listing;
 use crate::resolve::Tsconfig;
@@ -5,7 +8,7 @@ use crate::side_effects::landings;
 
 impl Listing for RuntimeTree {
     fn holds(&self, file: &str) -> bool {
-        self.tree.graph.id(file).is_some()
+        RuntimeTree::holds(self, file)
     }
 }
 
