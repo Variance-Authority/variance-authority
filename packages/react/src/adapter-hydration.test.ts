@@ -5,7 +5,7 @@
 
 import { createElement as h, use, useEffect, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { reactAdapter, tapCommits } from './index.js';
+import { awaitHydration, reactAdapter, tapCommits } from './index.js';
 
 const tap = tapCommits();
 
@@ -25,13 +25,11 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-/** Long enough for React's scheduler to render and commit. */
-function ticks(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 50));
-}
+/** For an opened shell: React has yet to hear of it, so the wait goes on. */
+const arriving = async (): Promise<boolean> => true;
 
 /** The server's markup, hydrated with a shell that holds until `open`. */
-async function hydrating(): Promise<{ readonly subject: Element; readonly open: () => void }> {
+function hydrating(): { readonly subject: Element; readonly open: () => void } {
   const container = document.createElement('div');
   container.innerHTML = '<main><p>early</p></main>';
   document.body.appendChild(container);
@@ -40,21 +38,21 @@ async function hydrating(): Promise<{ readonly subject: Element; readonly open: 
     open = resolve;
   });
   const root = hydrateRoot(container, h(Flip, { ready }));
+  const subject = container.querySelector('main')!;
   // Hydration finishes before the unmount: an update to a root still
   // hydrating makes React give up on it.
   cleanups.push(async () => {
     open();
-    await ticks();
+    await awaitHydration(subject, { tap, outstanding: arriving });
     root.unmount();
     container.remove();
   });
-  await ticks();
-  return { subject: container.querySelector('main')!, open };
+  return { subject, open };
 }
 
 describe('a page the server rendered', () => {
   it('is refused while React has not hydrated it and nothing is arriving to let it', async () => {
-    const { subject } = await hydrating();
+    const { subject } = hydrating();
 
     const mounting = await reactAdapter({ tap }).mounted(subject, {
       subjectId: 'cart',
@@ -65,11 +63,10 @@ describe('a page the server rendered', () => {
   });
 
   it('is recorded with a warning when the client changed its markup, naming who did', async () => {
-    const { subject, open } = await hydrating();
+    const { subject, open } = hydrating();
     open();
-    await ticks();
 
-    const mounting = await reactAdapter({ tap }).mounted(subject, { subjectId: 'cart' });
+    const mounting = await reactAdapter({ tap }).mounted(subject, { subjectId: 'cart', outstanding: arriving });
 
     expect(mounting.refusal).toBeUndefined();
     expect(mounting.diagnostics).toEqual([
