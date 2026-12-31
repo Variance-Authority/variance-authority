@@ -124,6 +124,31 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(await leftOutAfter(files, 'src/a.rs')).toEqual(['tests/b.rs']);
   });
 
+  const macro = (body: string): string => `macro_rules! check {\n    ($n:expr) => {\n        ${body}\n    };\n}\n\n`;
+
+  it.each([
+    ['the body of its own macro', testing('check!(1);', macro('assert_eq!(tiny::a::a($n), $n + 1)'))],
+    ['the body of its own macro, from a leading `::`', testing('check!(1);', macro('assert_eq!(::tiny::a::a($n), $n + 1)'))],
+    ['a call, from a leading `::`', testing('let got = ::tiny::a::a(1);\n    assert_eq!(got, 2);')],
+    ['a type, from a leading `::`', testing('let got: Option<::tiny::a::A> = None;\n    assert!(got.is_none());')],
+    ['a macro argument, from a leading `::`', testing('assert_eq!(::tiny::a::a(1), 2);')],
+  ])('keeps the test that names the changed module in %s, and leaves out the one that names another so', async (_, source) => {
+    const files = { ...CRATE, 'src/a.rs': `${CRATE['src/a.rs']}pub struct A;\n`, 'tests/a.rs': source, 'tests/other.rs': source.replaceAll('tiny::a::', 'tiny::b::') };
+
+    expect(await leftOutAfter(files, 'src/a.rs')).toEqual(['tests/b.rs', 'tests/other.rs']);
+  });
+
+  it.each([
+    ['a call', testing('let got = ::tiny::a::a(1);\n    assert_eq!(got, 2);')],
+    ['a macro argument', testing('assert_eq!(::tiny::a::a(1), 2);')],
+    ['a `use`', testing('assert_eq!(a(1), 2);', 'use ::tiny::a::a;\n\n')],
+    ['a `use` of a list', testing('assert_eq!(a(1), 2);', 'use ::{tiny::a::a};\n\n')],
+  ])('keeps the test whose own module has the crate\'s name, and names the crate by a leading `::` in %s', async (_, source) => {
+    const own = 'mod tiny {\n    pub fn own() {}\n}\n\n';
+
+    expect(await leftOutAfter({ ...CRATE, 'tests/a.rs': `${own}${source}` }, 'src/a.rs')).toEqual(['tests/b.rs']);
+  });
+
   it('leaves out a test whose own module has the crate\'s name', async () => {
     const left = await leftOutAfter({
       ...CRATE,

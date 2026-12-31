@@ -104,6 +104,46 @@ fn a_macro_call_that_writes_only_a_use_asks_for_its_path() {
     assert_eq!(requests("cfg_x! { pub use crate::a::B; }\n"), vec![("crate::a::B".to_owned(), 1)]);
 }
 
+/// A leading `::` starts at a crate, though the file has a module of its name.
+#[test]
+fn a_path_with_a_leading_colon_pair_starts_at_a_crate() {
+    let found = requests(concat!(
+        "mod kit;\n",
+        "use ::kit::a::one;\n",
+        "use ::{kit::b, tool};\n",
+        "fn call(x: Option<::kit::c::T>) { ::kit::d::f(1); one(2); }\n",
+        "fn told() { check!(::kit::e::f(1), 2); check!(Vec<u8> ::kit::g); }\n",
+        "fn own() { kit::f(1); check!(kit::g(1)); }\n",
+        "use ::log::log;\n",
+    ));
+    for (value, line) in [("kit::a::one", 2), ("kit::b", 3), ("tool", 3), ("kit::c::T", 4), ("kit::d::f", 4), ("kit::e::f", 5), ("log::log", 7)] {
+        assert!(found.contains(&(value.to_owned(), line)), "{value} in {found:?}");
+    }
+    assert!(!found.iter().any(|(value, line)| *line < 6 && *line > 1 && value.starts_with("self::")), "{found:?}");
+    for value in ["self::kit::f", "self::kit::g"] {
+        assert!(found.contains(&(value.to_owned(), 6)), "{value} in {found:?}");
+    }
+}
+
+/// The body is read as arguments are: a macro's variable ends a path, and the
+/// pattern side names nothing.
+#[test]
+fn the_paths_in_the_body_of_a_macro_are_asked_for() {
+    let found = requests(concat!(
+        "use crate::store;\n",
+        "macro_rules! check {\n",
+        "    (pat::tern $x:expr, $name:ident) => {\n",
+        "        kit::add::a($x); ::kit::sub::b($x); store::Bytes::new();\n",
+        "        $crate::hidden::c(); $name::hidden::d();\n",
+        "    };\n",
+        "}\n",
+    ));
+    let values: Vec<&str> = found.iter().filter(|(_, line)| *line > 1).map(|(value, _)| value.as_str()).collect();
+    assert_eq!(values, vec![
+        "kit::add", "kit::add::a", "kit::sub", "kit::sub::b", "crate::store::Bytes", "crate::store::Bytes::new",
+    ]);
+}
+
 /// Each place a name is read, once with `r#` before it and once without.
 #[test]
 fn a_name_is_the_same_with_and_without_its_raw_prefix() {

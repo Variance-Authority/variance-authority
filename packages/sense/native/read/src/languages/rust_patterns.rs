@@ -112,7 +112,7 @@ impl<'a> Walker<'a> {
         let mut tokens = Children::of(node, &mut self.spare);
         token_paths(tokens.by_ref().map(|(token, _)| token), |names, call| match names[0].rust_kind() {
             "token_tree" | "token_repetition" => self.tokens(names[0]),
-            "crate" | "self" | "super" => {}
+            "::" | "crate" | "self" | "super" => {}
             _ if call && names.len() == 1 => self.uses(names[0], &[Space::Macro]),
             _ => self.uses(names[0], &[Space::Value, Space::Type]),
         });

@@ -38,6 +38,10 @@ pub fn unraw_path(path: &str) -> Cow<'_, str> {
     Cow::Owned(path.split("::").map(unraw).collect::<Vec<_>>().join("::"))
 }
 
+/// The first segment of a path written with a leading `::`, which starts at a
+/// crate's name and never at a module or a name of the file.
+const OUTSIDE: &str = "";
+
 /// What a block of items can start a path with: the inline modules it sits
 /// inside, the modules it declares, and the path each name its `use` and
 /// `extern crate` lines bind stands for.
@@ -83,7 +87,8 @@ pub(super) fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Sc
     let uses = of_kind("use_declaration").filter_map(|child| child.child_by_field_name("argument"));
     for (path, local, glob) in uses.flat_map(|argument| used(argument, source, &[])) {
         if let Some(local) = binding(&path, local, glob) {
-            if let Some(full) = anchored(&path, &scope).or_else(|| (path[0] != local).then_some(path)) {
+            let full = anchored(&path, &scope).unwrap_or(path);
+            if full[0] != local {
                 bound.push((local, full));
             }
         }
@@ -106,9 +111,12 @@ impl Scope {
 /// `super` from the file rather than from the inline module the path sits in,
 /// and a module or a name this block declares or binds spelled out from the
 /// file; nothing for a path that starts with any other name, as a crate's does.
+/// One that starts with [`OUTSIDE`] is that crate's path, whatever the block
+/// declares.
 pub(super) fn anchored(path: &[String], scope: &Scope) -> Option<Vec<String>> {
     let first = path.first()?;
     match first.as_str() {
+        OUTSIDE => Some(path[1..].to_vec()),
         "crate" => Some(path.to_vec()),
         "self" | "super" => Some(folded(path, &scope.prefix)),
         name if scope.mods.contains(name) => Some(scope.own(path)),
@@ -158,7 +166,7 @@ pub(super) fn called(call: Node, source: &str, scope: &Scope, found: &mut Vec<Na
 fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> bool {
     match node.rust_kind() {
         "use_declaration" | "mod_item" | "attribute_item" | "inner_attribute_item" | "visibility_modifier"
-        | "macro_definition" | "extern_crate_declaration" => false,
+        | "extern_crate_declaration" => false,
         "scoped_identifier" | "scoped_type_identifier" => match simple(node, source) {
             Some(path) => {
                 named(path, line_of(node), false, scope, found);
@@ -171,7 +179,8 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
             called(node, source, scope, found);
             true
         }
-        // A macro's arguments are tokens, and a path among them is one too.
+        // A macro's arguments and the body of a `macro_rules!` are tokens, and
+        // a path among them is one too.
         // Most hold no `::`, and nothing under one that holds none is a path.
         "token_tree" | "token_repetition" => {
             let paths = text_of(node, source).contains("::");
@@ -184,26 +193,27 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
     }
 }
 
-/// The paths among a macro's arguments.
+/// The paths among a macro's arguments, or in its body.
 fn tokens(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
     let mut cursor = node.walk();
     token_paths(node.children(&mut cursor), |names, call| {
         // One name alone is no path.
         if names.len() > 1 {
-            let path = names.iter().map(|name| name_of(*name, source).to_string()).collect();
+            let path = names.iter().map(|name| if name.rust_kind() == "::" { OUTSIDE } else { name_of(*name, source) }.to_string()).collect();
             named(path, line_of(names[0]), call, scope, found);
         }
     });
 }
 
-/// The one reading of a macro's arguments, which are tokens and not a tree:
-/// each run of names joined by `::`, a single name included, with whether a
-/// `!` after it calls it as a macro. A tree nested among them is given alone,
-/// for the caller to enter. A name after `.` is a field, and one after a `::`
-/// that no name came before is the tail of a type, a macro variable or a
-/// leading `::`, which [`simple`] leaves out of an expression too. `str`,
-/// `default`, `union` and `gen` are words of Rust's own that a module may take
-/// as its name.
+/// The one reading of a macro's arguments and body, which are tokens and not a
+/// tree: each run of names joined by `::`, a single name included, with whether
+/// a `!` after it calls it as a macro. A run written with a leading `::` holds
+/// that token first. A tree nested among them is given alone, for the caller to
+/// enter. A name after `.` is a field, and what follows a macro variable's `::`
+/// is a path nobody can tell. After `>`, a `::` may go on from a type or start
+/// a path: it is given as a start, since the tail of a type names no crate.
+/// `str`, `default`, `union` and `gen` are words of Rust's own that a module
+/// may take as its name.
 pub(super) fn token_paths<'a>(tokens: impl Iterator<Item = Node<'a>>, mut read: impl FnMut(&[Node<'a>], bool)) {
     let mut held: Vec<Node> = Vec::new();
     let mut before = "";
@@ -218,7 +228,8 @@ pub(super) fn token_paths<'a>(tokens: impl Iterator<Item = Node<'a>>, mut read: 
             read(&held, kind == "!");
             held.clear();
         }
-        if name && if joined { !held.is_empty() } else { before != "." } {
+        let leads = kind == "::" && held.is_empty() && !matches!(before, "identifier" | "primitive_type" | "metavariable" | "::");
+        if leads || (name && if joined { !held.is_empty() } else { before != "." }) {
             held.push(token);
         }
         if matches!(kind, "token_tree" | "token_repetition") {
@@ -253,12 +264,16 @@ fn named(path: Vec<String>, line: u32, call: bool, scope: &Scope, found: &mut Ve
 }
 
 /// The segments of a path made only of names, `crate`, `self` and `super`;
-/// nothing for one that carries generic arguments, a leading `::`, a
-/// qualified `<T as Trait>` or a macro variable, which name no module.
+/// a leading `::` is [`OUTSIDE`]. Nothing for one that carries generic
+/// arguments, a qualified `<T as Trait>` or a macro variable, which name no
+/// module.
 fn simple(node: Node, source: &str) -> Option<Vec<String>> {
     match node.rust_kind() {
         "scoped_identifier" | "scoped_type_identifier" => {
-            let mut held = simple(node.child_by_field_name("path")?, source)?;
+            let mut held = match node.child_by_field_name("path") {
+                Some(path) => simple(path, source)?,
+                None => vec![OUTSIDE.to_string()],
+            };
             let name = node.child_by_field_name("name")?;
             if !matches!(name.rust_kind(), "identifier" | "type_identifier" | "super" | "self") {
                 return None;
@@ -283,7 +298,7 @@ pub(super) fn used(node: Node, source: &str, prefix: &[String]) -> Vec<(Vec<Stri
         }
         "scoped_use_list" => {
             let mut base = prefix.to_vec();
-            base.extend(segments(node.child_by_field_name("path"), source));
+            base.extend(from(node, source));
             match node.child_by_field_name("list") {
                 None => Vec::new(),
                 Some(list) => named_children(list)
@@ -348,12 +363,21 @@ fn without_self(path: Vec<String>) -> Vec<String> {
     path
 }
 
+/// What `node`, a path or a list, hangs off: with no path before its `::`, the
+/// `::` leads.
+fn from(node: Node, source: &str) -> Vec<String> {
+    match node.child_by_field_name("path") {
+        None if node.child(0).is_some_and(|first| first.rust_kind() == "::") => vec![OUTSIDE.to_string()],
+        path => segments(path, source),
+    }
+}
+
 fn segments(node: Option<Node>, source: &str) -> Vec<String> {
     let Some(node) = node else {
         return Vec::new();
     };
     if node.rust_kind() == "scoped_identifier" {
-        let mut held = segments(node.child_by_field_name("path"), source);
+        let mut held = from(node, source);
         if let Some(name) = node.child_by_field_name("name") {
             held.push(name_of(name, source).to_string());
         }
