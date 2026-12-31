@@ -27,7 +27,8 @@ use crate::chain_lookup::fold;
 use crate::glob_importers::GlobImport;
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::NO_OWNER;
-use crate::resolve::{Resolvers, MODULE_EXTENSIONS};
+use crate::read_any::{language_of, Language};
+use crate::resolve::Resolvers;
 use crate::specifier::{is_relative, kind_for, request_of};
 use crate::segment::{encode_as, u32s, u8s, Collected, Strings, NONE};
 use crate::compact::Layer;
@@ -85,7 +86,7 @@ pub(crate) fn mock_cuts(layers: &[Layer], root: &str, tsconfig: crate::resolve::
 
 fn test_crossings<'a>(layers: &'a [Layer], folded: &HashMap<&'a str, (usize, usize)>) -> Vec<Crossing<'a>> {
     let mut tests: Vec<_> = folded.iter()
-        .filter(|(path, _)| MODULE_EXTENSIONS.iter().any(|extension| path.ends_with(extension)) && TEST_LIKE.is_match(path))
+        .filter(|(path, _)| language_of(path) == Some(Language::Module) && TEST_LIKE.is_match(path))
         .map(|(&file, &at)| Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None })
         .collect();
     join_parses(layers, &mut tests);

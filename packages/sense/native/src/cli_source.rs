@@ -22,7 +22,7 @@ pub(super) fn entrypoints(config: Option<&Value>) -> Option<Vec<crate::entrypoin
 }
 
 pub(super) fn code_extensions() -> Vec<String> {
-    EXTENSIONS.iter().filter(|ext| carries_code(ext)).map(|ext| (*ext).to_owned()).collect()
+    EXTENSIONS.iter().filter(|(ext, _)| carries_code(ext)).map(|(ext, _)| (*ext).to_owned()).collect()
 }
 
 pub(super) fn refresh(
@@ -59,7 +59,7 @@ pub(super) fn refresh(
         condition_names: None,
         builtins: include_str!("node_builtins.txt").lines().map(str::to_owned).collect(),
         code_extensions: code_extensions(),
-        readable: EXTENSIONS.iter().map(|ext| (*ext).to_owned()).collect(),
+        readable: EXTENSIONS.iter().map(|(ext, _)| (*ext).to_owned()).collect(),
         stores: None,
         packs: no_git.then_some(false),
         others: None,

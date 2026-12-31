@@ -24,6 +24,7 @@ use crate::compact::Layer;
 use crate::git_store::{LeftOutLazily, Unread};
 use crate::journeys_parse::{parse, Callee, Export, Parsed};
 use crate::package_graph::{join_parses, Crossing};
+use crate::read_any::{language_of, Language};
 use crate::resolve::{Resolvers, Tsconfig};
 use crate::resolve_export::{resolve_through, Bound, Exports, Modules, Passes};
 
@@ -74,8 +75,7 @@ pub(crate) struct Graph {
 }
 
 pub(crate) fn code(path: &str) -> bool {
-    let extension = path.rsplit('/').next().and_then(|name| name.rsplit_once('.')).map_or("", |(_, extension)| extension);
-    matches!(extension, "js" | "jsx" | "ts" | "tsx" | "cjs" | "mjs" | "cts" | "mts")
+    language_of(path) == Some(Language::Module)
 }
 
 fn bare(value: &str) -> bool {
