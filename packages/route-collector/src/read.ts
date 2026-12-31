@@ -308,20 +308,6 @@ export async function readRoute(
   }
   steps.add(parsing.taken);
 
-  // The symptom of a page agent older than this driver, named rather than read
-  // past: `undefined` here would throw inside one route and take the run with
-  // it, and defaulting it to "settled" would silently restore the behaviour this
-  // exists to end.
-  if (acquired.settled === undefined || (options.wiring !== false && acquired.mounted === undefined)) {
-    await noted(false);
-    return {
-      ok: false,
-      because:
-        'the page agent did not say whether the page had arrived, which means the bundle in ' +
-        '`@variance-authority/route-collector` predates it — rebuild the package',
-    };
-  }
-
   // Ahead of the Suspense ruling, because it is the cause of that one: a root
   // that has not committed holds no boundary React has finished reading, and a
   // loading declaration would be refused for a tree it could not see.

@@ -1,3 +1,4 @@
+import { arrivalRefusal } from '@variance-authority/core/format';
 import { boundariesUnder, type SuspenseBoundary } from './suspense.js';
 
 /**
@@ -9,7 +10,8 @@ import { boundariesUnder, type SuspenseBoundary } from './suspense.js';
  * no fiber says — whether an operator declared this subject's fallback to be
  * the subject. `suspenseRefusal` is told it by a direct caller. A page agent
  * takes only the wording from here, through `reactAdapter`, and `frameworks` in
- * `@variance-authority/dom` holds the declaration for every framework.
+ * `@variance-authority/dom` is told it for every framework. Both ask
+ * `arrivalRefusal` in `@variance-authority/core` for the verdict.
  *
  * The policy itself is ADR-0037: a subject still waiting is **refused, not
  * captured**.
@@ -175,10 +177,11 @@ export function suspenseRefusal(
   settlement: SuspenseSettlement,
   declaration: LoadingDeclaration = {},
 ): string | undefined {
-  const pending = settlement.outcome === 'pending';
-  return pending === (declaration.declaredLoading === true)
-    ? undefined
-    : arrivalSentence(settlement, declaration.subjectId);
+  return arrivalRefusal(
+    settlement.outcome === 'pending',
+    declaration.declaredLoading === true,
+    arrivalSentence(settlement, declaration.subjectId),
+  );
 }
 
 /**

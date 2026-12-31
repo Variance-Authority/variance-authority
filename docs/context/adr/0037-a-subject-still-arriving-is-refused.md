@@ -147,7 +147,8 @@ is the last alternative above. Its two reasons no longer hold. The declaration i
 one field of the request the page agent already receives, and no agent holds a
 copy of the rule: the framework's adapter (`reactAdapter`) says whether content is
 still pending, and `frameworks()` holds that against the declaration, once for
-every framework.
+every framework. The comparison itself is `arrivalRefusal` in `core`, which
+`suspenseRefusal` asks too, for a caller that has no agent.
 
 The driver cannot keep the rule once React is not the only framework: it would
 have to know each framework's boundaries to word the refusal. It still turns the

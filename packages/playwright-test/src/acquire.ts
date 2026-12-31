@@ -17,6 +17,9 @@ import {
 /**
  * Acquire semantic material and the browser-native accessibility roots together.
  *
+ * Throws when the subject must not be recorded as what it was declared to be, so
+ * no acquisition is read past a refusal.
+ *
  * `captured` runs the moment the page agent's document arrives, before the
  * accessibility roots are read: anything it reads is what held when the
  * document was taken, not what was said while the roots were still awaited.
@@ -48,6 +51,9 @@ export async function acquireFrom(
   captured?.();
 
   try {
+    // Never retried by a caller: a subtree still showing a fallback is a decision
+    // the test has to make, not a state that settles on its own.
+    if (acquired.settled.refusal !== undefined) throw new Error(acquired.settled.refusal);
     const roots = [await locator.ariaSnapshot()];
     for (const portal of acquired.accessibilityPortals) {
       roots.push(

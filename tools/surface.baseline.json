@@ -325,6 +325,7 @@
         "Widenable": "interface",
         "Wiring": "interface",
         "accessibilitySnapshot": "function",
+        "arrivalRefusal": "function",
         "assetUrl": "function",
         "atWidth": "function",
         "blackBoxRefusal": "function",

@@ -263,9 +263,6 @@ export async function settledCapture(
       }
 
       const confirmed = await acquireFrom(page, locator, request);
-      // Not retried: a subtree still showing a fallback is a decision the test has
-      // to make, not a state that settles on its own within this budget.
-      if (confirmed.settled.refusal !== undefined) throw new Error(confirmed.settled.refusal);
       const confirmedSnapshot = normalize(confirmed.capture);
       const drifted = driftBetween(
         {

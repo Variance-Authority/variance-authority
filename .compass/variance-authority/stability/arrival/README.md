@@ -86,6 +86,9 @@ committing, and the fix is made where the markup is.
   gap between one fallback leaving and the next arriving is never photographed);
   `suspenseRefusal` turns a settlement into `string | undefined`, so a caller's
   use of it is one `if` and cannot decay into a log line.
+- `packages/core/src/format/arrival.ts` — `arrivalRefusal` holds the verdict,
+  pending against the declaration, once; `suspenseRefusal` and `frameworks` in
+  `packages/dom/src/framework.ts` both ask it.
 - `packages/react/src/hydration.ts` — `awaitHydration` finds every React root
   on, above (up to the `Document`), under and behind the subject's own fiber,
   and waits until React's record on each says it has committed: while a root

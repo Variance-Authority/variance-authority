@@ -1,4 +1,4 @@
-import type { Diagnostic } from '@variance-authority/core/format';
+import { arrivalRefusal, type Diagnostic } from '@variance-authority/core/format';
 import type { CollectOptions } from './collect.js';
 
 /** What a framework says about its nodes, in the shape `collect` takes. */
@@ -95,8 +95,9 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
 
     settled: async (root, { loading = false, ...request }) => {
       const heard = onPage(await Promise.all(adapters.map((adapter) => adapter.settled(root, request))));
-      const { present, pending, refusal } = heard.find((settling) => settling.pending) ?? heard[0];
-      return { present, ...(pending === loading ? {} : { refusal }) };
+      const { present, pending, refusal: reason } = heard.find((settling) => settling.pending) ?? heard[0];
+      const refusal = arrivalRefusal(pending, loading, reason);
+      return { present, ...(refusal === undefined ? {} : { refusal }) };
     },
 
     readers: (request) => {

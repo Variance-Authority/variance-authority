@@ -174,20 +174,6 @@ export async function readStory(
 
   const acquired = JSON.parse(raw) as Acquired;
 
-  // The symptom of a page agent older than this driver, named rather than read
-  // past: `undefined` here would throw inside one story and take the run with
-  // it, and defaulting it to "settled" would silently restore the behaviour this
-  // exists to end.
-  if (acquired.settled === undefined) {
-    await recorder?.note(page, planned.subject.id, false, outcome.timing);
-    return {
-      ok: false,
-      because:
-        'the page agent did not say whether the story had arrived, which means the bundle in ' +
-        '`@variance-authority/storybook-collector` predates it — rebuild the package',
-    };
-  }
-
   // The forced decision. A story still showing a fallback is refused with the
   // boundary named, unless somebody declared that this is the subject.
   const unsettled = acquired.settled.refusal;

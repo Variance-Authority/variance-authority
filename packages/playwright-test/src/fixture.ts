@@ -384,13 +384,12 @@ async function observeAcquired(
   const { page, run, renderer, store } = runtime;
   const { subject, request, acquired } = captured;
   const materialization = runtime.materialization ?? { kind: 'deferred' };
-  const { document, capture, settled, accessibility } = acquired;
+  const { document, capture, accessibility } = acquired;
 
   // The engine's answer laid over the caller's index, read after the acquisition
   // that registered this subject's components. Absent altogether when neither
   // has anything to say, so an artifact without a source index stays one.
   const source = await sourceOf(runtime, options.source);
-  if (settled.refusal !== undefined) throw new Error(settled.refusal);
   const snapshot: SemanticSnapshot = normalize(capture);
   const key: BaselineKey = baselineKeyOf(run, subject.id, { named: options.subjectId !== undefined });
 
