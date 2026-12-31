@@ -20,8 +20,8 @@ use crate::distill_pairs::{DistillCheckout, DistillPair, Packages, Pairs};
 use crate::distill_read::{Names, Paths, Record};
 use crate::distill_cases::DistillPlaces;
 use crate::distill_rank::{ranked, Ranked, IMPORT, SHARED, UNSEEN};
-use crate::journey_graph::JourneyGraph;
 use crate::order::code_unit;
+use crate::source_query::SourceTree;
 
 /// A reading's withheld code: none, no cases, an incomplete coverage row, a case that did not settle.
 const READ: u8 = 0;
@@ -154,11 +154,11 @@ struct Gathered {
 #[napi]
 impl DistillRecords {
     /// Every test file the records hold under `within` (a directory without a trailing `/`; absent, all of them),
-    /// record by record in code-unit order, and with a graph each spill's import; with the `checkout` too, what
+    /// record by record in code-unit order, and with a tree each spill's import; with the `checkout` too, what
     /// those imports brought in across packages.
     #[napi(catch_unwind)]
-    pub fn scope(&mut self, within: Option<String>, graph: Option<JourneyGraph>, checkout: Option<DistillCheckout>) -> napi::Result<DistillScope> {
-        let graph = graph.map(|graph| FileGraph::new(&graph, &mut self.paths)).transpose().map_err(napi::Error::from_reason)?;
+    pub fn scope(&mut self, within: Option<String>, tree: Option<&SourceTree>, checkout: Option<DistillCheckout>) -> napi::Result<DistillScope> {
+        let graph = tree.map(|tree| FileGraph::new(tree, &mut self.paths));
         let paths = &self.paths;
         let inside = |file: u32| within.as_ref().is_none_or(|within| {
             paths.name(file).strip_prefix(within.as_str()).is_some_and(|rest| rest.starts_with('/'))
@@ -209,10 +209,10 @@ impl DistillRecords {
         Ok(self.present(&work, gathered, packages))
     }
 
-    /// One test file, as the record holding it reads it; with a graph each unentered module's cause.
+    /// One test file, as the record holding it reads it; with a tree each unentered module's cause.
     #[napi(catch_unwind)]
-    pub fn file(&mut self, file: String, graph: Option<JourneyGraph>) -> napi::Result<DistillFile> {
-        let graph = graph.map(|graph| FileGraph::new(&graph, &mut self.paths)).transpose().map_err(napi::Error::from_reason)?;
+    pub fn file(&mut self, file: String, tree: Option<&SourceTree>) -> napi::Result<DistillFile> {
+        let graph = tree.map(|tree| FileGraph::new(tree, &mut self.paths));
         let id = self.paths.id(&file);
         let found = id.and_then(|id| self.records.iter().position(|record| record.holds(id)).map(|at| (id, at)));
         let mut names = Names::default();

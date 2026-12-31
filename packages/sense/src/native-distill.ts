@@ -5,7 +5,6 @@
  * `distill_cases.rs` the case index and what a charge asks of it,
  * `distill_own.rs` owns and `distill_gather.rs` gathers.
  */
-import type { NativeJourneyGraph } from './native-journey.js';
 import type { SourceTree } from './source-tree.js';
 
 /** Each test file read, in reading order. `withheld`: 0 read, 1 no cases, 2 an incomplete row, 3 a case that did not settle. */
@@ -122,8 +121,8 @@ export interface NativeDistillBrings {
 }
 
 export interface NativeDistillRecords {
-  scope(within: string | undefined, graph: NativeJourneyGraph | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
-  file(file: string, graph: NativeJourneyGraph | undefined): NativeDistillFile;
+  scope(within: string | undefined, tree: SourceTree | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
+  file(file: string, tree: SourceTree | undefined): NativeDistillFile;
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;
   places(file: string, importer: string, lines: number[]): NativeDistillPlaces;

@@ -25,12 +25,14 @@ import { importReferences } from '@variance-authority/sense/narrowing';
 import { isEncodedExecutionIndex } from '@variance-authority/sense/execution';
 import { RecordWithoutCoverage } from '@variance-authority/sense/record';
 import { recordedEyesOf } from '@variance-authority/sense/cases';
+import type { SourceTree } from '@variance-authority/sense/source-index';
 import { mayMock, shadowReach } from '@variance-authority/sense/taint';
 import { checkoutFile } from '../checkout-file.js';
 import { asOperator } from '../as-operator.js';
 import { OperatorError } from '../exit.js';
 import { jsonPieces } from '../json-pieces.js';
 import { executionIndexOf, recordedExecutionFile } from './execution-input.js';
+import { treeAt } from './select-before.js';
 import { relationsFor } from './source-graph.js';
 import { nothingRecorded } from './suite-record.js';
 
@@ -77,12 +79,12 @@ export async function distillFiles(options: DistillOptions): Promise<Distillatio
       const flat = readingOf([record], () => distillFile(input));
       // The graph is read only when there is a load to give a cause, or a mock to hold against it: the scan costs more than the record.
       if (!flat.modules?.some(({ entered }) => entered === 0) && !(await mocksIn(options.root, flat.file))) return flat;
-      const graph = await fileGraph(options.root);
+      const { tree, relations } = await importsOf(options.root);
       return distillFile({
         ...input,
-        relations: graph,
-        references: (file) => importReferences(options.root, graph, file),
-        shadows: (file) => shadowReach(graph, file),
+        tree,
+        references: (file) => importReferences(options.root, relations, file),
+        shadows: (file) => shadowReach(relations, file),
       });
     }
     const execution = executionIndexOf(bytes);
@@ -106,8 +108,8 @@ async function distillRecords(options: DistillOptions): Promise<ScopeDistillatio
   const { input, paths } = await scopeOf(options);
   const flat = readingOf(paths, () => distillScope(input));
   if (flat.spills.length === 0) return flat;
-  const graph = await fileGraph(options.root);
-  return distillScope({ ...input, relations: graph, root: options.root });
+  const { tree } = await importsOf(options.root);
+  return distillScope({ ...input, tree, root: options.root });
 }
 
 /**
@@ -176,8 +178,11 @@ async function mocksIn(root: string, file: string): Promise<boolean> {
   return existsSync(path) && mayMock(await readFile(path, 'utf8'));
 }
 
-function fileGraph(root: string): Promise<Relations> {
-  return relationsFor(root, ['.'], [], []);
+/** The checkout's imports, as the graph a reference is resolved in and as the tree a cause is walked over. */
+async function importsOf(root: string): Promise<{ readonly relations: Relations; readonly tree: SourceTree }> {
+  const relations = await relationsFor(root, ['.'], [], []);
+  // Drawn after the graph, which brings the index up to the checkout.
+  return { relations, tree: await treeAt(root) };
 }
 
 /**

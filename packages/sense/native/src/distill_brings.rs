@@ -59,7 +59,7 @@ impl DistillRecords {
     /// test file. What a setup file loads too is still an import's: the record does not say which file is one.
     #[napi(catch_unwind)]
     pub fn brings(&mut self, tree: &SourceTree) -> DistillBrings {
-        let graph = FileGraph::of_tree(tree, &mut self.paths);
+        let graph = FileGraph::new(tree, &mut self.paths);
         // A test file two records hold is one test file, read against each.
         let mut work: Vec<(u32, u32)> = self.records.iter().enumerate()
             .flat_map(|(at, record)| record.tests.iter().map(move |file| (*file, at as u32)))

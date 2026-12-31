@@ -11,17 +11,14 @@
  * `@variance-authority/distill` turns them into the shapes it publishes.
  */
 
-import type { Relations } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from '../addon.js';
 import type { NativeDistillBrings, NativeDistillCause, NativeDistillFile, NativeDistillPlaces, NativeDistillRecords, NativeDistillScope } from '../native-distill.js';
-import type { NativeJourneyGraph } from '../native-journey.js';
 import { sourceIndexPath } from '../source-index.js';
 import type { SourceTree } from '../source-tree.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { decodeExecutionIndex, decodeExecutionTests, isRowSpelledExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
-import { flatten } from './journey-native.js';
 import type { ExecutionTest } from './reverse.js';
 
 /** Records read for distillation; each question is answered without reading them again. */
@@ -29,13 +26,14 @@ export interface DistillRecords {
   /**
    * Every test file the records hold under `within`, a directory from the
    * repository root without a trailing `/` (absent, all of them), record by
-   * record, each record's in code-unit order. Given `relations`, each spill is
-   * the import that brought its modules in; given the checkout's `root` too,
-   * those imports are summed by the packages they cross between.
+   * record, each record's in code-unit order. Given `tree`, the checkout's
+   * imports, each spill is the import that brought its modules in; given the
+   * checkout's `root` too, those imports are summed by the packages they cross
+   * between.
    */
-  scope(within: string | undefined, relations?: Relations, root?: string): NativeDistillScope;
-  /** One test file, as the first record that holds it reads it; given `relations`, each unentered module's cause. */
-  file(file: string, relations?: Relations): NativeDistillFile;
+  scope(within: string | undefined, tree?: SourceTree, root?: string): NativeDistillScope;
+  /** One test file, as the first record that holds it reads it; given `tree`, each unentered module's cause. */
+  file(file: string, tree?: SourceTree): NativeDistillFile;
   /** The cases of `file`, as the case index of the record that holds it names them, in its order. */
   cases(file: string): readonly ExecutionTest[];
   /**
@@ -46,20 +44,9 @@ export interface DistillRecords {
   places(file: string, importer: string, lines: readonly number[]): NativeDistillPlaces;
   /**
    * Every static import with the code it alone brings into a test file, a case
-   * having entered it or not, over the imports of `tree`, the checkout's.
+   * having entered it or not, over the imports of `tree`.
    */
   brings(tree: SourceTree): NativeDistillBrings;
-}
-
-const graphs = new WeakMap<Relations, NativeJourneyGraph>();
-
-/** The graph as the addon reads it, flattened once however many questions ask it. */
-function graphOf(relations: Relations): NativeJourneyGraph {
-  let graph = graphs.get(relations);
-  if (graph === undefined) {
-    graphs.set(relations, (graph = flatten(relations)));
-  }
-  return graph;
 }
 
 /** What the addon refuses a record holding cases and no coverage rows with: `WITHOUT_COVERAGE` in `coverage_rows.rs`. */
@@ -112,8 +99,8 @@ export function readDistillRecords(given: readonly Uint8Array[]): DistillRecords
     return found;
   };
   return {
-    scope: (within, relations, root) => handle.scope(within, relations && graphOf(relations), root === undefined ? undefined : { root, index: sourceIndexPath(root) }),
-    file: (file, relations) => handle.file(file, relations && graphOf(relations)),
+    scope: (within, tree, root) => handle.scope(within, tree, root === undefined ? undefined : { root, index: sourceIndexPath(root) }),
+    file: (file, tree) => handle.file(file, tree),
     cases: (file) => {
       const record = handle.holder(file);
       return record === null ? [] : testsOf(record).filter((test) => test.file === file);

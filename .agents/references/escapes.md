@@ -210,3 +210,12 @@ which then says which question would have seen the test.
    other facts of a workflow host, and the shell and the decision both import
    it. The author asks it of each function a change starts to call from another
    file, and the `alignment` agent of each new import of a command's file. #3270.
+35. **When a change adds a cheaper way to hand over an input, does every caller
+   of the old way move to it in the same change?** `coverage
+   --deferrable-imports` read the import graph from the tree the addon already
+   holds, because handing it over whole failed the repository-size check, and
+   `distill`, the walk's first caller, went on handing it over. The check's
+   baseline listed `distill`, and that entry was read as a reason to leave it,
+   though a baseline records debt. The old way is now deleted. The author asks
+   it of each second constructor of one structure, and the `alignment` agent of
+   each baseline entry a body cites. #3389.
