@@ -1,8 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
+import { join } from 'node:path';
 import { variancePrecondition } from '@variance-authority/sense/precondition';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { atCommit, findEntry, publishLine, readLine, type ShareEntry } from '@variance-authority/core/share';
@@ -77,7 +76,7 @@ describe('createGitLineCell', () => {
     await publishLine(cellAt('a'), MAIN, [entry('report-v1', 'aaaa', 'one', [IMAGE])], { descends, image });
     await publishLine(cellAt('fresh'), MAIN, [entry('suite-v1/web', 'aaaa', 'web')], { descends, image });
     const blob = git(remote, 'rev-parse', `${REF}:images/${IMAGE}`).trim();
-    expect(() => git(join(home, 'fresh'), 'cat-file', '-e', blob)).toThrow();
+    expect(() => git(join(home, 'fresh', 'variance-lines'), 'cat-file', '-e', blob)).toThrow();
 
     await publishLine(cellAt('fresh'), MAIN, [entry('report-v1', 'bbbb', 'two')], { descends, image });
     expect(git(remote, 'ls-tree', '-r', '--name-only', REF).split('\n').filter((path) => path.startsWith('images/'))).toEqual([]);
@@ -287,31 +286,71 @@ describe('createGitLineCell', () => {
     expect(await cell.commits!(MAIN)).toMatchObject([{ commit: two }]);
   });
 
-  it('asks the remote when an earlier version left its marker of a listing', async () => {
+  it('lists a record published while the listing before it was being fetched, inside the reuse', async () => {
     const image = async (): Promise<Uint8Array> => ascii('png');
-    const one = 'a'.repeat(40);
+    const [one, two] = ['a'.repeat(40), 'b'.repeat(40)];
     await publishLine(cellAt('a'), MAIN, [entry('report-v1', one, 'one')], { descends, image });
-    const marker = join(home, 'b', 'variance-fetched', 'listed', 'mainline', 'release', '2.0');
-    await mkdir(dirname(marker), { recursive: true });
-    await writeFile(marker, '');
+    // Holds the first listing's answer back, once the remote has given it, until `go` exists.
+    const [slow, answered, go] = [join(home, 'slow.sh'), join(home, 'answered'), join(home, 'go')];
+    await writeFile(slow, `#!/bin/sh\ngit-upload-pack "$@"\n: > '${answered}'\nuntil [ -e '${go}' ]; do sleep 0.02; done\n`, { mode: 0o755 });
+    vi.stubEnv('GIT_CONFIG_COUNT', '1');
+    vi.stubEnv('GIT_CONFIG_KEY_0', 'remote.lines.uploadpack');
+    vi.stubEnv('GIT_CONFIG_VALUE_0', slow);
+    const cell = createGitLineCell({ url, gitDir: join(home, 'a'), reuseMs: 60_000 });
+    const listing = cell.commits!(MAIN);
+    try {
+      await vi.waitFor(() => access(answered), { timeout: 5_000 });
+      vi.unstubAllEnvs();
+      await publishLine(cellAt('a'), MAIN, [entry('report-v1', two, 'two')], { descends, image });
+    } finally {
+      vi.unstubAllEnvs();
+      await writeFile(go, '');
+    }
 
-    const cell = createGitLineCell({ url, gitDir: join(home, 'b'), reuseMs: 60_000 });
-    expect(await cell.commits!(MAIN)).toMatchObject([{ commit: one }]);
+    expect(await listing).toHaveLength(1);
+    expect(await cell.commits!(MAIN)).toHaveLength(2);
   });
 
-  it('answers descent when another process holds the repository\'s configuration', async () => {
+  it('answers a reader while another process is still making the repository', async () => {
+    const image = async (): Promise<Uint8Array> => ascii('png');
+    await publishLine(cellAt('a'), MAIN, [entry('report-v1', 'a'.repeat(40), 'one')], { descends, image });
+    // The first `git init` writes the file git writes first, then waits until `go` exists.
+    const [bin, started, go] = [join(home, 'bin'), join(home, 'started'), join(home, 'go')];
+    await mkdir(bin);
+    await writeFile(join(bin, 'git'), `#!/bin/sh
+if [ "$1" = init ] && mkdir '${started}' 2>/dev/null; then
+  for made in "$@"; do :; done
+  mkdir -p "$made"; echo 'ref: refs/heads/main' > "$made/HEAD"; : > '${started}/HEAD'
+  until [ -e '${go}' ]; do sleep 0.02; done
+fi
+PATH="\${PATH#*:}" exec git "$@"
+`, { mode: 0o755 });
+    vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+    const first = cellAt('fresh').commits!(MAIN);
+    try {
+      await vi.waitFor(() => access(join(started, 'HEAD')), { timeout: 5_000 });
+      expect(await cellAt('fresh').commits!(MAIN)).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+      await writeFile(go, '');
+    }
+    expect(await first).toHaveLength(1);
+  });
+
+  it('publishes and answers descent while another process holds the configuration', async () => {
+    const image = async (): Promise<Uint8Array> => ascii('png');
     const first = commitOf('one');
     const second = commitOf('two', first);
-    git(remote, 'update-ref', 'refs/heads/main', second);
-    const commits = join(home, 'a', 'variance-commits');
-    execFileSync('git', ['init', '--bare', '-q', commits]);
-    const lock = join(commits, 'config.lock');
-    await writeFile(lock, '');
-    const descent = gitDescends({ url, gitDir: join(home, 'a') }, 'main')(second, first);
-    await wait(150);
-    await rm(lock);
+    git(remote, 'update-ref', 'refs/heads/release/2.0', second);
+    for (const repository of [join(home, 'a'), join(home, 'a', 'variance-lines')]) {
+      execFileSync('git', ['init', '--bare', '-q', repository]);
+      await writeFile(join(repository, 'config.lock'), '');
+    }
 
-    expect(await descent).toBe(true);
+    const history = gitDescends({ url, gitDir: join(home, 'a') }, MAIN.name);
+    expect(await history(second, first)).toBe(true);
+    expect(await publishLine(cellAt('a'), MAIN, [entry('report-v1', second, 'two')], { descends: history, image }))
+      .toMatchObject({ written: ['report-v1'] });
   });
 
   it('drops more lines than one push names', async () => {

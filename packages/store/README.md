@@ -569,13 +569,14 @@ and never writes it to disk.
 
 `gitDescends(options, branch)` answers the question a mainline publish needs
 answered: whether one commit of `branch` strictly descends from another. It
-fetches the branch's commits alone into a second repository inside `gitDir`,
-once, and answers `undefined` when the fetch fails or a commit is not in it.
+fetches the branch's commits alone into `gitDir`, once, and answers `undefined`
+when the fetch fails or a commit is not in it.
 
-The cell's repository is a partial clone: a fetch brings commits and trees, and
-a blob comes when it is read. Publishing a line that already names a thousand
-images downloads none of them and sends only the new ones. The ref holds one
-commit with no parent, so what the line replaced is the remote's to collect.
+The cell keeps its lines in a second repository inside `gitDir`, a partial
+clone: a fetch brings commits and trees, and a blob comes when it is read.
+Publishing a line that already names a thousand images downloads none of them
+and sends only the new ones. The ref holds one commit with no parent, so what
+the line replaced is the remote's to collect.
 
 ---
 
