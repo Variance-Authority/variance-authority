@@ -65,7 +65,6 @@ export interface FrameworkAdapter {
  * present once nothing the page requested is still arriving.
  */
 export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkAdapter[]): FrameworkAdapter {
-  if (rest.length === 0) return first;
   const adapters = [first, ...rest];
 
   return {
