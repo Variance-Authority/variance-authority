@@ -347,6 +347,7 @@ export default class implements Reporter {
         started: await startedByPath(directory, this.#root, attemptedFiles(this.#suite)),
         checks,
         // A shard and a selection that skipped files left test files out; a grep leaves none.
+        // TODO: a file named on the command line leaves the others out as well, and is not read here; only Vitest's sequencer reads one.
         ...(this.#covered.shard !== undefined || (this.#covered.skipped ?? 0) > 0 ? { part: true as const } : {}),
       });
       if (!record.recorded) {

@@ -98,9 +98,8 @@ export interface RecordExecutionOptions {
   /** The projects the run left out of a file, by the file; its row lands incomplete while the record may hold it in one (`left-out.ts`). */
   readonly leftOut?: ReadonlyMap<string, readonly string[]>;
   /**
-   * The run left test files of the suite out, as the runner knew it: a shard,
-   * a selection that skipped files, a file filter. A name filter leaves no file
-   * out. Absent where the runner does not know (`CommitRuns.part`).
+   * The run left test files of the suite out, as the runner knew it: a shard or
+   * a selection that skipped files. A name filter leaves no file out. Absent where the runner does not know (`CommitRuns.part`).
    */
   readonly part?: true;
   /**

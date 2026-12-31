@@ -235,6 +235,7 @@ export function withTestSelection(
   const coverageFile = recordFileFor(root, configRoot, options);
   const mode = options.mode ?? 'presence';
   const run = runFor(coverageFile, root, mode);
+  // TODO: a file named on the command line leaves the others out as well, and is not read here; only Vitest's sequencer reads one.
   const leftFilesOut = (): void => {
     run.part = true;
   };

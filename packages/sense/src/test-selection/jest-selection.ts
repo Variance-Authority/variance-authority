@@ -36,7 +36,7 @@ interface Handed {
   readonly unfound: () => boolean;
   /** What every project's filter left a shard to place (`placed`), by absolute path; `undefined` when it places what it runs. */
   readonly placing: () => readonly string[] | undefined;
-  /** Whether a filter, the selection's or the project's own, kept fewer test files than it was handed. */
+  /** Whether the selection kept fewer test files than a project's own filter left it. */
   readonly leftFilesOut: () => boolean;
 }
 

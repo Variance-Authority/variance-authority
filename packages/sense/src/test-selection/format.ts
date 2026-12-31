@@ -64,9 +64,10 @@ export type RunCoverage = TestCoverage & {
   /** The recording cycle the run's stories belong to. Kept in the runs record. */
   readonly storyRun?: string;
   /**
-   * The run left test files of the suite out, as its seam knew it: a file
-   * filter, a shard, a selection that skipped files. A name filter leaves no
-   * file out. Absent when the seam does not know. Kept in the runs record.
+   * The run left test files of the suite out, as its seam knew it: a shard,
+   * a selection that skipped files, and under Vitest a file filter. A name
+   * filter leaves no file out. Absent when the seam does not know. Kept in the
+   * runs record.
    */
   readonly part?: true;
 };
