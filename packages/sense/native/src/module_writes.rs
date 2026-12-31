@@ -20,7 +20,7 @@ use oxc_ast_visit::Visit;
 use oxc_semantic::{AstNodes, Scoping};
 use oxc_span::GetSpan;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
-use variance_sense_instrument::native::{bare, symbol_of, Sites, Subject, Tests, MUTATING, REORDERING};
+use variance_sense_instrument::native::{bare, symbol_of, Sites, Subject, Tests, MAP_CHANGES, MUTATING, REORDERING, SET_CHANGES};
 
 use crate::block_owner::innermost_function;
 use crate::module_shape::Lines;
@@ -120,8 +120,6 @@ impl Writes<'_, '_> {
 
     /// Whether `method` changes the collection `symbol` is initialised with; never when it is made of anything else.
     fn changes(&self, symbol: SymbolId, method: &str) -> bool {
-        const MAP: &[&str] = &["set", "delete", "clear", "getOrInsert", "getOrInsertComputed"];
-        const SET: &[&str] = &["add", "delete", "clear"];
         let AstKind::VariableDeclarator(declared) = self.nodes.kind(self.scoping.symbol_declaration(symbol)) else { return false };
         // `const { size } = new Map()` binds a member, not the collection.
         if declared.id.get_binding_identifier().is_none() {
@@ -134,8 +132,8 @@ impl Writes<'_, '_> {
         };
         match made {
             Some("Array") => MUTATING.contains(&method) || REORDERING.contains(&method),
-            Some("Map" | "WeakMap") => MAP.contains(&method),
-            Some("Set" | "WeakSet") => SET.contains(&method),
+            Some("Map" | "WeakMap") => MAP_CHANGES.contains(&method),
+            Some("Set" | "WeakSet") => SET_CHANGES.contains(&method),
             _ => false,
         }
     }

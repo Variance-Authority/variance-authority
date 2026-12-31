@@ -377,6 +377,24 @@ describe('an object a module holds', () => {
     expect(read()).toEqual(after);
   });
 
+  // `Map.prototype.getOrInsert` is in Node 26 and later.
+  it.runIf('getOrInsert' in Map.prototype)('holds what another module put in a Map through `getOrInsert` as it loaded, and in the value that call answered', () => {
+    const { route, routes } = load<{ route: (name: string) => string[]; routes: () => unknown }>(
+      'const byName = new Map();\nmodule.exports = { route: (name) => byName.getOrInsert(name, []), routes: () => [...byName] };',
+    );
+    const host = globalThis as { route?: (name: string) => string[] };
+    host.route = route;
+    onTestFinished(() => {
+      delete host.route;
+    });
+    nextSession();
+    expect(routes()).toEqual([]);
+    load('globalThis.route("home").push("p");');
+    expect(routes()).toEqual([['home', ['p']]]);
+    nextSession();
+    expect(routes()).toEqual([['home', ['p']]]);
+  });
+
   it('is a copy of its own in every session, as deep as arrays, plain objects and Map values go', () => {
     const { handlers, registry, config } = store();
     nextSession();

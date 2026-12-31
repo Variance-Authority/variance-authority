@@ -4,6 +4,8 @@
  * per-session object both keep their copies here.
  */
 
+import { ARRAY_MUTATORS, MAP_MUTATORS, SET_MUTATORS } from '@variance-authority/sense/mutators';
+
 import { parentSession } from './realm.js';
 
 /** The copies of one piece of state, by session. */
@@ -101,9 +103,9 @@ export function copied(value: unknown, seen: Map<object, unknown>): unknown {
 
 /** What changes an array, a `Map` or a `Set` in place, through a method of its own. */
 const MUTATORS = new Map<object, ReadonlySet<PropertyKey>>([
-  [Array.prototype, new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin'])],
-  [Map.prototype, new Set(['set', 'delete', 'clear'])],
-  [Set.prototype, new Set(['add', 'delete', 'clear'])],
+  [Array.prototype, new Set(ARRAY_MUTATORS)],
+  [Map.prototype, new Set(MAP_MUTATORS)],
+  [Set.prototype, new Set(SET_MUTATORS)],
 ]);
 
 const TARGET = Symbol('fanned');
@@ -134,6 +136,17 @@ export function fanned<T extends object>(first: T, rest: readonly unknown[]): T 
       if (typeof value === 'function' && prototype !== null && MUTATORS.has(prototype) && value === Reflect.get(prototype, key)) {
         const others = rest.filter((other): other is object => copyable(other) && Object.getPrototypeOf(other) === prototype);
         const method = value as (...args: unknown[]) => unknown;
+        const reached = (entry: unknown, found: unknown) =>
+          copyable(found) ? fanned(found, others.map((other) => (other as Map<unknown, unknown>).get(entry))) : found;
+        if (prototype === Map.prototype && (key === 'getOrInsert' || key === 'getOrInsertComputed')) {
+          // Once, on `target`: a computed value is computed by one call, and the other copies get a copy of it.
+          return (entry: unknown, given: unknown) => {
+            const own = into(entry, 0);
+            const found = method.call(target, own, into(given, 0));
+            for (const other of others as Map<unknown, unknown>[]) if (!other.has(own)) other.set(own, into(found, 1));
+            return reached(own, found);
+          };
+        }
         if (MUTATORS.get(prototype)!.has(key)) {
           return (...args: unknown[]) => {
             const copiedArgs = (at: number) =>
@@ -143,10 +156,7 @@ export function fanned<T extends object>(first: T, rest: readonly unknown[]): T 
           };
         }
         if (prototype === Map.prototype && key === 'get') {
-          return (entry: unknown) => {
-            const found = (target as Map<unknown, unknown>).get(entry);
-            return copyable(found) ? fanned(found, others.map((other) => (other as Map<unknown, unknown>).get(entry))) : found;
-          };
+          return (entry: unknown) => reached(entry, (target as Map<unknown, unknown>).get(entry));
         }
         return method.bind(target);
       }

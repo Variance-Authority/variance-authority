@@ -2918,6 +2918,7 @@
         "./cache-root": "./dist/test-selection/cache-root.js",
         "./memory-ceiling": "./dist/memory-ceiling.js",
         "./side-effects": "./dist/side-effects.js",
+        "./mutators": "./dist/mutators.js",
         "./journal": "./dist/test-selection/journal.js",
         "./journey": "./dist/test-selection/journey.js",
         "./record": "./dist/test-selection/record-read.js",
@@ -2948,6 +2949,7 @@
         "native/instrument/Cargo.toml",
         "native/instrument/build.rs",
         "native/instrument/src/*.rs",
+        "native/instrument/src/mutators.json",
         "native/instrument/src/probe-recipes.json",
         "native/read/Cargo.toml",
         "native/read/src/**/*.rs",
@@ -4192,6 +4194,11 @@
       },
       "./side-effects": {
         "declaresSideEffects": "function"
+      },
+      "./mutators": {
+        "ARRAY_MUTATORS": "const",
+        "MAP_MUTATORS": "const",
+        "SET_MUTATORS": "const"
       },
       "./journal": {
         "AfterHook": "type",

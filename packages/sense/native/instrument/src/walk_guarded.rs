@@ -100,10 +100,9 @@ pub trait Tests<'a> {
     fn constructs(&mut self, _callee: (u32, u32)) {}
 }
 
-/// The methods that change the length of the array they are called on.
-pub const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
-/// The methods that move or replace the elements of the array they are called on and keep its length.
-pub const REORDERING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
+// What changes a collection in place, from `mutators.json`: `MUTATING` changes an array's length, `REORDERING`
+// moves or replaces its elements, `MAP_CHANGES` and `SET_CHANGES` are a `Map`'s and a `Set`'s.
+include!(concat!(env!("OUT_DIR"), "/mutators.rs"));
 
 /// The walk that tells a [`Tests`] where each test is.
 pub struct Sites<'t, T> {
