@@ -70,11 +70,11 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
   // that ran the use in one suite settles it, in whichever order the suites are read.
   const rows = new Map<string, { readonly use: Omit<LoadUse, 'testFiles'>; readonly ran: Set<string>; readonly around: Set<string> }>();
   const unread = new Map<string, string>();
-  const testFiles = new Set<string>();
-  for (const record of ask.records) {
-    const { loaders, tests } = askCoverageFile(record.snapshot, loadersOf);
-    for (const test of tests) testFiles.add(test);
-    const asked = [...loaders.keys()].filter((file) => !tests.has(file) && ask.scope?.has(file) !== false);
+  const recorded = ask.records.map((record) => ({ record, ...askCoverageFile(record.snapshot, loadersOf) }));
+  // A file one suite records as a test and another as a module is a test file in both.
+  const testFiles = new Set(recorded.flatMap(({ tests }) => tests));
+  for (const { record, loaders } of recorded) {
+    const asked = [...loaders.keys()].filter((file) => !testFiles.has(file) && ask.scope?.has(file) !== false);
     for (const [file, sites] of loadSites(root, new Map(asked.map((one) => [one, record])))) {
       if ('unread' in sites) {
         unread.set(file, sites.unread);
@@ -123,11 +123,13 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
   };
 }
 
-/** What one record says of every module's load, and the test files it names. */
+/** Who loaded each region of every module one record says was loaded, and the test files it names. */
 function loadersOf(coverage: TestCoverageView) {
+  const files = new Set(Array.from({ length: coverage.modulePath.length }, (_, row) => coverage.string(coverage.modulePath.at(row))));
   return {
-    loaders: loadersByRegion(coverage),
-    tests: new Set(Array.from({ length: coverage.testPath.length }, (_, at) => testPathOf(coverage, at))),
+    loaders: new Map([...files].map((file) => [file, loadersByRegion(coverage, file)] as const)
+      .filter(([, regions]) => [...regions.values()].some((loaded) => loaded.length > 0))),
+    tests: Array.from({ length: coverage.testPath.length }, (_, at) => testPathOf(coverage, at)),
   };
 }
 

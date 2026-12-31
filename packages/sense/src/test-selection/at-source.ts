@@ -357,45 +357,45 @@ export function testFilesLoadingFromView(
   file: string,
   region?: { readonly kind: string; readonly startLine: number; readonly endLine: number },
 ): readonly string[] {
-  const kind = BLOCK_KINDS.indexOf((region?.kind ?? 'module') as (typeof BLOCK_KINDS)[number]);
-  const loaders = new Set<number>();
-  for (const row of findModules(coverage, file)) {
-    const end = coverage.moduleBlocks.at(row + 1);
-    for (let block = coverage.moduleBlocks.at(row); block < end; block += 1) {
-      if (coverage.blockKind.at(block) !== kind) continue;
-      if (region !== undefined && (coverage.blockStart.at(block) !== region.startLine || coverage.blockEnd.at(block) !== region.endLine)) continue;
-      for (const test of loadersOfBlock(coverage, block)) loaders.add(test);
-      if (region === undefined) break;
-    }
-  }
-  return [...loaders].map((test) => testPathOf(coverage, test)).sort(codeUnitOrder);
+  const kind = BLOCK_KINDS.indexOf((region?.kind ?? 'module') as BlockKind);
+  const asked = (block: number): boolean => coverage.blockKind.at(block) === kind
+    && (region === undefined || (coverage.blockStart.at(block) === region.startLine && coverage.blockEnd.at(block) === region.endLine));
+  return loadersOver(coverage, rowsUnder(coverage, file).flat().filter(asked));
 }
 
-/** {@link testFilesLoadingFromView} of every module any test file loaded: module → region address (`addressKey`) → its loaders, none for a region no load ran. */
-export function loadersByRegion(coverage: TestCoverageView): ReadonlyMap<string, ReadonlyMap<string, readonly string[]>> {
-  // The rows name pooled sets, and most modules of a suite share a few of them.
-  const pooled = new Map<number, readonly string[]>();
-  const loaders = new Map<string, Map<string, readonly string[]>>();
-  for (let row = 0; row < coverage.modulePath.length; row += 1) {
-    const file = coverage.string(coverage.modulePath.at(row));
-    const held = loaders.get(file) ?? new Map<string, readonly string[]>();
+/**
+ * The test files that loaded each region of `file`, by the region's address
+ * (`addressKey`); empty for a region no load ran. Two functions written on one
+ * line share their kind and lines, so {@link testFilesLoadingFromView} asked
+ * of one answers for both, where an address is one region's.
+ */
+export function loadersByRegion(coverage: TestCoverageView, file: string): ReadonlyMap<string, readonly string[]> {
+  const regions = new Map<string, number[]>();
+  for (const blocks of rowsUnder(coverage, file)) {
     const seen = new Map<string, number>();
-    const end = coverage.moduleBlocks.at(row + 1);
-    for (let block = coverage.moduleBlocks.at(row); block < end; block += 1) {
+    for (const block of blocks) {
       const address = addressKey(`${coverage.string(coverage.blockName.at(block))}\0${coverage.string(coverage.blockPath.at(block))}`, seen);
-      const set = coverage.blockLoadedSet.at(block);
-      let ran = pooled.get(set);
-      if (ran === undefined) pooled.set(set, (ran = [...loadersOfBlock(coverage, block)].map((test) => testPathOf(coverage, test))));
-      const before = held.get(address);
-      held.set(address, before === undefined ? ran : [...new Set([...before, ...ran])]);
+      const held = regions.get(address);
+      if (held === undefined) regions.set(address, [block]);
+      else held.push(block);
     }
-    if (loaders.has(file) || [...held.values()].some((ran) => ran.length > 0)) loaders.set(file, held);
   }
-  return loaders;
+  return new Map([...regions].map(([address, blocks]) => [address, loadersOver(coverage, blocks)]));
 }
 
-function loadersOfBlock(coverage: TestCoverageView, block: number): Iterable<number> {
-  return coverage.crossings.members(coverage.blockLoadedSet.at(block));
+/** The regions of each row that holds `file`: one per build of it. */
+function rowsUnder(coverage: TestCoverageView, file: string): readonly (readonly number[])[] {
+  return findModules(coverage, file).map((row) => {
+    const first = coverage.moduleBlocks.at(row);
+    return Array.from({ length: coverage.moduleBlocks.at(row + 1) - first }, (_, at) => first + at);
+  });
+}
+
+/** The test files that loaded any of `blocks`, code-unit sorted, each once. */
+function loadersOver(coverage: TestCoverageView, blocks: readonly number[]): readonly string[] {
+  const loaders = new Set<number>();
+  for (const block of blocks) for (const test of coverage.crossings.members(coverage.blockLoadedSet.at(block))) loaders.add(test);
+  return [...loaders].map((test) => testPathOf(coverage, test)).sort(codeUnitOrder);
 }
 
 /**

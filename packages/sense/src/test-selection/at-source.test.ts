@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { testFilesLoadingFromView, testsReachingFromView } from './at-source.js';
+import { loadersByRegion, testFilesLoadingFromView, testsReachingFromView } from './at-source.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import type { TestCoverage } from './coverage.js';
@@ -168,6 +168,23 @@ describe('asking one place in the source who goes there', () => {
     const region = (startLine: number, endLine: number) => ({ kind: 'function', startLine, endLine });
     expect(testFilesLoadingFromView(view(shaped), 'src/cart.ts', region(5, 20))).toEqual([]);
     expect(testFilesLoadingFromView(view(shaped), 'src/cart.ts', region(22, 29))).toEqual(['test/reads.test.ts']);
+  });
+
+  it('tells two functions of one line apart by their address, where their lines name both', () => {
+    const cart = shaped.modules[0]!;
+    const line = { kind: 'function' as const, startLine: 5, endLine: 5 };
+    const [root, one, , other] = cart.blocks;
+    const beside = view({
+      ...shaped,
+      modules: [{ ...cart, blocks: [root!, { ...one!, ...line, loadedBy: [] }, { ...other!, ...line, ordinal: 2 }] }],
+    });
+
+    expect(testFilesLoadingFromView(beside, 'src/cart.ts', line)).toEqual(['test/reads.test.ts']);
+    expect([...loadersByRegion(beside, 'src/cart.ts')].map(([address, loaded]) => [address.split('\0')[0], loaded])).toEqual([
+      ['', []],
+      ['cart', []],
+      ['render', ['test/reads.test.ts']],
+    ]);
   });
 
   it('says whether each answering test is recorded whole', () => {

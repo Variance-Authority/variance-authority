@@ -69,4 +69,16 @@ describe('the uses of one module in two suites', () => {
   it('lists nothing under the setup when no test rests on a setup file', () => {
     expect(ask({ reaches: () => null }).setup).toEqual([]);
   });
+
+  it('names no use of a file that is a test in another suite', async () => {
+    const snapshot = join(root, 'names-it-a-test.bin');
+    await writeFile(snapshot, encodeTestCoverage({
+      version: 3,
+      instrumentation: 'fixture-instrumentation',
+      tests: [{ file: FILE, complete: true, preconditions: [] }],
+      modules: [],
+    }));
+
+    expect(ask({ records: [...records, { snapshot }] }).uses).toEqual([]);
+  });
 });
