@@ -22,17 +22,20 @@ EXTENDS Sequences, FiniteSets, TLC, Json
 \*     record, those the cut left out among them.
 \*   `drop-crossed-modules`: a file the left-out tests alone entered is cut with them, so
 \*     the tests that only load it go too.
+\*   `cut-partly-run`: a test file that ran here only in part is cut as one that ran whole.
 \*   `keep-deleted`: a test file this checkout no longer has is answered for.
 CONSTANT Policy
 VARIABLE state
 
-\* `ran` ran here, laid on no base, and did not load the file. `unrun` is on disk and did
-\* not run here: it is in the suite exactly when that run was a part of it, since a whole
-\* run runs every test the suite holds. `deleted` is gone from this checkout. The
-\* mainline's record, if the machine holds it, has a row of the file for each of them.
-Tests == {"ran", "unrun", "deleted"}
+\* `ran` ran here whole, laid on no base, and did not load the file. `partly` ran here only
+\* in part, a case of it left out or failed, and what it did run did not load the file:
+\* nobody here looked at the rest of it. `unrun` is on disk and did not run here: it is in
+\* the suite exactly when that run was a part of it, since a whole run runs every test the
+\* suite holds. `deleted` is gone from this checkout. The mainline's record, if the machine
+\* holds it, has a row of the file for each of them.
+Tests == {"ran", "partly", "unrun", "deleted"}
 Rows == {"enters", "loads", "none"}
-Here == {"ran"} \cup (IF state.first = "part" THEN {"unrun"} ELSE {})
+Here == {"ran", "partly"} \cup (IF state.first = "part" THEN {"unrun"} ELSE {})
 
 \* The first run was whole or a part, and wrote so in the record, or said nothing. The
 \* mainline's record may come to the machine before the question is answered.
@@ -54,17 +57,18 @@ Finding(t, row, from) == [subject |-> t, scope |-> "the file", question |-> "ent
 requested == IF pending \/ published THEN {Question(t) : t \in Here} ELSE {}
 
 \* ---- What is so. The run here shows that `ran` does not load the file. The mainline's
-\* row of `unrun` speaks for this checkout when the record says its run was a part, so
-\* that a test it did not run is still in the suite; nothing else says that.
+\* rows of `partly` and `unrun` speak for this checkout when the record says its run was a
+\* part, so that a test it did not run is still in the suite; nothing else says that.
 \* Keeps: ../promises/a-run-speaks-only-for-what-it-reached.md
 readings == IF ~published THEN {}
             ELSE {Finding("ran", "none", "here")}
-                 \cup (IF state.held /\ state.said = "part" THEN {Finding("unrun", state.mainline["unrun"], "mainline")} ELSE {})
+                 \cup (IF state.held /\ state.said = "part" THEN {Finding(t, state.mainline[t], "mainline") : t \in {"partly", "unrun"}} ELSE {})
 
 \* ---- The decision on trial: whether the mainline is read beside the own record, and what
 \* of it is kept.
 Beside == state.held /\ (state.said = "part" \/ Policy = "no-ledger-is-part") /\ Policy # "refuse"
-Kept == {"unrun"} \cup (IF Policy = "keep-deleted" THEN {"deleted"} ELSE {})
+Kept == {"unrun"} \cup (IF Policy = "cut-partly-run" THEN {} ELSE {"partly"})
+        \cup (IF Policy = "keep-deleted" THEN {"deleted"} ELSE {})
 \* What the cut says of a test: the row of one it keeps, and the loaders as the policy reads them.
 Credited(t) ==
   IF Policy = "credit-held-loaders" /\ state.mainline[t] = "loads" THEN "loads"
@@ -99,6 +103,7 @@ Journeys ==
   @@ "a run in part, and the mainline's test only loads the file the run here entered there" :> World("part", "part", {"ran"}, {"unrun", "deleted"})
   @@ "a run in part, and no test the mainline answers for enters or loads the file" :> World("part", "part", {"ran", "deleted"}, {})
   @@ "a whole run, and a test the suite here no longer holds enters the file" :> World("whole", "whole", {"unrun", "deleted"}, {})
+  @@ "a run in part, and the mainline's test that ran here only in part enters the file" :> World("part", "part", {"partly"}, {})
   @@ "a run in part that did not say so" :> World("part", "unsaid", {"unrun"}, {})
 Export == published /\ state.held => \A scenario \in DOMAIN Journeys :
   Journeys[scenario] = [first |-> state.first, said |-> state.said, mainline |-> state.mainline] =>

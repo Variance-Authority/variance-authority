@@ -9,16 +9,30 @@
  * answers through the ordinary read: its own snapshot frames the file, its
  * commit dates it, and its runs say where each test ran. Two kinds of test are
  * left out of it, their cases and their loads alike. A test file the own record
- * holds ran here and did not load the file, which is what this checkout knows
- * of it. A test file this checkout no longer has cannot run here at all.
+ * holds whole ran here and did not load the file, which is what this checkout
+ * knows of it. A test file this checkout no longer has cannot run here at all.
+ * One that ran here only in part, a case of it left out or failed, stays the
+ * mainline's: nothing here says what the rest of it loads.
  */
 
+import { askCoverageFile } from '@variance-authority/sense/coverage';
 import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { keepCases } from './covering-scope.js';
 
+/** The test files the record at `record` holds whole: every case of them ran, and none was cut short. */
+export function heldWhole(record: string): ReadonlySet<string> {
+  return askCoverageFile(record, (coverage) => {
+    const whole = new Set<string>();
+    for (let test = 0; test < coverage.testPath.length; test += 1) {
+      if (coverage.testComplete.at(test) === 1) whole.add(coverage.string(coverage.testPath.at(test)));
+    }
+    return whole;
+  });
+}
+
 /**
  * Whether the mainline answers for `file` beside the own record: a test file
- * the own record does not hold, which the checkout still has (`exists`, asked
+ * the own record does not hold whole, which the checkout still has (`exists`, asked
  * once a file).
  */
 export function answersBeside(held: ReadonlySet<string>, exists: (file: string) => boolean): (file: string) => boolean {

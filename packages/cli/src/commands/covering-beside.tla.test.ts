@@ -25,12 +25,12 @@ import cases from './__fixtures__/beside-read.cases.json' with { type: 'json' };
 
 vi.mock('ci-info', () => ({ isCI: false }));
 
-type Test = 'ran' | 'unrun' | 'deleted';
+type Test = 'ran' | 'partly' | 'unrun' | 'deleted';
 type Reach = 'enters' | 'loads' | 'none';
 type Question = (typeof cases)[number]['question'];
 
-/** The model's three tests: one the run here ran, one it left out, one the checkout deleted since the mainline ran it. */
-const FILES: Readonly<Record<Test, string>> = { ran: 'test/ran.test.ts', unrun: 'test/unrun.test.ts', deleted: 'test/deleted.test.ts' };
+/** The model's four tests: one the run here ran whole, one it ran only in part, one it left out, one the checkout deleted since the mainline ran it. */
+const FILES: Readonly<Record<Test, string>> = { ran: 'test/ran.test.ts', partly: 'test/partly.test.ts', unrun: 'test/unrun.test.ts', deleted: 'test/deleted.test.ts' };
 const TESTS = Object.keys(FILES) as Test[];
 
 let home: string;
@@ -42,7 +42,7 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-/** CI's record of the three tests at the first commit, each reaching `src/total.ts` as `mainline` says, published to the mainline. */
+/** CI's record of the four tests at the first commit, each reaching `src/total.ts` as `mainline` says, published to the mainline. */
 async function mainlinePublished(mainline: Question['mainline']): Promise<{ origin: string; first: string }> {
   const { origin, ci } = await originAndCi(home);
   await mkdir(join(ci, 'src'));
@@ -82,7 +82,7 @@ async function mainlinePublished(mainline: Question['mainline']): Promise<{ orig
 
 /**
  * A worktree that deleted the `deleted` test and then ran, laid on nothing, the
- * tests `first` says — `ran` alone in part, `ran` and `unrun` whole — each
+ * tests `first` says — `ran` and `partly` in part, `unrun` too whole — each
  * entering `src/probed.ts` only, the record saying it holds part of the suite
  * where `said` says so.
  */
@@ -98,14 +98,14 @@ async function ranHere(origin: string, first: string, question: Question): Promi
   expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
   const own = testCoverageFile(worktree, { suite: 'unit' });
   expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });
-  const ran = (question.first === 'part' ? ['ran'] : ['ran', 'unrun']) as Test[];
+  const ran = (question.first === 'part' ? ['ran', 'partly'] : ['ran', 'partly', 'unrun']) as Test[];
   const files = ran.map((test) => FILES[test]);
   const block = { kind: 'module' as const, name: '', path: '', startLine: 1, endLine: 1, source: true, crossings: ran.map((_, test) => ({ test, distance: 0 })) };
   await landRun(own, {
     version: 3,
     instrumentation: 'next-probes',
     commit: head,
-    tests: files.map((file) => ({ file, complete: true, preconditions: [] })),
+    tests: files.map((file) => ({ file, complete: file !== FILES.partly, preconditions: [] })),
     modules: [probedModule(files)],
     ...(question.said === 'part' ? { part: true } : {}),
   }, worktree, {
@@ -113,7 +113,7 @@ async function ranHere(origin: string, first: string, question: Question): Promi
       tests: ran.map((test) => ({ id: `${FILES[test]} > ${test}`, file: FILES[test], name: test, stopped: false })),
       modules: [{ file: 'src/probed.ts', blocks: [block] }],
     }),
-    run: { tests: files.map((file) => ({ file, complete: true })), commit: head },
+    run: { tests: files.map((file) => ({ file, complete: file !== FILES.partly })), commit: head },
   });
   return worktree;
 }
@@ -127,7 +127,7 @@ async function answered(worktree: string): Promise<{ refused: boolean; tests: Re
       if (String(error).includes('`src/total.ts` is not in the index at') && String(error).includes('suites/unit/coverage.bin')) return { refused: String(error) };
       throw error;
     });
-  const tests = { ran: 'none', unrun: 'none', deleted: 'none' } as Record<Test, Reach>;
+  const tests = { ran: 'none', partly: 'none', unrun: 'none', deleted: 'none' } as Record<Test, Reach>;
   if ('refused' in answer) return { refused: true, tests };
   // A test that ran the file is named in the range it ran, marked when it ran it only while the module loaded.
   for (const range of answer.ranges ?? []) {

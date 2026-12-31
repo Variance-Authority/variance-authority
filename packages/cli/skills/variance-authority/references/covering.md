@@ -18,12 +18,13 @@ names and asks the share nothing.
 
 When the checkout's own record holds part of a suite (its first run, and every
 run since, left test files out and said so, as a shard, a `--subjects` cut, a
-selection that skipped files, or a file filter under Vitest does), a file
-none of those runs loaded is answered from the
-mainline's record this machine holds, and the `record of` line says so. The test
-files the checkout ran, and those no longer on disk, are left out of that answer.
-A record of the whole suite, or one whose runner did not say what it left out,
-refuses the file as never loaded.
+selection that skipped files, a file or project filter under Vitest, or
+`--selectProjects` under Jest does), a file none of those runs loaded is
+answered from the mainline's record this machine holds, and the `record of` line
+says so. The test files the checkout ran whole, and those no longer on disk, are
+left out of that answer; one it ran only in part, as `-t` does, stays in it.
+`--since` reads the checkout's own record alone. A record of the whole suite, or
+one whose runner did not say what it left out, refuses the file as never loaded.
 
 ```bash
 variance covering --file src/checkout/total.ts --line 48

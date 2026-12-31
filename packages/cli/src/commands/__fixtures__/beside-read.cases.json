@@ -4,6 +4,7 @@
       "first": "part",
       "mainline": {
         "deleted": "enters",
+        "partly": "none",
         "ran": "enters",
         "unrun": "none"
       },
@@ -14,6 +15,7 @@
       "refused": false,
       "tests": {
         "deleted": "none",
+        "partly": "none",
         "ran": "none",
         "unrun": "none"
       }
@@ -24,6 +26,7 @@
       "first": "part",
       "mainline": {
         "deleted": "enters",
+        "partly": "none",
         "ran": "none",
         "unrun": "enters"
       },
@@ -34,6 +37,7 @@
       "refused": false,
       "tests": {
         "deleted": "none",
+        "partly": "none",
         "ran": "none",
         "unrun": "enters"
       }
@@ -44,6 +48,7 @@
       "first": "part",
       "mainline": {
         "deleted": "loads",
+        "partly": "none",
         "ran": "enters",
         "unrun": "loads"
       },
@@ -54,6 +59,7 @@
       "refused": false,
       "tests": {
         "deleted": "none",
+        "partly": "none",
         "ran": "none",
         "unrun": "loads"
       }
@@ -64,6 +70,29 @@
       "first": "part",
       "mainline": {
         "deleted": "none",
+        "partly": "enters",
+        "ran": "none",
+        "unrun": "none"
+      },
+      "said": "part",
+      "scenario": "a run in part, and the mainline's test that ran here only in part enters the file"
+    },
+    "answers": {
+      "refused": false,
+      "tests": {
+        "deleted": "none",
+        "partly": "enters",
+        "ran": "none",
+        "unrun": "none"
+      }
+    }
+  },
+  {
+    "question": {
+      "first": "part",
+      "mainline": {
+        "deleted": "none",
+        "partly": "none",
         "ran": "none",
         "unrun": "enters"
       },
@@ -74,6 +103,7 @@
       "refused": true,
       "tests": {
         "deleted": "none",
+        "partly": "none",
         "ran": "none",
         "unrun": "none"
       }
@@ -84,6 +114,7 @@
       "first": "whole",
       "mainline": {
         "deleted": "enters",
+        "partly": "none",
         "ran": "none",
         "unrun": "enters"
       },
@@ -94,6 +125,7 @@
       "refused": true,
       "tests": {
         "deleted": "none",
+        "partly": "none",
         "ran": "none",
         "unrun": "none"
       }

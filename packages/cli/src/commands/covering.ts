@@ -50,7 +50,7 @@ import { nothingChanged } from './covering-since.js';
 import { listedIn, whereCases, whereOver, type CoveringWhere } from './covering-where.js';
 import { heldText, placementFor, type recordOf, type CoveringRange } from './covering-frame.js';
 import { foundToRead, missedSaid, recordAt } from './covering-read.js';
-import { answersBeside, besideIndex } from './covering-beside.js';
+import { answersBeside, besideIndex, heldWhole } from './covering-beside.js';
 import { ranOf, type CoveringRan, type RanQuestion } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
@@ -333,7 +333,7 @@ async function answered(request: CoveringQuestion, graph: Graph, beside?: Beside
     if (!(error instanceof OperatorError)) throw error;
     // The text read here is handed on, so a buffer on standard input is not read again empty.
     const again = text === undefined ? original : { ...original, held: text };
-    const instead = beside === undefined && error.kind === 'unloaded' ? await askedBeside(again, graph, found?.beside, whole) : undefined;
+    const instead = beside === undefined && error.kind === 'unloaded' ? await askedBeside(again, graph, found) : undefined;
     if (instead !== undefined) return instead;
     // The refusal is the answer: a gap that cannot be worked out leaves it standing, never replaces it.
     const older = error instanceof RecordOlder ? { commit: error.commit, record: error.from } : {};
@@ -410,29 +410,27 @@ async function answered(request: CoveringQuestion, graph: Graph, beside?: Beside
   };
 }
 
-/** The mainline record a question reads in place of a checkout's own, and the test files the own record answers. */
+/** The mainline record a question reads in place of a checkout's own, and the test files the own record answers, each of which it holds whole. */
 interface Beside {
   readonly found: FoundRecord;
   readonly held: ReadonlySet<string>;
 }
 
 /**
- * The answer of `beside`, the mainline record `suiteBase` reads beside a
- * checkout's own `own` that holds part of the suite, to a file the own one
+ * The answer of the mainline record `suiteBase` reads beside a checkout's own
+ * `own` that holds part of the suite (its `beside`), to a file the own one
  * never loaded. Absent when there is none and when it refuses the file too:
  * the own refusal stands.
  */
 async function askedBeside(
   request: CoveringQuestion,
   graph: Graph,
-  beside: FoundRecord | undefined,
-  own: ExecutionIndex | undefined,
+  own: FoundRecord | undefined,
 ): Promise<Covering | undefined> {
-  if (beside === undefined || own === undefined || request.since !== undefined) return undefined;
-  const held = new Set(own.tests.map((test) => test.file));
+  if (own?.beside === undefined || request.since !== undefined) return undefined;
   try {
-    // Read bare: the runs this checkout made over uncommitted edits are of test files the own record holds, so none is laid over it.
-    return await answered(request, graph, { found: beside, held });
+    // Read bare: the runs this checkout made over uncommitted edits are in the own record, which holds that none loaded the file, so none is laid over it.
+    return await answered(request, graph, { found: own.beside, held: heldWhole(own.at) });
   } catch (error) {
     if (error instanceof OperatorError) return undefined;
     throw error;

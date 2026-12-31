@@ -13,7 +13,7 @@ import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
-import { collectedBoth, DISCOUNTS, gitPublished, PUSH, recordIn } from './mainline-fixture.js';
+import { collectedBoth, DISCOUNTS, gitPublished, probedModule, PUSH, recordIn, ROUNDS } from './mainline-fixture.js';
 import { git, LOCAL, ranAlone } from './milestone-pin.fixture.js';
 import { suiteBase } from './suite-base.js';
 import { publishSuite } from './suite-share.js';
@@ -45,18 +45,21 @@ const ALONE = { id: 'test/other.test.ts > stands alone', file: 'test/other.test.
 /**
  * One run of `test/other.test.ts` alone, under `instrumentation`, entering `src/probed.ts` and nothing else: a
  * run that left `test/total.test.ts` out, and says so, unless `whole` says it was the whole suite. Its test file declares it reads `declares`.
+ * With `partly`, it also ran that one case of another test file, whose other cases it left out.
  */
-async function ranOther(own: string, worktree: string, commit: string, instrumentation: string, whole?: 'whole', declares: readonly string[] = []) {
-  const crossings = [{ test: 0, distance: 0 }];
+async function ranOther(own: string, worktree: string, commit: string, instrumentation: string, whole?: 'whole', declares: readonly string[] = [], partly?: typeof ALONE) {
+  const cases = partly === undefined ? [ALONE] : [ALONE, partly];
+  const crossings = cases.map((_, test) => ({ test, distance: 0 }));
   const ran = ranAlone(commit, ALONE.file);
   const preconditions = await Promise.all(declares.map(async (name) => ({ name, digest: digestString(await readFile(join(worktree, name), 'utf8')) })));
-  const tests = ran.tests.map((test) => ({ ...test, preconditions }));
-  await landRun(own, { ...ran, tests, instrumentation, ...(whole === undefined ? { part: true } : {}) }, worktree, {
+  const files = cases.map(({ file }) => ({ file, complete: file === ALONE.file }));
+  const tests = files.map((test) => ({ ...test, preconditions }));
+  await landRun(own, { ...ran, tests, modules: [probedModule(cases.map(({ file }) => file))], instrumentation, ...(whole === undefined ? { part: true } : {}) }, worktree, {
     fresh: encodeAsSetExecutionIndex({
-      tests: [ALONE],
+      tests: cases,
       modules: [{ file: 'src/probed.ts', blocks: [{ kind: 'module', name: '', path: '', startLine: 1, endLine: 1, source: true, crossings }] }],
     }),
-    run: { tests: [{ file: ALONE.file, complete: true }], commit },
+    run: { tests: files, commit },
   });
 }
 
@@ -187,4 +190,30 @@ it('a file the first run\'s test only declares it reads, which no run here loade
 
   const answer = await asked(worktree);
   expect(answer).toMatchObject({ preconditionOf: [ALONE.file], source: { from: 'checkout' } });
+});
+
+it('a test file the first run ran only in part, its case that enters the file left out, is still the mainline\'s to answer for', async () => {
+  const { origin, first } = await gitPublished(home);
+  const { worktree, own } = await worktreeOf(origin);
+  expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
+  expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });
+  // `-t rounds`: the mainline's `discounts`, the case that enters `src/total.ts`, did not run here.
+  await ranOther(own, worktree, first, 'next-probes', undefined, [], ROUNDS);
+
+  answered(await asked(worktree), ['test/total.test.ts'], { mainline: first });
+});
+
+it('a file neither the first run nor the mainline ever loaded is refused by the own record', async () => {
+  const { origin, first } = await gitPublished(home);
+  const { worktree, own } = await worktreeOf(origin);
+  expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
+  expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });
+  await writeFile(join(worktree, 'src/idle.ts'), 'export const idle = 1;\n');
+  await git(worktree, 'add', 'src/idle.ts');
+  await git(worktree, 'commit', '--quiet', '-m', 'a file no test loads');
+  await ranOther(own, worktree, (await git(worktree, 'rev-parse', 'HEAD')).trim(), 'next-probes');
+
+  const answer = await asked(worktree, 'src/idle.ts');
+  expect(answer).toMatchObject({ refused: expect.stringMatching(/`src\/idle\.ts` is not in the index at/) });
+  expect(answer).toMatchObject({ refused: expect.stringContaining(own) });
 });

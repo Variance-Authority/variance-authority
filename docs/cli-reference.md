@@ -615,13 +615,14 @@ the share nothing.
 
 Your checkout's own record may hold part of a suite: its first run, and every
 run since, left test files out and said so, as a shard, a `--subjects` cut, a
-selection that skipped files, or a file filter under Vitest does. A file
-none of those runs loaded is answered from the
-mainline's record this machine holds, and the `record of "<suite>":` line says
-so. That answer leaves out the test files your checkout ran and those no longer
-on disk, since the mainline's runs of them are no longer yours. A record of the
-whole suite, or one whose runner did not say what it left out, refuses the file
-as never loaded.
+selection that skipped files, a file or project filter under Vitest, or
+`--selectProjects` under Jest does. A file none of those runs loaded is answered
+from the mainline's record this machine holds, and the `record of "<suite>":`
+line says so. That answer leaves out the test files your checkout ran whole and
+those no longer on disk, since the mainline's runs of them are no longer yours.
+A test file you ran only in part, as `-t` does, stays in it. `--since` reads
+your own record alone. A record of the whole suite, or one whose runner did not
+say what it left out, refuses the file as never loaded.
 
 When the root `variance.config.json` declares
 [suites](execution-record.md#one-record-for-each-suite),
