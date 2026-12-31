@@ -5,6 +5,7 @@ import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Collateral, Docket } from './docket.js';
 import { cappedItems, code, count } from './comment-text.js';
 import type { Pictures } from './comment-images.js';
+import { leadSubject } from './comment-lead.js';
 
 /**
  * The docket rendered: every block of the comment body, and every limit it
@@ -123,11 +124,15 @@ export function causeBlocks(
   const shown = docket.causes.slice(0, limits.causes);
   const hidden = docket.causes.slice(limits.causes);
 
-  // The first entry's picture is already above the fold, under the lead line, and
-  // a subject several causes reached is pictured once.
-  const pictured = new Set(docket.causes[0]?.subjects.slice(0, 1));
+  // The first entry has its picture above the fold when the lead shows one, and a
+  // subject several causes reached is pictured once.
+  const lead = leadSubject(docket);
+  const pictured = new Set(lead === undefined ? [] : [lead]);
   const items = shown.map((entry, index) => {
-    const example = index === 0 ? undefined : entry.subjects.find((subject) => !pictured.has(subject));
+    const example =
+      index === 0 && lead !== undefined
+        ? undefined
+        : entry.subjects.find((subject) => !pictured.has(subject));
     if (example !== undefined) pictured.add(example);
     return causeItem(entry, index + 1, limits, example === undefined ? undefined : pictures(example));
   });

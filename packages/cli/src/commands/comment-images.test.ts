@@ -107,6 +107,20 @@ describe('pictures in the comment, when the operator published the images', () =
     ]);
   });
 
+  it('pictures the largest region in the fold when the run named no cause to lead with', () => {
+    const report: CliRunReport = {
+      ...REPORT,
+      observations: REPORT.observations.map((entry) => ({
+        ...entry,
+        regions: entry.regions.map((region) => ({ ...region, cause: false })),
+      })),
+    };
+    const body = renderComment({ project: PROJECT, report, imageRoot: ROOT });
+
+    expect(body.match(/<img /g)).toHaveLength(2);
+    expect(body.indexOf('<img ')).toBeGreaterThan(body.indexOf('<details>'));
+  });
+
   it('falls back to the whole before and after when the change was not cropped', () => {
     const pair: CliRunReport = {
       ...REPORT,
