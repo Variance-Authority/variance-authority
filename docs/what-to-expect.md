@@ -2,9 +2,10 @@
 
 [Variance Authority](README.md) records which code your tests run, and compares
 screenshots of your screens. It is a command-line tool with plugins for test
-runners. Here is what you can expect when you add it to a project that already
-has tests. Each section says what you get, then what it needs and where it
-stops. The [last section](#keep-the-tests-you-have-and-run-it-yourself) has the
+runners. Here is what you can expect when you add it to a project, small or
+large, that already has tests. Each section says what you get, then what it
+needs and where it stops. The
+[last section](#keep-the-tests-you-have-and-run-it-yourself) has the
 requirements that several parts share.
 
 ## Wait less for your tests
@@ -41,7 +42,17 @@ main branch as the backstop.
 Ask where something is, what uses it and what a change can affect. You get the
 answer in the terminal, and your coding agent can ask the same questions there
 or [through MCP](agent-workflows.md). This works before you record a single test.
+In a small project or a large one, you can start with an overview and then
+open the part you need.
 
+- The overview depends on how the code is laid out. With several packages you
+  get [a map of them](orientation.md#start-from-the-map), and open one area at a
+  time. With a single package there is no map. Ask about its source folder
+  instead, and you get
+  [how many of its files are production code, tests or support code](agent-questions.md#route-from-the-evidence).
+- Many answers show a fixed amount, whatever the size of the project, and say
+  what they left out. You narrow the question or, where the command has a limit
+  you can set, raise it.
 - It searches JavaScript, TypeScript, stylesheets, Python, Rust, Java, Kotlin
   and Swift in [one index](polyglot.md). Vue and Svelte single-file components are
   not indexed.
@@ -64,6 +75,9 @@ trim or speed up.
 - Finding [code whose work grows too fast](quadratic-complexity.md) covers
   JavaScript, TypeScript and Rust. It needs its own recording, and tests that use
   different amounts of data.
+- You can read what one test did, step by step. A long test
+  [opens as a summary](test-stories.md#a-long-story-opens-as-a-summary), and you
+  choose the part to read closely.
 
 ## See what a change did to the screen, and what caused it
 
