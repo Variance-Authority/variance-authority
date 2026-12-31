@@ -57,9 +57,10 @@ starts any of them, and print one line to stderr first:
 - `selected 12 of 340` — twelve test files run.
 - `selected none of 340, so none of them runs: the change reached none of
   them` — your edit reached no recorded test.
-- `declined:` and a reason — the edit changed a file named in `before`,
-  anything it imports, or a `package.json` that could change how one of them
-  loads, and [every file runs](#when-the-record-cannot-answer).
+- `declined:` and a reason — the edit changed a file named in `before` or
+  under a directory named there, a file or an installed package it imports, or a
+  `package.json` that could change how one of them loads, and [every file
+  runs](#when-the-record-cannot-answer).
 
 To check the wrap took, run `variance doctor --config variance.config.json`
 after one run. For each of the
@@ -224,8 +225,7 @@ ways:
 - **Some tests run.** The run prints `selected 1 of 340`, runs that file, and
   exits with its result.
 - **Every test runs.** The run prints `declined:` and a reason: the edit
-  changed a file named in `before`, anything it imports, or a `package.json`
-  that could change how one of them loads, as [below](#when-the-record-cannot-answer).
+  changed [what `before` reaches](#when-the-record-cannot-answer).
 
 When a run keeps or leaves out a test you did not expect, ask why.
 [`variance select`](cli-reference.md#select-what-your-own-runner-may-skip)
@@ -296,9 +296,11 @@ changed file, and is left out otherwise. The same holds for the whole suite
 [before the first recorded run](selection-safety.md#before-the-first-recorded-run)
 and when the record cannot be used; the first line names the reason. A
 change to a file named in
-[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
-to anything it imports, or to a `package.json` that could change how one of them
-loads prints `declined:` and runs every file.
+[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
+or under a directory named there, to a file or an installed package it imports,
+or to a `package.json` that could change how one of them loads prints
+`declined:` and runs every file. A package counts as changed when the lockfile
+moves its version, or the version of a package it depends on.
 [What a skipped test promises](selection-safety.md) lists each doubt, and the
 changed files that keep no test. If a test reads a fixture with `fs`, name it in
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs
