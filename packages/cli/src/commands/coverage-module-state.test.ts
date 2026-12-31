@@ -173,6 +173,9 @@ describe('the module-state list', () => {
       `  ${UNSEEN}`,
       'not read, so what they write is not known: src/b.ts (it does not parse)',
     ]);
-    expect(moduleStateMarkdown(state).join('\n')).toContain(UNSEEN);
+    expect(moduleStateMarkdown(state)).toEqual([
+      '', `no recorded function was seen to write a top-level binding of its module; ${UNSEEN}`,
+      '', 'not read, so what they write is not known: src/b.ts (it does not parse)',
+    ]);
   });
 });
