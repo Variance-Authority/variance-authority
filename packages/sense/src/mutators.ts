@@ -9,6 +9,9 @@
 
 import names from '../native/instrument/src/mutators.json' with { type: 'json' };
 
+/** The methods of an array that change its length, or move or replace its elements. */
 export const ARRAY_MUTATORS: readonly string[] = [...names.length, ...names.order];
+/** The methods of a `Map` that add, replace or remove an entry. */
 export const MAP_MUTATORS: readonly string[] = names.map;
+/** The methods of a `Set` that add or remove a member. */
 export const SET_MUTATORS: readonly string[] = names.set;

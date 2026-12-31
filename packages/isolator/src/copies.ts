@@ -142,7 +142,8 @@ export function fanned<T extends object>(first: T, rest: readonly unknown[]): T 
           // Once, on `target`: a computed value is computed by one call, and the other copies get a copy of it.
           return (entry: unknown, given: unknown) => {
             const own = into(entry, 0);
-            const found = method.call(target, own, into(given, 0));
+            const held = typeof given === 'function' && key === 'getOrInsertComputed' ? (of: unknown) => into(given(of), 0) : into(given, 0);
+            const found = method.call(target, own, held);
             for (const other of others as Map<unknown, unknown>[]) if (!other.has(own)) other.set(own, into(found, 1));
             return reached(own, found);
           };

@@ -66,7 +66,9 @@ the file runs, such as a page or a runner's sandbox, is shown only by running it
 there with the import, and quoting what broke. "The two ask different
 questions" and "joining them would change what the other gives" are claims too:
 join them, run both callers' tests, and quote what failed. If nothing fails, or
-only the copy was wrong, they are one function.
+only the copy was wrong, they are one function. A reason why one side cannot call
+the other's code covers the code alone: a list both need is a file both read, and
+a key two sides meet by is spelled by one function, though it is one template string.
 
 **Did splitting a reader out leave something shared behind?** When a second
 reader is cut from a file, list what each imports from the other. Two that

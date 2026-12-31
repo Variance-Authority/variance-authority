@@ -395,6 +395,26 @@ describe('an object a module holds', () => {
     expect(routes()).toEqual([['home', ['p']]]);
   });
 
+  it.runIf('getOrInsertComputed' in Map.prototype)('computes a value put in a Map as a module loads once, and gives every session its own copy', () => {
+    const { byName, shared } = load<{ byName: () => Map<string, string[]>; shared: () => string[] }>(
+      'const byName = new Map(); const shared = []; module.exports = { byName: () => byName, shared: () => shared };',
+    );
+    const compute = vi.fn(() => shared());
+    const host = globalThis as { byName?: () => Map<string, string[]>; compute?: () => string[] };
+    Object.assign(host, { byName, compute });
+    onTestFinished(() => {
+      delete host.byName;
+      delete host.compute;
+    });
+    nextSession();
+    byName();
+    load('globalThis.byName().getOrInsertComputed("home", globalThis.compute).push("p");');
+    expect(compute).toHaveBeenCalledTimes(1);
+    byName().get('home')!.push('mine');
+    nextSession();
+    expect([...byName()]).toEqual([['home', ['p']]]);
+  });
+
   it('is a copy of its own in every session, as deep as arrays, plain objects and Map values go', () => {
     const { handlers, registry, config } = store();
     nextSession();
