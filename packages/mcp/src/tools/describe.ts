@@ -18,6 +18,7 @@ import type {
   RunReport,
 } from '@variance-authority/report';
 import { describePresentation } from '../presentation.js';
+import { imagePaths } from './images.js';
 import { subjectOf, unobserved } from './subject.js';
 import type { Tool } from './tool.js';
 
@@ -171,10 +172,7 @@ export const describe: Tool = {
     if (observation.images !== undefined) {
       lines.push(
         '',
-        'images: ' +
-          Object.entries(observation.images)
-            .map(([kind, path]) => `${kind}=${path}`)
-            .join(' '),
+        `images: ${imagePaths(observation.images)}`,
       );
     }
 

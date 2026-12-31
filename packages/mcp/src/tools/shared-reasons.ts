@@ -12,16 +12,29 @@ import { byReason } from '@variance-authority/report';
  * — a count alone leaves an agent unable to act on any one of them — but the
  * sentence is read once. The fold is `byReason`, shared with the
  * pull-request docket; the lines are this answer's.
+ *
+ * A subject's `images` are its own whatever reason it shares, so they go on a
+ * line under it.
  */
 export function oncePerReason(
-  lines: readonly { readonly label: string; readonly subject: string; readonly because: string }[],
+  lines: readonly {
+    readonly label: string;
+    readonly subject: string;
+    readonly because: string;
+    readonly images: string;
+  }[],
 ): readonly string[] {
-  return byReason(lines).flatMap(({ label, because, subjects }) =>
+  const listed = lines.map(({ label, because, subject, images }) => ({ label, because, subject: { subject, images } }));
+  return byReason(listed).flatMap(({ label, because, subjects }) =>
     subjects.length === 1
-      ? [`[${label}] ${subjects[0]}: ${because}`]
+      ? [`[${label}] ${subjects[0]!.subject}: ${because}`, ...under('    ', subjects[0]!.images)]
       : [
           `[${label}] ${subjects.length} subjects: ${because}`,
-          ...subjects.map((subject) => `    ${subject}`),
+          ...subjects.flatMap(({ subject, images }) => [`    ${subject}`, ...under('      ', images)]),
         ],
   );
+}
+
+function under(indent: string, images: string): readonly string[] {
+  return images === '' ? [] : [`${indent}${images}`];
 }

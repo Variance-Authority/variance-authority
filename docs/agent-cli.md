@@ -179,8 +179,11 @@ rendered by playwright-chromium (chromium@151.0.7922.34, darwin/arm64, 1x)
 names of 3 subject(s) written down over 8 field(s); `variance_locate {query}` finds a subject from a description
 
 [changed] card/summary — Button: 3,402 pixels differ across 1 strong region in Button, and 1 faint region, 1 changed in shape and 1 only in colour
+    change=images/card%2Fsummary.change.png diff=images/card%2Fsummary.diff.png before=images/card%2Fsummary.before.webp
 [changed] card/compact — Button: 2,825 pixels differ across 1 region in Button, its shape changed
+    change=images/card%2Fcompact.change.png diff=images/card%2Fcompact.diff.png before=images/card%2Fcompact.before.webp
 [changed] badge/standalone — Badge: 1,017 pixels differ across 1 region in Badge, only its colour changed
+    change=images/badge%2Fstandalone.change.png diff=images/badge%2Fstandalone.diff.png before=images/badge%2Fstandalone.before.webp
 
 coverage: every planned subject was observed.
 findings: none in 3 inspected subject(s).

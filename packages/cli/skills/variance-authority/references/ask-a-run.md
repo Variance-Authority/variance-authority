@@ -43,12 +43,19 @@ rendered by playwright-chromium (chromium@151.0.7922.34, darwin/arm64, 1x)
 observed everything — the execution index stands at 30783c2f…, 7 file(s) differ from it; `variance run --since 30783c2f…` observes only what those reach
 
 [changed] card/summary — Button: 3,402 pixels differ across 1 strong region in Button, and 1 faint region, 1 changed in shape and 1 only in colour
+    change=images/card%2Fsummary.change.png diff=images/card%2Fsummary.diff.png before=images/card%2Fsummary.before.webp
 [changed] card/compact — Button: 2,825 pixels differ across 1 region in Button, its shape changed
+    change=images/card%2Fcompact.change.png diff=images/card%2Fcompact.diff.png before=images/card%2Fcompact.before.webp
 [changed] badge/standalone — Badge: 1,017 pixels differ across 1 region in Badge, only its colour changed
+    change=images/badge%2Fstandalone.change.png diff=images/badge%2Fstandalone.diff.png before=images/badge%2Fstandalone.before.webp
 
 coverage: every planned subject was observed.
 findings: none in 3 inspected subject(s).
 ```
+
+The line under a changed subject says where its pictures are, relative to the
+report. [Show them](#show-the-pictures-before-you-ask-for-an-accept) before
+asking anybody to accept.
 
 A **faint** region is one whose pixels all differ by less than threshold 0.2,
 Playwright's default, and hold no inserted row: a repaint by a few colour levels. A
@@ -165,6 +172,26 @@ pictures and the rule before relying on it. A CLI run can exit `0` with
 a `new` subject still awaiting review. Check for failed observations,
 unabsorbed instability, error diagnostics and missing `notObserved`
 before calling the run complete.
+
+### Show the pictures before you ask for an accept
+
+Whoever approves a render has to have seen it. For each subject you propose,
+open or attach the files themselves, in this order, and only then ask:
+
+1. `after`: what this run rendered, whole. This is the image an accept
+   promotes, so name it as what is being approved.
+2. `before`: the approved original it was compared against.
+3. `change`: a map of where the two differ, not the design. It draws
+   only the largest regions, and the reason on the console line counts them all.
+   Striped filler stands opposite rows only one side has, and a blue arrow runs
+   beside rows that only moved.
+
+`diff` is the raw pixel difference: use it when there is no `change`.
+
+A `new` subject has no `before`: say there is nothing to compare against, show
+`after`, and say that accepting it sets the starting point later runs are
+compared with. `variance accept <subject>…` accepts only the subjects it names
+and leaves the others as they are.
 
 ## `ask diff` has two subjects
 

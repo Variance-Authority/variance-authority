@@ -169,6 +169,19 @@ If a region includes a component and source line, inspect the declaration
 and the inputs of that instance. If the region has only coordinates, check
 what the capture and build supplied before attributing it to a component.
 
+The images need no pull request comment. The run writes them into its images
+directory, `images/` beside the report unless your config names another, and the
+console line of a changed subject gives the path of its change sheet, its diff
+and the approved image it was compared against. Beside them, the file ending in
+`.after.png` is what this run rendered, and what an accept makes the new
+[baseline](placement.md). A new subject has only that one. In CI, the action's
+[`report-page`](placement.md#the-whole-job) uploads one page with the images in it, and the
+files themselves are there when your workflow uploads that directory. With a
+`directory` store, the approved images are also under the store's `root`.
+
+Accept the ones you have looked at by name. `variance accept <subject>…` takes
+only the subjects you list, and the rest stay changed or new.
+
 [From a pixel to a line](attribution.md)
 
 ## 4. Explain what the line does not
