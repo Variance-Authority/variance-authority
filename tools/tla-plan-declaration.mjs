@@ -143,8 +143,11 @@ export function declaration(file) {
   if (!plan || !Array.isArray(plan.replays) || plan.replays.length === 0 || !configLines(plan.config) || !Array.isArray(plan.checks)) {
     throw new Error(`${file}: expected a model, replay files, config lines, and checks`);
   }
-  const model = planPath(plan.model);
-  if (extname(model) !== '.tla' || !statSync(model).isFile()) throw new Error(`${file}: expected a .tla model file`);
+  const [model, ...instances] = [plan.model, ...plan.instances ?? []].map((one) => {
+    const path = planPath(one);
+    if (extname(path) !== '.tla' || !statSync(path).isFile()) throw new Error(`${file}: expected a .tla model file`);
+    return path;
+  });
   const replays = plan.replays.map((replay) => {
     const path = planPath(replay);
     if (!statSync(path).isFile()) throw new Error(`${file}: expected a replay file at ${replay}`);
@@ -179,5 +182,5 @@ export function declaration(file) {
     throw new Error(`${file}: no wrong policy is refuted by ${contractLaws.join(' or ')}, so the mapping onto the contract is untested`);
   }
   witnessed(file, plan.checks, replays);
-  return { ...plan, path: file, model, replays, promises: promisesOf(file, model, plan) };
+  return { ...plan, path: file, model, instances, replays, promises: promisesOf(file, model, plan) };
 }

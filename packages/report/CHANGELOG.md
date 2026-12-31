@@ -1,5 +1,17 @@
 # @variance-authority/report
 
+## 0.43.0
+
+### Patch Changes
+
+- b5a230c: The HTML report lists the components that changed in each subject, with every changed style property and its values before and after.
+- de143b0: A subject whose region list the run cut short no longer counts as settled by a shape, since `variance accept --shape` refuses it. The HTML report, the pull request comment, `variance ask changes` and `variance adjudicate` leave it out of the count, and offer the command only when the shape settles another subject. The first three say that the run did not record every region there. A `Change` from `clusterChanges` lists such subjects in `cut`, and those where something else moved in `mixed`; `NOT_WHOLE` holds the words for both reasons.
+- 78fb941: When `variance accept` would refuse a change, because it did not reproduce when rendered by itself, its two readings disagreed, or the run kept no image or record of it, nothing offers to accept it. The HTML report, the pull request comment, `variance ask changes`, the MCP tool `variance_changes` and `variance adjudicate` print `variance accept --shape` only for a shape that settles a subject `accept` would take, and count only those subjects as settled. The report's list of commands for a subject leaves out `variance accept` where it would refuse. A `Change` from `clusterChanges` lists such subjects in `refused`, and `NOT_WHOLE.refused` holds the words for the reason.
+- bf169cd: The first line of `variance adjudicate` names what the run found. It says "Every declared edit landed" only when the run saw every declared edit, and it mentions an undeclared change only when there is one. An edit the run could not check, an edit that changed more subjects than declared, and a changed subject that no claim could be checked against each have their own words. The verdict, the exit code and the lines below are the same.
+- e0124a0: A changed subject names each element that was added or removed, such as `heading "Your profile" removed`, in `variance report`, its HTML page and the pull request comment.
+- a6f96aa: A changed region that no component owns is no longer labelled `collateral`. On a page with no components, every change had that label, as if an edit elsewhere had caused it. The report page, `ask describe`, `ask changes`, the changelog and the review app now show such a change with its place, size and shape, and no label.
+- 0acc962: The line `variance adjudicate` prints for an undeclared change no longer ends "it was displaced rather than edited". It printed that for every change with no recorded cause, including a change that resolved to no component and a run that computed no causes. The component, the number of subjects, the pixels and what the change settles are still there.
+
 ## 0.42.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

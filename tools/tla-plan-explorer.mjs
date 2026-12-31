@@ -1,11 +1,14 @@
+/// <depends path="./tla2tools.jar" />
+/// <depends path="./tla-test-plans/evidence/EvidenceClaims.tla" />
 import { execFile } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { basename, dirname, join, relative, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { canonicalize } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { contractLaws, declaration, planPath, unlinked } from './tla-plan-declaration.mjs';
+import { INTEGRATION_CORES } from './slices.mjs';
+import { contractLaws, declaration, planPath } from './tla-plan-declaration.mjs';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
 const contract = 'EvidenceClaims.tla';
@@ -42,6 +45,12 @@ export function casesFrom(output, label, expected) {
   return Buffer.from(`${JSON.stringify(cases, null, 2)}\n`);
 }
 
+/** The modules TLC read out of `directory`. The ones it carries itself are in its jar, and the contract is a copy. */
+export function modulesRead(output, directory) {
+  return output.split(/\r?\n/).flatMap((line) => /^Parsing file (.+\.tla)$/.exec(line)?.[1] ?? [])
+    .filter((file) => file.startsWith(`${directory}${sep}`));
+}
+
 /**
  * The module TLC runs: the plan's model, held to the evidence contract.
  *
@@ -64,7 +73,7 @@ function heldToContract(model) {
 /** One TLC process, to its exit: an exit code other than 0 is an answer, and a process that did not run is not. */
 function tlc(java, args, directory) {
   return new Promise((done) => {
-    // Fail the check if a model stops converging instead of tying up the rules job.
+    // Fail the check if a model stops converging instead of tying up its shard.
     execFile(java, args, { cwd: directory, encoding: 'utf8', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
       done({ error: typeof error?.code === 'string' ? error : undefined, status: error === null ? 0 : error.code ?? error.signal, stdout, stderr });
     });
@@ -83,22 +92,24 @@ async function runCheck(java, directory, plan, check, index) {
     '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, 'Held.tla',
   ], directory);
   if (run.error) throw new Error(`${label}: could not run TLC: ${run.error.message}`);
+  const modules = modulesRead(run.stdout, dirname(plan.model));
   const fail = (why) => new Error(`${label}: ${why}\n${run.stdout}${run.stderr}`);
+  // Said in TLC's own words, so a build that says it differently fails here and not by reporting no model.
+  if ([0, 12].includes(run.status) && !modules.includes(plan.model)) throw fail(`TLC does not say it read ${plan.model}`);
   if (check.violates !== undefined) {
     const expected = `Error: Invariant ${check.violates} is violated.`;
     if (run.status !== 12 || !run.stdout.split(/\r?\n/).includes(expected)) throw fail(`expected TLC to refute ${check.violates}`);
     console.log(`${label}: TLC refuted ${check.violates}`);
-    return;
+    return { modules };
   }
   if (run.status !== 0) throw fail(`TLC exited with ${run.status}`);
   const states = /\b([\d,]+) distinct states found, 0 states left on queue\b/.exec(run.stdout)?.[1];
   if (!states || !run.stdout.includes('Model checking completed. No error has been found.')) throw fail('TLC did not complete exploration');
   if (Number(states.replaceAll(',', '')) === 0) throw fail('TLC found no reachable states');
   console.log(`${label}: TLC explored ${states} distinct states, all of them refining EvidenceClaims`);
-  if (check.cases !== undefined) {
-    const expected = check.cases.count ?? Number(states.replaceAll(',', '')) - check.cases.statesWithoutCases;
-    return casesFrom(run.stdout, label, expected);
-  }
+  if (check.cases === undefined) return { modules };
+  const expected = check.cases.count ?? Number(states.replaceAll(',', '')) - check.cases.statesWithoutCases;
+  return { modules, cases: casesFrom(run.stdout, label, expected) };
 }
 
 /** Where a plan's checks run: the module TLC is given and the contract it is held to. */
@@ -111,18 +122,18 @@ function workspace(plan, root, index) {
   return directory;
 }
 
-/** Every check of every plan, a process each and as many at once as the machine has cores. */
-async function verify(java, plans) {
+/** Every check of every plan, a process each and `atOnce` of them at a time: the cases they wrote, and the modules they read. */
+export async function explore(java, plans, atOnce) {
   const root = mkdtempSync(join(tmpdir(), 'variance-tla-plan-'));
-  const artifacts = new Map();
+  const runs = new Map();
   try {
     const checks = plans.flatMap((plan, at) => {
       const directory = workspace(plan, root, at);
       return plan.checks.map((check, index) => ({ plan, check, index, directory }));
     });
     const waiting = checks.values();
-    const settled = await Promise.allSettled(Array.from({ length: availableParallelism() }, async () => {
-      for (const one of waiting) artifacts.set(one.check, await runCheck(java, one.directory, one.plan, one.check, one.index));
+    const settled = await Promise.allSettled(Array.from({ length: atOnce }, async () => {
+      for (const one of waiting) runs.set(one.check, await runCheck(java, one.directory, one.plan, one.check, one.index));
     }));
     const failed = settled.filter(({ status }) => status === 'rejected');
     if (failed.length > 0) throw new Error(failed.map(({ reason }) => reason.message).join('\n'));
@@ -131,31 +142,33 @@ async function verify(java, plans) {
   }
   const snapshots = new Map();
   for (const check of plans.flatMap((plan) => plan.checks)) {
-    const artifact = artifacts.get(check);
-    if (artifact === undefined) continue;
+    const { cases } = runs.get(check);
+    if (cases === undefined) continue;
     const file = planPath(check.cases.file);
     if (snapshots.has(file)) throw new Error(`${check.cases.file}: only one check can declare these cases`);
-    snapshots.set(file, artifact);
+    snapshots.set(file, cases);
   }
-  return snapshots;
-}
-
-export async function explore(script, args) {
-  const { values, positionals } = parseArgs({
-    args,
-    options: { java: { type: 'string' } },
-    allowPositionals: true,
-  });
-  if (!values.java || positionals.length === 0) {
-    throw new Error(`Usage: node tools/${script} --java <command> <declaration.json>...`);
-  }
-  const java = /[/\\]/.test(values.java) ? resolve(values.java) : values.java;
-  const plans = positionals.map(declaration);
-  for (const line of unlinked(plans.map((plan) => plan.promises))) console.warn(line);
-  const snapshots = await verify(java, plans);
   const inputs = new Set([tlcJar, ...plans.map((plan) => planPath(plan.path))]);
   for (const file of snapshots.keys()) {
     if (inputs.has(file)) throw new Error(`${relative(process.cwd(), file)}: a fixture cannot replace a proof input`);
   }
-  return snapshots;
+  return { snapshots, modules: [...runs.values()].flatMap((run) => run.modules) };
+}
+
+/**
+ * Explores the plan beside a test file: `shard-fold.json` for `shard-fold.integration.test.ts`.
+ *
+ * Answers where the two have come apart. `stale` holds the case files that are not what the model
+ * wrote, which `tla-plan-regenerate.mjs` writes again. `undeclared` holds the models TLC read that
+ * the plan does not list under `instances`; `tla-plan-reach.check.ts` holds the test to that list.
+ */
+export async function explored(url) {
+  const plan = declaration(relative(process.cwd(), fileURLToPath(url).replace(/\.integration\.test\.ts$/, '.json')));
+  // Other test files run beside this one, so it takes the cores of one worker.
+  const { snapshots, modules } = await explore('java', [plan], Math.min(INTEGRATION_CORES, availableParallelism()));
+  const shown = (files) => [...new Set(files)].map((file) => relative(process.cwd(), file)).sort(codeUnitOrder);
+  return {
+    stale: shown([...snapshots].filter(([cases, written]) => !readFileSync(cases).equals(written)).map(([cases]) => cases)),
+    undeclared: shown(modules.filter((file) => file !== plan.model && !plan.instances.includes(file))),
+  };
 }

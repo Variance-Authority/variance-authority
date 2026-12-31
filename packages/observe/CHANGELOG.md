@@ -1,5 +1,11 @@
 # @variance-authority/observe
 
+## 0.43.0
+
+### Patch Changes
+
+- e0124a0: A changed subject names each element that was added or removed, such as `heading "Your profile" removed`, in `variance report`, its HTML page and the pull request comment.
+
 ## 0.42.0
 
 ### Patch Changes

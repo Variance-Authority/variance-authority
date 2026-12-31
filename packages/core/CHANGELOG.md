@@ -1,5 +1,17 @@
 # @variance-authority/core
 
+## 0.43.0
+
+### Minor Changes
+
+- 57c2b69: A capture's waits for the framework that rendered the page, its reasons to refuse and its readers are one `FrameworkAdapter`, and `frameworks()` joins several. `reactAdapter()` is React's. `arrivalRefusal()` in `core` says when a page that is, or is not, still loading must be refused.
+- 986949b: `variance trial` shows what test selection would have skipped on pull requests that ran every test. `variance trial report` names each failure selection would have missed and how high the miss rate can still be. `variance trial run -- <test command>` runs every test and keeps what the report reads, and the review action uploads it.
+
+### Patch Changes
+
+- ff3887b: A `<style>` or `<script>` element inside a subject is no longer read as words on the page, with a label or without one: neither it nor anything in it is a term or a landmark in the report's lexicon, and it is not named among the elements a component gained or lost. A control that holds one is no longer reported as `label-mismatch` because of its text. An edit to it is still reported as a change.
+- e0124a0: A changed subject names each element that was added or removed, such as `heading "Your profile" removed`, in `variance report`, its HTML page and the pull request comment.
+
 ## 0.42.0
 
 ### Minor Changes

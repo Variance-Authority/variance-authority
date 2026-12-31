@@ -1,5 +1,11 @@
 # @variance-authority/vitest-browser
 
+## 0.43.0
+
+### Patch Changes
+
+- 57c2b69: A capture's waits for the framework that rendered the page, its reasons to refuse and its readers are one `FrameworkAdapter`, and `frameworks()` joins several. `reactAdapter()` is React's. `arrivalRefusal()` in `core` says when a page that is, or is not, still loading must be refused.
+
 ## 0.42.0
 
 ### Patch Changes
