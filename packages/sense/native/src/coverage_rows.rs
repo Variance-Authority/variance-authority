@@ -15,8 +15,12 @@
 // compass: variance-authority.reach.crossings
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::ops::Range;
 
+use rustc_hash::FxHashMap;
+
+use crate::journey::case_layer_landing::{region_address, Address};
 use crate::journey_columns::{self, Decoded};
 use crate::case_shard::strings;
 use crate::crossing_sets::decode_set;
@@ -31,7 +35,7 @@ pub(crate) const NO_LINE: u32 = 0;
 /// with: `WITHOUT_COVERAGE` in `distill-native.ts` reads it as
 /// `RecordWithoutCoverage`, as `openTestCoverage` throws for the same record.
 pub(crate) const WITHOUT_COVERAGE: &str = "the record holds no coverage rows";
-const COLUMNS: [&str; 14] = [
+const COLUMNS: [&str; 16] = [
     "strings.blob",
     "strings.off",
     "tests.path",
@@ -40,6 +44,8 @@ const COLUMNS: [&str; 14] = [
     "modules.instrumented",
     "modules.blocks",
     "blocks.kind",
+    "blocks.name",
+    "blocks.path",
     "blocks.start",
     "blocks.end",
     "blocks.source",
@@ -57,6 +63,8 @@ pub(crate) struct CoverageRows {
     instrumented: Vec<u32>,
     bounds: Vec<u32>,
     kind: Vec<u32>,
+    name: Vec<u32>,
+    path: Vec<u32>,
     start: Vec<u32>,
     end: Vec<u32>,
     source: Vec<u32>,
@@ -93,7 +101,7 @@ impl CoverageRows {
         if rows.instrumented.len() != rows.module_path.len() || rows.bounds.len() != rows.module_path.len() + 1 {
             return Err("coverage module columns disagree".to_owned());
         }
-        if [rows.start.len(), rows.end.len(), rows.source.len(), rows.loaded_set.len()].iter().any(|length| *length != blocks) {
+        if [rows.name.len(), rows.path.len(), rows.start.len(), rows.end.len(), rows.source.len(), rows.loaded_set.len()].iter().any(|length| *length != blocks) {
             return Err("coverage block columns disagree".to_owned());
         }
         in_order(&rows.start, &rows.end)?;
@@ -113,6 +121,8 @@ impl CoverageRows {
             instrumented: decoded.values("modules.instrumented")?,
             bounds: decoded.words("modules.blocks")?,
             kind: decoded.values("blocks.kind")?,
+            name: decoded.words("blocks.name")?,
+            path: decoded.words("blocks.path")?,
             start: decoded.words("blocks.start")?,
             end: decoded.words("blocks.end")?,
             source: decoded.values("blocks.source")?,
@@ -218,16 +228,18 @@ impl CoverageRows {
         self.loaders_over(self.rows_of(file)?)
     }
 
-    /// The test rows that loaded each region of `rows` of one kind and lines, `(kind, start, end)`, over every
+    /// The test rows that loaded each region of `rows`, by its [`Address`], over every
     /// build as [`CoverageRows::loaders_over`] reads them: a region's own loaded set, which a module region's
     /// stands in for only where it is empty. Sorted, each once; a region whose set is empty is absent.
-    pub fn region_loaders(&self, rows: Range<usize>) -> Result<std::collections::HashMap<(u32, u32, u32), Vec<u32>>, String> {
-        let mut by: std::collections::HashMap<(u32, u32, u32), Vec<u32>> = std::collections::HashMap::new();
+    pub fn region_loaders(&self, rows: Range<usize>) -> Result<HashMap<Address, Vec<u32>>, String> {
+        let mut by: HashMap<Address, Vec<u32>> = HashMap::new();
         for module in rows {
+            let mut seen = FxHashMap::default();
             for block in self.blocks(module)? {
+                let address = region_address(self.text(self.name[block])?, self.text(self.path[block])?, &mut seen);
                 let loaded = self.loaded_by(block)?;
                 if !loaded.is_empty() {
-                    by.entry((self.kind[block], self.start[block], self.end[block])).or_default().extend(loaded);
+                    by.entry(address).or_default().extend(loaded);
                 }
             }
         }
