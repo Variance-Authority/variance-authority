@@ -15,7 +15,7 @@ import { addressKey } from './carried-rows.js';
 import { regionAddresses } from './case-motion.js';
 import type { CountedSuite } from './coverage-count.js';
 import { withoutTests } from './coverage-owner.js';
-import { moduleWrites, type ModuleWrite, type RecordOfRows } from './region-effects.js';
+import { moduleWrites, unreadFiles, type ModuleWrite, type RecordOfRows } from './region-effects.js';
 
 /** One write a function makes to a binding of its module. */
 export interface StateWrite {
@@ -58,7 +58,7 @@ export function moduleState(root: string, suites: readonly CountedSuite[], recor
       }
       const held = new Set(regionAddresses(blocks).map(([address]) => address));
       if (found.length > 0 && !found.some(({ address }) => held.has(address))) {
-        unread.set(file, 'the record holds none of the functions that write');
+        unread.set(file, 'the record holds none of its functions that write');
         continue;
       }
       // Two suites may have run two texts of a file, so a write is joined by its function and its place in it, never by its line.
@@ -77,6 +77,6 @@ export function moduleState(root: string, suites: readonly CountedSuite[], recor
     bindings: [...bindings.values()]
       .map((binding): StateBinding => ({ ...binding, writes: [...binding.writes.values()].sort((left, right) => left.line - right.line) }))
       .sort((left, right) => codeUnitOrder(left.file, right.file) || left.line - right.line),
-    unread: [...unread].map(([file, why]) => ({ file, why })).sort((left, right) => codeUnitOrder(left.file, right.file)),
+    unread: unreadFiles(unread),
   };
 }

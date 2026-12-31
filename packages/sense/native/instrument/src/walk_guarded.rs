@@ -93,8 +93,8 @@ pub trait Tests<'a> {
     fn left(&mut self) {}
     /// A member written, deleted or updated.
     fn writes(&mut self, _member: &MemberExpression<'a>) {}
-    /// A method that changes an array's length, called on `object`.
-    fn mutating_call(&mut self, _object: &Expression<'a>, _length: bool) {}
+    /// The method a call names, called on `object`, whatever it does.
+    fn calls(&mut self, _object: &Expression<'a>, _method: &str) {}
     /// What a `new` constructs, or a decorator: a member read there is the callee's, which nothing may stand in for,
     /// since `new f().C` and `@f().d` read another member than `new o.C` and `@o.d`.
     fn constructs(&mut self, _callee: (u32, u32)) {}
@@ -337,7 +337,8 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     }
 
     fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
-        if let Some(member) = it.as_member_expression() {
+        // `(o.p as T) = v` writes `o.p` too.
+        if let Some(member) = it.as_member_expression().or_else(|| bare(it.get_expression()?).as_member_expression()) {
             self.tests.writes(member);
         }
         walk::walk_simple_assignment_target(self, it);
@@ -348,9 +349,7 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
             self.optional(&it.callee, it.span.start);
         }
         if let Some((object, method)) = method_of(&it.callee) {
-            if MUTATING.contains(&method) || REORDERING.contains(&method) {
-                self.tests.mutating_call(object, MUTATING.contains(&method));
-            }
+            self.tests.calls(object, method);
         }
         walk::walk_call_expression(self, it);
     }

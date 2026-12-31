@@ -34,7 +34,7 @@ export function reset(): void {
 }
 `;
 
-const UNSEEN = 'not seen: a value changed through another name or by a function it was handed to, and a method called on anything but a variable declared as an array, a Map, a Set, a WeakMap or a WeakSet';
+const UNSEEN = 'not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet';
 
 async function ask(argv: readonly string[]) {
   let out = '';
@@ -109,7 +109,7 @@ describe('coverage --module-state', () => {
           { file: 'src/cart.ts', name: 'last', line: 5, writes: [{ line: 10, kind: 'member' }] },
         ],
         unread: [
-          { file: 'src/moved.ts', why: 'the record holds none of the functions that write' },
+          { file: 'src/moved.ts', why: 'the record holds none of its functions that write' },
           { file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' },
         ],
       },

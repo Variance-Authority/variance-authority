@@ -55,7 +55,7 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, path_of, spelled_literal, symbol_of, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
+use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, path_of, spelled_literal, symbol_of, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed, MUTATING, REORDERING};
 
 use crate::read::Lines;
 use crate::block_owner::innermost_function;
@@ -477,8 +477,9 @@ impl<'a> Tests<'a> for Guards<'_> {
         }
     }
 
-    fn mutating_call(&mut self, object: &Expression<'a>, length: bool) {
-        if let Some(symbol) = self.param(object) {
+    fn calls(&mut self, object: &Expression<'a>, method: &str) {
+        let length = MUTATING.contains(&method);
+        if let Some(symbol) = self.param(object).filter(|_| length || REORDERING.contains(&method)) {
             if length {
                 self.mutated.insert(symbol);
             }

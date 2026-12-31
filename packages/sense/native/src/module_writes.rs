@@ -16,11 +16,11 @@
 use napi_derive::napi;
 use oxc_ast::ast::*;
 use oxc_ast::AstKind;
-use oxc_ast_visit::{walk, Visit};
+use oxc_ast_visit::Visit;
 use oxc_semantic::{AstNodes, Scoping};
 use oxc_span::GetSpan;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
-use variance_sense_instrument::native::{method_of, symbol_of, MUTATING, REORDERING};
+use variance_sense_instrument::native::{bare, symbol_of, Sites, Subject, Tests, MUTATING, REORDERING};
 
 use crate::block_owner::innermost_function;
 use crate::module_shape::Lines;
@@ -93,9 +93,18 @@ pub(crate) struct Written {
 
 /// Every change `program` makes to its own top-level bindings, wherever it is written.
 pub(crate) fn written(program: &Program, scoping: &Scoping, nodes: &AstNodes) -> Vec<Written> {
-    let mut visit = Writes { scoping, nodes, found: Vec::new() };
-    visit.visit_program(program);
-    visit.found
+    let mut writes = Writes { scoping, nodes, found: Vec::new() };
+    for symbol in scoping.iter_bindings_in(scoping.root_scope_id()).filter(|symbol| own(scoping, *symbol)) {
+        let assigned = scoping.get_resolved_references(symbol).filter(|reference| reference.is_write());
+        writes.found.extend(assigned.map(|reference| Written { at: nodes.kind(reference.node_id()).span().start, symbol, change: Change::Assign }));
+    }
+    Sites::new(&mut writes).visit_program(program);
+    writes.found
+}
+
+/// Whether this module declares `symbol` at its top level: an import is another module's.
+fn own(scoping: &Scoping, symbol: SymbolId) -> bool {
+    scoping.symbol_scope_id(symbol) == scoping.root_scope_id() && !scoping.symbol_flags(symbol).contains(SymbolFlags::Import)
 }
 
 struct Writes<'s, 'a> {
@@ -105,27 +114,8 @@ struct Writes<'s, 'a> {
 }
 
 impl Writes<'_, '_> {
-    /// The binding `it` names, when this module declares it at its top level: an import is another module's.
     fn module_level(&self, it: &IdentifierReference) -> Option<SymbolId> {
-        let symbol = symbol_of(self.scoping, it)?;
-        (self.scoping.symbol_scope_id(symbol) == self.scoping.root_scope_id() && !self.scoping.symbol_flags(symbol).contains(SymbolFlags::Import)).then_some(symbol)
-    }
-
-    /// A write to a member: counted when the member's root names a binding of this module's own.
-    fn member(&mut self, target: Option<&MemberExpression>, at: u32) {
-        let Some(mut object) = target.map(MemberExpression::object) else { return };
-        loop {
-            match object.get_inner_expression() {
-                Expression::Identifier(it) => {
-                    self.found.extend(self.module_level(it).map(|symbol| Written { at, symbol, change: Change::Member }));
-                    return;
-                }
-                inner => match inner.as_member_expression() {
-                    Some(member) => object = member.object(),
-                    None => return,
-                },
-            }
-        }
+        symbol_of(self.scoping, it).filter(|symbol| own(self.scoping, *symbol))
     }
 
     /// Whether `method` changes the collection `symbol` is initialised with; never when it is made of anything else.
@@ -151,37 +141,26 @@ impl Writes<'_, '_> {
     }
 }
 
-impl<'a> Visit<'a> for Writes<'_, '_> {
-    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
-        if it.reference_id.get().is_some_and(|id| self.scoping.get_reference(id).flags().is_write()) {
-            self.found.extend(self.module_level(it).map(|symbol| Written { at: it.span.start, symbol, change: Change::Assign }));
+impl<'a> Tests<'a> for Writes<'_, '_> {
+    fn tested(&mut self, _: &Expression<'a>, _: Subject, _: &'static str, _: Option<&'static str>, _: Option<&Expression<'a>>, _: u32) {}
+
+    /// Counted, at any depth, when the member's root names a binding of this module's own.
+    fn writes(&mut self, member: &MemberExpression<'a>) {
+        let mut object = bare(member.object());
+        while let Some(outer) = object.as_member_expression() {
+            object = bare(outer.object());
+        }
+        if let Expression::Identifier(it) = object {
+            self.found.extend(self.module_level(it).map(|symbol| Written { at: member.span().start, symbol, change: Change::Member }));
         }
     }
 
-    /// The target of an assignment or an update, and each one a pattern or the head of a loop holds.
-    fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
-        let member = it.as_member_expression().or_else(|| it.get_expression()?.get_inner_expression().as_member_expression());
-        self.member(member, it.span().start);
-        walk::walk_simple_assignment_target(self, it);
-    }
-
-    fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
-        if it.operator == UnaryOperator::Delete {
-            self.member(it.argument.get_inner_expression().as_member_expression(), it.span.start);
+    fn calls(&mut self, object: &Expression<'a>, method: &str) {
+        let Expression::Identifier(name) = bare(object) else { return };
+        if let Some(symbol) = self.module_level(name).filter(|symbol| self.changes(*symbol, method)) {
+            // A chain is written over lines, so the change is where its method is named.
+            self.found.push(Written { at: object.span().end, symbol, change: Change::Method(method.to_owned()) });
         }
-        walk::walk_unary_expression(self, it);
-    }
-
-    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
-        if let Some((object, method)) = method_of(&it.callee) {
-            if let Expression::Identifier(name) = object.get_inner_expression() {
-                if let Some(symbol) = self.module_level(name).filter(|symbol| self.changes(*symbol, method)) {
-                    // A chain is written over lines, so the change is where its method is named.
-                    self.found.push(Written { at: object.span().end, symbol, change: Change::Method(method.to_owned()) });
-                }
-            }
-        }
-        walk::walk_call_expression(self, it);
     }
 }
 

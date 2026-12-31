@@ -1951,14 +1951,15 @@ module state that functions write: 2 in 1 file
   at               name    writes
   src/cart.ts:3    total   assigned 7
   src/cart.ts:4    prices  set 8, clear 12
-  not seen: a value changed through another name or by a function it was handed to, and a method called on anything but a variable declared as an array, a Map, a Set, a WeakMap or a WeakSet
+  not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet
 ```
 
 A write is an assignment, a change of a member, or a call of a method that
 changes an array, a `Map`, a `Set`, a `WeakMap` or a `WeakSet`, each with its
 line. The method counts only on a variable declared with that collection. What
-the top level of a module writes is not listed, and neither is a write by a
-function that is not in the record. `--format json` lists every variable under `moduleState`.
+a module writes outside any function is not listed, and neither is a write by a
+function that is not in the record or in a test file; a module whose record holds none of the
+functions that write is named as not read. `--format json` lists every variable under `moduleState`.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that

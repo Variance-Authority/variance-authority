@@ -13,6 +13,7 @@
  * `grow` says its effects were not read.
  */
 
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { extname, isAbsolute } from 'node:path';
 import { append } from '@variance-authority/core/append';
 import { readTexts } from '../checkout-texts.js';
@@ -133,6 +134,11 @@ export function loadSites(root: string, asked: ReadonlyMap<string, RecordOfRows 
   const read = native()?.loadSites;
   if (read === undefined) throw new Error(`reading what a module runs as it loads requires the Sense native addon: ${whyAbsent('loadSites')}`);
   return everyFile(asked, readEach(root, asked, read));
+}
+
+/** Each file that was not read, with why, by file. */
+export function unreadFiles(unread: ReadonlyMap<string, string>): readonly { readonly file: string; readonly why: string }[] {
+  return [...unread].map(([file, why]) => ({ file, why })).sort((left, right) => codeUnitOrder(left.file, right.file));
 }
 
 /** `answers`, with why for each file of `asked` it does not hold. */
