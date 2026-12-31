@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHANGED, reportHtml, reportOf } from './report-html-fixture.js';
-
-/** The card of the one subject in {@link CHANGED}, without the rest of the page. */
-function card(over: object = {}): string {
-  const html = reportHtml(reportOf({ observations: [{ ...CHANGED, ...over }] }));
-  return /<article class="subject".*?<\/article>/s.exec(html)![0];
-}
+import { card } from './report-html-fixture.js';
 
 /** What a reader sees on the row of one component, its markup left out. */
 function row(html: string, component: string): string | undefined {

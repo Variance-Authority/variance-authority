@@ -50,3 +50,9 @@ export const CHANGED = {
     diff: 'images/toggle.diff.png',
   },
 };
+
+/** The card of the one subject in {@link CHANGED}, without the rest of the page. */
+export function card(over: object = {}): string {
+  const html = reportHtml(reportOf({ observations: [{ ...CHANGED, ...over }] }));
+  return /<article class="subject".*?<\/article>/s.exec(html)![0];
+}
