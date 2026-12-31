@@ -1,6 +1,6 @@
 ---
 name: extreme-rust
-description: Design, tune or audit Rust hot paths when throughput, latency or memory traffic matters for parsing, search, indexing, storage or moving records.
+description: Design, tune or audit Rust hot paths when throughput, latency, peak memory or growth with repository size matters for parsing, search, indexing, storage or moving records.
 ---
 # Extreme Rust
 
@@ -35,4 +35,4 @@ Take the first step that can meet the target, and measure again before the next:
 
 Use the [measurement guide](references/measurement.md) for profiling, peak memory, compiler experiments and the results ledger. Consult the [safety guide](references/safety.md) when changing unsafe code, target-feature dispatch, concurrency or input validation. The [bibliography](references/sources.md) is optional further reading.
 
-Keep a candidate when it meets the workload objective and passes the oracle. Before keeping it, run the hostile journeys that share its code, not only the one it was built for. Re-profile after a win. Stop at the agreed budget, a measured ceiling or the experiment limit. Report workload, machine, baseline and candidate distributions, memory cost, correctness checks and remaining bottleneck. If the target is unavailable, give the reproducible comparison and mark its result unmeasured.
+Keep a candidate when it meets the workload objective and passes the oracle. Before keeping it, run the hostile journeys whose code or data it changes, not only the one it was built for; a local tune may need one or two. Re-profile after a win. Stop at the agreed budget, a measured ceiling or the experiment limit. Report workload, machine, baseline and candidate distributions, memory cost, correctness checks and remaining bottleneck. If the target is unavailable, give the reproducible comparison and mark its result unmeasured.

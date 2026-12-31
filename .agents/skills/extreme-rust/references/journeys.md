@@ -40,10 +40,10 @@ Restore the starting state before every repetition, as [measurement](measurement
 
 ## Separate the toll from the work
 
-Subtract the unchanged run from the edited run. The difference is the work the edit caused; the remainder is a toll on every command. On a 125,804-path repository, an index scan took 2,117 ms with nothing changed and 2,575 ms with 500 files edited. Reparsing for free would save at most 458 ms, so the toll was the target. Opening the scan's own index was 1,275 ms of it (`docs/scale.md`).
+Subtract the unchanged run from the edited run. The difference is the work the edit caused; the remainder is a toll on every command. When the unchanged run takes most of the time, a faster kernel for the edit cannot meet the target; the toll is the target. The spread between repeated runs has to be smaller than the difference you subtract. `docs/scale.md` has a measured case, where opening the index was more than half of an unchanged scan.
 
 Every journey pays the toll, so look there first when it grows with the repository. It can stay linear when its constant is small enough to hold the budget at the largest supported size; say what that size is. [Scaling](measurement.md#scaling) shows how to prove which one you have.
 
 ## Judge the shape, not the average
 
-Report each journey on its own line, with its worst input. Never average a cold build with a no-change run. Within a journey report p50, p90 and the slowest named input. A synthetic corpus must contain the hostile shape: one command took about 45 s on a corpus with no hub and about 13 min once a 300-module hub was added (`docs/context/journal/0075-distill-read-every-crossing-to-count-files.md`). The first corpus alone could not show that the walk needed fixing.
+Report each journey on its own line, with its worst input. Never average a cold build with a no-change run. Within a journey report the percentiles [measurement](measurement.md#benchmark-design) asks for, as far as the number of repetitions supports them, and the slowest named input. A synthetic corpus must contain the hostile shape: a corpus with no hub cannot show that a walk multiplies one, as `docs/context/journal/0075-distill-read-every-crossing-to-count-files.md` records.
