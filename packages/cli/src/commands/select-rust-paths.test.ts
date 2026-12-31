@@ -92,6 +92,38 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(left).toContain('tests/b.rs');
   });
 
+  it.each([
+    ['r#gen', 'r#gen'],
+    ['gen', 'r#gen'],
+    ['r#gen', 'gen'],
+  ])('keeps every test that names the changed module, declared `mod %s` and named `%s`', async (declared, named) => {
+    const files = {
+      ...CRATE,
+      'src/lib.rs': `pub mod ${declared};\npub mod b;\n`,
+      'src/gen.rs': 'pub fn a(x: i32) -> i32 {\n    x + 1\n}\n',
+      'tests/imported.rs': testing('let got = a(1);\n    assert_eq!(got, 2);', `use tiny::${named}::a;\n\n`),
+      'tests/called.rs': testing(`let got = tiny::${named}::a(1);\n    assert_eq!(got, 2);`),
+      'tests/argument.rs': testing(`assert_eq!(tiny::${named}::a(1), 2);`),
+      'tests/renamed.rs': testing('let got = made::a(1);\n    assert_eq!(got, 2);', `use tiny::${named} as made;\n\n`),
+    };
+
+    expect(await leftOutAfter(files, 'src/gen.rs')).toEqual(['tests/b.rs']);
+  });
+
+  it('keeps every test that names the changed crate or its item by a word of the language', async () => {
+    const files = {
+      ...CRATE,
+      'Cargo.toml': CRATE['Cargo.toml'].replace('tiny', 'gen'),
+      'src/a.rs': 'pub fn r#match(x: i32) -> i32 {\n    x + 1\n}\n',
+      'tests/b.rs': CRATE['tests/b.rs'].replace('tiny', 'r#gen'),
+      'tests/imported.rs': testing('let got = r#match(1);\n    assert_eq!(got, 2);', 'use r#gen::a::r#match;\n\n'),
+      'tests/called.rs': testing('let got = r#gen::a::r#match(1);\n    assert_eq!(got, 2);'),
+      'tests/extern.rs': testing('let got = r#try::a::r#match(1);\n    assert_eq!(got, 2);', 'extern crate r#gen as r#try;\n\n'),
+    };
+
+    expect(await leftOutAfter(files, 'src/a.rs')).toEqual(['tests/b.rs']);
+  });
+
   it('leaves out a test whose own module has the crate\'s name', async () => {
     const left = await leftOutAfter({
       ...CRATE,

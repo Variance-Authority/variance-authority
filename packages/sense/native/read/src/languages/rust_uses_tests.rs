@@ -335,3 +335,9 @@ fn a_use_written_in_a_macro_call_binds_its_name_past_the_call() {
     ));
     assert_eq!(found, vec![one("Handle", 4)]);
 }
+
+#[test]
+fn a_raw_name_uses_the_item_its_plain_spelling_declares() {
+    let found = uses("fn gen() {}\nfn r#match() {}\nfn a() { r#gen(); r#match(); }\nfn b(r#gen: u32) { gen; }\n");
+    assert_eq!(found, vec![one("gen", 3), one("match", 3)]);
+}

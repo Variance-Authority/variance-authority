@@ -103,3 +103,41 @@ fn a_path_in_a_macro_call_and_one_past_it_share_the_files_scope() {
 fn a_macro_call_that_writes_only_a_use_asks_for_its_path() {
     assert_eq!(requests("cfg_x! { pub use crate::a::B; }\n"), vec![("crate::a::B".to_owned(), 1)]);
 }
+
+/// Each place a name is read, once with `r#` before it and once without.
+#[test]
+fn a_name_is_the_same_with_and_without_its_raw_prefix() {
+    let raw = concat!(
+        "pub mod r#gen;\n",
+        "mod r#outer {\n    pub mod r#inner;\n    fn r#go() { super::r#gen::a(1); }\n}\n",
+        "extern crate r#dep as r#renamed;\n",
+        "use r#gen::r#one as r#other;\n",
+        "pub use r#gen::{r#two, r#three::*};\n",
+        "pub fn r#four(x: r#gen::r#Type) { r#renamed::r#five::a(1); assert!(r#gen::r#six::b(2)); r#gen::r#seven!(3); }\n",
+        "fn calls() { r#four(4); r#other(5); }\n",
+        "macro_rules! r#eight { () => {} }\n",
+    );
+    let plain = raw.replace("r#", "");
+    let read = |text: &str| {
+        let tree = grammar::parse(Grammar::Rust, text).expect("parses");
+        let read = super::read(text, &tree);
+        let requests: Vec<_> = read.requests.into_iter().map(|request| (request.value, request.line)).collect();
+        let exported: Vec<_> = read.exports.unwrap_or_default().into_iter().map(|export| (export.exported, export.line)).collect();
+        (requests, exported)
+    };
+    let names = |text: &str| declared(text).into_iter().map(|(name, _, line, _)| (name, line)).collect::<Vec<_>>();
+    assert_eq!((read(raw), names(raw)), (read(&plain), names(&plain)));
+    let requests = requests(raw);
+    for value in ["self::gen", "self::gen::one", "dep::five::a", "self::gen::six::b", "self::gen::seven"] {
+        assert!(requests.iter().any(|(found, _)| found == value), "{value} in {requests:?}");
+    }
+}
+
+/// napi-derive spells a function's name to JavaScript with the prefix on it.
+#[test]
+fn the_name_an_attribute_exports_to_javascript_is_read_off_the_spelling() {
+    let text = "#[napi]\npub fn r#type() {}\n#[wasm_bindgen]\npub fn r#match() {}\n";
+    let tree = grammar::parse(Grammar::Rust, text).expect("parses");
+    let found: Vec<_> = declarations(&tree, text).into_iter().map(|symbol| (symbol.name, symbol.js_export.map(|export| export.name))).collect();
+    assert_eq!(found, vec![("type".to_owned(), Some("r#type".to_owned())), ("match".to_owned(), Some("match".to_owned()))]);
+}
