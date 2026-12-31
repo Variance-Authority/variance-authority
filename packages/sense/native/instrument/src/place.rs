@@ -20,7 +20,9 @@
 //!    memoising compiler's `if ($[0] !== v)`, skipped on a cache hit — runs
 //!    less often than the code it holds was written to, so that code fires at
 //!    the region around the compiler's, and so does a branch the author wrote
-//!    inside a compiler's, which runs only on a miss as well;
+//!    inside a compiler's, which runs only on a miss as well. A position in an
+//!    import a compiler wrote, in a part of a class body that runs nothing, or
+//!    in blanks before a token with a position of its own, fires nothing;
 //! 2. a region with no text of its own — the `else` or `default` the walk adds
 //!    — fires the authored one of the same kind and step whose siblings, the
 //!    `then` or the cases of the same decision, its own siblings fire;
@@ -54,7 +56,7 @@ use crate::cut::{self, Cut, Utf16};
 use crate::dialect::dialect;
 use crate::fires::Fires;
 use crate::header;
-use crate::lines::Lines;
+use crate::lines::{holding, Lines};
 use crate::walk::{Block, Kind};
 
 /// One module's probes, placed on its transformed text.
@@ -108,19 +110,22 @@ pub fn place(
     // code. One a compiler wrote names the code that asked for it — esbuild maps
     // the `react/jsx-runtime` import to the first JSX element — and read as that
     // code it fires a component's body on every load. One the author wrote, moved
-    // below Vitest's hoisted mocks, still names itself and is kept.
+    // below Vitest's hoisted mocks, still names itself and is kept. The idle
+    // parts of a class body can vouch for no more.
     let table = (!transformed.is_ascii()).then(|| Utf16::new(transformed));
     let unit = |offset: u32| table.as_ref().map_or(offset, |table| table.at(offset));
-    let imports: Vec<(u32, u32)> = program
+    let mut silent: Vec<(u32, u32)> = program
         .body
         .iter()
         .filter(|statement| cut::is_import(statement))
-        .map(|statement| (unit(statement.span().start), unit(statement.span().end)))
+        .map(|statement| (statement.span().start, statement.span().end))
+        .chain(std::mem::take(&mut walked.idle))
+        .map(|(start, end)| (unit(start), unit(end)))
         .collect();
-    let in_import = |segment: &Segment| imports.iter().any(|&(start, end)| start <= segment.generated && segment.generated < end);
+    silent.sort_unstable();
     let named = innermost(&cut.blocks, &segments.iter().map(|it| it.original).collect::<Vec<_>>());
     let mut kept = named.iter().map(|it| *it == Some(0));
-    segments.retain(|segment| kept.next().unwrap_or(false) || !in_import(segment));
+    segments.retain(|segment| kept.next().unwrap_or(false) || holding(&silent, segment.generated).is_none());
     let fires = Fires::new(fired(&cut.blocks, &regions, &segments), &cut.blocks, &regions);
 
     // The module's own probe is the header's: an authored region the module's
@@ -180,7 +185,9 @@ fn starts(text: &str) -> Vec<u32> {
 /// A segment that starts in whitespace and names a token's origin — esbuild maps
 /// column 0 of an indented line to its first token — is read where the token
 /// after the whitespace starts, so the region enclosing the indentation does not
-/// take the token's origin. A column past its line's end stays on that line: the
+/// take the token's origin. Where the token has a segment of its own, the one in
+/// front covers blanks alone and names no code: esbuild opens each line on the
+/// origin in front of it. A column past its line's end stays on that line: the
 /// text the map carries can be longer there than the file, and what it wrote is
 /// no origin on the line below. `units` are the transformed and authored texts.
 fn segments(mappings: &str, source: u32, generated: &[u32], original: &[u32], units: &[Vec<u16>; 2]) -> Vec<Segment> {
@@ -188,9 +195,14 @@ fn segments(mappings: &str, source: u32, generated: &[u32], original: &[u32], un
     let (mut from, mut original_line, mut original_column) = (0i64, 0i64, 0i64);
     for (index, text) in mappings.split(';').enumerate() {
         let mut column = 0i64;
+        // Where the segment just read was moved to, past the blanks it starts in.
+        let mut moved: Option<i64> = None;
         for field in text.split(',').filter(|it| !it.is_empty()) {
             let Some(values) = decode(field) else { continue };
             column += values[0];
+            if moved.take().is_some_and(|token| column <= token) {
+                out.pop();
+            }
             if values.len() < 4 {
                 continue;
             }
@@ -203,12 +215,14 @@ fn segments(mappings: &str, source: u32, generated: &[u32], original: &[u32], un
             let Ok(line) = usize::try_from(original_line) else { continue };
             let (Some(g), Some(o)) = (generated.get(index), original.get(line)) else { continue };
             let end = original.get(line + 1).map_or(units[1].len() as u32, |next| next - 1);
-            let (mut at, from) = (g + column as u32, (o + original_column as u32).min(end));
+            let (start, from) = (g + column as u32, (o + original_column as u32).min(end));
+            let mut at = start;
             if !blank(&units[1], from) {
                 while blank(&units[0], at) {
                     at += 1;
                 }
             }
+            moved = (at > start).then(|| (at - g) as i64);
             out.push(Segment { generated: at, original: from, stated: (line as u32 + 1, from - o + 1) });
         }
     }
