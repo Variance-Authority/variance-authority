@@ -454,9 +454,11 @@ pull request's branch. The box needs the docket written by a bot or an app:
 with a personal token as `github-token` the comment is a person's, the workflow
 skips the edit, and the box does nothing.
 
-When the base branch's baselines are gone from the Actions cache, the comment has
-no box: a tick would record images that nobody compared with anything. The comment
-says how to record the baselines again, as the failed check does.
+When the base branch's baselines are gone from the Actions cache and the run
+found nothing else wrong, the comment has no box: a tick would record images that
+nobody compared with anything. The comment says how to record the baselines
+again, as the failed check does. A run that fails for another reason, or a CLI
+older than `--lost-baselines`, still leaves the box: do not tick it there.
 
 ## Reverting a break
 
