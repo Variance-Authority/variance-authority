@@ -229,6 +229,14 @@ describe('the elements a component gained or lost', () => {
     expect(elementsOf(page(covered, help), page(heading('Your profile')))).toEqual(lost);
   });
 
+  it('names the visible one of two equal elements when only the ignored one stayed', () => {
+    const covered = heading('Total', { ignoredBy: ['clock'] });
+
+    expect(elementsOf(page(heading('Total'), covered), page(covered))).toEqual([
+      { presence: 'removed', kind: 'heading', label: 'Total' },
+    ]);
+  });
+
   it('compares nothing where no component changed', () => {
     expect(withElements([], page(heading('A')), page())).toEqual([]);
   });

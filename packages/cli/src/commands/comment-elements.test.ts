@@ -66,6 +66,13 @@ describe('the elements a cause added or removed', () => {
     expect(body).toContain('`Profile: heading "Your profile" removed` and 1 other element');
   });
 
+  it('counts two whose long names differ only after the cut as two', () => {
+    const long = 'word '.repeat(30);
+    const body = comment(changed('a', entry('Profile', `${long}one`)), changed('b', entry('Profile', `${long}two`)));
+
+    expect(body).toContain('…" removed` and 1 other element');
+  });
+
   it('says nothing where no component gained or lost one', () => {
     expect(comment(changed('a', { component: 'Profile', bands: ['token'], cause: true }))).toBe(
       comment(changed('a')),
