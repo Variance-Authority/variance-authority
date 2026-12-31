@@ -577,9 +577,6 @@
   "packages/cli/src/commands/reach-command.ts block": [
     8
   ],
-  "packages/cli/src/commands/reach-command.ts overview": [
-    39
-  ],
   "packages/cli/src/commands/reach.ts docblock": [
     28
   ],

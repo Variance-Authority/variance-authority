@@ -1,57 +1,20 @@
 /**
- * The half of `variance reach` with a git process, a scan and a disk in it.
+ * The half of `variance reach` with a git process, a scan and a disk in it: it
+ * takes the diff, scans the tree and says which changed paths are walked from.
+ * [`reach.ts`](./reach.ts) holds the walk and its refusals.
  *
- * The decision is next door in [`reach.ts`](./reach.ts), which every other
- * caller of the graph walk already shares. This is what has to happen before it
- * can be asked: take the diff, scan the tree, and split the changed paths into
- * the ones a reader claims and the ones no reader was ever going to open.
+ * stdout is read by `xargs`, so it carries paths and only paths, and a reading
+ * that cannot produce a list is an operator error rather than a short one: an
+ * empty list is a green build over a change nobody looked at.
  *
- * ## The answer goes on a command line
+ * Three kinds of changed path are left out of the walk and named on stderr: one
+ * no reader opens and no edge names, one the diff deletes, and one whose edit
+ * changed nothing that runs. A diff of nothing else refuses. A path no reader
+ * opens that an edge does name, such as an imported `.json` or an Angular
+ * component's template, is walked from whole.
  *
- * Every other command here prints for a person. This one prints for `xargs`,
- * and that inverts the failure. A selector that says *skip nothing* costs a full
- * suite; a list that says *run nothing* is an empty pipe, a green build in
- * forty seconds, and a change nobody looked at. So stdout carries paths and
- * only paths, everything a person needs goes to stderr, and every reading that
- * cannot produce a list is an operator error rather than a short one — the
- * refusals in [`reach.ts`](./reach.ts) plus the empty diff below.
- *
- * On exit `0`, stdout is never empty. It holds by construction rather than by
- * check: `affectedBy` returns the seeds among the files it reached, so an answer
- * that got past the refusals holds at least the changed files themselves.
- *
- * ## A path no reader claims
- *
- * A lockfile, a Dockerfile, a workflow, a `.json` somebody generates from. The
- * graph was never going to hold it, and refusing the whole diff because one
- * changed would make the command useless on the commits people actually push.
- * Where a file the scan read names one — an `import` of a `.json`, an Angular
- * component's `templateUrl` — the path is a node with an importer, and it is
- * walked from whole, since no reader says which part of it moved. The rest
- * are taken out before the walk and named on stderr, so an operator can
- * see the part of their diff this answer is not about. A diff that is *entirely*
- * such paths still refuses, because then there is nothing left to be about.
- *
- * ## A path the diff deletes
- *
- * No scan holds a file that is gone, so a deletion is not the gap in the scan
- * that [`reach.ts`](./reach.ts) refuses over. It is taken out before the walk
- * and named on stderr, as a path no reader claims is, and a diff of nothing
- * but deletions refuses for the same reason.
- *
- * ## A change that runs nothing
- *
- * A changed file whose edit was a comment, a type or formatting is read from
- * both texts and left out of the walk, because no test runs anything it did
- * not run before. It is named on stderr too. A diff of nothing else refuses,
- * like a diff of lockfiles: it reaches nothing, and an empty list would read as
- * *run nothing* with nobody told why.
- *
- * `--whole-files` skips that reading and walks from every changed file whole,
- * which is the answer `jest --changedSince` gives over the same graph. It is
- * never narrower, so it is always safe to ask for, and the two answers side by
- * side are how a reader checks what the reading saved. The reading was not
- * made, so `quiet` and `exports` are absent from the JSON rather than empty.
+ * `--whole-files` skips the reading of what an edit changed, so `quiet` and
+ * `exports` are absent from the JSON rather than empty.
  */
 
 import { execFile } from 'node:child_process';
