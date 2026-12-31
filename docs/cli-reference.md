@@ -3423,8 +3423,8 @@ test:
 import graph about a checkout it has never run anything in, and its languages
 are JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. It does not
 yet read framework file formats or bundler-only aliases: not a Vue or Svelte
-single-file component, not the files an Angular component names in `templateUrl`
-and `styleUrls`, and not an alias declared only in a bundler's configuration.
+single-file component, and not an alias declared only in a bundler's
+configuration.
 [The source scan's
 limits](source.md#limits) say what each leaves
 out. Print the reached files before choosing a runner:
@@ -3463,9 +3463,11 @@ a file list this cannot stand behind, `reach` stops here: a short list piped
 into a runner is a green build over a change nobody read.
 ```
 
-Changed paths in no language it reads — a lockfile, a workflow, a Dockerfile —
-are left out of the walk and named on stderr, so you can see the part of your
-diff the answer is not about. So is a JavaScript or TypeScript file whose edit
+A changed path in no language it reads is walked from when a file it does read
+names it: a `.json` that is imported, or the template an Angular component names
+in `templateUrl`. Any other — a lockfile, a workflow, a Dockerfile — is left out
+of the walk and named on stderr, so you can see the part of your diff the answer
+is not about. So is a JavaScript or TypeScript file whose edit
 was a comment, a type or formatting: it is read from both texts, runs what it
 ran before, and reaches nothing. A JSX pragma and a type in a decorated class
 are not that kind of edit, because the compiler writes both into what runs. A

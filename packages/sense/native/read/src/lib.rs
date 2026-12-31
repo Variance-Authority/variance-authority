@@ -25,6 +25,7 @@
 
 #![deny(clippy::all)]
 
+mod component_files;
 mod declarations;
 mod depends;
 mod nested;

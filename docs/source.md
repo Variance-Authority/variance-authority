@@ -118,10 +118,16 @@ the syntax that imports it, so `import './App.vue'`, `import './icon.svg'` and
 path. Editing that path marks its importers; nothing continues from the far
 side, because there is no record there to continue from.
 
-An Angular component's own template and stylesheets get no edge at all.
-`templateUrl`, `styleUrl` and `styleUrls` are strings in a decorator, not
-requests, so the scan does not link those files to the component, and an edit
-to one does not reach the component or the tests that import it.
+An Angular component's own template and stylesheets are edge targets too. In a
+class decorated with the `Component` of `@angular/core`, under any local name,
+each string in `templateUrl`, `styleUrl` and `styleUrls` is a request from the
+component's file, whether or not it opens with `./`, and records the edge an
+`import` of that path would. An edit to the template or the stylesheet reaches
+the component and the tests that import it. A value that is not a string is
+counted in the file's `unknown` sentence and not guessed. What the template itself
+uses is not read. A name the build produces from another file, such as a
+`button.css` compiled from `button.scss`, is no file here and goes to
+[`unresolved`](#unresolved-and-unknown).
 
 `.json` is also tried during extensionless resolution, after every module and
 stylesheet extension: `./config` finds `src/config.json` when nothing else
@@ -592,8 +598,7 @@ edge lands. See [Workspace packages](#workspace-packages).
 barrels and bundles from consuming a scan's memory budget.
 
 **Framework file formats and bundler-only aliases are not read yet.**
-Single-file `.vue` and `.svelte` components get no record, the files an Angular
-component names in `templateUrl` and `styleUrls` are not linked to it, and an
+Single-file `.vue` and `.svelte` components get no record, and an
 alias only a bundler's configuration declares does not resolve. Each leaves an
 edge out of the graph without marking any file unknown, so `variance reach`
 leaves out a test that reaches a changed file only through that edge;

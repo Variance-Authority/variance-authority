@@ -25,7 +25,10 @@
  * A lockfile, a Dockerfile, a workflow, a `.json` somebody generates from. The
  * graph was never going to hold it, and refusing the whole diff because one
  * changed would make the command useless on the commits people actually push.
- * They are taken out before the walk and named on stderr, so an operator can
+ * Where a file the scan read names one — an `import` of a `.json`, an Angular
+ * component's `templateUrl` — the path is a node with an importer, and it is
+ * walked from whole, since no reader says which part of it moved. The rest
+ * are taken out before the walk and named on stderr, so an operator can
  * see the part of their diff this answer is not about. A diff that is *entirely*
  * such paths still refuses, because then there is nothing left to be about.
  *
@@ -54,6 +57,7 @@
 import { execFile } from 'node:child_process';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
+import { idOf } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import { affectedFiles, refused } from './reach.js';
@@ -123,8 +127,11 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
   }
 
   const readable = present.filter((file) => READABLE.has(suffixOf(file)));
-  const unread = present.filter((file) => !READABLE.has(suffixOf(file)));
-  if (readable.length === 0) {
+  // A file no reader opens is in the graph only as what an edge names.
+  const named = present.filter((file) => !readable.includes(file) && idOf(relations, 'file', file) !== undefined);
+  const unread = present.filter((file) => !readable.includes(file) && !named.includes(file));
+  const walked = [...readable, ...named];
+  if (walked.length === 0) {
     // Refused here, where the files are still known: the walk is handed none
     // of them and would count the none. The count is git's, deletions in it.
     const is = (count: number) => (count === 1 ? 'is' : 'are');
@@ -139,7 +146,7 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
     ? undefined
     : ((await movedSince(point, readable, older === undefined ? relations : undefined)) ?? new Map<string, readonly string[]>());
   const quiet = movedExports && readable.filter((file) => movedExports.get(file)?.length === 0);
-  const reach = affectedFiles(relations, readable, ['.'], [], movedExports);
+  const reach = affectedFiles(relations, walked, ['.'], [], movedExports);
   if (refused(reach)) throw stops(reach.whole);
 
   const notes = [
