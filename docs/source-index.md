@@ -324,7 +324,6 @@ it runs.
 These commands read what `variance index` published, and do not scan:
 
 ```bash
-variance reach --since origin/main
 variance covering --since origin/main
 variance ask symbol --name Price
 ```
@@ -333,20 +332,22 @@ Each one reads the index as it was last published. Run `variance index` after
 the checkout changes and before them — in CI, as its own step after the cache
 restore.
 
-`variance select --since <ref>`, a runner's selection through it, and
-`variance run --since <ref>` with `source.relations` on skip work on what the
-index says, so each first brings it up to the checkout. With `source.relations`
+`variance reach --since <ref>`, `variance select --since <ref>`, a runner's
+selection through it, and `variance run --since <ref>` with `source.relations`
+on skip work on what the index says, so each first brings it up to the checkout. With `source.relations`
 off, `run` updates the index only when it has to read it: a package moved, the
 record holds nothing about a changed file, or a change adds or removes an
 import. For an import, a run with no current index observes every subject that
 loaded the file.
 
 An index that cannot be updated may lack the import a change arrives through.
-Both commands print the reason:
+Each command prints the reason:
 
 - `variance run --since` observes every subject. With `source.relations` off,
   only the record stops skipping: a subject the baselines rule out is still
   skipped.
+- `variance reach` walks the index as it stands. A changed file that adds or
+  removes an import reaches all its importers.
 - `variance select` selects with the index as it stands. A changed file that
   neither the record nor the index holds selects no test file, and is named.
 - A leg runs every selected test file, since a hop is an import the checkout

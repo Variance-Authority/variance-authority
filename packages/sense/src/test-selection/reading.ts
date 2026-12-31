@@ -223,7 +223,7 @@ export function readRowless(
   const now = scanner.moduleReaders(frame.name, patched, [], false);
   if (!verdict || now === null) return { reading: { file, unread: 'parse' }, charged: false };
   const { effects } = verdict;
-  const reading = { file, verdict: verdict.kind, names: verdict.names, ...(effects.length > 0 && { effects }) };
+  const reading = { file, verdict: verdict.kind, names: verdict.names, ...(effects.length > 0 && { effects }), ...(verdict.unfollowed.length > 0 && { unfollowed: verdict.unfollowed }) };
   if (verdict.kind === 'load') return { reading, charged: false };
   if (verdict.kind === 'none') return { reading, charged: true };
 
