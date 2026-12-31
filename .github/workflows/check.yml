@@ -58,9 +58,10 @@ jobs:
   rules:
     # The repository's own rules, read as data: lint, and the `tools/*.check.ts`
     # suite. The cheapest failures there are, so they report while the suite is
-    # still installing. The carry contract and the native crate's unit tests run
-    # after them, for the reasons written at their steps. A merge group runs
-    # `queue` instead.
+    # still installing. The timed measurements run before them, and the carry
+    # contract and the native crate's unit tests after them, for the reasons
+    # written at their steps. A merge group runs `queue` instead, and times
+    # nothing: no group's change moves a bound its pull requests did not.
     if: github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
 
