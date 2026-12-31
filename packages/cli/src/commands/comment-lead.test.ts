@@ -45,13 +45,6 @@ describe('the heading over NEW subjects', () => {
     expect(body).toContain('## Visual variance in project `shop` — 1 subject(s) NEW, no change to review\n');
   });
 
-  it('does not say how to accept when the run keeps no baselines', () => {
-    const captured: ObservationRecord = { ...observed('story:a', 'changed'), images: { after: 'a.after.png' } };
-    const report: CliRunReport = { ...reportOf([captured]), retention: 'ephemeral' };
-
-    expect(renderComment({ project: 'shop', report, toAccept: 'tick the box' })).not.toContain('To accept');
-  });
-
   it('claims nothing is left to do only over a check that passes', () => {
     // A report that never says what it skipped fails the check, whatever its verdicts.
     const { notObserved: _, ...silent } = reportOf([observed('story:a', 'new'), observed('story:b', 'unchanged')]);

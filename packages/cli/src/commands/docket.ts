@@ -139,11 +139,13 @@ export interface Docket {
   /**
    * Subjects `accept` would promote, asked of `promotionOf` rather than decided
    * here: the comment offers accept only when it would land, and a second rule
-   * for that would drift from the one `accept` applies. None when the run keeps
-   * no baselines: `accept` then has nowhere to keep one.
+   * for that would drift from the one `accept` applies.
    */
   readonly promotable: number;
-  /** Those of {@link Docket.reviewable} that are {@link Docket.promotable} too. */
+  /**
+   * Those of {@link Docket.reviewable} that are {@link Docket.promotable} too, and
+   * none when the run keeps no baselines: `accept` then has nowhere to keep one.
+   */
   readonly acceptable: number;
   readonly failed: readonly NotObserved[];
   /**
@@ -210,7 +212,7 @@ export function docketOf(report: CliRunReport): Docket {
   let unrecordedPixels = 0;
 
   for (const observation of report.observations) {
-    const promotes = report.retention === 'durable' && promotionOf(observation).kind === 'promotable';
+    const promotes = promotionOf(observation).kind === 'promotable';
     if (promotes) promotable += 1;
 
     for (const font of observation.missingFonts ?? []) {
@@ -240,7 +242,7 @@ export function docketOf(report: CliRunReport): Docket {
     if (observation.verdict === 'new') fresh += 1;
     else {
       reviewable += 1;
-      if (promotes) acceptable += 1;
+      if (promotes && report.retention === 'durable') acceptable += 1;
     }
 
     const lead = observation.regions.find((region) => region.cause) ?? observation.regions[0];
