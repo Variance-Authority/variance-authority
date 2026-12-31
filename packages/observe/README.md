@@ -272,8 +272,8 @@ component agrees on. `changed` lists each declared property whose values
 differ, with the values before and after: `padding-left` from `18px` to
 `24px`, or a custom property such as `--accent` under its own name. `elements`
 lists each element the component gained or lost, by its role and accessible
-name, or by its tag and text where it has no role. An element that only moved
-is not in it.
+name, or by its tag and text where it has no role. An element that only moved,
+or was wrapped or reworded, is not in it.
 
 `causes` and `moved` are absent whenever neither side supplies component
 hashes — a baseline written before they existed, a store that dropped them, or

@@ -21,14 +21,18 @@ interface Named {
 /** Roles that say an element has no meaning of its own, so its tag says more. */
 const NO_ROLE: ReadonlySet<string> = new Set(['generic', 'none', 'presentation']);
 
+/** The nameable elements of one side that are not yet known to be on the other. */
+type Unsettled = Map<SemanticNode, Named>;
+
 /**
  * Each entry of `moved`, with the elements its component gained or lost.
  *
- * Read from the pairing the region join already uses. An element that was
- * wrapped, or moved to another parent, has no pair on either side; the two
- * sides are cancelled one for one, so only what is on one side of the whole
- * page is named. An element inside one already named for the same component is
- * left out: a deleted form is one line, not one for each field.
+ * An element without a pair is not yet one that left: the pairing goes down
+ * from matched parents, so a wrapper, a move or a new name breaks it, and an
+ * element can be paired with the wrapper now around it. An element is named only
+ * when the other page has no element of its kind and label left to answer for it,
+ * and it was not reworded in place. One inside an element already named for the
+ * same component is left out: a deleted form is one line, not one for each field.
  */
 export function withElements(
   moved: readonly ComponentBands[],
@@ -37,14 +41,23 @@ export function withElements(
 ): readonly ComponentBands[] {
   if (moved.length === 0) return moved;
 
-  const { removed, added } = matchTrees(before, after);
-  const gone = nameable(removed, 'removed');
-  const arrived = nameable(added, 'added');
-  cancel(gone, arrived);
+  const { pairs } = matchTrees(before, after);
+  const gone = nameable(before, 'removed');
+  const arrived = nameable(after, 'added');
+
+  for (const [was, is] of pairs) {
+    if (kindOf(was) !== kindOf(is) || labelOf(was) !== labelOf(is)) continue;
+    gone.delete(was);
+    arrived.delete(is);
+  }
+  const elsewhere = new Set<SemanticNode>();
+  cancel(gone, arrived, elsewhere, identityOf);
+  cancel(gone, arrived, elsewhere, ({ change }) => JSON.stringify([change.kind, change.label]));
+  dropReworded(pairs, gone, arrived, elsewhere);
 
   const elements = new Map<string, ElementChange[]>();
-  outermost(removed, gone, elements);
-  outermost(added, arrived, elements);
+  outermost(before, gone, elements);
+  outermost(after, arrived, elements);
 
   return moved.map((entry) => {
     const own = elements.get(entry.component);
@@ -52,43 +65,91 @@ export function withElements(
   });
 }
 
-/** Every element under these roots that a reader could be pointed at. */
-function nameable(
-  roots: readonly SemanticNode[],
-  presence: ElementChange['presence'],
-): Map<SemanticNode, Named> {
-  const named = new Map<SemanticNode, Named>();
+/** Every element of this page that a reader could be pointed at. */
+function nameable(root: SemanticNode, presence: ElementChange['presence']): Unsettled {
+  const named: Unsettled = new Map();
   const visit = (node: SemanticNode): void => {
     // A rule the operator wrote says this subtree is not to be reported on.
     if (node.tag === '#text' || node.ignoredBy !== undefined) return;
     const component = componentOf(node);
-    const role = node.role === undefined || NO_ROLE.has(node.role) ? undefined : node.role;
     const label = labelOf(node);
-    if (component !== undefined && (role !== undefined || label !== undefined)) {
-      const kind = role ?? node.tag;
-      named.set(node, { component, change: { presence, kind, ...(label === undefined ? {} : { label }) } });
+    if (component !== undefined && (roleOf(node) !== undefined || label !== undefined)) {
+      named.set(node, {
+        component,
+        change: { presence, kind: kindOf(node), ...(label === undefined ? {} : { label }) },
+      });
     }
     node.children.forEach(visit);
   };
-  roots.forEach(visit);
+  visit(root);
   return named;
 }
 
-/** Drop, one for one, what both sides hold: it moved, and was neither added nor removed. */
-function cancel(gone: Map<SemanticNode, Named>, arrived: Map<SemanticNode, Named>): void {
+/** Drop, one for one, what both pages hold under this key, and note it in `elsewhere`. */
+function cancel(
+  gone: Unsettled,
+  arrived: Unsettled,
+  elsewhere: Set<SemanticNode>,
+  keyOf: (named: Named) => string,
+): void {
   const waiting = new Map<string, SemanticNode[]>();
-  for (const [node, named] of gone) {
-    const key = identityOf(named);
-    const same = waiting.get(key);
-    if (same === undefined) waiting.set(key, [node]);
-    else same.push(node);
-  }
+  for (const [node, named] of gone) push(waiting, keyOf(named), node);
   for (const [node, named] of arrived) {
-    const twin = waiting.get(identityOf(named))?.shift();
+    const twin = waiting.get(keyOf(named))?.shift();
     if (twin === undefined) continue;
     gone.delete(twin);
     arrived.delete(node);
+    elsewhere.add(twin).add(node);
   }
+}
+
+/**
+ * Drop what these pairs say is one element under another label.
+ *
+ * A pair of one kind is one element, unless either was found elsewhere on the
+ * page. Under a matched parent, as many of a kind that arrived as left are read
+ * as the same elements reworded: a counter in a button's name is no new button.
+ * Different numbers do not say which was which, so all of them stay.
+ */
+function dropReworded(
+  pairs: ReadonlyMap<SemanticNode, SemanticNode>,
+  gone: Unsettled,
+  arrived: Unsettled,
+  elsewhere: ReadonlySet<SemanticNode>,
+): void {
+  for (const [was, is] of pairs) {
+    if (kindOf(was) !== kindOf(is) || elsewhere.has(was) || elsewhere.has(is)) continue;
+    gone.delete(was);
+    arrived.delete(is);
+  }
+  for (const [was, is] of pairs) {
+    const left = byKind(was, gone);
+    if (left.size === 0) continue;
+    const came = byKind(is, arrived);
+    for (const [kind, nodes] of left) {
+      const counterparts = came.get(kind);
+      if (counterparts?.length !== nodes.length) continue;
+      nodes.forEach((node, at) =>
+        dropReworded(matchTrees(node, counterparts[at]!).pairs, gone, arrived, elsewhere),
+      );
+    }
+  }
+}
+
+/** The unsettled children of this element, by the component and the kind of each. */
+function byKind(parent: SemanticNode, unsettled: Unsettled): Map<string, SemanticNode[]> {
+  const kinds = new Map<string, SemanticNode[]>();
+  for (const child of parent.children) {
+    const named = unsettled.get(child);
+    if (named !== undefined) push(kinds, JSON.stringify([named.component, named.change.kind]), child);
+  }
+  return kinds;
+}
+
+function push(into: Map<string, SemanticNode[]>, key: string, node: SemanticNode): void {
+  const held = into.get(key);
+  if (held === undefined) into.set(key, [node]);
+  else held.push(node);
 }
 
 function identityOf({ component, change }: Named): string {
@@ -97,7 +158,7 @@ function identityOf({ component, change }: Named): string {
 
 /** The outermost of these elements in each component, in document order. */
 function outermost(
-  roots: readonly SemanticNode[],
+  root: SemanticNode,
   named: ReadonlyMap<SemanticNode, Named>,
   into: Map<string, ElementChange[]>,
 ): void {
@@ -120,13 +181,21 @@ function outermost(
     node.children.forEach((child) => visit(child, covered));
     if (listed.length === held) listed.push(own.change);
   };
-  roots.forEach((root) => visit(root, new Set()));
+  visit(root, new Set());
 }
 
 /** Who wrote this element, or nothing where its provenance was not read. */
 function componentOf(node: SemanticNode): string | undefined {
   const nearest = node.provenance?.owners[0];
   return nearest === undefined ? undefined : (node.provenance?.createdBy ?? nearest.name);
+}
+
+function roleOf(node: SemanticNode): string | undefined {
+  return node.role === undefined || NO_ROLE.has(node.role) ? undefined : node.role;
+}
+
+function kindOf(node: SemanticNode): string {
+  return roleOf(node) ?? node.tag;
 }
 
 function labelOf(node: SemanticNode): string | undefined {

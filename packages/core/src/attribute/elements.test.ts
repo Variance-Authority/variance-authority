@@ -6,9 +6,8 @@ import { withElements } from './elements.js';
 /**
  * Which elements a component gained or lost, read from the two trees.
  *
- * A wrapper put around an element leaves it without a pair on both sides, and
- * so does a move to another parent. Neither added nor removed anything a
- * reader can see, so neither is named.
+ * An element that was wrapped, moved to another parent or reworded is still on
+ * the page, whatever the pairing made of it, so it is named as neither.
  */
 
 function node(tag: string, over: Partial<SemanticNode> = {}, component = 'Profile'): SemanticNode {
@@ -57,6 +56,61 @@ describe('the elements a component gained or lost', () => {
     const wrapped = page(node('div', { children: [heading('Your profile')] }));
 
     expect(elementsOf(page(heading('Your profile')), wrapped)).toBeUndefined();
+  });
+
+  it.each([
+    ['an image', node('img', { role: 'img', name: 'Logo' })],
+    ['a labelled field', node('input', { role: 'textbox', name: 'Email' })],
+    ['a button that holds an icon and a text', node('button', { role: 'button', name: 'Save', children: [node('svg'), text('Save')] })],
+    ['a box of text', node('div', { children: [text('Saved')] })],
+  ])('names neither side of %s that was wrapped or unwrapped', (_, element) => {
+    const help = node('a', { role: 'link', name: 'Help' });
+    const bare = page(element, help);
+    const wrapped = page(node('div', { children: [element] }), help);
+
+    expect(elementsOf(bare, wrapped)).toBeUndefined();
+    expect(elementsOf(wrapped, bare)).toBeUndefined();
+  });
+
+  it('names neither side of an element another component draws now', () => {
+    const by = (component: string) => page(node('a', { role: 'link', name: 'Help' }, component));
+
+    expect(elementsOf(by('Profile'), by('Button'))).toBeUndefined();
+    expect(elementsOf(by('Profile'), by('Button'), 'Button')).toBeUndefined();
+  });
+
+  it('names neither side of an element that was reworded', () => {
+    const counter = (count: number) =>
+      node('a', { role: 'link', name: `Cart ${count}`, children: [node('span', { children: [text(`${count}`)] })] });
+    const before = page(heading('Your profile'), counter(1), node('p', { children: [text('Saved')] }));
+    const after = page(heading('My profile'), counter(2), node('p', { children: [text('Stored')] }));
+
+    expect(elementsOf(before, after)).toBeUndefined();
+  });
+
+  it('names what was removed from inside an element that was reworded', () => {
+    const form = (name: string, ...children: SemanticNode[]) => node('form', { role: 'form', name, children });
+
+    expect(elementsOf(page(form('Details', heading('Address'))), page(form('Your details')))).toEqual([
+      { presence: 'removed', kind: 'heading', label: 'Address' },
+    ]);
+  });
+
+  it('names both sides where an element was replaced by one of another kind', () => {
+    const drawn = node('div', { children: [text('Welcome')] });
+
+    expect(elementsOf(page(heading('Your profile')), page(drawn))).toEqual([
+      { presence: 'removed', kind: 'heading', label: 'Your profile' },
+      { presence: 'added', kind: 'div', label: 'Welcome' },
+    ]);
+  });
+
+  it('names every side where more elements left than arrived', () => {
+    expect(elementsOf(page(heading('A'), heading('B')), page(heading('C')))).toEqual([
+      { presence: 'removed', kind: 'heading', label: 'A' },
+      { presence: 'removed', kind: 'heading', label: 'B' },
+      { presence: 'added', kind: 'heading', label: 'C' },
+    ]);
   });
 
   it('names neither side of an element that moved to another parent', () => {
