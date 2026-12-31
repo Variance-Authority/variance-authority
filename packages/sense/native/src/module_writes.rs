@@ -155,11 +155,11 @@ impl<'a> Tests<'a> for Writes<'_, '_> {
         }
     }
 
-    fn calls(&mut self, object: &Expression<'a>, method: &str) {
+    fn calls(&mut self, object: &Expression<'a>, method: &str, at: u32) {
         let Expression::Identifier(name) = bare(object) else { return };
         if let Some(symbol) = self.module_level(name).filter(|symbol| self.changes(*symbol, method)) {
             // A chain is written over lines, so the change is where its method is named.
-            self.found.push(Written { at: object.span().end, symbol, change: Change::Method(method.to_owned()) });
+            self.found.push(Written { at, symbol, change: Change::Method(method.to_owned()) });
         }
     }
 }

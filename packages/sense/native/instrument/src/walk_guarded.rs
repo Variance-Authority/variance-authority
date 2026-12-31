@@ -93,8 +93,8 @@ pub trait Tests<'a> {
     fn left(&mut self) {}
     /// A member written, deleted or updated.
     fn writes(&mut self, _member: &MemberExpression<'a>) {}
-    /// The method a call names, called on `object`, whatever it does.
-    fn calls(&mut self, _object: &Expression<'a>, _method: &str) {}
+    /// The method a call names, called on `object`, whatever it does; `at` is where the text that names it ends.
+    fn calls(&mut self, _object: &Expression<'a>, _method: &str, _at: u32) {}
     /// What a `new` constructs, or a decorator: a member read there is the callee's, which nothing may stand in for,
     /// since `new f().C` and `@f().d` read another member than `new o.C` and `@o.d`.
     fn constructs(&mut self, _callee: (u32, u32)) {}
@@ -349,7 +349,7 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
             self.optional(&it.callee, it.span.start);
         }
         if let Some((object, method)) = method_of(&it.callee) {
-            self.tests.calls(object, method);
+            self.tests.calls(object, method, it.callee.span().end);
         }
         walk::walk_call_expression(self, it);
     }

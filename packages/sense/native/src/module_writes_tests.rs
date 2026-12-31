@@ -40,3 +40,9 @@ fn a_member_written_by_a_pattern_a_loop_or_through_a_cast_is_named() {
     let source = "const state: any = {};\nexport function run(list: any[]) {\n  [state.a] = list;\n  ({ b: state.b, ...state.rest } = list[0]);\n  for (state.c of list) {}\n  (state.d as any) = 1;\n  (state.e as any)++;\n}\n";
     assert_eq!(writes(source), ["3 member state@1 in run", "4 member state@1 in run", "4 member state@1 in run", "5 member state@1 in run", "6 member state@1 in run", "7 member state@1 in run"]);
 }
+
+#[test]
+fn a_method_written_below_its_collection_is_named_on_its_own_line() {
+    let source = "const cache = new Map();\nexport function run() {\n  cache\n    // the first of them\n    .set('a', 1);\n}\n";
+    assert_eq!(writes(source), ["5 set cache@1 in run"]);
+}

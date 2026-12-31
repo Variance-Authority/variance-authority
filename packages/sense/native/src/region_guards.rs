@@ -477,7 +477,7 @@ impl<'a> Tests<'a> for Guards<'_> {
         }
     }
 
-    fn calls(&mut self, object: &Expression<'a>, method: &str) {
+    fn calls(&mut self, object: &Expression<'a>, method: &str, _: u32) {
         let length = MUTATING.contains(&method);
         if let Some(symbol) = self.param(object).filter(|_| length || REORDERING.contains(&method)) {
             if length {
