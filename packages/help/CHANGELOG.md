@@ -1,5 +1,52 @@
 # @variance-authority/help
 
+## 0.43.0
+
+### Minor Changes
+
+- 823f92c: `variance coverage --bridges` names the files that recorded calls fan into and
+  out of: two or more files call in, and the calls go on into two or more others.
+  Files with code of their own are one list. Barrels are the other: a barrel runs
+  nothing when a call goes through it, so it is found by following each recorded
+  call's import to the function it names. Each file shows its callers, the files
+  they reached, how many of the possible pairs were crossed, and the cases that
+  crossed it. A file with code also shows how many values it exports: one with
+  several can be split between them, and one with a single export holds everything
+  behind it. A file in neither list was not seen crossed, which does not prove
+  that nothing crosses it. The lists are read from the journeys `variance index`
+  prepares, and a suite with none is named with why.
+
+  Where nothing is recorded, `variance coverage` now also says how to make the
+  first recording, with the flag or without.
+
+  `@variance-authority/sense/coverage-count` exports `coverageBridges`, which
+  gives the same lists to a program.
+
+  `@variance-authority/help/tools` exports `notPrepared`, the sentence that says why
+  a suite's journeys cannot answer and which command prepares them.
+- a1ad93f: `variance serve` now runs the daemon while an agent is connected to it, and stops it with the connection. `"daemon": false` in the `variance.config.json` at the repository root turns that off. When several agents work in one checkout, one connection runs it and another takes over when that one closes. None is started in CI, with `--just-answer`, or outside a git checkout. With `false`, only a typed `variance daemon` runs one.
+
+  A daemon no longer makes a deleted cache folder in the checkout again, so deleting a worktree with an agent connected no longer ends in "Directory not empty" while its index is at rest. After you delete the cache folder alone, run `variance index` once and the daemon goes on.
+
+  `variance serve` now starts with no `variance.config.json`, or with one that renders nothing, and then serves the workspace tools alone. It refused both before. A file named with `--config` still has to exist.
+
+  A setting that only the root `variance.config.json` may hold, such as `daemon` or `suites`, is now refused in a second config file beside it. It was accepted there, while the test runners and `variance select` read only the root file.
+
+  A program that starts either server itself can now pass `mainline`, a function that says which branch a question such as `docs_landed` measures from. It is asked at each call, and what it throws is that call's error. `serveWorkspace` also reads a test run over uncommitted edits before it answers what ran, as `variance serve` does.
+- 5adc1ff: `variance daemon` keeps the source index current while files change. While it runs, a question from `variance ask` or an MCP server waits until the index covers every change made before it, so an answer right after an edit or a branch switch is right without running `variance index`. It listens to Watchman where Watchman already watches the checkout, and to the operating system's file events otherwise. With no daemon running, questions answer as before.
+
+  An update under a Watchman watch no longer slows down when thousands of files change at once.
+
+  `variance index --wait` exits `2` when it could not write the questions, the dependency lexicon or the code map, which `variance ask` answers from. It printed the reason and exited `0` before. When a run without `--wait` could not write one of them, the next command that reads them now says why and exits `2`.
+
+  `snapshotLine`, which words the line that dates an answer, is now exported by `@variance-authority/sense/source-index` and no longer by `@variance-authority/help`.
+- ab2c8c4: `variance ask uses` and `docs_uses` say how a component or a function is called before they list where. For the source files that import it, the answer counts how many write each prop or each argument, and names the literal values and object keys that two or more of them share, so a new call can follow the ones already here. A file that spreads into the call is counted apart, as one where more may be set.
+
+### Patch Changes
+
+- 0eec190: `variance ask orient` for a line names the command that brings back missing neighbours and cases. When the journeys are not prepared, the answer now says that `variance index` prepares them from the latest recording, as the answer for a whole file already does.
+- 65969ee: After an edit, `variance index` updates the questions `variance ask` answers from by reading only the files that changed since the source index was last written whole, and the packages that reach them or that they use. It read the whole repository before. On a generated monorepo of 4,000 packages, that step takes about 0.11 s after a one-file edit, where it took about 0.7 s. When it still reads everything, the `questions:` line says why. The first run after upgrading publishes the questions whole.
+
 ## 0.42.0
 
 ### Minor Changes

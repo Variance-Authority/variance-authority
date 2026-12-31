@@ -1,5 +1,164 @@
 # @variance-authority/cli
 
+## 0.43.0
+
+### Minor Changes
+
+- f4b3792: A pull request whose run did not happen now says so. When the run exits `2` or
+  crashes, or an earlier step of the action fails, the action writes that no
+  verdict was reached and links the job whose log says why, in the same comment
+  the next run replaces. A step of your own that fails before the action still
+  leaves no comment, because the action never starts. Before, the check was red
+  and the pull request said nothing, or still showed an earlier run's pictures.
+  `variance comment --did-not-run` prints the text for any other poster.
+- 9288b6d: `variance select` in a pull request that merges into another pull request's branch runs the tests its own change needs. The tests that only the pull requests below it reach are left to them and counted. When the base branch is not in the checkout, the output names the branch to fetch and those tests run.
+
+  A later push of any pull request, stacked or not, no longer runs the tests that its first push left to the mainline. A test that a commit of the branch below now calls into your change through still runs.
+- edc29c2: After you accept a pull request's changes by ticking the box, its comment says who accepted: ``Accepted by `ana`. A later run found nothing to review.`` The Variance action writes it, and a poster of your own gets the same text from `variance comment --cleared --by <name>`. With a CLI older than the action, the comment is cleared without the name.
+- 823f92c: `variance coverage --bridges` names the files that recorded calls fan into and
+  out of: two or more files call in, and the calls go on into two or more others.
+  Files with code of their own are one list. Barrels are the other: a barrel runs
+  nothing when a call goes through it, so it is found by following each recorded
+  call's import to the function it names. Each file shows its callers, the files
+  they reached, how many of the possible pairs were crossed, and the cases that
+  crossed it. A file with code also shows how many values it exports: one with
+  several can be split between them, and one with a single export holds everything
+  behind it. A file in neither list was not seen crossed, which does not prove
+  that nothing crosses it. The lists are read from the journeys `variance index`
+  prepares, and a suite with none is named with why.
+
+  Where nothing is recorded, `variance coverage` now also says how to make the
+  first recording, with the flag or without.
+
+  `@variance-authority/sense/coverage-count` exports `coverageBridges`, which
+  gives the same lists to a program.
+
+  `@variance-authority/help/tools` exports `notPrepared`, the sentence that says why
+  a suite's journeys cannot answer and which command prepares them.
+- a83d72b: `variance coverage --module-state` lists the top-level variables that a module's functions write, each write with its line and what it does: an assignment, a change of a member, or a call of a method that changes an array, a map or a set.
+- cf5c422: `variance coverage --at-load` lists what modules call, construct and extend while they load, with how many test files ran each before their first test. What only a setup file loaded is listed apart, and a use an expression may have passed over is marked `maybe`. A type assertion inside an optional chain, as in `v?.items!.get()?.x`, is recorded as the same code without it is. A route path read through `import paths = require('./paths')` is followed to its constant. `variance covering` names the test files that loaded each of two functions written on one line apart, where it gave both the loaders of either; `testFilesLoadingFromView` takes no region, `loadersByRegion` answers for every region of a file, and `CoveringOptions.loadedIn` takes a region's address. A test whose callback stands under a type assertion, as in `it('adds', (() => {}) as any)`, keeps its title in a journey.
+- a1ad93f: `variance serve` now runs the daemon while an agent is connected to it, and stops it with the connection. `"daemon": false` in the `variance.config.json` at the repository root turns that off. When several agents work in one checkout, one connection runs it and another takes over when that one closes. None is started in CI, with `--just-answer`, or outside a git checkout. With `false`, only a typed `variance daemon` runs one.
+
+  A daemon no longer makes a deleted cache folder in the checkout again, so deleting a worktree with an agent connected no longer ends in "Directory not empty" while its index is at rest. After you delete the cache folder alone, run `variance index` once and the daemon goes on.
+
+  `variance serve` now starts with no `variance.config.json`, or with one that renders nothing, and then serves the workspace tools alone. It refused both before. A file named with `--config` still has to exist.
+
+  A setting that only the root `variance.config.json` may hold, such as `daemon` or `suites`, is now refused in a second config file beside it. It was accepted there, while the test runners and `variance select` read only the root file.
+
+  A program that starts either server itself can now pass `mainline`, a function that says which branch a question such as `docs_landed` measures from. It is asked at each call, and what it throws is that call's error. `serveWorkspace` also reads a test run over uncommitted edits before it answers what ran, as `variance serve` does.
+- 5adc1ff: `variance daemon` keeps the source index current while files change. While it runs, a question from `variance ask` or an MCP server waits until the index covers every change made before it, so an answer right after an edit or a branch switch is right without running `variance index`. It listens to Watchman where Watchman already watches the checkout, and to the operating system's file events otherwise. With no daemon running, questions answer as before.
+
+  An update under a Watchman watch no longer slows down when thousands of files change at once.
+
+  `variance index --wait` exits `2` when it could not write the questions, the dependency lexicon or the code map, which `variance ask` answers from. It printed the reason and exited `0` before. When a run without `--wait` could not write one of them, the next command that reads them now says why and exits `2`.
+
+  `snapshotLine`, which words the line that dates an answer, is now exported by `@variance-authority/sense/source-index` and no longer by `@variance-authority/help`.
+- 7bbeb16: `variance doctor` starts with a `config` section: the file it read, or `none`, and each setting that has a default, with the value in force and whether a file set it. In a repository with no config, `doctor` answers instead of exiting 2.
+- c9cd59a: `variance init` writes a `variance.config.json` at the repository root that explains its own settings. `daemon` is on, and the settings most projects meet first are comments, each saying what it does. A file that is there already is left unchanged.
+- c322621: `variance select`, and a test run with `VARIANCE_AUTHORITY_SINCE`, narrow before
+  any run is recorded. Where the record holds a test file, the code it ran decides,
+  as before. Where it does not (no record, a record with no coverage, a suite with
+  `precision: file`, or one new test file), the test file runs when it is changed
+  or imports a changed file or a package the lockfile moved, and is left out
+  otherwise. Each part of a change is answered by itself, and a test runs when any
+  of them selects it. The answer is the same in
+  CI and on a laptop, and the source index is built if it is missing. Before, all
+  of these ran every test file, and a new test ran on every change until a run
+  recorded it.
+
+  The `--local` flag and the `VARIANCE_AUTHORITY_LOCAL` variable are removed:
+  delete them where you set them. Only a changed file that the suite names in
+  `before` runs the whole suite. A lockfile that cannot be compared selects no test
+  and is named in the output, and the rest of the change selects as it would
+  without it; list it in `before` to run everything when it
+  changes. A `--since` that git cannot read is refused with a non-zero exit,
+  and so is a CI checkout too shallow to hold the merge base with the mainline:
+  fetch it with `fetch-depth: 0`, or name the base with `--since`. A job, which has
+  no imports, still runs when its record cannot answer.
+
+  A test that depends on a change without importing it is found by a run that asks
+  for no selection, so keep one on your main branch. That run also makes the
+  record.
+- 986949b: `variance trial` shows what test selection would have skipped on pull requests that ran every test. `variance trial report` names each failure selection would have missed and how high the miss rate can still be. `variance trial run -- <test command>` runs every test and keeps what the report reads, and the review action uploads it.
+- ab2c8c4: `variance ask uses` and `docs_uses` say how a component or a function is called before they list where. For the source files that import it, the answer counts how many write each prop or each argument, and names the literal values and object keys that two or more of them share, so a new call can follow the ones already here. A file that spreads into the call is counted apart, as one where more may be set.
+
+### Patch Changes
+
+- ede6e0f: When `tick-to-accept` is on and no workflow on your default branch listens to `issue_comment`, the pull request comment says under the box that ticking it does nothing until one is merged, and links to the workflow to add.
+- b5a230c: The HTML report lists the components that changed in each subject, with every changed style property and its values before and after.
+- 3e2f383: `variance.config.json` may hold comments and trailing commas, and every command and test runner reads it the same way. A command refuses a file that still does not parse by its path, line and column, and no longer reported as a defect in the tool.
+- de143b0: A subject whose region list the run cut short no longer counts as settled by a shape, since `variance accept --shape` refuses it. The HTML report, the pull request comment, `variance ask changes` and `variance adjudicate` leave it out of the count, and offer the command only when the shape settles another subject. The first three say that the run did not record every region there. A `Change` from `clusterChanges` lists such subjects in `cut`, and those where something else moved in `mixed`; `NOT_WHOLE` holds the words for both reasons.
+- ed812ee: In the HTML report, the tooltip of a subject's `diag` mark gives the message of each diagnostic. It said `[object Object]`.
+- 8c8f02c: The `variance-testing` skill tells an agent what to settle before it edits
+  anything for a failing test: what the requirement says should be true, and
+  whether the code or the test breaks it. Fixing the wrong one also makes the test
+  pass, and leaves the test protecting the mistake.
+- c0c4766: The `variance-testing` skill names the command that lists the changed code a failing test's file ran, for a test that passed before the change: `variance covering --since <ref> --cases <test file> --format refs`.
+- 4a6d325: The `variance-authority` skill links the path for a team that merges many changes a day: which tests run on the pull request, in the merge queue and on main, and what reverts a break.
+- 603f2ec: `variance share --publish` on a git share no longer slows down as the mainline's history grows. The push fetched one tree from the remote for each commit a ref there points at, such as a pull request's; now it fetches none of them.
+- 78fb941: When `variance accept` would refuse a change, because it did not reproduce when rendered by itself, its two readings disagreed, or the run kept no image or record of it, nothing offers to accept it. The HTML report, the pull request comment, `variance ask changes`, the MCP tool `variance_changes` and `variance adjudicate` print `variance accept --shape` only for a shape that settles a subject `accept` would take, and count only those subjects as settled. The report's list of commands for a subject leaves out `variance accept` where it would refuse. A `Change` from `clusterChanges` lists such subjects in `refused`, and `NOT_WHOLE.refused` holds the words for the reason.
+- d53214c: `variance select` keeps a Rust test that calls a crate of the repository by its path, as `tiny::a::a(1)` or `assert_eq!(tiny::a::a(1), 2)`, with no `use` above it. Before, a selection made from imports left that test out when the crate changed, and `variance ask uses` did not list the call. The source index moves to format version 72, so the next command builds the index again.
+- a690046: `variance report --format html` prints `variance accept --shape` only for a shape that settles at least one subject. For any other shape it says which subjects can be accepted by name, if any, since the command would refuse them all.
+- ecc5a7e: The skill offers the tick box to a project that keeps its images in git: with `tick-to-accept` on, a tick in the pull request's comment commits the accepted images to its branch, and the commit message names who ticked.
+- b646026: `variance run --against <ref>` without `--since` needs only `source.dirs` in the config: it reads the file graph itself, and no longer asks for `source.relations: true`. It first brings the source index up to the checkout, so the report no longer misses a component reached through an import newer than the index. When the index cannot be updated, the report gives that reason instead of naming the components an older index reaches, under `--since` too. In CI the index is still a step of the pipeline: with none published, the run names `variance index`.
+- a90ec32: Accepting on a pull request that keeps its baselines in the Actions cache no longer hides the baselines `main` saves afterwards: only the subjects you accepted compare against your accept, and every other subject compares against the newest baseline on `main`. Upgrade `Variance-Authority/action` together with the CLI. If your own workflow restores and saves the cache, also restore and save the entry that `variance carry` prints as `accepted-path`, `accepted-key` and `accepted-restore-keys`. Without it, an accept on a pull request is not kept.
+- 7d33372: The `variance-testing` skill says how an agent answers a revert opened for a red main branch: what it checks before it merges, how it proves the branch recovered, and when it stops.
+- e0124a0: A changed subject names each element that was added or removed, such as `heading "Your profile" removed`, in `variance report`, its HTML page and the pull request comment.
+- 97db754: In the HTML report, a changed or new subject whose render has no defect says "0 defects read from this render, with no baseline compared".
+- dda4272: The `variance-authority` skill says how a reviewer accepts in each of the two example repositories its CI page links, and that they show a smaller setup than the one to copy.
+- da0ed48: A selected run that keeps no test because no recorded test entered the edit to a
+  function now names the changed file and the `variance covering --since` command
+  that lists the lines no test covers. A comment edit prints neither, and neither
+  does a file the record holds no row of, or a change that any recorded test
+  entered.
+- a6f96aa: A changed region that no component owns is no longer labelled `collateral`. On a page with no components, every change had that label, as if an edit elsewhere had caused it. The report page, `ask describe`, `ask changes`, the changelog and the review app now show such a change with its place, size and shape, and no label.
+- c84c345: `variance comment` counts the subjects that logged an `error` diagnostic in its heading, and lists the errors with the first subjects that logged them. Such a subject makes `variance run` exit `1` even when its picture is unchanged.
+- d757ae8: `variance comment` with no `--run-url` prints no `variance report` or `variance accept` command. Both read the run's files, which a reviewer on a pull request does not have.
+- e0e872f: `variance culprit --records` reads the run's records in a project that declares no suites, so its red run gets a verdict and the action can open the revert. It answered that the run kept no record. Which files in the artifact are records follows from the suites the root config declares at the commit the run tested, and a record made at another commit, such as one a restored cache left there, is no longer read as this run's. The command says on stderr how many it passed over. `variance share --from-queue` passes over a record of a suite the checkout does not declare, where one stopped the publish of every other, and a merge queue run that kept only such records counts as one that kept none, so the pull request's run is asked. It reads the one record of a checkout that declares no suites. `@variance-authority/sense/record-location` exports `isRecordFile`, which says whether a file is where a checkout with those suites keeps a record, `@variance-authority/sense/coverage` exports `recordMadeAt`, the commit a record was made at, and `@variance-authority/sense/suites` exports `suitesIn`, the suites a root config read at any commit declares.
+- 5c0432b: The CLI's skill says that `declined:` also answers a change to a file under a directory named in `before`, to a file or an installed package that a `before` file imports (`import type` aside) or names in `/// <depends>`, directly or through others, and to a `package.json` that could change how one of those files loads, and that `widened` under `--format json` holds the reason everything runs. The README of `@variance-authority/sense` says the line names the affected file the suite rests on and the `before` entry that reaches it.
+- 910fdd7: A pull request cut from the mainline after its record was made no longer lists code another pull request merged. After `variance carry merge`, `carry restore` prints as `base` the commit where the head left the branch it targets, and the record is still restored from the commit it was made at. A `variance run --since` given that `base` leaves out the tests only the other pull requests' commits reach.
+- da280f0: The `variance-testing` skill says how many times to repeat a flaky test after a fix, from how often it failed before.
+- 8ad427c: After an edit to an installed package or to a workspace's dependencies, `variance index` keeps the dependencies whose answer came from files and directories that did not change, and resolves the others again. Before, it resolved every dependency of every workspace. On an Apple M4 Max, in Material UI enlarged to 18,429 dependencies, an edit to 44 files took 9 to 14 s where it took 26 to 28 s, 7 to 11 s of it in this step where it was 24 to 26 s; in Material UI itself the step went from 0.7–0.9 s to 0.5–0.7 s of a command of about 2 s. An index built from an empty cache takes longer: about 26 to 31 s on the enlarged checkout, from about 23 s. A package installed or removed changes its `node_modules` directory, so every dependency looked up through that directory is resolved again. A dependency linked to a directory of the checkout, one that was not found, and one that the tsconfig's `paths` or `baseUrl` may answer are still resolved every time. An edit to the project's tsconfig still resolves every dependency again, and so does the first run after upgrading.
+- a18df03: Select recorded test suites in Rust for lockfile and manifest changes, carried runs, and distance cuts. Test runners and the shard planner use the same selector as the command. The lockfile API uses the native readers too.
+- bd63dec: When a pull request adds a subject and the subjects it already had did not
+  change, the heading of the `variance comment` text reads
+  "1 subject(s) NEW, no change to review".
+- 45a4f08: With `variance daemon` running, test selection can stage large batches of edits faster by packing temporary Git objects together.
+- 75ebe0f: `variance report --format html` calls a run `clean` only when the run exits `0`. The page title counts the subjects that logged an `error` diagnostic, and an Errors section gives each message with the subjects that logged it.
+- b36d5a9: `variance push` given several shards' reports sends every shard's images: each one is read from beside the report that names it, where all of them were looked for beside the configured report and withheld. `PushOptions` takes `reportDirOf`, a directory for each subject, in place of `reportDir`.
+- 65969ee: After an edit, `variance index` updates the questions `variance ask` answers from by reading only the files that changed since the source index was last written whole, and the packages that reach them or that they use. It read the whole repository before. On a generated monorepo of 4,000 packages, that step takes about 0.11 s after a one-file edit, where it took about 0.7 s. When it still reads everything, the `questions:` line says why. The first run after upgrading publishes the questions whole.
+- 693d1ab: When `variance culprit` refuses the run of a pull request, it names the command that prints what failed in it, and the `variance-testing` skill has a section that starts from a pull request's red test check.
+- 4d67f56: `Variance-Authority/action/revert` says what is left to judge, and no longer that a person has to decide. For a revert it opened, that is whether to merge or close it. For a merge it did not revert, it is what to do about that merge. An agent that answers for your main branch can act on either. The action still merges nothing.
+- 3498101: With `variance daemon` running, a test run learns which files changed without scanning the checkout, inside a sandbox too: it needs no socket. The daemon answers before it updates the index, and a run that gets no answer in 2 seconds has Git read the checkout.
+- 15a4a57: When every recorded run was over uncommitted files, `variance select` and a test
+  run with `VARIANCE_AUTHORITY_SINCE` say so, and that the record counts from its
+  first run at a commit. Before, they said that no execution journal exists, or,
+  after a Playwright run, that the record holds no coverage. The choice of tests is
+  the same.
+- 42c3db0: A run over edits you have not committed is kept in a recording of its own, beside
+  the recording of the runs at commits. `variance select` compares every change
+  with the commit, then leaves out the tests that passed over the same edits and
+  names the ones that failed or did not finish. It answers without starting Node.
+
+  The cache no longer holds the text of any file. `variance prune` removes the
+  `.texts` directories an earlier version left. `variance covering` says that a
+  line is not known when the only run that reached it was over a text that is gone.
+
+  `variance covering` no longer says a line is the same in a text git writes no
+  line for, such as one holding a NUL. It says that this is not known.
+- 95ab266: `variance select` honours `relations: false` in a suite's configuration again. A
+  changed file the suite's record did not measure keeps no test in the run, and is
+  named under `declined`. Before, the tests that import such a file ran, because
+  the fast path that answers without Node did not read the setting.
+- 4c2303f: The `variance-authority` skill sets up visual review in CI: it offers three ways to accept a change, recommends the box in the pull request's comment, and checks that a reviewer can turn a red check green.
+- 7d94fab: The HTML report of a run with a changed subject asks whether each change is intended, and says what to do with either answer: accept it, or fix the code and run again. Accepting is left out when `accept` would refuse every changed subject.
+- 86f00fc: The skill says that a recording that cannot be read stops the command, and that without one the test files that import a changed file run.
+- f462219: The `variance-testing` skill now asks agents to report both total elapsed time and time in the changed code, with a breakdown by step when possible.
+- 79465a6: `variance run` over a Storybook that was not built, or whose index has no
+  entries, now says what is wrong with the index file and stops there. It used to
+  put that message under a sentence that called it a defect in the tool, and
+  follow it with a stack trace.
+
 ## 0.42.0
 
 ### Minor Changes
