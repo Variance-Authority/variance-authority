@@ -131,8 +131,9 @@ button from the two that did not change without a selector.
 
 The pull request hears the largest cause first. `variance comment` writes a
 comment that leads with it and its line, and shows the change image under it.
-Under the fold it lists every cause with its line, the button and the rules
-included, and counts any region that is not a cause in one collateral line:
+Under the fold it lists each cause that has a changed region, with its line: the
+button and the rules too, and not `Plans`, which has none. It counts any region
+that is not a cause in one collateral line:
 
 ```text
 Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`, and 2 more cause(s)

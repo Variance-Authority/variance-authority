@@ -2310,8 +2310,7 @@ report server or account.
 It renders the same docket the pull-request body does: one entry per root
 cause, grouping every subject that cause reached, instead of one entry per
 subject. A subject that several causes reached is in the entry of each. Causes
-come first, with `file:line`, and their collateral is counted
-there and not listed. Each card shows the subject id in its heading, the changed
+come first, with `file:line`. Each card shows the subject id in its heading, the changed
 region with its component and `file:line`, and the commands for that id. It also
 lists each component that changed, marked `cause` or `collateral`, with the
 elements added to it or removed from it, and the style properties that changed in
