@@ -15,7 +15,7 @@
 #![deny(clippy::all)]
 
 use variance_sense_instrument::digest;
-use variance_sense_read::{assigned_object, declared_role, harvest, help_member_uses, loads, member_declarations, order, read, source_size, style};
+use variance_sense_read::{assigned_object, declared_role, harvest, help_member_uses, loads, member_declarations, members, order, read, source_size, style};
 #[cfg(feature = "grammars")]
 use variance_sense_read::{grammar, languages};
 
