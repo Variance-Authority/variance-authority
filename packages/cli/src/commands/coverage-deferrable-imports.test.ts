@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { DeferrableImport } from '@variance-authority/sense/coverage-count';
 import '../bin.fixture.js';
@@ -52,6 +53,8 @@ beforeAll(async () => {
   await writeFile(join(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
   await mkdir(join(root, 'src'));
   for (const [file, text] of Object.entries({ ...TEXTS, 'src/a.test.ts': TEST })) await writeFile(join(root, file), text);
+  // The index is published first: in CI a command reads one, and never makes it.
+  await updateSourceIndex(root);
   const at = testCoverageFile(root, { suite: 'unit' });
   await mkdir(dirname(at), { recursive: true });
   const loaded = ['src/a.test.ts'];

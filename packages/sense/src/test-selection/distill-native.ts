@@ -16,6 +16,7 @@ import { native, nativeRefusal } from '../addon.js';
 import type { NativeDistillBrings, NativeDistillCause, NativeDistillFile, NativeDistillPlaces, NativeDistillRecords, NativeDistillScope } from '../native-distill.js';
 import type { NativeJourneyGraph } from '../native-journey.js';
 import { sourceIndexPath } from '../source-index.js';
+import type { SourceTree } from '../source-tree.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { decodeExecutionIndex, decodeExecutionTests, isRowSpelledExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -45,9 +46,9 @@ export interface DistillRecords {
   places(file: string, importer: string, lines: readonly number[]): NativeDistillPlaces;
   /**
    * Every static import with the code it alone brings into a test file, a case
-   * having entered it or not.
+   * having entered it or not, over the imports of `tree`, the checkout's.
    */
-  brings(relations: Relations): NativeDistillBrings;
+  brings(tree: SourceTree): NativeDistillBrings;
 }
 
 const graphs = new WeakMap<Relations, NativeJourneyGraph>();
@@ -118,7 +119,7 @@ export function readDistillRecords(given: readonly Uint8Array[]): DistillRecords
       return record === null ? [] : testsOf(record).filter((test) => test.file === file);
     },
     places: (file, importer, lines) => handle.places(file, importer, [...lines]),
-    brings: (relations) => handle.brings(graphOf(relations)),
+    brings: (tree) => handle.brings(tree),
   };
 }
 

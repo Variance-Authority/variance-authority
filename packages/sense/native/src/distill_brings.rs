@@ -14,7 +14,7 @@ use crate::distill_gather::DistillRecords;
 use crate::distill_own::{walk, way_in, FileGraph, Scratch, Scratches};
 use crate::distill_rank::{ranked, Ranked, IMPORT};
 use crate::distill_read::{Names, Record};
-use crate::journey_graph::JourneyGraph;
+use crate::source_query::SourceTree;
 
 /// One static import and what it alone brings in.
 #[napi(object)]
@@ -58,8 +58,8 @@ impl DistillRecords {
     /// Every static import that alone brings a recorded line into some test file, but for one written in a
     /// test file. What a setup file loads too is still an import's: the record does not say which file is one.
     #[napi(catch_unwind)]
-    pub fn brings(&mut self, graph: JourneyGraph) -> napi::Result<DistillBrings> {
-        let graph = FileGraph::new(&graph, &mut self.paths).map_err(napi::Error::from_reason)?;
+    pub fn brings(&mut self, tree: &SourceTree) -> DistillBrings {
+        let graph = FileGraph::of_tree(tree, &mut self.paths);
         // A test file two records hold is one test file, read against each.
         let mut work: Vec<(u32, u32)> = self.records.iter().enumerate()
             .flat_map(|(at, record)| record.tests.iter().map(move |file| (*file, at as u32)))
@@ -103,7 +103,7 @@ impl DistillRecords {
             *importer = names.id(&self.paths, *importer);
             *imported = names.id(&self.paths, *imported);
         }
-        Ok(DistillBrings { names: names.names, rows })
+        DistillBrings { names: names.names, rows }
     }
 }
 
