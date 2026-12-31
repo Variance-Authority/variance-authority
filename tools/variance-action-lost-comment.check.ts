@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
-import { ROOT, runSteps, WORKSPACE } from './variance-action-steps.ts';
+import { pullRequestJob } from './variance-action-pull-request.ts';
+import { runSteps } from './variance-action-steps.ts';
 
 /**
  * What the pull request's comment says when the base branch's baselines are gone
@@ -73,10 +74,7 @@ async function checked({ recorded, older = false }: Checked): Promise<{ body: st
       emptyStore: true,
     }),
   );
-  const command = join(at, 'variance');
-  const refusal = older ? '[[ "$1" != comment || " $* " != *" --lost-baselines "* ]] || exit 2\n' : '';
-  await writeFile(command, `#!/bin/bash\n[ "$1" != run ] || exit 0\n${refusal}exec node "${join(ROOT, 'packages/cli/dist/bin.js')}" "$@"\n`, { mode: 0o755 });
-  await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7 } }));
+  const { command, env } = await pullRequestJob(at, pull, { run: 0, refuses: older ? '--lost-baselines' : undefined });
 
   const { printed, status } = await runSteps({
     ids: ['carry', 'run', 'gone', 'render', 'post', 'verdict'],
@@ -88,20 +86,12 @@ async function checked({ recorded, older = false }: Checked): Promise<{ body: st
     outputs: { tick: { box: BOX }, restored: {} },
     cwd: at,
     env: {
-      PATH: process.env['PATH'],
+      ...env,
       GITHUB_ACTIONS: 'true',
-      GITHUB_API_URL: pull.url,
       GITHUB_BASE_REF: 'main',
       GITHUB_EVENT_NAME: 'pull_request',
-      GITHUB_EVENT_PATH: join(at, 'event.json'),
-      GITHUB_OUTPUT: join(at, 'output'),
       GITHUB_REF: 'refs/pull/7/merge',
-      GITHUB_REPOSITORY: 'o/r',
-      GITHUB_RUN_ID: '99',
-      GITHUB_SERVER_URL: 'https://github.test',
       GITHUB_SHA: base,
-      GITHUB_WORKSPACE: WORKSPACE,
-      RUNNER_TEMP: at,
     },
   });
   expect(pull.comments).toHaveLength(1);
@@ -115,8 +105,7 @@ describe("the comment when the base branch's baselines are gone", () => {
     expect(status).toBe(1);
     const said = /::error::(?<loss>.*)/u.exec(printed)?.groups?.['loss'] ?? '';
     expect(said).toContain(WAY_BACK);
-    expect(body).toContain(said);
-    expect(body).not.toContain(FIRST_RUN);
+    expect(body.slice(0, body.indexOf('<details>'))).toContain(said);
     expect(body).not.toContain('To accept');
     expect(body).not.toContain(BOX);
   });

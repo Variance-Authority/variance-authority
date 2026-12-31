@@ -165,7 +165,7 @@ export interface CommentOptions {
    * Why this run found no baselines where the repository had recorded some, and
    * how to record them again, in the operator's words.
    *
-   * Printed as the reason for every `new` subject. The report cannot say it: a
+   * Printed on the first screen of a comment with a `new` subject. The report cannot say it: a
    * lost store and a first run leave the same report, and only the caller knows
    * which one this is.
    */
@@ -191,11 +191,11 @@ export interface CommentOptions {
  * distinguish the green ones from the red ones.
  */
 export function renderComment(options: CommentOptions): string {
-  const { report, lostBaselines } = options;
+  const { report } = options;
 
   // The single decision point. See the note above: the comment's existence and
   // the check's colour are the same question, asked once.
-  const docket = docketOf(lostBaselines === undefined ? report : lostOver(report, lostBaselines));
+  const docket = docketOf(report);
   if (exitFor(report) === EXIT_CLEAN && docket.fresh === 0) return '';
 
   const limits: CommentLimits = { ...DEFAULT_LIMITS, ...options.limits };
@@ -221,12 +221,6 @@ export function renderComment(options: CommentOptions): string {
 
   return clamp(blocks.join('\n\n'), limits.characters);
 }
-
-/** The report with every `new` subject given one reason: what became of the baselines. */
-const lostOver = (report: CliRunReport, because: string): CliRunReport => ({
-  ...report,
-  observations: report.observations.map((one) => (one.verdict === 'new' ? { ...one, because } : one)),
-});
 
 /** The docket cut to fit, saying that the run report itself is whole. */
 function clamp(body: string, characters: number): string {

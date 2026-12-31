@@ -73,19 +73,29 @@ describe('the reason over NEW subjects', () => {
     expect(body).toContain('To accept: tick the box');
   });
 
-  it('is what the caller says when the baselines are lost, on the first screen and in the fold', () => {
-    const lost = 'the cache returned no baselines; run the workflow on main with accept';
-    const body = renderComment({ project: 'shop', report: unseen, lostBaselines: lost });
+  const LOST = 'the cache returned no baselines; run the workflow on main with accept';
+  const firstScreen = (body: string): string => body.slice(0, body.indexOf('<details>'));
 
-    expect(body.split(`**new** — 2 subject(s): ${lost}`)).toHaveLength(3);
-    expect(body).not.toContain(FIRST_RUN);
-    expect(body).toContain('## Visual variance in project `shop` — 2 subject(s) NEW, nothing was compared\n');
+  it('gives the first screen to what the caller says when the baselines are lost', () => {
+    const body = renderComment({ project: 'shop', report: unseen, lostBaselines: LOST });
+
+    expect(firstScreen(body)).toContain(`— 2 subject(s) NEW, nothing was compared\n\n${LOST}\n`);
+    expect(firstScreen(body)).not.toContain(FIRST_RUN);
   });
 
-  it('leaves the reason of every other verdict alone when baselines are lost', () => {
-    const report = reportOf([observed('story:a', 'changed'), observed('story:b', 'new')]);
+  it('keeps what a subject said beside its reason, in the fold', () => {
+    const noted = `${FIRST_RUN}; the collection of this subject reported tokens.css was not read`;
+    const report = reportOf([{ ...observed('story:a', 'new'), because: noted }]);
 
-    expect(renderComment({ project: 'shop', report, lostBaselines: 'gone' })).toContain('**changed** — 1 subject: stated');
+    expect(renderComment({ project: 'shop', report, lostBaselines: LOST })).toContain(`**new** — 1 subject: ${noted}`);
+  });
+
+  it('says the baselines are lost beside a change that another shard found', () => {
+    const report = reportOf([observed('story:a', 'new'), observed('story:b', 'changed')]);
+    const lead = firstScreen(renderComment({ project: 'shop', report, lostBaselines: LOST }));
+
+    expect(lead).toContain(LOST);
+    expect(lead).toContain('**changed** — 1 subject: stated');
   });
 });
 
