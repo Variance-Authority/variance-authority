@@ -613,9 +613,7 @@ not `pub` or is `pub(self)`, a Rust item inside an inline module is not `pub`
 or sits in a module that is not, a Swift declaration is `private` or
 `fileprivate`, a Kotlin one is `private`, a top-level Java type has no
 `public`, or a Python name has a leading
-underscore or is left out of `__all__`. A `pub` Rust item whose inline modules
-are all `pub` is not declared on its own: the file exports the outermost of
-them, and you ask for that module by name. `docs_symbol` gives its kind, the
+underscore or is left out of `__all__`. `docs_symbol` gives its kind, the
 file and line that declare it, its signature, what is written above it, and who
 can reach it under the file's language, after any export of the same name in
 another file. A name a file does not export and only binds, by destructuring
@@ -632,8 +630,12 @@ an inline module, such as a helper in `mod tests`, is declared on its module
 path inside the file, `tests::helper`, and answers to that path or to its own
 name. A `macro_rules!` inside one keeps its own name, because a macro has no
 module path. If it is not `pub`, the same rule names who can reach it: `tests` and the
-modules inside it. If it is `pub`, the modules around it decide how far it is
-seen, so the answer says who can reach it is not recorded. CommonJS is read on
+modules inside it. If it and every inline module around it are `pub` or
+`pub(crate)`, the answer says it is exported, and another file can import it on
+that path. The outermost of those modules may be `pub(super)` or `pub(in …)`
+too. If the item is `pub` inside a module that is not, or is itself
+`pub(super)`, the modules around it decide how far it is seen, so the answer
+says who can reach it is not recorded. CommonJS is read on
 a best-effort basis: the static keys of an object literal that `export =` or
 `module.exports =` assigns at the top level are the file's exports, and naming
 a declaration there passes it on, which is no use of it. An object with a

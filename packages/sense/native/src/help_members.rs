@@ -189,7 +189,7 @@ pub(crate) fn members_on(layers: &[Layer], file: &str, on: &str) -> Vec<Containe
 }
 
 /// The layer and row of `file`'s newest parse on the chain.
-fn newest_parse(layers: &[Layer], file: &str) -> Option<(usize, usize)> {
+pub(crate) fn newest_parse(layers: &[Layer], file: &str) -> Option<(usize, usize)> {
     let (file, at) = record(layers, file)?;
     let mut crossings = [Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None }];
     join_parses(layers, &mut crossings);

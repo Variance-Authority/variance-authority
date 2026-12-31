@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::compact::Layer;
-use crate::harvest::is_bound;
+use crate::harvest::{is_bound, is_exported};
 use crate::help_aliases::{aliases, Alias};
 use crate::help_key::{can_keep, Keys, SLOT};
 use crate::help_local_names::local_names;
@@ -230,9 +230,13 @@ fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>,
     Ok(SymbolAnswer { text, found, declared, rests_on })
 }
 
-/// What a file does with a name it does not export, as every answer about the name says it.
+/// What a file does with a name its export list does not hold, as every answer about the name says it.
 pub(crate) fn kept_as(held: &DeclaredName) -> &'static str {
-    if is_bound(&held.kind) { "bound, not declared" } else { "declared, not exported" }
+    match held.reach.as_deref() {
+        _ if is_bound(&held.kind) => "bound, not declared",
+        reach if is_exported(reach) => "exported, without being published",
+        _ => "declared, not exported",
+    }
 }
 
 /// The blocks of the first `limit` rows, and the count of the `noun`s past them.
@@ -474,6 +478,7 @@ fn block(layers: &[Layer], held: &DeclaredName) -> String {
         Who::File => format!("Nothing outside {} can import it: no export of that file names it.", held.at),
         Who::Module => format!("Only the module it is declared in, and the modules inside that one, can name it{within}: it is not `pub`."),
         Who::Package => "Only the files of its package can name it: it is not `public`.".into(),
+        Who::Exported => "Another file can import it on that path: it and every module around it here can be named outside this file.".into(),
         Who::ByName(kept) => format!("Another module can still import it by name: {kept} keeps it out of `from … import *` only."),
         Who::Unrecorded => format!("Who can reach it{within} is not recorded: its reader cannot tell how this file hands it out."),
     });

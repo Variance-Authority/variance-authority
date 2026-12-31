@@ -6,16 +6,17 @@
 
 use std::collections::BTreeSet;
 
-use crate::harvest::is_bound;
+use crate::harvest::{is_bound, is_exported};
 use crate::compact::Layer;
 use crate::help_declared::DeclaredName;
-use crate::help_js_export::ToJavaScript;
-use crate::help_members::Member;
+use crate::help_js_export::{no_importer, opening, ToJavaScript};
+use crate::help_members::{newest_parse, Member};
 use crate::help_surface::Value;
 use crate::help_member_words::{member_stop, USES_READ_FROM};
 use crate::help_reach::{Reach, Who};
 use crate::help_symbol_answer::{declaration_kind_order, kept_as, unread_line};
 use crate::help_symbol_published::joined_sites;
+use crate::help_unpublished::UNCOUNTED;
 use crate::help_usage::{importers, Asked};
 use crate::member_declarations::{A_CLASS, A_TYPE_LITERAL};
 use crate::read_any::{language_of, Language};
@@ -91,7 +92,7 @@ pub(super) fn others_lines(name: &str, namesakes: Vec<String>, kept: &[&Declared
     let mut others = namesakes;
     let mut kept = kept.to_vec();
     kept.sort_by_key(|held| declaration_kind_order(held));
-    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, not exported{}", held.at, held.line, spelled_as(&held.name, name), ToJavaScript::clause(listing(layers, held).as_ref()))));
+    others.extend(kept.iter().filter(|held| !is_bound(&held.kind)).map(|held| format!("{}:{}{}, {}exported{}", held.at, held.line, spelled_as(&held.name, name), if is_exported(held.reach.as_deref()) { "" } else { "not " }, ToJavaScript::clause(listing(layers, held).as_ref()))));
     others.extend(members.iter().map(|site| format!("{}:{}, a member of `{}`", site.at, site.line, site.on)));
     if others.is_empty() { return others }
     let count = others.len();
@@ -203,7 +204,7 @@ pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&Declar
     let &Asking { owners, layers, name, .. } = asking;
     let mut declaring: Vec<&DeclaredName> = kept.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
     declaring.sort_by_key(|held| declaration_kind_order(held));
-    let asked: Vec<Vec<Asked>> = declaring.iter().map(|held| vec![Asked { file: held.at.clone(), name: name.to_owned() }]).collect();
+    let asked: Vec<Vec<Asked>> = declaring.iter().map(|held| imported_as(name, held).map(|name| Asked { file: held.at.clone(), name: name.to_owned() }).into_iter().collect()).collect();
     let read = importers(owners, layers, &asked);
     // A file's own lines are read by name, not by declaration, so they go to its first declaration alone, as the kept answer lists them once.
     let mut owned = BTreeSet::new();
@@ -215,7 +216,12 @@ pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&Declar
     });
     let reaches: Vec<String> = declaring.iter().map(|held| format!("`{name}`, declared at {}:{}{}", held.at, held.line, private_reach(asking, held, ToJavaScript::of_kept(layers, held)))).collect();
     let nothing = format!("No indexed line of {consumer} names {}.", reaches.join(", or "));
-    super::consumer::answer(asking, consumer, readings, &nothing)
+    let mut said = super::consumer::answer(asking, consumer, readings, &nothing);
+    if !asking.listed.borrow().sites.is_empty() {
+        let importable: Vec<_> = declaring.iter().copied().filter(|held| imported_as(name, held).is_some()).collect();
+        said.extend(namesake_line(asking, &importable).map(|line| format!("\n{line}")));
+    }
+    said
 }
 
 /// What each kept row is and who can reach it, the imports that reach their files, and the lines of those files that use the name.
@@ -227,14 +233,53 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     asking.listed.borrow_mut().sites.extend(selected.iter().map(|held| (held.at.clone(), held.line)));
     let files = files_of(&selected);
     let (bound, declaring): (Vec<_>, Vec<_>) = selected.iter().copied().partition(|held| is_bound(&held.kind));
-    let (opening, mut rest) = if declaring.is_empty() { (kept_lines(asking, &bound), Vec::new()) } else { (kept_lines(asking, &declaring), kept_lines(asking, &bound)) };
+    let (first_lines, mut rest) = if declaring.is_empty() { (kept_lines(asking, &bound), Vec::new()) } else { (kept_lines(asking, &declaring), kept_lines(asking, &bound)) };
     let home = (!first.by.is_empty()).then_some(first.by.as_str());
     // Java's own package names its type with no import, so its uses are not called imports.
     let verb = if first.reach.as_deref() == Some("package") { "Named" } else { "Imported" };
-    let Imported { imports, own } = imported(asking, verb, name, home, &files, &files_of(&declaring))?;
+    let own = own_name(name);
+    let importable: Vec<_> = selected.iter().copied().filter(|held| imported_as(name, held).is_some()).collect();
+    let declared: Vec<_> = importable.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
+    let Imported { imports, own } = imported(asking, verb, own, home, &files_of(&importable), &files_of(&declared))?;
+    if !imports.is_empty() || !own.is_empty() { rest.extend(namesake_line(asking, &declared)); }
+    let exported = declaring.iter().find(|held| is_exported(held.reach.as_deref()));
+    if let (true, Some(held)) = (imports.is_empty(), exported) {
+        rest.push(format!("\n{}; {UNCOUNTED}.", opening(no_importer(listing(asking.layers, held).as_ref()))));
+    }
     rest.extend(imports.into_iter().chain(own));
     rest.extend(javascript_uses(asking, declaring.iter().filter_map(|held| listing(asking.layers, held))));
-    Some(Keeping { first: opening, rest })
+    Some(Keeping { first: first_lines, rest })
+}
+
+/// What an import and a line write for a name asked by its module path: `plain` for `inner::plain`.
+pub(super) fn own_name(name: &str) -> &str {
+    name.rsplit("::").next().unwrap_or(name)
+}
+
+/// The name an import of `held` is matched by, asked as `name`: the last one of
+/// its path, and none for an item asked by its path that only its own module
+/// can name, since an import of that last name is another item's.
+fn imported_as<'a>(name: &'a str, held: &DeclaredName) -> Option<&'a str> {
+    let own = own_name(name);
+    (own == name || held.reach.as_deref() != Some("module")).then_some(own)
+}
+
+/// Said of a name asked by its module path when its file declares another item
+/// of the same last name: uses are matched by the file and that name, so the
+/// ones listed may be the other's.
+fn namesake_line(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<String> {
+    if own_name(asking.name) == asking.name { return None }
+    let (at, line, own) = kept.iter().find_map(|held| {
+        let own = own_name(&held.name);
+        let (layer, row) = newest_parse(asking.layers, &held.at)?;
+        let (text, parses) = (&asking.layers[layer].stored, &asking.layers[layer].parses);
+        parses.symbols.range(row)
+            .map(|symbol| (text.text(parses.symbol_name.at(symbol)), parses.symbol_line.at(symbol)))
+            .filter(|(name, _)| own_name(name) == own && !kept.iter().any(|one| one.at == held.at && one.name == *name))
+            .map(|(_, line)| (held.at.as_str(), line, own))
+            .min_by_key(|&(_, line, _)| line)
+    })?;
+    Some(format!("\n{at}:{line} gives another item the name `{own}`, and uses are matched by file and name, so one listed here may be of that one."))
 }
 
 /// The imports of a name from its files, by kind, and the lines of a file that
@@ -285,7 +330,10 @@ fn kept_lines(asking: &Asking<'_>, rows: &[&DeclaredName]) -> Vec<String> {
         [first, ..] => {
             let files = files_of(rows).len();
             let count = if files == rows.len() { format!("{files} files") } else { places(rows.len()) };
-            let mut lines = vec![format!("`{name}` is {}, in {count}:", kept_as(first))];
+            let kept = kept_as(first);
+            // Where one is exported and another is not, each line says which.
+            let kept = if rows.iter().all(|held| kept_as(held) == kept) { format!("{kept},") } else { "declared".into() };
+            let mut lines = vec![format!("`{name}` is {kept} in {count}:")];
             lines.extend(rows.iter().map(|held| format!("  {}:{}{} [{}]{}", held.at, held.line, spelled(held, name), held.kind, private_reach(asking, held, listing(asking.layers, held)))));
             lines
         }
@@ -319,6 +367,7 @@ fn private_reach(asking: &Asking<'_>, held: &DeclaredName, to_javascript: Option
         Who::File => ", so nothing outside that file can import it".into(),
         Who::Module => format!(", so only its module and the modules inside it can name it{within}"),
         Who::Package => ", so only its package can name it".into(),
+        Who::Exported => ", and another file can import it on that path".into(),
         Who::ByName(_) => {
             let file = &held.at;
             let query = format!(r"\b{}\b", held.name);

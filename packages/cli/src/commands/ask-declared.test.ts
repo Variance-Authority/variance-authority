@@ -259,6 +259,41 @@ describe('variance ask about a name declared and not exported', () => {
     }
   });
 
+  it('answers a `pub` Rust item inside `pub` inline modules as one another file imports on its module path', async () => {
+    checkout({
+      ...PRIVATE_RUST,
+      'packages/kit/src/lib.rs': [
+        'pub mod inner {', '    pub fn plain() -> i32 { hidden() }', '    fn hidden() -> i32 { 4 }', '    pub struct Held;', '    pub fn twice() {}', '}',
+        'mod shut {', '    pub fn shy() {} pub struct Held;', '}', 'pub fn twice() {}', '',
+      ].join('\n'),
+      'packages/kit/tests/imp.rs': 'use kit::inner::{plain, twice};\n#[test]\nfn one() { twice(); assert_eq!(plain(), 4); }\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const ask = async (question: string, name: string): Promise<string> => {
+      const { code, out, err } = await run(['ask', question, question === 'search' ? '--query' : '--name', name]);
+      expect(err).toBe('');
+      expect(code).toBe(EXIT_CLEAN);
+      return out;
+    };
+
+    for (const [name, line] of [['plain', 2], ['inner::plain', 2], ['Held', 4], ['inner::Held', 4]] as const) {
+      const block = paragraph(await ask('symbol', name), /^inner::(plain \[function\]|Held \[struct\])\n/);
+      expect(block).toContain(`exported, without being published, at packages/kit/src/lib.rs:${line}`);
+      expect(block).toContain('Another file can import it on that path: it and every module around it here can be named outside this file.');
+    }
+    for (const name of ['hidden', 'shy']) expect(await ask('symbol', name)).not.toContain('Another file can import it');
+    for (const name of ['plain', 'inner::plain']) expect(await ask('uses', name)).toMatch(/^packages\/kit\/tests\/imp\.rs:1; used on line 3$/m);
+    expect(await ask('uses', 'inner::plain')).not.toContain('gives another item');
+    expect(await ask('uses', 'Held')).toContain('`Held` is declared in 2 places:');
+    expect(await ask('uses', 'inner::twice')).toContain('packages/kit/src/lib.rs:10 gives another item the name `twice`, and uses are matched by file and name');
+
+    expect(await ask('search', 'plain')).toMatch(/^inner::plain \[function\], exported — .* · packages\/kit\/src\/lib\.rs:2$/m);
+    const oriented = (await run(['ask', 'orient', '--files', 'packages/kit/src/lib.rs'])).out;
+    expect(oriented).toMatch(/^ +2 +exported function inner::plain$/m);
+    expect(oriented).toMatch(/^ +3 +function inner::hidden$/m);
+    expect(await ask('search', 'hidden')).toMatch(/^inner::hidden \[function\] — .* · packages\/kit\/src\/lib\.rs:3$/m);
+  });
+
   it('answers `symbol` and `uses` for a raw Rust name in either spelling, alone or on its module path', async () => {
     checkout({
       ...PRIVATE_RUST,

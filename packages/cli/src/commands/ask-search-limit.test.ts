@@ -70,6 +70,19 @@ describe('variance ask search --limit', () => {
     expect(out).not.toMatch(/not shown\.$/m);
   });
 
+  it('says a line may be exported when the only exported name is past the limit', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': '[package]\nname = "kit"\nversion = "0.1.0"\n',
+      'packages/kit/src/lib.rs': 'fn wide() {}\npub mod nook {\n    pub fn wide_open() {}\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'search', '--query', 'wide', '--limit', '1']);
+    expect(out).toContain('2 more names are declared');
+    expect(out).toContain('not exported unless the line says so');
+    expect(out).not.toContain('without being exported');
+  });
+
   it('shows every row up to the limit in each list', async () => {
     checkout(VERSIONS);
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

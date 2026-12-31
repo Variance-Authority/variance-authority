@@ -57,7 +57,7 @@ pub struct DeclaredName {
     /// The doc comment written above it, as [`crate::text_cut::doc`] cuts it.
     pub doc: Option<String>,
     /// Who can name it, as the reader of its language recorded: `file`,
-    /// `module`, `underscore` or `all`; absent when the reader cannot tell.
+    /// `module`, `underscore`, `all`, `package` or `exported`; absent when the reader cannot tell.
     pub reach: Option<String>,
     /// Asked by [`Matching::Described`]: the positions, ascending, of the
     /// asked stems its name or its doc holds; absent for any other question.

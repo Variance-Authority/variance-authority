@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::compact::Layer;
+use crate::harvest::is_exported;
 use crate::dependency_lexicon::{describing::code_words, query::search_dependencies};
 use crate::help_aliases::aliases;
 use crate::help_declared::{declared, DeclaredName, Matching};
@@ -151,10 +152,13 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut crate::help_store_file
     }
     if !top.is_empty() {
         let count = top.len();
-        section(&mut answer, format!("{count} more {} declared {place} without being exported:", if count == 1 { "name is" } else { "names are" }),
+        let marked = top.iter().any(|(_, held)| is_exported(held.reach.as_deref()));
+        let kept = if marked { ", not exported unless the line says so" } else { " without being exported" };
+        section(&mut answer, format!("{count} more {} declared {place}{kept}:", if count == 1 { "name is" } else { "names are" }),
             count, top.into_iter().take(cap).map(|(_, held)| {
                 next.get_or_insert_with(|| orient(&held.at));
-                format!("{} [{}] — {} · {}:{}{}", held.name, held.kind, owner(held), held.at, held.line, summary(held.doc.as_deref(), &words))
+                let exported = if is_exported(held.reach.as_deref()) { ", exported" } else { "" };
+                format!("{} [{}]{exported} — {} · {}:{}{}", held.name, held.kind, owner(held), held.at, held.line, summary(held.doc.as_deref(), &words))
             }));
     }
     if let Some(unread) = unread_line(&read.unread) { answer.extend([String::new(), unread]); }

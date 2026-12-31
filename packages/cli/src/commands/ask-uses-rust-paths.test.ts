@@ -136,6 +136,75 @@ describe('variance ask uses over the paths a Rust file names an item by', () => 
     expect(out).toMatch(/^packages\/kit\/src\/draw\.rs:1\b/m);
   });
 
+  it('credits a private item asked by its module path with no import of the public item beside it', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    fn hidden() {}\n}\npub fn hidden() {}\n',
+      'packages/kit/tests/imp.rs': 'use kit::hidden;\n\nfn runs() {\n    hidden();\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const asked = await run(['ask', 'uses', '--name', 'inner::hidden']);
+    expect(asked.code).toBe(EXIT_CLEAN);
+    expect(asked.out).toContain('`inner::hidden` [function] is declared, not exported, at packages/kit/src/lib.rs:2');
+    expect(asked.out).not.toContain('packages/kit/tests/imp.rs');
+    const consumer = await run(['ask', 'uses', '--name', 'inner::hidden', '--consumer', 'packages/kit/tests/imp.rs']);
+    expect(consumer.out).toContain('No indexed line of packages/kit/tests/imp.rs names `inner::hidden`');
+  });
+
+  it('says a use may be of the other item its file declares under the name', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    pub fn twice() {}\n}\npub fn twice() {}\n',
+      'packages/kit/tests/imp.rs': 'use kit::twice;\n\nfn runs() {\n    twice();\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const caveat = 'packages/kit/src/lib.rs:4 gives another item the name `twice`, and uses are matched by file and name';
+    expect((await run(['ask', 'uses', '--name', 'inner::twice'])).out).toContain(caveat);
+    expect((await run(['ask', 'uses', '--name', 'inner::twice', '--consumer', 'packages/kit/tests/imp.rs'])).out).toContain(caveat);
+  });
+
+  it.each([
+    ['pub use inner::plain;', 'src/lib.rs', 'kit::plain'],
+    ['pub use crate::shapes::inner::plain;', 'src/shapes.rs', 'kit::shapes::plain'],
+  ])('says nothing of another item when the file only re-exports the one asked about, by `%s` in %s', async (line, file, path) => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'pub mod shapes;\n',
+      [`packages/kit/${file}`]: `${line}\npub mod inner {\n    pub fn plain() {}\n}\n`,
+      'packages/kit/tests/imp.rs': `use ${path};\n\nfn runs() {\n    plain();\n}\n`,
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'uses', '--name', 'inner::plain']);
+    expect(out).toMatch(/^packages\/kit\/tests\/imp\.rs:1\b/m);
+    expect(out).not.toContain('gives another item the name');
+  });
+
+  it('lists the import of an item asked by its path that only the modules around it can name', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'mod user;\nmod inner {\n    pub(super) fn parent() {}\n}\n',
+      'packages/kit/src/user.rs': 'use crate::inner::parent;\n\nfn runs() {\n    parent();\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect((await run(['ask', 'uses', '--name', 'inner::parent'])).out).toMatch(/^packages\/kit\/src\/user\.rs:1\b/m);
+    expect((await run(['ask', 'uses', '--name', 'inner::parent', '--consumer', 'packages/kit/src/user.rs'])).out).toMatch(/^  4: parent\(\);/m);
+  });
+
+  it('says what is not counted when nothing imports an item its module exports', async () => {
+    checkout({
+      'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    pub fn plain() {}\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['ask', 'uses', '--name', 'inner::plain']);
+    expect(out).toContain('Nothing in this workspace imports it; ');
+  });
+
   it.each([
     ['pub use add::add;', 'src/add.rs'],
     ['pub use add::*;', 'src/add.rs'],

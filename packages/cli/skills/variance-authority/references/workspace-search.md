@@ -52,7 +52,8 @@ unpublished line has a `path:line` instead of a specifier, and the first paragra
 of its doc comment when it has one: open the file, or pass its name to
 `symbol` and `uses`, which answer it from the source index.
 A line under *declared … without being exported* is a name its file does not
-export, matched by its name or its documentation: `symbol` gives its signature
+export. One marked `exported` is a Rust item another file imports on its module
+path, and the heading then says so. It is matched by its name or its documentation: `symbol` gives its signature
 and who can reach it, which is only that file in a JavaScript or TypeScript
 module, its module in Rust, and any module that spells it in Python; `uses` says
 the same in one line. CommonJS is read on a best-effort basis: the static keys
