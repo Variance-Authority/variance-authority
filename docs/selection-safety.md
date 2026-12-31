@@ -100,9 +100,9 @@ and in an edit loop.
 
 Only a change to what `before` reaches runs every test file for the whole diff:
 a file named in `before` or under a directory named there, a file or an installed
-package it imports, or a `package.json` that could change how one of them loads.
-A package counts as changed when the lockfile moves its version, or the version
-of a package it depends on. The first line then reads `skipping nothing: <why>.`,
+package it imports, directly or through others, or a `package.json` that could
+change how one of them loads. A package counts as changed when the lockfile
+resolves it differently. The first line then reads `skipping nothing: <why>.`,
 or `variance-authority: declined: <why>` through a runner's seam.
 
 In short: for each test and each part of a change, where the record cannot
@@ -167,8 +167,8 @@ no execution journal at <path>, so imports chose: the test files that import the
   module that reads it, and a change to it then runs the tests that load that
   module. To run the whole suite when the lockfile changes, list the lockfile in
   `before`.
-- **A changed `before` file still runs the whole suite**: the declaration asks
-  for it. Under `VARIANCE_AUTHORITY_BUDGET=<seconds>`, the ceiling of recorded
+- **A change to what `before` reaches still runs the whole suite**: the
+  declaration asks for it. Under `VARIANCE_AUTHORITY_BUDGET=<seconds>`, the ceiling of recorded
   test time an edit loop sets, that run is cut to the test files the diff edited:
   those the record times, shortest first, as many as fit, and a new one it does
   not time yet, which runs outside the ceiling. The rest of the suite is left for

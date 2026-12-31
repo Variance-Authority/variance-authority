@@ -58,9 +58,9 @@ starts any of them, and print one line to stderr first:
 - `selected none of 340, so none of them runs: the change reached none of
   them` — your edit reached no recorded test.
 - `declined:` and a reason — the edit changed a file named in `before` or
-  under a directory named there, a file or an installed package it imports, or a
-  `package.json` that could change how one of them loads, and [every file
-  runs](#when-the-record-cannot-answer).
+  under a directory named there, a file or an installed package it imports,
+  directly or through others, or a `package.json` that could change how one of
+  them loads, and [every file runs](#when-the-record-cannot-answer).
 
 To check the wrap took, run `variance doctor --config variance.config.json`
 after one run. For each of the
@@ -298,9 +298,9 @@ and when the record cannot be used; the first line names the reason. A
 change to a file named in
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
 or under a directory named there, to a file or an installed package it imports,
-or to a `package.json` that could change how one of them loads prints
-`declined:` and runs every file. A package counts as changed when the lockfile
-moves its version, or the version of a package it depends on.
+directly or through others, or to a `package.json` that could change how one of
+them loads prints `declined:` and runs every file. A package counts as changed
+when the lockfile resolves it differently.
 [What a skipped test promises](selection-safety.md) lists each doubt, and the
 changed files that keep no test. If a test reads a fixture with `fs`, name it in
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs
