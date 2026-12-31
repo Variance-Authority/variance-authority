@@ -32,6 +32,8 @@ import type { CliRunReport } from './run-report.js';
  * Keyed by component rather than by subject, which is the entire point. The same
  * `Button` edit seen in 300 stories is one of these with `subjects.length === 300`,
  * and a reviewer reads one line instead of scrolling past 299 restatements of it.
+ * A subject two edits reached is in both of their entries, so `subjects` is not
+ * summed over entries.
  */
 export interface CauseEntry {
   /** Plain text. A renderer escapes it for its own medium; the fold never does. */
@@ -43,7 +45,10 @@ export interface CauseEntry {
   readonly named: boolean;
   readonly files: readonly string[];
   readonly wheres: readonly string[];
-  /** Each element these subjects gained or lost, under its component, the cause's own first. */
+  /**
+   * Each element these subjects gained or lost, under its component, the cause's own first.
+   * One whose component is no cause in its subject is under that subject's first cause alone.
+   */
   readonly elements: readonly string[];
   readonly subjects: readonly string[];
   /**
@@ -184,8 +189,8 @@ interface CauseAccumulator {
 /**
  * Fold a run report into a docket: one entry per cause, everything else counted.
  *
- * The lead region is `the first region marked cause, else the first region at
- * all`, and the fallback is the load-bearing half. `rankRegions` sorts causes
+ * A subject is in the entry of every region marked cause, else in the entry of
+ * its first region, and the fallback is the load-bearing half. `rankRegions` sorts causes
  * first and area second, so when the semantic tier named nothing — a profile
  * without provenance, a change with no traceable root — every region comes back
  * `cause: false` and the subject would have no entry at all. Dropping it would be
@@ -246,7 +251,9 @@ export function docketOf(report: CliRunReport): Docket {
       if (promotes) acceptable += 1;
     }
 
-    const lead = observation.regions.find((region) => region.cause) ?? observation.regions[0];
+    const named = observation.regions.filter((region) => region.cause);
+    const leads = named.length > 0 ? named : observation.regions.slice(0, 1);
+    const [lead] = leads;
 
     if (lead === undefined) {
       // `new`, and anything the cheap tiers settled: a verdict
@@ -257,33 +264,47 @@ export function docketOf(report: CliRunReport): Docket {
       continue;
     }
 
-    const key = keyOf(lead);
-    const entry = causes.get(key) ?? {
-      ...labelOf(lead),
-      files: new Set<string>(),
-      wheres: new Set<string>(),
-      elements: { own: new Map<string, string>(), other: new Map<string, string>() },
-      subjects: [],
-      namedIn: 0,
-      pixels: 0,
-    };
+    // The entries this subject has a cause in, by component. A set, because one
+    // component can move in several places and the subject is still one.
+    const reached = new Set<CauseAccumulator>();
+    const byComponent = new Map<string, CauseAccumulator>();
+    for (const region of leads) {
+      const key = keyOf(region);
+      const entry = causes.get(key) ?? {
+        ...labelOf(region),
+        files: new Set<string>(),
+        wheres: new Set<string>(),
+        elements: { own: new Map<string, string>(), other: new Map<string, string>() },
+        subjects: [],
+        namedIn: 0,
+        pixels: 0,
+      };
+      causes.set(key, entry);
+      reached.add(entry);
+      entry.pixels += region.pixels;
+      if (region.file !== undefined) entry.files.add(region.file);
+      if (region.where !== undefined) entry.wheres.add(region.where);
+      if (region.component !== undefined) byComponent.set(region.component, entry);
+    }
+    for (const entry of reached) {
+      entry.subjects.push(observation.subject);
+      if (lead.cause) entry.namedIn += 1;
+    }
 
-    entry.subjects.push(observation.subject);
-    entry.pixels += lead.pixels;
-    if (lead.cause) entry.namedIn += 1;
-    if (lead.file !== undefined) entry.files.add(lead.file);
-    if (lead.where !== undefined) entry.wheres.add(lead.where);
+    // An element is listed once: under its own component's cause, or under the
+    // first cause when its component is none.
+    const [first] = reached;
     for (const { component, elements = [] } of observation.moved ?? []) {
-      const held = component === lead.component ? entry.elements.own : entry.elements.other;
+      const own = byComponent.get(component);
+      const held = own === undefined ? first?.elements.other : own.elements.own;
       for (const change of elements) {
         const key = JSON.stringify([component, change.presence, change.kind, change.label]);
-        held.set(key, `${component}: ${elementWord(change)}`);
+        held?.set(key, `${component}: ${elementWord(change)}`);
       }
     }
-    causes.set(key, entry);
 
     for (const region of observation.regions) {
-      if (region === lead) continue;
+      if (leads.includes(region)) continue;
       collateralRegions += 1;
       collateralPixels += region.pixels;
       // Components, not keys. `keyOf` falls back to a path so that regions group

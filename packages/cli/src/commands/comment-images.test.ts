@@ -86,6 +86,25 @@ describe('pictures in the comment, when the operator published the images', () =
     expect(fold).not.toContain('story%253Atoggle');
   });
 
+  it('shows a subject with several causes once', () => {
+    const report: CliRunReport = {
+      ...REPORT,
+      observations: REPORT.observations.map((entry) => ({
+        ...entry,
+        regions: ['One', 'Two'].map((name) => ({
+          ...entry.regions[0]!,
+          component: `${name} of ${entry.subject}`,
+          cause: true,
+        })),
+      })),
+    };
+    const body = renderComment({ project: PROJECT, report, imageRoot: ROOT });
+
+    expect(body).toContain('One of');
+    expect(body).toContain('Two of');
+    expect(body.match(/<img /g)).toHaveLength(report.observations.length);
+  });
+
   it('falls back to the whole before and after when the change was not cropped', () => {
     const pair: CliRunReport = {
       ...REPORT,

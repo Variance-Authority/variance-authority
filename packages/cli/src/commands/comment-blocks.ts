@@ -123,14 +123,21 @@ export function causeBlocks(
   const shown = docket.causes.slice(0, limits.causes);
   const hidden = docket.causes.slice(limits.causes);
 
-  const items = shown.map((entry, index) => causeItem(entry, index + 1, limits, pictures));
+  // The first entry's picture is already above the fold, under the lead line, and
+  // a subject several causes reached is pictured once.
+  const pictured = new Set(docket.causes[0]?.subjects.slice(0, 1));
+  const items = shown.map((entry, index) => {
+    const example = index === 0 ? undefined : entry.subjects.find((subject) => !pictured.has(subject));
+    if (example !== undefined) pictured.add(example);
+    return causeItem(entry, index + 1, limits, example === undefined ? undefined : pictures(example));
+  });
 
   const omitted =
     hidden.length === 0
       ? []
       : [
           `${hidden.length} more cause(s) reaching ` +
-            `${hidden.reduce((sum, entry) => sum + entry.subjects.length, 0)} subject(s) ` +
+            `${new Set(hidden.flatMap((entry) => entry.subjects)).size} subject(s) ` +
             `(${hidden.reduce((sum, entry) => sum + entry.pixels, 0)}px) in the run report.`,
         ];
 
@@ -141,7 +148,7 @@ function causeItem(
   entry: CauseEntry,
   position: number,
   limits: CommentLimits,
-  pictures: Pictures,
+  picture: string | undefined,
 ): string {
   const reach =
     entry.namedIn === 0
@@ -163,10 +170,6 @@ function causeItem(
   ];
 
   const subjects = `seen in ${namedSubjects(entry.subjects, limits)}`;
-
-  // The first entry's pictures are already above the fold, under the lead line.
-  const [example] = entry.subjects;
-  const picture = position === 1 || example === undefined ? undefined : pictures(example);
 
   const label = entry.named ? code(entry.label) : entry.label;
   return [
