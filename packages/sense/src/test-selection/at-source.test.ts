@@ -189,6 +189,17 @@ describe('asking one place in the source who goes there', () => {
     ]);
   });
 
+  it('names a region once, with every test file that loaded it in any build of its file', () => {
+    const cart = shaped.modules[0]!;
+    const builtFor = (sourceDigest: string, test: string) => ({ ...cart, sourceDigest, blocks: [{ ...cart.blocks[0]!, loadedBy: [test] }] });
+    const twice = view({
+      ...shaped,
+      modules: [builtFor('source:cart', 'test/reads.test.ts'), builtFor('source:cart:other', 'test/clicks.test.ts')],
+    });
+
+    expect([...loadersByRegion(twice, 'src/cart.ts').values()]).toEqual([['test/clicks.test.ts', 'test/reads.test.ts']]);
+  });
+
   it('says whether each answering test is recorded whole', () => {
     const answer = testsReachingFromView(view(shaped), { file: 'src/cart.ts', function: 'cart' });
     expect(answer.tests.map((test) => [test.test, test.complete])).toEqual([
