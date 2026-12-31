@@ -639,7 +639,9 @@ A store committed to git, as files or through git-LFS, accepts by a commit. The
 rerun [a tick](#accepting-with-a-tick) starts pushes the images it accepted to the
 pull request's head branch, in a commit whose message names who ticked. It needs no
 input besides `tick-to-accept`, and it needs the head checked out, as below. When
-the branch moved after the tick, the rerun commits nothing.
+the branch moved after the tick, the rerun commits nothing. A job that runs in a
+`container` also needs a checkout that git trusts, or the commit fails: add
+`git config --global --add safe.directory "$GITHUB_WORKSPACE"` after the checkout.
 
 `commit-baselines: 'true'` accepts every changed subject and pushes the images to
 the branch a person asked about, so turn it on only for a run a person started:

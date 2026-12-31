@@ -158,6 +158,8 @@ async function tick(
     cwd: ROOT,
     env: {
       PATH: process.env['PATH'],
+      // Where a container job keeps git's trust in the checkout, as a runner passes it.
+      HOME: process.env['HOME'],
       GITHUB_API_URL: repo.url,
       GITHUB_GRAPHQL_URL: `${repo.url}/graphql`,
       GITHUB_REPOSITORY: 'o/r',
@@ -411,9 +413,18 @@ describe('the run a tick restarted', () => {
     expect(out).toContain(`the box belongs to ${HEAD.slice(0, 7)}, and this job checked out ${checkedOut.slice(0, 7)}; nothing accepted.`);
   });
 
+  it('accepts when git does not trust the checkout, as in a container job, and says the commit was not checked', async () => {
+    const repo = await github({ comment: { id: 9, body: record(1), user: { type: 'Bot' } } });
+
+    const untrusted = { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_NOSYSTEM: '1', HOME: join(tmpdir(), 'va-tick-no-home') };
+    const { out, outputs } = await tick(repo, read, pull, { ...env(2), ...untrusted });
+    expect(out).toContain('dubious ownership');
+    expect(outputs).toContain('accept<<');
+    expect(out).toContain('git could not name the commit this job checked out, so it was not compared with the one that was ticked.');
+  });
+
   it('accepts when the job checked out the branch, on the commit that was ticked', async () => {
-    const body = record(1, checkedOut);
-    const repo = await github({ comment: { id: 9, body, user: { type: 'Bot' } } });
+    const repo = await github({ comment: { id: 9, body: record(1, checkedOut), user: { type: 'Bot' } } });
     const onBranch = { pull_request: { ...pull.pull_request, head: { sha: checkedOut } } };
 
     expect((await tick(repo, read, onBranch, { ...env(2), GITHUB_SHA: OLD })).outputs).toContain('accept<<');
