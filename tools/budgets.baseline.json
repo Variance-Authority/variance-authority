@@ -544,9 +544,6 @@
   "packages/cli/src/commands/merge.ts overview": [
     34
   ],
-  "packages/cli/src/commands/narrowing.ts docblock": [
-    12
-  ],
   "packages/cli/src/commands/observe-one.ts block": [
     13,
     9,
@@ -684,8 +681,7 @@
     28,
     21,
     14,
-    12,
-    11
+    12
   ],
   "packages/cli/src/commands/step-progress.ts docblock": [
     13
