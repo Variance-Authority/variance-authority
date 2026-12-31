@@ -1,5 +1,5 @@
 import { readChangelog, wasRead, type ChangelogCommit } from '@variance-authority/store/changelog';
-import type { ChangelogEntry } from '@variance-authority/report';
+import { regionRole, type ChangelogEntry } from '@variance-authority/report';
 import type { Config } from '../config.js';
 import { OperatorError } from '../exit.js';
 
@@ -186,6 +186,6 @@ function describe(entry: ChangelogEntry): string {
 
   return (
     `${entry.fingerprint} ${where === '' ? 'unattributed' : where} ${subjects}` +
-    (entry.cause ? '' : ' collateral')
+    (regionRole(entry) === 'collateral' ? ' collateral' : '')
   );
 }

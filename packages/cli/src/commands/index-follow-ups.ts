@@ -27,9 +27,9 @@
 
 // compass: variance-authority.reach.source-index
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { makeCacheFolder, processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Parsed } from '../parse.js';
 import { logHeartbeat } from './step-progress.js';
 
@@ -99,7 +99,7 @@ export function holdFollowUps(index: string, lock: FollowUpsLock): void {
 export async function reserveFollowUps(index: string, log: string, waiting: (lock: FollowUpsLock) => void): Promise<boolean> {
   for (;;) {
     try {
-      mkdirSync(dirname(index), { recursive: true });
+      makeCacheFolder(dirname(index));
       writeFileSync(followUpsLockPath(index), `${JSON.stringify({ pid: process.pid, log })}\n`, { flag: 'wx' });
       return true;
     } catch (error) {
@@ -177,12 +177,13 @@ function indexAlone(parsed: Parsed): boolean {
 
 /**
  * Commands with no indexed subject: a questionless `ask`, `journeys combine`,
- * which combines only the records it is named, and `daemon`, which has the index
- * made. None waits.
+ * which combines only the records it is named, `init`, which writes the config,
+ * and `daemon`, which has the index made. None waits.
  */
 function readsNoIndex(parsed: Parsed): boolean {
   return (parsed.command === 'ask' && parsed.question === undefined)
     || (parsed.command === 'journeys' && parsed.operation === 'combine')
+    || parsed.command === 'init'
     || parsed.command === 'daemon';
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NotObserved, ObservationRecord } from '@variance-authority/report';
-import { EXIT_CLEAN, exitFor } from '../exit.js';
+import { EXIT_CLEAN, EXIT_REVIEW, exitFor } from '../exit.js';
 import { renderComment } from './comment.js';
 import type { CliRunReport } from './run-report.js';
 
@@ -37,15 +37,61 @@ describe('the heading over NEW subjects', () => {
     expect(render(reportOf([observed('story:a', 'new')], [unreached]))).toContain('1 subject(s) NEW, nothing was compared\n');
   });
 
-  it('says there is nothing to review when another subject was compared', () => {
-    expect(render(reportOf([observed('story:a', 'new'), observed('story:b', 'unchanged')]))).toContain(
-      '## Visual variance in project `shop` — 1 subject(s) NEW, nothing to review\n',
-    );
+  it('says no change needs review, not that nothing does, when the NEW subject can be accepted', () => {
+    const captured: ObservationRecord = { ...observed('story:a', 'new'), images: { after: 'a.after.png' } };
+    const body = renderComment({ project: 'shop', report: reportOf([captured, observed('story:b', 'unchanged')]), toAccept: 'tick the box' });
+
+    expect(body).toContain('To accept: tick the box');
+    expect(body).toContain('## Visual variance in project `shop` — 1 subject(s) NEW, no change to review\n');
+  });
+
+  it('claims nothing is left to do only over a check that passes', () => {
+    // A report that never says what it skipped fails the check, whatever its verdicts.
+    const { notObserved: _, ...silent } = reportOf([observed('story:a', 'new'), observed('story:b', 'unchanged')]);
+
+    expect(exitFor(silent)).toBe(EXIT_REVIEW);
+    expect(render(silent)).toContain('## Visual variance in project `shop` — 1 subject(s) NEW\n');
   });
 
   it('counts NEW apart from what needs review', () => {
     expect(render(reportOf([observed('story:a', 'new'), observed('story:b', 'changed')]))).toContain(
       '## Visual variance in project `shop` — 1 subject(s) need review, 1 subject(s) NEW\n',
     );
+  });
+});
+
+describe('a subject that logged an error, which holds the check red whatever its verdict', () => {
+  const sheet = 'stylesheet "https://cdn.example/tokens.css" is cross-origin; its rules were not collected';
+  const logging = (subject: string, severity: 'error' | 'warn', ...messages: readonly string[]): ObservationRecord => ({
+    ...observed(subject, 'unchanged'),
+    diagnostics: messages.map((message) => ({ severity, code: 'unreadable-stylesheet', message })),
+  });
+
+  it('is named above the fold with its messages, and counted by the heading', () => {
+    const report = reportOf([logging('story:a', 'error', sheet, 'the page threw')]);
+    const body = render(report);
+
+    expect(exitFor(report)).toBe(EXIT_REVIEW);
+    expect(body).toContain('## Visual variance in project `shop` — 1 subject(s) logged an error\n');
+    expect(body.slice(0, body.indexOf('<details>'))).toContain(`- \`${sheet}; the page threw\` — 1 subject: \`story:a\``);
+  });
+
+  it('shares one line with every subject that logged the same, and says how many it does not name', () => {
+    const body = render(reportOf(['a', 'b', 'c', 'd', 'e'].map((id) => logging(`story:${id}`, 'error', sheet))));
+
+    expect(body).toContain(`- \`${sheet}\` — 5 subject(s): \`story:a\`, \`story:b\`, \`story:c\` and 2 other subject(s) not listed`);
+  });
+
+  it('is counted beside a NEW one, over a heading that does not say there is nothing left to do', () => {
+    expect(render(reportOf([observed('story:a', 'new'), logging('story:b', 'error', sheet)]))).toContain(
+      '## Visual variance in project `shop` — 1 subject(s) logged an error, 1 subject(s) NEW\n',
+    );
+  });
+
+  it('is left out when it logged a warning only, as the exit code leaves it out', () => {
+    const report = reportOf([observed('story:a', 'new'), logging('story:b', 'warn', sheet)]);
+
+    expect(exitFor(report)).toBe(EXIT_CLEAN);
+    expect(render(report)).toBe(render(reportOf([observed('story:a', 'new'), observed('story:b', 'unchanged')])));
   });
 });

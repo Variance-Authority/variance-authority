@@ -1,8 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { loadConfig, loadRenderless } from './config-load.js';
+import { loadConfig } from './config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, onGitHub, reported, sideJob, type ExitCode } from './exit.js';
 import type { Configless } from './commands/configless.js';
+import type { Launch } from './commands/daemon-run.js';
 import type { ChangelogSelection } from '@variance-authority/report';
 import type { Parsed } from './parse.js';
 /**
@@ -16,8 +17,8 @@ import type { Parsed } from './parse.js';
  * which is exactly the point of parsing into a value first.
  */
 export async function dispatch(
-  parsed: Exclude<Parsed, { command: 'help' } | { command: 'version' } | { command: 'hook' } | { command: 'job' } | { command: 'cargo' } | { command: 'python' } | { command: 'janus' } | { command: 'proves' } | { command: 'culprit' } | Configless>,
-  streams: { out(text: string): void; err(text: string): void; detach?(argv: readonly string[], log: string): number | undefined },
+  parsed: Exclude<Parsed, { command: 'help' } | { command: 'version' } | { command: 'hook' } | { command: 'job' } | { command: 'cargo' } | { command: 'python' } | { command: 'janus' } | { command: 'proves' } | { command: 'culprit' } | { command: 'trial' } | Configless>,
+  streams: { out(text: string): void; err(text: string): void; detach?(argv: readonly string[], log: string): number | undefined; launch?: Launch },
 ): Promise<ExitCode> {
   if (parsed.command === 'journeys' && parsed.operation !== undefined)
     return (await import('./commands/journey-artifact-command.js')).runJourneyArtifactCommand(parsed, streams);
@@ -38,12 +39,8 @@ export async function dispatch(
     if (suite !== undefined) return (await import('./commands/journeys-command.js')).runJourneys({ ...parsed, suite }, streams);
   }
 
-  const renderless = parsed.command === 'doctor' && parsed.baselines !== true ? await loadRenderless(parsed.config) : undefined;
-  if (renderless !== undefined) {
-    const [{ formatRenderless }, { renderlessDoctor }] = await Promise.all([import('./commands/doctor-report.js'), import('./commands/doctor.js')]);
-    streams.out(`${formatRenderless(await renderlessDoctor(renderless, await configRepository(parsed.config)))}\n`);
-    return EXIT_CLEAN;
-  }
+  if (parsed.command === 'doctor') return (await import('./commands/doctor-command.js')).runDoctor(parsed, streams);
+  if (parsed.command === 'serve') return (await import('./commands/serve-connection.js')).serveConnection(parsed, streams);
 
   const config = await loadConfig(parsed.config);
   switch (parsed.command) {
@@ -121,16 +118,20 @@ export async function dispatch(
     }
 
     case 'accept': {
-      const [{ accept, formatAcceptance, readCandidate, reportToPromoteFrom }, { historyFor, storeFor }] = await Promise.all([
+      const [{ accept, formatAcceptance, readCandidate, reportToPromoteFrom }, { historyFor, storeFor }, { acceptedStore }, { hostRunOf }] = await Promise.all([
         import('./commands/accept.js'),
         import('./commands/resources.js'),
+        import('./commands/carry-accepted.js'),
+        import('./host-run.js'),
       ]);
       const report = await reportToPromoteFrom(config.report);
       const acceptHistory = await historyFor(config);
+      const layer = await acceptedStore(config, hostRunOf(process.env));
       const result = await accept({
         report,
         reportDir: dirname(config.report),
         store: await storeFor(config),
+        ...(layer === undefined ? {} : { layer }),
         subjects: parsed.subjects,
         all: parsed.all,
         shapes: parsed.shapes,
@@ -210,7 +211,7 @@ export async function dispatch(
         );
       }
 
-      const [{ identityOf }, { push }, { formatPush, pushTicker }, { reportsFor }, { sourceOf }] = await Promise.all([
+      const [{ identityOf }, { push }, { formatPush, pushTicker }, { suiteReport }, { sourceOf }] = await Promise.all([
         import('./commands/history.js'),
         import('./commands/push.js'),
         import('./commands/push-progress.js'),
@@ -243,8 +244,7 @@ export async function dispatch(
       let pushed;
       try {
         pushed = await push({
-          report: await reportsFor(parsed.reports, config),
-          reportDir: dirname(config.report),
+          ...(await suiteReport(parsed.reports, config)),
           review: config.review,
           build: identity.run,
           commit: identity.commit,
@@ -266,32 +266,6 @@ export async function dispatch(
       return EXIT_CLEAN;
     }
 
-    case 'serve':
-      await (await import('./commands/serve.js')).serve(config, parsed.justAnswer === true ? { justAnswer: true } : {});
-      // The server owns the process from here; stdio is the protocol. Returning
-      // would close it, so this resolves only when the stream does.
-      await new Promise<void>(() => undefined);
-      return EXIT_CLEAN;
-
-    case 'doctor': {
-      const [{ doctor }, { baselineFinding }, { machineProbes }, { exitForBaselines, exitForDiagnosis, formatBaselines, formatDiagnosis }] = await Promise.all([
-        import('./commands/doctor.js'),
-        import('./commands/doctor-baselines.js'),
-        import('./commands/doctor-probes.js'),
-        import('./commands/doctor-report.js'),
-      ]);
-      // The store alone: no browser launched, no font measured, so the action
-      // can ask it before every run for the price of reading the store's heads.
-      if (parsed.baselines === true) {
-        const finding = await baselineFinding(config, machineProbes(config));
-        streams.out(`${formatBaselines(finding)}\n`);
-        return exitForBaselines(finding);
-      }
-      const diagnosis = await doctor(config, machineProbes(config), await configRepository(parsed.config));
-      streams.out(`${formatDiagnosis(diagnosis)}\n`);
-      return exitForDiagnosis(diagnosis);
-    }
-
     case 'share': {
       streams.out(`${(await (await import('./commands/share-output.js')).shareOutput(config, parsed)).join('\n')}\n`);
       return EXIT_CLEAN;
@@ -300,13 +274,17 @@ export async function dispatch(
     case 'comment': {
       // The poster's question, asked where no body may exist to find it in: a
       // clean run, whose previous docket has to be located and cleared.
-      const { clearedComment, commentMarker } = await import('./commands/comment-marker.js');
-      if (parsed.marker) {
+      const { clearedComment, commentMarker, didNotRunComment } = await import('./commands/comment-marker.js');
+      if (parsed.print === 'marker') {
         streams.out(`${commentMarker(config.project)}\n`);
         return EXIT_CLEAN;
       }
-      if (parsed.cleared) {
-        streams.out(`${clearedComment(config.project)}\n`);
+      if (parsed.print === 'cleared') {
+        streams.out(`${clearedComment(config.project, parsed.by)}\n`);
+        return EXIT_CLEAN;
+      }
+      if (parsed.print === 'did-not-run') {
+        streams.out(`${didNotRunComment(config.project, parsed.runUrl)}\n`);
         return EXIT_CLEAN;
       }
       const report = await (await import('./commands/report-read.js')).reportsFor(parsed.reports, config);
@@ -349,10 +327,4 @@ function selectionOf(parsed: Extract<Parsed, { command: 'accept' }>): ChangelogS
   if (parsed.all) return 'all';
   if (parsed.shapes.length > 0) return 'shape';
   return 'named';
-}
-
-/** The repository a config file is in: where doctor reads the suites its root config declares. */
-async function configRepository(config: string): Promise<string> {
-  const { repositoryRoot } = await import('@variance-authority/sense/cache-root');
-  return repositoryRoot(dirname(resolve(config)));
 }

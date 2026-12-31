@@ -30,10 +30,15 @@ export interface RecordedFailure {
 
 /** The files the run recorded at `recording` did not finish with every case passed, in code-unit order. */
 export async function recordedFailures(recording: string): Promise<readonly RecordedFailure[]> {
+  const runs = await readCommitRuns(recording);
+  return failuresOver(recording, runs === undefined ? undefined : landedFiles(runs.landings));
+}
+
+/** The files among `landed`, or among all the recording holds when absent, that did not finish with every case passed. */
+export function failuresOver(recording: string, landed: NativeLandedFile[] | undefined): readonly RecordedFailure[] {
   const failuresOf = native()?.recordedFailuresOf;
   if (failuresOf === undefined) throw new Error(`reading a record's failures requires the Sense native addon: ${whyAbsent('recordedFailuresOf')}`);
-  const runs = await readCommitRuns(recording);
-  const { unfinished, kept, beside } = failuresOf(recording, runs === undefined ? undefined : landedFiles(runs.landings));
+  const { unfinished, kept, beside } = failuresOf(recording, landed);
   return unfinished.map(({ file, cases, read }) => {
     const failed = cases.filter(({ ended, stopped }) => failedCase(ended === undefined ? undefined : { ended }, kept, stopped) === true);
     return { file, cases: failed.map(({ name }) => name).sort(codeUnitOrder), ...(failed.length === 0 && cases.length > 0 ? { unsure: true as const } : {}), ...(read === undefined ? {} : { read }), beside };
@@ -41,7 +46,7 @@ export async function recordedFailures(recording: string): Promise<readonly Reco
 }
 
 /** Every file the runs landed, with the cases they laid of one each ran in part; no cases when a run ran the whole file or does not name them. */
-function landedFiles(landings: readonly Landing[]): NativeLandedFile[] {
+export function landedFiles(landings: readonly Landing[]): NativeLandedFile[] {
   const landed = new Map<string, string[] | undefined>();
   for (const { files, partly = [], cases } of landings) {
     // A failed file the earlier record held is one the run ran in part.

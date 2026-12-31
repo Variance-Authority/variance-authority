@@ -31,7 +31,10 @@
 export type { RunReport, ObservationRecord } from './format.js';
 export { originOf } from './origin.js';
 export type { SubjectOrigin } from './origin.js';
+export { regionRole } from './region-record.js';
 export type { RegionRecord } from './region-record.js';
+export { clipped } from './clipped.js';
+export { elementWord, movedWords } from './moved.js';
 export type { FindingRecord } from './finding-record.js';
 export type {
   PresentationEffectEvidence,
@@ -127,7 +130,7 @@ export {
 } from './changelog-message.js';
 export type { CommitMessageOptions } from './changelog-message.js';
 
-export { promotionOf, selectByShape, whyNotWhole } from './promotion.js';
+export { NOT_WHOLE, promotionOf, selectByShape, whyNotWhole } from './promotion.js';
 export type { Promotion } from './promotion.js';
 export { NO_RECORD, isUnstable, unstableOf } from './unstable.js';
 export type { UnstableSubject } from './unstable.js';

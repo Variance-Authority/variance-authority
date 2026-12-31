@@ -30,37 +30,51 @@ export class AbsentReport extends OperatorError {
 }
 
 /**
- * The report the operator meant: the configured one, or the shards they named.
+ * The report the operator meant, the configured one or the shards they named,
+ * and the directory each subject's images are in.
  *
- * Shared by `report`, `ask`, `adjudicate` and `comment` so a sharded suite gets
- * *one* of each. Having only the first take shard paths would leave the
- * pull-request body reading a single slice while the text output described the
- * suite — two answers about one run, from one binary, differing by which
- * subcommand asked.
+ * Every command that merges the shards named to it merges them here, so a
+ * sharded suite gets *one* of each. Having only `report` take shard paths would
+ * leave the pull-request body reading a single slice while the text output
+ * described the suite — two answers about one run, from one binary, differing by
+ * which subcommand asked.
+ *
+ * An image path is relative to the report that named it, and the merged report
+ * has no directory. The directory is beside the report rather than in it: `push`
+ * sends the report to the service, and no path of this disk belongs there.
  */
+export async function suiteReport(
+  paths: readonly string[],
+  config: Config,
+): Promise<{ report: CliRunReport; reportDirOf: (subject: string) => string }> {
+  const shards = await shardsOf(paths, config);
+  // The merge refuses a subject two shards observed, so a subject has one directory.
+  const report = mergeReports(shards);
+  const dirs = new Map(
+    shards.flatMap(({ path, report: { observations } }) => observations.map(({ subject }) => [subject, dirname(path)] as const)),
+  );
+  return { report, reportDirOf: (subject) => dirs.get(subject)! };
+}
+
+/** The report of {@link suiteReport}, for a command that opens no image. */
 export async function reportsFor(paths: readonly string[], config: Config): Promise<CliRunReport> {
-  return mergeReports(await shardsOf(paths, config));
+  return (await suiteReport(paths, config)).report;
 }
 
 /**
  * The report, with the pictures its page shows located, for a page that carries
  * them: `report --format html --embed-images`.
- *
- * Located per shard, before the merge, because an image path is relative to the
- * report that named it and the merged report has no directory.
  */
 export async function reportWithPictures(
   paths: readonly string[],
   config: Config,
 ): Promise<{ report: CliRunReport; pictures: Pictures }> {
+  const { report, reportDirOf } = await suiteReport(paths, config);
   const pictures = new Map<string, Picture>();
-  const located = [];
-  for (const shard of await shardsOf(paths, config)) {
-    located.push({ ...shard, report: await locatePictures(shard.report, dirname(shard.path), pictures) });
-  }
-  return { report: mergeReports(located), pictures };
+  return { report: await locatePictures(report, reportDirOf, pictures), pictures };
 }
 
+/** The reports named, each with the path it was read from. */
 async function shardsOf(
   paths: readonly string[],
   config: Config,

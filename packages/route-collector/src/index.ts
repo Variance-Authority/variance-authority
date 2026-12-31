@@ -126,8 +126,6 @@ export function routeCollector(
     }
 
     const roots = options.roots ?? DEFAULT_ROOTS;
-    const recording = options.tests !== undefined && options.tests !== false;
-    const entries = Object.entries(options.routes ?? {});
     declaredOnce(options);
 
     const source = options.source === undefined ? undefined : scanSource(process.cwd(), options.source);
@@ -148,21 +146,8 @@ export function routeCollector(
     // The recipe the run's world is built from, written down once so
     // `collectAlone` can build a second one that differs in nothing else: same
     // viewport, same fonts, same bundle, same network options. See `world.ts`.
-    //
-    // The network observation is installed through `prepare`, before the
-    // harness's own first navigation. Attaching afterwards would miss every asset
-    // that first document pulled in, and the only repair for that is a second
-    // page load — one per run, to observe the one already paid for.
     const recipe: RouteWorldRecipe = {
       harness: {
-        // Somewhere to be while the agent is installed. With a discovered plan
-        // there is no first route yet — the sitemap has not been fetched — so the
-        // harness opens `about:blank` and the first `collect` navigates.
-        //
-        // So does a recorded run. A page served before any journey exists is
-        // served under none, and a head charges what it ran then to every page
-        // in the run: the first route's code would select all of them.
-        url: recording ? 'about:blank' : (entries[0]?.[1] ?? 'about:blank'),
         bundle,
         viewport: config.viewport,
         ...(config.fonts !== undefined ? { fonts: config.fonts } : {}),
@@ -223,6 +208,8 @@ export function routeCollector(
     // Held for the run's lifetime when a directory is being served, and closed
     // with the collector: a file server outliving the run holds the port.
     let served: StaticServer | undefined;
+    // Whether a server has answered this run.
+    const answers = { answered: false };
 
     // Everything a reading needs that is not the world, in one place so the
     // shared collection and the isolated one cannot be given different recipes.
@@ -234,6 +221,7 @@ export function routeCollector(
       routes: resolved ?? options.routes ?? {},
       roots,
       portable,
+      served: answers,
       ...(source !== undefined ? { source } : {}),
     });
 
@@ -265,6 +253,8 @@ export function routeCollector(
           } else {
             resolved = await discover(from);
           }
+
+          answers.answered = true;
 
           return widthsOf(
             {
@@ -319,14 +309,10 @@ export function routeCollector(
        * collection would come back changed everywhere, with the port as the
        * cause, settling nothing.
        *
-       * The one recipe field that differs is where the browser lands before the
-       * route is fetched: `about:blank`, never the run's first route. Opening on
-       * a real route would be another subject having run first, which is the
-       * exact thing this exists to exclude — and it costs nothing, because
-       * `readRoute` navigates whenever the page is not already on the address.
+       * Only `isolated` differs. Storybook's twin has its own world and reader.
        */
       async collectAlone(planned: PlannedSubject): Promise<Collected> {
-        const alone = await openWorld({ ...recipe, harness: { ...recipe.harness, url: 'about:blank', isolated: true } });
+        const alone = await openWorld({ ...recipe, harness: { ...recipe.harness, isolated: true } });
         // This world's engine. The run's reader has met every function every
         // earlier subject rendered, and would lay all of them over this reading.
         const declaredAlone = createDeclarationReader(alone.page);

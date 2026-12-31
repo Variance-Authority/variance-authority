@@ -32,9 +32,10 @@ steps:
 `v1` is the major of the action's inputs and outputs, and every release that
 keeps them compatible moves it. The action calls the CLI from your
 `node_modules`, whatever version your lockfile holds, and downloads nothing
-during the run. These steps are the action alone:
-[the whole job](https://variance-authority.dev/docs/placement#the-whole-job)
-adds Node, the browser and the accept.
+during the run. Do not copy these steps as your setup: the comment they post has
+no pictures and nothing to accept with.
+[The whole job](https://variance-authority.dev/docs/placement#the-whole-job)
+prints the workflow files that give a reviewer both.
 
 Every input is described in [`action.yml`](action.yml). The
 [CLI reference](https://variance-authority.dev/docs/cli-reference#run-it-in-ci) covers
@@ -126,8 +127,8 @@ compared" on every comment.
 
 A pull request checks out as its head merged into the base tip, so a shared
 suite compares with a record made before what the base gained since. Merge the
-head with the record's commit before this step, and the comparison holds the
-pull request alone:
+head with the record's commit before this step, and the evidence lists the code
+the pull request changed, even when its branch was cut after that commit:
 
 ```yaml
 - id: merge
@@ -187,6 +188,22 @@ of a step's warnings, so a longer list ends with a note of how many it left out.
 A file no suite ran as the tree holds it marks nothing: a record older than the
 change has not run what the change wrote. With several suites, a suite that has not run the change answers for
 nothing, so a function only that suite reaches is marked until it does.
+
+### Trying selection before it skips anything
+
+Put `variance trial run` in front of the command in `test`, and every test runs on
+pull requests. The action adds one line to the review with what selection would
+have run, and uploads what the run kept as the artifact `variance-trial-<suite>`.
+`variance trial report` reads those artifacts and names every failure selection
+would have missed. A trial that fails never fails the tests. Remove the prefix, and
+pull requests run what selection chooses.
+
+```yaml
+- uses: Variance-Authority/action/review@v1
+  with:
+    suite: unit
+    test: npx --no-install variance trial run --suite unit -- npx jest
+```
 
 ### Requiring that a change keeps running what the mainline ran
 
@@ -340,8 +357,10 @@ publishes, and nothing writes the token to the clone. The count is written once,
 in the matrix. Every report names its shard as `k/n`, so a shard that never
 uploaded, a shard given twice, or shards cut two ways exit 2 naming which.
 `if: always()` keeps the merge running when a shard found a change and failed
-its own job. The merge job's install runs a pull request's own code with that
-`contents: write`; a pull request from a fork gets a read-only token.
+its own job. `accept`, `tick-to-accept` or `commit-baselines` beside `reports`
+fails the job and names the input. The merge job's install runs a pull request's
+own code with that `contents: write`; a pull request from a fork gets a
+read-only token.
 
 How the suite is split is in
 [sharding](https://variance-authority.dev/docs/sharding#split-stories-and-routes-the-same-way).
@@ -417,39 +436,21 @@ What a sweep finds and how a flake rate is counted from it is in
 `tick-to-accept: 'true'` puts a box in the comment, under `to-accept`. A reviewer
 ticks it, and the check runs again and accepts in their name. A tick arrives on
 the default branch, outside the pull request's cache and its check, so it needs a
-second workflow, which reads none of the pull request's code:
-
-```yaml
-name: variance tick
-on:
-  issue_comment:
-    types: [edited]
-
-permissions:
-  actions: write # the rerun
-  pull-requests: write # the name, in the comment
-
-jobs:
-  tick:
-    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.sender.type != 'Bot'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    concurrency:
-      group: variance-tick-${{ github.event.comment.id }}
-      cancel-in-progress: false
-    steps:
-      - uses: Variance-Authority/action/tick@v1
-```
+second workflow, which reads none of the pull request's code.
+[The whole job](https://variance-authority.dev/docs/placement#the-whole-job)
+prints it.
 
 The person needs write access, and the box must go from unticked to ticked on the
 head the pull request is still at. Anything else accepts nothing and says why in
 that job's log. The tick waits for a run still going, then reruns it: the rerun
 renders that commit again and accepts what it renders, as `accept: true` would.
 The approval row names the person where a history is kept, as `by`. The rerun's
-intent ends `accepted: ticked by @them`, and its log names them; the name in the
-comment lasts until the next run rewrites it, and the comment's edit history keeps
-it after that. `actions-cache` is the store this accepts into, so a git or LFS
-store leaves the input off. The box needs the docket written by a bot or an app:
+intent ends `accepted: ticked by @them`, and its log names them. The comment says
+`Accepted by` with their name when the rerun accepted something and nothing is left
+to review, until the next run rewrites it; the comment's edit history keeps it after
+that. With `actions-cache` the accept is saved to the runner's cache. With a git or
+LFS store the rerun [commits the images](#committing-the-accepted-images) to the
+pull request's branch. The box needs the docket written by a bot or an app:
 with a personal token as `github-token` the comment is a person's, the workflow
 skips the edit, and the box does nothing.
 
@@ -458,10 +459,11 @@ skips the edit, and the box does nothing.
 When a job that tests your main branch fails, `Variance-Authority/action/revert`
 finds the merge that broke it with
 [`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red)
-and opens the pull request that reverts it. You decide whether to merge it. It is
-the last step of the job that runs the tests, so it starts at the first job that
-fails and does not wait for the others. It reverts what a pull request merged: a
-commit pushed straight to the main branch is named and left to you.
+and opens the pull request that reverts it. It never merges that pull request: whoever
+answers for the main branch does, a person or an agent. It is the last step of the
+job that runs the tests, so it starts at the first job that fails and does not wait
+for the others. It reverts what a pull request merged: a commit pushed straight to
+the main branch is named, and no revert is opened for it.
 
 ### Set up the revert
 
@@ -519,7 +521,8 @@ jobs:
 
 `records` names the artifact this job uploaded its
 [suite's record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite)
-as, and `{files}` then stands for the test files that failed. For a suite that
+as, and `{files}` then stands for the test files that failed. A project that
+declares no suites uploads its one record the same way. For a suite that
 records nothing, leave out the upload, `records` and `{files}`. The whole command
 then runs on every tree the search tries. Give it without `--shard`, because the
 same shard of another commit can hold other files, and the search would blame the
@@ -600,6 +603,12 @@ failed run and says which tests fail with the merge and pass without it.
 - **Put the change back** later with the Revert button of the merged revert, and
   push the fix to the branch GitHub makes for it.
 
+For an agent that answers reverts,
+[these steps](https://github.com/Variance-Authority/variance-authority/blob/main/packages/cli/skills/variance-testing/references/answer-a-revert.md)
+say what to check before it merges one, how it proves that the main branch
+recovered, and when it stops. They come with `@variance-authority/cli`, in its
+`variance-testing` skill.
+
 An open revert holds back the next one, because merging it changes what the next
 run shows. When two merges broke the branch, the second is reverted after a later
 run fails with the first out of the way. Each job that fails searches on its own,
@@ -626,7 +635,14 @@ No pull request is opened either, and the job's summary says why, when:
 
 ## Committing the accepted images
 
-A store committed to git, as files or through git-LFS, accepts by a commit.
+A store committed to git, as files or through git-LFS, accepts by a commit. The
+rerun [a tick](#accepting-with-a-tick) starts pushes the images it accepted to the
+pull request's head branch, in a commit whose message names who ticked. It needs no
+input besides `tick-to-accept`, and it needs the head checked out, as below. When
+the branch moved after the tick, the rerun commits nothing. A job that runs in a
+`container` also needs a checkout that git trusts, or the commit fails: add
+`git config --global --add safe.directory "$GITHUB_WORKSPACE"` after the checkout.
+
 `commit-baselines: 'true'` accepts every changed subject and pushes the images to
 the branch a person asked about, so turn it on only for a run a person started:
 
@@ -653,25 +669,9 @@ after on the comment's first screen. The action pushes them to
 of the job, the install and the build included: a pull request from a branch of
 this repository runs its own code with it, while a fork's pull request gets a
 read-only token. The images outlive the branch unless a job deletes them when the
-pull request closes, merged or not:
-
-```yaml
-name: variance images
-on:
-  pull_request:
-    types: [closed]
-
-permissions:
-  contents: write # deleting the refs
-
-jobs:
-  images:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: Variance-Authority/action/images@v1
-        with:
-          image-ref-prefix: refs/variance/project
-```
+pull request closes, merged or not.
+[The whole job](https://variance-authority.dev/docs/placement#the-whole-job)
+prints the workflow that does.
 
 It deletes every project's ref for that branch and no other branch's, so
 closing `feature` leaves `feature/x`'s images. A fork's pull request is skipped

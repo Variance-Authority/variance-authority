@@ -54,7 +54,7 @@ describe('doctor on a config that renders nothing', () => {
 
     expect(code).toBe(0);
     expect(out).toContain('renderer: not checked');
-    expect(out).toContain('names none of project, profile, viewport, retention and subjects');
+    expect(out).toContain('no config here names project, profile, viewport, retention or subjects');
   });
 
   it('answers the repository half and prints nothing of the render half', async () => {

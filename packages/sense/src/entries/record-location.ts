@@ -10,10 +10,11 @@ export {
   type CacheLayers, type RootConfig,
 } from '../test-selection/cache-layers.js';
 export {
-  markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, snapshotTree, type OwnLayer, type OwnState,
+  markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, selectionTree, snapshotTree, type OwnLayer, type OwnState,
   type Snapshot,
 } from '../test-selection/own-layer.js';
+export { jsoncOf } from '../jsonc.js';
 export { writeCoverageBytes } from '../test-selection/record-bytes.js';
 export {
-  cachedRecord, cachedSuite, recordFileFor, testCoverageFile, type RecordLocationOptions,
+  cachedRecord, cachedSuite, isRecordFile, recordFileFor, testCoverageFile, type RecordLocationOptions,
 } from '../test-selection/record-location.js';

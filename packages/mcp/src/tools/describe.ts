@@ -7,6 +7,8 @@ import {
   findingTotals,
   isUnstable,
   mixedAges,
+  movedWords,
+  regionRole,
 } from '@variance-authority/report';
 import type {
   FindingRecord,
@@ -297,27 +299,11 @@ function movedLines(moved: readonly Moved[] | undefined): readonly string[] {
   return [
     '',
     'components:',
-    ...moved.flatMap((entry) => [
-      `  ${entry.cause ? 'cause     ' : 'collateral'} ${entry.component} — ` +
-        [
-          entry.presence ?? entry.bands.join(', '),
-          ...(entry.grew === undefined ? [] : [grownBy(entry.grew)]),
-        ].join('; '),
-      ...(entry.changed ?? []).map(
-        (change) => `      ${change.property} ${valuesOf(change.from)} → ${valuesOf(change.to)}`,
-      ),
+    ...moved.map(movedWords).flatMap(({ role, component, what, elements, changed }) => [
+      `  ${role.padEnd(10)} ${component} — ${what}`,
+      ...[...elements, ...changed].map((line) => `      ${line}`),
     ]),
   ];
-}
-
-function grownBy(grew: { readonly width: number; readonly height: number }): string {
-  const signed = (value: number): string => `${value > 0 ? '+' : ''}${value}`;
-  return `box ${signed(grew.width)} × ${signed(grew.height)} px`;
-}
-
-/** An empty side is a property no node declared, which is a reading and not a gap. */
-function valuesOf(values: readonly string[]): string {
-  return values.length === 0 ? '(not declared)' : values.join(', ');
 }
 
 function regionLine(region: RegionRecord): string {
@@ -326,7 +312,7 @@ function regionLine(region: RegionRecord): string {
     : (region.component ?? region.path ?? 'unknown');
 
   return [
-    `  ${region.cause ? 'cause     ' : 'collateral'} ${region.pixels}px ` +
+    `  ${(regionRole(region) ?? '').padEnd(10)} ${region.pixels}px ` +
       `at ${region.x},${region.y} ${region.width}×${region.height} — ${head}`,
     region.where !== undefined ? `      in ${region.where}` : null,
     region.file !== undefined ? `      ${region.file}` : null,

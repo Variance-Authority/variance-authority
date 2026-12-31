@@ -76,6 +76,20 @@
         "CONSTANT Policy = \"never-again\""
       ],
       "violates": "Attended"
+    },
+    {
+      "name": "listed as heard",
+      "config": [
+        "CONSTANT Policy = \"listed-as-heard\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "listed once",
+      "config": [
+        "CONSTANT Policy = \"listed-once\""
+      ],
+      "violates": "Grounded"
     }
   ]
 }

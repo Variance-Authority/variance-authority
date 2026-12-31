@@ -65,9 +65,9 @@ one answers.
   body edit marks the tests on the regions it moved; an edit to what the module
   does as it loads marks every test that loaded it. A marked test is partial,
   and a partial observation never justifies a skip.
-- **Whole, only by being unreadable.** A missing, corrupt or foreign-layout
-  recording is treated as absent, and the suite runs whole, which cannot produce
-  a wrong skip.
+- **Whole, only by being unreadable.** A recording that cannot be read stops the
+  command with an error; delete it and record again. With no recording, the test
+  files that import a changed file run.
 
 ## Combine CI shard records
 
@@ -133,7 +133,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   not hold stays in the run when it is changed or imports a changed file. An
   empty stdout skips nothing, and runs the whole suite. Every sentence about the
   reading goes to stderr, so `$(...)` gets only arguments for the runner.
-  `--format json` gives the counts, a changed `before` file as `widened`, the
+  `--format json` gives the counts, why the whole suite runs as `widened`, the
   answer by imports as `fell`, and which reading was made as `ground` (`read`, `no-journal`, `no-coverage`, `no-diff`, `no-install`, or `before`
   with the changed files under `rests`). When the record narrowed, `selected`
   lists each test file the change reached with the positions of its reasons in
@@ -149,14 +149,18 @@ variance reach --since origin/main              # files a diff reaches over impo
   which select none. A package the lockfile moved counts its importers as changed.
 - **Each part of a change is answered by itself**: a lockfile that cannot be
   compared selects no test and is named, and the rest of the change selects as it
-  would without it. Only a changed `before` file runs the
+  would without it. Only a change to what `before` reaches runs the
   whole suite.
-- **To try `select` before it skips anything**, ask it first in a job that still
-  runs the whole suite, keep its `--format json`, and check each failed test
-  file against `skip`: a failure in `skip` is a miss, and `widened` set means
-  a `before` file changed and everything runs. The run records itself, so ask before it. The
-  CLI answers one change and keeps nothing across pull requests; zero misses
-  carries a bound ([what a skipped test promises](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
+- **To try selection before it skips anything**, write the review action's
+  `test` as `npx --no-install variance trial run --suite <name> -- <test command>`: pull requests
+  run the whole suite, and `variance trial
+  report --suite <name>` says what selection would have skipped, each failure it
+  would have missed, and the bound on the miss rate
+  ([what a trial says](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
+  Without that action, ask `select` first in a job that still runs the whole suite,
+  keep its `--format json`, and check each failed test file against `skip`: a
+  failure in `skip` is a miss, and `widened` set means
+  everything runs, for the reason it holds. The run records itself, so ask before it.
 - **`select` flags.** `--suite <name>` names the record, and is required when
   the root config declares more than one suite. `--since <ref>` is the base when
   the recording names no commit. `--execution <journey file>` reads that file
@@ -270,10 +274,18 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 ```
 
 - **Read the first stderr line.** `variance-authority: selected N of M` is the
-  run you asked for. `declined:` means a file the suite names in `before` changed
-  and every file ran; the reason follows it. `selected none of M, so none of them runs:
-  the change reached none of them` means the edit reached no recorded test: a
-  type or comment edit, or a file no test ran. Ending `N test files are left for
+  run you asked for. `declined:` means one of these changed and every
+  file ran: a file named in `before` or under a directory named there, a file or
+  an installed package it imports (`import type` aside) or names in
+  `/// <depends>`, directly or through others (a lockfile bump counts), or a `package.json` that could change
+  how one of them loads. The reason follows it. `selected none of M,
+  so none of them runs: the change reached none of them` means no test is left to run for the edit: a
+  type or comment edit, a file no test ran, a branch no test enters, or an edit
+  whose tests already passed over it. When no test entered an edit that changes
+  what a function does, in a file the record holds, a line below
+  it, `this suite's record holds no test that entered the change to <file>`,
+  names the file and the `variance covering --since` command that lists the
+  lines no test covers. Ending `N test files are left for
   a later run` instead, a leg left them, and the lines below name the run that takes them. That run passes, with nothing run. A run that
   found no test file at all has nothing to select from and fails: check
   `testMatch` and the working directory.

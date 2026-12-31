@@ -59,13 +59,16 @@ pub enum Mode {
     Entries,
 }
 
+/// The recipe for module-load probes, which do not cut regions.
+pub const LOADS_INSTRUMENTATION: &str = env!("SENSE_PROBE_LOADS");
+
 impl Mode {
     /// The identity a recording made under this mode is stored under.
     /// `instrumentationId()` in `src/instrument/index.ts` answers the same.
     pub const fn instrumentation(self) -> &'static str {
         match self {
-            Mode::Presence => "sense:instrument/presence-v7",
-            Mode::Entries => "sense:instrument/entries-v3",
+            Mode::Presence => env!("SENSE_PROBE_PRESENCE"),
+            Mode::Entries => env!("SENSE_PROBE_ENTRIES"),
         }
     }
 }
@@ -140,8 +143,8 @@ pub mod native {
     pub use crate::place::{place, Placed};
     pub use crate::walk::{Block, Guard, Kind};
     pub use crate::walk::capture::{bound, declared, parameters, Erased};
-    pub use crate::walk::guarded::{bare, callee_name, choice_of, comparison, member_path, method_of, path_of, subject_call, Sites, Subject, Tests};
-    pub use crate::walk::reads::{bounded, noted, spelled_literal, symbol_of, Bound, Noted};
+    pub use crate::walk::guarded::{bare, callee_name, choice_of, comparison, in_chain, member_path, method_of, path_of, subject_call, Sites, Subject, Tests, MAP_CHANGES, MUTATING, REORDERING, SET_CHANGES};
+    pub use crate::walk::reads::{bounded, noted, spelled_literal, spelled_string, symbol_of, Bound, Noted};
     pub use crate::unprobed::{Passes, Unprobed};
 
     /// How many regions with source of their own a parsed program is cut into

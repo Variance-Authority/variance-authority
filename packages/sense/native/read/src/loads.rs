@@ -92,11 +92,11 @@ impl<'l> Loads<'l> {
     /// factory's replacement and requests no module.
     pub fn call(&mut self, it: &CallExpression, factory: Option<&str>) -> Option<u32> {
         // A call of what a load returns starts where the load does, so only loads are kept.
-        let here = matches!(self.requires.load(&it.callee)?, Base::Here);
+        self.requires.load(&it.callee)?;
         if let Some(index) = self.called.get(&it.span.start) {
             return *index;
         }
-        let index = match it.arguments.first().and_then(Argument::as_expression).and_then(constant).filter(|_| here) {
+        let index = match self.requires.specifier(it) {
             Some(value) if factory != Some(value) => {
                 self.required.push(self.request(value, Kind::Imports, it.span.start));
                 Some(self.required.len() as u32 - 1)
@@ -265,6 +265,13 @@ impl Requires {
             _ => None,
         };
         made.or_else(|| requires(callee).then_some(Base::Here))
+    }
+
+    /// The constant specifier of the module `call` loads, as this module's own file resolves it: none for a load
+    /// made for another file, whose specifier says nothing here.
+    pub fn specifier<'e>(&self, call: &'e CallExpression) -> Option<&'e str> {
+        matches!(self.load(&call.callee)?, Base::Here).then_some(())?;
+        constant(call.arguments.first()?.as_expression()?)
     }
 
     fn makes(&self, call: &CallExpression) -> Option<Base> {

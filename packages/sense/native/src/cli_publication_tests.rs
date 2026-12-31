@@ -102,7 +102,7 @@ fn a_rebind_writes_the_head_and_leaves_the_rows_file_as_it_was() {
     fixture.carry();
     assert!(fixture.publish().starts_with("questions: kept"));
     let head = read_head(&mut File::open(fixture.head_file()).unwrap()).unwrap();
-    assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "the rebound head names the manifest it was rebound to");
+    assert_eq!(head[crate::help_store::INDEX].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "the rebound head names the manifest it was rebound to");
     assert_eq!(fixture.rows_file(), rows);
     assert_eq!((fs::metadata(&rows).unwrap().ino(), fs::read(&rows).unwrap()), before, "a rebind rewrote the rows");
 }
@@ -117,7 +117,7 @@ fn metadata_only_publication_from_a_legacy_manifest_keeps_questions_and_real_sou
     fixture.carry();
     assert!(fixture.publish().starts_with("questions: kept"));
     let head = read_head(&mut File::open(fixture.head_file()).unwrap()).unwrap();
-    assert_eq!(head[7].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "reused answers still name the current physical source manifest");
+    assert_eq!(head[crate::help_store::INDEX].as_deref(), Some(graph_digest(&fs::read(&fixture.index).unwrap()).as_str()), "reused answers still name the current physical source manifest");
     assert_eq!(fixture.body(), before);
     fs::write(Path::new(&fixture.root).join("src/index.ts"), "export const Replacement = 3;\n").unwrap();
     fixture.refresh();
@@ -337,16 +337,35 @@ fn questions_over_a_layer_answer_as_a_cold_store_of_the_same_tree() {
     assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_some());
     assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
 
-    // A package gone and one come are a layer too: the order names the one, the masks the other.
+    // A package gone and one come are read whole: what the rows below answered for is another workspace.
     fs::remove_dir_all(Path::new(&fixture.root).join("packages/p20")).unwrap();
     fs::create_dir_all(Path::new(&fixture.root).join("packages/p00/src")).unwrap();
     edit("packages/p00/package.json", r#"{"name":"@fixture/p00","exports":"./src/index.ts"}"#);
     edit("packages/p00/src/index.ts", "import { seven } from '@fixture/p7';\n/** Reads the widget number twenty. */\nexport function widget20(): number { return seven; }\n");
     fixture.refresh();
-    fixture.publish();
-    assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_some());
+    let said = fixture.publish();
+    assert!(said.contains("read whole: what a package's manifest offers changed, or a package was added, removed or moved"), "{said}");
+    assert!(crate::help_store_files::StoreFiles::read(&format!("{}.help.bin", fixture.index)).unwrap().layer().is_none());
     let names = ["widget20", "seven", "label20", "shared"];
     assert_eq!(answers(&fixture, &names), answers(&cold(&fixture), &names));
+}
+
+#[test]
+fn a_store_that_cannot_be_read_is_replaced_and_the_line_says_so() {
+    let fixture = workspace(PACKAGES);
+    let at = format!("{}.help.bin", fixture.index);
+    let spoil: [&dyn Fn(); 2] = [&|| fs::remove_dir_all(format!("{at}.segments")).unwrap(), &|| fs::write(&at, "junk").unwrap()];
+    for (round, spoil) in spoil.iter().enumerate() {
+        fs::write(Path::new(&fixture.root).join("packages/p7/src/index.ts"), format!("export const round{round} = 7;\n")).unwrap();
+        fixture.refresh();
+        spoil();
+        let said = fixture.publish();
+        assert!(said.contains("(read whole: the questions there cannot be read"), "{said}");
+    }
+    // None there at all is a first publish, which replaces nothing.
+    fs::remove_file(&at).unwrap();
+    let said = fixture.publish();
+    assert!(!said.contains("read whole"), "{said}");
 }
 
 #[test]
@@ -436,3 +455,6 @@ fn a_launcher_lists_again_where_another_writer_published_the_index_while_it_wait
     assert_eq!(waited, ["@fx/a"]);
     assert_eq!(names(&current), ["@fx/a", "@fx/b"]);
 }
+
+#[path = "help_update_tests.rs"]
+mod help_update;

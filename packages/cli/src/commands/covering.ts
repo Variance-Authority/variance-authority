@@ -32,7 +32,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { recordedCommit } from '@variance-authority/sense/coverage';
+import { recordedCommit, type ProbeCutGap } from '@variance-authority/sense/coverage';
 import type { ChangingCommit, CoveringChange, CoveringRegion } from '@variance-authority/sense/covering';
 import type { CoveringTest, ExecutionTest, ExecutionIndex, RangeState } from '@variance-authority/sense/execution';
 import type { HeldLines } from '@variance-authority/sense/change';
@@ -40,7 +40,7 @@ import { OperatorError } from '../exit.js';
 import { answerGap, GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { refusalGap } from './refusal-gap.js';
 import type { FoundRecord, RecordSource } from './suite-base.js';
-import { cutGap, probesGap, probesNote, type CutGap, type ProbesGap } from './probes-gap.js';
+import { cutGap, probesGap, probesNote, type ProbesGap } from './probes-gap.js';
 import { hopsToTests } from './covering-reach.js';
 import { calledInto, coveringFiles, type CoveringFile } from './covering-files.js';
 import { RecordOlder } from './covering-unloaded.js';
@@ -239,7 +239,7 @@ export interface Covering {
    * the answer is the record's, and this says what the difference leaves
    * open, for the asked file when one was asked (`probes-gap.ts`).
    */
-  readonly probes?: ProbesGap & { readonly cut?: CutGap; readonly note: string };
+  readonly probes?: ProbesGap & { readonly cut?: ProbeCutGap; readonly note: string };
   /** The one question the answer leaves open, and the run that closes it (`evidence-gap.ts`). Absent when nothing is open. */
   readonly gap?: EvidenceGap;
   /** Whose record answered. Absent for a suite not given to a share, which has only the one, and under `--execution`, which names its own. */
@@ -451,7 +451,7 @@ async function gapOf(request: ParsedCovering, from: string, index: ExecutionInde
   if (gap === undefined) return undefined;
   // `covering --file` is where a note sends a reader for one file's cut, so when it compared none it says why, not where to ask.
   const module = index?.modules.find((candidate) => candidate.file === request.file);
-  const cut: CutGap | undefined = request.file === undefined
+  const cut: ProbeCutGap | undefined = request.file === undefined
     ? undefined
     : module === undefined
       ? { file: request.file, unread: 'the record holds no region of it' }

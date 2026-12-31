@@ -60,6 +60,9 @@ export { componentName, fiberComponentName, debugOwnerName, ANONYMOUS } from './
 
 export { portalContentOf } from './portal.js';
 
+export type { ReactAdapterOptions } from './adapter.js';
+export { reactAdapter } from './adapter.js';
+
 export type { SuspenseBoundary, SuspenseStateName } from './suspense.js';
 export { suspenseBoundaries, suspenseBoundariesIn, pendingSuspense } from './suspense.js';
 

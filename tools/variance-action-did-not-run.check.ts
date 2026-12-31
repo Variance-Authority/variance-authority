@@ -1,0 +1,227 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { commentMarker } from '@variance-authority/cli';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CANDIDATE } from '../packages/cli/src/commands/accept.fixture.js';
+import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
+import { conditionOf, ROOT, runSteps, WORKSPACE } from './variance-action-steps.ts';
+
+/**
+ * What the pull request says after a run that did not happen, and after a tick
+ * that accepted.
+ *
+ * The action's run step is driven with a run that exits as the case says, then
+ * its comment steps in order, each only when its `if:` holds for the job so far,
+ * with the built CLI and against a local GitHub that keeps the comments in memory.
+ */
+
+/** How far the job got before the comment. */
+interface Job {
+  /** The code `variance run` exits with, or `undefined` when the job never reached the run step. */
+  readonly run?: number;
+  /** Whether a step before the comment failed the job, so a step with no status function is skipped. */
+  readonly failed?: boolean;
+  /** The flag a CLI older than the action refuses. */
+  readonly refuses?: '--did-not-run' | '--by';
+  /** Who ticked the box, when this job is the rerun a tick started. */
+  readonly tickedBy?: string;
+}
+
+const MARKER = commentMarker('shop');
+const CHECK_RUN = '4242';
+const JOB = `https://github.test/o/r/actions/runs/99/job/${CHECK_RUN}`;
+const BOX = '- [ ] accept every change';
+
+let at = '';
+let pull: Pull;
+
+beforeEach(async () => {
+  at = await mkdtemp(join(tmpdir(), 'variance-action-did-not-run-'));
+  pull = await github();
+  await writeFile(
+    join(at, 'variance.config.json'),
+    JSON.stringify({
+      project: 'shop',
+      profile: 'chromium',
+      viewport: { width: 1280, height: 800 },
+      retention: 'ephemeral',
+      subjects: { kind: 'list', ids: ['cart/empty'], collector: './collector.mjs' },
+      fonts: [],
+      report: './report.json',
+    }),
+  );
+});
+
+afterEach(async () => {
+  await closeGithubs();
+  await rm(at, { recursive: true, force: true });
+});
+
+/** Runs the action's run step, when the job reached it, and the steps that render and post the comment. */
+async function comment(job: Job): Promise<string> {
+  const command = join(at, 'variance');
+  const refused = job.refuses === undefined ? '' : `[[ "$1" != comment || " $* " != *" ${job.refuses} "* ]] || exit 2\n`;
+  await writeFile(command, `#!/bin/bash\n[ "$1" != run ] || exit ${job.run ?? 0}\n${refused}exec node "${join(ROOT, 'packages/cli/dist/bin.js')}" "$@"\n`, { mode: 0o755 });
+  await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7 } }));
+
+  const outputs: Record<string, Record<string, string>> = {
+    tick: { box: BOX, ...(job.tickedBy === undefined ? {} : { accept: 'true', by: job.tickedBy }) },
+  };
+  const inputs: Record<string, string> = { comment: 'true', command, config: 'variance.config.json', 'github-token': 'token' };
+  const { printed } = await runSteps({
+    ids: ['promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post'],
+    job: { inputs, checkRun: CHECK_RUN },
+    outputs,
+    cwd: at,
+    env: {
+      PATH: process.env['PATH'],
+      GITHUB_API_URL: pull.url,
+      GITHUB_EVENT_PATH: join(at, 'event.json'),
+      GITHUB_OUTPUT: join(at, 'output'),
+      GITHUB_REPOSITORY: 'o/r',
+      GITHUB_RUN_ID: '99',
+      GITHUB_SERVER_URL: 'https://github.test',
+      GITHUB_WORKSPACE: WORKSPACE,
+      RUNNER_TEMP: at,
+    },
+    before: async (id) => {
+      // What the accept left is what the gate's run compares against.
+      if (id === 'run' && job.tickedBy !== undefined) await reported('unchanged');
+      if (job.failed === true && id === (job.run === undefined ? 'promote' : 'render')) return 'failed';
+    },
+  });
+  return printed;
+}
+
+/** The report a run that happened leaves, holding one subject with this verdict. */
+async function reported(verdict: 'changed' | 'unchanged'): Promise<void> {
+  await writeFile(
+    join(at, 'report.json'),
+    JSON.stringify({
+      runVersion: 1,
+      at: '2026-08-01T10:00:00.000Z',
+      run: { id: '99', commit: 'c0ffee' },
+      identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
+      retention: 'ephemeral',
+      observations: [{ subject: 'cart/empty', verdict, because: verdict === 'changed' ? '12 pixel(s) differ' : 'identical', regions: [], images: { after: 'after.png' } }],
+      notObserved: [],
+    }),
+  );
+}
+
+describe('a run that did not happen', () => {
+  it('leaves one comment that says so and links the job, with nothing to accept', async () => {
+    await comment({ run: 2 });
+
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.comments[0]?.body).toContain(MARKER);
+    expect(pull.comments[0]?.body).toContain('the run did not happen');
+    expect(pull.comments[0]?.body).toContain(JOB);
+    expect(pull.comments[0]?.body).not.toContain('- [ ]');
+  });
+
+  it('replaces what an earlier run said, and the next run replaces it', async () => {
+    await reported('changed');
+    await comment({ run: 1 });
+    expect(pull.comments[0]?.body).toContain(BOX);
+
+    await comment({ run: 2 });
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.comments[0]?.body).toContain('the run did not happen');
+    expect(pull.comments[0]?.body).not.toContain(BOX);
+
+    await comment({ run: 1 });
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.comments[0]?.body).toContain('need review');
+    expect(pull.comments[0]?.body).not.toContain('the run did not happen');
+
+    await comment({ run: 2 });
+    await reported('unchanged');
+    await comment({ run: 0 });
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.comments[0]?.body).toContain('nothing to review');
+    expect(pull.comments[0]?.body).not.toContain('the run did not happen');
+  });
+
+  it.each([
+    ['an earlier step stopped the job, so the run left no code', { failed: true }],
+    ['the run crashed with a code that is not a verdict', { run: 137 }],
+  ])('says so when %s', async (_, job) => {
+    await comment(job);
+
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.comments[0]?.body).toContain('the run did not happen');
+  });
+
+  it('leaves the comment alone when the run gave a verdict and a later step failed', async () => {
+    await reported('changed');
+    await comment({ run: 1, failed: true });
+
+    expect(pull.comments).toEqual([]);
+  });
+
+  it('leaves the comment alone when the docket of a run that happened could not be rendered', async () => {
+    await reported('changed');
+    await comment({ run: 1 });
+    const [{ body }] = pull.comments as [{ body: string }];
+
+    await rm(join(at, 'report.json'));
+    // The same job used the action for another suite first, and its docket is still in the runner's folder.
+    await writeFile(join(at, 'variance-comment.md'), 'the docket of another suite');
+    await comment({ run: 1 });
+
+    expect(pull.comments.map((one) => one.body)).toEqual([body]);
+  });
+
+  it('warns and posts nothing on a CLI older than the action, which v1 moves ahead of', async () => {
+    const printed = await comment({ run: 2, refuses: '--did-not-run' });
+
+    expect(printed).toContain('::warning::');
+    expect(pull.comments).toEqual([]);
+  });
+
+  it.each(['write the report page', 'publish the suite index and the subject costs', 'commit regenerated baselines'])(
+    'has nothing for the step "%s" to act on, after a crash as after a 2',
+    (step) => {
+      expect(conditionOf(step)).toMatch(/ && steps\.run\.outputs\.happened == 'true' \}\}$/u);
+    },
+  );
+});
+
+describe('a tick that accepted', () => {
+  /** The docket a reviewer ticks, and the image the rerun proposes in its place. */
+  async function ticked(proposes: 'changed' | 'unchanged', job: Job): Promise<string> {
+    await reported('changed');
+    await comment({ run: 1 });
+    await reported(proposes);
+    const { bytes = '', ...sidecar } = CANDIDATE;
+    await writeFile(join(at, 'after.png'), Buffer.from(bytes, 'base64'));
+    await writeFile(join(at, 'after.json'), JSON.stringify(sidecar));
+    return comment(job);
+  }
+
+  it('leaves the name of who accepted in the comment', async () => {
+    await ticked('changed', { run: 0, tickedBy: 'ana' });
+
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.comments[0]?.body).toContain('nothing to review');
+    expect(pull.comments[0]?.body).toContain('Accepted by `ana`');
+  });
+
+  it('names nobody when the rerun proposed nothing, so nothing was accepted', async () => {
+    const printed = await ticked('unchanged', { run: 0, tickedBy: 'ana' });
+
+    expect(printed).toContain('accepted 0 subject(s)');
+    expect(pull.comments[0]?.body).toContain('nothing to review');
+    expect(pull.comments[0]?.body).not.toContain('ana');
+  });
+
+  it('clears the docket without the name on a CLI older than the action', async () => {
+    const printed = await ticked('changed', { run: 0, tickedBy: 'ana', refuses: '--by' });
+
+    expect(printed).not.toContain('::warning::');
+    expect(pull.comments[0]?.body).toContain('A later run found nothing to review');
+    expect(pull.comments[0]?.body).not.toContain('ana');
+  });
+});

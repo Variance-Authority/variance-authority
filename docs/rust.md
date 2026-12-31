@@ -20,7 +20,9 @@ npm install --save-dev @variance-authority/cli
 { "suites": { "unit": { "kind": "unit" } } }
 ```
 
-Record once, from the crate or the workspace root. What follows `--` goes to
+Commit this setup, `package.json` and the lockfile included: a run made before
+the commit is not used to select. Then record once, from the crate or the
+workspace root. What follows `--` goes to
 `cargo test`, and a test filter there is refused, since every test the build
 lists runs:
 

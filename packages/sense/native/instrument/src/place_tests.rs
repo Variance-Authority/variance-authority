@@ -274,6 +274,92 @@ fn an_import_a_compiler_wrote_fires_nothing_from_the_code_it_names() {
 }
 
 #[test]
+fn a_field_a_compiler_wrote_fires_nothing_from_the_constructor_it_names() {
+    // A parameter property becomes a field mapped to the parameter: read as the
+    // constructor's code, the module would fire it before anything is constructed.
+    let authored = "class A { constructor(readonly w) { g(w) } }\n";
+    let transformed = "class A { w; constructor(w) { this.w = w; g(w) } }\n";
+    let mut points: Vec<_> = (0..10).map(|column| (0, column, 0, column)).collect();
+    points.push((0, 10, 0, 31));
+    points.extend((13..25).map(|column| (0, column, 0, column - 3)));
+    points.push((0, 25, 0, 31));
+    points.extend((42..50).map(|column| (0, column, 0, column - 6)));
+    let placed = place(authored, transformed, "a.ts", &map(&points), 0, "a.ts@00", false, false).expect("it parses");
+    assert!(!placed.cut.code.contains(".T();__va(1);"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("constructor(w) {__va(1);"), "{}", placed.cut.code);
+}
+
+#[test]
+fn a_field_a_compiler_wrote_in_a_function_fires_nothing_when_the_function_is_called() {
+    let authored = "function f() { class A { constructor(readonly w) { g(w) } } return A }\n";
+    let transformed = "function f() { class A { w; constructor(w) { this.w = w; g(w) } } return A }\n";
+    let mut points: Vec<_> = (0..25).map(|column| (0, column, 0, column)).collect();
+    points.push((0, 25, 0, 37));
+    points.extend((28..40).map(|column| (0, column, 0, column - 3)));
+    points.push((0, 40, 0, 37));
+    // esbuild maps the brace that closes an indented class to the parameter too.
+    points.extend((57..64).map(|column| (0, column, 0, column - 6)));
+    points.push((0, 64, 0, 37));
+    points.extend((65..76).map(|column| (0, column, 0, column - 6)));
+    let placed = place(authored, transformed, "a.ts", &map(&points), 0, "a.ts@00", false, false).expect("it parses");
+    assert!(placed.cut.code.contains("function f() {__va(1); class A"), "{}", placed.cut.code);
+    assert!(placed.cut.code.contains("constructor(w) {__va(2);"), "{}", placed.cut.code);
+}
+
+#[test]
+fn a_field_with_a_value_still_fires_the_code_it_names() {
+    // A value runs: a compiler that moved a helper's body into a static field runs it as the class is defined.
+    let authored = "function h() { g() }\nclass A { static _ = h() }\n";
+    let transformed = "class A { static _ = g(); }\n";
+    let mut points: Vec<_> = (0..21).map(|column| (0, column, 1, column)).collect();
+    points.extend((21..24).map(|column| (0, column, 0, column - 6)));
+    let placed = place(authored, transformed, "a.ts", &map(&points), 0, "a.ts@00", false, false).expect("it parses");
+    assert!(placed.cut.code.contains(".T();__va(1);class A"), "{}", placed.cut.code);
+}
+
+#[test]
+fn an_indentation_mapped_apart_from_the_token_after_it_fires_nothing() {
+    // esbuild's own maps: a line opens on the origin in front of it, here the
+    // constructor's parameter, and the member after the indentation has its own.
+    let place = |authored: &str, transformed: &str, mappings: &str| {
+        place(authored, transformed, "a.ts", mappings, 0, "a.ts@00", false, false).expect("it parses").cut.code
+    };
+    let method = place(
+        "class A {\n  constructor(readonly w: string) {}\n  m() { return 1 }\n}\n",
+        "class A {\n  constructor(w) {\n    this.w = w;\n  }\n  w;\n  m() {\n    return 1;\n  }\n}\n",
+        "AAAA,MAAM,EAAE;AAAA,EACN,YAAqB,GAAW;AAAX;AAAA,EAAY;AAAA,EAAZ;AAAA,EACrB,IAAI;AAAE,WAAO;AAAA,EAAE;AACjB;",
+    );
+    assert!(!method.contains(".T();__va(1);"), "{method}");
+    let valued = place(
+        "class A {\n  count = 0;\n  constructor(readonly w: string) {}\n}\n",
+        "class A {\n  constructor(w) {\n    this.w = w;\n  }\n  w;\n  count = 0;\n}\n",
+        "AAAA,MAAM,EAAE;AAAA,EAEN,YAAqB,GAAW;AAAX;AAAA,EAAY;AAAA,EAAZ;AAAA,EADrB,QAAQ;AAEV;",
+    );
+    assert!(!valued.contains(".T();__va(1);"), "{valued}");
+    let within = place(
+        "function f() {\n  class A {\n    constructor(readonly w: string) {}\n    m() { return 1 }\n  }\n  return A;\n}\n",
+        "function f() {\n  class A {\n    constructor(w) {\n      this.w = w;\n    }\n    w;\n    m() {\n      return 1;\n    }\n  }\n  return A;\n}\n",
+        "AAAA,SAAS,IAAI;AAAA,EACX,MAAM,EAAE;AAAA,IACN,YAAqB,GAAW;AAAX;AAAA,IAAY;AAAA,IAAZ;AAAA,IACrB,IAAI;AAAE,aAAO;AAAA,IAAE;AAAA,EACjB;AACA,SAAO;AACT;",
+    );
+    assert!(within.contains("function f() {__va(1);\n"), "{within}");
+    // The same holds of any code: an outer loop does not record the inner one, which may turn no time.
+    let loops = "export function f(rows) {\n  for (const row of rows) {\n    for (const cell of row) {\n      g(cell);\n    }\n  }\n}\n";
+    let looped = place(loops, loops, "AAAO,gBAAS,EAAE,MAAM;AACtB,aAAW,OAAO,MAAM;AACtB,eAAW,QAAQ,KAAK;AACtB,QAAE,IAAI;AAAA,IACR;AAAA,EACF;AACF;");
+    assert!(looped.contains("of rows) {__va(2);\n"), "{looped}");
+}
+
+#[test]
+fn a_decorator_fires_the_code_it_names_and_the_field_it_decorates_does_not() {
+    let authored = "function h() { g() }\nclass A { constructor(readonly x) {} }\n";
+    let transformed = "class A { @g() w; accessor x; constructor(x) {} }\n";
+    let mut points: Vec<_> = (0..10).map(|column| (0, column, 1, column)).collect();
+    points.extend([(0, 10, 0, 15), (0, 15, 1, 31), (0, 18, 1, 31)]);
+    points.extend((30..49).map(|column| (0, column, 1, column - 20)));
+    let placed = place(authored, transformed, "a.ts", &map(&points), 0, "a.ts@00", false, false).expect("it parses");
+    assert!(placed.cut.code.contains(".T();__va(1);class A"), "{}", placed.cut.code);
+}
+
+#[test]
 fn an_import_the_author_wrote_still_fires_the_module_code_behind_it() {
     // Vitest hoists `vi.hoisted` above the imports and maps only the import it
     // moved: the factory behind it is fired by the module code in front of it.

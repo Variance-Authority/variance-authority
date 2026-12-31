@@ -44,6 +44,31 @@ function described(observation: Record<string, unknown>): string {
   });
 }
 
+describe('the role a region is given', () => {
+  it('gives none to a region no component owns, and keeps its place, size and shape', () => {
+    const text = described({
+      ...CHANGED,
+      regions: [
+        { cause: false, pixels: 4_459, x: 24, y: 138, width: 127, height: 39, path: '0/2', where: 'main → button "Buy"', fingerprint: 'v1:aa' },
+      ],
+    });
+
+    expect(text).not.toContain('collateral');
+    expect(text).toContain('  4459px at 24,138 127×39 — 0/2');
+    expect(text).toContain('in main → button "Buy"');
+    expect(text).toContain('shape v1:aa');
+  });
+
+  it('calls a component that is not a cause collateral, with no cause beside it', () => {
+    const text = described({
+      ...CHANGED,
+      regions: [{ cause: false, pixels: 511, x: 0, y: 50, width: 200, height: 50, component: 'Stack' }],
+    });
+
+    expect(text).toContain('collateral 511px at 0,50 200×50 — Stack');
+  });
+});
+
 describe('the components a subject moved', () => {
   it('names the declaration that changed, with both values', () => {
     const text = described({
@@ -78,6 +103,31 @@ describe('the components a subject moved', () => {
     });
 
     expect(text).toContain('cause      Badge — added');
+  });
+
+  it('names the elements it gained and lost, before its values', () => {
+    const text = described({
+      ...CHANGED,
+      moved: [
+        {
+          component: 'Profile',
+          bands: ['a11y', 'geometry'],
+          cause: true,
+          elements: [
+            { presence: 'removed', kind: 'heading', label: 'Your profile' },
+            { presence: 'added', kind: 'separator' },
+          ],
+          changed: [{ property: 'gap', from: ['8px'], to: ['4px'] }],
+        },
+      ],
+    });
+
+    expect(text).toContain(
+      '  cause      Profile — a11y, geometry\n' +
+        '      heading "Your profile" removed\n' +
+        '      separator added\n' +
+        '      gap 8px → 4px\n',
+    );
   });
 
   it('prints nothing when the baseline carried no hashes', () => {

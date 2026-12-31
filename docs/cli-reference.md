@@ -81,6 +81,19 @@ let the collector own the address.
 
 ### 2. Add `variance.config.json`
 
+```bash
+npx --no-install variance init
+```
+
+`init` writes the file at the repository root, whichever folder you run it in.
+In it `daemon` is on, as it is with no file, and the settings most projects meet
+first are comments: each says what it does, and becomes valid when you remove
+the `//` before its name. A file that is there
+already is left unchanged, and `init` exits 2. No other command writes the file.
+
+The settings that render your interface are not in it, because a config that
+names one of them needs the others too. Add them for `variance run`.
+
 The config declares the observation **profile** (`jsdom` for structure only, or
 `chromium` for a full render), viewport, subject source, **retention**
 (`durable`, which compares against a saved baseline image, or `ephemeral`,
@@ -90,6 +103,10 @@ baseline backend, renderer identity inputs, and report location. The
 passed to `--config` defaults to `variance.config.json`, and relative paths
 inside the file resolve against the file's own directory rather than the
 working directory.
+
+The file is JSON that may also hold comments (`//` and `/* */`) and trailing
+commas. A file that does not parse is refused with exit 2, by its path, line and
+column.
 
 `profile` and `browser` are two different choices and the synopsis below shows
 only one of them. `profile` sets how much of the page is observed: `chromium`
@@ -111,6 +128,27 @@ npx --no-install variance doctor --config variance.config.json
 Run this in the same machine or CI image that will execute `variance run`.
 Doctor reports what can be checked locally and labels remote renderer checks as
 not performed, instead of pretending a network endpoint is healthy.
+
+Doctor starts with the config: the file it read, or `none`, and each setting
+that has a default, with the value in force and whether a file set it. This is
+a repository whose file holds `"daemon": false`:
+
+```text
+config: variance.config.json
+  daemon: false, set in variance.config.json
+  conventions.next: true, the default
+  conventions.react-router: true, the default
+  conventions.tanstack-router: true, the default
+  typescript.tsconfig: "auto", the default
+```
+
+A config that renders also lists the defaults a render uses, such as `browser`
+and `locale`. A setting without a default is not listed, and a section that does
+nothing until it is written, such as `share`, is listed once a file writes it.
+With no config, doctor shows the defaults and exits `0`; a missing file that
+`--config` names is refused with exit `2`. In a folder with no config of its own,
+below a root that has one, it says `none in this folder` and shows the settings
+only the root config may hold: `daemon`, `conventions` and `typescript`.
 
 When the root config declares `suites`, doctor ends with each suite: its kind,
 and whether a run has recorded it, read without fetching anything — this
@@ -176,7 +214,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -194,6 +232,7 @@ variance journeys [--config <path> | --suite <name>] [--all] [--file <path>] [--
 variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name>] [<report>...]
 variance serve   [--config <path>] [--just-answer] # MCP over stdio
 variance doctor  [--config <path>] [--baselines]
+variance init
 variance prune
 variance hook
 variance job     --suite <name> [--complete-on <exit>] -- <command>...
@@ -201,10 +240,11 @@ variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
 variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...
+variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] [--since <window>]
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
-variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared
+variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
 ```
 
 | command | what it does |
@@ -231,10 +271,12 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `push` | sends a finished run to a review surface for somebody to decide |
 | `comment` | renders the pull request comment body from one or more reports, for a platform whose CI posts it itself |
 | `doctor` | prints what this machine can observe, before a run, not after one, and whether each declared suite has recorded; `--baselines` asks only what the baseline store holds, with no browser opened, and exits 2 on a checkout of git-LFS pointers git-lfs cannot fetch here |
+| `init` | writes a `variance.config.json` that explains its settings ([above](#2-add-varianceconfigjson)) |
 | `prune` | removes the cache entries whose checkout, worktree, process or commit is gone, now |
 | `hook` | gives an agent the skeleton of a large source file in place of its text, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
 | `culprit` | says why a run on a branch went red: a flake, the order of the tests, the environment, or the one commit that broke them |
+| `trial` | runs your test command with every test and keeps what test selection would have skipped, then reports what it would have missed ([below](#trial-what-selection-would-have-skipped)) |
 | `job` | runs a command and records, as one suite, the files it and its children read and wrote ([below](#job-record-what-a-build-read)) |
 | `cargo` | runs `cargo test` and records the Rust suite ([below](#cargo-record-a-cargo-suite)) |
 | `python` | runs pytest and records the Python suite ([below](#python-record-a-pytest-suite)) |
@@ -272,7 +314,8 @@ question refuses in one line that names `variance index`. Of a file written
 after the generation's read, an answer gives what the generation recorded: its
 names, and none of its text.
 
-While `variance daemon` runs in the checkout, a question first waits until the
+While a daemon runs in the checkout, started by `variance daemon` or by
+[your agent's `variance serve`](source-index.md#running-it-with-your-agent), a question first waits until the
 index covers every change made before it, and then answers. You run nothing
 after an edit. [Keeping it current](source-index.md#keeping-it-current) says
 how, and what a question does when the daemon stops.
@@ -1369,8 +1412,9 @@ to the runner cache (the directory [the cache](cache.md)
 describes). On GitHub, `Variance-Authority/action/review` restores the
 mainline's record before running your test command. On a pull request it
 builds the source index and runs the test files the change needs. A mainline
-push runs the whole suite by default. A pull request runs the whole suite by
-default when selection has no recording to read. The action reviews and saves what
+push runs the whole suite by default. When selection has no recording to read, a
+pull request runs [the test files that import a changed
+file](selection-safety.md#before-the-first-recorded-run). The action reviews and saves what
 ran, writes the review to the step summary and to the pull request as one
 comment updated in place, and marks each changed function no case covered on
 the diff.
@@ -1864,6 +1908,69 @@ since a split file still sends every test file that called into either part.
 None has a threshold. Under `--at-distance` the counts read only the band. `--format json` lists
 every file under `fanIn`. For one file or line, `covering` names the tests.
 
+`--at-load` lists what modules call, construct and extend while they load, with
+how many test files ran each before their first test:
+
+```text
+run as an imported module loads: 90 in 46 files
+  at                                               test files                name                  from
+  packages/core/src/format/drive.ts:124            1,357       called        freezeClockAt
+  packages/core/src/relate/carried.ts:344          950         called        allowedKinds
+  packages/sense/src/test-selection/suites.ts:121  811         extended      OperatorError         ../operator.js
+  packages/sense/src/language.ts:169               697         called        languageOf
+  packages/sense/src/language.ts:170               697         maybe called  carriesCode
+```
+
+`from` is the import, `require` or `import()` the name came from, and is empty
+for the module's own. A static field, a decorator and a computed class key run
+at load and are listed; an instance field, a function body and a callback that
+did not run are not.
+
+`maybe` marks a use the record cannot confirm: one operand of `&&`, `||` or
+`??`, a branch of a conditional expression, a default value, an optional call
+or its computed key, a `case` test after the first, the update of a `for`, the target of a `for…of` or
+`for…in`, the test of a `do…while`, anything in a `try` block.
+A record made with `mode: 'entries'` has no branches, so there every use inside
+an `if` is marked too. The test files are then those that ran the code around it.
+
+Not listed:
+
+- what a recorded test file does at its own top level;
+- calls to globals and to Node's own modules;
+- what a named function calls when loading calls it: `init()` is listed, the calls in its body are not;
+- a function passed by name to another call;
+- `new this()` and `this.make()` in a static part of a class;
+- a call through a name that is reassigned, chosen by a condition or bound by a loop;
+- what a module loads with a `createRequire` made for another file.
+
+What only a setup file loaded is a second list, told apart by the source index
+`variance index` writes; when no index holds a setup file there is one list, and
+the command says so. A recorded test file the index does not hold is named, since what only
+it imports may stand with the setup.
+A module is named as not read when it is not JavaScript or TypeScript, or when
+its text has changed since the record and no copy of the recorded text is left.
+`--at-distance` does not narrow the lists, and `--format json` lists every row
+under `atLoad`.
+
+`--module-state` lists the top-level variables that a module's functions write,
+and each write. Such a variable keeps its value from one test to the next in the
+same file:
+
+```text
+module state that functions write: 2 in 1 file
+  at               name    writes
+  src/cart.ts:3    total   assigned 7
+  src/cart.ts:4    prices  set 8, clear 12
+  not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, a method named by a computed key, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet
+```
+
+A write is an assignment, a change of a member, or a call of a method that
+changes an array, a `Map`, a `Set`, a `WeakMap` or a `WeakSet`, each with its
+line. The method counts only on a variable declared with that collection. What
+a module writes outside any function is not listed, and neither is a write by a
+function that is not in the record or in a test file; a module whose record holds none of the
+functions that write is named as not read. `--format json` lists every variable under `moduleState`.
+
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that
 hands on names other files declare, runs nothing when a call goes through it, so
@@ -2047,9 +2154,9 @@ wrote, so no title is sent and the build keeps its id as its name, unless
 
 It is separate from `run` on purpose. A sharded suite produces N reports and one build,
 so `push` takes the same report arguments `report` and `comment` take and pushes
-the merge; a service that was down does not turn a correct run red; and a build
-that failed to post can be posted again from the artifact, on a machine that
-never opened a browser.
+the merge, with each image read from beside the report that names it; a service
+that was down does not turn a correct run red; and a build that failed to post
+can be posted again from the artifact, on a machine that never opened a browser.
 
 A candidate whose sidecar cannot be read is **withheld and named**, not sent.
 Approval promotes an image keyed by its document digest, so bytes under an
@@ -2213,9 +2320,12 @@ report server or account.
 It renders the same docket the pull-request body does: one entry per root
 cause, grouping every subject that cause reached, instead of one entry per
 subject. Causes come first, with `file:line`, and their collateral is counted
-and not listed. Each card shows the subject id in its heading, the changed
-region with its component and `file:line`, and the commands for that id already
-filled in, to copy out:
+there and not listed. Each card shows the subject id in its heading, the changed
+region with its component and `file:line`, and the commands for that id. It also
+lists each component that changed, marked `cause` or `collateral`, with the
+elements added to it or removed from it, and the style properties that changed in
+it with their values before and after. The commands are already filled in, to copy
+out:
 
 ```
 variance accept checkout/empty
@@ -2226,7 +2336,8 @@ A pixel-diff **region** — a bounding box of changed pixels — that the semant
 tier could not attribute to a component is marked *largest region, not a named
 cause*, so it is never read as an explanation. Coverage failures, meaning
 subjects the run could not observe at all, sit above the **findings**, so the
-page cannot look complete when it is not.
+page cannot look complete when it is not. An **Errors** section above the changes
+lists each logged error that fails the check, with the subjects that logged it.
 
 **Image paths are relative to the JSON report.** Keep the HTML beside it and
 preserve the image directory layout when copying or uploading the artifact.
@@ -3052,6 +3163,62 @@ from the head's cache entry: run it with its cache off.
 A failure is a test the change broke or a test the change was right to rewrite;
 the run does not tell them apart.
 
+### `trial`: what selection would have skipped
+
+`variance trial` says what [test selection](selecting.md) would have done on pull
+requests that ran every test, so you can judge it before you
+[turn it on](selection-safety.md#try-it-before-it-skips-anything). `run` wraps
+your test command in CI, and `report` reads what those runs kept:
+
+```bash
+variance trial run --suite unit -- npx jest
+```
+
+```bash
+variance trial report --suite unit --since 4w
+```
+
+Where `VARIANCE_AUTHORITY_SINCE` asks for a selection, `run` computes it from
+[the mainline's record](sharing.md#a-suite-your-checkout-has-not-recorded), then
+runs the command without that variable, so every test runs. Afterwards it reads what
+ran, how long it took and what failed, and prints one line on stderr. A run over
+uncommitted edits is not counted, and the line says so. Where the
+variable is not set, it runs the command, and the line says that selection is off.
+It exits with the command's own code, and a trial that fails is reported in that
+line and never stops the tests.
+
+In a GitHub Actions step, `run` also keeps the run in a file and sets three
+outputs: `trial` is the path of that file, `trial-artifact` the name to upload it
+under, and `trial-line` the line it printed. The [review action](review-coverage.md#add-the-job) uploads
+the file and adds the line to its review.
+
+`report`'s `--since` takes days or weeks and is `14d` when left out. The command downloads
+the artifacts named `variance-trial-<suite>` that the repository's runs uploaded
+in that time, with the GitHub CLI signed in. A run that left no record is
+counted apart, and the report gives the reason and the pull request. When you start a run again, only its first
+attempt counts: a later one selects from a record that already holds the first
+one's failures.
+
+When no selection can be computed, the report counts the run as one of the whole
+suite, with the reason. When the test command exits with an error and the record
+names no test that failed, the run is not counted, because the runner may have
+stopped before it reached every test. The report names its pull request, so you
+can open the run and see what failed.
+
+A test file that selection would have skipped and that a failed run did not
+finish is listed as `Not known`, since the record cannot say whether it fails. A
+file that throws in a hook or while it loads is one of these, so read its run: it
+may be a missed failure. Its pull request is left out of the share of misses,
+unless another file was missed.
+Run the whole suite while you try selection, without a stop at the first failure
+such as `--bail` and without a list of files: a skipped file the command never
+started is `Not known` as well.
+
+The share of misses is counted over pull requests, because the failures of one
+pull request share one change. Only those that failed a test and had tests to
+skip count. The bound printed with it is the exact one-sided 95% limit for a
+share.
+
 ### `culprit`: why a run on a branch went red
 
 `variance culprit` runs the tests a red GitHub Actions run failed again, until
@@ -3090,7 +3257,15 @@ commit and never the environment.
 download --pattern` reads them, and the failing files go where the command says
 `{files}`: every file the run did not finish with all its cases passed. Name the
 records of one suite, the one the command runs: a file of another suite cannot
-run under it.
+run under it. A project that declares no suites has one record, and it is read
+the same way. The root `variance.config.json` at the commit the run tested says
+which records those are, and a record anywhere else in the artifact is not read,
+such as one kept from before the project declared its suites. Neither is a record
+made at another commit, which a restored cache can leave in the artifact, and
+stderr says how many were passed over. A record that names no commit is read as
+the run's. A record that cannot be read ends the command, which names it: it may
+hold a failure. So does a root config that cannot be read at that commit.
+
 A run with no record of its tests, such as a Rust one, takes the command whole,
 with neither:
 
@@ -3458,7 +3633,11 @@ previous docket; it is printed by a separate flag because it is needed in
 exactly the case where there is no body to read it out of. It names the config's
 `project`, so two configs gating one pull request keep a comment each.
 `--cleared` prints what a poster writes over its previous docket once a later run
-finds nothing to review, and is apart from the render for the same reason. Exit `0`
+finds nothing to review, and is apart from the render for the same reason. Add
+`--by <name>` when that run accepted the changes, and the text says who accepted them.
+`--did-not-run` prints what a poster writes after a run that did not happen, such as one that
+exited `2`: no verdict was reached, there is nothing to accept, and `--run-url` links the job
+whose log says why. Exit `0`
 means *this rendered*, never *the run was clean* — the verdict belongs to `run`,
 which already decided it.
 
@@ -3621,6 +3800,8 @@ owns its own collector, renderer, storage, or review surface:
 - `accept` receives the report directory as `reportDir`, the baseline `store`,
   and a candidate `read` function. `all` selects every observation and evaluates
   promotion eligibility for each one; individual candidates can still be refused.
+  `layer` is a second store that also receives each accepted subject, which is
+  how a pull request keeps its own accepts apart from its base's baselines.
   Explicit subjects make the intended scope clear. `shapes` selects a fingerprint only when it is
   the whole change. `project` scopes optional history rows; omit it when no
   history store is supplied.
@@ -3629,6 +3810,9 @@ owns its own collector, renderer, storage, or review surface:
   `imageRoot` for where the report's images are published, and `limits` when a
   caller needs smaller docket bounds. Limits merge
   over `DEFAULT_LIMITS`; the renderer still states what it omitted.
+- `push` takes `reportDirOf`, which returns the directory a subject's images are
+  read from. Shards write their images in different directories, so it is given
+  the subject's id. For a single report, return that report's directory.
 - `suiteBase(root, { suite, cacheRoot, env, fetch, beneath })` answers which execution record a
   runner of your own measures a change from: the checkout's own, else the
   `suite-v1/<suite>` your mainline published to the share, or the one fetched on
@@ -3792,7 +3976,11 @@ changed file inside it that reaches no component forces a whole run, a changed
 file outside it was never claimed to affect a render. `relations: true` reads
 what imports what, so `tokens.css` is answered by walking to the components that
 rest on it instead of running the suite — it costs one scan of the tree, which
-is cached by content and by tree shape and so is paid once. The graph reads the
+is cached by content and by tree shape and so is paid once. It is a setting for
+narrowing: `--against` without `--since` reads the graph from `dirs` alone, and
+needs `relations: true` only when `--since` is passed too. In CI both need a
+source index published by an earlier [`variance index`](source-index.md) step.
+The graph reads the
 mocks as it goes: a test that calls `vi.mock('./api')` is not reached by a
 change to `api.ts`, at any depth, because its run never covers that module.
 `taints` names JSON tables that list what else a file imports beyond, or short
@@ -3849,6 +4037,7 @@ The remaining top-level keys:
 | `typescript.tsconfig` | `"auto"` (default) resolves runtime imports through files and package manifests. An unresolved package can use `customConditions` from the checkout's root `tsconfig.json`, then an explicit matching `paths` entry if the package still has no target. Both settings can come from `extends`. Type requests use the project that owns the importing file. A project path from the repository root applies its mappings and conditions, including referenced projects, to both kinds of import. `false` disables project mappings and custom conditions. `variance doctor` lists configs with `paths`, `baseUrl` or `customConditions`. Read only from the root `variance.config.json` |
 | `conventions.next` | `true` (default) names routes in `variance ask orient --roles` by the Next.js file convention, in packages that depend on `next` or `vinext`; `false` names none. Read only from the file at the repository root |
 | `conventions.react-router`, `conventions.tanstack-router` | `true` (default) names routes in `variance ask orient --roles` by the table an application gives its router, in packages that depend on `react-router` or `react-router-dom`, and on `@tanstack/react-router`; `false` names none. Read only from the file at the repository root |
+| `daemon` | `true` (default) runs [the daemon that keeps the source index current](source-index.md#running-it-with-your-agent) while an agent is connected to `variance serve`, except in CI, with `--just-answer` and outside a git checkout. `false` starts none. `variance daemon` works with either. Read only from the file at the repository root |
 | `alone.limit` | how many changed subjects a run re-collects to investigate a change. Zero disables second readings and conflicts with `run --flakes`. A positive value enables sweeps over their full scope. |
 
 `history.token`, and `baselines.token` on a remote store, take either a literal
@@ -3905,8 +4094,9 @@ steps:
 
 It runs the CLI from your `node_modules`, whatever version your lockfile holds,
 and downloads nothing during the run.
-[The whole job](placement.md#the-whole-job)
-adds Node, the browser and the accept.
+Do not copy these steps as your setup: the comment they post has no pictures and
+nothing to accept with. [The whole job](placement.md#the-whole-job) prints the
+workflow files that give a reviewer both.
 Its inputs are in its
 [`action.yml`](https://github.com/Variance-Authority/action/blob/main/action.yml).
 
@@ -3946,7 +4136,10 @@ each with its own `carry`:
 `variance carry restore` and `variance carry save` print what `actions/cache`
 takes: each file's paths, its key and, on a restore, the keys to fall back
 to. With `--format github` the lines are step outputs, such as `baselines-path`,
-`baselines-key` and `baselines-restore-keys`. `Variance-Authority/action` reads
+`baselines-key` and `baselines-restore-keys`. On a pull request the baselines
+it accepted are an entry of their own, `accepted-path`, `accepted-key` and
+`accepted-restore-keys`: restore both, and save only `accepted`, which is what
+`carry save` prints there. `Variance-Authority/action` reads
 them itself: it restores the baselines before its run and saves the ones an
 accept wrote, so the workflow names no path and no key:
 
@@ -4023,9 +4216,24 @@ holding a lone surrogate, which has no UTF-8 bytes, is refused. The composite
 action names its report page artifact and its images ref with it, and
 `variance comment --marker` spells the project the same way.
 
+`base` is the commit where the change starts, for `--since`. On a pull request
+it is the first parent of the checked-out merge: the base tip, or the commit
+given to `carry merge`. When the head left the branch it targets at a newer
+commit than that, `base` is that newer commit, so the files other pull requests
+merged in between are not listed as this one's. The suite keys still name the
+first parent, because the recording was made there. `base` stays the first
+parent when git cannot find where the head left the branch, as in a clone
+without `refs/remotes/<remote>/<branch>` (`share.remote`, or `origin`), and when
+the branch already holds the checkout or the head. It can stay the first parent
+too when the head shares several latest commits with the branch, because it also
+merged another branch that has since landed.
+
 A key is `variance-<file>:<branch>:<commit>`. The branch is the one a pull
-request targets, so a pull request restores what its target saved and never
-what it saved itself. A save appends the run id, because the Actions cache
+request targets, so a pull request restores what its target saved. What a pull
+request accepted has the key `variance-<project>-accepted:pr-<number>:<commit>`,
+and only that pull request restores it. `variance run` lays it over the restored
+baselines, so an accepted subject compares against what was accepted and every
+other subject against the newest baseline of the branch. A save appends the run id, because the Actions cache
 never overwrites a key. A restore falls back to the newest key on the branch,
 then to the newest key on each other mainline. So a pull request into a branch
 that saves nothing, for example the base of a stacked pull request, restores
@@ -4219,7 +4427,8 @@ variance comment --config variance.config.json --marker
 That prints the invisible marker the rendered body embeds, and nothing else. It
 names the config's `project`, so each config's poster finds its own comment.
 `--cleared` prints the text to replace that comment with when the render comes
-back empty.
+back empty, and `--did-not-run` the text to replace it with when the run did
+not happen and there is no report to render.
 Finding a previous comment by it and updating that comment — rather than adding
 one per run — is the whole of the "one comment, updated in place" rule; on
 Bitbucket that is a `GET` of
@@ -4240,7 +4449,9 @@ anything.
 
 Two flags make the body something a reviewer can act on from a phone.
 `--run-url` links the report you published, and `variance report --format html
---embed-images` makes that report one file a browser opens. `--to-accept` sets
+--embed-images` makes that report one file a browser opens. Without `--run-url`,
+the comment prints no command that reads the run's files, such as
+`variance accept --shape`. `--to-accept` sets
 how accepting works in your repository, because the comment has no way to find
 out whether that is a workflow to dispatch, a box to tick, or `variance accept`
 on a checkout:
@@ -4277,7 +4488,7 @@ deletes when the pull request closes.
 | Symptom | What it means | Next check |
 | --- | --- | --- |
 | Exit `2` before any docket | The run failed operationally rather than finding a reviewable change. | Run `variance doctor` in the same environment; then inspect browser, collector, renderer, and store diagnostics. Do not suppress this with `|| true`. |
-| An existing baseline is non-comparable after a renderer identity change | The run found a baseline under a different renderer identity; that is not the same as an unseen subject. | Confirm the engine, viewport scale, fonts, and stabilization inputs. Accept a new baseline only after reviewing the candidate. |
+| Every change names a different renderer, browser, font or recipe as its cause | The run compared against a baseline painted under another [renderer identity](start-playwright.md#where-the-baseline-is-written), and names what is different as the cause. | If you meant the upgrade, review the changes and accept them all. `accept --all` also rewrites the unchanged baselines under the new identity. If you did not, restore what it names: the engine, platform, scale, fonts or renderer options, or the earlier version of this tool. |
 | A planned subject is absent from the report | Coverage accounting failed; a complete run must account for observed, excluded, or failed subjects. | Inspect collector failures and, for shards, verify the subject globs cover the whole plan without overlap. |
 | HTML report images are broken | Image paths are relative to the JSON report. | Upload or move the HTML report together with its report and image directory, or write it with `--embed-images` so it carries its pictures. |
 | A ready selector times out | The collector opened the subject but its project-owned completion marker never appeared. | Check the collector module's id-to-selector map; do not replace the marker with an arbitrary sleep. |

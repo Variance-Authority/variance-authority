@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub fn replace(path: &str, bytes: &[u8]) -> Result<(), String> {
     let target = Path::new(path);
     if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)
+        crate::cache_folder::made(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
     let temporary = temporary(target);

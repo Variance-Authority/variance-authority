@@ -1,4 +1,5 @@
 import type { ObservationRecord } from './format.js';
+import { isWhole, promotionOf, regionsCut } from './promotion.js';
 import type { RegionRecord } from './region-record.js';
 
 /**
@@ -72,16 +73,35 @@ export interface Change {
   readonly subjects: readonly string[];
 
   /**
-   * Subjects where this shape is the **whole** change.
+   * Subjects where this shape is the **whole** change and `accept` would take it.
    *
-   * The set a single decision can settle. Everywhere else, something the shape
-   * does not name also moved, so accepting the shape there would promote an
-   * unreviewed difference alongside a reviewed one — which is the exact way a
-   * bulk-accept feature turns a gate into a recorder. `accept --shape` already
-   * refuses those by name; this is the same distinction, computed before the
-   * operator commits to anything.
+   * The set a single decision can settle: `accept --shape` promotes these and
+   * nothing else. In the rest, `accept` would refuse the change however it is
+   * selected (`refused`), or accepting the shape could promote an unreviewed
+   * difference alongside a reviewed one: something the shape does not name also
+   * moved (`mixed`), or the run cut its region list short (`cut`). Every subject
+   * is in exactly one of the four.
    */
   readonly settles: readonly string[];
+
+  /**
+   * Subjects with this shape that `promotionOf` does not call promotable.
+   *
+   * Asked before `mixed` and `cut`, so a subject in either of those can still be
+   * accepted by name.
+   */
+  readonly refused: readonly string[];
+
+  /** Subjects with this shape, all regions recorded, where something else moved too. */
+  readonly mixed: readonly string[];
+
+  /**
+   * Subjects with this shape whose region list the run cut short.
+   *
+   * Never in `settles`, and not evidence that something else moved: nothing
+   * says what the regions left out were.
+   */
+  readonly cut: readonly string[];
 
   /** Regions this shape accounts for, summed. */
   readonly pixels: number;
@@ -142,18 +162,18 @@ export function clusterChanges(observations: readonly ObservationRecord[]): Clus
       continue;
     }
 
+    const promotable = promotionOf(observation).kind === 'promotable';
+
     for (const fingerprint of fingerprints) {
       const regions = observation.regions.filter((region) => region.fingerprint === fingerprint);
       const entry = byFingerprint.get(fingerprint) ?? blank(fingerprint);
       name(entry, regions);
 
       entry.subjects.push(observation.subject);
-      // The whole change exactly when no region of this subject carries a
-      // *different* shape. A region with no fingerprint counts against it: we
-      // cannot say a shape explains a difference we could not name.
-      if (observation.regions.every((region) => region.fingerprint === fingerprint)) {
-        entry.settles.push(observation.subject);
-      }
+      if (!promotable) entry.refused.push(observation.subject);
+      else if (isWhole(observation, new Set([fingerprint]))) entry.settles.push(observation.subject);
+      else if (regionsCut(observation)) entry.cut.push(observation.subject);
+      else entry.mixed.push(observation.subject);
       entry.pixels += regions.reduce((total, region) => total + region.pixels, 0);
       entry.cause ||= regions.some((region) => region.cause);
 
@@ -169,6 +189,9 @@ export function clusterChanges(observations: readonly ObservationRecord[]): Clus
         ...(entry.file !== undefined ? { file: entry.file } : {}),
         subjects: entry.subjects,
         settles: entry.settles,
+        refused: entry.refused,
+        mixed: entry.mixed,
+        cut: entry.cut,
         pixels: entry.pixels,
         cause: entry.cause,
       }),
@@ -190,12 +213,24 @@ interface Mutable {
   file?: string;
   readonly subjects: string[];
   readonly settles: string[];
+  readonly refused: string[];
+  readonly mixed: string[];
+  readonly cut: string[];
   pixels: number;
   cause: boolean;
 }
 
 function blank(fingerprint: string): Mutable {
-  return { fingerprint, subjects: [], settles: [], pixels: 0, cause: false };
+  return {
+    fingerprint,
+    subjects: [],
+    settles: [],
+    refused: [],
+    mixed: [],
+    cut: [],
+    pixels: 0,
+    cause: false,
+  };
 }
 
 /**

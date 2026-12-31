@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { routeCollector, type Collector, type Plan } from './index.js';
+import { routeCollector, type Collected, type Collector, type Plan } from './index.js';
 
 /**
  * The `list` arm, driven against pages a real server served.
@@ -39,6 +39,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/prose': `<!doctype html><html><body>
       <article data-variance-exclude="a long markdown document"></article>
       <main id="app"><p>Prose</p></main></body></html>`,
+  '/rootless': `<!doctype html><html><body><h1>Another layout</h1></body></html>`,
 };
 
 let server: Server | undefined;
@@ -60,6 +61,25 @@ beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
 
   server = createServer((request, response) => {
+    if (request.url === '/moved') {
+      response.writeHead(302, { location: '/ready' }).end();
+      return;
+    }
+    if (request.url === '/sent-home') {
+      response
+        .writeHead(404, { 'content-type': 'text/html; charset=utf-8' })
+        .end("<!doctype html><body>not found<script>history.replaceState(null, '', '/ready')</script></body>");
+      return;
+    }
+    if (request.url === '/renames') {
+      response
+        .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        .end(
+          '<!doctype html><body><main id="app">here</main>' +
+            "<script>addEventListener('hashchange', () => history.replaceState(null, '', '/gone'))</script></body>",
+        );
+      return;
+    }
     const body = PAGES[(request.url ?? '/').split('?')[0] ?? '/'];
     if (body === undefined) {
       response.writeHead(404).end('not found');
@@ -98,6 +118,29 @@ afterAll(async () => {
   server?.closeAllConnections();
   if (server !== undefined) await new Promise<void>((resolve) => server!.close(() => resolve()));
 });
+
+/** What a collector with these roots answers for each route, in order. A route is `page/<path>`. */
+async function collectWithRoots(roots: readonly string[], ids: readonly string[]) {
+  const own = await routeCollector({
+    routes: Object.fromEntries(ids.map((id) => [id, `${base}/${id.slice('page/'.length)}`])),
+    roots,
+  })({
+    config: {
+      viewport: { width: 800, height: 600, deviceScaleFactor: 1, colorScheme: 'light' },
+    },
+    plan: { subjects: ids.map((id) => ({ subject: { id, kind: 'route' } })), notObserved: [], warnings: [] },
+  });
+
+  try {
+    const answers: PromiseSettledResult<Collected>[] = [];
+    for (const planned of (await own.plan()).subjects) {
+      answers.push(...(await Promise.allSettled([own.collect(planned)])));
+    }
+    return answers;
+  } finally {
+    await own.close();
+  }
+}
 
 const chromium_ = BROWSER_AVAILABLE ? describe : describe.skip;
 
@@ -276,6 +319,62 @@ chromium_('a run over routes', () => {
       ok: false,
       excluded: true,
       because: 'the page excludes itself (`data-variance-exclude`): a long markdown document',
+    });
+  });
+
+  it('refuses a page that holds none of the roots, naming them and the address, and observes the next route', async () => {
+    const [bare, ready] = await collectWithRoots(['#app', 'main'], ['page/rootless', 'page/ready']);
+
+    expect(bare).toEqual({
+      status: 'fulfilled',
+      value: {
+        ok: false,
+        because: `no element on the page at ${base}/rootless matches \`roots\`: \`#app\`, \`main\``,
+      },
+    });
+    expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('refuses a route the server answered with an error, naming the status and the address, and observes the others', async () => {
+    const [ready, gone, moved] = await collectWithRoots(['body'], ['page/ready', 'page/gone', 'page/moved']);
+
+    expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+    expect(gone).toEqual({
+      status: 'fulfilled',
+      value: { ok: false, because: `the server answered ${base}/gone with status 404` },
+    });
+    // The server sends this one on to `/ready`, which answers 200.
+    expect(moved).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('refuses the first declared route the same way, and a second address on the document it left', async () => {
+    // The address after the `#` changes with no request, so the document it left must not stand in for it.
+    const [first, section, ready] = await collectWithRoots(['body'], ['page/gone', 'page/gone#section', 'page/ready']);
+
+    expect(first).toMatchObject({ value: { because: `the server answered ${base}/gone with status 404` } });
+    expect(section).toMatchObject({ value: { because: `the server answered ${base}/gone#section with status 404` } });
+    expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('observes a route by its own answer when the page before it took over its address', async () => {
+    const [sentHome, ready] = await collectWithRoots(['#app'], ['page/sent-home', 'page/ready']);
+
+    expect(sentHome).toMatchObject({ value: { because: `the server answered ${base}/sent-home with status 404` } });
+    expect(ready).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('observes a second address on a document that changes its address when the part after the `#` changes', async () => {
+    const [, section] = await collectWithRoots(['#app'], ['page/renames', 'page/renames#section']);
+
+    expect(section).toMatchObject({ status: 'fulfilled', value: { ok: true } });
+  });
+
+  it('still throws when the page fails for a reason that is not a missing root', async () => {
+    const [invalid] = await collectWithRoots(['#['], ['page/ready']);
+
+    expect(invalid).toMatchObject({
+      status: 'rejected',
+      reason: { message: expect.stringContaining('not a valid selector') },
     });
   });
 });

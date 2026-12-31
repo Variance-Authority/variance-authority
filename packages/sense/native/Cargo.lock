@@ -2393,6 +2393,7 @@ dependencies = [
  "roxmltree",
  "rustc-demangle",
  "rustc-hash",
+ "rustix",
  "self_cell",
  "serde",
  "serde_json",
@@ -2890,6 +2891,7 @@ dependencies = [
  "oxc_semantic",
  "oxc_span",
  "oxc_syntax",
+ "serde_json",
  "sha2",
 ]
 

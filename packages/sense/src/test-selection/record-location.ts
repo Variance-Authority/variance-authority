@@ -11,8 +11,9 @@
 
 // compass: variance-authority.reach
 
-import { relative, resolve, sep } from 'node:path';
+import { basename, relative, resolve, sep } from 'node:path';
 import { repositoryLayers } from './cache-layers.js';
+import { isFetchedRecord } from './mainline-layer.js';
 import { declaredSuite } from './suites.js';
 
 export interface RecordLocationOptions {
@@ -92,6 +93,18 @@ export function recordFileFor(
 export function cachedRecord(file: string, root: string, cacheRoot?: string): string | undefined {
   const inside = relative(repositoryLayers(root, cacheRoot).top, file).split(sep).join('/');
   return inside === 'coverage.bin' || /^suites\/[^/]+\/coverage\.bin$/u.test(inside) ? inside : undefined;
+}
+
+/**
+ * Whether `file` is where a checkout that declares `suites` keeps a record, by
+ * its path inside a layer or a copied cache: one a declared suite, or the one of
+ * no suite where none is declared. A mainline record a fetch keeps in the same
+ * cache is neither.
+ */
+export function isRecordFile(file: string, suites: readonly { readonly name: string }[] | undefined): boolean {
+  const suite = cachedSuite(file);
+  if (suites !== undefined) return suites.some(({ name }) => name === suite);
+  return suite === undefined && basename(file) === 'coverage.bin' && !isFetchedRecord(file);
 }
 
 /** The suite whose run wrote `file`, inside a layer or a copied cache (a CI artifact): none for the one record. */

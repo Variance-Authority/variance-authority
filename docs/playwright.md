@@ -35,8 +35,10 @@ export { expect };
 
 Your code runs in the page, so the build the tests drive must place probes in
 it: add `testSelectionProbes()` from `@variance-authority/sense/journal` to its
-Vite plugins, or `testSelectionRule()` to an Rspack or webpack build. Run
-`npx playwright test` once to write the record, change a source file, and run
+Vite plugins, or `testSelectionRule()` to an Rspack or webpack build.
+
+Commit this setup, then run `npx playwright test` once to write the record; a
+run made before the commit is not used to select. Change a source file, and run
 again:
 
 ```bash
@@ -109,6 +111,7 @@ sets it up, with no wrap needed.
 
 ## Go further
 
+- [Select in GitHub Actions](review-coverage.md#add-the-job), with `test: npx playwright test`.
 - [Record what a driven page executed](../packages/sense/README.md#record-what-a-driven-page-executed), and [a build Rspack or webpack bundles](../packages/sense/README.md#a-build-rspack-or-webpack-bundles).
 - [Record what each spec executed](../packages/playwright-test/README.md#record-what-each-spec-executed): every option of the wrap.
 - [Recording what a service executed](../packages/playwright-test/README.md#recording-what-a-service-executed), for code a server runs.

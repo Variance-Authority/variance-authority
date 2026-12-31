@@ -42,7 +42,7 @@ pub(crate) fn kept(root: &str, graph_root: &str, index: &str, source_index: &str
 /// between the read of what is named and its removal.
 fn adopted(seeded: &str, files: &StoreFiles, at: &str) -> std::io::Result<bool> {
     let directory = format!("{at}.segments");
-    std::fs::create_dir_all(&directory)?;
+    crate::cache_folder::made(Path::new(&directory))?;
     let mut linked = Vec::new();
     let mut outcome = Ok(false);
     for segment in files.segments() {
@@ -74,7 +74,7 @@ pub(crate) const SEEDED: &str = ".help.seeded.bin";
 /// beside `index`, when it answers for checkout `root` from the source facts `source` names, over the package
 /// manifests `packages`, and every file it read stands.
 fn held(files: &StoreFiles, root: &str, graph_root: &str, index: &str, source: &str, packages: &str) -> Option<(String, String, crate::source_query::SourceTree)> {
-    let [Some(owner), Some(graph_owner), Some(graph), Some(generation), Some(_), _, _, Some(previous), Some(package_inputs)] = read_head(&mut File::open(files.head()).ok()?).ok()? else { return None };
+    let [Some(owner), Some(graph_owner), Some(graph), Some(generation), Some(_), Some(previous), Some(package_inputs)] = read_head(&mut File::open(files.head()).ok()?).ok()? else { return None };
     if owner != root || graph_owner != graph_root || package_inputs != packages || graph.len() != 64 || !graph.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
     let inputs = built_from(&mut File::open(files.newest()).ok()?, source)?;
     if !publication_inputs::all_hold(Path::new(graph_root), &inputs) { return None; }

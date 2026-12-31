@@ -21,6 +21,8 @@ pub(crate) mod help_grep_answer;
 pub(crate) mod help_grep_collapse;
 #[path = "help_in_file.rs"]
 pub(crate) mod help_in_file;
+#[path = "help_called.rs"]
+pub(crate) mod help_called;
 #[path = "help_handed.rs"]
 pub(crate) mod help_handed;
 #[path = "help_name_reads.rs"]
@@ -109,6 +111,10 @@ pub(crate) mod help_store_merge_rows;
 pub(crate) mod help_store_merge_terms;
 #[path = "help_store_owners.rs"]
 pub(crate) mod help_store_owners;
+#[path = "help_basis.rs"]
+pub(crate) mod help_basis;
+#[path = "help_update.rs"]
+pub(crate) mod help_update;
 #[path = "help_surface.rs"]
 pub(crate) mod help_surface;
 #[path = "help_symbol_answer.rs"]

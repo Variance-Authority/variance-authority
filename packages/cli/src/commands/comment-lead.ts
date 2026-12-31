@@ -1,3 +1,4 @@
+import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CommentOptions } from './comment.js';
 import type { Docket } from './docket.js';
 import { code, count } from './comment-text.js';
@@ -42,16 +43,22 @@ export function leadBlocks(
   // nothing a reviewer decides about it settles it.
   const unstable =
     docket.unstable.length === 0 ? '' : `${docket.unstable.length} subject(s) unstable`;
-  const besides = [unstable, fresh].filter((part) => part !== '');
+  // An error is said apart from review too: it is about what the run could not
+  // read, and accepting a picture does not settle it.
+  const errored = docket.erring === 0 ? '' : `${docket.erring} subject(s) logged an error`;
+  const besides = [errored, unstable, fresh].filter((part) => part !== '');
 
   const compared = docket.fresh < options.report.observations.length;
+  // Said only over a check that passes, so the heading never calls a red one finished.
+  const settled =
+    exitFor(options.report) !== EXIT_CLEAN ? '' : compared ? ', no change to review' : ', nothing was compared';
 
   const title = docketTitle(options.project);
   const heading =
     needing > 0
       ? `${title} — ${[`${needing} subject(s) need review`, ...besides].join(', ')}`
       : besides.length > 0
-        ? `${title} — ${besides.join(', ')}${unstable !== '' ? '' : compared ? ', nothing to review' : ', nothing was compared'}`
+        ? `${title} — ${besides.join(', ')}${settled}`
         : // Reachable, and the only way to reach it is the case worth naming: a run
           // whose observations are all `unchanged` and whose report never stated
           // what it skipped. `exitFor` calls that review, and a heading claiming
@@ -98,18 +105,15 @@ function leadLine(docket: Docket): readonly string[] {
 /**
  * Where to look, and what to do after looking.
  *
- * The command line is the fallback for a comment with no report to link: it
- * reads a report on disk, which a reviewer on a pull request does not have.
- * How to accept is left out when `accept` would promote nothing: a step that
- * would be refused is not one to offer.
+ * With no report to link there is no line for it: a command would need the run's
+ * files, which a reviewer on a pull request does not have. How to accept is left
+ * out when `accept` would promote nothing: a step that would be refused is not
+ * one to offer.
  */
 function footerBlocks(options: CommentOptions, promotes: boolean): readonly string[] {
-  return [
-    [
-      options.runUrl === undefined
-        ? 'Per subject: `variance report --subject <id>`'
-        : `[Full report and images](${options.runUrl})`,
-      ...(options.toAccept === undefined || !promotes ? [] : [`To accept: ${options.toAccept}`]),
-    ].join('  \n'),
+  const lines = [
+    ...(options.runUrl === undefined ? [] : [`[Full report and images](${options.runUrl})`]),
+    ...(options.toAccept === undefined || !promotes ? [] : [`To accept: ${options.toAccept}`]),
   ];
+  return lines.length === 0 ? [] : [lines.join('  \n')];
 }

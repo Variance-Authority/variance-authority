@@ -9,6 +9,9 @@ import {
   carriedLine,
   methodLine,
   mixedAges,
+  movedWords,
+  promotionOf,
+  regionRole,
 } from '@variance-authority/report';
 import type {
   FindingRecord,
@@ -172,6 +175,7 @@ function subject(entry: CliObservationRecord, placement: Placement): string {
     `<p class="because">${text(entry.because)}</p>` +
     toolbar +
     stage +
+    components(entry.moved) +
     regions(entry) +
     findings(entry) +
     commands(entry) +
@@ -236,6 +240,26 @@ function modesFor(
 }
 
 /**
+ * The components whose hashes changed, with the elements and the declared
+ * values that did. Above the regions, as in the text answer: a region is a box
+ * of pixels, and this is the edit that drew it.
+ */
+function components(moved: ObservationRecord['moved']): string {
+  if (moved === undefined || moved.length === 0) return '';
+
+  const rows = moved.map(movedWords).map(
+    ({ role, component, what, elements, changed }) =>
+      `<li><span class="mark ${role === 'cause' ? 'cause' : 'quiet'}">${role}</span>` +
+      `<code>${text(component)}</code><span class="where">${text(what)}</span>` +
+      (elements.length + changed.length === 0
+        ? ''
+        : `<p class="why">${text([...elements, ...changed].join('\n'))}</p>`) +
+      '</li>',
+  );
+  return `<p class="band-head">components</p><ul class="folds">${rows.join('')}</ul>`;
+}
+
+/**
  * Every region, with its own fingerprint reachable.
  *
  * The rows are wired to the overlay in both directions — hovering a row lights
@@ -250,11 +274,12 @@ function regions(entry: ObservationRecord): string {
   const rows = entry.regions
     .map((region, index) => {
       // `cause` leads the table; `faint` draws its box dashed. A record written before grades has none.
+      const role = regionRole(region);
       const classes = [...(region.cause ? ['cause'] : []), ...(region.grade !== undefined && isFaint(region.grade) ? ['faint'] : [])];
       return (
         `<tr data-region="${index}" data-box="${region.x},${region.y},${region.width},${region.height}"` +
         `${classes.length === 0 ? '' : ` class="${classes.join(' ')}"`}>` +
-        `<td>${region.cause ? '<span class="mark cause">cause</span>' : '<span class="mark quiet">collateral</span>'}` +
+        `<td>${role === undefined ? '' : `<span class="mark ${role === 'cause' ? 'cause' : 'quiet'}">${role}</span>`}` +
         (region.unattributed === true
           ? '<span class="mark warn" title="No box contained this region — a wrong scale or origin.">unattributed</span>'
           : '') +
@@ -287,30 +312,18 @@ function regions(entry: ObservationRecord): string {
 /**
  * Defects in this render, with no baseline consulted — labelled, and dated.
  *
- * The half a comparison structurally cannot produce: a control that never had an
- * accessible name compares equal to itself forever, so approving the first
- * baseline approves the defect. `[]` is *inspected and clean* and absent is
- * *nothing looked* — so an empty array prints a marker rather than nothing at
- * all, which is the only way the two states are distinguishable on a page.
+ * `[]` is *inspected, no defect* and absent is *nothing looked*, so an empty
+ * array prints the method line. It carries no green mark: a change on the same
+ * card still waits for a decision.
  *
- * The block used to be a bare `<ul>` under no heading of any kind, printing rule
- * slugs and clauses in a run: a reader had to work out both what sort of report
- * it was and whether any of it was their doing. Both answers are on the record,
- * and both are read here through the same fold the review page reads them
- * through — `byBand` for the heading, `byArrival` for the order — because a
- * reviewer who checks the page against the service should find the same sentence,
- * not a second wording of it.
- *
- * The order is the load-bearing half. What this change brought is the list; what
- * it did not bring is a `<details>` with a count on it, shut. A reviewer reading
- * a report of their own commit cannot act on the defects the baseline already
- * carried, and a page that prints those at the same size — or first — is a page
- * they learn to close.
+ * The headings, the order and the sentences come from the fold the review page
+ * reads, so one defect reads the same on both. In a dated list, what this change
+ * is not known to have brought is folded shut: its reviewer cannot act on it.
  */
 function findings(entry: ObservationRecord): string {
   if (entry.findings === undefined) return '';
   if (entry.findings.length === 0) {
-    return '<p class="findings"><span class="mark ok" title="This render was inspected and no defect was found. Absent would mean nothing looked.">no defects found</span></p>';
+    return `<p class="findings">${text(methodLine(entry.findings))}</p>`;
   }
 
   const { arrived, rest, dated } = byArrival(entry.findings);
@@ -372,23 +385,18 @@ function row(finding: FindingRecord, dated: boolean): string {
 }
 
 /**
- * What to type next, ready to paste, and folded away.
+ * What to type next, ready to paste, without `accept` where it would refuse.
  *
- * Every decision this tool supports is a command, and a reviewer who has to
- * reconstruct the subject id by hand is a reviewer who will do it wrong once.
- * But each one needs a checkout and a terminal, and this page is as often read
- * on a phone from a pull request's link: four open buttons per subject were half
- * of every card there, answering a question nobody holding a phone can act on.
- * So they sit behind one line that says what they need, and each says what it
- * does rather than naming the verb. `again` before `alone` because reading a
- * subject twice is the cheaper question and it invalidates the other one:
- * something that will not read the same way twice has nothing for `alone` to
- * reproduce.
+ * Folded, because each needs a checkout and this page is often read on a phone.
+ * `again` comes before `alone`: a subject that does not read the same way twice
+ * has nothing for `alone` to reproduce.
  */
 function commands(entry: CliObservationRecord): string {
   const id = entry.subject;
   const out = [
-    cmd(`variance accept ${id}`, 'take this render as the baseline'),
+    ...(promotionOf(entry).kind === 'promotable'
+      ? [cmd(`variance accept ${id}`, 'take this render as the baseline')]
+      : []),
     cmd(`variance again ${id}`, 'render it twice: does it hold still?'),
     cmd(`variance alone ${id}`, 'render it by itself: did a neighbour move it?'),
     cmd(`variance report --subject ${id}`, 'this subject in the terminal'),

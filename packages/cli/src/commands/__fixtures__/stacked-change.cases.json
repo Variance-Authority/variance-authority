@@ -1,0 +1,378 @@
+[
+  {
+    "question": {
+      "base": "fetched",
+      "main": "as recorded",
+      "parents": 0,
+      "push": "again"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "later"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "as recorded",
+      "parents": 0,
+      "push": "first"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "mine",
+        "both"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "as recorded",
+      "parents": 1,
+      "push": "after the parent moved"
+    },
+    "answers": {
+      "left": [
+        "parent",
+        "parent-new"
+      ],
+      "run": [
+        "both",
+        "later"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "as recorded",
+      "parents": 1,
+      "push": "again"
+    },
+    "answers": {
+      "left": [
+        "parent",
+        "parent-new"
+      ],
+      "run": [
+        "later"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "as recorded",
+      "parents": 1,
+      "push": "first"
+    },
+    "answers": {
+      "left": [
+        "parent",
+        "parent-new"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "as recorded",
+      "parents": 2,
+      "push": "first"
+    },
+    "answers": {
+      "left": [
+        "parent",
+        "grand",
+        "parent-new"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "moved",
+      "parents": 0,
+      "push": "again"
+    },
+    "answers": {
+      "left": [
+        "main"
+      ],
+      "run": [
+        "later"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "moved",
+      "parents": 0,
+      "push": "first"
+    },
+    "answers": {
+      "left": [
+        "main"
+      ],
+      "run": [
+        "mine",
+        "both"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "moved",
+      "parents": 1,
+      "push": "after the parent moved"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "parent",
+        "parent-new"
+      ],
+      "run": [
+        "both",
+        "later"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "moved",
+      "parents": 1,
+      "push": "again"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "parent",
+        "parent-new"
+      ],
+      "run": [
+        "later"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "moved",
+      "parents": 1,
+      "push": "first"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "parent",
+        "parent-new"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "fetched",
+      "main": "moved",
+      "parents": 2,
+      "push": "first"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "parent",
+        "grand",
+        "parent-new"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged"
+      ],
+      "told": false
+    }
+  },
+  {
+    "question": {
+      "base": "not fetched",
+      "main": "as recorded",
+      "parents": 1,
+      "push": "after the parent moved"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "parent",
+        "both",
+        "later"
+      ],
+      "told": true
+    }
+  },
+  {
+    "question": {
+      "base": "not fetched",
+      "main": "as recorded",
+      "parents": 1,
+      "push": "again"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "later"
+      ],
+      "told": true
+    }
+  },
+  {
+    "question": {
+      "base": "not fetched",
+      "main": "as recorded",
+      "parents": 1,
+      "push": "first"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "mine",
+        "parent",
+        "both",
+        "bridged",
+        "parent-new"
+      ],
+      "told": true
+    }
+  },
+  {
+    "question": {
+      "base": "not fetched",
+      "main": "as recorded",
+      "parents": 2,
+      "push": "first"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "mine",
+        "parent",
+        "grand",
+        "both",
+        "bridged",
+        "parent-new"
+      ],
+      "told": true
+    }
+  },
+  {
+    "question": {
+      "base": "not fetched",
+      "main": "moved",
+      "parents": 1,
+      "push": "after the parent moved"
+    },
+    "answers": {
+      "left": [
+        "main"
+      ],
+      "run": [
+        "parent",
+        "both",
+        "later"
+      ],
+      "told": true
+    }
+  },
+  {
+    "question": {
+      "base": "not fetched",
+      "main": "moved",
+      "parents": 1,
+      "push": "again"
+    },
+    "answers": {
+      "left": [
+        "main"
+      ],
+      "run": [
+        "later"
+      ],
+      "told": true
+    }
+  },
+  {
+    "question": {
+      "base": "not fetched",
+      "main": "moved",
+      "parents": 1,
+      "push": "first"
+    },
+    "answers": {
+      "left": [
+        "main"
+      ],
+      "run": [
+        "mine",
+        "parent",
+        "both",
+        "bridged",
+        "parent-new"
+      ],
+      "told": true
+    }
+  },
+  {
+    "question": {
+      "base": "not fetched",
+      "main": "moved",
+      "parents": 2,
+      "push": "first"
+    },
+    "answers": {
+      "left": [
+        "main"
+      ],
+      "run": [
+        "mine",
+        "parent",
+        "grand",
+        "both",
+        "bridged",
+        "parent-new"
+      ],
+      "told": true
+    }
+  }
+]

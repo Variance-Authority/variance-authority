@@ -24,6 +24,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { installReader } from './read.js';
 
 /** A lockfile read down to names. */
 export interface Lockfile {
@@ -52,68 +53,7 @@ export interface Lockfile {
  * write `foo` and nothing else.
  */
 export function packageNameOf(descriptor: string): string {
-  const at = descriptor.indexOf('@', 1);
-  const name = at === -1 ? descriptor : descriptor.slice(0, at);
-  return name;
-}
-
-/** Strip a peer-dependency or archive suffix: `foo@1.0.0(bar@2.0.0)`. */
-export function withoutPeers(key: string): string {
-  const open = key.indexOf('(');
-  return open === -1 ? key : key.slice(0, open);
-}
-
-/**
- * The accumulator every reader fills.
- *
- * Shared so that the collapse to names — deduplication, self-edge removal, the
- * stable join of identities — is written once and cannot drift between four
- * formats that would otherwise each invent it.
- */
-export class Packages {
-  private readonly identities = new Map<string, Set<string>>();
-  private readonly dependencies = new Map<string, Set<string>>();
-
-  /** Record one instance of `name`, identified by `identity`. */
-  add(name: string, identity: string): void {
-    if (name === '') return;
-    let known = this.identities.get(name);
-    if (known === undefined) {
-      known = new Set();
-      this.identities.set(name, known);
-    }
-    known.add(identity);
-  }
-
-  /** Record that some instance of `name` depends on `on`. */
-  depend(name: string, on: string): void {
-    if (name === '' || on === '' || name === on) return;
-    let known = this.dependencies.get(name);
-    if (known === undefined) {
-      known = new Set();
-      this.dependencies.set(name, known);
-    }
-    known.add(on);
-  }
-
-  done(format: string): Lockfile {
-    const identities = new Map<string, string>();
-    for (const [name, instances] of this.identities) {
-      identities.set(name, [...instances].sort(codeUnitOrder).join(' '));
-    }
-
-    const dependencies = new Map<string, readonly string[]>();
-    for (const [name, on] of this.dependencies) {
-      // A dependency on something the lockfile never resolved is dropped rather
-      // than kept as a name with no identity: it can never change, so an edge to
-      // it could never carry anything, and it would show up in the graph as a
-      // package nothing installed.
-      const edges = [...on].filter((to) => this.identities.has(to)).sort(codeUnitOrder);
-      if (edges.length > 0) dependencies.set(name, edges);
-    }
-
-    return { format, identities, dependencies };
-  }
+  return installReader().lockPackageName(descriptor);
 }
 
 /**
@@ -128,15 +68,7 @@ export class Packages {
  * honest answer and it costs one wide run on the commit that did it.
  */
 export function changedPackages(before: Lockfile, after: Lockfile): readonly string[] {
-  const changed: string[] = [];
-  const names = new Set([...before.identities.keys(), ...after.identities.keys()]);
-  const mixed = before.format !== after.format;
-
-  for (const name of names) {
-    if (mixed || before.identities.get(name) !== after.identities.get(name)) changed.push(name);
-  }
-
-  return changed.sort(codeUnitOrder);
+  return installReader().changedLockPackages([...before.identities], [...after.identities], before.format !== after.format);
 }
 
 /**

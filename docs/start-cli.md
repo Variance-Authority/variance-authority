@@ -141,12 +141,12 @@ in different directions:
 
 | `baselines.kind` | where images live | keys |
 | --- | --- | --- |
-| `directory` | a path in the repository, committed like any other file. | `root`, `path`, `records` |
-| `lfs` | the same, tracked through Git LFS. | `root`, `pattern`, `path`, `records` |
+| `directory` | a folder of files that you commit or your CI cache keeps. | `root`, `path`, `records`, `carry` |
+| `lfs` | files you commit through the Git LFS filter. | `root`, `pattern`, `path`, `records` |
 | `remote` | a service, not committed; a run that cannot connect to it stops. | `endpoint`, `token` |
 
-`directory` and `lfs` are committed, so a repository that gitignores `root`
-reports every subject `new` forever without ever erroring. `path` names each
+If git ignores `root` and no CI cache keeps it, every CI run reports every
+subject `new` and none of them fails with an error. `path` names each
 image under `root`, `{title}/{name}-{engine}` unless you set it, so a reviewer
 reads the story or test from the file name. `records` moves the
 `.json` records away from the images, which is what keeps a class name or a build
@@ -171,6 +171,8 @@ npm exec -- variance doctor --config variance.config.json
 Run it in the same machine or CI image that will do the comparing. Doctor reports
 on what your config selected, before the first expensive run:
 
+- **config** — the file it read, and each setting that has a default, with the
+  value in force and whether a file set it;
 - **profile** — which one is configured;
 - **renderer** — it actually launches one, and prints `available`,
   `NOT AVAILABLE` with the launch error, or `not checked` for a remote endpoint.
@@ -192,7 +194,8 @@ on what your config selected, before the first expensive run:
 
 A file that names none of `project`, `profile`, `viewport`, `retention` and
 `subjects` opens no renderer: doctor prints `renderer: not checked` and the
-cache, skills and typescript findings, and exits `0`.
+config, cache, skills and typescript findings, and exits `0`. With no file at
+all, and no `--config`, it does the same.
 
 Doctor exits `2` for one finding: no renderer could be opened here. Read the
 launch error it prints — usually an uninstalled browser binary or a missing

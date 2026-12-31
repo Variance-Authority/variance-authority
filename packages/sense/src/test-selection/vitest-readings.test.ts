@@ -68,11 +68,12 @@ type SeamPlugin = { name: string; transform: { handler: (code: string, id: strin
  */
 function seamOf(plugins: unknown): { transform: { handler: (code: string, id: string) => Handled }; watchChange(id: string): void } {
   const [cut, probes] = (plugins as SeamPlugin[]).filter(({ name }) => name.startsWith('variance-authority:test-selection'));
-  const unmapped = { getCombinedSourcemap: () => { throw new Error('no transform rewrote the text'); } };
   return {
     transform: { handler: (code, id) => {
-      const first = cut!.transform.handler(code, id);
-      return probes!.transform.handler.call(unmapped, first?.code ?? code, id) ?? first;
+      // One context for both, a new one for each transform, as Vite hands them.
+      const context = { getCombinedSourcemap: () => { throw new Error('no transform rewrote the text'); } };
+      const first = cut!.transform.handler.call(context, code, id);
+      return probes!.transform.handler.call(context, first?.code ?? code, id) ?? first;
     } },
     watchChange: (id) => cut!.watchChange!(id),
   };

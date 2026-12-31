@@ -24,8 +24,8 @@ export default defineConfig(withTestSelection(
 ```
 
 Rstest does not say which config file it loaded, so the second argument names
-it: a change there runs every test. Run `npx rstest run` once to write the
-record, change a source file, and run again:
+it: a change there runs every test. Commit this setup, then run `npx rstest run`
+once to write the record, change a source file, and run again:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npx rstest run
@@ -77,6 +77,7 @@ choose. Neither needs the wrap.
 
 ## Go further
 
+- [Select in GitHub Actions](review-coverage.md#add-the-job), with `test: npx rstest run`.
 - [Run the tests an edit needs](test-an-edit.md), with `VARIANCE_AUTHORITY_AT_DISTANCE=0-1` for each edit.
 - [A record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file), for an Rstest run with `isolate: false`.
 - [What a skipped test promises](selection-safety.md): the rule behind each Rstest skip.

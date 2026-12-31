@@ -157,6 +157,15 @@ describe('the history, as the operator reads it', () => {
     expect(text).not.toContain('were promoted here');
   });
 
+  it('marks a component that is not a cause collateral, and an entry no component owns not at all', () => {
+    const { component: _, file: __, ...entry } = { ...commit.record.entries[0]!, cause: false };
+    const line = (entries: ChangelogCommit['record']['entries']): string =>
+      formatChangelog({ commits: [{ ...commit, record: { ...commit.record, entries } }], bounded: [] });
+
+    expect(line([entry])).toMatch(/v1:aaaaaaaaaaaaaaaa unattributed 1\/3$/m);
+    expect(line([{ ...entry, component: 'Stack' }])).toMatch(/v1:aaaaaaaaaaaaaaaa Stack 1\/3 collateral$/m);
+  });
+
   it('prints what bounded the reading even when it found something', () => {
     const text = formatChangelog({ commits: [commit], bounded: ['this is a shallow clone'] });
 

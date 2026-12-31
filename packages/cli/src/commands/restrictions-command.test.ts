@@ -124,18 +124,14 @@ describe('variance restrictions', () => {
   it('refuses a directory that is not in a git checkout in one line naming it, and exits 2', async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-restrict-bare-')));
     // git looks upward for a repository; the ceiling keeps a temporary directory inside one from answering.
-    process.env['GIT_CEILING_DIRECTORIES'] = dirname(root);
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', dirname(root));
     process.chdir(root);
-    try {
-      const refused = await run(['restrictions']);
+    const refused = await run(['restrictions']);
 
-      expect(refused.code).toBe(EXIT_OPERATOR);
-      expect(refused.err.split('\n')[0]).toBe(
-        `\`variance restrictions\` reads the .relations.json files git tracks, and ${root} is not in a git checkout; run it inside one, or name one with \`--root\`.`,
-      );
-    } finally {
-      delete process.env['GIT_CEILING_DIRECTORIES'];
-    }
+    expect(refused.code).toBe(EXIT_OPERATOR);
+    expect(refused.err.split('\n')[0]).toBe(
+      `\`variance restrictions\` reads the .relations.json files git tracks, and ${root} is not in a git checkout; run it inside one, or name one with \`--root\`.`,
+    );
   });
 
   it('reports a git that cannot be started as a defect, not as a directory outside a checkout', async () => {

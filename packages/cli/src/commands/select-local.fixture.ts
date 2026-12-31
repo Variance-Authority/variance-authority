@@ -64,21 +64,20 @@ export async function recorded(more: Readonly<Record<string, string>> = {}) {
     entered: entered ?? ENTERS[name] ?? {},
   })));
   const ran = (names: readonly string[], how?: Ran): Promise<void> => landRun(repo.file, run(names, how), root);
-  /** `variance select`, as both answer it; `handed` where the executable leaves the case to TypeScript, which it cannot start here. */
-  const select = (handed: boolean): string => {
+  /** `variance select` as both entry points answer it. */
+  const select = (): { readonly stdout: string; readonly stderr: string } => {
     const args = ['select', '--format', 'plain'];
     const [expected, actual] = [oracle(args), native(args)];
     expect(expected.status, expected.stderr).toBe(0);
-    if (handed) expect(actual.status).toBe(127);
-    else expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
-    return expected.stdout;
+    expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+    return expected;
   };
   const left = (skipped: ReadonlySet<string>): readonly string[] => readdirSync(join(root, 'test'))
     .filter((file) => file.endsWith('.test.ts') && !skipped.has(`test/${file}`)).map((file) => file.slice(0, -'.test.ts'.length)).sort();
-  const runs = ({ handed = false } = {}): readonly string[] => left(new Set(select(handed).split('\n')));
+  const runs = (): readonly string[] => left(new Set(select().stdout.split('\n')));
   /** The tests a run with a budget of nothing is left with. */
   const budgeted = async (): Promise<readonly string[]> => left(new Set((await selectSuite({ root, budget: 0 })).skip));
   await ran(['far', 'near', 'pad', 'rate']);
   expect(oracle(['index', '--wait']).status).toBe(0);
-  return { ...repo, root, edit, ran, run, runs, budgeted, land: (held: ReturnType<typeof run>) => landRun(repo.file, held, root) };
+  return { ...repo, root, edit, ran, run, runs, said: () => select().stderr, budgeted, land: (held: ReturnType<typeof run>) => landRun(repo.file, held, root) };
 }

@@ -28,13 +28,22 @@ next, so the design can be read apart from what the diff made of it:
    which existing module should carry it, what the smallest change is, and what
    it costs per file, per case and per run. Name prior art if there is one.
 2. **Read.** The diff, then the code it touches. Then list every function,
-   type, option and file the diff adds, the private helpers too, and beside each
-   the nearest thing that already answers the same question: ask
+   type, option and file the diff adds, the private helpers too, and each closure
+   or condition that works an answer out from another type's fields, such as a
+   hunk's line numbers, and beside each the nearest thing that already answers
+   the same question: read that type's own methods, ask
    `yarn variance ask search --query <what it does>` in the words of the
    question it answers, not of its name, and open what comes back. Write the
    list into the report, with `nothing` where nothing does. A second
    implementation is seldom a copy: it is the same question asked by a helper
-   with another name, in another package, or for one more caller.
+   with another name, in another package, or for one more caller. List each
+   path or cache key a line spells in place that a second place must spell the
+   same way, and ask which function already builds it: an expression with no name
+   is not on the list above. List each
+   message the diff words as well, and ask which other front end prints it, the
+   native binary or the TypeScript command: words both of them build from one
+   record are a second implementation, and the side that knows the fact returns
+   the finished line.
 3. **Gaps.** Compare the diff with your design, one Code rule at a time, and
    quote the rule by its name rather than restating it. The rules this reviewer
    owns are the ones about shape: **One implementation**, **Four roles, and
@@ -54,6 +63,11 @@ next, so the design can be read apart from what the diff made of it:
    string packs, where a field or an input of its own would say it. How a
    storage format encodes its own columns is not a finding, and how an
    adopter spelled a path or a specifier is theirs, and reading it is not one.
+   Count the callers: list every function the whole diff adds, the last fix
+   included, with the number of places that call it, and name each that has one,
+   for a wrapper a fix adds is in no earlier round's list. When a fix changes
+   what one caller does before it calls a function, read every other caller of it:
+   a rule each caller applies for itself belongs in the function.
    Whether the change should happen at all is the `occam` reviewer's question, not
    yours. What `tools/owners.check.ts` and `yarn restrictions` already fail is not
    a finding; say only when the diff gets past them.

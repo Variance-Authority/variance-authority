@@ -89,7 +89,12 @@ mkdirSync(bare);
 git(bare, 'init', '-q');
 mkdirSync(sole);
 git(sole, 'init', '-q');
-writeFileSync(join(sole, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
+writeFileSync(join(sole, 'variance.config.json'), `// The one suite.
+{
+  /* "suites": {}, */
+  "suites": { "unit": { "kind": "unit" } }, # "journeys"
+}
+`);
 
 // The same derivation on both sides.
 const record = testCoverageFile(primary, { suite: 'unit' });
@@ -100,7 +105,7 @@ assert.match(worktreeRecord, /\/\.work\/[0-9a-f]{32}\/suites\/unit\/coverage\.bi
 assert.equal(agentRecord(worktree, '-Dva.suite=unit'), worktreeRecord);
 assert.equal(agentRecord(bare), testCoverageFile(bare));
 assert.equal(agentRecord(sole), testCoverageFile(sole));
-console.log('ok   the agent\'s layer path is sense\'s: primary, module, worktree, no suites, the only suite unnamed');
+console.log('ok   the agent\'s layer path is sense\'s: primary, module, worktree, no suites, the only suite unnamed and its config commented');
 
 assert.match(agentRecord(primary, '-Dva.suite=pictures').refused, /the suite "pictures" is not declared in .*"journeys", "unit"/);
 assert.match(agentRecord(primary).refused, /declares the suites "journeys", "unit", and none is named/);

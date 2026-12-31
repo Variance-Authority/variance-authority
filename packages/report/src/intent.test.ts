@@ -24,7 +24,14 @@ function region(overrides: Partial<RegionRecord> = {}): RegionRecord {
 }
 
 function changed(subject: string, regions: readonly RegionRecord[]): ObservationRecord {
-  return { subject, verdict: 'changed', because: 'moved', changedPixels: 100, regions };
+  return {
+    subject,
+    verdict: 'changed',
+    because: 'moved',
+    changedPixels: 100,
+    regions,
+    images: { after: 'images/after.png' },
+  };
 }
 
 function component(name: string, subjects: readonly string[]): ComponentRecord {
@@ -181,6 +188,17 @@ describe('what the run did that nobody claimed', () => {
     expect(greedy.verdict).toBe('unmet');
   });
 
+  it('offers no command for an unclaimed shape in subjects `accept` would refuse', () => {
+    const leaked = ['story:a', 'story:b'].map((subject) => ({
+      ...changed(subject, [region({ fingerprint: BRAND, component: 'Button' })]),
+      alone: { reproduced: false, because: 'it follows another subject' },
+    }));
+    const said = describeAdjudication(adjudicateRun(report(leaked), []));
+
+    expect(said).toContain('2 subject(s), 200 pixel(s), nothing it can settle on its own');
+    expect(said).not.toContain('accept --shape');
+  });
+
   it('names an unattributed change by what is missing, not by how it was grouped', () => {
     const [entry] = adjudicateRun(report([changed('story:a', [region({ fingerprint: BRAND })])]), [])
       .unclaimed;
@@ -189,6 +207,22 @@ describe('what the run did that nobody claimed', () => {
     // says only that no component was resolved.
     expect(entry?.because).toBe(
       '(no component resolved) moved and no claim covers it — 1 subject(s), 100 pixel(s), settles 1 of them',
+    );
+  });
+
+  it.each([
+    { resolved: {}, named: '(no component resolved)' },
+    { resolved: { component: 'Card' }, named: 'Card' },
+  ])('does not say what moved $named when the run recorded no cause for it', ({ resolved, named }) => {
+    const [entry] = adjudicateRun(
+      report([changed('story:a', [region({ fingerprint: BRAND, cause: false, ...resolved })])]),
+      [],
+    ).unclaimed;
+
+    // `cause: false` also covers a region with no component and a run that computed
+    // no causes, so it is no evidence that something else pushed the region.
+    expect(entry?.because).toBe(
+      `${named} moved and no claim covers it — 1 subject(s), 100 pixel(s), settles 1 of them`,
     );
   });
 
@@ -238,6 +272,47 @@ describe('the sentence an agent reads first', () => {
 
     expect(text).toContain('[unobservable] component:Tooltip');
     expect(text).toContain('1 claim(s): 0 delivered, 0 undelivered, 0 overreached, 1 unobservable.');
+  });
+
+  const lead = (...run: Parameters<typeof adjudicateRun>) =>
+    describeAdjudication(adjudicateRun(...run)).split('\n')[0];
+  const button = (subject: string) =>
+    changed(subject, [region({ fingerprint: BRAND, component: 'Button' })]);
+  const accent = { root: 'component:Button', reason: 'new accent' };
+
+  it('says an edit was not checked when the run never rendered it', () => {
+    expect(lead(report([], [component('Card', ['story:a'])]), [accent])).toBe(
+      'This run could not check every edit you declared.',
+    );
+  });
+
+  it('says an edit changed more subjects than declared, and names no undeclared change', () => {
+    expect(
+      lead(report([button('story:a'), button('story:b')]), [{ ...accent, maxSubjects: 1 }]),
+    ).toBe('Every declared edit landed; an edit changed more subjects than you declared.');
+  });
+
+  it('says a changed subject was not checked when it has no shape', () => {
+    expect(lead(report([button('story:a'), changed('story:b', [])]), [accent])).toBe(
+      'Every declared edit landed; a changed subject could not be checked against your claims.',
+    );
+  });
+
+  it('says every edit landed and something undeclared changed when both are so', () => {
+    const card = changed('story:b', [region({ fingerprint: SPACING, component: 'Card' })]);
+
+    expect(lead(report([button('story:a'), card]), [accent])).toBe(
+      'Every declared edit landed; something you did not declare also moved.',
+    );
+  });
+
+  it('names every finding when a run has several', () => {
+    const card = changed('story:b', [region({ fingerprint: SPACING, component: 'Card' })]);
+
+    expect(lead(report([card, changed('story:c', [])], [component('Card', ['story:b'])]), [accent])).toBe(
+      'This run could not check every edit you declared; something you did not declare also moved; ' +
+        'a changed subject could not be checked against your claims.',
+    );
   });
 });
 

@@ -43,6 +43,7 @@ export const COMMANDS = [
   'push',
   'serve',
   'doctor',
+  'init',
   'prune',
   'hook',
   'job',
@@ -51,6 +52,7 @@ export const COMMANDS = [
   'janus',
   'proves',
   'culprit',
+  'trial',
   'share',
   'collect',
   'carry',
@@ -165,13 +167,14 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   accept: ['--all', '--shape', '--by', '--message-file', '--message'],
   changelog: ['--component', '--subject', '--limit', '--since'],
   journeys: ['--all', '--file', '--limit', '--into', '--suite', '--format'],
-  coverage: ['--against', '--suite', '--from', '--packages', '--at-distance', '--fan-in', '--bridges', '--session', '--served', '--root', '--format'],
+  coverage: ['--against', '--suite', '--from', '--packages', '--at-distance', '--fan-in', '--at-load', '--module-state', '--bridges', '--session', '--served', '--root', '--format'],
   layers: ['--against', '--without', '--move', '--to', '--package', '--root', '--format'],
   restrictions: ['--root', '--format'],
   review: ['--coverage', '--fail-on-uncovered', '--fail-on-lost', '--since', '--against', '--suite', '--out', '--from-run', '--artifact', '--root', '--format'],
   push: ['--run', '--commit', '--branch'],
   serve: ['--just-answer'],
   doctor: ['--baselines'],
+  init: [],
   prune: [],
   hook: [],
   job: ['--suite', '--complete-on'],
@@ -180,11 +183,12 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   janus: ['--since', '--file'],
   proves: ['--file', '--name', '--source', '--function'],
   culprit: ['--run', '--records', '--setup', '--format'],
+  trial: ['--suite', '--since'],
   share: ['--mainline', '--publish', '--suite', '--collected', '--from-queue', '--format', '--purge-older-than'],
   // `--config` by name: `carry` reads a project only when one is named, so it
   // is configless for the table below and still takes the flag.
   carry: ['--config', '--format', '--head', '--on-conflict', '--expect', '--as-base', '--transform', '--shard'],
-  comment: ['--body-file', '--run-url', '--to-accept', '--image-root', '--marker', '--cleared'],
+  comment: ['--body-file', '--run-url', '--to-accept', '--image-root', '--marker', '--cleared', '--by', '--did-not-run'],
 };
 
 export const USAGE = [
@@ -197,7 +201,7 @@ export const USAGE = [
   'variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]',
   'variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]',
   'variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]',
-  'variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]',
+  'variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]',
   'variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]',
   'variance restrictions [--root <path>] [--format text|json]',
   'variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]',
@@ -214,6 +218,7 @@ export const USAGE = [
   'variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name>] [<report>...]',
   'variance serve   [--config <path>] [--just-answer] # MCP over stdio',
   'variance doctor  [--config <path>] [--baselines]',
+  'variance init',
   'variance prune',
   'variance hook',
   'variance job     --suite <name> [--complete-on <exit>] -- <command>...',
@@ -222,10 +227,11 @@ export const USAGE = [
   'variance janus   --since <ref> --file <path>... -- <command>...',
   'variance proves  --file <path> [--name <name>] [--source <path>] [--function <name>] -- <command>...',
   'variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...',
+  'variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] [--since <window>]',
   'variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]',
   'variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>',
   'variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]',
-  'variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared',
+  'variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]',
   '',
   '`--version` prints the version of this tool.',
   'exit codes: 0 nothing needs review, 1 changes need review, 2 operator error.',
@@ -236,10 +242,10 @@ export const USAGE = [
  *
  * These read no project configuration: they hold a listener, read evidence a run
  * left behind, answer a repository whose tests another runner runs, or work from
- * the repository root, as `prune`, `hook`, `job`, `cargo` and `carry` do. `carry` still names
+ * the repository root, as `init`, `prune`, `hook`, `job`, `cargo` and `carry` do. `carry` still names
  * `--config`, and reads a project only when one is named.
  */
-const CONFIGLESS: readonly string[] = ['watch', 'daemon', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'hook', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'carry'];
+const CONFIGLESS: readonly string[] = ['watch', 'daemon', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'init', 'prune', 'hook', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'trial', 'carry'];
 
 export function flagsFor(command: (typeof COMMANDS)[number]): readonly string[] {
   return CONFIGLESS.includes(command)
@@ -293,6 +299,7 @@ export const OWN_EXIT: Partial<Record<(typeof COMMANDS)[number], string>> = {
   grow: `exit codes: 0 done, ${EXIT_REVIEW} --closes rejected the test, ${EXIT_OPERATOR} operator error.`,
   restrictions: `exit codes: 0 done, ${EXIT_REVIEW} a rule is broken, ${EXIT_OPERATOR} operator error.`,
   job: `exit codes: the command's own, ${EXIT_OPERATOR} operator error.`,
+  trial: `exit codes: the command's own for \`run\`, 0 done for \`report\`, ${EXIT_OPERATOR} operator error.`,
   janus: `exit codes: the command's own, ${EXIT_REVIEW} when it passed without reading a file it was served, ${EXIT_OPERATOR} operator error.`,
   culprit: `exit codes: 0 every failure has a verdict, ${EXIT_REVIEW} one is undecided, ${EXIT_OPERATOR} operator error.`,
   cargo: `exit codes: 0 every test passed, ${CARGO_FAILED} a test or the build failed, ${EXIT_OPERATOR} operator error.`,

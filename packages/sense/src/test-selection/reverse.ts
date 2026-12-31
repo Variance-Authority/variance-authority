@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { RUNTIME_EDGES, affectedBy, type Relations } from '@variance-authority/core/relate';
 import { blocksChargedAt } from './blocks-around.js';
+import { regionAddress } from './carried-rows.js';
 import { blocksOfTarget, type SourceTestTarget } from './source-target.js';
 import { ownedBlocks } from './shadowed.js';
 import { overwrittenIn } from './overwritten.js';
@@ -150,10 +151,10 @@ export interface CoveringOptions {
   readonly loadedBy?: readonly string[];
   /**
    * The test files the record says loaded one region while its module
-   * evaluated (`testFilesLoadingFromView` asked of the region). They stand in
-   * for {@link CoveringOptions.loadedBy} on that region; empty leaves it the module's.
+   * evaluated (`loadersByRegion`), by the region's address (`regionAddresses`).
+   * They stand in for {@link CoveringOptions.loadedBy} on that region; empty leaves it the module's.
    */
-  readonly loadedIn?: (block: ExecutionBlock) => readonly string[];
+  readonly loadedIn?: (address: string) => readonly string[];
   /** The cases {@link coveringTestsInFile} names, whose ranges fold over what is left; absent keeps every case. */
   readonly keep?: (test: CoveringTest) => boolean;
 }
@@ -191,8 +192,9 @@ export function coveringTests(
 ): readonly CoveringTest[] {
   const module = index.modules.find((candidate) => candidate.file === target.file);
   if (module === undefined) return [];
-  const blocks = blocksOfTarget(ownedBlocks(index, module, options.relations, options.loadedBy), target);
-  return withLoaders(testsForBlocks(index, blocks), blocks, loadersAt(index, module.file, options)(blocks));
+  const owned = ownedBlocks(index, module, options.relations, options.loadedBy);
+  const blocks = blocksOfTarget(owned, target);
+  return withLoaders(testsForBlocks(index, blocks), blocks, loadersAt(index, module.file, owned, options)(blocks));
 }
 
 /**
@@ -237,9 +239,9 @@ export function coveringTestsInFile(
 ): readonly SourceTestRange[] {
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) return [];
-  const loaders = loadersAt(index, file, options);
   const stopped = stoppedIn(index, module, options.relations);
   const blocksOwned = ownedBlocks(index, module, options.relations, options.loadedBy);
+  const loaders = loadersAt(index, file, blocksOwned, options);
 
   const boundaries = new Set<number>();
   for (const block of blocksOwned) {
@@ -338,20 +340,23 @@ export function loadersOf(
   return sortTests(loaders.map((test) => ({ ...test, distance: 0, loaded: true as const })));
 }
 
-/** The loaders of the regions among `blocks` that ran during load: each one's own loaded set, or the module's. */
+/** The loaders of the regions among some of a module's `regions` that ran during load: each one's own loaded set, or the module's. */
 function loadersAt(
   index: ExecutionIndex,
   file: string,
+  regions: readonly ExecutionBlock[],
   options: CoveringOptions,
 ): (blocks: readonly ExecutionBlock[]) => readonly CoveringTest[] | undefined {
   const whole = loadersOf(index, file, options.relations, options.loadedBy);
   const own = options.loadedIn;
   if (own === undefined) return () => whole;
+  const seen = new Map<string, number>();
+  const addresses = new Map(regions.map((block) => [block, regionAddress(block.name, block.path, seen)] as const));
   return (blocks) => {
     const byId = new Map<string, CoveringTest>();
     for (const block of blocks) {
       if (block.loaded !== true) continue;
-      const set = own(block);
+      const set = own(addresses.get(block)!);
       for (const test of (set.length > 0 ? loadersOf(index, file, options.relations, set) : whole) ?? []) byId.set(test.id, test);
     }
     return byId.size === 0 ? undefined : sortTests([...byId.values()]);

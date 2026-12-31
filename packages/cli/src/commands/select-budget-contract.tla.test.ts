@@ -4,8 +4,8 @@ import { kept, type SuiteTimes } from '@variance-authority/sense/suites';
 import type { ExecutionNarrowing, TestDistance } from '@variance-authority/sense/narrowing';
 import cases from './__fixtures__/select-budget-contract.cases.json' with { type: 'json' };
 import { withinBudget } from './select-budget.js';
-import { suiteOf } from './select-suite.js';
-import type { SelectInput } from './select.js';
+import { suiteOf } from './select-suite.fixture.js';
+import type { SelectInput } from './select-reading.fixture.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/BudgetAdmission.tla */
 

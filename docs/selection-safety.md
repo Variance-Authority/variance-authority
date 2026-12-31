@@ -15,23 +15,20 @@ anything, go to [try it before it skips anything](#try-it-before-it-skips-anythi
 
 ## One edit and its answer
 
-Here is one edit, in this repository, and the answer `variance select` gives
-for it. The edit changes one line inside `unreadNotes` in
-`packages/cli/src/commands/select-notes.ts`:
+Two test files import `src/subject.ts`. `test/first.test.ts` calls `first`, and
+`test/second.test.ts` calls `second`. After an edit inside `first`, the selector
+uses the recorded run to decide which test file can be skipped.
 
 ```console
 $ yarn variance select --suite unit --format json > selection.json
-skipping 902 of 910 test files recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file.
+skipping 1 of 2 test files recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file.
 …
-read packages/cli/src/commands/select-notes.ts: bodies — the changed regions are charged, not the whole module
+read src/subject.ts: bodies — the changed regions are charged, not the whole module
 ```
 
-The `…` stands for notes about where this checkout's record came from; the
-sections below say what each kind means. In `selection.json`,
-`packages/cli/src/commands/select.test.ts` is under `selected`, and its reason
-is the region of `unreadNotes` at lines 18–22 that its last run executed.
-`packages/cli/src/commands/select-before.test.ts` imports the same package and
-is under `skip`: its last run never entered that function.
+In `selection.json`, `selected` lists `test/first.test.ts` with the region of
+`first` that its last run executed. `skip` lists `test/second.test.ts` because
+its last run never entered that region.
 
 That is the whole contract. The rest of this page is about what happens when
 the record cannot answer that cleanly, and what it cannot see at all.
@@ -60,8 +57,16 @@ untracked files included. The diff starts where the record was written, so
 it also holds what landed on your mainline between that run and your merge
 base. A test that only those commits reach is
 [left to the mainline](sharing.md#a-suite-your-checkout-has-not-recorded), whose
-own run has it, and the output counts it. A test your change reaches runs,
-however old the record is.
+own run has it, and the output counts it. In a
+[stack](selecting.md#stacked-pull-requests), the tests that only the pull requests
+below reach are left to them. A test runs when the record or the imports of
+the code as it stands now lead it to your change. Two cases are missed. In one, a commit
+below yours changes only a value, such as a flag, and so sends a test into code
+you edited, through a call that was already there. In the other, a
+commit below yours adds a call on an object it was handed, and your edit is to
+that object's method in a file the caller does not import. The base branch's own run
+has that commit without your edit, so the test first meets both when the record
+is next taken on the mainline.
 
 Precision decides what "a region your diff changed" means. At the default,
 `region-use`, a changed function body charges the tests that ran that body; a
@@ -93,9 +98,13 @@ on stderr names the doubt, and the test files that import a changed file run:
 run](#before-the-first-recorded-run) shows that answer. It is the same at a gate
 and in an edit loop.
 
-Only a change to a file the suite declares in `before` runs every test file for
-the whole diff. The first line then reads `skipping nothing: <why>.`, or
-`variance-authority: declined: <why>` through a runner's seam.
+Only a change to what `before` reaches runs every test file for the whole diff:
+a file named in `before` or under a directory named there, a file or an installed
+package it imports (`import type` aside) or names in `/// <depends>`, directly or
+through others, or a `package.json` that could change how one of them loads. A
+package counts as changed when the lockfile resolves it differently. The first
+line then reads `skipping nothing: <why>.`, or `variance-authority: declined: <why>` through a
+runner's seam.
 
 In short: for each test and each part of a change, where the record cannot
 answer, imports do; where an older record can
@@ -139,7 +148,7 @@ shows the declaration.
 You do not need a record to start. With none, `variance select` and a runner's
 seam select by the [source index](source-index.md), which they build if it is
 missing. The same answer is given for
-the first six doubts in [the list of messages](#what-each-doubt-prints), and for
+the first seven doubts in [the list of messages](#what-each-doubt-prints), and for
 a suite whose [precision](selecting.md#how-precisely-a-suite-selects) is `file`:
 
 ```text
@@ -159,8 +168,8 @@ no execution journal at <path>, so imports chose: the test files that import the
   module that reads it, and a change to it then runs the tests that load that
   module. To run the whole suite when the lockfile changes, list the lockfile in
   `before`.
-- **A changed `before` file still runs the whole suite**: the declaration asks
-  for it. Under `VARIANCE_AUTHORITY_BUDGET=<seconds>`, the ceiling of recorded
+- **A change to what `before` reaches still runs the whole suite**: the
+  declaration asks for it. Under `VARIANCE_AUTHORITY_BUDGET=<seconds>`, the ceiling of recorded
   test time an edit loop sets, that run is cut to the test files the diff edited:
   those the record times, shortest first, as many as fit, and a new one it does
   not time yet, which runs outside the ceiling. The rest of the suite is left for
@@ -408,12 +417,99 @@ before and did not touch what you changed.
 ## Try it before it skips anything
 
 You can watch selection on your own pull requests before it leaves out a single
-test file. Keep running the whole suite, ask `variance select` what it would
-have run for the same change, and compare the answer with the test files that
-failed. Nothing in CI is skipped, so the cost is the whole run you already pay.
-The answer reads the mainline's record, so the run needs no recording of its
-own; if your job records anyway, [what that costs](selecting.md#what-recording-costs-while-the-suite-runs)
-is measured.
+test file. In a trial, every pull request still runs the whole suite. Beside what
+failed, each run keeps the test files selection would have run, and after two
+weeks one command compares them. The cost is the whole run you already pay and
+what recording adds to it: [6.5% on a suite of about three minutes](selecting.md#what-recording-costs-while-the-suite-runs).
+
+The [review action](review-coverage.md#add-the-job) runs the trial, in the
+workflow that page sets up. Its `test` input is your test command, so the step
+takes the place of the one that runs your tests now; keep both and you pay for
+the suite twice. There, a plain test command skips tests on pull requests from the
+start, so put `variance trial run` in front of it:
+
+```yaml
+- uses: Variance-Authority/action/review@v1
+  with:
+    suite: unit
+    test: npx --no-install variance trial run --suite unit -- npx jest
+```
+
+`variance trial run` works out what selection would choose, then runs your command
+with selection off, and the step passes or fails as your command does. When
+`test` holds several commands, put it in front of the one that runs the tests.
+
+Run the whole suite in one job while the trial lasts. Shards of one suite keep
+their runs under one name, so only one shard's run reaches the report, and a
+failure in another is lost.
+
+Leave out any option that stops the run at its first failure, such as `--bail`:
+a skipped file that never finished can show no miss.
+
+Unset `VARIANCE_AUTHORITY_GRAIN`, `VARIANCE_AUTHORITY_AT_DISTANCE` and
+`VARIANCE_AUTHORITY_BUDGET` in the job as well. Each runs less than the test files
+selection chooses, and the trial counts whole files, so with one of them set the
+run says so and is not counted.
+
+Let the workflow run on your main branch once before you count: selection compares
+a pull request with the recording that run leaves. Until there is one, imports
+choose the tests, and the report counts those pull requests as having fallen back.
+
+The review on each pull request gains one line, and nothing else your team sees
+changes:
+
+```text
+Selection trial: selection would have run 14 of 212 test files, 9.4 s of 171.2 s. All 212 ran.
+```
+
+Then read the trial from a checkout that has [the command line](start-cli.md), with the
+[GitHub CLI](https://cli.github.com/) signed in:
+
+```bash
+variance trial report --suite unit
+```
+
+It downloads what each pull request kept, runs no test, and says:
+
+- the share of the test files that ran and of the test time selection would have skipped;
+- how many pull requests [fell back](#what-each-doubt-prints) to the whole suite
+  or to the tests that import the change, and why;
+- every test file that failed, and whether selection would have run it. One it
+  would have skipped is a **miss**, named with its pull request and its tests:
+  `Missed: #412 test/cart.test.ts: adds an item (status change)`;
+- the share of failing pull requests with a miss, and how high the real share
+  can still be at 95% confidence.
+
+When the bound is low enough for you, remove `variance trial run` and its `--`
+from the test command: pull requests then run only what selection chooses, and the
+whole run on your main branch catches what they miss.
+[The reference](cli-reference.md#trial-what-selection-would-have-skipped) covers
+other windows and how each run is counted.
+
+What this path cannot tell you:
+
+- **Zero misses is not proof.** Most pull requests fail nothing, and only a
+  failing one can show a miss. With no misses in 30 failing pull requests, the
+  rate could still be as high as one in ten at 95% confidence; 300 bring that
+  bound to one in a hundred. Report a miss count with the number it was counted
+  over, never alone.
+- **It reads whole test files.** Selection names files; whether a failing case
+  inside a selected file was one the edit reached is a question for
+  [`variance covering`](agent-code-review.md), one change at a time.
+- **It cannot tell whether the pull request caused a failure.** A test that fails
+  at random, or already fails on your main branch, counts as a miss when it is in
+  a skipped file, so open each miss before you judge by it.
+- **Later pushes start from a fresher record.** In a trial, the first push records
+  the whole suite, and the second selects against that. With selection on, the
+  skipped test files keep the record of the main branch's run, so the first push of
+  a pull request is the closest to real use.
+
+### Without the review action
+
+Where the review action does not run, as on another CI, keep running the whole
+suite, ask `variance select` what it would have run for the same change, and
+compare the answer with the test files that failed. It answers one change, so
+saving each answer and counting over a window is yours to do.
 
 Ask first, then run. A run that records lays its own record over the checkout
 ([each run moves the starting point](test-an-edit.md#each-run-moves-the-starting-point)),
@@ -439,31 +535,17 @@ Then read the two together, for each test file that failed in the whole run.
 **A failed file in `skip` is a miss**: selection would have left it out, so keep
 the pull request, the file and the diff that did it. A failed file anywhere else
 in the answer, or in none of it, is one selection would have run. When `widened`
-is set, the diff moved a file the suite declares in `before`: the first line on
-stderr reads `skipping nothing: <why>.`, `skip` is empty, and nothing can be a
-miss.
+is set, everything runs, for the reason it holds: the first line on stderr reads
+`skipping nothing: <why>.`, `skip` is empty, and nothing can be a miss.
 
 The first line tells three answers apart. `<why>, so imports chose: …` means the
 record could not answer, and [every doubt](#every-doubt-about-the-record-is-named-first)
 is named there; `--format json` then carries `fell`. `skipping nothing: <why>.`
-means a `before` file changed. `skipping N of M test files recorded whole: none
-covered a changed line` means the record answered. Count how often each appears:
-a team whose pull requests mostly change `before` files would save little,
-however few misses it sees.
-
-What this path cannot tell you:
-
-- **Zero misses is not proof.** Most pull requests fail nothing, and only a
-  failing one can show a miss. With no misses in 30 failing pull requests, the
-  rate could still be as high as one in ten at 95% confidence; 300 bring that
-  bound to one in a hundred. Report a miss count with the number it was counted
-  over, never alone.
-- **It reads whole test files.** `select` names files; whether a failing case
-  inside a selected file was one the edit reached is a question for
-  [`variance covering`](agent-code-review.md), one change at a time.
-- **It keeps nothing for you.** `variance select` answers one change. Saving
-  each `selection.json`, joining it to that run's failures and counting over a
-  window is yours to do.
+means something `before` reaches changed, or that the record cannot answer for a
+[`variance job`](file-tracer.md). `skipping N of M test files recorded
+whole: none covered a changed line` means the record answered. Count how often
+each appears: a team whose pull requests mostly change what `before` reaches
+would save little, however few misses it sees.
 
 ## What each doubt prints
 
@@ -476,6 +558,7 @@ against that text before it is compared with your diff.
 | Doubt | What runs | What the output says |
 |---|---|---|
 | No record of the suite: not this checkout's, not the mainline's | the test files that import a changed file | `no execution journal at <path>, so imports chose: …` |
+| Every recorded run was over uncommitted files, or git could not tell | the test files that import a changed file, and those whose last run failed | `every run recorded at <path> was over uncommitted files, or git could not tell, and a record counts from its first run at a commit, so imports chose: …` |
 | The record holds no coverage | the test files that import a changed file | `the record at <path> holds no coverage, so imports chose: …` |
 | The record holds no test file whole | every test file it holds, and those it does not hold that import a changed file | `no test file is recorded whole, so the record skips none; a test file this record does not hold runs when it imports a changed file` |
 | git cannot produce the diff from the record's commit | the test files that import a changed file, by the diff from another base | `cannot read what changed since <ref>, so imports chose: …` |
@@ -484,9 +567,9 @@ against that text before it is compared with your diff.
 | The install cannot be compared | what the rest of the change selects; the install itself selects none | the reason the comparison could not be made, then `, so no test was selected for it` |
 | The install is compared, but only an older source index is there to trace it | what the rest of the change selects, and the test files that reach the moved packages by the older index | the reason the index could not be updated, then `, so only the tests the older index reaches were selected for it` |
 | The [source index](source-index.md) could not be updated | the selection the index makes as it stands; a changed file that neither the index nor the record holds selects none | `the source index at <path> could not be updated to the checkout: <reason>`, then the changed files nothing could place |
-| The diff moves a file the suite declares in `before` | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
-| The diff from the commit some test files last ran at moves a file the suite declares in `before` | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
-| The diff from the journal's commit moves a file the suite declares in `before`, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence, then `, so every test file read from the journal's commit <commit> runs` |
+| The diff moves what `before` reaches | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
+| The diff from the commit some test files last ran at moves what `before` reaches | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
+| The diff from the journal's commit moves what `before` reaches, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence, then `, so every test file read from the journal's commit <commit> runs` |
 | The install's reach is unknown for the commit where some test files last ran | those of them the rest of the change selects, and those an older index traces to the moved packages | `N test files last ran at <commit>, and <the reason>`, then the ending of the install row above that applies |
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |

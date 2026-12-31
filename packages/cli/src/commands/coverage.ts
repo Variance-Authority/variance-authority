@@ -17,13 +17,14 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
 import type { Relations } from '@variance-authority/core/relate';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
 import { keepsCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
+import { asOperator } from '../as-operator.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
@@ -35,7 +36,7 @@ import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
-import { asOperator, nothingRecorded } from './suite-record.js';
+import { nothingRecorded } from './suite-record.js';
 
 /** One suite's record and its base, or why it has neither. */
 export interface CoverageSuite {
@@ -87,6 +88,17 @@ export interface Coverage {
    * above.
    */
   readonly fanIn?: FanIn;
+  /**
+   * With `--at-load`, what the recorded modules in scope called, constructed and
+   * extended while they loaded, over every test file: a band narrows calls, and
+   * nothing here is one a test made.
+   */
+  readonly atLoad?: LoadUses;
+  /**
+   * With `--module-state`, each top-level binding a recorded function in scope
+   * writes: a band narrows tests, not what a function's text does.
+   */
+  readonly moduleState?: ModuleState;
   /**
    * With `--bridges`, the files recorded calls fan into and out of, over every
    * call the records hold: a band narrows tests, not calls. Only files
@@ -165,8 +177,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   // files, and what every test rests on. Unscoped, because `--from` narrows
   // the count, not what the suites load.
   const loaded = new Set<string>();
-  /** The records counted, for the sessions set beside them. */
-  const records: string[] = [];
+  /** The records counted, with the commit each was cut at. */
+  const cuts: LoadAsk['records'][number][] = [];
   const recordings: BridgesRecord[] = [];
   const fetches: string[] = [];
   for (const one of counted) {
@@ -181,13 +193,13 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       suites.push(named);
       continue;
     }
-    records.push(from);
     recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: from });
     // Only the modules in scope are read: what the suite loads outside it is named, never counted.
     const { index, files } = await readWithin(from, scope);
     for (const file of files) loaded.add(file);
     for (const test of index.tests) loaded.add(test.file);
     const recorded = await recordedCommit(from);
+    cuts.push({ snapshot: from, ...(recorded === undefined ? {} : { cut: recorded }) });
     // Over which text each region ran: a region's answer is its own file's, so the scope asks it of no other.
     now.push({
       ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index,
@@ -237,6 +249,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const at = await head(request.root);
   const count = countCoverage(now);
   const indexes = now.map((one) => one.index);
+  const records = cuts.map((one) => one.snapshot);
   const harness = harnessOf(records);
   const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, harness);
   for (const entry of harness) loaded.add(entry);
@@ -248,6 +261,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(bases.length === now.length ? { base: countCoverage(bases) } : {}),
     ...(unloadedChange === undefined ? {} : { unloadedChange }),
     ...(request.fanIn === true ? { fanIn: coverageFanIn(now) } : {}),
+    ...(request.atLoad === true ? { atLoad: loadUses(request.root, { records: cuts, harness, ...('missed' in reading ? {} : { reaches: (entries, files) => reading.tree.harnessReaches(entries, files) }), ...(scope === undefined ? {} : { scope }) }) } : {}),
+    ...(request.moduleState === true ? { moduleState: moduleState(request.root, now, cuts) } : {}),
     ...(request.bridges === true ? { bridges: await bridgesOf(request.root, recordings, relations, scope) } : {}),
     ...(request.sessions === undefined ? {} : { sessions: await coverageSessions(request.root, request.sessions, request.served, records) }),
     ...(band === undefined ? {} : {

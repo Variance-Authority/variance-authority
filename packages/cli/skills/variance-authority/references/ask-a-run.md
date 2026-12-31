@@ -71,7 +71,7 @@ changes attributed to that component.
 
 Button
   examples/agent-claim/src/system.js:28
-  reaches 2 subject(s); it is the whole change in 1
+  reaches 2 subject(s); one action settles 1
   in the other 1, something else also moved, so accepting this shape there would promote a difference nobody reviewed
   5650 pixel(s): card/summary, card/compact
   variance accept --shape v1:203640236f6a486afeca1e45f656e4dd

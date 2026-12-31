@@ -12,12 +12,33 @@ use std::{env, fs, path::Path};
 fn main() {
     let root = env::var("CARGO_MANIFEST_DIR").expect("cargo sets the manifest directory");
     let root = Path::new(&root);
+    let recipes = "src/probe-recipes.json";
+    let ids: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(root.join(recipes)).expect("the crate has its recipe IDs"))
+            .expect("each probe mode names a recipe");
+    for (mode, recipe) in ids {
+        println!("cargo:rustc-env=SENSE_PROBE_{}={recipe}", mode.to_ascii_uppercase());
+    }
+
+    let mutators = "src/mutators.json";
+    let names: std::collections::BTreeMap<String, Vec<String>> =
+        serde_json::from_slice(&fs::read(root.join(mutators)).expect("the crate has its mutators"))
+            .expect("each kind of change names its methods");
+    let consts: String = [("MUTATING", "length"), ("REORDERING", "order"), ("MAP_CHANGES", "map"), ("SET_CHANGES", "set")]
+        .iter()
+        .map(|(name, kind)| format!("pub const {name}: &[&str] = &{:?};\n", names[*kind]))
+        .collect();
+    let out = env::var("OUT_DIR").expect("cargo sets the output directory");
+    fs::write(Path::new(&out).join("mutators.rs"), consts).expect("the output directory is writable");
+
     let mut files: Vec<String> = fs::read_dir(root.join("src"))
         .expect("the crate has its sources")
         .map(|entry| format!("src/{}", entry.expect("a readable entry").file_name().to_string_lossy()))
         .filter(|name| name.ends_with(".rs"))
         .collect();
     files.push("Cargo.toml".to_string());
+    files.push(recipes.to_string());
+    files.push(mutators.to_string());
     files.sort();
 
     let mut hasher = Sha256::new();

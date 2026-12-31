@@ -266,7 +266,7 @@ mod tests {
                 let expected = expected.map(|file| std::fs::canonicalize(root.join(file)).unwrap().strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"));
                 // resolution() enters the shared runtime resolver directly, without
                 // relative(), then land() applies the same source/case boundary.
-                let ordinary = oracle.resolution(&root, &from, request).and_then(|answer| {
+                let ordinary = oracle.resolution(&root, &from, request, None).and_then(|answer| {
                     match oracle.land(&root, super::super::Spelling::Request(request), answer.path(), None) {
                         super::super::Landing::File(file) => Some(file),
                         _ => None,

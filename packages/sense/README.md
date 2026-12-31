@@ -78,8 +78,9 @@ export default withTestSelection(
 );
 ```
 
-Run the suite once as you normally would. That run writes a **snapshot**: a
-binary record of which test file covered which probed region of which module.
+Commit this setup, then run the suite once as you normally would. That run
+writes a **snapshot**: a binary record of which test file covered which probed
+region of which module. One made before the commit is not used to select.
 From then on, the runner can skip what a diff cannot reach.
 
 ### Let the runner skip them
@@ -100,9 +101,9 @@ one range of hop counts at a time](#take-one-range-of-hop-counts-at-a-time), and
 a value that is not a range fails the run. Before the first file starts, stderr
 shows one line: `selected 12 of 340`, `selected none of 340, so none of them
 runs` and whether the change reached none of them or a leg left them for a later
-run, or `declined:` and the file of the suite's `before` that changed, in which
-case every file runs. Where the record cannot answer, only the files that import
-a changed file run. `VARIANCE_AUTHORITY_RAN_AT=<commit>` is `variance select --ran-at`:
+run, or `declined:`, the affected file the suite rests on and the `before` entry that reaches it, in
+which case [every file runs](https://variance-authority.dev/docs/test-an-edit#when-the-record-cannot-answer). Where the record cannot answer, only the files that
+import a changed file run. `VARIANCE_AUTHORITY_RAN_AT=<commit>` is `variance select --ran-at`:
 in a merge queue's group of one, it names the pull request's tested commit,
 and `VARIANCE_AUTHORITY_SINCE` the base the queue merged onto; beside an empty
 `VARIANCE_AUTHORITY_SINCE` it fails the run
@@ -372,9 +373,9 @@ cannot be read, every test on a moved region is marked. An observation is comple
 passes; a focused, skipped, or failed run is partial, contributes its
 crossings, and can never justify a skip.
 
-**Invalidated whole** only by being unreadable: a missing, corrupt, or
-foreign-layout snapshot is treated as absent, which costs a full suite and
-cannot produce a wrong skip. Delete the digest directory to force that.
+**Invalidated whole** only by being unreadable, which stops the selection with
+an error. Delete the digest directory to start again: until a run writes the next snapshot, [the test files that import a
+changed file run](https://variance-authority.dev/docs/selection-safety#before-the-first-recorded-run).
 
 ## What selects what
 
@@ -2562,8 +2563,8 @@ neither when the record cannot tell.
 A region that ran only while its module evaluated names the cases whose files
 loaded the module. `loadedBy` in the options takes the test files the record
 says loaded it, `testFilesLoadingFromView(coverage, file)`, and `loadedIn` the
-ones it says loaded one region, `testFilesLoadingFromView(coverage, file,
-region)`; a region whose own set is empty takes the module's. A file that mocks
+ones it says loaded one region, read off `loadersByRegion(coverage, file)` by the
+region's address; a region whose own set is empty takes the module's. A file that mocks
 the module is none of them. Without either, `relations` names the files that
 import the module.
 
@@ -2985,6 +2986,7 @@ same under every host:
 | `@variance-authority/sense/help-question` | a help question reduced to the one it repeats | nothing |
 | `@variance-authority/sense/cache-root` | `cacheRootFor`, the checkout's cache directory, without loading the parser and resolver | a checkout |
 | `@variance-authority/sense/checkout-path` | `checkoutPath`, a path asked about spelled the way the recording spells it, or why it is outside the checkout, without loading the parser and resolver | a checkout |
+| `@variance-authority/sense/mutators.json` | the methods that change a collection in place: `length` and `order` for an array, `map` and `set` | nothing |
 | `@variance-authority/sense/side-effects` | `declaresSideEffects(files)`, which of these modules their package's `sideEffects` names, the reading test selection uses | absolute paths |
 | `@variance-authority/sense/memory-ceiling` | `guardMemory(command)`, called first by a program's entry: this process warns on stderr past half its memory limit and stops itself at the limit, `VARIANCE_AUTHORITY_MEMORY_LIMIT` MiB or 20 GiB, and a limit it cannot read exits 2 at once, all without loading the parser and resolver | the native addon; without it, nothing is watched |
 | `@variance-authority/sense/rarity` | `rarityNative` and `saturationNative`, the ranking weights the addon defines, without loading the parser and resolver | the native addon |

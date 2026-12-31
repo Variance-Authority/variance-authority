@@ -2,18 +2,11 @@ import {
   acquireDocument,
   assetsFor,
   collect,
+  frameworks,
   stabilizeAsRequested,
 } from '@variance-authority/dom';
-import {
-  awaitSuspense,
-  createDeclarationRegistry,
-  holdingOf,
-  portalContentOf,
-  provenanceOf,
-  digestPass,
-  wiringOf,
-} from '@variance-authority/react';
-import type { SuspenseSettlement } from '@variance-authority/react';
+import type { Arrival } from '@variance-authority/dom';
+import { createDeclarationRegistry, reactAdapter } from '@variance-authority/react';
 import type { PageRegion, RawCapture, RenderDocument, Viewport } from '@variance-authority/core/format';
 
 /**
@@ -90,6 +83,9 @@ export interface AcquireRequest extends PageRegion {
    */
   readonly suspense?: { readonly timeoutMs?: number };
 
+  /** The subject is its loading state: what is pending is read, and a subject that finished is refused. */
+  readonly loading?: boolean;
+
   /**
    * Read the framework wiring band. Absent means *on*.
    *
@@ -132,14 +128,11 @@ export interface Acquired {
   readonly stabilization: readonly string[];
 
   /**
-   * Whether the story had finished arriving, and what was still waiting.
-   *
-   * Reported rather than acted on here, for the reason every other judgement
-   * leaves this file: the page can see the boundary and only the run knows
-   * whether this story is one somebody declared a loading capture. What comes
-   * back is the reading; `suspenseRefusal` on the driver turns it into a verdict.
+   * Why the subject must not be recorded, when it was still arriving or when it
+   * had finished though it is declared a loading state. The page words it, because only the framework that renders
+   * the subject knows what it was waiting for; the driver turns it into a verdict.
    */
-  readonly suspense: SuspenseSettlement;
+  readonly settled: Arrival;
 }
 
 /**
@@ -168,7 +161,11 @@ export async function acquire(request: AcquireRequest): Promise<string> {
   // the boundary above it. Ahead of stabilization deliberately — content that
   // arrives late brings its own images and fonts, and a `waitForImages` that ran
   // before them waited for the fallback's.
-  const suspense = await awaitSuspense(root, request.suspense ?? {});
+  const settled = await framework.settled(root, {
+    subjectId: request.subjectId,
+    ...request.suspense,
+    ...(request.loading === true ? { loading: true } : {}),
+  });
 
   // Before anything is read, and by default. An animation in flight moves
   // `transform` and `opacity`, both of which the semantic representation
@@ -190,8 +187,6 @@ export async function acquire(request: AcquireRequest): Promise<string> {
     ...(Object.keys(assets).length > 0 ? { assets } : {}),
   };
 
-  const pass = digestPass();
-
   // The style index is built once and handed to both, which is not only a
   // saving: two indexes built either side of a lazily-inserted `<style>` would
   // describe two different documents, and the run would compare an image of one
@@ -202,18 +197,12 @@ export async function acquire(request: AcquireRequest): Promise<string> {
     engine: request.engine,
     ...(request.timezoneId !== undefined ? { timezoneId: request.timezoneId } : {}),
     ...(request.locale !== undefined ? { locale: request.locale } : {}),
-    portalsOf: portalContentOf,
-    // One memo for this collection: `provenanceOf` walks the owner chain of
-    // every node, so without it each boundary's props are digested once per
-    // descendant. See `DigestPass`.
-    provenanceOf: (node: Node) => provenanceOf(node, declared, pass),
-    ...(request.wiring === false ? {} : { wiringOf }),
-    ...(request.holdings === true ? { holdingOf } : {}),
+    ...framework.readers(request),
     ...(held.digest !== undefined ? { stabilization: held.digest } : {}),
     ...(request.ignore !== undefined ? { ignore: request.ignore } : {}),
   });
 
-  return JSON.stringify({ document, capture, stabilization: held.ids, suspense });
+  return JSON.stringify({ document, capture, stabilization: held.ids, settled });
 }
 
 /**
@@ -223,5 +212,8 @@ export async function acquire(request: AcquireRequest): Promise<string> {
  * installs the bundle again is a page whose functions are new objects.
  */
 export const declared = createDeclarationRegistry();
+
+/** The frameworks this agent reads. Another one is another argument. */
+const framework = frameworks(reactAdapter({ declared }));
 
 export const AGENT_VERSION = 'storybook-collector@0';

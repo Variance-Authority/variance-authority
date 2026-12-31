@@ -2,7 +2,6 @@ import type { SourceIndex } from '@variance-authority/core/attribute';
 import { matchesGlob } from '@variance-authority/core/judge';
 import { normalize as normalizeCapture } from '@variance-authority/core/rules';
 import { UnansweredAssets, acquireFromAgent, unresizable } from '@variance-authority/playwright';
-import { suspenseRefusal } from '@variance-authority/react';
 import { collectStory, harnessPage } from '@variance-authority/storybook';
 import type { StoryRecorder } from './execution.js';
 import type { Collected, CollectorConfig, PlannedSubject } from './contract.js';
@@ -147,7 +146,7 @@ export async function readStory(
     // still there would cost five seconds per story to learn what the
     // declaration already said.
     ...(declaredLoading
-      ? { suspense: { timeoutMs: 0 } }
+      ? { suspense: { timeoutMs: 0 }, loading: true }
       : options.suspenseTimeoutMs !== undefined
         ? { suspense: { timeoutMs: options.suspenseTimeoutMs } }
         : {}),
@@ -175,26 +174,9 @@ export async function readStory(
 
   const acquired = JSON.parse(raw) as Acquired;
 
-  // The symptom of a page agent older than this driver, named rather than read
-  // past: `undefined` here would make `suspenseRefusal` throw inside one story
-  // and take the run with it, and defaulting it to "settled" would silently
-  // restore the behaviour this exists to end.
-  if (acquired.suspense === undefined) {
-    await recorder?.note(page, planned.subject.id, false, outcome.timing);
-    return {
-      ok: false,
-      because:
-        'the page agent returned no Suspense reading, which means the bundle in ' +
-        '`@variance-authority/storybook-collector` predates it — rebuild the package',
-    };
-  }
-
   // The forced decision. A story still showing a fallback is refused with the
   // boundary named, unless somebody declared that this is the subject.
-  const unsettled = suspenseRefusal(acquired.suspense, {
-    subjectId: planned.subject.id,
-    declaredLoading,
-  });
+  const unsettled = acquired.settled.refusal;
   if (unsettled !== undefined) {
     await recorder?.note(page, planned.subject.id, false, outcome.timing);
     return { ok: false, because: unsettled };

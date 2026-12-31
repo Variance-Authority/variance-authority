@@ -8,7 +8,7 @@ use crate::git_fixture::{commit, git, repository, write};
 
 fn agrees(at: &Path, native: bool) -> Vec<String> {
     let checkout = crate::git_store::checkout(at).unwrap();
-    let listed = super::read(&checkout).unwrap();
+    let listed = super::read(&checkout, false).unwrap();
     assert_eq!(listed.index.is_some(), native, "from {}", at.display());
     let actual: Vec<_> = listed.blobs.into_iter().map(|(path, id, link)| (path, id.to_string(), link)).collect();
     let output = Command::new("git")

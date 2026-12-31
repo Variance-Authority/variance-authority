@@ -1,4 +1,5 @@
-import { clusterChanges, type Change } from '@variance-authority/report';
+import { clusterChanges, NOT_WHOLE, type Change } from '@variance-authority/report';
+import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CliObservationRecord, CliRunReport } from './run-report.js';
 import { docketOf, type Docket } from './docket.js';
 import { census as bar, chip, cmd, copy, markers, px, qualifier, section, slug, text } from './report-html-elements.js';
@@ -7,7 +8,7 @@ import { SCRIPT } from './report-html-script.js';
 import { needsReview, presentationImpact, subjects } from './report-html-subjects.js';
 import { BY_PATH, type Placement } from './report-html-pictures.js';
 import { accumulated, composition } from './report-html-composition.js';
-import { coverage } from './report-html-coverage.js';
+import { coverage, errors } from './report-html-coverage.js';
 import { notObserved, settled } from './report-html-settled.js';
 
 /**
@@ -62,6 +63,7 @@ import { notObserved, settled } from './report-html-settled.js';
 
 export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH): Generator<string> {
   const docket = docketOf(report);
+  const status = statusOf(report, docket);
   const reviewable = report.observations.filter((entry) => needsReview(entry.verdict));
   const clustering = clusterChanges(report.observations);
   const wide = {
@@ -78,14 +80,16 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
-    `<title>${text(title(docket))}</title>`,
+    `<title>${text(title(docket, status))}</title>`,
     `<style>${STYLE}</style>`,
-    `</head><body data-status="${text(statusOf(docket))}">`,
-    masthead(report, docket),
+    `</head><body data-status="${text(status)}">`,
+    masthead(report, docket, status),
     '<main>',
     rail(report, docket, reviewable),
     '<div class="pane">',
+    asked(docket),
     narrowNote(wide, reviewable),
+    errors(docket),
     wide.changes,
     subjects(reviewable, placement),
     wide.presentation,
@@ -115,6 +119,16 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
       yield piece;
     }
   }
+}
+
+/**
+ * The decision the page is opened for, in the pane so it scrolls away with it.
+ * Accepting is left out only where `accept` would refuse every changed subject.
+ */
+function asked(docket: Docket): string {
+  if (docket.reviewable === 0) return '';
+  const answers = docket.acceptable > 0 ? 'if it is, accept it; if not,' : 'if it is not,';
+  return `<p class="asked">Decide whether each change is intended: ${answers} fix the code and run again.</p>`;
 }
 
 /**
@@ -151,16 +165,17 @@ function narrowNote(
   const list =
     held.length === 1 ? (held[0] as string) : `${held.slice(0, -1).join(', ')} and ${held.at(-1) as string}`;
   return (
-    '<p class="narrow-note">This screen shows each subject with its reason and images. ' +
+    '<p class="narrow-note">This screen shows each subject with its reason, images and changed components. ' +
     `A wider screen also shows ${text(list)}.</p>`
   );
 }
 
-function statusOf(docket: Docket): 'incomplete' | 'review' | 'clean' {
+type Status = 'incomplete' | 'review' | 'clean';
+
+/** Clean only where the exit code is: `exitFor` owns what holds a check red, and is asked. */
+function statusOf(report: CliRunReport, docket: Docket): Status {
   if (docket.failed.length > 0) return 'incomplete';
-  // An unstable subject holds the check red as a change does, so the page may
-  // not call the run clean over one: the comment and the exit code do not.
-  return docket.reviewable > 0 || docket.unstable.length > 0 ? 'review' : 'clean';
+  return exitFor(report) === EXIT_CLEAN ? 'clean' : 'review';
 }
 
 /**
@@ -169,15 +184,20 @@ function statusOf(docket: Docket): 'incomplete' | 'review' | 'clean' {
  * Counts first and the leading cause after, because a tab is scanned rather than
  * read and the number is what decides whether to switch to it.
  */
-function title(docket: Docket): string {
+function title(docket: Docket, status: Status): string {
+  const [first] = docket.causes;
+  return `${counts(docket, status).join(' · ')}${first === undefined ? '' : ` · ${first.label}`} — variance`;
+}
+
+/** What there is to look at, one count per reason; the status itself when there is none. */
+function counts(docket: Docket, status: Status): readonly string[] {
   const parts: string[] = [];
   if (docket.reviewable > 0) parts.push(`${docket.reviewable} to review`);
+  if (docket.erring > 0) parts.push(`${docket.erring} logged an error`);
   if (docket.unstable.length > 0) parts.push(`${docket.unstable.length} unstable`);
   if (docket.fresh > 0) parts.push(`${docket.fresh} new`);
   if (docket.failed.length > 0) parts.push(`${docket.failed.length} failed`);
-  if (parts.length === 0) parts.push('clean');
-  const [first] = docket.causes;
-  return `${parts.join(' · ')}${first === undefined ? '' : ` · ${first.label}`} — variance`;
+  return parts.length === 0 ? [status] : parts;
 }
 
 /* --- the masthead --------------------------------------------------------- */
@@ -192,7 +212,7 @@ function title(docket: Docket): string {
  * chips rather than a definition list because after the first read it is checked,
  * not read — the eye goes to one field.
  */
-function masthead(report: CliRunReport, docket: Docket): string {
+function masthead(report: CliRunReport, docket: Docket, status: Status): string {
   const { identity } = report;
   const chips: string[] = [];
 
@@ -220,7 +240,7 @@ function masthead(report: CliRunReport, docket: Docket): string {
   return (
     '<header>' +
     `<div class="brand">${MARK}<span>variance</span></div>` +
-    headline(docket) +
+    headline(docket, status) +
     (report.intent === undefined ? '' : `<p class="intent">${text(report.intent)}</p>`) +
     `<div class="chips">${chips.join('')}</div>` +
     census(report, docket) +
@@ -236,8 +256,7 @@ function masthead(report: CliRunReport, docket: Docket): string {
  * word being looked for. `incomplete` outranks a cause because a run that failed
  * to observe subjects has no standing to lead with a finding.
  */
-function headline(docket: Docket): string {
-  const status = statusOf(docket);
+function headline(docket: Docket, status: Status): string {
   if (status === 'incomplete' && docket.reviewable === 0) {
     return '<h1 class="bad">incomplete</h1>';
   }
@@ -245,9 +264,7 @@ function headline(docket: Docket): string {
   const [first, ...rest] = docket.causes;
   const lead =
     first === undefined
-      ? docket.reviewable > 0
-        ? `${docket.reviewable} to review`
-        : `${docket.unstable.length} unstable`
+      ? counts(docket, status)[0]
       : `${text(first.label)}${first.named ? '' : '<span class="mark area">by area</span>'}`;
   return (
     `<h1>${lead}` +
@@ -382,9 +399,10 @@ function quiet(subject: string, verdict: string, anchor: string): string {
  * A token edit across forty stories is one decision, and the fingerprint is what
  * makes that a fact rather than an impression: same shape, position removed. The
  * number that matters is `settles` — how much of the review one command would
- * finish — and it is separate from `subjects` because everywhere else something
- * the shape does not name also moved, and accepting there would promote an
- * unreviewed difference alongside a reviewed one.
+ * finish — and it is separate from `subjects` because everywhere else `accept`
+ * would refuse the change, or accepting could promote an unreviewed difference
+ * alongside a reviewed one: something the shape does not name also moved, or the
+ * run did not record every region.
  */
 function clusters(changes: readonly Change[], ungrouped: readonly string[]): string {
   if (changes.length === 0 && ungrouped.length === 0) return '';
@@ -401,18 +419,23 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
           : `<code class="comp">${text(change.component)}</code>`) +
         (change.file === undefined ? '' : `<span class="file">${text(change.file)}</span>`) +
         `<span class="grow"></span>` +
-        `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects where this shape is the whole change, and a single decision settles them.">${settles}<em>/${touches}</em></span>` +
+        `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects a single decision settles: this shape is their whole change, and it can be accepted.">${settles}<em>/${touches}</em></span>` +
         '</div>' +
         `<div class="fp">${copy(change.fingerprint)}</div>` +
+        (settles === 0 ? `<p class="note">${settlesNone(change)}</p>` : '') +
         '<div class="cmds">' +
-        cmd(`variance accept --shape ${change.fingerprint}`) +
+        (settles === 0 ? '' : cmd(`variance accept --shape ${change.fingerprint}`)) +
         cmd(ignoreSnippet(change), 'ignore rule') +
         '</div>' +
         `<div class="subs">${change.subjects
           .map(
             (subject) =>
               `<a href="#s-${text(slug(subject))}"${
-                change.settles.includes(subject) ? '' : ' class="partial" title="Something this shape does not name also moved here, so --shape will not settle it."'
+                change.settles.includes(subject)
+                  ? ''
+                  : ` class="partial" title="--shape will not settle it: ${
+                      NOT_WHOLE[whyNot(change, subject)]
+                    }."`
               }><code>${text(subject)}</code></a>`,
           )
           .join('')}</div>` +
@@ -434,6 +457,24 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
     `<ol class="clusters">${rows}</ol>${orphans}`,
     'changed',
   );
+}
+
+/** Why a shape does not settle one subject it is in. */
+function whyNot(change: Change, subject: string): keyof typeof NOT_WHOLE {
+  if (change.refused.includes(subject)) return 'refused';
+  return change.cut.includes(subject) ? 'cut' : 'mixed';
+}
+
+/** What to do about a shape that settles none of its subjects, and why it settles none. */
+function settlesNone(change: Change): string {
+  const refused = change.refused.length;
+  if (refused === change.subjects.length) return `No subject here can be accepted: ${NOT_WHOLE.refused} in each.`;
+
+  const why = (['mixed', 'cut'] as const)
+    .filter((reason) => change[reason].length > 0)
+    .map((reason) => NOT_WHOLE[reason])
+    .join(', or ');
+  return `Accept each subject here by name${refused === 0 ? '' : `, except ${refused} where ${NOT_WHOLE.refused}`}: ${why}.`;
 }
 
 /** The rule as it would be pasted, from `docs/ignores.md`. Never invented here. */

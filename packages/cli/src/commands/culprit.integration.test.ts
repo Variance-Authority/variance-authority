@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN, EXIT_REVIEW } from '../exit.js';
@@ -16,6 +17,8 @@ const FILES = {
   [TOTAL]: "import { total } from '../src/total.mjs';\nif (total(2, 3) !== 5) process.exit(1);\n",
   [OTHER]: '',
 };
+/** A root config that declares no suites. */
+const NO_SUITES = { 'variance.config.json': '{}' };
 const note = (n: number) => ({ [`notes/${n}.md`]: String(n) });
 const failed = { file: TOTAL, name: 'adds', ended: 'failed', entered: ['src/total.mjs'] };
 const passed = { file: OTHER, name: 'stands', ended: 'passed' };
@@ -51,6 +54,47 @@ describe('variance culprit', () => {
       ran: expect.stringContaining('Ran 2 test files'),
     });
     expect(code).toBe(EXIT_CLEAN);
+  });
+
+  it('names the merge from the shards of a project that declares no suites', async () => {
+    const made = await history({ ...FILES, ...NO_SUITES }, [note(1), { 'src/total.mjs': sum('a - b') }, { [OTHER]: 'process.exit(1);\n' }]);
+    const { out, err, code } = await ask(made, [failed], { shard: [{ ...passed, ended: 'failed' }] });
+
+    expect(err).toBe('');
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(out).toContain(`commit: ${made.commits[3]!.slice(0, 12)} change 3\n`);
+    expect(code).toBe(EXIT_CLEAN);
+  });
+
+  it.each([['suites', {}], ['no suites', NO_SUITES]])('reads the records the run made, and none a restored cache left beside them, where the red commit declares %s', async (_, config) => {
+    const made = await history({ ...FILES, ...config }, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const { out, err, ran } = await ask(made, [failed], { leftover: [{ ...passed, ended: 'failed' }], casesOnly: true });
+
+    expect(err).toBe('run 9: passed over 2 records made at another commit\n');
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(ran).not.toContain(OTHER);
+  });
+
+  it.each([
+    ['suites', 'name no commit', {}, [{ ...passed, ended: 'failed' }]],
+    ['suites', 'cannot be read', {}, 'unreadable'],
+    ['no suites', 'name no commit', NO_SUITES, [{ ...passed, ended: 'failed' }]],
+    ['no suites', 'cannot be read', NO_SUITES, 'unreadable'],
+  ] as const)('reads the records the red commit declares %s for, and none beside them that %s', async (_, __, config, undeclared) => {
+    const made = await history({ ...FILES, ...config }, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    // The checkout may stand on a later commit that declares something else.
+    await writeFile(join(made.root, 'variance.config.json'), JSON.stringify({ suites: { retired: { kind: 'unit' } } }));
+    const { out, ran } = await ask(made, [failed], { uncommitted: true, undeclared });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(ran).not.toContain(OTHER);
+  });
+
+  it('reads a record made where git gave no commit', async () => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const { out } = await ask(made, [failed], { uncommitted: true });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
   });
 
   it('answers a run that still goes from the records it has', async () => {

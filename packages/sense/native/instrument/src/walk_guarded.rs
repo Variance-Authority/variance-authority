@@ -35,7 +35,7 @@ use oxc_syntax::scope::ScopeFlags;
 mod subject;
 // `member_path` is the addon's, through `native`.
 #[cfg_attr(not(feature = "addon"), allow(unused_imports))]
-pub use subject::{bare, call_of, callee_name, choice_of, comparison, literal, member_path, method_of, path_of, subject_call, subject_of, Subject};
+pub use subject::{bare, call_of, callee_name, choice_of, comparison, in_chain, literal, member_path, method_of, path_of, subject_call, subject_of, Subject};
 use subject::{property_path, Choice};
 
 /// Each local an object pattern binds one level below what it destructures, with that path as [`member_path`] spells
@@ -93,17 +93,16 @@ pub trait Tests<'a> {
     fn left(&mut self) {}
     /// A member written, deleted or updated.
     fn writes(&mut self, _member: &MemberExpression<'a>) {}
-    /// A method that changes an array's length, called on `object`.
-    fn mutating_call(&mut self, _object: &Expression<'a>, _length: bool) {}
+    /// The method a call names, called on `object`, whatever it does; `at` is where the text that names it ends.
+    fn calls(&mut self, _object: &Expression<'a>, _method: &str, _at: u32) {}
     /// What a `new` constructs, or a decorator: a member read there is the callee's, which nothing may stand in for,
     /// since `new f().C` and `@f().d` read another member than `new o.C` and `@o.d`.
     fn constructs(&mut self, _callee: (u32, u32)) {}
 }
 
-/// The methods that change the length of the array they are called on.
-const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
-/// The methods that move or replace the elements of the array they are called on and keep its length.
-const REORDERING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
+// What changes a collection in place, from `mutators.json`: `MUTATING` changes an array's length, `REORDERING`
+// moves or replaces its elements, `MAP_CHANGES` and `SET_CHANGES` are a `Map`'s and a `Set`'s.
+include!(concat!(env!("OUT_DIR"), "/mutators.rs"));
 
 /// The walk that tells a [`Tests`] where each test is.
 pub struct Sites<'t, T> {
@@ -337,7 +336,8 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
     }
 
     fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
-        if let Some(member) = it.as_member_expression() {
+        // `(o.p as T) = v` writes `o.p` too.
+        if let Some(member) = it.as_member_expression().or_else(|| bare(it.get_expression()?).as_member_expression()) {
             self.tests.writes(member);
         }
         walk::walk_simple_assignment_target(self, it);
@@ -348,9 +348,7 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
             self.optional(&it.callee, it.span.start);
         }
         if let Some((object, method)) = method_of(&it.callee) {
-            if MUTATING.contains(&method) || REORDERING.contains(&method) {
-                self.tests.mutating_call(object, MUTATING.contains(&method));
-            }
+            self.tests.calls(object, method, it.callee.span().end);
         }
         walk::walk_call_expression(self, it);
     }

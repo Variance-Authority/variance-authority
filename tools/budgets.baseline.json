@@ -404,7 +404,7 @@
     16
   ],
   "packages/cli/src/commands/carry.ts overview": [
-    27
+    25
   ],
   "packages/cli/src/commands/changed-since.test.ts block": [
     7
@@ -423,8 +423,7 @@
     15
   ],
   "packages/cli/src/commands/comment-blocks.ts docblock": [
-    16,
-    12
+    16
   ],
   "packages/cli/src/commands/comment-images.ts docblock": [
     12
@@ -618,9 +617,7 @@
     7
   ],
   "packages/cli/src/commands/report-html-subjects.ts docblock": [
-    18,
-    14,
-    11
+    14
   ],
   "packages/cli/src/commands/report-html.ts overview": [
     38
@@ -673,9 +670,6 @@
   ],
   "packages/cli/src/commands/runs-base.ts overview": [
     19
-  ],
-  "packages/cli/src/commands/select-command.ts overview": [
-    30
   ],
   "packages/cli/src/commands/select.ts block": [
     6
@@ -1494,9 +1488,6 @@
   "packages/mcp/src/tools/changelog.ts overview": [
     26
   ],
-  "packages/mcp/src/tools/changes.ts docblock": [
-    12
-  ],
   "packages/mcp/src/tools/composition.ts overview": [
     19
   ],
@@ -2093,12 +2084,10 @@
     21
   ],
   "packages/route-collector/src/index.ts block": [
-    9,
-    7,
-    6
+    9
   ],
   "packages/route-collector/src/index.ts docblock": [
-    20,
+    16,
     11
   ],
   "packages/route-collector/src/index.ts overview": [
@@ -2121,7 +2110,7 @@
     11
   ],
   "packages/route-collector/src/page-agent.ts block": [
-    9,
+    6,
     6
   ],
   "packages/route-collector/src/presentational.chromium.test.ts block": [
@@ -2326,15 +2315,6 @@
   ],
   "packages/sense/src/lock/lockfile.ts overview": [
     19
-  ],
-  "packages/sense/src/lock/pnpm.ts overview": [
-    16
-  ],
-  "packages/sense/src/lock/yaml.ts overview": [
-    16
-  ],
-  "packages/sense/src/lock/yarn.ts docblock": [
-    11
   ],
   "packages/sense/src/read.ts docblock": [
     14

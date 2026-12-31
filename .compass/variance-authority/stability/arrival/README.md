@@ -86,6 +86,9 @@ committing, and the fix is made where the markup is.
   gap between one fallback leaving and the next arriving is never photographed);
   `suspenseRefusal` turns a settlement into `string | undefined`, so a caller's
   use of it is one `if` and cannot decay into a log line.
+- `packages/core/src/format/arrival.ts` — `arrivalRefusal` holds the verdict,
+  pending against the declaration, once; `suspenseRefusal` and `frameworks` in
+  `packages/dom/src/framework.ts` both ask it.
 - `packages/react/src/hydration.ts` — `awaitHydration` finds every React root
   on, above (up to the `Document`), under and behind the subject's own fiber,
   and waits until React's record on each says it has committed: while a root
@@ -99,9 +102,12 @@ committing, and the fix is made where the markup is.
   at the hydration commit (`tap.hydration(root)`) with the markup it ends on.
   A page agent that is stopped while it waits on the wire is named by the
   requests still arriving (`stillArriving`, in `arrivals.ts`).
-  `packages/route-collector/src/read.ts` turns the settlement into the
-  warnings, and `packages/route-collector/src/page-agent-entry.ts` taps once
-  per document.
+  `packages/route-collector/src/page-agent-entry.ts` taps once per document.
+- `packages/react/src/adapter.ts` — `reactAdapter` words both settlements in
+  the page: hydration as a refusal or warnings, Suspense as whether content is
+  pending and why that must not be recorded as the other state. `frameworks` in
+  `packages/dom/src/framework.ts` holds it against the declaration. A driver
+  receives the sentence and never the settlement.
 - `packages/react/src/suspense.ts` — `boundariesUnder`, which reads a boundary's
   state off the committed fiber and distinguishes resolved, pending and
   dehydrated by traversal, with nothing installed.

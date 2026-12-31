@@ -3,8 +3,8 @@
 Approved images have to sit somewhere between runs, one per **subject** — the
 named UI state a baseline belongs to, such as a story or a test. Where they sit
 has no say in a verdict. It decides **who has the bytes when the next run
-starts**, and what that costs. This page is the reference for choosing while you
-set a project up.
+starts**, and what that costs. Already running the check? [Require it, add a second
+project, upgrade or remove it](#after-the-first-accepted-change).
 
 There are three answers and no default. Set `baselines.kind` explicitly.
 
@@ -14,10 +14,10 @@ There are three answers and no default. Set `baselines.kind` explicitly.
 | `lfs` | the same files, through the LFS filter | `git lfs install` | LFS storage and bandwidth |
 | `remote` | nothing in the repository | a deployment and a token | a network hop, and a run that cannot call it stops |
 
-`directory` can also use a root git ignores, which your CI keeps in its cache, so
-nothing lands in git history and a pull request goes red on a change and green
-on a tick: [the whole job](#the-whole-job) prints that workflow. [Who accepts a
-change](#who-accepts-a-change) compares all three by who approves.
+`directory` can also use a root git ignores, which your CI keeps in its cache:
+nothing lands in git history, and a tick accepts a change. [The whole
+job](#the-whole-job) prints that workflow, and [who accepts a
+change](#who-accepts-a-change) compares all three.
 
 ## Durable baselines
 
@@ -282,20 +282,29 @@ arrangements, and each puts the approval somewhere else:
 | baselines live in | config | a change is accepted by | the record of it is |
 |---|---|---|---|
 | the CI cache | `directory`, root ignored by git | a tick in the pull request's comment, a dispatch of the workflow with `accept`, and a push to `main` | the accepting run's log, which names who ticked; the run's page, which names who dispatched; and the push |
-| git | `directory` or `lfs`, root tracked | a commit on the pull request's branch, pushed by a dispatch with `accept` on that branch and reviewed with the code | the commit and the pull-request review |
+| git | `directory` or `lfs`, root tracked | a commit on the pull request's branch, pushed by a tick in the comment or by a dispatch with `accept` on that branch, and reviewed with the code | the commit and the pull-request review |
 | a review service | `remote` | an approval or a rejection per subject, on the service's page | the service's decisions |
 
 On GitHub, `Variance-Authority/action` runs any of the three, and the config's
 `baselines` section chooses. With the CI cache, the action accepts on the run a
 tick starts, and its `accept` input on a dispatch or a push to `main`. With git,
-its `commit-baselines` input pushes the accepted images to the pull request's
-branch on a `pull_request` event, or to the dispatched branch on a
-`workflow_dispatch`, and refuses any other run, such as a dispatch on a tag.
-The push needs a token whose push starts a workflow. With a review service, a
-`variance push` step after the action sends the run there. The
-[CLI reference](cli-reference.md#run-it-in-ci) has the step.
+the run that a tick or a dispatch starts pushes the accepted images to the pull
+request's branch. With a review service, a
+`variance push` step after the action sends the run there, as
+[A review service](#a-review-service) prints it.
+
+The action reads the report of `variance run`. Baselines that a Playwright test
+compares by itself, through `@variance-authority/playwright-test`, have no such
+report, so their pull request gets no comment and no box. [Review a change on a
+pull request](start-playwright.md#review-a-change-on-a-pull-request) says how
+those are accepted.
 
 ### The CI cache
+
+A pull request that changes a picture gets a red check and a comment with the
+pictures and a box that accepts them. To set that up, copy
+[the whole job](#the-whole-job). The rest of this part says how long the
+baselines last and what an accept does.
 
 The baseline root is ignored by git on purpose, and the CI job restores it from
 the runner's cache before every run, so the cache decides how long the baselines
@@ -310,28 +319,28 @@ you copy the job.
 A reviewer reads the report and ticks the box the comment carries under **To
 accept**, which the action's `tick-to-accept` input puts there. The tick runs the
 pull request's check again, and that run accepts every changed subject, compares
-again, and saves the baseline root into the pull request's own cache scope. A
+again, and saves the accepted baselines in a cache entry of the pull request's own. A
 subject that is still unstable, an observation that errored, or a subject that
 was not observed fails that second comparison even right after an accept. The
 check is then red and names it, and the accept is saved all the same, so one such
-subject costs no other subject its baseline. The pull request's later runs read
-that scope first, so they compare against what you accepted there even after
-`main` moves.
+subject costs no other subject its baseline. The pull request's later runs
+restore the newest baselines saved on `main`, then lay the accepted ones over
+them. A subject you accepted there compares against what you accepted, and every
+other subject against `main`.
 
 Only a reviewer with write access counts, and the accepting run's log names them.
 The box belongs to the head it was written for, so a push brings a new one, and a
 box ticked after a push accepts nothing. The tick arrives as an edit of the
 comment, outside the pull request's check, so it needs a second workflow, which
-the [action's README](https://github.com/Variance-Authority/action#accepting-with-a-tick)
-prints.
+[the whole job](#the-whole-job) prints.
 
 Merging is the second accept. A push to `main` accepts what `main` renders,
 whether the pull request's check was green, red, unfinished, or never run because
 the project is new: you judge a change on its pull request, and what you merge is
 what `main` draws. The push saves as the tick's run does, so a push whose
 second comparison fails is red and still records what `main` renders. Every
-pull request that holds no accept of its own compares against the newest store
-saved on `main`, including one that was already open when that push landed.
+pull request, including one that was already open when that push landed, compares
+against the newest store saved on `main`, except for the subjects accepted on it.
 
 A dispatch is the third. Run the workflow from the Actions tab with **accept**
 ticked, and it accepts what that branch renders into the branch's own cache
@@ -341,10 +350,10 @@ records what `main` renders without waiting for the next push.
 
 Nothing lands in git history, and approval is a tick rather than a review of a
 diff. A push after an accept does not dismiss a reviewer's approval of the pull
-request, and it does not need to: a push that changes a pixel turns the check red
-again. The store lasts as long as GitHub keeps the cache entry. GitHub removes
-an entry nothing has restored for seven days. The next pull request then has
-nothing to compare against, so its check goes red and says so. Dispatch the
+request, and it does not need to: a push that changes a pixel turns the check
+red again. The store lasts as long as GitHub keeps the cache entry. GitHub
+removes an entry nothing has restored for seven days. The next pull request then
+has nothing to compare against, so its check goes red and says so. Dispatch the
 workflow on `main` with **accept** ticked to record the store again, then re-run
 the check. A pull request from a fork runs with a read-only token, so it gets no
 comment and no box: its change is accepted by the push to `main` after the
@@ -352,11 +361,25 @@ merge, and a required `variance` check that is red blocks that merge.
 
 #### The whole job
 
-This job goes red on a change, green once a reviewer ticks the box, and compares
-the next push again. It needs three things in place first. The config you
-already run keeps its `subjects`, and sets these two keys. `carry` names who
-keeps the root between jobs, and `actions-cache` is the runner's cache, which the
-action restores before the run and saves after an accept:
+A pull request that changes a picture gets a red check and one comment. The
+comment shows the leading change before and after, links the full report with
+every image, and ends with a box. A reviewer ticks the box, and the check runs
+again and goes green. The next push is compared again.
+
+You add three workflow files and set `retention` and `carry` in the config. Leave
+a file or `carry` out and a reviewer loses a part of that:
+
+| You add | Without it |
+|---|---|
+| `variance.yml` | nothing compares and nothing comments |
+| `variance-tick.yml` | the box is in the comment, and ticking it does nothing |
+| `variance-images.yml` | the pictures of closed pull requests stay in the repository |
+| `carry` in the config | an accept is not kept for the next run |
+
+The config you already run keeps its `subjects`, and sets these two keys.
+`carry` names who keeps the root between jobs, and `actions-cache` is the
+runner's cache, which the action restores before the run and saves after an
+accept:
 
 ```json
 "retention": "durable",
@@ -372,11 +395,8 @@ Git ignores the root, on purpose here, since the cache holds it:
 Git keeps tracking a root you already committed, and every checkout then restores
 those files, so run `git rm -r --cached .variance` once.
 
-And the repository has the tick workflow, from
-[the action's README](https://github.com/Variance-Authority/action#accepting-with-a-tick),
-which runs this job again when a reviewer ticks the box.
-
-Then the workflow, as `.github/workflows/variance.yml` in your repository:
+The first workflow compares and comments. Save it as
+`.github/workflows/variance.yml`:
 
 ```yaml
 name: variance
@@ -394,7 +414,7 @@ on:
         default: false
 
 permissions:
-  contents: read # the checkout: a declared block sets the rest to none
+  contents: write # the checkout, and the pictures in the comment
   pull-requests: write # the comment
 
 jobs:
@@ -406,6 +426,9 @@ jobs:
     runs-on: ubuntu-24.04 # a pinned image: the runner paints the baselines
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the action reads the base branch's config, and cannot fetch it without the token
+          persist-credentials: false # git keeps no token for the install and the build
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -419,29 +442,40 @@ jobs:
           config: variance.config.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           report-page: true # the report the comment links to, images included
+          image-ref-prefix: refs/variance/project # the pictures in the comment
           accept: "${{ github.event_name == 'push' || inputs.accept }}"
           tick-to-accept: 'true'
           to-accept: 'check the report, then tick the box below'
 ```
 
-`report-page` uploads the report as an artifact of the run, so a reviewer opens it
-from the comment before ticking the box. The images are pixels of your product,
-and they stay for your artifact retention period.
+The second runs that job again when a reviewer ticks the box. Save it as
+`.github/workflows/variance-tick.yml`. GitHub runs it from the default branch
+only, so the box starts to work once this file is merged:
 
-`accept` is on for a push to `main` and for a dispatch with **accept** ticked. On
-a pull request's own runs it is off, and the tick accepts: the run it starts
-reads the tick and accepts as `accept` would. Keep `accept` off every other run.
-A run that accepts on every push promotes the regression the check was added to
-catch.
+```yaml
+name: variance tick
+on:
+  issue_comment:
+    types: [edited]
 
-To show the leading change's before and after on the comment's first screen as
-well, give the action `image-ref-prefix: refs/variance/project` and the job
-`contents: write`. That write reaches every step of the job, the install and the
-build included: a pull request from a branch of this repository runs its own
-code with it, while a fork's pull request gets a read-only token. The action
-pushes the pictures to a ref per project and branch, outside `refs/heads/`, and
-they stay there until a second workflow deletes them when the pull request
-closes, merged or not:
+permissions:
+  actions: write # the rerun
+  pull-requests: write # the name, in the comment
+
+jobs:
+  tick:
+    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.sender.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: variance-tick-${{ github.event.comment.id }}
+      cancel-in-progress: false
+    steps:
+      - uses: Variance-Authority/action/tick@v1
+```
+
+The third deletes a pull request's pictures when it closes, merged or not. Save it
+as `variance-images.yml` beside the other two:
 
 ```yaml
 name: variance images
@@ -464,14 +498,39 @@ jobs:
 It deletes every project's ref for the closed branch and no other branch's. A
 fork's pull request is skipped with a line, since its run could push nothing.
 
+To see it work, merge the three files, wait for the run on `main` to finish, then
+open a pull request that changes one color. Expect a red `variance` check and a
+comment with the picture before and after, the report link and the box.
+
+`report-page` uploads the report as an artifact of the run, so a reviewer opens it
+from the comment before ticking the box. The images are pixels of your product,
+and they stay for your artifact retention period.
+
+`image-ref-prefix` puts the leading change's before and after in the comment. Use
+`refs/variance/project` as written: the action adds your project's name and the
+branch to it. The refs are outside `refs/heads/`, so a clone does not fetch
+them. Anyone who can read the repository can read them.
+The push needs `contents: write`, and a job's permissions cover every step in it,
+the install and the build included: a pull request from a branch of this
+repository runs its own code there, while a fork's pull request gets a read-only
+token. If your install or build must not run beside a write token, set
+`contents: read` and leave out `image-ref-prefix` and the third workflow. The
+comment then has the report link and the box, and no pictures.
+
+`accept` is on for a push to `main` and for a dispatch with **accept** ticked. On
+a pull request's own runs it is off, and the tick accepts: the run it starts
+reads the tick and accepts as `accept` would. Keep `accept` off every other run.
+A run that accepts on every push promotes the regression the check was added to
+catch.
+
 The group is the ref, so one pull request's runs, or `main`'s, go one at a time
 and two never write the comment or the store at once. On a pull request, a push
 cancels the run still going for the commit before it: its report is of a head
 nobody reviews, and its box would accept nothing. A run the tick started is
 cancelled the same way, and the push brings a new box. On `main` a running push
 finishes, so each one records what `main` renders. A run that is still waiting
-gives way to a newer one in its group, as GitHub does for every group, and on
-`main` that newer run accepts as well.
+gives way to a newer one in its group, as GitHub does for every group. On `main` a
+newer push accepts as well, and a dispatch accepts only with **accept** ticked.
 
 A [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
 waits for the required check, `variance` here, on its own commit, and only
@@ -496,8 +555,8 @@ Once it merges, the push to `main` records a store. A pull request checked befor
 that push finishes is red: re-run it after. A pull request into any other branch
 gets a warning instead, because that branch may never have recorded a store.
 
-For a [served route](start-routes.md), replace `npm run build-storybook` with the
-step that builds or starts what the collector reads.
+For a [served route](start-routes.md#run-it-in-ci), replace `npm run
+build-storybook` with the step that builds or starts what the collector reads.
 
 #### Keep the cache out of your release
 
@@ -563,16 +622,21 @@ Subjects then report `new` until the next push to `main` records the store.
 
 ### Git
 
-The root is tracked, as plain files or through git-LFS. Accepting is a commit.
-A reviewer runs the workflow from the Actions tab on the pull request's branch,
-with **accept** ticked. That run accepts every changed subject and pushes the
-images to the branch as `github-actions[bot]`. The images are then in the pull
-request's diff beside the change that caused them, and the merge takes them to
-`main` with the code. Never dispatch it with **accept** on `main`: that run
-would push the images to `main` itself.
+The root is tracked, as plain files or through git-LFS. A pull request that
+changes a picture gets a red check, and a comment with the pictures and a box
+that accepts them. Accepting is a commit. A reviewer ticks the box, or runs the
+workflow from the Actions tab on the pull request's branch with **accept**
+ticked. Either run accepts every changed subject and pushes the images to the
+branch as `github-actions[bot]`. After a tick, the commit message names who
+ticked. The images are then in the pull request's diff beside the change that
+caused them, and the merge takes them to `main` with the code. Never dispatch it
+with **accept** on `main`: that run would push the images to `main` itself.
 
-The job is [the whole job](#the-whole-job) with a write token, the pull request's
-branch checked out, and the action's commit in place of `accept` and the tick:
+To set it up, save the `VARIANCE_PUSH_TOKEN` secret [described
+below](#what-git-needs-from-the-repository), then copy the three workflow files of
+[the whole job](#the-whole-job). In the config, set `retention` as it does and
+leave `carry` out. Skip its `.gitignore` step, since the root stays tracked. In
+`variance.yml`, use these permissions:
 
 ```yaml
 permissions:
@@ -580,7 +644,8 @@ permissions:
   pull-requests: write # the comment
 ```
 
-and in the job's steps:
+and these two steps in place of its checkout and its Variance step. A tick's run
+commits by itself, and `commit-baselines` is for the dispatch:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -592,9 +657,12 @@ and in the job's steps:
   with:
     config: variance.config.json
     github-token: ${{ secrets.GITHUB_TOKEN }}
+    report-page: true # the report the comment links to, images included
+    image-ref-prefix: refs/variance/project # the pictures in the comment
     commit-baselines: "${{ inputs.accept }}"
     exit-zero-on-changes: "${{ github.event_name == 'push' }}"
-    to-accept: 'run the **variance** workflow on this branch with **accept** ticked'
+    tick-to-accept: 'true'
+    to-accept: 'check the report, then tick the box below'
 ```
 
 `contents: write` reaches every step of the job, the install and the build
@@ -603,13 +671,17 @@ action's push: `VARIANCE_PUSH_TOKEN` when it is set, whose push starts
 workflows. A pull request from a branch of this repository runs its own code
 with both, while a fork's pull request gets no secrets and a read-only token.
 
-The box accepts into the CI cache, so a committed store leaves `tick-to-accept`
-off.
+To accept by the dispatch alone, leave out `tick-to-accept` and
+`variance-tick.yml`, and set `to-accept` to
+`'run the **variance** workflow on this branch with **accept** ticked'`.
+
+A tick commits nothing when the branch has a commit newer than the comment.
+Tick the box in the comment on the newer commit.
 
 Merging accepts the images the pull request committed, whatever its check said.
 A push to `main` compares what `main` renders against them, and names a
 difference as a warning rather than failing on it: `main` has no branch to
-commit new images to, so the next pull request's dispatch commits them. It goes
+commit new images to, so the next pull request commits them when its reviewer accepts. It goes
 red only where it could not observe a subject.
 
 The approval is the pull-request review you already require. Whether the bot's
@@ -618,7 +690,7 @@ here: turn on *Dismiss stale pull request approvals when new commits are
 pushed*, and name the baseline root in `CODEOWNERS` when one team approves
 images.
 
-Three things this needs from the repository:
+#### What git needs from the repository
 
 - **A token whose push starts a workflow.** A push made with `GITHUB_TOKEN`
   starts none, so the commit with the accepted images gets no check, and a rule
@@ -651,11 +723,225 @@ image the baseline in the service, so the next run compares against it. Nothing
 in git or in the CI cache changes, and neither a tick nor a dispatch accepts
 there.
 
+The job is [the whole job](#the-whole-job) without `accept`, its checkbox on the
+dispatch, `tick-to-accept` and `variance-tick.yml`, and with one permission and
+one step more. Provisioning [the deployment](tribunal-reference.md) prints the
+config's `baselines` and `review` blocks and that permission:
+
+```yaml
+permissions:
+  contents: write # the checkout, and the pictures in the comment
+  pull-requests: write # the comment
+  id-token: write # the token the service knows this workflow by
+```
+
+and in the job's steps:
+
+```yaml
+- id: variance
+  uses: Variance-Authority/action@v1
+  with:
+    config: variance.config.json
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    report-page: true # the report the comment links to, images included
+    image-ref-prefix: refs/variance/project # the pictures in the comment
+    to-accept: 'approve or reject each subject on https://variance.example.com, then re-run this check' # your deployment's address
+- if: >-
+    ${{ !cancelled() && steps.variance.outcome != 'skipped' &&
+    (steps.variance.outputs.exit-code == '0' || steps.variance.outputs.exit-code == '1') }}
+  env:
+    BRANCH: ${{ github.head_ref || github.ref_name }} # untrusted text, so the shell reads it from here
+  run: npx --no-install variance push --config variance.config.json --branch "$BRANCH"
+```
+
+A run that finds a change fails its step, so the condition is what sends the
+builds that need a decision. It names `skipped` because an install that failed
+skips the action, and a skipped step's output is null, which GitHub compares
+equal to `'0'`.
+
 The service keeps the decisions: who approved which subject and when, each
 rejection, and every subject's history across builds. The check does not run
 again on its own after a decision. Re-run it, and the pull request goes green
 once every change in it is approved. A pull request from a fork runs with no
-secrets, so it has no ingest token and its runs are not sent.
+secrets and no token of its own, so it can neither read the baselines nor send a
+run: its check is red with exit `2` whatever it changed.
+
+## After the first accepted change
+
+The check has gone red once and green once. These four tasks come after that. The
+workflows shown keep baselines in the CI cache, as [the whole job](#the-whole-job)
+does. Where [git](#git) or [a review service](#a-review-service) needs something
+else, the task says so.
+
+### Make the check required
+
+Start with a check that reports and blocks nobody. If yours already goes red only
+when somebody changed a picture, go straight to the branch rule, step 2 below.
+Otherwise add one input to the action's step in `variance.yml`:
+
+```yaml
+exit-zero-on-changes: 'true'
+```
+
+A pull request that changes a picture still gets the comment, the pictures, the
+report and the box, and the check passes with a warning. A subject the run could
+not observe [still fails it](gates.md#the-gate).
+
+Read the comments for a while. When a comment shows a picture that the pull
+request did not change, find [what differs between the runs](flakiness.md) before
+you go on. Once every picture shown is one somebody changed:
+
+1. Merge a pull request that deletes the input. A changed picture now fails the
+   check.
+2. In the repository's settings, open the branch rule or ruleset for `main`, turn
+   on *Require status checks to pass*, and add `variance`. That is the job's name,
+   and GitHub offers it once the job has passed within the last seven days.
+
+To stop blocking for a while, add the input again. The rule can stay as it is.
+
+The [git](#git) job already has this input, with an expression that keeps a push to
+`main` from failing. There, change the value to `'true'`, and in step 1 put the
+expression back instead of deleting the input.
+
+**Before you require the check, decide what happens to pull requests from forks.**
+Their runs have a read-only token and no secrets:
+
+- **The CI cache.** There is no box, so a changed picture cannot be accepted before
+  the merge, and the required check stays red. A fork that changes no picture
+  passes.
+- **Git.** Somebody commits the new baselines by hand.
+- **A review service.** The run cannot read the baselines, so every pull request
+  from a fork is red, and the input above does not help. Do not require the check
+  if you merge pull requests from forks.
+
+### Check two projects
+
+One config is one project: its own subjects, baselines, comment and box. For a
+second Storybook or a second app, copy the config, `retention` and `baselines`
+included, into the second app's own directory. Then give the copy a `project` name
+of its own and point it at the second app. Without `carry`, the copy's accepted
+baselines are not kept for the next run.
+
+Do not put the two configs in one directory. A relative `baselines.root` starts from
+the config's directory and does not include the project name, so both projects
+would write to one folder, and a subject they both name would get the wrong
+baseline. An absolute `baselines.root` must differ between the two for the same
+reason.
+
+Leave the first config's name and place as they are: the cache keeps
+baselines under that name and path, and after a change to either, every subject is
+`new` until `main` records it again.
+
+Then give the second config a job of its own in `variance.yml`. Copy the `variance`
+job, paste it below the first under a new name, and change three things:
+
+```yaml
+  variance-admin: # 1. its own name
+    if: github.event_name != 'merge_group'
+    concurrency:
+      group: variance-admin-${{ github.ref }} # 2. its own group, or one job cancels the other
+      cancel-in-progress: "${{ github.event_name == 'pull_request' }}"
+```
+
+and, in the copied job's steps, 3. the build and the config it reads:
+
+```yaml
+      - run: npm run build-storybook --workspace apps/admin
+      - uses: Variance-Authority/action@v1
+        with:
+          config: apps/admin/variance.config.json
+```
+
+Every other line of the action's step stays as copied. A pull request gets one
+comment for each project, and a tick accepts only the project in its comment. The
+other two workflows stay as they are. If the check is required, add
+`variance-admin` to the branch rule beside `variance`.
+
+With [a review service](#a-review-service), give `variance push` the second config
+as well. With [git](#git), both jobs of one dispatch push to the same branch, so
+when both projects changed, GitHub refuses the later push and that job fails.
+Dispatch the workflow again to accept the second project.
+
+### Upgrade the CLI or the browser
+
+Upgrade every `@variance-authority/*` package together, or Playwright, in a pull
+request that changes nothing else. The action needs no upgrade: `@v1` follows its
+releases. A new browser can draw the same page a little differently. The run
+compares each subject with the baseline the old version painted, and names what
+is different, such as the browser version, as the cause of each change it finds. An
+upgrade of the CLI that alters nothing about how pages are painted names nothing.
+
+Review that pull request as you would any other, then tick the box in each
+project's comment. If nothing changed there is no box and the check is green.
+Either way, merge it: if the upgrade altered how pages are painted, the push to
+`main` records every baseline again, the unchanged ones included.
+
+With baselines in [git](#git), dispatch the workflow with **accept** ticked on the
+pull request's branch instead, even when the check is green. With
+[a review service](#a-review-service), approve the changes on its review page and
+rerun the check.
+
+Pull requests that were open before the merge keep the result they have:
+
+- **The next push** compares with the new version, because GitHub tests the pull
+  request merged into `main`. The [git](#git) job checks out the branch itself, so
+  there the old version stays until you update the branch from `main`.
+- **A rerun of an old run** uses the old commit and so the old version, and can go
+  red on what the upgrade changed. Push, or update the branch, instead.
+- **A pull request that already accepted a change** compares with the baselines
+  it accepted under the old version. It can go red on its next push, with the
+  upgrade named as the cause, and is ticked again.
+
+### Remove it
+
+These steps remove everything, the [coverage review](review-coverage.md) included:
+it uses the same packages, config and cache. Remove the required checks first.
+While a rule waits for a check that no workflow reports, nothing merges.
+
+1. In the branch rule or ruleset for `main`, delete `variance`, the job of any
+   other project, and the coverage review's `review` from the required checks.
+2. Merge a pull request that deletes what you added to the repository:
+   - `variance.yml`, `variance-tick.yml` and `variance-images.yml`, and the
+     coverage review's workflow with its badge in your README;
+   - each `variance.config.json`, and any collector module it names;
+   - the `@variance-authority/*` packages, and the calls and plugins your tests
+     import from them;
+   - the baselines, if they are committed. When `baselines.root` is a folder of
+     their own, delete that folder. When it holds anything else, as a root of `.`
+     does, delete only the images your `path` template names and the `.json` file
+     beside each. In that root's `.gitattributes`, delete only the lines for
+     baseline images, and delete the file only if no other line is left;
+   - the `.variance` lines in `.gitignore`;
+   - [the agent skills](agent-cli.md) and the `.mcp.json` entry, if you added them.
+3. Update the open pull requests from `main`, since a run of the old workflow saves
+   its cache again. Then delete what the runs left on GitHub. The first command
+   deletes the pictures and anything a [share](sharing.md) stored in the
+   repository, and the second up to 1000 of the cached baselines and records. Run the
+   second until it deletes nothing more:
+
+   ```bash
+   git ls-remote origin 'refs/variance/*' | cut -f2 | xargs git push origin --delete
+   ```
+
+   ```bash
+   gh cache list --key variance- --limit 1000 --json id --jq '.[].id' | xargs -n1 gh cache delete
+   ```
+
+   If you turned the coverage badge on, delete its ref too, with your default branch
+   in place of `main`:
+
+   ```bash
+   git push origin --delete refs/badge/main
+   ```
+
+4. Delete the `VARIANCE_PUSH_TOKEN` secret, if you made one, and revoke the token.
+5. On each machine, delete `.variance/` and [the cache](cache.md), which is
+   `node_modules/.cache/variance-authority` unless you moved it.
+
+Report pages expire with your artifact retention period, and comments stay on
+their pull requests. Committed images stay in the git history, and in LFS storage
+if you used it. A [review service](#a-review-service) is a deployment of its own, and
+removing the check leaves it running.
 
 ## What does not belong in the tracked root
 

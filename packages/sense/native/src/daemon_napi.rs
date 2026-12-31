@@ -4,12 +4,20 @@
 // compass: variance-authority.reach.source-index
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use napi::bindgen_prelude::AsyncTask;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
+use crate::cli::daemon::{hold, questions, runs, Kind};
 use crate::off_thread::{off_thread_on_libuv, OffThread};
+
+/// The folder a list of ignore rules or attributes at `path` is about, empty at the top; `null` for any other file.
+#[napi]
+pub fn ruled_folder(path: String) -> Option<String> {
+    crate::git::worktree_moved::ruled(path.as_bytes()).map(|dir| String::from_utf8_lossy(dir).into_owned())
+}
 
 /// How a wait for the daemon ended.
 #[napi(object)]
@@ -26,7 +34,7 @@ pub struct DaemonWait {
 #[napi(ts_return_type = "Promise<DaemonWait>")]
 pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
     off_thread_on_libuv(move || {
-        let kept = crate::cli::daemon::caught_up(Path::new(&index));
+        let kept = crate::cli::daemon::caught_up(Path::new(&index), Kind::Index);
         let caught_up = kept.as_ref().map(Result::is_ok);
         let why = kept.and_then(Result::err);
         Ok(DaemonWait { caught_up, said: why.as_deref().map(crate::cli::daemon::said), why })
@@ -46,14 +54,24 @@ pub struct DaemonPlaces {
     pub hold: String,
     /// The file it holds locked for questions to find.
     pub runs: String,
-    /// The folder questions leave their files in.
+    /// The folder questions for the index leave their files in.
     pub questions: String,
+    /// The folder questions for the index without its follow-ups leave theirs in.
+    pub sources: String,
+    /// The folder questions for the changed files leave theirs in.
+    pub selections: String,
 }
 
 /// Where the daemon of the index at `index` keeps its files.
 #[napi]
 pub fn daemon_places(index: String) -> DaemonPlaces {
-    DaemonPlaces { hold: crate::cli::daemon::hold(&index), runs: crate::cli::daemon::runs(&index), questions: crate::cli::daemon::questions(&index) }
+    DaemonPlaces {
+        hold: hold(&index),
+        runs: runs(&index),
+        questions: questions(&index, Kind::Index),
+        sources: questions(&index, Kind::Source),
+        selections: questions(&index, Kind::Selection),
+    }
 }
 
 /// Tell questions that a daemon keeps the index at `index`, until released or this process ends. Only the one that holds
@@ -106,13 +124,68 @@ pub fn index_reads(root: String, index: String, paths: Option<Vec<String>>) -> A
     off_thread_on_libuv(move || Ok(paths.is_none_or(|paths| crate::index_reads::any(&root, &index, &paths))))
 }
 
+/// Whether any of `paths`, relative to the top of the checkout at `root`, lies in a repository inside it or beyond a link.
+///
+/// bound: the paths heard between two looks of `variance daemon`, and those the last answer named
+#[napi(ts_return_type = "Promise<boolean>")]
+pub fn beyond_checkout(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool>> {
+    off_thread_on_libuv(move || Ok(crate::git::worktree_moved::beyond(Path::new(&root), &paths)))
+}
+
+/// How every file git tracks in a checkout looked when it was last seen.
+#[napi]
+pub struct FilesSeen(Arc<Mutex<crate::files_seen::FilesSeen>>);
+
+#[napi]
+impl FilesSeen {
+    #[napi(constructor)]
+    pub fn new(root: String) -> FilesSeen {
+        FilesSeen(Arc::new(Mutex::new(crate::files_seen::FilesSeen::new(root.into()))))
+    }
+
+    /// `paths`, relative to the checkout, are seen as they look now; without them, every file git tracks. Of `paths`,
+    /// those that were seen before and moved since are returned.
+    ///
+    /// bound: the paths heard between two looks of `variance daemon`, and those the last answer named
+    #[napi(ts_return_type = "Promise<string[]>")]
+    pub fn saw(&self, paths: Option<Vec<String>>) -> AsyncTask<OffThread<Vec<String>>> {
+        let files = self.0.clone();
+        off_thread_on_libuv(move || {
+            let mut files = files.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(match paths {
+                Some(paths) => files.saw(paths),
+                None => { files.all(); Vec::new() }
+            })
+        })
+    }
+
+    /// Of the tracked files and `known`, those that moved since they were seen; `null` until all were seen once.
+    ///
+    /// bound: `known` is what the last answer named
+    #[napi(ts_return_type = "Promise<string[] | null>")]
+    pub fn moved(&self, known: Vec<String>) -> AsyncTask<OffThread<Option<Vec<String>>>> {
+        let files = self.0.clone();
+        off_thread_on_libuv(move || Ok(files.lock().unwrap_or_else(PoisonError::into_inner).moved(known)))
+    }
+}
+
+/// A question left beside an index.
+#[napi(object, object_from_js = false)]
+pub struct Question {
+    /// What it waits for: the index and what follows it, the source index alone, or the list of changed files.
+    #[napi(ts_type = "'index' | 'source' | 'selection'")]
+    pub kind: String,
+    /// The file it left in the folder of its kind.
+    pub name: String,
+}
+
 /// What the system told of a checkout since the last time.
 #[napi(object, object_from_js = false)]
 pub struct TreeTold {
     /// The files that moved, relative to the checkout; absent when nobody can say which.
     pub files: Option<Vec<String>>,
     /// The questions left after they moved.
-    pub asked: Vec<String>,
+    pub asked: Vec<Question>,
     /// Why the checkout is not watched, the first time.
     pub said: Option<String>,
 }
@@ -153,9 +226,10 @@ pub fn watch_questions(index: String, tell: Tell) -> AsyncTask<OffThread<TreeWat
 type Tell = ThreadsafeFunction<TreeTold, (), TreeTold, napi::Status, false>;
 
 fn open(root: Option<&Path>, index: &str, tell: Tell) -> napi::Result<TreeWatch> {
-    let questions = crate::cli::daemon::questions(index);
-    crate::tree_watch::TreeWatch::open(root, Path::new(&questions), move |told| {
-        tell.call(TreeTold { files: told.files, asked: told.asked, said: told.said }, ThreadsafeFunctionCallMode::NonBlocking);
+    let folders = Kind::ALL.map(|kind| (kind, questions(index, kind).into()));
+    crate::tree_watch::TreeWatch::open(root, &folders, move |told| {
+        let asked = told.asked.into_iter().map(|(kind, name)| Question { kind: kind.name().to_owned(), name }).collect();
+        tell.call(TreeTold { files: told.files, asked, said: told.said }, ThreadsafeFunctionCallMode::NonBlocking);
     })
     .map(|watch| TreeWatch(Some(watch)))
     .map_err(napi::Error::from_reason)
@@ -194,15 +268,22 @@ mod watched {
     use crate::watchman::{self, Since, Watch};
 
     pub(super) fn moved(root: &str, index: &str, since: Option<String>) -> Option<WatchmanMoved> {
+        if since.is_none() {
+            watchman::ask_again(&watchman::kept(index));
+        }
         let watch = watch(root, index)?;
         match since {
             None => Some(WatchmanMoved { clock: watch.clock, files: None }),
-            Some(since) => Some(told(watch, since, watchman::seen)),
+            Some(since) => Some(told(watch, since, |watch| watchman::seen(watch, own(root, index).as_deref(), 0))),
         }
     }
 
     pub(super) fn settled(root: &str, index: &str, since: String) -> Option<WatchmanMoved> {
-        Some(told(watch(root, index)?, since, |watch| watchman::since(watch, &[])))
+        Some(told(watch(root, index)?, since, |watch| watchman::seen(watch, own(root, index).as_deref(), watchman::SETTLED)))
+    }
+
+    fn own(root: &str, index: &str) -> Option<String> {
+        crate::index_reads::own(Path::new(root), Path::new(index)).map(|folder| folder.to_string_lossy().into_owned())
     }
 
     fn watch(root: &str, index: &str) -> Option<Watch> {

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createCallSiteResolver, overlaySourceIndex } from '@variance-authority/core/attribute';
 import { recipeToDrive, type Recipe } from '@variance-authority/core/format';
-import { createDeclarationReader, fetchModules } from '@variance-authority/playwright';
+import { createDeclarationReader, fetchModules, unserved } from '@variance-authority/playwright';
 import { createStoryRecorder } from './execution.js';
 import { harnessPage, readParameters } from '@variance-authority/storybook';
 import { realize, storyIdOf } from './parameters.js';
@@ -213,9 +213,16 @@ export function storybookCollector(
           }),
     };
 
+    // Only an address the operator gave: a refusal from the server this
+    // collector started is this collector's defect.
+    const openStanding = async (): Promise<World> =>
+      openWorld(recipe).catch((error: unknown) => {
+        throw (options.baseUrl === undefined ? undefined : unserved(recipe.harness.url, 'Storybook', error)) ?? error;
+      });
+
     let world: World;
     try {
-      world = await openWorld(recipe);
+      world = await openStanding();
     } catch (error) {
       await served?.close();
       throw error;
@@ -353,7 +360,7 @@ export function storybookCollector(
        * is closed once, by this collector.
        */
       async openWorker(): Promise<Collector> {
-        const lane = await openWorld(recipe);
+        const lane = await openStanding();
         const declaredHere = createDeclarationReader(lane.page);
         return {
           plan: async () => collector.plan(),

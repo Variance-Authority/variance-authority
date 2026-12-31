@@ -20,7 +20,7 @@ export const EXAMPLES: readonly Example[] = [
   { repository: "example-static-site", summary: "visual review of a built static site" },
   { repository: "example-divergence", summary: "one input rendered two ways, and where the renderings part" },
   { repository: "example-history", summary: "what a design token has drifted to across many approved reviews" },
-  { repository: "example-tribunal", summary: "a storefront read twice and reviewed once in the review console" },
+  { repository: "example-tribunal", summary: "visual review of a storefront's pages and stories in one run, with a review console to deploy" },
   { repository: "example-workers", summary: "test selection across Cloudflare Workers, joined by a Sentry trace" },
   { repository: "example-tester-army", summary: "end-to-end tests with coverage-based test selection, on a local model" },
 ];

@@ -13,9 +13,13 @@ it, under the **profile** the host declares it is capable of.
 
 ## Inputs and outputs
 
-In: an element, a viewport, an engine identity, and three optional framework
-readers — the owner chain, the wiring, and the held state — injected rather than
-imported, so extraction carries no framework dependency.
+In: an element, a viewport, an engine identity, and the optional readers of a
+**framework adapter** — the portals, the owner chain, the wiring, and the held
+state — injected rather than imported, so extraction carries no framework
+dependency. The adapter also says when its framework has mounted and settled,
+and why a subject that has not must be refused. Several adapters are read as
+one, and a page none recognises is still read in full: only the cause of a
+change is missing.
 
 Out: a raw capture — the tree, including the `::before` and `::after` boxes CSS
 generates inside an element, its accessible meanings, the rules that apply to

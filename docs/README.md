@@ -62,6 +62,15 @@ application, or a rendered state to compare an interface.
   old tests on the new code with [`variance janus`](janus.md).
 - [Find out why a test failed or hangs](path-test-failure.md).
 - [Review a visual change](path-visual-review.md) with your existing harness.
+- [Set up visual review in CI](placement.md#who-accepts-a-change), so a reviewer
+  can accept a red check. Two example repositories show a smaller visual review
+  setup than the one that page prints.
+  [One renders a Storybook](https://github.com/Variance-Authority/example-storybook),
+  keeps its baselines in the CI cache, and is set up for a reviewer to accept by
+  ticking a box in the pull request's comment.
+  [The other renders built HTML pages](https://github.com/Variance-Authority/example-static-site)
+  and commits its baselines through git-LFS. There, a reviewer accepts by running
+  the workflow with **accept** ticked.
 
 <a id="start-from-the-tools-you-already-use"></a>
 

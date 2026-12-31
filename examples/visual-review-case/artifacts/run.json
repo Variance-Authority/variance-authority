@@ -1,6 +1,6 @@
 {
   "runVersion": 1,
-  "at": "2026-11-20T10:45:49.960Z",
+  "at": "2026-12-31T02:05:17.790Z",
   "identity": {
     "renderer": "playwright-chromium",
     "engine": "chromium@156.0.8078.4",
@@ -48,7 +48,14 @@
             "geometry"
           ],
           "cause": true,
-          "presence": "added"
+          "presence": "added",
+          "elements": [
+            {
+              "presence": "added",
+              "kind": "paragraph",
+              "label": "Prices change on 1 March."
+            }
+          ]
         },
         {
           "component": "PlanCard",
@@ -179,11 +186,11 @@
         "reproduced": true,
         "because": "not re-run alone: collector has no `collectAlone`"
       },
-      "costMs": 123.98416600000002,
+      "costMs": 351.89691700000003,
       "steps": [
         {
           "step": "compose",
-          "ms": 3.4
+          "ms": 4.2
         },
         {
           "step": "inspect",
@@ -191,15 +198,55 @@
         },
         {
           "step": "settle",
-          "ms": 0.9
+          "ms": 1
         },
         {
           "step": "baseline",
-          "ms": 0.7
+          "ms": 0.6
         },
         {
           "step": "cache.get",
-          "ms": 0.5
+          "ms": 0.2
+        },
+        {
+          "step": "render.lease",
+          "ms": 53.4
+        },
+        {
+          "step": "render.load",
+          "ms": 3.8
+        },
+        {
+          "step": "render.hold",
+          "ms": 4.7
+        },
+        {
+          "step": "render.no-focus",
+          "ms": 5.7
+        },
+        {
+          "step": "render.wait-for-fonts",
+          "ms": 0.9
+        },
+        {
+          "step": "render.wait-for-images",
+          "ms": 1.3
+        },
+        {
+          "step": "render.fonts",
+          "ms": 2.8
+        },
+        {
+          "step": "render.screenshot",
+          "ms": 34.4
+        },
+        {
+          "step": "render.frame",
+          "ms": 14.9
+        },
+        {
+          "step": "cache.put",
+          "ms": 23.5
         },
         {
           "step": "decode",
@@ -207,45 +254,51 @@
         },
         {
           "step": "compare",
-          "ms": 10.8
+          "ms": 11.8
         },
         {
           "step": "write",
-          "ms": 60.6
+          "ms": 126.8
         },
         {
           "step": "again.collect",
-          "ms": 9
+          "ms": 10.9
         }
       ]
     }
   ],
   "notObserved": [],
+  "emptyStore": false,
   "workers": 1,
   "steps": [
     {
       "step": "again.collect",
-      "ms": 9,
+      "ms": 10.9,
       "subjects": 1
     },
     {
       "step": "baseline",
-      "ms": 0.7,
+      "ms": 0.6,
       "subjects": 1
     },
     {
       "step": "cache.get",
-      "ms": 0.5,
+      "ms": 0.2,
+      "subjects": 1
+    },
+    {
+      "step": "cache.put",
+      "ms": 23.5,
       "subjects": 1
     },
     {
       "step": "compare",
-      "ms": 10.8,
+      "ms": 11.8,
       "subjects": 1
     },
     {
       "step": "compose",
-      "ms": 3.4,
+      "ms": 4.2,
       "subjects": 1
     },
     {
@@ -259,13 +312,58 @@
       "subjects": 1
     },
     {
-      "step": "settle",
+      "step": "render.fonts",
+      "ms": 2.8,
+      "subjects": 1
+    },
+    {
+      "step": "render.frame",
+      "ms": 14.9,
+      "subjects": 1
+    },
+    {
+      "step": "render.hold",
+      "ms": 4.7,
+      "subjects": 1
+    },
+    {
+      "step": "render.lease",
+      "ms": 53.4,
+      "subjects": 1
+    },
+    {
+      "step": "render.load",
+      "ms": 3.8,
+      "subjects": 1
+    },
+    {
+      "step": "render.no-focus",
+      "ms": 5.7,
+      "subjects": 1
+    },
+    {
+      "step": "render.screenshot",
+      "ms": 34.4,
+      "subjects": 1
+    },
+    {
+      "step": "render.wait-for-fonts",
       "ms": 0.9,
       "subjects": 1
     },
     {
+      "step": "render.wait-for-images",
+      "ms": 1.3,
+      "subjects": 1
+    },
+    {
+      "step": "settle",
+      "ms": 1,
+      "subjects": 1
+    },
+    {
       "step": "write",
-      "ms": 60.6,
+      "ms": 126.8,
       "subjects": 1
     }
   ],

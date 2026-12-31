@@ -1,0 +1,80 @@
+{
+  "model": "tools/tla-test-plans/evidence/StackedChange.tla",
+  "replays": [
+    "packages/cli/src/commands/stacked-change.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Export"
+  ],
+  "checks": [
+    {
+      "name": "stacked change",
+      "config": [
+        "CONSTANT Policy = \"contract\""
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/stacked-change.cases.json",
+        "count": 20
+      }
+    },
+    {
+      "name": "charge-the-stack",
+      "config": [
+        "CONSTANT Policy = \"charge-the-stack\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "charge-the-grandparent",
+      "config": [
+        "CONSTANT Policy = \"charge-the-grandparent\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "trust-recorded-reach",
+      "config": [
+        "CONSTANT Policy = \"trust-recorded-reach\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "charge-older-runs-whole",
+      "config": [
+        "CONSTANT Policy = \"charge-older-runs-whole\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "own-since-last-run",
+      "config": [
+        "CONSTANT Policy = \"own-since-last-run\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "leave-unsaid",
+      "config": [
+        "CONSTANT Policy = \"leave-unsaid\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "widen-unsaid",
+      "config": [
+        "CONSTANT Policy = \"widen-unsaid\""
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "nothing-is-mine",
+      "config": [
+        "CONSTANT Policy = \"nothing-is-mine\""
+      ],
+      "violates": "Grounded"
+    }
+  ]
+}

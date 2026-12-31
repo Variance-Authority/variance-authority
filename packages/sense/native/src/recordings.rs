@@ -33,7 +33,7 @@ pub(crate) fn recordings(layers: &Layers, config: Option<&Value>) -> Option<Vec<
         if own.try_exists().ok()? {
             return Some(own);
         }
-        let handed_at = suite.and_then(|name| handed(&layers.cache.join("share/read").join(name)));
+        let handed_at = suite.and_then(|name| handed(&mainline_read_root(&layers.cache, name)));
         let handed = handed_at.is_some();
         if let Some(fetched) = suite.filter(|_| shared).and_then(|name| fetched(layers, name, handed_at.clone())) {
             return Some(fetched);
@@ -106,6 +106,11 @@ fn handed(read: &Path) -> Option<Option<String>> {
     (value.get("handed").and_then(Value::as_bool) == Some(true)).then(|| value.get("commit").and_then(Value::as_str).map(str::to_owned))
 }
 
+/// Where a cache keeps one suite's fetched mainline records.
+pub(crate) fn mainline_read_root(cache: &Path, suite: &str) -> PathBuf {
+    cache.join("share/read").join(suite)
+}
+
 /// The mainline record of `suite` kept on this machine that this build opens,
 /// asked of this checkout's cache and its primary's in the order
 /// [`kept_mainlines`] gives every reader, `lastFetchedMainline`'s for one with
@@ -113,13 +118,13 @@ fn handed(read: &Path) -> Option<Option<String>> {
 /// a handed miss reads none.
 fn fetched(layers: &Layers, suite: &str, handed_at: Option<Option<String>>) -> Option<PathBuf> {
     let opens = |coverage: &PathBuf| matches!(FileFrame::open(coverage), Ok(Some(_)));
-    let read = layers.cache.join("share/read").join(suite);
+    let read = mainline_read_root(&layers.cache, suite);
     if let Some(commit) = handed_at {
         return Some(read.join(commit?).join("coverage.bin")).filter(opens);
     }
     let mut roots = vec![read];
     if layers.primary_cache != layers.cache {
-        roots.push(layers.primary_cache.join("share/read").join(suite));
+        roots.push(mainline_read_root(&layers.primary_cache, suite));
     }
     let roots: Vec<String> = roots.iter().filter_map(|root| root.to_str().map(str::to_owned)).collect();
     kept_mainlines(&layers.top, &roots, None).into_iter().map(|one| Path::new(&one.read_root).join(one.commit).join("coverage.bin")).find(opens)

@@ -45,9 +45,9 @@ a file you wrote, and yet the code that imports the bumped package renders
 differently. That change is reachable, because the thing that changed has a
 name and your files import that name.
 
-**Before reach** covers changes to the node version, harness config or bundler
-setup. These can affect tests without an import path. A config-only diff runs
-the whole suite when there is no [execution record](execution-record.md).
+**Before reach** is the node version, harness config or bundler setup. A diff of
+only those runs every test file when [`before` names them](#how-a-change-before-reach-is-declared),
+and captures every subject when there is no [execution record](execution-record.md).
 
 ## What a bumped package reaches
 
@@ -100,9 +100,9 @@ A change to the harness config, test environment or Node version can affect
 tests without an import path. The import graph cannot tell which tests use
 those inputs.
 
-With an execution record, a config change selects the tests that declared the
-file as a precondition. Name the file in `before` when its change should run
-the whole suite. Without either entry, editing a CI workflow alongside one
+With an [execution record](execution-record.md), a config change selects the
+tests that declared the file as a precondition. Name the file in `before` when
+its change should run the whole suite. Without either entry, editing a CI workflow alongside one
 component gives the import walk only the component as a starting point.
 
 Name the files the run rests on and it stops being an accident. What every

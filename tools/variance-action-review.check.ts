@@ -119,6 +119,8 @@ describe('the review a project with only unit tests puts on the pull request', (
       'draw the coverage page',
       'upload the coverage page',
       'link the coverage page',
+      'say what selection would have run',
+      "upload the trial's row",
       'hand the review on',
       'take the review',
       'say the review job handed nothing on',
@@ -141,7 +143,7 @@ describe('the review a project with only unit tests puts on the pull request', (
     });
 
     it('runs nothing of the carry around the tests when no `test` is named, so the review reads the record as before', () => {
-      for (const name of order.slice(1, 5).concat(order.slice(15, 18), order.slice(20))) expect(stepNamed(name).if).toContain("inputs.test != ''");
+      for (const name of order.slice(1, 5).concat(order.slice(17, 20), order.slice(22))) expect(stepNamed(name).if).toContain("inputs.test != ''");
     });
 
     it('restores the record the carry names for the suite, and the last push only on a pull request, which alone has one', () => {
@@ -172,6 +174,19 @@ describe('the review a project with only unit tests puts on the pull request', (
       expect(failing.if).toBe("${{ !cancelled() && inputs.from == '' && inputs.test != '' && steps.test.outcome == 'success' && steps.test.outputs.exit-code != '0' }}");
       expect(failing.env).toMatchObject({ CODE: '${{ steps.test.outputs.exit-code }}' });
       expect((await ran('fail on the tests', { CODE: '3' })).status).toBe(3);
+    });
+
+    it('builds the index and asks for the selection on a pull request, whatever the command is', async () => {
+      const VARIANCE_TEST = 'echo "since ${VARIANCE_AUTHORITY_SINCE-unset}"';
+      expect(await ran('run the tests', { PUSHED_KEY: 'key', VARIANCE_TEST })).toMatchObject({ status: 0, said: ['index'], printed: 'since \n' });
+      expect(await ran('run the tests', { PUSHED_KEY: '', VARIANCE_TEST })).toMatchObject({ status: 0, said: [''], printed: 'since unset\n' });
+    });
+
+    it('says and keeps what a trial of selection wrote, and nothing without one', () => {
+      expect(stepNamed('say what selection would have run').if).toContain("steps.test.outputs.trial-line != ''");
+      const upload = stepNamed("upload the trial's row");
+      expect(upload.if).toContain("steps.test.outputs.trial != ''");
+      expect(upload).toMatchObject({ 'continue-on-error': true, with: { name: '${{ steps.test.outputs.trial-artifact }}', path: '${{ steps.test.outputs.trial }}' } });
     });
 
     it("compares with the record the take set aside, unless the workflow named one", () => {

@@ -53,6 +53,17 @@ fn a_function_is_named_by_its_binding_key_or_the_call_it_is_handed_to() {
 }
 
 #[test]
+fn a_function_under_a_type_assertion_is_named_as_it_is_without_one() {
+    let named = |source: &str| -> Vec<_> {
+        parse("a.test.ts", source).unwrap().fns.into_iter().map(|func| (func.hint, func.title)).collect()
+    };
+    let plain = named("const a = () => {};\nit('adds', () => {});\n");
+    assert_eq!(plain[0].0.as_deref(), Some("a"));
+    assert_eq!(plain[1].1.as_deref(), Some("adds"));
+    assert_eq!(named("const a = (() => {}) as any;\nit('adds', (() => {}) as any);\n"), plain);
+}
+
+#[test]
 fn a_value_made_by_a_factory_names_the_factory_and_a_reference_is_a_call() {
     let parsed = parse(
         "a.tsx",

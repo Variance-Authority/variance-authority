@@ -1,10 +1,10 @@
 # Vitest
 
 [Variance Authority](README.md) records which lines of your code each Vitest
-test ran, and puts that record to work on your Vitest 4.1 suite. You wrap
-`vitest.config.ts` once. From then on CI runs only the test files your change
-reached, you can read what one test did and ask which tests cover a line, and
-visual review runs on your machine and in CI with no hosted service.
+test ran, and puts that record to work on your suite, on Vitest 4.1 or Vitest 5.
+You wrap `vitest.config.ts` once. From then on CI runs only the test files your
+change reached, you can read what one test did and ask which tests cover a line,
+and visual review runs on your machine and in CI with no hosted service.
 
 ## Try it
 
@@ -20,9 +20,10 @@ import { withTestSelection } from '@variance-authority/sense/vitest';
 export default withTestSelection(defineConfig({ test: { include: ['src/**/*.test.ts'] } }));
 ```
 
-Run `npx vitest run` once, as you always do, and that run writes the record.
-Your plugins, setup files, reporters and classic coverage setup stay as they
-are. Change a source file and run again with one variable set:
+Commit this setup, then run `npx vitest run` once, as you always do. That run
+writes the record; one made before the commit is not used to select. Your
+plugins, setup files, reporters and classic coverage setup stay as they are.
+Change a source file and run again with one variable set:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npx vitest run
@@ -77,9 +78,9 @@ lists every way to ask.
 
 A test in `jsdom` writes a capture of what it mounted, and a later `variance`
 run paints it in Chromium: [add visual review to the unit tests you already
-have](start-unit.md). A browser-mode test compares what it mounted inside the
-Vitest run, and `-u` approves a change: [add one baseline comparison to a Vitest
-browser-mode test](start-vitest-browser.md). Neither needs the wrap.
+have](start-unit.md). On Vitest 5, a browser-mode test compares what it mounted
+inside the Vitest run, and `-u` approves a change: [add one baseline comparison
+to a Vitest browser-mode test](start-vitest-browser.md). Neither needs the wrap.
 
 ## Not yet
 
@@ -91,6 +92,8 @@ browser-mode test](start-vitest-browser.md). Neither needs the wrap.
 
 ## Go further
 
+- [Select on pull requests in GitHub Actions](review-coverage.md#add-the-job), with `test: npx vitest run`, and
+  [choose where to keep the record](record-lifecycle.md#choose-by-your-situation).
 - [Options on the Vitest seam](../packages/sense/README.md#options-on-the-vitest-seam): every option of the wrap.
 - [A record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file), for `isolate: false`.
 - [What a skipped test promises](selection-safety.md): the rule behind each Vitest skip.

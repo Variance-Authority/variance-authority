@@ -1,0 +1,52 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      jest-environment-jsdom:
+        specifier: ^29.0.0
+        version: 29.7.0
+  packages/ui:
+    dependencies:
+      jsdom:
+        specifier: ^24.0.0
+        version: 24.1.0
+
+packages:
+
+  '@babel/code-frame@7.24.7':
+    resolution: {integrity: sha512-BcYH1CVJBO9==}
+    engines: {node: '>=6.9.0'}
+
+  jest-environment-jsdom@29.7.0:
+    resolution: {integrity: sha512-k9iQbsf9==}
+    engines: {node: '>=14'}
+
+  jsdom@24.1.0:
+    resolution: {integrity: sha512-6gpM7pRXC==}
+
+  whatwg-url@14.0.0:
+    resolution: {integrity: sha512-1lfMEm2==}
+
+snapshots:
+
+  '@babel/code-frame@7.24.7':
+    dependencies:
+      picocolors: 1.0.1
+
+  jest-environment-jsdom@29.7.0(bufferutil@4.0.8):
+    dependencies:
+      jsdom: 24.1.0
+
+  jsdom@24.1.0:
+    dependencies:
+      whatwg-url: 14.0.0
+    optionalDependencies:
+      canvas: 2.11.2
+
+  whatwg-url@14.0.0: {}

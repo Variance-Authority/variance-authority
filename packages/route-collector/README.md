@@ -99,7 +99,10 @@ capture.
 
 `source.dirs` is what turns a component name into a `file:line`. It is optional;
 a path that matches no files is refused by name rather than producing a report
-where every component resolves to nothing.
+where every component resolves to nothing. A production build shortens component
+names, so the report lists a name such as `ne` where your source has `CheckoutPage`, and `ne`
+has no declaration to find. [Keep the names in the
+build](https://variance-authority.dev/docs/framework-reference#in-a-minified-production-build).
 
 ### 4. Write the run config
 
@@ -179,15 +182,10 @@ variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[
 fingerprints. [Selection and approval checks](https://variance-authority.dev/docs/ignores#accepting-a-shape-instead-of-silencing-it)
 are separate. Reserve `--all` for a report you reviewed in full.
 
-With `baselines.kind: "directory"`, commit the approved `.webp` and
-`.json` files under `.variance/baselines` after checking them. If your
-repository ignores `.variance/`, exclude its contents while keeping the
-baseline directory.
-
-```gitignore
-.variance/*
-!.variance/baselines/
-```
+The approved images are now under `.variance/baselines`, where the next run
+reads them. [Choose who keeps the
+baselines](https://variance-authority.dev/start/routes#choose-who-keeps-the-baselines),
+git or your CI cache, before you run this in CI.
 
 ### What you get
 
@@ -528,8 +526,15 @@ console.log(routesFrom(xml));
 
 ## When integration fails
 
-- **The server does not answer:** start the application before `variance run`
-  and verify the exact URLs from the machine running CI.
+- **The server does not answer:** when nothing listens at the address the
+  routes are on, `variance run` prints `nothing is listening at <origin>` and
+  exits `2`. Start the application before the run and verify the exact URLs from
+  the machine running CI. When the server stops while the run is reading
+  routes, the run records each route it could not read as failed and exits `1`.
+- **The server answers with an error:** a route answered with a status of 400 or
+  above is never captured. The run records it as failed, with the status and the
+  address, and exits `1`. To review your own not-found page, list an address
+  that shows it with status 200.
 - **A subject is missing:** for `kind: "list"`, match every config id to a key in
   `routes`. For discovery, inspect the sitemap or built `.html` files that are
   the actual inventory.

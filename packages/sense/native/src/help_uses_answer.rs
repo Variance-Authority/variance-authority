@@ -19,12 +19,14 @@ use crate::help_declared_in::{joined, publishing, rows_of, Readings};
 use crate::help_symbol_published::published_declarations;
 use crate::help_surface::Surface;
 use crate::help_symbol_rows::{Rows, Site};
-use crate::help_usage::{importers, Asked, Importers, NameUse};
+use crate::help_usage::{importers_holding, Asked, Holding, Importers, NameUse};
 use crate::help_unpublished::{exports_named, UNCOUNTED};
 use crate::help_unread::{Said, STORE};
 use crate::order::code_unit;
 use crate::package_owners::Ownership;
 
+#[path = "help_uses_called.rs"]
+mod called;
 #[path = "help_uses_consumer.rs"]
 mod consumer;
 #[path = "help_uses_exported.rs"]
@@ -250,12 +252,12 @@ fn not_declared_in(name: &str, file: &str, published: &[crate::help_symbol_publi
 
 /// Who imports each group of `asked`, a line two names of one group reach
 /// being one use with the lines of each: `import greet, { greet as g2 }`
-/// imports one declaration under two of its names.
-fn importers_of_every(owners: &Ownership, layers: &[Layer], asked: &[Vec<Asked>]) -> Importers {
-    let mut read = importers(owners, layers, asked);
-    let mut joined = false;
-    for (group, names) in read.groups.iter_mut().zip(asked) {
-        joined |= names.iter().any(|one| one.name != names[0].name);
+/// imports one declaration under two of its names. Each is still held apart.
+fn importers_of_every(owners: &Ownership, layers: &[Layer], asked: &[Vec<Asked>], package: &PackageScope<'_>) -> (Importers, Vec<Vec<Holding>>) {
+    let (mut read, mut holdings) = importers_holding(owners, layers, asked);
+    for group in &mut read.groups { group.uses.retain(|site| package.through(&site.key)); }
+    for held in &mut holdings { held.retain(|held| package.through(&held.key)); }
+    for group in &mut read.groups {
         // The inventory has one row per import line. Two local aliases on
         // that line each contribute their uses, even for one export spelling.
         if !group.uses.windows(2).any(|pair| pair[0].at == pair[1].at && pair[0].line == pair[1].line) { continue }
@@ -274,8 +276,8 @@ fn importers_of_every(owners: &Ownership, layers: &[Layer], asked: &[Vec<Asked>]
         }
         group.uses = uses;
     }
-    if joined { read.in_file.dedup_by(|a, b| a.at == b.at && a.line == b.line) }
-    read
+    if asked.iter().any(|names| names.iter().any(|one| one.name != names[0].name)) { read.in_file.dedup_by(|a, b| a.at == b.at && a.line == b.line) }
+    (read, holdings)
 }
 
 /// How the sites below are ordered: by path, or nearest the file `from` names.
@@ -284,10 +286,11 @@ fn order_line(asking: &Asking<'_>) -> String {
 }
 
 /// The imports of the declaration answered first, then the lines of each of `files` that use it.
-fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, (files, spellings): (&[&str], &[String]), sites: Vec<Site<'_>>, strays: Strays<'_>, own: &[InFile]) {
+fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, (files, spellings): (&[&str], &[String]), (sites, held): (Vec<Site<'_>>, &[Holding]), strays: Strays<'_>, own: &[InFile]) {
     let exported = own::Exported::of(spellings, &sites);
     let imported = !sites.is_empty() || !strays.dead.is_empty() || !strays.unresolved.is_empty();
     if imported {
+        called::list_written(lines, asking, held);
         lines.push(order_line(asking));
         // An export no package owns has no inside to set apart: every site lists with its owner.
         list_kinds(lines, asking, (!owner.is_empty()).then_some(owner), sites);

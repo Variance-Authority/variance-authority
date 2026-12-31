@@ -59,7 +59,7 @@ describe('locatePictures', () => {
   it('finds each picture with the size its header says, and leaves the sidecar a path', async () => {
     const found = new Map<string, Picture>();
     const report = reportOf({ after: 'images/button.after.png', record: 'images/button.after.json' });
-    const images = (await locatePictures(report, dir, found)).observations[0]?.images;
+    const images = (await locatePictures(report, () => dir, found)).observations[0]?.images;
 
     const file = join(dir, 'images', 'button.after.png');
     expect(images?.after).toBe(file);
@@ -71,7 +71,7 @@ describe('locatePictures', () => {
     await writeFile(join(dir, 'images', 'button.change.png'), PNG);
     const found = new Map<string, Picture>();
     const report = reportOf({ after: 'images/button.after.png', change: 'images/button.change.png' });
-    const images = (await locatePictures(report, dir, found)).observations[0]?.images;
+    const images = (await locatePictures(report, () => dir, found)).observations[0]?.images;
 
     const file = join(dir, 'images', 'button.change.png');
     expect(images?.change).toBe(file);
@@ -81,7 +81,7 @@ describe('locatePictures', () => {
   it('keeps the path of a picture it cannot read, so the page still has its slot', async () => {
     const found = new Map<string, Picture>();
     const report = reportOf({ after: 'images/button.after.png', before: 'images/gone.before.png' });
-    const images = (await locatePictures(report, dir, found)).observations[0]?.images;
+    const images = (await locatePictures(report, () => dir, found)).observations[0]?.images;
 
     expect(images?.before).toBe('images/gone.before.png');
     expect(found.size).toBe(1);
@@ -98,5 +98,27 @@ describe('locatePictures', () => {
     expect(page).toContain('data-picture="0" width="320" height="200"');
     expect(page).toContain(`data-media="image/png">${PNG.toString('base64')}</script>`);
     expect(page).not.toContain('src="images/button.after.png"');
+  });
+
+  it('carries both shards\' pictures when two shards gave theirs the same path', async () => {
+    const shard = async (name: string, subject: string, picture: Buffer) => {
+      const report = reportOf({ after: 'images/card.png' });
+      await mkdir(join(dir, name, 'images'), { recursive: true });
+      await writeFile(join(dir, name, 'images', 'card.png'), picture);
+      await writeFile(
+        join(dir, name, 'run.json'),
+        JSON.stringify({ ...report, observations: report.observations.map((entry) => ({ ...entry, subject })) }),
+      );
+      return join(dir, name, 'run.json');
+    };
+    const wide = Buffer.from(PNG);
+    wide.writeUInt32BE(640, 16);
+    const paths = [await shard('one', 'story:button', PNG), await shard('two', 'story:card', wide)];
+
+    const { report, pictures } = await reportWithPictures(paths, { report: join(dir, 'run.json') } as Config);
+
+    const width = (subject: string) =>
+      pictures.get(report.observations.find((entry) => entry.subject === subject)?.images?.after ?? '')?.width;
+    expect([width('story:button'), width('story:card')]).toEqual([320, 640]);
   });
 });

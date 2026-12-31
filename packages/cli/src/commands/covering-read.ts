@@ -10,13 +10,14 @@
 import { declaredSuites, SUITE_KINDS, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { CoveringSource } from '../covering-args.js';
+import { asOperator } from '../as-operator.js';
 import { OperatorError, type RefusalKind } from '../exit.js';
 import { recordOf } from './covering-frame.js';
 import { recordedExecutionFile } from './execution-input.js';
 import { GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import { recordedOrMainline, type FoundRecord } from './suite-base.js';
-import { asOperator, nothingRecorded, recordToRead } from './suite-record.js';
+import { nothingRecorded, recordToRead } from './suite-record.js';
 import { disagreement, TestFileRefusal, type Entered } from './covering-unloaded.js';
 
 /** A suite whose record could not answer, and why. */

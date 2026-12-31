@@ -8,7 +8,8 @@ import { keptCurrent } from './kept-current.js';
 import { generationSourceIndex } from './names-read.js';
 import { readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
 import { readAgain, workspaceGeneration } from './snapshot.js';
-import { concurrent, containment, HELP, landed, UNCOMPARED_HELP } from './tools.js';
+import { concurrent, containment, HELP, landed, refreshRecorded, UNCOMPARED_HELP } from './tools.js';
+import type { Mainline } from './tools/concurrent.js';
 
 /**
  * The transport, and one decision that could not go anywhere else.
@@ -33,6 +34,8 @@ import { concurrent, containment, HELP, landed, UNCOMPARED_HELP } from './tools.
 export interface WorkspaceOptions extends AnsweringOptions {
   readonly input?: Readable;
   readonly output?: Writable;
+  /** The mainline a call of the tool `asked` measures from. Absent for a host that selects none, where such a question is refused. */
+  readonly mainline?: (asked: string | undefined) => Promise<Mainline | undefined>;
 }
 
 /** The subject of a question that reads no workspace: no generation, so nothing dates its answer. */
@@ -47,7 +50,7 @@ const NOTHING_READ: Help = { packages: [], deep: [], unfollowed: [], byPath: [],
  * touches only the recorded generation and lets its absence be the refusal.
  */
 export function serveWorkspace(root: string, options: WorkspaceOptions = {}): () => void {
-  const { input, output, justAnswer = false, refreshAfterMs = 60 * 60 * 1000, ...reading } = options;
+  const { input, output, justAnswer = false, refreshAfterMs = 60 * 60 * 1000, mainline, ...reading } = options;
   if (!Number.isFinite(refreshAfterMs) || refreshAfterMs < 0) {
     throw new Error('refreshAfterMs must be a finite, non-negative number');
   }
@@ -99,6 +102,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Help) => generationSourceIndex(subject, root, reading.index),
     root,
+    ...(mainline === undefined ? {} : { mainline }),
     // `justAnswer` reads nothing but what was published, so its answer stands.
     ...(justAnswer ? {} : {
       again: async (asked: string | undefined, subject: Help, started: number, input: Readonly<Record<string, unknown>>) => {
@@ -122,6 +126,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     remember: (help: Help) => help,
     subject: async (asked) => {
       if (asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
+      await refreshRecorded(root, asked, justAnswer).catch(() => undefined);
       // Connecting and listing the tools read no source.
       if (asked !== undefined) await kept.ask();
       try {

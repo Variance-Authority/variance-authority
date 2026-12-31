@@ -7,7 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { FileEdge } from '@variance-authority/core/relate';
-import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved } from './index-daemon.js';
+import type { DaemonPlaces, FilesSeen, GitState, TreeTold, TreeWatch, WatchmanMoved } from './index-daemon.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -16,7 +16,17 @@ export interface GlobImport extends FileEdge {
   readonly file: string;
 }
 
+export interface PrivateTree {
+  readonly tree: string;
+  readonly alternate: string;
+  readonly scratch: string;
+  readonly beside?: string;
+}
+
 export interface NativeSourceIndexes {
+  /** A private tree owned by the caller until its diffs finish. */
+  selectionTree(root: string, noGit: boolean): Promise<PrivateTree>;
+  snapshotTree(root: string): PrivateTree;
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
@@ -25,10 +35,15 @@ export interface NativeSourceIndexes {
   daemonPlaces(index: string): DaemonPlaces;
   /** Hold what questions find that daemon by, waiting out a question that looks at it. */
   daemonRuns(index: string): { release(): void };
+  ruledFolder(path: string): string | null;
   /** How what git reads in the checkout at `root` looks now; `null` outside a repository (`native/src/git_inputs.rs`). */
   gitState(root: string): Promise<GitState | null>;
   /** Whether the index at `index` is read from any of `paths`, relative to `root`; true without them (`native/src/index_reads.rs`). */
   indexReads(root: string, index: string, paths: string[] | undefined): Promise<boolean>;
+  /** Whether any of `paths`, relative to the top of the checkout at `root`, lies in a repository inside it or beyond a link (`native/src/worktree_moved.rs`). */
+  beyondCheckout(root: string, paths: string[]): Promise<boolean>;
+  /** How every file git tracks in the checkout at `root` looked when it was last seen (`native/src/files_seen.rs`). */
+  FilesSeen: new (root: string) => FilesSeen;
   /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */
   watchmanMoved(root: string, index: string, since: string | undefined): Promise<WatchmanMoved | null>;
   /** `watchmanMoved`, once Watchman has seen every change made before the call. */
@@ -63,6 +78,8 @@ export interface NativeSourceIndexes {
   indexesBeside(root: string, name: string): Promise<OtherIndex[]>;
   /** Drop what no chain in `chains` names from the parse store at `store`, past `graceMs`; how many parses went (`native/src/parse_store.rs`). */
   pruneParseStore(store: string, chains: string[], graceMs: number): number;
+  /** Make a folder for the index, but never `kept`, or the index's own in an update a daemon started (`native/src/cache_folder.rs`). */
+  makeCacheFolder(folder: string, kept?: string): void;
   /** The index turn at `path`, `holder` written beside it; `null` while another process holds it (`native/src/index_turn.rs`). */
   takeIndexTurn(path: string, holder: string): { release(): void } | null;
   /** The modules in the index at `index` whose `import.meta.glob` patterns could load one of `files`, in the tree or not; `null` when there is no index (`native/src/glob_importers.rs`). */

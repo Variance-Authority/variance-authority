@@ -51,7 +51,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { diffLines, GIT_PLAIN } from '@variance-authority/sense/checkout';
-import type { Lockfile } from '@variance-authority/sense/lock';
+import type { compareInstallTo } from '@variance-authority/sense/lock';
 import { blobs, entriesIn, patchEnds } from './patch-blobs.js';
 
 /** A package name each importing file gets an edge to, and the package it rests on. */
@@ -141,15 +141,15 @@ export async function installDiffs(
 ): Promise<readonly (InstallDiff | undefined)[]> {
   const found = await lockfileNear(from);
   if (found === undefined) return asked.map(() => undefined);
-  let parsed: Promise<Lockfile> | undefined;
-  const lock = () => import('@variance-authority/sense/lock');
-  const after = () => (parsed ??= lock().then((read) => read.readLockfile(found.file, found.text)));
+  let comparison: Promise<ReturnType<typeof compareInstallTo>> | undefined;
+  const after = () => (comparison ??= import('@variance-authority/sense/lock')
+    .then((lock) => lock.compareInstallTo(found.file, found.text)));
   return await Promise.all(asked.map(({ point, changed }) => installDiffAt(found, after, point, changed, from)));
 }
 
 async function installDiffAt(
   found: { readonly file: string; readonly text: string },
-  after: () => Promise<Lockfile>,
+  after: () => Promise<ReturnType<typeof compareInstallTo>>,
   point: DiffPoint | undefined,
   changed: readonly string[],
   from: string,
@@ -242,7 +242,7 @@ export async function installDiffOfPatch(patch: string, root: string = process.c
         'there is no install to compare it against and any package in it may have moved',
     };
   }
-  const lockfile = async () => (await import('@variance-authority/sense/lock')).readLockfile(found.path, after);
+  const lockfile = async () => (await import('@variance-authority/sense/lock')).compareInstallTo(found.path, after);
   return await compared(found.path, before, lockfile, manifests, moved);
 }
 
@@ -275,16 +275,15 @@ async function movedManifests(
 async function compared(
   path: string,
   before: string,
-  after: () => Promise<Lockfile>,
+  after: () => Promise<ReturnType<typeof compareInstallTo>>,
   manifests: readonly string[],
   moved: readonly string[],
 ): Promise<InstallDiff> {
   try {
-    const lock = await import('@variance-authority/sense/lock');
     return {
       lockfile: path,
       manifests,
-      packages: lock.changedPackages(lock.readLockfile(path, before), await after()),
+      packages: (await after()).changed(before),
       moved,
     };
   } catch (error) {

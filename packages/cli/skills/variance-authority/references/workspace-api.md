@@ -57,6 +57,24 @@ MCP waits until the index covers every change made before it. When the daemon ca
 update the index, or takes over 30 seconds, the answer comes from the last index. Over MCP its
 `Snapshot` line says why, and `variance ask` says it on stderr.
 
+`variance serve` runs that daemon while an MCP client is connected to it, so nobody
+starts it by hand; not in CI, not with `--just-answer`, not outside git, and not where the root
+`variance.config.json` sets `"daemon": false`. It saves a test run time in a large repository; in a
+small one the run finds its changed files faster alone.
+
+For sandboxed tests, start `variance daemon` once at the repository root on the
+host, or connect `variance serve` from a client that runs MCP servers outside the sandbox, and run tests as usual in the sandbox. They meet in the cache, which is in
+the checkout by default; where you set `VARIANCE_AUTHORITY_CACHE`, set it alike
+in both shells.
+
+The daemon checks the checkout at startup, after lost events or Git index
+changes, and every ten minutes. Between checks it asks Git about paths the
+watcher reported and paths still dirty. Before it answers a test run it also
+compares the times and size of every tracked file itself, so the run is told of
+a write the watcher missed, such as one through a memory map. `variance ask`
+can miss such a write until the file is closed or a run asks. Without a reply the runner
+scans locally.
+
 The MCP server is different, because it stays up across your edits. It reuses
 a generation for up to one hour, reads one `variance index` published since,
 and asks a `symbol`, `uses` or `docs_search` again of a generation made now when

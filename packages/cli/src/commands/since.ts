@@ -26,6 +26,7 @@ import {
   newFileDiffs,
   untrackedFiles,
 } from '@variance-authority/sense/checkout';
+import type { RootConfig } from '@variance-authority/sense/record-location';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import type { MovedExports } from './reach.js';
@@ -304,6 +305,14 @@ export async function commitPoint(commit: string, roots: readonly string[] = [],
     const { stdout } = await run('git', ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { cwd: repository });
     return stdout.trim();
   }, here);
+}
+
+/** The root config of `root`'s repository as `point` holds it, or undefined when it held none. */
+export async function rootConfigAt(root: string, point: DiffPoint): Promise<RootConfig | undefined> {
+  const { CACHE_CONFIG, rootConfig, rootConfigOf } = await import('@variance-authority/sense/record-location');
+  const file = rootConfig(root)?.file ?? resolve(point.repository, CACHE_CONFIG);
+  const text = await point.at(relative(point.repository, file));
+  return text === undefined ? undefined : rootConfigOf(file, text);
 }
 
 /** The point `baseOf` names in the checkout `here` (or `roots[0]` under it) belongs to. */

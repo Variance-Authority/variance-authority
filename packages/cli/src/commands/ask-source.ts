@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { generationSourceIndex, readNamedTree, readSearchForAnswer, readWorkspaceForAnswer, workspaceGeneration, type AnsweringOptions, type Unopened } from '@variance-authority/help';
-import { answerSearch, concurrent, concurrentOf, containment, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, formatLanded, importingOf, intersection, landed, landedOf, namesWanted, plannedIn, sinceIn, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
+import { answerSearch, concurrent, concurrentOf, containment, containmentOf, declarationLookupsOf, discover, formatConcurrent, formatContainment, formatLanded, importingOf, intersection, landed, landedOf, namesWanted, plannedIn, refreshRecorded, sinceIn, type Containment, type Help, type SearchAnswer, searchIndexOf, searchNames, searchQuestionOf } from '@variance-authority/help/tools';
 import { spellingOf, type Tool, type Tree } from '@variance-authority/mcp/tools';
-import { refreshViews } from '@variance-authority/sense/commit-runs';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { taintFile as readTaintFile, type Taint } from '@variance-authority/sense/taint';
 import { messageOf } from '../config-values.js';
@@ -109,7 +108,7 @@ export async function intersectionSource(
 
 /** One of `RECORDED`, asked of the checkout at `root`: only the runs over uncommitted edits are laid over the record before it, and no generation dates it. */
 export async function rootedSource(tool: Tool<unknown>, root: string, input: Readonly<Record<string, unknown>>): Promise<Answering> {
-  await refreshViews(root);
+  await refreshRecorded(root, tool.name, false);
   return { answer: () => tool.run(undefined, input, invocationOf({ root })), at: undefined };
 }
 

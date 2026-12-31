@@ -5,6 +5,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import type { PngDecoder } from '@variance-authority/png';
 import type { RasterStore, Renderer } from '@variance-authority/raster';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
+import type { Laid } from '@variance-authority/store/durable';
 import type { Config } from '../config.js';
 import type { SubjectBudget } from './budget.js';
 import type { Collector } from './collector.js';
@@ -35,6 +36,8 @@ import type { Costs } from './shard.js';
 export interface RunDeps {
   readonly collector: Collector;
   readonly store: RasterStore;
+  /** What a pull request accepted, when it was laid over the store before this run opened it. */
+  readonly laid?: Laid;
   /**
    * Opened once, on first need.
    *
@@ -84,15 +87,15 @@ export interface RunDeps {
   scanSource?(dirs: readonly string[]): Promise<SourceIndex>;
 
   /**
-   * Read what imports what, when the config asked for it.
+   * Read what imports what, when the config asked for it or `--against` alone did.
    *
    * Injected beside `scanSource` and for the same reason, but it answers a
    * different question. The index says which file *declares* a component; this
    * says which files a component *rests on*, and that is the difference between
    * ruling out a changed token file and running the whole suite because of one.
    *
-   * Absent when no graph was configured, and the selector states which of the two
-   * rules it applied rather than leaving an operator to infer it from the count.
+   * Without a graph the selector states which of the two rules it applied rather
+   * than leaving an operator to infer it from the count.
    */
   scanRelations?(dirs: readonly string[]): Promise<Relations>;
 

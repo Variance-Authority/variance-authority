@@ -107,6 +107,20 @@ describe('a diff that moved what the suite rests on', () => {
     expect(said.err).toContain('rests on .github/workflows/test.yml');
   });
 
+  it('runs every test when a file the declared setup names in `/// <depends>` changed', async () => {
+    const setup = '/// <depends path="./seed.json" />\nexport const ready = 1;\n';
+    const root = await recorded(
+      { suites: { unit: { kind: 'unit', before: ['test/setup.ts'] } } },
+      { 'test/setup.ts': setup, 'test/seed.json': '{ "seed": 1 }\n' },
+    );
+
+    write(root, 'test/seed.json', '{ "seed": 2 }\n');
+    const said = await select(root);
+
+    expect(said.out).toBe('');
+    expect(said.err).toContain('the suite unit rests on test/seed.json before any test imports it');
+  });
+
   it('runs every test when a manifest that moved changes how the declared setup loads', async () => {
     const root = await recorded({ suites: { unit: { kind: 'unit', before: ['vitest.config.ts', 'test/setup.ts'] } } });
 
@@ -188,14 +202,14 @@ const FILES: Readonly<Record<string, string>> = {
   '.nvmrc': '22\n',
 };
 
-/** A checkout with `config` at its root, its index built, and a record of two tests at its head. */
-async function recorded(config: unknown): Promise<string> {
+/** A checkout with `config` at its root and `files` over the usual ones, its index built, and a record of two tests at its head. */
+async function recorded(config: unknown, files: Readonly<Record<string, string>> = {}): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'va-select-before-'));
   const git = (args: readonly string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git(['init', '--quiet', '--initial-branch', 'main']);
   git(['config', 'user.email', 'fixture@example.test']);
   git(['config', 'user.name', 'Fixture']);
-  for (const [file, text] of Object.entries(FILES)) write(root, file, text);
+  for (const [file, text] of Object.entries({ ...FILES, ...files })) write(root, file, text);
   write(root, 'package-lock.json', npmLock('1.3.0'));
   write(root, 'variance.config.json', JSON.stringify(config));
   git(['add', '-A']);

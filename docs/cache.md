@@ -67,9 +67,10 @@ that file and no other, so the CLI refuses `cacheRoot` in a
 `variance.config.json` in a subdirectory and names the file to put it in. A
 config in a subdirectory without the key gets the root's answer.
 
-A file at the root that is not JSON, or a `cacheRoot` that is not a non-empty
-string, stops the run with an error that names the file. The run does not fall
-back to the default, because you would not know where the recording went.
+The file may hold comments and trailing commas. One that still does not parse, or
+a `cacheRoot` that is not a non-empty string, stops the run with an error that
+names the file. The run does not fall back to the default, because you would not
+know where the recording went.
 
 `VARIANCE_AUTHORITY_CACHE` is for a harness that keeps its runs apart from the
 checkout's recording, such as a test suite of its own. The key in the file wins
@@ -205,7 +206,8 @@ variance-authority: selected 1 of 2
 ```
 
 When neither the mainline cache nor the previous pull request run supplies a
-recording, the pull request runs the whole suite. The action keeps the mainline
+recording, the pull request runs [the test files that import a changed
+file](selection-safety.md#before-the-first-recorded-run). The action keeps the mainline
 record for the review and [uses the pull request's last
 run](selecting.md#a-pull-requests-next-push) to select on the next push. The separate [posting job](review-coverage.md#add-the-job)
 adds the review to the pull request.
@@ -284,7 +286,7 @@ To reset only the source index and keep the recording, delete
 A recording is removed only with its checkout, or
 [replaced after an upgrade](#after-an-upgrade). It is one file each run
 rewrites, so it stays the same size however long you keep it, and without it
-the next selected run declines and runs the whole suite. Everything else in
+the next selected run takes the test files that import a changed file. Everything else in
 `test-selection/<repository>/` stays as long as that directory does.
 
 The rest is removed when git, the file system or the process table shows that

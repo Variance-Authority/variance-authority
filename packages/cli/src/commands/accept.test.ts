@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ObservationRecord } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { accept, formatAcceptance } from './accept.js';
-import { CANDIDATE, observation, recordingStore, reportOf } from './accept.fixture.js';
+import { CANDIDATE, IDENTITY, observation, recordingStore, reportOf } from './accept.fixture.js';
+import type { Described } from '@variance-authority/raster';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /** What the store is handed for the candidate: the accept keeps it as a lossless WebP first. */
@@ -99,6 +100,7 @@ describe('accept', () => {
 
   it('re-stamps an unchanged subject under a moved identity on --all, so the move is named once', async () => {
     const { store, puts } = recordingStore();
+    const layer = recordingStore();
 
     const result = await accept({
       report: reportOf([
@@ -110,6 +112,7 @@ describe('accept', () => {
       ]),
       reportDir: '/repo/out',
       store,
+      layer: layer.store,
       subjects: [],
       all: true,
       read: async () => CANDIDATE,
@@ -117,11 +120,44 @@ describe('accept', () => {
 
     expect(result.refused).toHaveLength(0);
     expect(puts).toEqual([[{ subject: 'fixture:a' }, KEPT]]);
+    // Nor is it this pull request's: kept there, it would hide the subject's next change on the base.
+    expect(layer.puts).toEqual([]);
     // Its pixels did not move, so nobody approved a change: no approval, no
     // commit-message entry, and the count says what was written instead.
     expect(result.accepted).toEqual([]);
     expect(result.restamped).toBe(1);
     expect(formatAcceptance(result)).toContain('1 unchanged and re-stamped');
+  });
+
+  it.each([
+    { by: 'its own engine', engine: 'chromium@130', kept: [[{ subject: 'fixture:a' }, KEPT]] },
+    // Kept there, it would hide what the base next saves for this engine.
+    { by: 'another engine alone', engine: 'firefox@140', kept: [] },
+  ])('re-stamps what this pull request keeps for a subject accepted earlier under $by', async ({ engine, kept }) => {
+    const { store } = recordingStore();
+    const layer = recordingStore();
+    const storedUnder = { ...IDENTITY, engine };
+    // A lookup falls back to another engine's record, and says whose it found.
+    const earlier = { ...layer.store, describe: async () => ({ storedUnder }) as Described };
+
+    await accept({
+      report: reportOf([
+        observation({
+          verdict: 'unchanged',
+          changedPixels: 0,
+          signals: { identity: 'recipe', moved: ['rasterization e5ed66c6 → 865368fe'] },
+        }),
+      ]),
+      reportDir: '/repo/out',
+      store,
+      layer: earlier,
+      subjects: [],
+      all: true,
+      read: async () => CANDIDATE,
+    });
+
+    // The next run lays this over the store, and an old record there would undo the re-stamp.
+    expect(layer.puts).toEqual(kept);
   });
 
   it('re-stamps an unchanged subject whose baseline kept no snapshot, so its nodes are recorded', async () => {
@@ -331,7 +367,7 @@ describe('accepting a difference shape', () => {
 
     expect(result.accepted).toEqual([]);
     expect(puts).toEqual([]);
-    expect(result.refused[0]?.because).toContain('something else changed too');
+    expect(result.refused[0]?.because).toContain('something else also moved');
   });
 
   it('names a partial subject even when others were accepted', async () => {
@@ -362,7 +398,7 @@ describe('accepting a difference shape', () => {
     );
 
     expect(result.accepted).toEqual([]);
-    expect(result.refused[0]?.because).toContain('capped its region list');
+    expect(result.refused[0]?.because).toContain('did not record every region');
   });
 
   it('refuses the whole command when the shape appears nowhere at all', async () => {

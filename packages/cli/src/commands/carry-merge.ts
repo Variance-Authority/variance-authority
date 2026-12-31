@@ -2,19 +2,11 @@
  * A pull request's head, merged with the commit the mainline's record was made
  * at.
  *
- * The host checks a pull request out as its head merged into the base tip, and
- * the record was made at an older commit. A selection that compares the
- * checkout with the record then measures what the base gained since too. `merge`
- * stands the checkout on the head merged into the record's commit instead, so
- * the comparison holds the pull request's change alone.
- *
- * Every job of a run makes the same commit: the parents, the identity, the date
- * and the message are fixed, so the job that decided the run hands its merge to
- * the others as `--expect`, and one whose clone merged differently stops. A head
- * that conflicts with the record's commit stays on the host's merge under
- * `--on-conflict stay`, and fails the job under `fail`. A merge stopped by
- * anything but a conflict always fails, naming git's reason, and every stop
- * leaves the checkout where it started.
+ * The host merges the head into the base tip, and a selection that compares that
+ * checkout with an older record measures what the base gained since too. `merge`
+ * stands the checkout on the head merged into the record's commit instead. A
+ * head cut from the mainline after that commit still brings the commits up to
+ * its cut: `startOf` in `carry.ts` says where its own change starts.
  */
 
 // compass: variance-authority.retention
@@ -28,7 +20,14 @@ import { gitSaid } from './reach-command.js';
 
 type Streams = { readonly out: (text: string) => void; readonly err: (text: string) => void };
 
-/** `variance carry merge <commit>`: stand the checkout on the head merged into `commit`. */
+/**
+ * `variance carry merge <commit>`: stand the checkout on the head merged into `commit`.
+ *
+ * The parents, the identity, the date and the message are fixed, so every job
+ * makes the same commit, and one given `--expect` stops when its clone merged
+ * differently. A conflict stays on the host's merge under `--on-conflict stay`;
+ * any other stop fails, naming git's reason, and leaves the checkout as it was.
+ */
 export async function mergeHead(parsed: ParsedCarry, root: string, streams: Streams, env: NodeJS.ProcessEnv): Promise<ExitCode> {
   const say = (text: string): string => (parsed.format === 'github' ? `::notice::${text}` : text);
   if (parsed.commit === undefined || parsed.commit === '') {

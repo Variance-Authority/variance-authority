@@ -63,7 +63,18 @@ test that fails when it does import it, and quote which. A dependency the
 package lacks is a reason only when adding it costs something, and one it
 already installs through another package costs nothing. A reason about where
 the file runs, such as a page or a runner's sandbox, is shown only by running it
-there with the import, and quoting what broke.
+there with the import, and quoting what broke. "The two ask different
+questions" and "joining them would change what the other gives" are claims too:
+join them, run both callers' tests, and quote what failed. If nothing fails, or
+only the copy was wrong, they are one function. A reason why one side cannot call
+the other's code covers the code alone: a list both need is a file both read, and
+a key two sides meet by is spelled by one function, though it is one template string.
+
+**Did splitting a reader out leave something shared behind?** When a second
+reader is cut from a file, list what each imports from the other. Two that
+import each other share something that is neither's: give it a file below both.
+A cost the cut adds, such as a second walk, is timed on real files before the
+change is reviewed; "not measured" in a body is an unfinished step.
 
 **Does it change how a record is carried or read?** Carrying, the case index,
 and the selection and comparison read off them, keep one contract: an
@@ -240,7 +251,11 @@ these.
   files. Neither sees a long flow re-typed with new names; the needs list
   `yarn test:loop` ends with is the lead while it is written, and the
   Alignment reviewer looks for that. Both checks read TypeScript only, so before
-  Rust hashes, formats or compares something, search for who already does.
+  Rust hashes, formats or compares something, or asks what a piece of syntax
+  or a block of a cut is, `ask search` the question, not a helper's name, for
+  who already answers it. A reading of a record that
+  is wrong or slow for a new caller is corrected or made faster where it is,
+  for every caller; a better one beside it is a second owner.
 - **One decision.** Where two consumers act on one piece of evidence, ask who
   decides what it changes. Sharing the predicate is not enough: two callers
   that each choose what to drop on it are two implementations of the rule.

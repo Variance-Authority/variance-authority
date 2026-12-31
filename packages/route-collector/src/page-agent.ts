@@ -5,17 +5,8 @@ import {
   stabilizeAsRequested,
   viewportOf,
 } from '@variance-authority/dom';
-import {
-  awaitHydration,
-  awaitSuspense,
-  createDeclarationRegistry,
-  holdingOf,
-  portalContentOf,
-  provenanceOf,
-  digestPass,
-  wiringOf,
-} from '@variance-authority/react';
-import type { AwaitedArrival, CommitTap, HydrationSettlement, SuspenseSettlement } from '@variance-authority/react';
+import type { Arrival, Frameworks, MountRequest, Mounting } from '@variance-authority/dom';
+import { createDeclarationRegistry } from '@variance-authority/react';
 import { stepClock } from '@variance-authority/core/format';
 import type { PageRegion, RawCapture, RenderDocument, Step, Viewport } from '@variance-authority/core/format';
 
@@ -89,6 +80,9 @@ export interface AcquireRequest extends PageRegion {
    */
   readonly suspense?: { readonly timeoutMs?: number };
 
+  /** The subject is its loading state: what is pending is read, and a subject that finished is refused. */
+  readonly loading?: boolean;
+
   /**
    * Read the framework wiring band. Absent means *on*.
    *
@@ -143,25 +137,22 @@ export interface Acquired {
   readonly stabilization: readonly string[];
 
   /**
-   * Whether the subject had finished arriving, and what was still waiting.
-   *
-   * Reported rather than acted on here, for the reason every other judgement
-   * leaves this file: the page can see the boundary and only the run knows
-   * whether this subject is one somebody declared a loading capture. What comes
-   * back is the reading; `suspenseRefusal` on the driver turns it into a verdict.
+   * Why the subject must not be recorded, when it was still arriving or when it
+   * had finished though it is declared a loading state. The page words it, because only the framework that renders
+   * the subject knows what it was waiting for; the driver turns it into a verdict.
    */
-  readonly suspense: SuspenseSettlement;
+  readonly settled: Arrival;
 
   /**
-   * Whether React had committed into the document by the time it was read.
+   * Whether a framework had committed into the document by the time it was read.
    *
    * Absent when the run turned `wiring` off, which is the run saying it never
-   * expected a fiber. Reported rather than acted on here, like `suspense`: the
-   * driver refuses a page still `hydrating`, and turns `unrooted` — a page no
-   * React root was found on — into a diagnostic, so the reader of a report with
-   * no `file:line` on it can tell why instead of inferring a production build.
+   * expected a component tree. A page still mounting carries a refusal. A page
+   * no framework was found on carries a diagnostic, so the reader of a report
+   * with no `file:line` on it can tell why instead of inferring a production
+   * build.
    */
-  readonly hydration?: HydrationSettlement;
+  readonly mounted?: Mounting;
 
   /**
    * How long each step in the page took, in the order they ran: the hydration
@@ -169,6 +160,16 @@ export interface Acquired {
    * Absent from an agent older than this field.
    */
   readonly steps?: readonly Step[];
+}
+
+/**
+ * The answer for a page that holds none of the request's roots.
+ *
+ * Returned and not thrown: it is a fact about the page, and a thrown error
+ * reaches the driver as text it cannot tell from a fault in this bundle.
+ */
+export interface Rootless {
+  readonly rootless: true;
 }
 
 /**
@@ -180,12 +181,12 @@ export interface Acquired {
  * the normalizer, and that ratio is a property of a *bounded* subject. `body` is
  * accepted and is the caller saying the page is the subject.
  */
-function rootOf(selectors: readonly string[]): Element {
+function rootOf(selectors: readonly string[]): Element | undefined {
   for (const selector of selectors) {
     const found = window.document.querySelector(selector);
     if (found !== null) return found;
   }
-  throw new Error(`no story root among ${selectors.join(', ')}`);
+  return undefined;
 }
 
 /**
@@ -197,13 +198,13 @@ function rootOf(selectors: readonly string[]): Element {
  * question is asked once it has, so that a request a task was about to send
  * has been sent.
  */
-function outstandingFor(arrival: string | undefined): { outstanding?: (of: AwaitedArrival) => Promise<boolean> } {
+function outstandingFor(arrival: string | undefined): Pick<MountRequest, 'outstanding'> {
   const ask = arrival === undefined ? undefined : (globalThis as unknown as Record<string, unknown>)[arrival];
   if (typeof ask !== 'function') return {};
   return {
     outstanding: async (of) => {
       await idle();
-      if (!(await (ask as (of: AwaitedArrival) => Promise<boolean>)(of))) return false;
+      if (!(await (ask as NonNullable<MountRequest['outstanding']>)(of))) return false;
       await idle();
       return true;
     },
@@ -214,32 +215,46 @@ function outstandingFor(arrival: string | undefined): { outstanding?: (of: Await
  * Resolve when the page has no task left to run. WebKit has no idle callback,
  * and there it is the next task instead: everything queued before it has run,
  * which is the part of idle the wait needs.
+ *
+ * Chromium on Linux can leave a loaded page without an idle period for good.
+ * `timeout` does not end the wait: it puts the question to a background task,
+ * which runs once no other task is queued, and so not while the page is at work.
  */
 function idle(): Promise<void> {
   return new Promise((resolve) => {
-    if (typeof globalThis.requestIdleCallback === 'function') globalThis.requestIdleCallback(() => resolve());
-    else setTimeout(resolve, 0);
+    const { requestIdleCallback, scheduler } = globalThis as typeof globalThis & {
+      scheduler?: { postTask?(task: () => void, options: { priority: 'background' }): Promise<void> };
+    };
+    if (typeof requestIdleCallback !== 'function') setTimeout(resolve, 0);
+    else if (typeof scheduler?.postTask !== 'function') requestIdleCallback(() => resolve());
+    else {
+      requestIdleCallback(
+        ({ didTimeout }) => (didTimeout ? void scheduler.postTask?.(resolve, { priority: 'background' }) : resolve()),
+        { timeout: 500 },
+      );
+    }
   });
 }
 
-export async function acquire(tap: CommitTap, request: AcquireRequest): Promise<string> {
+/** One reading of the subject, as the JSON of an {@link Acquired} or a {@link Rootless}. */
+export async function acquire(framework: Frameworks, request: AcquireRequest): Promise<string> {
   const root = rootOf(request.roots);
+  if (root === undefined) return JSON.stringify({ rootless: true } satisfies Rootless);
   const steps = stepClock(() => performance.now());
 
-  // Before the Suspense read, because a document React has not committed into
-  // holds no boundary to read: `awaitSuspense` would answer `unobserved` — the
-  // word it reserves for a page with no React in it — and the capture would go
-  // on to attribute nothing, silently and correctly-looking. See
-  // `awaitHydration` for why a settled wire is not a hydration barrier, and for
-  // why the subject this lands on is the second one rather than the first.
+  // Ahead of `settled`, because a framework that has not committed into the
+  // document holds no pending content to report: it would answer that it is not
+  // on this page, and the capture would go on to name no component.
   //
-  // Run only when `wiring` is on, which is this run saying it expects a React
-  // tree to read. A route table holding a page the adapter cannot read declares
-  // that by turning wiring off, and pays nothing here.
-  const hydration =
+  // Run only when `wiring` is on, which is this run saying it expects a
+  // component tree to read. A route table holding a page no adapter can read
+  // declares that by turning wiring off, and pays nothing here.
+  const mounted =
     request.wiring === false
       ? undefined
-      : await steps.time('hydration', async () => awaitHydration(root, { tap, ...outstandingFor(request.arrival) }));
+      : await steps.time('hydration', async () =>
+          framework.mounted(root, { subjectId: request.subjectId, ...outstandingFor(request.arrival) }),
+        );
 
   // First of everything else, because it decides what the rest of it is looking at.
   // The driver has already settled the wire, which is a different fact: a
@@ -247,7 +262,13 @@ export async function acquire(tap: CommitTap, request: AcquireRequest): Promise<
   // a promise, a retry and a commit. Ahead of stabilization deliberately —
   // content that arrives late brings its own images and fonts, and a
   // `waitForImages` that ran before them waited for the skeleton's.
-  const suspense = await steps.time('suspense', async () => awaitSuspense(root, request.suspense ?? {}));
+  const settled = await steps.time('suspense', async () =>
+    framework.settled(root, {
+      subjectId: request.subjectId,
+      ...request.suspense,
+      ...(request.loading === true ? { loading: true } : {}),
+    }),
+  );
 
   // Before anything is read, and by default. An animation in flight moves
   // `transform` and `opacity`, both of which the semantic representation
@@ -277,8 +298,6 @@ export async function acquire(tap: CommitTap, request: AcquireRequest): Promise<
     ...(Object.keys(assets).length > 0 ? { assets } : {}),
   };
 
-  const pass = digestPass();
-
   // The style index is built once and handed to both, which is not only a
   // saving: two indexes built either side of a lazily-inserted `<style>` would
   // describe two different documents, and the run would compare an image of one
@@ -289,18 +308,12 @@ export async function acquire(tap: CommitTap, request: AcquireRequest): Promise<
     engine: request.engine,
     ...(request.timezoneId !== undefined ? { timezoneId: request.timezoneId } : {}),
     ...(request.locale !== undefined ? { locale: request.locale } : {}),
-    portalsOf: portalContentOf,
-    // One memo for this collection: `provenanceOf` walks the owner chain of
-    // every node, so without it each boundary's props are digested once per
-    // descendant. See `DigestPass`.
-    provenanceOf: (node: Node) => provenanceOf(node, declared, pass),
-    ...(request.wiring === false ? {} : { wiringOf }),
     // FIXME: reading holdings changes `structureHash` — a node carrying one
     // survives the inert-wrapper collapse — and nothing in what comes back says
     // which way this run read. Two runs that disagree therefore compare as a
     // difference in the page. The same hole exists in the other two page agents,
     // and closing it means the reading carrying its own mode, not a note here.
-    ...(request.holdings === true ? { holdingOf } : {}),
+    ...framework.readers(request),
     ...(held.digest !== undefined ? { stabilization: held.digest } : {}),
     ...(request.ignore !== undefined ? { ignore: request.ignore } : {}),
   }));
@@ -309,8 +322,8 @@ export async function acquire(tap: CommitTap, request: AcquireRequest): Promise<
     document,
     capture,
     stabilization: held.ids,
-    suspense,
-    ...(hydration !== undefined ? { hydration } : {}),
+    settled,
+    ...(mounted !== undefined ? { mounted } : {}),
     steps: steps.taken,
   });
 }

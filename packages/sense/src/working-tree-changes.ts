@@ -1,16 +1,18 @@
 /**
  * Which paths the working tree disagrees with `HEAD` about, as git says.
  *
- * Two readers need the answer: the scan, which re-hashes those paths and takes
- * the rest from the commit (`tree.ts`), and the landing of a run, which names
- * the files a run may have run over (`test-selection/landed-tree.ts`). Both ask here, so both ask in the shape git
- * answers cheaply.
+ * Three readers need the answer: the scan, which re-hashes those paths and takes
+ * the rest from the commit (`tree.ts`), the landing of a run, which names the files a run may have run over
+ * (`test-selection/landed-tree.ts`), and the daemon, which tells a run what to stage. All ask here, so all ask in the
+ * shape git answers cheaply.
  */
 
 // compass: variance-authority.reach
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+
+import { native } from './addon.js';
 
 const run = promisify(execFile);
 
@@ -24,6 +26,26 @@ export interface WorkingTreeChanges {
   /** Paths the commit names that the working tree no longer holds under that name. */
   readonly gone: readonly string[];
 }
+
+/** As many characters of names as one git command line takes here: Windows refuses one past 32,767. */
+const NAMES_PER_COMMAND = 16_000;
+
+/**
+ * The commands that ask git which of `names` differ from `HEAD`, untracked ones
+ * included: it walks those paths alone, never the whole tree. Names go as they
+ * are spelled, never as patterns, and `options` go to each command.
+ */
+export function* statusWithin(names: readonly string[], options: readonly string[] = []): Generator<readonly string[]> {
+  // bound: the names, in command lines of at most NAMES_PER_COMMAND characters
+  for (let first = 0; first < names.length; ) {
+    let last = first;
+    for (let length = 0; last < names.length && (last === first || length + names[last]!.length + 1 <= NAMES_PER_COMMAND); last += 1) length += names[last]!.length + 1;
+    yield [...EVERY_PATH, ...options, '--', ...names.slice(first, last)];
+    first = last;
+  }
+}
+
+const EVERY_PATH = ['--no-optional-locks', '--literal-pathspecs', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'];
 
 /**
  * The paths under `root` that differ from `HEAD` in the working tree or the
@@ -44,17 +66,76 @@ export interface WorkingTreeChanges {
  * [`untrackedQuestion`](#untrackedquestion).
  */
 export async function workingTreeChanges(root: string, prefix: string): Promise<WorkingTreeChanges | undefined> {
-  const args = ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))];
-  let status: string;
+  const question = untrackedQuestion(prefix, await untrackedSettings(root));
+  const answer = await answered(root, prefix, [['status', '--porcelain=v1', '-z', ...question]]);
+  return answer?.changes;
+}
+
+/** A submodule whose commit moved is a change, whatever the repository configures. */
+const SUBMODULES = ['--ignore-submodules=none'];
+
+/**
+ * What differs from `HEAD` at the top of a checkout, as changes another process can stage exactly. `undefined` where
+ * they could not be: a repository inside this one is no submodule, so a commit in it is no edit here, or a path is not
+ * UTF-8, so its name is lost in reading it. Takes no lock from the git commands run beside it.
+ */
+export async function stageableChanges(root: string): Promise<WorkingTreeChanges | undefined> {
+  const question = untrackedQuestion('', await untrackedSettings(root));
+  return stageable(root, [['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', ...SUBMODULES, ...question]]);
+}
+
+/** {@link stageableChanges} among `names` alone. `undefined` too for a name inside another repository or beyond a link. */
+export async function stageableChangesAmong(root: string, names: readonly string[]): Promise<WorkingTreeChanges | undefined> {
+  // Git may return no status for a path inside a gitlink whose commit moved.
+  if (names.length > 0 && await native()?.beyondCheckout(root, [...names]) !== false) return undefined;
+  return stageable(root, statusWithin(names, SUBMODULES));
+}
+
+async function stageable(root: string, commands: Iterable<readonly string[]>): Promise<WorkingTreeChanges | undefined> {
+  const answer = await answered(root, '', commands);
+  return answer?.exact === true ? answer.changes : undefined;
+}
+
+/** What git answers to `commands`, and whether every path in it is a file of this repository under its own name. */
+async function answered(root: string, prefix: string, commands: Iterable<readonly string[]>): Promise<{ readonly changes: WorkingTreeChanges; readonly exact: boolean } | undefined> {
+  let status = '';
+  let listed = '';
   try {
-    ({ stdout: status } = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT }));
+    for (const command of commands) {
+      status += (await run('git', [...command], { cwd: root, maxBuffer: MAX_OUTPUT })).stdout;
+    }
   } catch {
     return undefined;
   }
 
-  const changed: string[] = [];
-  const gone: string[] = [];
-  const collapsed: string[] = [];
+  const { changed, gone, folders: collapsed } = statusOf(status, prefix);
+  if (collapsed.length > 0) {
+    // Only the directories git collapsed are walked, and the walk is git's, so
+    // the ignore rules are the ones `status` applied. Unanswered, the files under
+    // them are unknown, and git has not answered.
+    try {
+      ({ stdout: listed } = await run(
+        'git',
+        ['--literal-pathspecs', 'ls-files', '-z', '--others', '--exclude-standard', '--', ...collapsed],
+        { cwd: root, maxBuffer: MAX_OUTPUT },
+      ));
+    } catch {
+      return undefined;
+    }
+  }
+  // A folder left in the list is a repository of its own.
+  const paths = listed.split('\0').filter((path) => path !== '');
+  const files = paths.filter((path) => !path.endsWith('/'));
+  for (const path of files) changed.add(path);
+  const exact = files.length === paths.length && !`${status}${listed}`.includes('\uFFFD');
+  return { changes: differing(changed, gone), exact };
+}
+
+/** Porcelain v1 `status` with NUL ends, its paths cut to `prefix`. A path named twice is held once. */
+export function statusOf(status: string, prefix: string): { readonly changed: Set<string>; readonly gone: Set<string>; readonly folders: string[] } {
+  const changed = new Set<string>();
+  const gone = new Set<string>();
+  const folders: string[] = [];
   const fields = status.split('\0');
 
   for (let at = 0; at < fields.length; at += 1) {
@@ -66,14 +147,14 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
     // A rename carries its old path as the next field, and that path is gone.
     if (codes.includes('R')) {
       const from = fields[at + 1];
-      if (from?.startsWith(prefix) === true) gone.push(from.slice(prefix.length));
+      if (from?.startsWith(prefix) === true) gone.add(from.slice(prefix.length));
       at += 1;
     }
 
     // Collapsed by `normal`, the root itself, or a directory above it, is one
     // untracked line, and every file under the root is untracked.
     if (codes === '??' && entry.endsWith('/') && prefix.startsWith(entry.slice(3))) {
-      collapsed.push('.');
+      folders.push('.');
       continue;
     }
 
@@ -82,33 +163,22 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
     if (!entry.startsWith(prefix, 3)) continue;
     const path = entry.slice(3 + prefix.length);
 
-    if (codes.includes('D')) gone.push(path);
+    // One side of a merge deleted it and the other changed it: the merge left it on disk.
+    if (codes === 'UD' || codes === 'DU') changed.add(path);
+    else if (codes.includes('D')) gone.add(path);
     // A directory git did not descend: untracked, collapsed by
     // `--untracked-files=normal`, or a repository of its own. It has no blob,
     // and one in the batch fails `hash-object` for every file.
     else if (path.endsWith('/')) {
-      if (codes === '??') collapsed.push(path);
-    } else changed.push(path);
+      if (codes === '??') folders.push(path);
+    } else changed.add(path);
   }
+  return { changed, gone, folders };
+}
 
-  if (collapsed.length > 0) {
-    // Only the directories git collapsed are walked, and the walk is git's, so
-    // the ignore rules are the ones `status` applied. Unanswered, the files under
-    // them are unknown, and git has not answered.
-    let listed: string;
-    try {
-      ({ stdout: listed } = await run(
-        'git',
-        ['--literal-pathspecs', 'ls-files', '-z', '--others', '--exclude-standard', '--', ...collapsed],
-        { cwd: root, maxBuffer: MAX_OUTPUT },
-      ));
-    } catch {
-      return undefined;
-    }
-    for (const path of listed.split('\0')) if (path !== '' && !path.endsWith('/')) changed.push(path);
-  }
-
-  return { changed, gone };
+/** A file deleted from the index and still on disk, or there again, is named as both, and it is not gone. */
+function differing(changed: ReadonlySet<string>, gone: ReadonlySet<string>): WorkingTreeChanges {
+  return { changed: [...changed], gone: [...gone].filter((path) => !changed.has(path)) };
 }
 
 /** What the repository configures about its untracked files, as `git config` reads it. */

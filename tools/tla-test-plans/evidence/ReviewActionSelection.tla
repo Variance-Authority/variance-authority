@@ -6,8 +6,8 @@
 \*   push to `main` still run every file?
 \* If wrong: a pull request runs the whole suite, with a record or without one, the test step
 \*   fails on a missing index, or `main` is recorded in part and later selections lack rows.
-\* Leaves out: which files are affected (SelectionHandover), a pull request's second push
-\*   (TopUp), and the review written afterwards. RunInPart covers what it says of lost tests;
+\* Leaves out: which files are affected (SelectionHandover, and StackedChange for a pull request
+\*   into another's branch), a pull request's second push (TopUp), and the review written afterwards. RunInPart covers what it says of lost tests;
 \*   no model covers the rest of it.
 \* Held by: the steps of `.github/actions/variance/review/action.yml`, through
 \*   `packages/cli/src/commands/review-action-selection.tla.integration.test.ts`, which runs

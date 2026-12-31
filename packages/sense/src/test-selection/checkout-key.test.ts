@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rename, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
+import { keepSourceIndexLayered } from '../source-index-copy.js';
 import { CHECKOUT_MARKER, cacheLayers, markCheckout, readCheckoutMarker } from './cache-layers.js';
 
 /** A directory holding a primary checkout, `primary`, whose git directory lists one worktree. */
@@ -81,5 +83,25 @@ describe('the key a checkout is kept under', () => {
       .toEqual({ checkout: join('..', '..'), primary: join('..', '..') });
     const physical = await realpath(primary);
     expect(readCheckoutMarker(cacheLayers(primary, cache).top, cache)).toEqual({ checkout: physical, primary: physical });
+  });
+
+  test('the marker is not written while the folder a daemon keeps is deleted', async () => {
+    const at = await checkout();
+    const primary = resolve(at, 'primary');
+    const cache = resolve(primary, 'node_modules', '.cache');
+    vi.stubEnv('VARIANCE_AUTHORITY_INDEX_FOLDER', cacheLayers(primary, cache).top);
+
+    markCheckout(primary, cache);
+    vi.unstubAllEnvs();
+
+    expect(existsSync(resolve(primary, 'node_modules'))).toBe(false);
+  });
+
+  test('what the index was layered over is not written while the folder a daemon keeps is deleted', async () => {
+    const folder = resolve(await checkout(), 'primary', 'node_modules', '.cache');
+
+    await keepSourceIndexLayered(resolve(folder, 'source-index.bin'), { mainline: 'main', commit: 'c' });
+
+    expect(existsSync(folder)).toBe(false);
   });
 });

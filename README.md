@@ -142,10 +142,10 @@ approving visual changes as a team.
 ## Can you trust a skipped test?
 
 - **It skips on evidence.** A test is skipped when its last recorded run
-  covered none of the code you changed. Without a usable recording, CI runs
-  everything. Some dependencies leave no trace, such as a fixture read from
-  disk. [Keep a full run on your main branch](docs/sharing.md): a test skipped
-  that way fails there. [What a skipped test promises](docs/selection-safety.md)
+  covered none of the code you changed. Without a recording, the test files that
+  import a changed file run. Some dependencies leave no trace, such as a fixture
+  read from disk. [Keep a full run on your main branch](docs/sharing.md): a test
+  skipped that way fails there. [What a skipped test promises](docs/selection-safety.md)
   lists these cases.
 - **Safeguards are model-checked.** Some of the rules that keep a needed test
   from being skipped are [specified in TLA+](docs/selection-safety.md#some-of-the-safeguards-are-model-checked)

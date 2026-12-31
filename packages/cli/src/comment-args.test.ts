@@ -18,8 +18,6 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     expect(parseArgs(['comment', '--to-accept', 'dispatch **variance** with accept'])).toEqual({
       command: 'comment',
       config: resolve('variance.config.json'),
-      marker: false,
-      cleared: false,
       toAccept: 'dispatch **variance** with accept',
       reports: [],
     });
@@ -35,33 +33,37 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     expect(parseArgs(['comment', '--image-root', ''])).not.toHaveProperty('imageRoot');
   });
 
-  it('refuses --to-accept beside --marker, which renders no body', () => {
-    expect(refusal(['comment', '--marker', '--to-accept', 'x'])).toContain(
-      'prints the marker and nothing else',
-    );
+  it.each([
+    ['--marker', 'takes no other flag'],
+    ['--cleared', 'takes --by alone'],
+  ])('refuses every other flag and a report beside %s, which reads the config alone', (print, why) => {
+    for (const beside of ['a.json', '--did-not-run', '--body-file=out.md', '--run-url=u', '--to-accept=x', '--image-root=y']) {
+      expect(refusal(['comment', print, ...beside.split('=')])).toContain(why);
+    }
   });
 
-  it('refuses a report beside --marker, which reads nothing', () => {
-    expect(refusal(['comment', '--marker', 'a.json'])).toContain(
-      'prints the marker and nothing else',
-    );
+  it('takes --by beside --cleared, drops an empty one, and refuses it anywhere else', () => {
+    expect(parseArgs(['comment', '--cleared', '--by', 'ana'])).toMatchObject({ print: 'cleared', by: 'ana' });
+    expect(parseArgs(['comment', '--cleared', '--by', ''])).not.toHaveProperty('by');
+    for (const beside of [[], ['--marker'], ['--did-not-run']]) {
+      expect(refusal(['comment', ...beside, '--by', 'ana'])).toContain('--by');
+    }
   });
 
-  it('refuses a report beside --cleared, and --cleared beside --marker: each reads the config alone', () => {
-    expect(refusal(['comment', '--cleared', 'a.json'])).toContain(
-      'prints the cleared comment and nothing else',
-    );
-    expect(refusal(['comment', '--cleared', '--marker'])).toContain(
-      'prints the cleared comment and nothing else',
-    );
+  it('takes --run-url beside --did-not-run, and refuses a report or another body there', () => {
+    expect(parseArgs(['comment', '--did-not-run', '--run-url', 'https://ci/1'])).toMatchObject({
+      print: 'did-not-run',
+      runUrl: 'https://ci/1',
+    });
+    for (const beside of ['a.json', '--cleared', '--marker', '--body-file=out.md', '--to-accept=x', '--image-root=y']) {
+      expect(refusal(['comment', '--did-not-run', ...beside.split('=')])).toMatch(/--run-url alone|--by alone|takes no other flag/);
+    }
   });
 
   it('takes the docket flags on comment, and drops an empty --run-url', () => {
     expect(parseArgs(['comment', '--body-file', 'out.md', '--run-url', 'https://ci/1'])).toEqual({
       command: 'comment',
       config: resolve('variance.config.json'),
-      marker: false,
-      cleared: false,
       bodyFile: 'out.md',
       runUrl: 'https://ci/1',
       reports: [],
@@ -72,18 +74,8 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     expect(parseArgs(['comment', '--run-url', ''])).toEqual({
       command: 'comment',
       config: resolve('variance.config.json'),
-      marker: false,
-      cleared: false,
       reports: [],
     });
-  });
-
-  it('refuses --marker together with the flags that render a body', () => {
-    // Two different questions. Answering both at once would mean deciding which
-    // of them the exit code is about.
-    expect(refusal(['comment', '--marker', '--body-file', 'out.md'])).toContain(
-      'prints the marker and nothing else',
-    );
   });
 
   it('takes --embed-images with the HTML page, and refuses it anywhere else', () => {

@@ -50,7 +50,7 @@ pub fn take_index_turn(path: String, holder: String) -> napi::Result<Option<Inde
     let fail = |error: std::io::Error| napi::Error::from_reason(format!("{path}: {error}"));
     let unnamed = |error: std::io::Error| napi::Error::from_reason(format!("{path}: writing its .holder: {error}"));
     if let Some(parent) = Path::new(&path).parent() {
-        fs::create_dir_all(parent).map_err(fail)?;
+        crate::cache_folder::made(parent).map_err(fail)?;
     }
     let lock = File::options().create(true).truncate(false).write(true).open(&path).map_err(fail)?;
     match lock.try_lock() {

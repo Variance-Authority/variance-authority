@@ -1,0 +1,6 @@
+{
+  "length": ["push", "pop", "shift", "unshift", "splice"],
+  "order": ["sort", "reverse", "fill", "copyWithin"],
+  "map": ["set", "delete", "clear", "getOrInsert", "getOrInsertComputed"],
+  "set": ["add", "delete", "clear"]
+}

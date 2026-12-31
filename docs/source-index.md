@@ -32,31 +32,89 @@ files:
 variance daemon
 ```
 
-It runs until you stop it, one per checkout, and needs no config. While it runs
-you never need `variance index`: it updates the index once when it starts and
-again after files change, and prints a line such as `update 3: done in 240 ms`
-each time. A question from `variance ask` or from an MCP server in the same
-directory waits until the index covers every change made before the question.
+It runs until you stop it, one per checkout, and needs no config. If your
+agent is connected to `variance serve`, [it may already run](#running-it-with-your-agent).
+While it runs it updates the index once when it starts and again after files
+change, and prints a line such as `update 3: done in 240 ms` each time, so you do
+not run `variance index` yourself. The one exception is after you delete the cache
+folder alone: run it once, and the daemon carries on from there. A question from
+`variance ask` or from an MCP server in the same directory waits until the index
+covers every change made before the question.
+A test run that selects tests asks the daemon which files changed, so it does
+not look through the checkout itself. The daemon answers that before it updates
+the index. If the run then needs the index to choose its tests, it waits for the
+update as a question does. A daemon started in one folder of a repository keeps
+the index current but gives test runs no such list, and they look for themselves.
+
+The daemon can run outside an agent's sandbox while the agent's questions and
+test runs stay inside it. The sandbox has to let them write in the cache folder
+that holds the index, `node_modules/.cache/variance-authority` unless you moved
+it, because each one leaves a small file there for the daemon to answer.
+
+### Running it with your agent
+
+`variance serve` runs the daemon while an agent is connected to it, and stops it
+with the connection. [Add `variance serve` to your agent's MCP servers](agent-workspace-api.md#add-the-mcp-server),
+with or without a `variance.config.json`. `variance-authority-help` runs no daemon. If your config renders
+and there is no report to read yet, `variance serve` does not start, and neither does the daemon. With several agents in one checkout, one
+connection runs it, and when that one closes another takes over. None is started
+in CI, with `--just-answer`, or in a folder outside a git checkout.
+Start the server at the repository root: it keeps the index of the folder it
+starts in, and test runs ask the daemon of the root what changed.
+
+It pays where looking through the checkout is slow. In a repository of any size
+it also pays where agents use `variance ask` right after an edit, since without a
+daemon the answer may miss that edit. After one edit, a test run learns which files
+changed in:
+
+| Files in the repository | Looking through the checkout | Asking the daemon |
+|---|---|---|
+| 134,816 | 1,030 ms | 102 ms |
+| 100,084 | 290 ms | 94 ms |
+| 3,084 | 10 ms | 38 ms |
+
+A small repository finds its changed files faster alone. To turn the daemon off,
+set `daemon` in the `variance.config.json` at the repository root and reconnect
+the agent. [`variance init`](cli-reference.md#2-add-varianceconfigjson) writes that file if you have none:
+
+```json
+{ "daemon": false }
+```
+
+Then a daemon runs only where somebody types `variance daemon`.
+
+The system may refuse to report file changes to a server that runs inside an
+agent's sandbox. The server then says on stderr that no daemon runs, and answers
+without one. Claude Code [starts its servers outside
+it](https://code.claude.com/docs/en/sandboxing), so there the sandbox is not in the way.
+
+### How it behaves
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
-  Files git ignores cause no update, except those of installed packages, in
-  `node_modules` or in the folder of the checkout a link there leads to. A new
-  test recording causes none either, so `variance ask orient` may show the calls
-  of the recording before it until a file changes. When the system
+  Of the files git ignores, only installed packages cause an update: a change
+  in `node_modules`, outside folders there whose name starts with a dot, or in a
+  package linked from a folder git ignores. A test run that
+  records which code each test ran causes none either, so `variance ask orient`
+  may show the calls of the run before it until a file changes. When the system
   drops events, everything counts as changed. A checkout the system cannot
   watch, such as one with more folders than Linux allows watches, costs an update
   at every question, and the daemon says so; let Watchman watch a checkout that
-  large. An edit behind a link that leaves the checkout
-  is not heard.
+  large. An edit reached through a symbolic link that leaves the
+  checkout is not heard. A test run is still told of an edit to a tracked file
+  that the system sent no event for. A new file it sent none for is found within
+  ten minutes, when the daemon next has Git list the whole checkout.
 - **Many changes at once.** One update runs at a time, and it covers everything
   that changed before it started. After an update the daemon rests for nine times
   as long as the update took, and it waits while git holds a lock. A question
-  skips both.
+  or a test run waits for neither the rest nor the lock.
 - **When it cannot help.** A question stops waiting when the daemon dies, when
   the update fails, or after 30 seconds. It then answers from the last published
-  index and says why on stderr. With no daemon, a question answers at once, as
-  it always did.
+  index and says why on stderr. A test run waits 2 seconds for the changed files
+  and up to 30 for the index, and then looks through the checkout itself.
+- **With no daemon.** Run `variance index` after an edit and before a question:
+  the question answers at once from the last published index, which may miss the
+  edit. A test run needs nothing: it looks through the checkout itself.
 
 ## Publishing it
 
@@ -143,11 +201,16 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   reason. Kept over an index that was written again with the same content,
   they write only the small record of which index they answer for: the
   questions themselves, every export of the repository, stay the file they
-  were. An edit that moves a few packages writes only what they and the files
-  in them hold now, as a layer over the questions, which stay the file they
-  were too, and `variance ask` reads the two as one. Once the layer has grown
-  to a tenth of the questions under it, as the index's working layer folds,
-  they are published whole again. The dependencies are kept the same way, and a manifest edit that
+  were. After an edit, only the files that changed since the source index was
+  last written whole, and the packages that reach them or that they use, are
+  read again. What they hold now is written as a layer over the questions,
+  which stay the file they were too, and `variance ask` reads the two as one.
+  The questions are read and published whole again when the layer has grown to
+  a tenth of them, when the index was itself written whole, when a package's
+  manifest changed in its name or in what it lets others import, when a package
+  was added, removed or moved, when two packages share a name, and when the
+  questions, or the record of what was read through what, cannot be read; the
+  line then ends with the reason, as `(read whole: …)`. The dependencies are kept the same way, and a manifest edit that
   changes no workspace's name or declared dependencies keeps them too, unless
   an installed entry or a resolution read it, a failed one included: a
   dependency's, one of its subpaths' or an imported specifier's. A
@@ -157,6 +220,17 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
   `node_modules` holding no package counts as none at all. A kept
   line says so, as `dependency lexicon: kept: …`, and names the manifests whose
   edit it took in: `dependency lexicon: kept, 1 edited manifest stamped again: …`.
+  Where the dependencies cannot be kept, `variance index` resolves again the
+  dependencies, and reads again the entry points, whose last answer came from a
+  file or a directory that changed. A package installed or removed changes its
+  `node_modules` directory, so every dependency looked up through that directory
+  is resolved again. Some are resolved every time: a dependency linked to a
+  directory of the checkout, one that was not found, and one that the tsconfig's
+  `paths` or `baseUrl` may answer. An entry point imported under two names is
+  read again too. The `dependency lexicon:` line counts the
+  entry points whose last answer it kept, as `2029 reused`. When the project's
+  tsconfig, or a file it extends, changed, every dependency is resolved and every
+  entry point is read again.
 - **The grep index, on Unix.** Where a Watchman server already watches the
   checkout and has caught up, a last line follows a questions line that
   published or kept them: `grep index: prepared, <n> of <m> files signed; live
@@ -250,11 +324,9 @@ it runs.
 These commands read what `variance index` published, and do not scan:
 
 ```bash
-variance reach --since <ref>
-variance covering --since <ref>
-variance ask symbol --name <name>
-# With `source: { dirs: ["src"], relations: true }` in variance.config.json.
-variance run --against <ref>
+variance reach --since origin/main
+variance covering --since origin/main
+variance ask symbol --name Price
 ```
 
 Each one reads the index as it was last published. Run `variance index` after
@@ -277,6 +349,11 @@ Both commands print the reason:
   neither the record nor the index holds selects no test file, and is named.
 - A leg runs every selected test file, since a hop is an import the checkout
   holds now.
+
+`variance run --against <ref>` without `--since` needs only `source.dirs`, and
+brings the index up to the checkout first whatever `source.relations` says. When
+the index cannot be updated, the report names no component as reached, and gives
+the reason instead.
 
 When a reader finds no index, or one it can read only up to a bad segment, the
 answer depends on where it runs. In CI it exits with an error that names

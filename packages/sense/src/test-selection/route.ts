@@ -26,6 +26,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import picomatch from 'picomatch';
+import { native, nativeRefusal } from '../addon.js';
 import type { DeclaredSuite } from './suites.js';
 
 /** The stage a changed file is answered by. */
@@ -50,10 +51,19 @@ export function unmeasuredOf(suite: DeclaredSuite | undefined): Unmeasured | und
  */
 export function ignoreMatcher(patterns: readonly string[] | undefined): ((path: string) => boolean) | undefined {
   if (patterns === undefined || patterns.length === 0) return undefined;
-  const kept = patterns.filter((glob) => glob.startsWith('!')).map((glob) => glob.slice(1));
-  const ignores = picomatch(patterns.filter((glob) => !glob.startsWith('!')), { dot: true });
-  const keeps = kept.length === 0 ? undefined : picomatch(kept, { dot: true });
-  return (path) => ignores(path) && keeps?.(path) !== true;
+  const compile = native()?.compileSuiteIgnore;
+  if (compile === undefined) throw new Error(`matching suite ignores requires the Sense native addon: ${nativeRefusal() ?? 'it lacks the suite ignore matcher'}`);
+  const matcher = compile(patterns, ignoreExpressions(patterns));
+  return (path) => matcher.matches(path);
+}
+
+/** Compile only the additional syntax Rust asks Picomatch to read. */
+export function ignoreExpressions(patterns: readonly string[]): readonly (string | null)[] {
+  const needed = native()?.suiteIgnoresNeedingExpressions;
+  if (needed === undefined) throw new Error(`reading suite ignores requires the Sense native addon: ${nativeRefusal() ?? 'it lacks the suite ignore compiler'}`);
+  return needed(patterns).map((pattern) =>
+    pattern === null || pattern === undefined ? null : picomatch.makeRe(pattern, { dot: true }).source,
+  );
 }
 
 /** The changed files a suite's `ignore` patterns match, in code-unit order. */

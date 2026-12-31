@@ -39,7 +39,14 @@ record, the test files that import a changed file run, and the output says so.
 [Coverage-based test selection](coverage-test-selection.md) says why this
 selects less than an import graph. [How test selection works](selecting.md)
 sets it up in CI, and [What a skipped test promises](selection-safety.md) says
-exactly when a test is left out.
+exactly when a test is left out. [Add the
+job](review-coverage.md#add-the-job) shows the whole GitHub Actions workflow, for
+Vitest, Jest, Rstest and Playwright. It keeps main's record in the runner cache; [Choose by
+your situation](record-lifecycle.md#choose-by-your-situation) says when to use a
+share instead.
+
+To see what it would leave out of your own pull requests while the whole suite
+still runs, [try it before it skips anything](selection-safety.md#try-it-before-it-skips-anything).
 
 ## 3. Let the next push run only what it changed
 
@@ -125,7 +132,9 @@ The checkout needs enough Git history to find the merge base and compare the
 record's commit with it. In GitHub Actions, use `fetch-depth: 0` and
 `filter: tree:0`, as [the CI checkout guide](selecting.md#what-a-ci-checkout-needs)
 shows. When the record is behind the merge base, `select` leaves the tests only
-the mainline's commits reach to the mainline, and says how many. When the record
+the mainline's commits reach to the mainline, and says how many. In a
+[stack](selecting.md#stacked-pull-requests) it leaves the tests of the pull
+requests below to them in the same way. When the record
 is past the merge base, the mainline commits between them count as changes too:
 rebase or merge the branch to measure only its own. The selector prints the
 `record of "unit":` line that says what it read.

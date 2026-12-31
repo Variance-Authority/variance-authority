@@ -73,6 +73,37 @@ describe('comment --cleared', () => {
 
     expect(out).toContain('## Visual variance in project ``a`b`` — nothing to review');
   });
+
+  it('says who accepted when it is told, and claims no accept when it is not', async () => {
+    const config = await configFor('tribunal');
+    const named = await comment(['--cleared', '--by', 'ana', '--config', config]);
+    const unnamed = await comment(['--cleared', '--config', config]);
+
+    expect({ code: named.code, err: named.err }).toEqual({ code: EXIT_CLEAN, err: '' });
+    expect(named.out).toContain('— nothing to review');
+    expect(named.out).toContain('Accepted by `ana`');
+    expect(unnamed.out).not.toMatch(/accepted/i);
+  });
+});
+
+describe('comment --did-not-run', () => {
+  it('says no verdict was reached, and links the job whose log says why', async () => {
+    const config = await configFor('tribunal');
+    const { code, out, err } = await comment(['--did-not-run', '--run-url', 'https://ci.test/job/1', '--config', config]);
+
+    expect({ code, err }).toEqual({ code: EXIT_CLEAN, err: '' });
+    expect(out.startsWith(`${commentMarker('tribunal')}\n`)).toBe(true);
+    expect(out).toContain('## Visual variance in project `tribunal` — the run did not happen');
+    expect(out).toContain('No verdict was reached');
+    expect(out).toContain('[The job](https://ci.test/job/1)');
+  });
+
+  it('names the job without a link when it was given none', async () => {
+    const { out } = await comment(['--did-not-run', '--config', await configFor('tribunal')]);
+
+    expect(out).toContain("The job's log says why");
+    expect(out).not.toContain('](');
+  });
 });
 
 describe('comment --marker', () => {

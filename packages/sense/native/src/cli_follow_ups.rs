@@ -126,7 +126,7 @@ impl Reservation {
         let held = Self::at(index);
         let failure = |error: std::io::Error| format!("{}: {error}", held.path);
         let parent = Path::new(index).parent().ok_or("the source index has no cache directory")?;
-        fs::create_dir_all(parent).map_err(failure)?;
+        crate::cache_folder::made(parent).map_err(failure)?;
         let temporary = format!("{}.{}.reserve", held.path, std::process::id());
         let mut file = fs::File::options().write(true).create_new(true).open(&temporary).map_err(failure)?;
         let reserved = (|| {

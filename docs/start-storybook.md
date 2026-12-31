@@ -18,8 +18,8 @@ own cloud.
 Here:
 
 - **Rendering, the images and the review surface are yours.** Pixels are made by
-  a browser you launched or a renderer you host, and the approved images sit in
-  your repository.
+  a browser you launched or a renderer you host, and the approved images are
+  kept by your repository or by its CI cache.
 - **A changed region resolves to a component and a source line.** The report
   groups a red run by what caused it rather than by which story showed it, and
   points at the declaration in your own tree. [Attribution](attribution.md) is
@@ -167,22 +167,43 @@ directory rather than the working directory.
 | `timezoneId`, `locale` | The timezone a story's clock reads in and the language its dates and numbers are formatted for. Unset, every story reads in `UTC` and `en-US` rather than in the timezone and language of whichever machine ran it. Set once for the whole run. A story painted under another pair names the moved pair as the cause of what it reports, and a story that formats a date or a number moved its document too. Review and accept the affected ids individually ([the first loop](#run-the-first-loop)). |
 | `retention` | `durable` compares against an image a previous run stored, and requires `baselines`. `ephemeral` renders both sides inside one run and keeps neither, and then `baselines` must be absent — a config that sets both is refused rather than silently storing nothing. |
 | `subjects.kind` | `storybook` reads a built story index. The alternatives are `list`, where you write the subject ids down yourself, and `collector`, where the collector module discovers them. |
-| `baselines.kind` | Where approved images live: `directory` is files you commit, `lfs` is the same files through the Git LFS filter, `remote` is a deployment and a token with nothing in the repository. No default — see [baseline placement](placement.md). |
+| `baselines.kind` | Where approved images live: `directory` is a folder of files that you commit or your CI cache keeps, `lfs` is files you commit through the Git LFS filter, `remote` is a deployment and a token with nothing in the repository. No default — see [baseline placement](placement.md). |
 | `fonts` | Fonts this machine is asserted to have, each as `family/weight/style/hash`. The hash is of the font bytes and is yours to supply, because a page can ask whether a family resolves and can never read the file behind it. With `[]` you assert nothing, so two machines with different cuts of Inter produce the same identity, compare, and report the difference as a component regression. Naming them makes the fonts the named cause instead. `variance doctor` measures the asserted families and lists the ones it could not find. |
 | `report` | Where `run` writes, and where `report` and `accept` read. Defaults to `.variance/report.json`. |
 
-### Commit the approved images
+### Choose who keeps the baselines
 
-Track and push `.variance/baselines` so the next checkout can read your
-approvals. A missing baseline gives `new` and leaves the candidate awaiting
-approval. If the store cannot be read, fix that error before accepting
-anything. An unexpected set of new subjects is a reason to check the path
-and the checkout.
+`variance accept` writes approved images under `.variance/baselines`, and the next
+run compares against what it finds there. The CI cache or git gives CI that
+directory. A missing baseline gives `new` and leaves the candidate
+awaiting approval, so an unexpected set of new subjects is a reason to check the
+path and the checkout. If the store cannot be read, fix that error before
+accepting anything.
 
-The trap is the wildcard. `.variance/` also contains a report and candidate
-images that genuinely are per-run junk, and a repository that ignores the whole
-directory ignores the approved images under it too. Exclude the contents, so git
-still descends:
+On GitHub, let the CI cache keep them, so a reviewer accepts a change
+[in the pull request](#running-this-in-ci) and no baseline enters git. Add `carry`
+to `baselines` in the config:
+
+```json
+"baselines": { "kind": "directory", "root": ".variance/baselines", "carry": "actions-cache" }
+```
+
+and ignore the directory:
+
+```gitignore
+.variance/
+```
+
+CI and your laptop then have separate baselines. What you accept on your laptop
+stays there, for your own runs. Merging the pull request that adds the workflow
+accepts each stable story as `main` renders it. CI records those images, and later
+pull requests compare against them.
+
+To give CI, your teammates and your laptop the same files, keep the images in git:
+leave `carry` out and commit them. The rest of
+`.variance/` is a report and candidate images that every run writes again. Ignore
+its contents rather than the directory, because git does not look inside an
+ignored directory and would skip the approved images too:
 
 ```gitignore
 .variance/*
@@ -229,10 +250,13 @@ exits `0` and reports the story as `unchanged`.
 
 ### Accepting several hundred stories on day one
 
-Review the images before approving them, even when every story is `new`.
+If the CI cache keeps your baselines, skip this step: the merge accepts the
+stable stories. Look through the report before you merge.
+
+Otherwise, review the images before approving them, even when every story is `new`.
 Name the ids you checked. Use `--all` only if you intend to adopt every
-eligible candidate in that report. Inspect any refusals and check the
-baseline files before staging them.
+eligible candidate in that report. Inspect any refusals. If you keep the
+baselines in git, check the files before staging them.
 
 For a repeated change, [accepting a shape](ignores.md#accepting-a-shape-instead-of-silencing-it)
 limits approval to subjects where the selected differences cover the
@@ -240,13 +264,22 @@ whole change. The usual promotion checks still apply.
 
 ## Running this in CI
 
+On GitHub, paint only in CI: keep the baselines in the runner's cache, and accept
+by the tick in the pull request's comment, beside the pictures and the report.
+[Baseline placement](placement.md#the-whole-job) prints the three workflow files.
+
+If you [keep the baselines in git](#choose-who-keeps-the-baselines), use
+[the job for git](placement.md#git) instead. Its comment has the pictures and the
+report, and a reviewer accepts by running the workflow on the branch with
+**accept** ticked.
+
 The renderer records its engine build, platform, scale and fonts with the
 baseline. A run that finds the baseline compares it across those changes
 and reports the differing fields. A different environment can therefore
 produce many differences at once.
 
-To keep rendering consistent between your laptop and CI, choose one of
-these arrangements.
+With baselines in git you can also approve on your laptop. Keep its rendering the
+same as CI's with one of these arrangements.
 
 - run local and CI through the same pinned container image, and accept images
   from inside it; or
@@ -254,10 +287,6 @@ these arrangements.
   for both and owns the identity. It is mutually exclusive with `browser`, and
   it has no authentication of its own, so it belongs inside a network you
   control.
-
-A third way paints only in CI: keep the baselines in the runner's cache, and
-accept by the tick in its comment. [Baseline placement](placement.md#the-whole-job) prints that
-job whole.
 
 ## Go deeper
 

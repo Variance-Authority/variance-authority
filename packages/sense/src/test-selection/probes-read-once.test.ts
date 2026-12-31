@@ -59,8 +59,10 @@ describe('a module is read from disk once', () => {
   it('under Vitest, from the cut ahead of the compilers to the probes after them', () => {
     const plugins = withVitest({}, { root, coverageFile: resolve(root, 'coverage.bin') }).plugins as unknown as Seam[];
     const [cut, probes] = plugins.filter(({ name }) => name.startsWith('variance-authority:test-selection'));
-    handlerOf(cut!).call({}, SOURCE, file);
-    const placed = handlerOf(probes!).call({ getCombinedSourcemap: () => MAP }, COMPILED, file) as { code: string } | null;
+    // The context Vite shares across the plugins of one transform.
+    const context = { getCombinedSourcemap: () => MAP };
+    handlerOf(cut!).call(context, SOURCE, file);
+    const placed = handlerOf(probes!).call(context, COMPILED, file) as { code: string } | null;
 
     expect(placed?.code).toContain('__va');
     expect(reads.get(file)).toBe(1);
@@ -70,7 +72,9 @@ describe('a module is read from disk once', () => {
     const plugin = testSelectionProbes({ root });
     plugin.configResolved({ command: 'serve', plugins: [] } as never);
     expect(plugin.load(file)).toBeNull();
-    const placed = plugin.transform.handler.call({ getCombinedSourcemap: () => MAP }, COMPILED, file);
+    // The context Vite makes for one module's transforms, with the text they began with.
+    const context = { getCombinedSourcemap: () => MAP, originalCode: SOURCE };
+    const placed = plugin.transform.handler.call(context, COMPILED, file);
 
     expect(placed?.code).toContain('__va');
     expect(reads.get(file)).toBe(1);

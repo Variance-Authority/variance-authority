@@ -77,10 +77,23 @@ export function App({ ready }) {
  * case: `hold` is a response the server sends after that many milliseconds,
  * `timer` a timer the page sets itself. Beside it the page may open a stream
  * that never ends (`stream`) or send a request the server drops after that many
- * milliseconds (`fail`).
+ * milliseconds (`fail`). `busy` keeps the page at work in short tasks for that
+ * many milliseconds before it starts to hydrate.
  */
 const READY = [
   'const query = new URLSearchParams(location.search);',
+  "if (query.has('busy')) {",
+  "  const until = performance.now() + Number(query.get('busy'));",
+  '  await new Promise((done) => {',
+  '    const { port1, port2 } = new MessageChannel();',
+  '    port1.onmessage = () => {',
+  '      if (performance.now() > until) return done();',
+  '      for (const end = performance.now() + 8; performance.now() < end; );',
+  '      port2.postMessage(0);',
+  '    };',
+  '    port2.postMessage(0);',
+  '  });',
+  '}',
   "if (query.has('stream')) new EventSource('/events');",
   "if (query.has('fail')) fetch(`/hold?ms=${query.get('fail')}&drop`).catch(() => undefined);",
   "export const ready = query.has('timer')",
@@ -161,6 +174,11 @@ const POLLING_HTML =
   '<!doctype html><html><body><main id="app"><span>early</span><p>late</p></main>' +
   "<script>fetch('/poll')</script></body></html>";
 
+/** The same markup in a browser that never finds the page idle: only a callback's own `timeout` calls it. */
+const NEVER_IDLE_HTML =
+  '<!doctype html><html><body><main id="app"><span>early</span><p>late</p></main>' +
+  '<script>requestIdleCallback = (done, { timeout } = {}) => timeout && setTimeout(() => done({ didTimeout: true }), timeout)</script></body></html>';
+
 const PLAN: Plan = {
   subjects: [{ subject: { id: 'page/app', kind: 'route' } }],
   notObserved: [],
@@ -188,6 +206,7 @@ beforeAll(async () => {
   writeFileSync(join(root, 'index.html'), INDEX_HTML);
   writeFileSync(join(root, 'static.html'), STATIC_HTML);
   writeFileSync(join(root, 'polling.html'), POLLING_HTML);
+  writeFileSync(join(root, 'never-idle.html'), NEVER_IDLE_HTML);
   writeFileSync(join(root, 'src', 'App.jsx'), APP);
   writeFileSync(join(root, 'src', 'main.jsx'), MAIN);
   writeFileSync(join(root, 'src', 'ready.js'), READY);
@@ -381,6 +400,18 @@ describe.skipIf(!BROWSER_AVAILABLE)('reading components off a route that hydrate
 
     expect(codes(collected)).toEqual(['react-root-absent']);
     expect(hydrationMs(collected)).toBeLessThan(1_000);
+  }, 120_000);
+
+  it('reads a route in a browser that never reports the page idle', async () => {
+    const collected = await read(`${base}never-idle.html`);
+
+    expect(codes(collected)).toEqual(['react-root-absent']);
+  }, 30_000);
+
+  it('waits for a page at work to start hydrating, however long the work takes', async () => {
+    const collected = await read(`${base}?busy=2500`);
+
+    expect(authorOfLate(collected)).toBe('Slow');
   }, 120_000);
 
   it('says when the client changed the markup after the hydration commit', async () => {

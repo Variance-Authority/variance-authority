@@ -60,7 +60,7 @@ fn snapshot_of(root: &str, compared: bool, before: Option<&worktree_moved::Befor
     if index_stamp.is_none() && checkout.index.try_exists().ok()? { return None; }
     let (inventory, listed) = std::thread::scope(|scope| {
         let listed = scope.spawn(|| configured(root));
-        (summed(Sum::Inventory, || inventory::read(&checkout)), listed.join().ok())
+        (summed(Sum::Inventory, || inventory::read(&checkout, false)), listed.join().ok())
     });
     let inventory = inventory?;
     let listed = listed?;
@@ -374,36 +374,9 @@ pub(crate) fn answer_or_refusal(root: &str, args: &[&str]) -> Result<Vec<u8>, St
     })
 }
 
-/// The values git's `check-attr` gives each of `attributes` for each of
-/// `files`, in order; nothing is fetched. `None` when git refuses, or answers
-/// other than once per file asked.
-pub(crate) fn check_attr<const N: usize>(root: &std::path::Path, files: &[&str], attributes: [&str; N]) -> Option<Vec<[String; N]>> {
-    let mut child = Command::new("git")
-        .args(["check-attr", "-z", "--stdin"])
-        .args(attributes)
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .current_dir(root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdin = child.stdin.take()?;
-    let asked: Vec<u8> = files.iter().flat_map(|file| file.bytes().chain([0])).collect();
-    let writer = std::thread::spawn(move || stdin.write_all(&asked));
-    let output = child.wait_with_output().ok()?;
-    writer.join().ok()?.ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let fields: Vec<&[u8]> = output.stdout.split(|byte| *byte == 0).collect();
-    let answered: Vec<[String; N]> = fields
-        .chunks(N * 3)
-        .filter(|chunk| chunk.len() == N * 3)
-        .map(|chunk| std::array::from_fn(|at| String::from_utf8_lossy(chunk[at * 3 + 2]).into_owned()))
-        .collect();
-    (answered.len() == files.len()).then_some(answered)
-}
+#[path = "git_attributes.rs"]
+mod attributes;
+pub(crate) use attributes::{check_attr, check_attr_in};
 
 /// Why git did not answer.
 enum Refused {
@@ -494,4 +467,4 @@ pub(crate) mod worktree_untracked;
 mod tests;
 
 #[path = "git_inventory.rs"]
-mod inventory;
+pub(crate) mod inventory;

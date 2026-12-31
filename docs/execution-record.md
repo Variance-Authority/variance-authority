@@ -52,10 +52,9 @@ One more thing lives under that directory: a run in progress keeps a
 removes it. An instrumenting build writes nothing there; what an ordinal means
 is cut again from the source file whenever a run is read.
 
-Delete any of it and you pay one full run. A missing, foreign or corrupt file is
-read as an absent record rather than an empty one, so a selection goes [by
-imports](selection-safety.md#before-the-first-recorded-run) instead of narrowing
-on damage.
+Delete any of it and you pay one full run to write it again. Until then a
+selection goes [by imports](selection-safety.md#before-the-first-recorded-run).
+A file that is there but cannot be read stops the selection with an error.
 
 ### One record for each suite
 
@@ -199,7 +198,7 @@ they return are the ones this page describes.
 | `@variance-authority/sense/record-location` | `testCoverageFile`, `writeCoverageBytes`, `cacheLayers`, `CACHE_CONFIG`, `repositoryLayers`, `layeredFiles`; types `CacheLayers` |
 | `@variance-authority/sense/cache-root` | `cacheRootFor` |
 | `@variance-authority/sense/mainline` | `readableTestCoverage`, `seedTestCoverage`, `prepareRecord` |
-| `@variance-authority/sense/coverage` | `readTestCoverage`, `writeTestCoverage`, `openCoverageFile`, `askCoverageFile`, `recordedCommit`; types `CoverageFile`, `TestCoverage`, `CoverageModule`, `CoverageBlock`, `CoverageTest`, `CoveragePrecondition` |
+| `@variance-authority/sense/coverage` | `readTestCoverage`, `writeTestCoverage`, `openCoverageFile`, `askCoverageFile`, `recordedCommit`, `recordMadeAt`; types `CoverageFile`, `TestCoverage`, `CoverageModule`, `CoverageBlock`, `CoverageTest`, `CoveragePrecondition` |
 | `@variance-authority/sense/record` | `BLOCK_KINDS`, `openSetColumns`; types `SetColumns`, `TestColumns` |
 | `@variance-authority/sense/cases` | `caseSectionsAt`; types `CombinedRecord`, `CombinedShard` |
 | `@variance-authority/sense/selection` | `selectTestFiles`, `narrowByExecution` |
@@ -496,7 +495,7 @@ parent has rows: child rows for parent `i` are `[off[i], off[i + 1])`.
 | snapshot | `snapshot.instrumentation` | one string id, the instrumentation the whole file was produced under |
 | snapshot | `snapshot.commit` | zero or one string id, the commit the record describes |
 | tests | `tests.path` | the test file path, sorted by code unit |
-| tests | `tests.complete` | one byte, `1` when every case in the file ran and passed |
+| tests | `tests.complete` | one byte: `1` when every case in the file ran and passed, `2` when that was so and another file's run has since recorded a region it entered under other text, every such region still naming it, `0` otherwise |
 | tests | `tests.duration` | the whole milliseconds the test runner reported for the file, `0xffffffff` when it reported none |
 | tests | `tests.phases` | five words a file, the whole milliseconds of its prepare, environment, setup, collect and cases phases, `0xffffffff` for a phase the runner did not time |
 | tests | `tests.start` | two words a file, the epoch milliseconds the runner started it at, low word then high, `0xffffffff` in both when it gave none |
@@ -1400,8 +1399,8 @@ not execute. `blocks.tests` has no check of its own for that reason: selection
 reads two of its rows per region it looks up and never the column, and a
 bound either lands in the crossings or is refused by them.
 
-Any of those becomes an absent record rather than an empty one, so a corrupt
-file costs you one full run and never a narrowed one.
+Any of those stops the selection with an error, so a corrupt file never narrows
+a run.
 
 A file that holds case sections and no coverage section opens as a record
 without coverage, `RecordWithoutCoverage`, and not as a record of tests that

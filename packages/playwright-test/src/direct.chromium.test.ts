@@ -88,6 +88,21 @@ chromium_('the additive Playwright path', () => {
     expect(changed.signals?.accessibility?.after?.roots[0]).toContain('Submit payment');
   });
 
+  it('refuses a subject that is not the loading state it was declared to be, and records nothing', async () => {
+    await page!.setContent('<section id="cart">Cart</section>');
+    const before = await readdir(baselines, { recursive: true });
+
+    await expect(
+      observe(page!, page!.locator('#cart'), info('all'), {
+        baselines,
+        subjectId: 'cart/declared-loading',
+        loading: true,
+      }),
+    ).rejects.toThrow('`cart/declared-loading` is declared as a loading-state capture');
+
+    expect(await readdir(baselines, { recursive: true })).toEqual(before);
+  });
+
   it('observes through the Page and TestInfo the suite already owns', async () => {
     await page!.setContent('<main><section id="cart"><h1>Cart</h1><p>Empty</p></section></main>');
     const locator = page!.locator('#cart');

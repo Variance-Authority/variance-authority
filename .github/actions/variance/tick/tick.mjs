@@ -16,6 +16,7 @@
 //   node tick.mjs answer
 //   node tick.mjs read --marker <string>
 
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { forge, PER_PAGE } from '../forge.mjs';
@@ -38,7 +39,7 @@ function fail(message) {
   process.exit(2);
 }
 
-const { request, commentPages } = forge();
+const { request, graphql, commentPages } = forge();
 
 const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
@@ -147,6 +148,61 @@ async function tickedBy(number, head, marker) {
   return undefined;
 }
 
+const WORKFLOWS = `query ($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    head: object(expression: "HEAD") { oid }
+    object(expression: "HEAD:.github/workflows") {
+      ... on Tree { entries { name object { ... on Blob { text } } } }
+    }
+  }
+}`;
+
+const UNANSWERED =
+  'When this check ran, the default branch had no workflow that listens for the tick. ' +
+  'Ticking the box does nothing until one is merged: ' +
+  '[add `variance-tick.yml`](https://variance-authority.dev/docs/placement#the-whole-job).';
+
+/**
+ * Whether no workflow on the default branch, the one GitHub runs a tick from,
+ * listens to a comment.
+ *
+ * A workflow that names `issue_comment` counts as listening, whatever it does,
+ * since it may answer through a workflow it calls. So does one whose text GitHub
+ * does not give. A query that fails throws, and so does a token that sees no
+ * commit there: not knowing is not an absence.
+ */
+async function nobodyListens() {
+  const [owner, name] = process.env.GITHUB_REPOSITORY.split('/');
+  const { data, errors } = await graphql(WORKFLOWS, { owner, name });
+  if (errors || !data.repository.head) throw new Error(`GitHub answered ${JSON.stringify(errors ?? data)}`);
+  const files = (data.repository.object?.entries ?? []).filter((entry) => /\.ya?ml$/.test(entry.name));
+  return files.every((file) => file.object?.text?.includes('issue_comment') === false);
+}
+
+/** The box for `job` on `head`, and under it a sentence when nothing would answer a tick. */
+async function offer(head, job) {
+  const line = box(head, job);
+  try {
+    return (await nobodyListens()) ? `${line}\n\n${UNANSWERED}` : line;
+  } catch (error) {
+    note(`could not read the default branch's workflows, so the box does not say whether one answers it: ${error.message}`);
+    return line;
+  }
+}
+
+/**
+ * The commit this job checked out, `undefined` when git cannot say. A store the
+ * cache keeps needs no git, so its job may run in a container where git does not
+ * trust the checkout, or has none. A store in git fails at its commit there.
+ */
+function checkedOut() {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
 async function read() {
   const flag = process.argv.indexOf('--marker');
   const marker = flag < 0 ? undefined : process.argv[flag + 1];
@@ -155,12 +211,21 @@ async function read() {
   const { pull_request: pull } = event();
   const job = process.env.VARIANCE_TICK_JOB;
   const output = (key, value) => appendFileSync(process.env.GITHUB_OUTPUT, `${key}<<__variance__\n${value}\n__variance__\n`);
-  if (job) output('box', box(pull.head.sha, job));
+  if (job) output('box', await offer(pull.head.sha, job));
   if (Number(process.env.GITHUB_RUN_ATTEMPT) < 2) return;
 
   try {
     const by = await tickedBy(pull.number, pull.head.sha, marker);
     if (!by) return;
+    // The images accepted here are the ones this checkout renders. By default it
+    // is the merge the run tests, which a rerun keeps. A branch checked out by its
+    // name is at its newest commit, and nobody ticked that one.
+    const at = checkedOut();
+    if (at === undefined) {
+      note('git could not name the commit this job checked out, so it was not compared with the one that was ticked.');
+    } else if (at !== pull.head.sha && at !== process.env.GITHUB_SHA) {
+      return note(`the box belongs to ${pull.head.sha.slice(0, 7)}, and this job checked out ${at.slice(0, 7)}; nothing accepted.`);
+    }
     output('accept', 'true');
     output('by', by);
     output('intent', `${pull.title} — accepted: ticked by @${by}`);

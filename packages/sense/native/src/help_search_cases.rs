@@ -26,11 +26,7 @@ impl Cases {
 
 pub(crate) fn cases(root: &str, directory: &Path, query: &str, words: &BTreeMap<String, String>, scope: Option<&[String]>, cap: usize) -> Option<Cases> {
     if directory.parent()?.file_name().is_some_and(|name| name == ".work") { return None }
-    let config = match std::fs::read(Path::new(root).join("variance.config.json")) {
-        Ok(bytes) => Some(serde_json::from_slice::<serde_json::Value>(&bytes).ok()?),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(_) => return None,
-    };
+    let config = crate::checkout_layers::root_config(Path::new(root))?;
     let suites = config.as_ref().and_then(|config| config.get("suites"));
     let mut selected = Vec::new();
     if let Some(suites) = suites {

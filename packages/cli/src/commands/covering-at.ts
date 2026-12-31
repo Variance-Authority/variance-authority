@@ -39,6 +39,7 @@ import { regionAddresses } from '@variance-authority/sense/cases';
 import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/coverage';
 import {
   coveringChange,
+  loadersByRegion,
   testFilesLoadingFromView,
   type CoveringChangeOptions,
 } from '@variance-authority/sense/covering';
@@ -135,9 +136,7 @@ export async function coveringAt(
   const byLine = !('function' in target);
   const every = before ?? index;
   const inPlace = placed?.within(every) ?? every;
-  const loading = await read.loaders(target, byLine ? placed?.module.blocks : undefined);
-  const inHeld = placed?.reading(loading) ?? loading;
-  const graph = byLine ? inHeld : loading;
+  const graph = await read.loaders(target, byLine ? placed?.module.blocks : undefined);
   const [asking, cases] = byLine ? [before === undefined ? inPlace : placed?.within(index) ?? index, inPlace] : [index, every];
   const unknown = overwrittenOn(cases, target, graph);
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
@@ -145,8 +144,8 @@ export async function coveringAt(
   const lines: AskedLines = {
     placed: onRecord.map((held) => ({
       held,
-      called: () => coveringTests(inPlace, line(held), inHeld).length > 0,
-      flagged: () => overwrittenOn(inPlace, line(held), inHeld) !== undefined,
+      called: () => coveringTests(inPlace, line(held), graph).length > 0,
+      flagged: () => overwrittenOn(inPlace, line(held), graph) !== undefined,
     })),
     unplaced,
     ...unsureLines(placed, unsure),
@@ -396,13 +395,10 @@ export function loadersOf(
  */
 function recordedLoaders(from: string, module: ExecutionModule): Pick<CoveringOptions, 'loadedBy' | 'loadedIn'> | undefined {
   if (!isTestCoverageFile(from)) return undefined;
-  // The rows are asked by a region's kind and lines, so two regions that share them have the same loaders.
-  const key = (block: ExecutionBlock) => `${block.kind}\0${block.startLine}\0${block.endLine}`;
   return askCoverageFile(from, (coverage) => {
     const loadedBy = testFilesLoadingFromView(coverage, module.file);
-    const regions = new Map(module.blocks.filter((block) => block.loaded === true)
-      .map((block) => [key(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
-    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(key(block)) ?? [] };
+    const byAddress = loadersByRegion(coverage, module.file);
+    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (address) => byAddress.get(address) ?? [] };
   });
 }
 

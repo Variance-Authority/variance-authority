@@ -1,0 +1,62 @@
+/**
+ * The config `variance init` writes: a file that explains its own settings.
+ *
+ * Every description, default and example is the shipped schema's, which an
+ * editor shows for the same setting, so a setting is described in one place.
+ * `daemon` alone is live, because it alone is on without being asked for; the
+ * rest are comments, so the file changes nothing until somebody edits it. Each
+ * is one line, so taking its comment marks off is the whole edit.
+ *
+ * A setting that makes a config render is not among them: one such setting
+ * asks for all the others, so no single line of them would be valid alone. Nor is
+ * `cacheRoot`: a folder it names has to be one git ignores, which no line here does.
+ */
+
+// compass: variance-authority.reach
+
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
+import { CACHE_CONFIG } from '@variance-authority/sense/record-location';
+import { inline, schemaSettings, type Setting } from '../config-schema.js';
+import { OperatorError } from '../exit.js';
+import { said } from '../here.js';
+
+/** The settings most projects meet first, in the order the file holds them. */
+const COMMENTED = ['$schema', 'suites', 'before', 'typescript'] as const;
+
+type Settings = Readonly<Record<'daemon' | (typeof COMMENTED)[number], Setting>>;
+
+/** Write the config at the root of the repository `from` is in, and say so; one that is there already is refused and left as it was. */
+export function initOutput(from: string): string {
+  const file = join(repositoryRoot(from), CACHE_CONFIG);
+  const text = configText(schemaSettings() as Settings);
+  try {
+    writeFileSync(file, text, { flag: 'wx' });
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    throw new OperatorError(code === 'EEXIST'
+      ? `${said(file)} is there already, so \`variance init\` left it unchanged`
+      : `cannot write ${said(file)}: ${message}`);
+  }
+  return `wrote ${said(file)}: \`daemon\` is on, and each other setting is a comment that says what it does\n`;
+}
+
+function configText(settings: Settings): string {
+  return [
+    '// The settings of Variance Authority. To use one below, remove the `//` before its name.',
+    '{',
+    ...explained(settings.daemon),
+    `  "daemon": ${inline(settings.daemon.default)},`,
+    ...COMMENTED.flatMap((name) => ['', ...explained(settings[name]), `  // ${inline(name)}: ${inline(settings[name].default ?? settings[name].examples?.[0])},`]),
+    '}',
+    '',
+  ].join('\n');
+}
+
+/** What a setting does, a comment line to a sentence, and its default where it has a value to give. */
+function explained({ description, default: value }: Setting): string[] {
+  const lines = description.split(/(?<=\.) /u);
+  if (value !== undefined) lines.push(`Default: ${inline(value)}`);
+  return lines.map((line) => `  // ${line}`);
+}

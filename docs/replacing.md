@@ -8,7 +8,8 @@ single boundary instead of rebuilding the workflow around it. For the vendor
 tradeoffs in full, see [how it compares](compare-visual-review.md) and [where a build gate
 fits](gates.md); for the exact APIs, [the surface reference](surface.md).
 
-New here? Start with [your first run](start.md).
+New here? Start with [your first run](start.md). Already running both tools? Go to
+[switch off the tool you had](#switch-off-the-tool-you-had).
 
 Two words repeat below. A **subject** is one named UI state you asked for and
 can ask for again, under an id you choose — `cart/empty`, or
@@ -275,3 +276,45 @@ visual verdict.
 
 Choose that composition when the immediate value is attribution or inspection,
 and add durable baselines once someone owns the review boundary.
+
+## Switch off the tool you had
+
+The sections above leave both tools running. How the overlap ends depends on
+where this tool compares.
+
+**Where `assertUnchanged` runs inside your tests**, there is no second check to
+move: it fails the same tests your suite already runs. Accept a first baseline for
+each state, in [Playwright](start-playwright.md#review-accept-and-prove-the-rerun),
+[Vitest browser mode](start-vitest-browser.md#run-the-first-review-loop) or
+[Rstest](start-rstest.md#in-place-observe-the-page-the-test-is-already-driving).
+Keep the old assertion or snapshot call beside the new one until both have caught
+the same change. Then delete the old call from that test, with its stored image if
+it has one, and go on to the next test. The old tool's packages, token and app go
+last, as in step 4 below.
+
+**In a `variance` run of its own**, which the unit-test, application and Storybook
+sections use, end the overlap in this order, so that one of the two always guards
+`main`:
+
+1. **Run both.** Keep the old check required. Set up
+   [the whole job](placement.md#the-whole-job) with `exit-zero-on-changes`, so the
+   new check reports and blocks nobody. Old baselines are not imported: the first
+   push to `main` records its own.
+2. **Compare them on real pull requests.** For each one, ask whether both tools
+   showed the change, and whether either showed one nobody made. Wait until each
+   part of the interface you care about has changed at least once. If this tool
+   missed a change or keeps showing one nobody made, stay on this step: the old
+   check still guards `main`.
+3. **Move the required check.** Delete the input, then in one edit of the branch
+   rule add `variance` and remove the old check.
+   [Make the check required](placement.md#make-the-check-required) has the steps.
+   From here on, a reviewer accepts a change
+   [in the pull request](placement.md#who-accepts-a-change), not on the old
+   tool's review page.
+4. **Delete the old tool.** Remove its CI step, its packages and its baselines
+   from the repository, then its token from your CI secrets. Disconnect its GitHub
+   app last, and export any review history you must keep before you close the
+   account.
+
+Pull requests opened before the third step need one more push, or an updated
+branch, if `variance` never ran on them.

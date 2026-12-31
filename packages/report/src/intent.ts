@@ -336,8 +336,7 @@ function unclaimedBecause(change: Change): string {
 
   return (
     `${named} moved and no claim covers it — ${change.subjects.length} subject(s), ` +
-    `${change.pixels} pixel(s), ${settle}` +
-    (change.cause ? '' : '; it was displaced rather than edited')
+    `${change.pixels} pixel(s), ${settle}`
   );
 }
 
@@ -413,10 +412,26 @@ function headline(result: RunAdjudication, counts: Record<ClaimVerdict, number>)
     result.verdict === 'unmet'
       ? 'An edit you declared did not take. Fix that before reading anything else.'
       : result.verdict === 'review'
-        ? 'Every declared edit landed; something you did not declare also moved.'
+        ? reviewLead(result, counts)
         : 'Every declared edit landed, and nothing else moved.';
 
   return `${lead}\n${claims} ${result.unclaimed.length} unclaimed change(s).`;
+}
+
+/** One clause per finding present, since four different findings all ask for a review. */
+function reviewLead(result: RunAdjudication, counts: Record<ClaimVerdict, number>): string {
+  const clauses = [
+    counts.unobservable > 0
+      ? 'This run could not check every edit you declared'
+      : 'Every declared edit landed',
+  ];
+  if (counts.overreached > 0) clauses.push('an edit changed more subjects than you declared');
+  if (result.unclaimed.length > 0) clauses.push('something you did not declare also moved');
+  if (result.ungrouped.length > 0) {
+    clauses.push('a changed subject could not be checked against your claims');
+  }
+
+  return `${clauses.join('; ')}.`;
 }
 
 function tally(result: RunAdjudication): Record<ClaimVerdict, number> {

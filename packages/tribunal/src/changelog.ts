@@ -264,8 +264,8 @@ function toRow(row: Row): ChangelogRow {
  *
  * The verdict and the sentence are the row's own fact — it is here because
  * somebody approved a change — rather than a reconstruction of what the run said.
- * `clusterChanges` reads subjects and regions and nothing else, so nothing about
- * the rest of this shape can affect a grouping.
+ * `clusterChanges` groups by subjects and regions and nothing else. The row
+ * keeps no image, so every subject lands in `refused`, which nothing here reads.
  */
 function toObservation(row: ChangelogRow): ObservationRecord {
   return {

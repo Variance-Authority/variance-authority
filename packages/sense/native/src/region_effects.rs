@@ -31,18 +31,18 @@
 use std::collections::{HashMap, HashSet};
 
 use napi_derive::napi;
-use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast::AstKind;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::Parser;
-use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
+use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
-use variance_sense_instrument::native::{cut, dialect, symbol_of, Block, Kind, LeftOut, Utf16};
-
+use variance_sense_instrument::native::{Block, Kind, LeftOut};
+use variance_sense_read::is_function;
 use crate::block_owner::innermost_function;
+use crate::module_text::{addresses, global_of, parsed};
+use crate::module_writes::{self, Change};
 
 /// One function region of a module: whether it returns a value, and whether it
 /// writes module state or reads the clock, a random source or `fetch` directly.
@@ -86,32 +86,17 @@ pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec
     parsed(source, file, |blocks, program, semantic, at16| effects(blocks, program, semantic, at16, own))
 }
 
-/// A module's text as each reader of its functions takes it: its regions, its program, its semantic, and the UTF-16
-/// offset of a byte offset, since block offsets are UTF-16 code units and the parse's are bytes. None for a file in
-/// no dialect the instrument reads, since another language's regions are another cut's, or one that does not parse.
-/// Each reader walks the program for its own question; this is what they share before it.
-pub(crate) fn parsed<T>(source: &str, file: &str, read: impl for<'a> FnOnce(&[Block], &Program<'a>, &Semantic<'a>, &dyn Fn(u32) -> u32) -> T) -> Option<T> {
-    let source_type = dialect(file)?;
-    let blocks = cut(source, file, false)?.blocks;
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, source_type).parse();
-    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
-        return None;
-    }
-    let built = SemanticBuilder::new().with_build_nodes(true).build(&parsed.program);
-    let table = (!source.is_ascii()).then(|| Utf16::new(source));
-    let at16 = |at: u32| table.as_ref().map_or(at, |table| table.at(at));
-    Some(read(&blocks, &parsed.program, &built.semantic, &at16))
-}
-
 fn effects(blocks: &[Block], program: &Program, semantic: &Semantic, at16: &dyn Fn(u32) -> u32, own: &[String]) -> Vec<RegionEffects> {
     let (scoping, nodes) = (semantic.scoping(), semantic.nodes());
     let handed = handed_imports(program, own);
     let exported = exported_symbols(program, scoping);
     let mut visit = Sites {
-        scoping, nodes, handed: &handed, left: LeftOut::read(program), handing: 0, sites: Vec::new(), written: Vec::new(), kept: Vec::new(), functions: Vec::new(), returning: HashSet::new(),
+        scoping, nodes, handed: &handed, left: LeftOut::read(program), handing: 0, sites: Vec::new(), kept: Vec::new(), functions: Vec::new(), returning: HashSet::new(),
     };
     visit.visit_program(program);
+    // A method that changes a collection is `coverage --module-state`'s to list; the effect here is an assignment's.
+    let written: Vec<(u32, SymbolId)> =
+        module_writes::written(program, scoping, nodes).into_iter().filter(|one| !matches!(one.change, Change::Method(_))).map(|one| (one.at, one.symbol)).collect();
 
     // A read kept in a local is handed on when the local is handed to a call a story records.
     let handed_on: HashSet<u32> = visit.kept.iter().filter(|(_, local)| visit.handed_on(*local)).map(|(at, _)| *at).collect();
@@ -126,15 +111,15 @@ fn effects(blocks: &[Block], program: &Program, semantic: &Semantic, at16: &dyn 
             || scoping.get_resolved_references(symbol).filter(|reference| reference.is_read() && !reference.is_write()).any(|reference| {
                 nodes.ancestors(reference.node_id()).any(|node| {
                     let Some(span) = function_span(node.kind()) else { return false };
-                    let writes = visit.written.iter().any(|(at, written)| *written == symbol && span.start <= *at && *at < span.end);
+                    let writes = written.iter().any(|(at, written)| *written == symbol && span.start <= *at && *at < span.end);
                     (visit.returning.contains(&span.start) && reached.contains(&span.start)) || (!writes && exported_function(nodes, node.id(), &exported))
                 })
             })
     };
-    let unseen: HashMap<SymbolId, bool> = visit.written.iter().map(|(_, symbol)| *symbol).collect::<HashSet<_>>().into_iter().map(|symbol| (symbol, !seen(symbol))).collect();
+    let unseen: HashMap<SymbolId, bool> = written.iter().map(|(_, symbol)| *symbol).collect::<HashSet<_>>().into_iter().map(|symbol| (symbol, !seen(symbol))).collect();
 
     let mut found: HashMap<usize, [bool; 5]> = HashMap::new();
-    let writes = visit.written.iter().filter(|(_, symbol)| unseen[symbol]).map(|(at, _)| (*at, Site::Writes));
+    let writes = written.iter().filter(|(_, symbol)| unseen[symbol]).map(|(at, _)| (*at, Site::Writes));
     for (at, site) in visit.sites.iter().copied().chain(writes) {
         let Some(block) = innermost_function(&blocks, at16(at)) else { continue };
         found.entry(block).or_default()[site as usize] = true;
@@ -148,19 +133,6 @@ fn effects(blocks: &[Block], program: &Program, semantic: &Semantic, at16: &dyn 
         out.push(RegionEffects { address, returns, writes, clock, random, fetch });
     }
     out
-}
-
-/// Each block's address, `name\0path\0n`, by ordinal: the one the case index carries its region by.
-pub(crate) fn addresses(blocks: &[Block]) -> Vec<String> {
-    let mut nth: HashMap<(&str, &str), u32> = HashMap::new();
-    blocks
-        .iter()
-        .map(|block| {
-            let nth = nth.entry((&block.name, &block.path)).or_insert(0);
-            *nth += 1;
-            format!("{}\0{}\0{}", block.name, block.path, nth)
-        })
-        .collect()
 }
 
 /// The span of a function node, the key [`Sites::returning`] holds it by.
@@ -253,8 +225,6 @@ struct Sites<'s, 'a> {
     /// How many calls' arguments, or parameter lists, the walk is in, in the function it is in.
     handing: u32,
     sites: Vec<(u32, Site)>,
-    /// Each write to a module-level binding or a member of one, and the binding.
-    written: Vec<(u32, SymbolId)>,
     /// Each direct read a local is initialised with, by where the read is, and the local.
     kept: Vec<(u32, SymbolId)>,
     /// The start of each function the walk is in, innermost last.
@@ -263,26 +233,7 @@ struct Sites<'s, 'a> {
     returning: HashSet<u32>,
 }
 
-/// The global an expression names: `name`, or `globalThis.name`, `window.name` or `self.name`, each resolving to no binding.
-pub(crate) fn global_of<'e>(scoping: &Scoping, expression: &'e Expression) -> Option<&'e str> {
-    let unbound = |it: &IdentifierReference| symbol_of(scoping, it).is_none();
-    match expression.get_inner_expression() {
-        Expression::Identifier(it) if unbound(it) => Some(it.name.as_str()),
-        Expression::StaticMemberExpression(member) => {
-            let Expression::Identifier(object) = member.object.get_inner_expression() else { return None };
-            (matches!(object.name.as_str(), "globalThis" | "window" | "self") && unbound(object)).then(|| member.property.name.as_str())
-        }
-        _ => None,
-    }
-}
-
 impl Sites<'_, '_> {
-    /// Whether `it` names a binding this module declares at its top level: an import is another module's.
-    fn module_level(&self, it: &IdentifierReference) -> bool {
-        let Some(symbol) = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id()) else { return false };
-        self.scoping.symbol_scope_id(symbol) == self.scoping.root_scope_id() && !self.scoping.symbol_flags(symbol).contains(SymbolFlags::Import)
-    }
-
     /// Whether a call to `callee` is one a story can record: its root names an import of the repository's own
     /// source, a parameter, or a function or function-valued `const` the module declares.
     fn recorded(&self, callee: &Expression) -> bool {
@@ -301,9 +252,7 @@ impl Sites<'_, '_> {
         }
         match self.nodes.kind(self.scoping.symbol_declaration(symbol)) {
             AstKind::FormalParameter(_) => true,
-            AstKind::VariableDeclarator(it) => {
-                matches!(it.init.as_ref().map(Expression::get_inner_expression), Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)))
-            }
+            AstKind::VariableDeclarator(it) => it.init.as_ref().is_some_and(is_function),
             _ => false,
         }
     }
@@ -347,26 +296,6 @@ impl Sites<'_, '_> {
     fn read(&mut self, site: Option<Site>, at: u32) {
         if let Some(site) = site.filter(|_| self.handing == 0) {
             self.sites.push((at, site));
-        }
-    }
-
-    /// A write to a member: counted when the member's root names a binding of this module's own.
-    fn member_write(&mut self, target: Option<&MemberExpression>, at: u32) {
-        let Some(mut object) = target.map(MemberExpression::object) else { return };
-        loop {
-            match object.get_inner_expression() {
-                Expression::Identifier(it) => {
-                    if self.module_level(it) {
-                        let symbol = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id());
-                        self.written.extend(symbol.map(|symbol| (at, symbol)));
-                    }
-                    return;
-                }
-                inner => match inner.as_member_expression() {
-                    Some(member) => object = member.object(),
-                    None => return,
-                },
-            }
         }
     }
 
@@ -449,31 +378,6 @@ impl<'a> Visit<'a> for Sites<'_, '_> {
         self.handing += handing;
         self.visit_arguments(&it.arguments);
         self.handing -= handing;
-    }
-
-    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
-        let written = it.reference_id.get().is_some_and(|id| self.scoping.get_reference(id).flags().is_write());
-        if written && self.module_level(it) {
-            let symbol = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id());
-            self.written.extend(symbol.map(|symbol| (it.span.start, symbol)));
-        }
-    }
-
-    fn visit_assignment_expression(&mut self, it: &AssignmentExpression<'a>) {
-        self.member_write(it.left.as_member_expression(), it.span.start);
-        walk::walk_assignment_expression(self, it);
-    }
-
-    fn visit_update_expression(&mut self, it: &UpdateExpression<'a>) {
-        self.member_write(it.argument.as_member_expression(), it.span.start);
-        walk::walk_update_expression(self, it);
-    }
-
-    fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
-        if it.operator == UnaryOperator::Delete {
-            self.member_write(it.argument.get_inner_expression().as_member_expression(), it.span.start);
-        }
-        walk::walk_unary_expression(self, it);
     }
 }
 

@@ -218,4 +218,20 @@ describe('distanceRange', () => {
     expect(distanceRange('all')).toBeUndefined();
     expect(distanceRange('')).toBeUndefined();
   });
+
+  it('keeps the public number conversion and the open end', () => {
+    expect(distanceRange('9007199254740992-')).toBeUndefined();
+    expect(distanceRange('9007199254740993-9007199254740992'))
+      .toEqual({ from: 9007199254740992, to: 9007199254740992 });
+    expect(distanceRange('18446744073709551616')).toEqual({ from: 2 ** 64, to: 2 ** 64 });
+  });
+
+  it('compares measured numbers without rounding them into the leg', () => {
+    const measured = [
+      { test: 'fractional', bearing: 'direct', hops: 1.5 },
+      { test: 'far', bearing: 'transitive', hops: 2 ** 53 },
+    ] as const;
+    expect(atDistance(measured, 0, 1)).toEqual([]);
+    expect(remaining(measured, 0, Number.MAX_SAFE_INTEGER)).toEqual(['far']);
+  });
 });

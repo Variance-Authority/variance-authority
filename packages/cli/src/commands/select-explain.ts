@@ -16,13 +16,12 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText } from '@variance-authority/core/shard';
 import { recordedTimes } from '@variance-authority/sense/recorded';
-import { atDistance, groupByDistance, type TestDistance } from '@variance-authority/sense/narrowing';
+import { atDistance, groupByDistance, overdueMeasuredTests, type TestDistance } from '@variance-authority/sense/narrowing';
 import { isTestCoverageFile } from '@variance-authority/sense/coverage';
 import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { quoted } from '../direct-call.js';
 import { recordHeld } from './mainline-selected.js';
 import { many } from './prose-counts.js';
-import { overdueOf } from './select-leg.js';
 import { timesOf } from './select-budget.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { selectionNotes, type TestSelection } from './select.js';
@@ -86,8 +85,8 @@ export function explainOf(
     ? leg.to === Number.MAX_SAFE_INTEGER
     : leg.from <= Number(block.range) && Number(block.range) <= leg.to);
   // A leg past 0 hops also runs the nearer tests the run landed at HEAD left unrun, as `inLeg` takes them.
-  const unrun = new Set(selection.unrunAtHead ?? []);
-  const overdue = (from: number) => (selection.distances === undefined ? [] : overdueOf(selection.distances, from, unrun).filter(runs));
+  const overdue = (from: number) => (selection.distances === undefined
+    ? [] : overdueMeasuredTests(selection.distances, from, selection.unrunAtHead ?? []).filter(runs));
   const selected = [...new Set([...blocks.filter(asked).flatMap((block) => block.tests), ...overdue(leg?.from ?? 0)])];
   // A test the record does not hold was chosen by its imports, so it is counted apart from the recorded ones.
   const apart = selection.recorded === undefined || selection.fell !== undefined ? [] : selected.filter((test) => !whole.has(test) && !recorded.has(test));
@@ -137,13 +136,13 @@ function blocksOf(
   const hops = groupByDistance(measured).flatMap((group) => (group.hops === undefined ? [] : [group.hops]));
   const blocks: Block[] = hops.map((hop) => ({ label: many(hop, 'hop'), range: `${hop}`, tests: atDistance(measured, hop, hop).filter(lays) }));
   const furthest = hops.at(-1);
+  const end = (furthest ?? -1) + 1;
   const named = new Set(measured.map((distance) => distance.test));
   const open = [
-    // With no hop measured, `atDistance` carries the unplaced in the open leg.
-    ...(furthest === undefined ? measured.map((distance) => distance.test) : []),
+    ...atDistance(measured, end, Number.MAX_SAFE_INTEGER),
     ...(selection.incomplete ?? []).filter((test) => !named.has(test)),
   ].filter(lays).sort(codeUnitOrder);
-  if (open.length > 0) blocks.push({ label: 'no measured distance', range: `${furthest === undefined ? 0 : furthest + 1}-`, tests: open });
+  if (open.length > 0) blocks.push({ label: 'no measured distance', range: `${end}-`, tests: open });
   return blocks.filter((block) => block.tests.length > 0);
 }
 

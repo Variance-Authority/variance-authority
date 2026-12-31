@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { changedBy, siteReach } from './site-reach.mjs';
+import { outputsOf } from './variance-action-steps.ts';
 
 /**
  * The `site` check photographs the site's catalog and component pages, which
@@ -216,13 +217,7 @@ async function decide(
   // A script that could not read the change observes the site, which every
   // case expecting `true` would take for a decision.
   expect(out).not.toContain('site reach not decided');
-  const outputs: Record<string, string> = {};
-  for (const [, key, value] of (await readFile(output, 'utf8')).matchAll(
-    /^(\w+)<<__variance__\n([\s\S]*?)\n__variance__$/gm,
-  )) {
-    outputs[key!] = value!;
-  }
-  return { code, out, outputs };
+  return { code, out, outputs: outputsOf(await readFile(output, 'utf8')) };
 }
 
 describe('whether the run observes the site', () => {

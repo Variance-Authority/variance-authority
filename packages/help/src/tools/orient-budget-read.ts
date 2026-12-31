@@ -25,6 +25,7 @@ import { conditionDefinitions, type ConditionDefinitions } from '@variance-autho
 import type { LineHeld } from '@variance-authority/sense/orient';
 import { MODULE_EXTENSIONS } from '@variance-authority/sense/read';
 import type { PackAsk, PackItem } from './orient-budget.js';
+import { notPrepared } from './orient-journeys-format.js';
 
 /** An asked line. */
 interface AskedLine {
@@ -120,7 +121,7 @@ function unlisted(focused: readonly Focused[]): string | undefined {
 /** Why the journeys name no function holding the line. */
 function unrecorded(journeys: readonly JourneysAround[], answered: readonly JourneysFile[]): string {
   if (journeys.length === 0) return 'nothing is recorded';
-  if (answered.length === 0) return journeys.map(({ suite, answer }) => `${suite ?? 'the recording'}: not prepared: ${answer.notPrepared ?? 'no answer'}`).join('; ');
+  if (answered.length === 0) return journeys.map(({ suite, answer }) => `${suite ?? 'the recording'}: ${answer.notPrepared == null ? 'no answer' : notPrepared(answer.notPrepared)}`).join(' ');
   if (answered.some((file) => file.writtenSince)) return 'the line was written after the recording, so no recorded case ran it';
   return 'no recorded case entered a function holding the line';
 }

@@ -219,6 +219,27 @@ the most a split saves, since each part still sends every test file that called
 into it). Under `--at-distance` the counts read only the band. `--format json` lists every file under
 `fanIn`; no field is a verdict.
 
+`variance coverage --at-load` lists what modules call, construct and extend
+while they load, with the test files that ran each before their first test. Read
+it before you make an import cheaper or defer a value to its first use: the
+name, its line and the import it came from are on the row. What only the setup
+loaded is a second list, since it runs for every test file whatever that file
+imports. `maybe` on a row means the record confirms the code around the use and
+not the use itself: read the line before you act on it.
+`--format json` lists every row under `atLoad`.
+
+`variance coverage --module-state` lists the top-level bindings that a module's
+functions write, each write with its line and what it does: `assigned`,
+`member` or the method called. Read it when a test passes alone and fails after
+another, or before you share one module between tests. A binding that is not
+listed is not proved unwritten: a value changed through another name, or by a
+function it was handed to, is not seen, and neither is a write in a field or a
+static block of a top-level class, a method named by a computed key, such as
+`cache[method]()`, or a method called on anything but a variable declared
+with a new array, `Map`, `Set`, `WeakMap` or `WeakSet`, such as
+`state.items.push(1)`. `--format json` lists every binding
+under `moduleState`.
+
 `variance coverage --bridges` lists the files recorded calls fan into and out
 of, two or more files on each side: files whose own code was called and called
 on, then barrels a called name was imported through. Read it before splitting a

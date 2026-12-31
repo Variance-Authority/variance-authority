@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { RegionRecord } from '@variance-authority/report';
+import { regionRole, type RegionRecord } from '@variance-authority/report';
 import type { SubjectView } from '../review.js';
 import { count, magnitude, number } from './text.js';
 
@@ -93,7 +93,7 @@ export function RegionOverlay({
               <>
                 {' · '}
                 {region.component ?? 'unattributed'}
-                {region.cause ? '' : ' (collateral)'}
+                {regionRole(region) === 'collateral' ? ' (collateral)' : ''}
                 {region.where === undefined ? '' : ` — ${region.where}`}
               </>
             ) : null}
@@ -164,8 +164,7 @@ export function RegionTable({
                 <span className={region.cause ? 'va-dot va-cause' : 'va-dot va-collateral'} />
                 {String(index + 1)}
                 <span className="va-region-where">
-                  {region.cause ? 'cause' : 'collateral'}
-                  {region.where === undefined ? '' : ` · ${region.where}`}
+                  {[regionRole(region), region.where].filter((part) => part !== undefined).join(' · ')}
                 </span>
               </button>
             </td>

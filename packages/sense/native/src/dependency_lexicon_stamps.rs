@@ -15,17 +15,22 @@
 // compass: variance-authority.reach.relations
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
 use rayon::prelude::*;
 
+use super::catalogue::Catalogue;
 use super::{Api, Owner};
 use crate::publication_inputs::{names_without, observed, stands, State};
 
 /// The start of a name in a `node_modules` or a scope directory that no package has: npm refuses a package or a
 /// scope name beginning with `.`, so such a name is a tool's cache or a package manager's state file.
 const NO_PACKAGE: &str = ".";
+
+/// Whether a directory of this name in a `node_modules` holds the packages of a scope.
+pub(super) fn is_scope(name: &OsStr) -> bool { name.to_string_lossy().starts_with('@') }
 
 /// The `node_modules` directories an owner's specifiers resolve through: its own and each ancestor's up to
 /// the root, and the scope directories inside them.
@@ -38,7 +43,7 @@ pub(super) fn directories(root: &Path, owners: &[Owner]) -> BTreeSet<String> {
             if found.insert(modules.to_string_lossy().into_owned()) {
                 if let Ok(listing) = fs::read_dir(root.join(&modules)) {
                     for child in listing.flatten() {
-                        if child.file_name().to_string_lossy().starts_with('@') {
+                        if is_scope(&child.file_name()) {
                             found.insert(modules.join(child.file_name()).to_string_lossy().into_owned());
                         }
                     }
@@ -59,7 +64,8 @@ fn skill_homes(api: &Api) -> impl Iterator<Item = std::path::PathBuf> + '_ {
         .filter_map(|identity| Path::new(&identity.manifest).parent().map(|parent| parent.join("skills")))
 }
 
-/// What one entry read: its digested sources, the manifests and README its purpose came from, and its skills.
+/// What one entry read: its digested sources, the manifests and README its purpose came from, its skills, and the
+/// directories its lookups chose from.
 pub(super) fn read_by(api: &Api) -> Vec<String> {
     let mut paths: Vec<String> = api.sources.iter().flatten().map(|source| source.at.clone()).collect();
     for identity in [&api.runtime, &api.declarations].into_iter().flatten() {
@@ -71,6 +77,7 @@ pub(super) fn read_by(api: &Api) -> Vec<String> {
     // The directory's names change when a skill folder is added or removed; each file's bytes when one is edited.
     paths.extend(skill_homes(api).map(|home| home.to_string_lossy().into_owned()));
     paths.extend(api.skills.iter().flatten().map(|skill| skill.at.clone()));
+    paths.extend(api.looked.iter().cloned());
     paths
 }
 
@@ -84,12 +91,25 @@ fn skill_files(root: &Path, api: &Api) -> Vec<String> {
     }).collect()
 }
 
-/// Every path a catalogue over `apis` and `owners` was read from, each with what was seen there, in code-unit
+/// Every path one entry's reading depends on: [`read_by`], and what its skills folders would hold.
+pub(super) fn reading(root: &Path, api: &Api) -> Vec<String> {
+    let mut paths = read_by(api);
+    paths.extend(skill_files(root, api));
+    paths
+}
+
+/// What `catalogue` saw at each path that is not in `moved`.
+pub(super) fn standing<'a>(catalogue: &Catalogue<'a>, moved: &[&str]) -> HashMap<&'a str, &'a str> {
+    let moved: HashSet<&str> = moved.iter().copied().collect();
+    catalogue.stamps().into_iter().filter(|(at, _)| !moved.contains(at)).collect()
+}
+
+/// Every path a catalogue over `apis` and `owners`, whose pairs looked at `looked`, was read from, each with what was seen there, in code-unit
 /// order: what the refresh's own read saw, or else what the last catalogue saw where that still stood when the
 /// refresh began, or else what is there now; and whether it is among `used`, the paths a reading used.
-pub(super) fn of(root: &Path, apis: &[&Api], owners: &[Owner], manifests: &[String], read: &HashMap<String, State>, held: &HashMap<&str, &str>, used: &HashSet<String>) -> Vec<(String, String, bool)> {
-    let mut paths: BTreeSet<String> = apis.iter().flat_map(|api| read_by(api)).collect();
-    paths.extend(apis.par_iter().flat_map_iter(|api| skill_files(root, api)).collect::<Vec<_>>());
+pub(super) fn of(root: &Path, apis: &[&Api], looked: &BTreeSet<&str>, owners: &[Owner], manifests: &[String], read: &HashMap<String, State>, held: &HashMap<&str, &str>, used: &HashSet<String>) -> Vec<(String, String, bool)> {
+    let mut paths: BTreeSet<String> = apis.par_iter().flat_map_iter(|api| reading(root, api)).collect();
+    paths.extend(looked.iter().map(|at| (*at).to_owned()));
     let modules = directories(root, owners);
     paths.extend(modules.iter().cloned());
     paths.extend(manifests.iter().cloned());

@@ -1,4 +1,4 @@
-import { clusterChanges, describeClustering, type Change } from '@variance-authority/report';
+import { clusterChanges, describeClustering, NOT_WHOLE, regionRole, type Change } from '@variance-authority/report';
 import type { Tool } from './tool.js';
 
 /**
@@ -15,28 +15,19 @@ import type { Tool } from './tool.js';
  */
 
 /**
- * Distinct changes in a run, most decidable first.
+ * Distinct changes in a run, most decidable first, each with the exact command
+ * that settles it.
  *
- * Leads with the count of *decisions* rather than the count of subjects, and
- * then with the exact command that settles each one — because the failure this
- * tool exists to prevent is not an agent that cannot find the information. It is
- * an agent that finds it, summarises forty subjects into a paragraph, and leaves
- * the operator exactly where they started.
- *
- * The distinction between `subjects` and `settles` is carried into the text on
- * every line, and it is the one thing here that must not be smoothed over: a
- * shape appearing beside something else cannot be accepted there without
- * promoting a difference nobody reviewed. `variance accept --shape` refuses
- * those by name; saying so here means the agent proposes a command that will
- * work rather than one that will be refused.
+ * Every entry says which subjects `variance accept --shape` would refuse and
+ * why, so the agent proposes a command that will work.
  */
 export const changes: Tool = {
   name: 'variance_changes',
   description:
     'Group this run’s changed subjects into the distinct changes behind them, most ' +
     'decidable first. A design-token edit touching forty stories is one change, not forty. ' +
-    'Each names the component responsible, the subjects it reached, the subjects where it is ' +
-    'the whole change (and can therefore be settled in one action), and the shape digest to ' +
+    'Each names the component responsible, the subjects it reached, how many of them one ' +
+    'action settles and why it does not settle the rest, and the shape digest to ' +
     'pass to `variance accept --shape`. Ask this before asking about any individual subject.',
   inputSchema: {
     type: 'object',
@@ -104,13 +95,25 @@ function render(change: Change): string {
   const head = change.component ?? '(grouped by pixel shape; no component resolved)';
   const where = change.file === undefined ? '' : `  ${change.file}\n`;
 
+  const others = change.subjects.length - change.settles.length;
+  const cut = change.cut.length;
+  const mixed = change.mixed.length;
+  const refused = change.refused.length;
+  const inThe = (some: number): string => (some === others ? `in the other ${some}` : `in ${some}`);
+
   const reach =
-    change.subjects.length === change.settles.length
+    others === 0
       ? `  reaches ${change.subjects.length} subject(s), and is the whole change in all of them\n`
-      : `  reaches ${change.subjects.length} subject(s); it is the whole change in ` +
-        `${change.settles.length}\n` +
-        `  in the other ${change.subjects.length - change.settles.length}, something else ` +
-        'also moved, so accepting this shape there would promote a difference nobody reviewed\n';
+      : `  reaches ${change.subjects.length} subject(s); one action settles ${change.settles.length}\n` +
+        (mixed === 0
+          ? ''
+          : `  ${inThe(mixed)}, ${NOT_WHOLE.mixed}, so accepting this shape there would ` +
+            'promote a difference nobody reviewed\n') +
+        (cut === 0
+          ? ''
+          : `  ${inThe(cut)}, ${NOT_WHOLE.cut}, so this shape may not be the ` +
+            'whole change there\n') +
+        (refused === 0 ? '' : `  ${inThe(refused)}, ${NOT_WHOLE.refused}\n`);
 
   // The command, spelled out. An agent that has to derive it will sometimes
   // derive it wrong, and the digest is the one part of this answer that cannot
@@ -121,7 +124,7 @@ function render(change: Change): string {
       : `  variance accept --shape ${change.fingerprint}\n`;
 
   return (
-    `${change.cause ? '' : '[collateral] '}${head}\n` +
+    `${regionRole(change) === 'collateral' ? '[collateral] ' : ''}${head}\n` +
     where +
     reach +
     `  ${change.pixels} pixel(s): ${preview(change.subjects)}\n` +

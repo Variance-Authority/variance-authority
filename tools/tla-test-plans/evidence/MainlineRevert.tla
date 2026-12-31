@@ -5,8 +5,8 @@
 \* If wrong: a sound merge is taken out, a person who said no is asked again, or the main
 \*   branch stays red and nobody is told why.
 \* Leaves out: how the merge is found. `variance culprit` decides that, and is asked once per
-\*   failed job. How the revert is made: GitHub makes it. Who merges it: a person does. Two
-\*   jobs that answer within the same seconds: each can open a revert, and a person closes one.
+\*   failed job. How the revert is made: GitHub makes it. Who merges it: never this step. Two
+\*   jobs that answer within the same seconds: each can open a revert, and one of them has to be closed.
 \* Held by: `.github/actions/variance/revert/decision.mjs` and `revert.mjs` beside it, through
 \*   `packages/cli/src/commands/mainline-revert.tla.integration.test.ts`.
 EXTENDS Sequences, TLC, Json
@@ -16,8 +16,8 @@ EXTENDS Sequences, TLC, Json
 \*   `revert-the-tip`: the merge the red run is on is taken out, and nobody asks which one did it.
 \*   `look-once`: the main branch and its pull requests are read before the search and not after.
 \*   `ask-again`: only an open revert counts, so one that a person closed is opened again.
-\*   `one-each`: a revert is opened while the revert of another merge waits for a person.
-\*   `undo-anything`: a merge that has to be left to a person is reverted as well.
+\*   `one-each`: a revert is opened while the revert of another merge is open.
+\*   `undo-anything`: a merge whose revert has to be judged first is reverted as well.
 \*   `all-or-nothing`: one test the search could not decide holds back the merge it did name.
 \*   `silent`: the step finds the revert already there and says nothing.
 \*   `no-answer-is-no`: a search that did not run is read as one that found no merge.
@@ -95,7 +95,7 @@ pending == state.at \in {"red", "searching"}
 \* What is there to see, each from its own place.
 Searched == state.at \in {"searching", "said"}
 Reverted == state.revert \in {"open", "closed"} \/ state.meanwhile = "opened"
-\* A merge the search named, and nothing leaves to a person.
+\* A merge the search named, and nothing leaves to be judged first.
 Named(merge) == Searched /\ IF merge = "after" THEN state.verdict = "both"
   ELSE state.verdict \in {"merge", "partly", "both"} /\ state.kind = "plain"
 \* The revert of another merge is open.

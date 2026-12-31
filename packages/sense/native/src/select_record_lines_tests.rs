@@ -8,8 +8,7 @@ fn patch(hunks: &str) -> String {
 fn told(record: &str, change: &str) -> Vec<(u32, u32)> {
     let (record, change) = (patch(record), patch(change));
     let (record, change) = (changes(&record).unwrap().remove(0), changes(&change).unwrap().remove(0));
-    let at: Vec<_> = change.hunks.iter().map(|hunk| hunk.at).collect();
-    in_record(Some(&record), &at, &change.ranges()).iter().map(place).collect()
+    in_record(Some(&record), &change).iter().map(place).collect()
 }
 
 #[test]

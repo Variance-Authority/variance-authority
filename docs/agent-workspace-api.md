@@ -95,12 +95,27 @@ path twice: `"args": ["--prefix", "/path/to/repo", "variance-authority-help",
 If you have `variance.config.json` and a readable report, `variance serve`
 offers these workspace tools alongside the report tools. At startup it reads
 the configured report or a [shared report](sharing.md#a-checkout-with-no-run-of-its-own).
-Use the workspace server above for a checkout without a report.
+If your config names nothing to render, even when it names a `report`, `variance serve` offers the
+workspace tools alone, as it does with no `variance.config.json`. If your config
+renders and there is no report to read, `variance serve` does not start.
+
+`variance serve` also runs [the daemon that keeps the source index
+current](source-index.md#running-it-with-your-agent), unless `variance.config.json` sets
+`"daemon": false`. The workspace server above does not. To have the daemon,
+connect `variance serve` in its place. It needs `@variance-authority/cli` installed:
+
+```json
+{
+  "mcpServers": {
+    "variance": { "command": "npx", "args": ["variance", "serve"] }
+  }
+}
+```
 
 Check the entry before you open the client. This launches it from the same
 file and asks for the tools. It starts the server in the directory you run it
 from, so run it where your client starts, naming that client's file after
-`--config`:
+`--config` and the entry after `--server`: `workspace-api` or `variance`:
 
 ```bash
 npx @modelcontextprotocol/inspector@1 --cli --config .mcp.json --server workspace-api --method tools/list
@@ -536,10 +551,13 @@ for the import line, declaration, signature, source documentation, and
 importing packages of the name you are investigating.
 
 Call `docs_uses` when the question is how the name is written here rather than
-what it is. It returns the file and line of every import, with the
-stories and the tests — the files written to show the name in use — listed apart
-from the source that depends on it. Pass `from` with the file you are editing and
-the sites arrive ordered by how many leading path segments they share with it.
+what it is. For a component or a function it first counts how many of the source
+files that import it write each prop or argument, and names the literal values
+and object keys two or more of them share. Then it returns the file and line of
+every import, with the stories and the tests — the files written to show the
+name in use — listed apart from the source that depends on it. Pass `from` with
+the file you are editing and the sites arrive ordered by how many leading path
+segments they share with it.
 Each kind of site, and each list after the imports, shows twelve and counts the
 rest; pass `limit` to show more.
 

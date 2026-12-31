@@ -1,4 +1,5 @@
 import type { ChangelogEntry, ChangelogRecord } from './changelog.js';
+import { regionRole } from './region-record.js';
 
 /**
  * The record as a commit message, and back.
@@ -175,7 +176,7 @@ function describe(entry: ChangelogEntry): string {
       ? `${String(entry.subjects.length)}/${String(entry.reached)}`
       : String(entry.subjects.length);
 
-  return `${entry.fingerprint} ${what} ${subjects}${entry.cause ? '' : ' collateral'}`;
+  return `${entry.fingerprint} ${what} ${subjects}${regionRole(entry) === 'collateral' ? ' collateral' : ''}`;
 }
 
 /**

@@ -3,6 +3,7 @@
  */
 
 import { digestString } from './digest.js';
+import { jsoncOf } from './jsonc.js';
 import type { Digest } from '@variance-authority/core/format';
 
 /**
@@ -64,40 +65,9 @@ export function movedDirectories(
 /** A configuration file's text as an object, or nothing when it is not one. */
 export function parseConfig(text: string): Record<string, unknown> | undefined {
   try {
-    const value: unknown = JSON.parse(stripComments(text.replace(/^\uFEFF/u, '')).replace(/,(\s*[}\]])/gu, '$1'));
+    const value: unknown = jsoncOf('', text);
     return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
   }
-}
-
-function stripComments(text: string): string {
-  let out = '';
-  let at = 0;
-  let inString = false;
-  while (at < text.length) {
-    const char = text[at]!;
-    if (inString) {
-      out += char;
-      if (char === '\\') { out += text[at + 1] ?? ''; at += 2; continue; }
-      if (char === '"') inString = false;
-      at += 1;
-      continue;
-    }
-    if (char === '"') { inString = true; out += char; at += 1; continue; }
-    if (char === '/' && text[at + 1] === '/') {
-      const end = text.indexOf('\n', at);
-      at = end === -1 ? text.length : end;
-      continue;
-    }
-    if (char === '/' && text[at + 1] === '*') {
-      const end = text.indexOf('*/', at + 2);
-      at = end === -1 ? text.length : end + 2;
-      continue;
-    }
-    out += char;
-    at += 1;
-  }
-
-  return out;
 }

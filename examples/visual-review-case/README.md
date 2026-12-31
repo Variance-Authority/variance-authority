@@ -51,6 +51,7 @@ components:
   cause      ChooseButton — geometry, token
       background-color (not declared) → rgb(255 74 25 / 1)
   cause      Notice — added
+      paragraph "Prices change on 1 March." added
   cause      PlanCard — geometry, token
       border-bottom-color rgb(226 226 226 / 1) → rgb(216 216 216 / 1)
   collateral PlanName — geometry

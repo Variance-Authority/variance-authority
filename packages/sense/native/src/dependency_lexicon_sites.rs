@@ -294,7 +294,7 @@ pub(super) fn increment(index: &str, chain: &[crate::index_chain::Reference], ba
 
 /// The file at `path` replaced by `bytes`, written beside it and renamed into place.
 pub(super) fn publish(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    if let Some(parent) = path.parent() { crate::cache_folder::made(parent)?; }
     let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
     fs::write(&temporary, bytes)?;
     fs::rename(&temporary, path)

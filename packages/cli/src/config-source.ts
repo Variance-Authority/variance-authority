@@ -9,14 +9,15 @@
  */
 
 import { ConfigError } from './config-error.js';
-import { object, type ParseOptions } from './config-values.js';
+import { object, optionalFlag, type ParseOptions } from './config-values.js';
 
 export interface SourceConfig {
   /** Directories your components are declared in. */
   readonly dirs: readonly string[];
 
   /**
-   * Read what imports what, and select by that instead of by declaration alone.
+   * Read what imports what, and have `--since` select by that instead of by
+   * declaration alone. `--against` without `--since` reads it whatever this says.
    *
    * The rule this replaces is the expensive one: without a graph, a changed file
    * that declares no component could have moved anything, so it moves everything
@@ -94,10 +95,7 @@ export function parseSource(value: unknown, options: ParseOptions): SourceConfig
     );
   }
 
-  const relations = root['relations'];
-  if (relations !== undefined && typeof relations !== 'boolean') {
-    throw new ConfigError(options.source, 'source.relations', 'must be true or false');
-  }
+  const relations = optionalFlag(root['relations'], 'source.relations', options);
 
   const taints = root['taints'];
   if (taints !== undefined && (!Array.isArray(taints) || taints.some((file) => typeof file !== 'string'))) {

@@ -1,8 +1,9 @@
-import { clusterChanges, type Change } from '@variance-authority/report';
+import { clusterChanges, NOT_WHOLE, type Change } from '@variance-authority/report';
+import { ERRORS_HOLD } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Collateral, Docket } from './docket.js';
-import { code, count } from './comment-text.js';
+import { cappedItems, code, count } from './comment-text.js';
 import type { Pictures } from './comment-images.js';
 
 /**
@@ -53,23 +54,17 @@ export function metaBlocks(report: CliRunReport): readonly string[] {
  * padding change and stopped before reaching the token that caused it.
  */
 /**
- * What one command would settle, before the reviewer starts clicking.
+ * The changes one accept settles in several subjects, after the causes: a
+ * reviewer reads what happened before being offered a way to approve it at once.
  *
- * The docket answers *what changed*. This answers *how many decisions is that*,
- * and the two are different numbers whenever one edit reaches more than one
- * subject — which is the normal case for a design system and the case where
- * review actually breaks down. Forty screenshots presented as forty questions
- * get thirty-nine glances and one look.
- *
- * Placed after the causes rather than before them on purpose. A reviewer must
- * read what happened before being offered a way to approve it in bulk; leading
- * with the shortcut is how a gate becomes a recorder.
- *
- * Only changes that settle *every* subject they reach get a command. Where a
- * shape appears beside something else, `accept --shape` refuses by name, and
- * printing the command anyway would be advertising an action that fails.
+ * The command reads the run's files, so it is printed only beside a link to the
+ * report (`linked`). A subject it would refuse is counted under it.
  */
-export function bulkBlocks(report: CliRunReport, limits: CommentLimits): readonly string[] {
+export function bulkBlocks(
+  report: CliRunReport,
+  limits: CommentLimits,
+  linked: boolean,
+): readonly string[] {
   const { changes, ungrouped } = clusterChanges(report.observations);
   const changed = report.observations.filter((o) => o.verdict === 'changed').length;
 
@@ -84,9 +79,9 @@ export function bulkBlocks(report: CliRunReport, limits: CommentLimits): readonl
   return [
     '### One decision, several subjects',
     `${changed} changed subject(s) are ${changes.length} distinct change(s). ` +
-      `Accepting the ${count(shown.length, 'shape')} below settles ` +
+      `Accepting the ${count(shown.length, 'change')} below settles ` +
       `${count(settled.size, 'subject')}.`,
-    shown.map(bulkItem).join('\n\n'),
+    shown.map((change) => bulkItem(change, linked)).join('\n\n'),
     ...(bulk.length > shown.length
       ? [
           `${count(bulk.length - shown.length, 'more shape')} acceptable in bulk in the run report.`,
@@ -102,18 +97,19 @@ export function bulkBlocks(report: CliRunReport, limits: CommentLimits): readonl
   ];
 }
 
-function bulkItem(change: Change): string {
+function bulkItem(change: Change, linked: boolean): string {
   const who = change.component ?? 'no component';
-  const partial =
-    change.subjects.length === change.settles.length
-      ? ''
-      : `\n  It also appears in ${count(change.subjects.length - change.settles.length, 'subject')} ` +
-        'where something else moved too. Those are refused by name and stay for review.';
+  const partial = (['mixed', 'cut', 'refused'] as const)
+    .filter((why) => change[why].length > 0)
+    .map((why) => `It also appears in ${count(change[why].length, 'subject')} where ${NOT_WHOLE[why]}.`);
 
   return (
     `- **${who}**${change.file === undefined ? '' : ` — ${code(change.file)}`}\n` +
-    `  Settles ${count(change.settles.length, 'subject')} (${change.pixels}px).\n` +
-    `  ${code(`variance accept --shape ${change.fingerprint}`)}${partial}`
+    `  Settles ${count(change.settles.length, 'subject')} (${change.pixels}px).` +
+    (linked ? `\n  ${code(`variance accept --shape ${change.fingerprint}`)}` : '') +
+    (partial.length === 0
+      ? ''
+      : `\n  ${partial.join(' ')} Those are refused by name and stay for review.`)
   );
 }
 
@@ -163,14 +159,10 @@ function causeItem(
   const place = [
     ...locationLine(entry.files, '', 'file'),
     ...locationLine(entry.wheres, 'in ', 'place'),
+    ...locationLine(entry.elements, '', 'element'),
   ];
 
-  const named = entry.subjects.slice(0, limits.subjects).map(code).join(', ');
-  const rest = entry.subjects.length - Math.min(entry.subjects.length, limits.subjects);
-  const subjects =
-    rest === 0
-      ? `seen in ${named}`
-      : `seen in ${named} and ${count(rest, 'other subject')} not listed`;
+  const subjects = `seen in ${namedSubjects(entry.subjects, limits)}`;
 
   // The first entry's pictures are already above the fold, under the lead line.
   const [example] = entry.subjects;
@@ -185,6 +177,13 @@ function causeItem(
   ]
     .map((line, index) => (index === 0 ? line : `    ${line}`))
     .join('\n');
+}
+
+/** The first subjects by name, and a count of those it leaves out. */
+function namedSubjects(subjects: readonly string[], limits: CommentLimits): string {
+  const named = subjects.slice(0, limits.subjects).map(code).join(', ');
+  const rest = subjects.length - Math.min(subjects.length, limits.subjects);
+  return rest === 0 ? named : `${named} and ${count(rest, 'other subject')} not listed`;
 }
 
 /**
@@ -309,16 +308,37 @@ export function coverageBlocks(
 
   if (docket.failed.length === 0) return [];
 
-  const shown = docket.failed.slice(0, limits.notObserved);
-  const hidden = docket.failed.length - shown.length;
-
   return [
     '### Not observed',
     [
       `${count(docket.failed.length, 'subject')} the run meant to observe and could not — ` +
         'not a pass:',
-      ...shown.map((entry) => `- ${code(entry.subject)} — ${entry.because}`),
-      ...(hidden === 0 ? [] : [`- ${hidden} more in the run report.`]),
+      ...cappedItems(
+        docket.failed,
+        limits.notObserved,
+        (entry) => `- ${code(entry.subject)} — ${entry.because}`,
+      ),
+    ].join('\n'),
+  ];
+}
+
+/**
+ * What subjects logged that holds the check red, above the fold: the pictures
+ * cannot show it, so nothing else in the comment says why the check failed.
+ */
+export function erroredBlocks(docket: Docket, limits: CommentLimits): readonly string[] {
+  if (docket.errored.length === 0) return [];
+
+  return [
+    '### Errors',
+    [
+      `${ERRORS_HOLD}:`,
+      ...cappedItems(
+        docket.errored,
+        limits.causes,
+        ({ because, subjects }) =>
+          `- ${code(because)} — ${count(subjects.length, 'subject')}: ${namedSubjects(subjects, limits)}`,
+      ),
     ].join('\n'),
   ];
 }

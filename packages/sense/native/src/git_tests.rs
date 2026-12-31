@@ -93,7 +93,7 @@ fn committed_links_are_unhashed_in_code_unit_order_on_every_listing() {
 fn compared(root: &Path) -> bool {
     let head = crate::git_store::checkout(root).unwrap();
     let config = crate::git::worktree_status::config_of(&crate::git::git_porcelain::configured(root.to_str().unwrap()));
-    super::inventory::read(&head).and_then(|inventory| inventory.index).is_some_and(|index| crate::git::worktree_status::walk(&head, &config, &index).is_some())
+    super::inventory::read(&head, false).and_then(|inventory| inventory.index).is_some_and(|index| crate::git::worktree_status::walk(&head, &config, &index).is_some())
 }
 
 /// The snapshot compared in-process is the one `status` answers, path for path.
@@ -415,7 +415,7 @@ fn the_inventory_takes_staged_paths_and_blobs_from_the_index_including_below_the
     write(&root, "src/untracked.ts", "untracked\n");
     for at in [root.clone(), root.join("src")] {
         let checkout = crate::git_store::checkout(&at).unwrap();
-        let inventory = super::inventory::read(&checkout).unwrap();
+        let inventory = super::inventory::read(&checkout, false).unwrap();
         assert!(inventory.index.is_some(), "the native reader carries the index to its comparison");
         let prefix = if at == root { "src/" } else { "" };
         let expected = vec![

@@ -17,7 +17,7 @@ export interface NarrowingRequest {
   readonly since?: string;
   /** `--against <ref>`. */
   readonly against?: string;
-  /** Whether a file graph is configured, which is what makes `--since` imply `--against`. */
+  /** Whether the run reads the file graph, which is what makes `--since` imply `--against`. */
   readonly relations: boolean;
   /** `--suite <name>`: whose record's commit the diff is measured from. */
   readonly suite?: string;

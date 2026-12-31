@@ -89,24 +89,36 @@ impl Names {
     }
 }
 
-/// The names each of `entries` hands out, in their order, read off the
-/// chain's newest parses. A file reached twice is read once, and a file met
-/// again on the way to itself hands out nothing there. `Err` names the first
-/// export whose declaration the reading cannot say: a name nothing in its file
-/// binds, or one the file it leads to does not hand out.
-pub(crate) fn published_names<'a>(layers: &'a [Layer<'a>], entries: &[HelpEntry]) -> Result<Vec<Vec<PublishedName>>, String> {
+/// What a walk asked of the index, for a later one to know which entries an edit can change.
+#[derive(Default)]
+pub(crate) struct Consulted {
+    /// By each file asked about, one the index does not hold included: the files whose names were read off the answer.
+    pub(crate) by: HashMap<String, HashSet<String>>,
+    /// Files whose names met a cycle: they depend on which entry the walk came from, so on the order of the entries.
+    pub(crate) cyclic: HashSet<String>,
+}
+
+/// The names each of `asked` hands out, in their order, read off the chain's newest parses, and what was consulted;
+/// `entries` are all the workspace opens. A file reached twice is read once, and a file met again on the way to
+/// itself hands out nothing there. `Err` names the first export whose declaration the reading cannot say: a name
+/// nothing in its file binds, or one the file it leads to does not hand out.
+pub(crate) fn names_of<'a>(layers: &'a [Layer<'a>], entries: &[HelpEntry], asked: &[&HelpEntry]) -> Result<(Vec<Vec<PublishedName>>, Consulted), String> {
     let mut walk = Walk {
         layers,
         // A key opened twice is the last manifest's, as a map keeps it.
         entrypoints: entries.iter().map(|entry| (entry.key.as_str(), entry.file.as_str())).collect(),
         parsed: HashMap::new(),
         reached: HashMap::new(),
+        reading: Vec::new(),
+        consulted: Consulted::default(),
     };
-    let reached = entries.iter().map(|entry| walk.names_at(&entry.file, &mut HashSet::new())).collect::<Result<Vec<_>, _>>()?;
+    let reached = asked.iter().map(|entry| walk.names_at(&entry.file, &mut HashSet::new())).collect::<Result<Vec<_>, _>>()?;
     // Once the walk lets go of what it read, each entry's names are taken, not copied; only a
     // file two entries open is copied, for the first, and the last to open it takes it.
+    let consulted = std::mem::take(&mut walk.consulted);
     drop(walk);
-    Ok(reached.into_iter().map(|names| Rc::try_unwrap(names).map_or_else(|shared| shared.order.clone(), |names| names.order)).collect())
+    let names = reached.into_iter().map(|names| Rc::try_unwrap(names).map_or_else(|shared| shared.order.clone(), |names| names.order)).collect();
+    Ok((names, consulted))
 }
 
 struct Walk<'a, 'e> {
@@ -114,11 +126,20 @@ struct Walk<'a, 'e> {
     entrypoints: HashMap<&'e str, &'e str>,
     parsed: HashMap<String, Option<Rc<Parsed<'a>>>>,
     reached: HashMap<String, Rc<Names>>,
+    /// The files whose names are being read, the innermost last.
+    reading: Vec<String>,
+    consulted: Consulted,
 }
 
 impl<'a> Walk<'a, '_> {
     /// The file's reading, when the chain holds its parse and the targets of its requests.
     fn source(&mut self, file: &str) -> Option<Rc<Parsed<'a>>> {
+        if let Some(by) = self.reading.last().filter(|by| *by != file) {
+            match self.consulted.by.get_mut(file) {
+                Some(held) => if !held.contains(by) { held.insert(by.clone()); },
+                None => { self.consulted.by.insert(file.to_owned(), HashSet::from([by.clone()])); }
+            }
+        }
         if let Some(held) = self.parsed.get(file) {
             return held.clone();
         }
@@ -156,7 +177,17 @@ impl<'a> Walk<'a, '_> {
         self.typed(target)
     }
 
+    /// [`Walk::read_names`], the reader marked cyclic when what it read is.
     fn names_at(&mut self, file: &str, stack: &mut HashSet<String>) -> Result<Rc<Names>, String> {
+        let cyclic = stack.contains(file);
+        let names = self.read_names(file, stack)?;
+        if cyclic || self.consulted.cyclic.contains(file) {
+            if let Some(by) = self.reading.last() { self.consulted.cyclic.insert(by.clone()); }
+        }
+        Ok(names)
+    }
+
+    fn read_names(&mut self, file: &str, stack: &mut HashSet<String>) -> Result<Rc<Names>, String> {
         if let Some(held) = self.reached.get(file) {
             return Ok(Rc::clone(held));
         }
@@ -165,9 +196,11 @@ impl<'a> Walk<'a, '_> {
             return Ok(Rc::new(Names::default()));
         }
         stack.insert(file.to_owned());
+        self.reading.push(file.to_owned());
         let mut found = Names::default();
         let Some(source) = self.source(file) else {
             stack.remove(file);
+            self.reading.pop();
             let found = Rc::new(found);
             self.reached.insert(file.to_owned(), Rc::clone(&found));
             return Ok(found);
@@ -274,6 +307,7 @@ impl<'a> Walk<'a, '_> {
         }
 
         stack.remove(file);
+        self.reading.pop();
         let found = Rc::new(found);
         self.reached.insert(file.to_owned(), Rc::clone(&found));
         Ok(found)

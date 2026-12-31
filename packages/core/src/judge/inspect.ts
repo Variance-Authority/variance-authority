@@ -1,6 +1,7 @@
 import type { Band } from '../compare/band.js';
 import type { OwnerFrame, SourceLocation } from '../format/provenance.js';
 import type { NodePath, SemanticNode, SemanticSnapshot } from '../format/snapshot.js';
+import { holdsCode } from '../attribute/landmark.js';
 import { locate } from '../attribute/locate.js';
 import { formatSource, resolveSource, type SourceIndex } from '../attribute/source.js';
 
@@ -391,7 +392,7 @@ function visibleTextOf(node: SemanticNode): string {
  * sentence contribute as part of the word it is inside.
  */
 function runsOf(node: SemanticNode): string {
-  if (!exposed(node)) return '';
+  if (!exposed(node) || holdsCode(node)) return '';
 
   let text = node.text ?? '';
 

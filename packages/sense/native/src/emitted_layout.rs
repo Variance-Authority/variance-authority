@@ -56,7 +56,7 @@ pub(super) fn declare(kept: &Configs, directory: &Path, real: &Path, names: &[Os
 }
 
 /// Whether a real path is inside a package somebody installed.
-pub(super) fn published(real: &Path) -> bool {
+pub(crate) fn published(real: &Path) -> bool {
     real.components().any(|part| part == Component::Normal("node_modules".as_ref()))
 }
 

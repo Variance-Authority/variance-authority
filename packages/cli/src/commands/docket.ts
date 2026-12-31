@@ -4,10 +4,12 @@ import {
   type RegionRecord,
   type UnstableSubject,
   byReason,
+  elementWord,
   isUnstable,
   promotionOf,
   unstableOf,
 } from '@variance-authority/report';
+import { errorsOf } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 
 /**
@@ -41,6 +43,8 @@ export interface CauseEntry {
   readonly named: boolean;
   readonly files: readonly string[];
   readonly wheres: readonly string[];
+  /** Each element these subjects gained or lost, under its component, the cause's own first. */
+  readonly elements: readonly string[];
   readonly subjects: readonly string[];
   /**
    * Subjects in which the semantic tier actually named this a cause.
@@ -69,6 +73,13 @@ export interface Collateral {
 /** Subjects with a verdict but no region to point at, grouped by the reason. */
 export interface Group {
   readonly verdict: ObservationRecord['verdict'];
+  readonly because: string;
+  readonly subjects: readonly string[];
+}
+
+/** Subjects that logged the same errors, whatever their verdicts. A subject is in one of these at most. */
+export interface Errored {
+  /** The messages, plain text that can hold text from the page under test. */
   readonly because: string;
   readonly subjects: readonly string[];
 }
@@ -131,7 +142,20 @@ export interface Docket {
    * for that would drift from the one `accept` applies.
    */
   readonly promotable: number;
+  /**
+   * Those of {@link Docket.reviewable} that are {@link Docket.promotable} too.
+   * Retention does not decide it: where a history service is configured, `accept`
+   * records the approval for a run that keeps no baselines too.
+   */
+  readonly acceptable: number;
   readonly failed: readonly NotObserved[];
+  /**
+   * Subjects that logged an `error`, which `exitFor` holds the run open over even
+   * when the images agree: they agree about less than the whole subject.
+   */
+  readonly errored: readonly Errored[];
+  /** How many subjects {@link Docket.errored} holds. */
+  readonly erring: number;
   readonly excluded: number;
   /**
    * Subjects this change provably cannot reach.
@@ -150,6 +174,8 @@ interface CauseAccumulator {
   named: boolean;
   readonly files: Set<string>;
   readonly wheres: Set<string>;
+  /** The cause's own component's, and every other component's: the words, by the whole change, since they cut a long name. */
+  readonly elements: { readonly own: Map<string, string>; readonly other: Map<string, string> };
   readonly subjects: string[];
   namedIn: number;
   pixels: number;
@@ -172,6 +198,7 @@ export function docketOf(report: CliRunReport): Docket {
   const causes = new Map<string, CauseAccumulator>();
   const withoutRegion: { label: ObservationRecord['verdict']; because: string; subject: string }[] = [];
   const missingFonts = new Map<string, number>();
+  const errors: { label: 'error'; because: string; subject: string }[] = [];
   const collateralComponents = new Set<string>();
   const collateralSubjects = new Set<string>();
   const moves = new Map<string, { identity: Move['identity']; moved: readonly string[]; changed: string[]; ignored: number; unchanged: number }>();
@@ -179,17 +206,22 @@ export function docketOf(report: CliRunReport): Docket {
   let reviewable = 0;
   let fresh = 0;
   let promotable = 0;
+  let acceptable = 0;
   let collateralRegions = 0;
   let collateralPixels = 0;
   let unrecorded = 0;
   let unrecordedPixels = 0;
 
   for (const observation of report.observations) {
-    if (promotionOf(observation).kind === 'promotable') promotable += 1;
+    const promotes = promotionOf(observation).kind === 'promotable';
+    if (promotes) promotable += 1;
 
     for (const font of observation.missingFonts ?? []) {
       missingFonts.set(font, (missingFonts.get(font) ?? 0) + 1);
     }
+
+    const messages = new Set(errorsOf(observation).map((logged) => logged.message));
+    if (messages.size > 0) errors.push({ label: 'error', because: [...messages].join('; '), subject: observation.subject });
 
     const identity = observation.signals?.identity;
     if (identity !== undefined) {
@@ -209,7 +241,10 @@ export function docketOf(report: CliRunReport): Docket {
 
     if (observation.verdict === 'unchanged' || observation.verdict === 'ignored') continue;
     if (observation.verdict === 'new') fresh += 1;
-    else reviewable += 1;
+    else {
+      reviewable += 1;
+      if (promotes) acceptable += 1;
+    }
 
     const lead = observation.regions.find((region) => region.cause) ?? observation.regions[0];
 
@@ -227,6 +262,7 @@ export function docketOf(report: CliRunReport): Docket {
       ...labelOf(lead),
       files: new Set<string>(),
       wheres: new Set<string>(),
+      elements: { own: new Map<string, string>(), other: new Map<string, string>() },
       subjects: [],
       namedIn: 0,
       pixels: 0,
@@ -237,6 +273,13 @@ export function docketOf(report: CliRunReport): Docket {
     if (lead.cause) entry.namedIn += 1;
     if (lead.file !== undefined) entry.files.add(lead.file);
     if (lead.where !== undefined) entry.wheres.add(lead.where);
+    for (const { component, elements = [] } of observation.moved ?? []) {
+      const held = component === lead.component ? entry.elements.own : entry.elements.other;
+      for (const change of elements) {
+        const key = JSON.stringify([component, change.presence, change.kind, change.label]);
+        held.set(key, `${component}: ${elementWord(change)}`);
+      }
+    }
     causes.set(key, entry);
 
     for (const region of observation.regions) {
@@ -262,6 +305,7 @@ export function docketOf(report: CliRunReport): Docket {
       named: entry.named,
       files: [...entry.files],
       wheres: [...entry.wheres],
+      elements: [...entry.elements.own.values(), ...entry.elements.other.values()],
       subjects: entry.subjects,
       namedIn: entry.namedIn,
       pixels: entry.pixels,
@@ -301,7 +345,10 @@ export function docketOf(report: CliRunReport): Docket {
     reviewable,
     fresh,
     promotable,
+    acceptable,
     failed: notObserved.filter((entry) => entry.kind === 'failed'),
+    errored: byReason(errors),
+    erring: errors.length,
     excluded: notObserved.filter((entry) => entry.kind === 'excluded').length,
     unreached: notObserved.filter((entry) => entry.kind === 'unreached').length,
     missingFonts,

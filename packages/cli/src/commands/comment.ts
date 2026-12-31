@@ -6,6 +6,7 @@ import {
   causeBlocks,
   coverageBlocks,
   driftBlocks,
+  erroredBlocks,
   foldBlocks,
   metaBlocks,
   moveBlocks,
@@ -50,13 +51,13 @@ import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
  * this pull request could have reached without it: a *sum* across approvals,
  * invisible to the comparison they are looking at and actionable only by the
  * person about to approve the next step. See {@link driftBlocks}. The docket
- * itself — every cause, the bulk commands, what was skipped, what painted the
+ * itself — every cause, the bulk decisions, what was skipped, what painted the
  * images — sits whole under one `<details>`, because a phone is where the
  * notification is opened and the docket is what a reviewer opens on purpose.
  *
  * **The comment exists when the check is red, and one function decides both.**
  * {@link exitFor} owns the question. The one comment over a green check is a run
- * with NEW subjects: it says so in its heading and says nothing needs review, so
+ * with NEW subjects: it says so in its heading and says no change needs review, so
  * it cannot be read as a finding the check forgot, and without it a subject
  * nobody accepted would be visible nowhere on the pull request. A second rule here — say, "comment
  * when something changed" — would drift from it on the cases that matter most:
@@ -147,7 +148,8 @@ export interface CommentOptions {
    * to go when the counted thing turns out to be the interesting one. Optional
    * because nothing here uploads anything — whether an artifact exists at all is
    * the operator's decision, made in their workflow, and inventing a link to a
-   * place nobody published to would be worse than omitting it.
+   * place nobody published to would be worse than omitting it. Absent, the
+   * comment also prints no command that reads this run's files.
    */
   readonly runUrl?: string;
   /**
@@ -193,6 +195,7 @@ export function renderComment(options: CommentOptions): string {
   const blocks = [
     commentMarker(options.project),
     ...leadBlocks(docket, options, pictures),
+    ...erroredBlocks(docket, limits),
     ...unstableBlocks(docket, limits),
     ...moveBlocks(docket, limits),
     ...warningBlocks(report, docket),
@@ -200,7 +203,7 @@ export function renderComment(options: CommentOptions): string {
     ...coverageBlocks(report, docket, limits),
     ...foldBlocks([
       ...causeBlocks(docket, limits, pictures),
-      ...bulkBlocks(report, limits),
+      ...bulkBlocks(report, limits, options.runUrl !== undefined),
       ...withoutCauseBlocks(docket, limits),
       ...skippedBlocks(docket),
       ...metaBlocks(report),

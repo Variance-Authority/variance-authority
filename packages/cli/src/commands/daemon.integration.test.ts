@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { daemonPlaces, daemonRuns, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonCaughtUp, daemonPlaces, daemonRuns, inIndexTurn, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { takenTree } from './daemon-tree.fixture.js';
 
 const manifest = new URL('../../package.json', import.meta.url);
 const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance: string } };
@@ -60,6 +61,13 @@ const started = async (): Promise<void> => {
   daemon = spawn(native[0]!, ['daemon'], { cwd: root, env });
   for (const stream of [daemon.stdout!, daemon.stderr!]) stream.setEncoding('utf8').on('data', (text: string) => { said += text; });
   await vi.waitFor(() => expect(said).toContain('update 1: done'), { timeout: 30_000 });
+};
+
+const stopped = async (): Promise<void> => {
+  if (daemon.exitCode !== null || daemon.signalCode !== null) return;
+  const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
+  daemon.kill('SIGTERM');
+  await ended;
 };
 
 beforeAll(async () => {
@@ -187,12 +195,15 @@ it('a question sees an edit in a folder replaced by another of its name', () => 
   expect(uses(native)).toContain('src/again/two.ts');
 });
 
-it('keeps on, and answers from a new index, after its cache is deleted', async () => {
+it('keeps on after its cache is deleted, and answers from the index somebody makes next', async () => {
   const index = sourceIndexPath(root);
   rmSync(dirname(index), { recursive: true, force: true });
   write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
+  // The daemon makes no folder that somebody deleted, and keeps the one an index makes.
+  expect(variance(native, ['index']).status).toBe(0);
   await vi.waitFor(() => expect(existsSync(`${daemonPlaces(index).hold}.holder`)).toBe(true), { timeout: 5_000 });
-  expect(uses(native)).toContain('src/late.ts');
+  write('src/later.ts', "import { price } from './price.js';\nexport const later = price;\n");
+  expect(uses(native)).toContain('src/later.ts');
   expect(daemon.exitCode).toBe(null);
 });
 
@@ -255,6 +266,41 @@ it('makes no update of files git ignores', async () => {
   expect(uses(native)).toContain('src/price.ts');
   await heard();
   expect(updates()).toBe(before);
+});
+
+it('a runner that asks right after an edit is told what changed, though the update for it writes into the checkout', async () => {
+  await settled();
+  for (const price of [1, 2, 3]) {
+    write('src/edited.ts', `export const edited = ${price};\n`);
+    const tree = await takenTree(root);
+    tree.close();
+    expect(tree.whole).toBe(false);
+  }
+  rmSync(join(root, 'src/edited.ts'));
+});
+
+it('a runner is told what changed while the index is still being updated, and the index is waited for only when asked about', async () => {
+  await settled();
+  const index = sourceIndexPath(root);
+  let indexed: Promise<boolean | undefined> | undefined;
+  // No update can start while another process has the index's turn.
+  await inIndexTurn(root, async () => {
+    write('src/edited.ts', "import { price } from './price.js';\nexport const edited = price;\n");
+    const run = async (): Promise<void> => {
+      const tree = await takenTree(root);
+      tree.close();
+      expect(tree.whole).toBe(false);
+    };
+    await run();
+    let letGo = false;
+    indexed = daemonCaughtUp(index, () => {}).finally(() => { letGo = true; });
+    // Asked after it and answered before it.
+    await run();
+    expect(letGo).toBe(false);
+  }, () => {}, () => {});
+  expect(await indexed).toBe(true);
+  expect(uses(native)).toContain('src/edited.ts');
+  rmSync(join(root, 'src/edited.ts'));
 });
 
 it('a command that reads no source index does not have it updated', async () => {
@@ -334,6 +380,45 @@ it('a question sees the installed packages replaced by a rename', async () => {
   const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
   daemon.kill('SIGTERM');
   await ended;
+}, 45_000);
+
+it('test runs stop making updates once an edit is indexed, though git lists the cache an update writes', async () => {
+  await stopped();
+  cacheAt(join(root, 'cache'));
+  await started();
+  await stopped();
+  // The index is there now, so git names it as a new file when this one starts.
+  await started();
+  await settled();
+  write('src/shown.ts', 'export const shown = 1;\n');
+  // The edit is indexed within the first runs. Each run made an update of its own while the daemon took its index for an edit.
+  let quiet = 0;
+  for (let run = 0; run < 7 && quiet < 2; run += 1) {
+    const before = updates();
+    (await takenTree(root)).close();
+    // The deadline is longer than an update and the rest after it.
+    quiet = await vi.waitFor(() => { expect(updates()).toBeGreaterThan(before); }, 2_000).then(() => 0, () => quiet + 1);
+  }
+  expect(quiet).toBe(2);
+  await stopped();
+  rmSync(join(root, 'cache'), { recursive: true });
+}, 60_000);
+
+it('a runner in one folder of a repository is given no list by the daemon of that folder, and asks git itself', async () => {
+  await stopped();
+  const top = root;
+  root = join(top, 'src');
+  cacheAt(join(top, 'node_modules/.cache/folder'));
+  try {
+    await started();
+    write('price.ts', 'export const price = 4;\n');
+    const taken = await takenTree(root);
+    expect(taken.whole).toBe(true);
+    taken.close();
+  } finally {
+    await stopped();
+    root = top;
+  }
 }, 45_000);
 
 it('sees the edit before a question, and stops when the checkout is deleted, with its cache outside it', async () => {

@@ -1,14 +1,7 @@
-import { acquireDocument, collect, stabilizeAsRequested, viewportOf } from '@variance-authority/dom';
-import {
-  awaitSuspense,
-  createDeclarationRegistry,
-  holdingOf,
-  portalContentOf,
-  provenanceOf,
-  digestPass,
-  wiringOf,
-} from '@variance-authority/react';
-import type { DeclaredComponents, SuspenseSettlement } from '@variance-authority/react';
+import { acquireDocument, collect, frameworks, stabilizeAsRequested, viewportOf } from '@variance-authority/dom';
+import type { Arrival } from '@variance-authority/dom';
+import { createDeclarationRegistry, reactAdapter } from '@variance-authority/react';
+import type { DeclaredComponents } from '@variance-authority/react';
 import { takeWatch } from './watch.js';
 import type {
   Digest,
@@ -103,6 +96,9 @@ export interface AcquireRequest extends PageRegion {
    */
   readonly suspense?: { readonly timeoutMs?: number };
 
+  /** The subject is its loading state: what is pending is read, and a subject that finished is refused. */
+  readonly loading?: boolean;
+
   /**
    * Read the framework wiring band. Absent means *on*.
    *
@@ -130,12 +126,11 @@ export interface Acquired {
   readonly stabilization: { readonly ids: readonly string[]; readonly digest?: Digest };
 
   /**
-   * Whether the subject had finished arriving, and what was still waiting.
-   *
-   * Reported rather than acted on here. The page can see the boundary; only the
-   * test knows whether this subject is one somebody meant to capture mid-flight.
+   * Why the subject must not be recorded, when it was still arriving or when it
+   * had finished though it is declared a loading state. The page words it, because only the framework that renders
+   * the subject knows what it was waiting for; the driver turns it into a verdict.
    */
-  readonly suspense: SuspenseSettlement;
+  readonly settled: Arrival;
   /** Temporary portal locators used by the Node half, then removed or restored. */
   readonly accessibilityPortals: readonly {
     readonly marker: string;
@@ -173,7 +168,11 @@ export async function acquire(root: Element, request: AcquireRequest): Promise<s
   // Ahead of stabilization deliberately — content that arrives late brings its
   // own images and fonts, and a `waitForImages` that ran before them waited for
   // the fallback's.
-  const suspense = await awaitSuspense(root, request.suspense ?? {});
+  const settled = await framework.settled(root, {
+    subjectId: request.subject.id,
+    ...request.suspense,
+    ...(request.loading === true ? { loading: true } : {}),
+  });
 
   // Before anything is read, and by default. An animation in flight moves
   // `transform` and `opacity`, both of which the semantic representation
@@ -201,21 +200,16 @@ export async function acquire(root: Element, request: AcquireRequest): Promise<s
   // One mount, two products, deliberately. Two mounts would be two renders, and
   // any disagreement between the image and the names attached to it would be a
   // story about which of them was looking at what.
-  const pass = digestPass();
-  const portals = portalContentOf(root);
+  const readers = framework.readers(request);
+  const portals = readers.portalsOf?.(root) ?? [];
   const document = { ...acquireDocument(root, shared), baseUrl: root.ownerDocument.baseURI };
   const capture = collect(root, {
     ...shared,
     engine: request.engine,
     ...(request.timezoneId === undefined ? {} : { timezoneId: request.timezoneId }),
     ...(request.locale === undefined ? {} : { locale: request.locale }),
-    portalsOf: () => portals,
-    // One memo for this collection: `provenanceOf` walks the owner chain of
-    // every node, so without it each boundary's props are digested once per
-    // descendant. See `DigestPass`.
-    provenanceOf: (node: Node) => provenanceOf(node, declared, pass),
-    ...(request.wiring === false ? {} : { wiringOf }),
-    ...(request.holdings === true ? { holdingOf } : {}),
+    ...readers,
+    ...(readers.portalsOf === undefined ? {} : { portalsOf: () => portals }),
     ...(held.digest !== undefined ? { stabilization: held.digest } : {}),
   });
 
@@ -233,7 +227,7 @@ export async function acquire(root: Element, request: AcquireRequest): Promise<s
   return JSON.stringify({
     document,
     capture,
-    suspense,
+    settled,
     stabilization: {
       ids: held.ids,
       ...(held.digest === undefined ? {} : { digest: held.digest }),
@@ -282,5 +276,8 @@ export interface InstalledAgent {
  * installs the bundle again is a page whose functions are new objects.
  */
 export const declared = createDeclarationRegistry();
+
+/** The frameworks this agent reads. Another one is another argument. */
+const framework = frameworks(reactAdapter({ declared }));
 
 export const AGENT_VERSION = 'playwright-test@0';

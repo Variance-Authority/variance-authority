@@ -81,12 +81,18 @@ the `REVERT_TOKEN` secret. Without that secret the search still runs, and openin
 the revert fails, naming the permissions the job's own token lacks. A red lint,
 type or repository check opens nothing: no other job has the step.
 
-A pull request or a merge group whose native scanner is not in `main`'s cache
-takes it from the newest earlier run that compiled the same crate, and compiles
-only when there is none. So does `publish-queue`, whose group compiled it. The
-binary travels as an artifact named for the crate's inputs, found by
-`tools/native-run.mjs`; a run from a fork is never taken from. Every other
-push job compiles what it saves to the cache.
+A job whose native scanner is not in `main`'s cache takes it from the newest
+earlier run that compiled the same crate, and compiles only when there is none.
+The binary travels as an artifact named for the crate's inputs, found by
+`tools/native-run.mjs`; a run from a fork is never taken from. One job never
+borrows: `publish` in `variance.yml` holds an identity only `main` has, and an
+upload can come from a branch nobody merged. It compiles, after everything else
+in its run, and saves what `main`'s cache holds.
+
+Jobs that start together find nothing to borrow, so each workflow compiles in
+one job and the rest wait for it: `base` in `check.yml`, `native` in
+`variance.yml`. `rules` does not wait, and compiles a new crate beside `base`,
+because its lint and type errors are the first a pull request hears of.
 
 ## How the CLI reaches the runner
 
@@ -116,7 +122,18 @@ the config's `carry` fields, and the steps hand them to `actions/cache`:
     path: ${{ steps.carry.outputs.baselines-path }}
     key: ${{ steps.carry.outputs.baselines-key }}
     restore-keys: ${{ steps.carry.outputs.baselines-restore-keys }}
+- if: steps.carry.outputs.accepted-key != ''
+  uses: actions/cache/restore@v6
+  with:
+    path: ${{ steps.carry.outputs.accepted-path }}
+    key: ${{ steps.carry.outputs.accepted-key }}
+    restore-keys: ${{ steps.carry.outputs.accepted-restore-keys }}
 ```
+
+The second entry is what was accepted on this pull request, and `variance run`
+lays it over the first. After an accept, `variance carry save` prints
+`accepted-*` on a pull request and `baselines-*` on a push, so a job saves
+whichever has a key.
 
 The action does this itself, so a job that uses it names the config and
 nothing else.
@@ -201,8 +218,8 @@ whatever the pull request's check said, whether it finished, and whether `main`
 was green before. Like the tick's run, it compares again and keeps the store
 whatever that finds: a subject still unstable, an observation that errored or a subject not
 observed leaves `main` red and names it, and every other subject's baseline is
-kept all the same. A pull request that holds no accept of its own then compares
-against the newest push to `main`.
+kept all the same. Every pull request then compares against the newest push to
+`main`, except for the subjects accepted on it.
 
 Runs on `main` wait for each other instead of cancelling each other, so each
 run's store is saved after the one before it and the newest commit's render is

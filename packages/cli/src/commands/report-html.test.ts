@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { OperatorError } from '../exit.js';
+import type { ObservationRecord } from '@variance-authority/report';
+import { EXIT_CLEAN, EXIT_REVIEW, OperatorError, exitFor } from '../exit.js';
 import { formatReport } from './report.js';
 import { CHANGED, reportHtml, reportOf } from './report-html-fixture.js';
 
@@ -66,6 +67,36 @@ describe('the page leads with the cause', () => {
     expect(html).toContain('v1:2c4f9a1e0b7d3856a91c4e2f8b06d735');
     expect(html).toContain('variance accept --shape v1:2c4f9a1e0b7d3856a91c4e2f8b06d735');
     expect(html).toContain('variance again story:toggle');
+  });
+
+  it('offers no command for a shape that settles no subject, and says to accept the subject by name', () => {
+    // `accept --shape` refuses a subject where something else moved too, so
+    // these two shapes in one subject settle nothing between them.
+    const other = { ...CHANGED.regions[0]!, fingerprint: 'v1:00000000000000000000000000000000' };
+    const both = { ...CHANGED, regions: [CHANGED.regions[0]!, other] };
+    const html = reportHtml(reportOf({ observations: [both] }));
+
+    expect(html).toContain('<span class="settles none"');
+    expect(html).not.toContain('accept --shape');
+    expect(html).toContain('Accept each subject here by name: something else also moved.');
+  });
+
+  it('keeps the command of a shape that settles one subject of the two it reaches', () => {
+    const other = { ...CHANGED.regions[0]!, fingerprint: 'v1:00000000000000000000000000000000' };
+    const both = { ...CHANGED, subject: 'story:both', regions: [CHANGED.regions[0]!, other] };
+    const html = reportHtml(reportOf({ observations: [CHANGED, both] }));
+
+    expect(html).toContain('variance accept --shape v1:2c4f9a1e0b7d3856a91c4e2f8b06d735');
+    expect(html).not.toContain('variance accept --shape v1:00000000000000000000000000000000');
+  });
+
+  it('gives a region no role when no component owns it, and calls one that is not a cause collateral', () => {
+    const { component: _, ...region } = { ...CHANGED.regions[0]!, cause: false };
+    const role = (regions: ObservationRecord['regions']): string =>
+      /<tr data-region="0"[^>]*><td>(.*?)<\/td>/.exec(reportHtml(reportOf({ observations: [{ ...CHANGED, regions }] })))![1]!;
+
+    expect(role([region])).toBe('');
+    expect(role([{ ...region, component: 'Stack' }])).toBe('<span class="mark quiet">collateral</span>');
   });
 
   it('marks a change no region attributed, without implying a named one is grouped by more', () => {
@@ -430,5 +461,40 @@ describe('an unstable subject on the page', () => {
     expect(html).not.toContain('<h1 class="ok">clean</h1>');
     expect(html).toContain('<h1>1 unstable</h1>');
     expect(html).toContain('<title>1 unstable — variance</title>');
+  });
+});
+
+describe('a subject that logged an error, which holds the check red whatever its verdict', () => {
+  const sheet = 'stylesheet "https://cdn.example/<tokens>.css" is cross-origin; its rules were not collected';
+  const logging = (subject: string, severity: 'error' | 'warn') => ({
+    ...CHANGED,
+    subject,
+    verdict: 'unchanged' as const,
+    changedPixels: 0,
+    regions: [],
+    diagnostics: [{ severity, code: 'unreadable-stylesheet', message: sheet }],
+  });
+
+  it('is counted by the title and the headline, and named with its error', () => {
+    const report = reportOf({ observations: [logging('story:a', 'error'), logging('story:b', 'error')] });
+    const html = reportHtml(report);
+
+    expect(exitFor(report)).toBe(EXIT_REVIEW);
+    expect(html).toContain('<title>2 logged an error — variance</title>');
+    expect(html).toContain('data-status="review"');
+    expect(html).toContain('<h1>2 logged an error</h1>');
+    const errors = /<section id="Errors".*?<\/section>/s.exec(html)?.[0];
+    expect(errors).toContain('&lt;tokens&gt;.css&quot; is cross-origin; its rules were not collected');
+    expect(errors).toContain('<code>story:a</code><code>story:b</code>');
+  });
+
+  it('leaves the page clean when it logged a warning only, as the exit code does', () => {
+    const report = reportOf({ observations: [logging('story:a', 'warn')] });
+    const html = reportHtml(report);
+
+    expect(exitFor(report)).toBe(EXIT_CLEAN);
+    expect(html).toContain('<title>clean — variance</title>');
+    expect(html).toContain('<h1 class="ok">clean</h1>');
+    expect(html).not.toContain('id="Errors"');
   });
 });

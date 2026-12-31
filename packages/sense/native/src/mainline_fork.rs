@@ -1,4 +1,5 @@
-//! Where the checkout left its mainline, as `readerMainline` reads it.
+//! Where the checkout left the line it merges into: the base branch of its pull
+//! request, a mainline or not, else its nearest mainline.
 
 // compass: variance-authority.reach
 
@@ -9,6 +10,21 @@ pub(super) fn said(root: &str, args: &[&str]) -> Option<String> {
     let out = String::from_utf8(crate::git::plainly(root, args, None).ok()?).ok()?;
     let out = out.trim();
     (!out.is_empty()).then(|| out.to_owned())
+}
+
+/// The commit two others share, or none where git finds none.
+pub(super) fn shared(root: &str, one: &str, other: &str) -> Option<String> {
+    said(root, &["merge-base", "--end-of-options", one, other])
+}
+
+/// The commit checked out.
+pub(super) fn head(root: &str) -> Option<String> {
+    said(root, &["rev-parse", "HEAD"])
+}
+
+/// An environment variable, or none where it is empty.
+fn var(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
 /// The remote, and the mainlines this checkout is read against.
@@ -31,21 +47,57 @@ fn mainlines(root: &str, config: Option<&Value>) -> Option<(String, Vec<String>)
             head.or_else(default_branch).into_iter().collect()
         }
     };
-    if let Ok(base) = std::env::var("GITHUB_BASE_REF") {
-        if names.contains(&base) {
-            names = vec![base];
-        }
+    if let Some(base) = base_ref().filter(|base| names.contains(base)) {
+        names = vec![base];
     }
     Some((remote.to_owned(), names))
 }
 
-/// The nearest merge base with a mainline, or none where no remote names one.
-pub(super) fn fork(root: &str, config: Option<&Value>) -> Option<String> {
-    let (remote, names) = mainlines(root, config)?;
+/// The branch this pull request merges into, or none outside one.
+fn base_ref() -> Option<String> {
+    var("GITHUB_BASE_REF")
+}
+
+/// Where a checkout's own change begins.
+pub(super) struct Fork {
+    pub(super) commit: String,
+    /// The base branch the commit is shared with, or none where it is a mainline.
+    pub(super) onto: Option<String>,
+}
+
+/// The base branch that is no mainline, as in a stack of pull requests, and
+/// the commit this checkout shares with it, or none where git finds none.
+fn stacked(root: &str, remote: &str, names: &[String]) -> Option<(String, Option<String>)> {
+    let base = base_ref().filter(|base| !names.contains(base))?;
+    let commit = shared(root, "HEAD", &format!("refs/remotes/{remote}/{base}"));
+    Some((base, commit))
+}
+
+/// Where this checkout's change begins, and what a selection says where that is not the base branch it merges into.
+pub(super) struct Forked {
+    pub(super) fork: Option<Fork>,
+    pub(super) missed: Option<String>,
+}
+
+/// The commit shared with the base branch, else the nearest merge base with a
+/// mainline, or none where no remote names one.
+pub(super) fn fork(root: &str, config: Option<&Value>) -> Forked {
+    let Some((remote, names)) = mainlines(root, config) else {
+        return Forked { fork: None, missed: None };
+    };
+    let missed = match stacked(root, &remote, &names) {
+        Some((base, Some(commit))) => return Forked { fork: Some(Fork { commit, onto: Some(base) }), missed: None },
+        Some((base, None)) => Some(format!(
+            "git finds no commit this checkout shares with {remote}/{base}, the branch this pull request merges into, so what that branch \
+             changed is read as this checkout's own change, and the tests it reaches run too. Fetch that branch and its history: \
+             `git fetch {remote} {base}`, or `fetch-depth: 0` in `actions/checkout`"
+        )),
+        None => None,
+    };
     let mut best: Option<(String, Option<u64>)> = None;
     for name in &names {
         let mainline = format!("refs/remotes/{remote}/{name}");
-        let Some(base) = said(root, &["merge-base", "HEAD", &mainline]) else {
+        let Some(base) = shared(root, "HEAD", &mainline) else {
             continue;
         };
         let since: Option<u64> =
@@ -59,13 +111,12 @@ pub(super) fn fork(root: &str, config: Option<&Value>) -> Option<String> {
             best = Some((base, since));
         }
     }
-    best.map(|(base, _)| base)
+    Forked { fork: best.map(|(commit, _)| Fork { commit, onto: None }), missed }
 }
 
 /// Whether the checkout stands on a line of its own: a branch that is no
 /// mainline. A detached head and a fork's pull request name none.
 pub(super) fn own_line(root: &str, config: Option<&Value>) -> bool {
-    let var = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
     let actions = var("GITHUB_ACTIONS").as_deref() == Some("true");
     if actions && matches!(var("GITHUB_EVENT_NAME").as_deref(), Some("pull_request" | "pull_request_target")) {
         let repo = |side: &str| event()?.pointer(&format!("/pull_request/{side}/repo/full_name")).cloned();

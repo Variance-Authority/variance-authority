@@ -22,6 +22,7 @@ import { parseRestrictionsArgs, type ParsedRestrictions } from './restrictions-a
 import { parseShareArgs, type ParsedShare } from './share-args.js';
 import { parseCarryArgs, type ParsedCarry } from './carry-args.js';
 import { parseCulpritArgs, type ParsedCulprit } from './culprit-args.js';
+import { parseTrialArgs, type ParsedTrial } from './trial-args.js';
 import { parseJanusArgs, type ParsedJanus } from './janus-args.js';
 import { parseProvesArgs, type ParsedProves } from './proves-args.js';
 import { parseJobArgs, type ParsedJob } from './job-args.js';
@@ -125,7 +126,7 @@ export type Parsed =
       readonly reports: readonly string[];
     }
   | ParsedAsk
-  | ParsedDistill | ParsedStory | ParsedCovering | ParsedGrow | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus | ParsedProves | ParsedCulprit
+  | ParsedDistill | ParsedStory | ParsedCovering | ParsedGrow | ParsedCoverage | ParsedLayers | ParsedRestrictions | ParsedReview | ParsedIndex | ParsedSelect | ParsedShards | ParsedReach | ParsedTrace | ParsedView | ParsedShare | ParsedCarry | ParsedCollect | ParsedJob | ParsedCargo | ParsedPython | ParsedJanus | ParsedProves | ParsedCulprit | ParsedTrial
   | {
       readonly command: 'accept';
       readonly config: string;
@@ -170,10 +171,11 @@ export type Parsed =
   | ParsedPush
   | { readonly command: 'watch' }
   | { readonly command: 'daemon' }
+  | { readonly command: 'init' }
   | { readonly command: 'prune' }
   | { readonly command: 'hook' }
-  | { readonly command: 'serve'; readonly config: string; readonly justAnswer?: boolean }
-  | { readonly command: 'doctor'; readonly config: string; readonly baselines?: true }
+  | { readonly command: 'serve'; readonly config: string; readonly configNamed?: boolean; readonly justAnswer?: boolean }
+  | { readonly command: 'doctor'; readonly config: string; readonly configNamed?: boolean; readonly baselines?: true }
   | ParsedComment
   | {
       readonly command: 'help';
@@ -226,6 +228,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   // `run --subject` would run the whole suite and report success.
   const flags = readFlags(argv.slice(1), first, flagsFor(first), synopsisFor(first), first === 'ask' ? 'keep' : 'refuse', first === 'ask' ? PATTERNED : undefined);
   const config = resolve(flags.values.get('--config') ?? DEFAULT_CONFIG);
+  const named = { config, ...(flags.values.has('--config') ? { configNamed: true } : {}) };
 
   switch (first) {
     case 'run': {
@@ -305,7 +308,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     case 'reach': return parseReachArgs(flags);
     case 'trace': return parseTraceArgs(flags);
     case 'view': return parseViewArgs(flags);
-    case 'share': return parseShareArgs(flags, config);
+    case 'share': return parseShareArgs(flags, named);
     case 'collect': return parseCollectArgs(flags, config);
     case 'carry': return parseCarryArgs(flags);
     case 'job': return parseJobArgs(flags);
@@ -313,6 +316,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     case 'python': return parsePythonArgs(flags);
     case 'janus': return parseJanusArgs(flags);
     case 'culprit': return parseCulpritArgs(flags);
+    case 'trial': return parseTrialArgs(flags);
     case 'proves': return parseProvesArgs(flags);
 
     case 'adjudicate': {
@@ -419,6 +423,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     // reach in exactly the directories where somebody most wants to start one.
     case 'watch':
     case 'daemon':
+    case 'init':
     case 'prune':
     case 'hook':
       noPositionals(flags.positionals, first);
@@ -428,13 +433,13 @@ export function parseArgs(argv: readonly string[]): Parsed {
       noPositionals(flags.positionals, 'serve');
       return {
         command: 'serve',
-        config,
+        ...named,
         ...(flags.present.has('--just-answer') ? { justAnswer: true as const } : {}),
       };
 
     case 'doctor':
       noPositionals(flags.positionals, 'doctor');
-      return flags.present.has('--baselines') ? { command: 'doctor', config, baselines: true } : { command: 'doctor', config };
+      return { command: 'doctor', ...named, ...(flags.present.has('--baselines') ? { baselines: true as const } : {}) };
 
     case 'comment': return parseCommentArgs(flags, config);
   }

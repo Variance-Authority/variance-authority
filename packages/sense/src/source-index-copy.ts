@@ -22,15 +22,16 @@
 // compass: variance-authority.reach.source-index
 
 import { randomUUID } from 'node:crypto';
-import { copyFile, link, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { copyFile, link, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
+import { makeCacheFolder } from './cache-folder.js';
 import { digestPieces, sha256Hex } from './digest.js';
 import { decodeManifest, segmentDirectory, segmentPath, type SegmentReference } from './immutable-log.js';
 import { processAlive } from './process-alive.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
 import { segmentVersionAt } from './source-index-reader.js';
-import { writeCoverageBytes } from './test-selection/record-bytes.js';
+import { writeInFolder } from './test-selection/record-bytes.js';
 
 /**
  * The most bytes one piece holds: Node reads no file past 2 GiB whole, a git
@@ -150,7 +151,7 @@ export async function carriedSourceIndex(chain: SourceIndexChain, size = SOURCE_
   // Kept for the chain as it is now: a segment it no longer names is not kept, and a list that is not written is hashed again next time.
   if (hashed || kept.size !== chain.segments.length) {
     const pieces: KeptPieces = { size, segments };
-    await writeCoverageBytes(piecesPath(chain.path), Buffer.from(JSON.stringify(pieces), 'utf8')).catch(() => undefined);
+    await writeInFolder(piecesPath(chain.path), Buffer.from(JSON.stringify(pieces), 'utf8')).catch(() => undefined);
   }
   const carried: Carried = { manifest: chain.manifest.toString('base64'), segments };
   return {
@@ -198,7 +199,7 @@ export async function placeSourceIndex(
       return false;
     }
   }
-  await writeCoverageBytes(into, manifest);
+  await writeInFolder(into, manifest);
   return true;
 }
 
@@ -298,7 +299,7 @@ async function readPiece(at: Piece): Promise<Uint8Array> {
  */
 async function linkedSegment(from: string, file: string, length: number): Promise<boolean> {
   if ((await stat(from).catch(() => undefined))?.size !== length) return false;
-  await mkdir(dirname(file), { recursive: true });
+  makeCacheFolder(dirname(file));
   return link(from, file).catch(() => copyFile(from, file)).then(() => true, () => false);
 }
 
@@ -309,7 +310,7 @@ async function placeSegment(
   digest: Digest,
   length: number,
 ): Promise<boolean> {
-  await mkdir(dirname(file), { recursive: true });
+  makeCacheFolder(dirname(file));
   const part = `${file}.${String(process.pid)}-${randomUUID()}.part`;
   const handle = await open(part, 'w');
   const hash = digestPieces();
@@ -370,7 +371,7 @@ export async function sourceIndexLayered(path: string): Promise<SourceIndexLayer
 /** Keep `layered` as what the index at `path` is layered over, or forget it: a write that fails leaves the next update to ask again. */
 export async function keepSourceIndexLayered(path: string, layered: SourceIndexLayered | undefined): Promise<void> {
   if (layered === undefined) await rm(layeredPath(path), { force: true }).catch(() => undefined);
-  else await writeCoverageBytes(layeredPath(path), Buffer.from(JSON.stringify(layered), 'utf8')).catch(() => undefined);
+  else await writeInFolder(layeredPath(path), Buffer.from(JSON.stringify(layered), 'utf8')).catch(() => undefined);
 }
 
 /** Remove the chain at `path`, manifest and segments, what a carry kept of its pieces, and what it was layered over. */

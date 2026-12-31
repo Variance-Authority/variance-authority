@@ -10,7 +10,7 @@ import { updateSourceIndex } from '@variance-authority/sense/published';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as read from './read.js';
 import { publishedGeneration, publishedHead, readWorkspaceSnapshot, workspaceSnapshotPath } from './snapshot.js';
-import { publishWorkspaceFromIndex } from './refresh-native.js';
+import { publishHelp, publishWorkspaceFromIndex } from './refresh-native.js';
 
 /**
  * The questions `variance index` publishes, with the manifests read once.
@@ -101,7 +101,7 @@ describe('publishing the questions from the index', () => {
   it('publishes from the index without scanning the checkout when nothing was published before', async () => {
     const published = await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
 
-    expect(published).toEqual({ generation: expect.any(String), kept: false });
+    expect(published).toEqual({ generation: expect.any(String), kept: false, line: `questions: published at ${index}.help.bin` });
     expect(await publishedGeneration(root, index)).toBe(published?.generation);
     expect(manifestReads()).toEqual(ONCE);
     expect(sense.updateSourceIndex).not.toHaveBeenCalled();
@@ -173,7 +173,8 @@ describe('publishing the questions from the index', () => {
     await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN });
     write('packages/b/package.json', JSON.stringify({ name: 'b', exports: { '.': './src/index.ts', './again': './src/index.ts' } }));
 
-    expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN })).toMatchObject({ kept: false });
+    expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN }))
+      .toMatchObject({ kept: false, line: `questions: published at ${index}.help.bin (read whole: what a package's manifest offers changed, or a package was added, removed or moved)` });
   });
 
   it('publishes again for another checkout asking at the same index', async () => {
@@ -393,5 +394,18 @@ describe('publishing the questions from the index', () => {
 
     expect(first.find((row) => row.name === 'renamed')?.bound).toBe('kept');
     expect(await rows()).toEqual(first);
+  });
+  it('publishes nothing when the index is removed before the questions are read from it', async () => {
+    const progress = (line: string): void => { if (line.includes('publishing the questions')) rmSync(index, { force: true }); };
+
+    expect(await publishWorkspaceFromIndex(root, { index, readStartedAt: BEGAN, progress })).toBeUndefined();
+    expect(await publishedGeneration(root, index)).toBeUndefined();
+  });
+
+  it('gives a read of its own no value when there is no index', async () => {
+    rmSync(index);
+    const { offerings, targets } = help.readWorkspaceManifests(root, { tolerant: true });
+
+    expect(await publishHelp({ workspace: root, root, offerings, targets, index, own: index, readStartedAt: BEGAN })).toBeUndefined();
   });
 });

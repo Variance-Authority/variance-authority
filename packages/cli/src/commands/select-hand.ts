@@ -1,20 +1,20 @@
 /**
  * The reading one run makes once and hands to every shard.
  *
- * Ordinary readings carry selection input for pull-request waves (#2828).
+ * Ordinary readings carry the addon's answer, which each pull-request wave cuts
+ * its own leg from (#2828).
  * A tested queue prices one leg, so it hands on that leg's finished answer
  * and the coordinates the shard checks before using it (#2872).
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
+import { decodeHandedSelection, encodeHandedSelection } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 import { headOf } from '../share-lines.js';
 import { suiteAnswer, type SuiteReading, type SuiteRequest } from './select-suite.js';
-import type { SelectInput, TestSelection } from './select.js';
+import type { ReadOnce } from './select-recorded.js';
+import type { TestSelection } from './select.js';
 import { namedSuite } from './suite-record.js';
-
-const ORDINARY = 1;
-const TESTED = 3;
 
 interface QueueIdentity {
   readonly head: string;
@@ -30,14 +30,13 @@ interface QueueReading {
 }
 
 type HandedReading = { readonly read?: string } &
-  ({ readonly input: SelectInput } | { readonly queue: QueueReading });
+  ({ readonly once: ReadOnce } | { readonly queue: QueueReading });
 
 export async function handReading(file: string, reading: HandedReading, placement?: SuiteRequest['placementRead']): Promise<void> {
-  const version = 'queue' in reading ? TESTED : ORDINARY;
-  if (version === TESTED && placement !== undefined && placement.read !== reading.read) {
+  if ('queue' in reading && placement !== undefined && placement.read !== reading.read) {
     throw new OperatorError(`The merge queue's placement and selection must read the same record. Placement read ${placement.read ?? 'none'} and selection read ${reading.read ?? 'none'}.`);
   }
-  await writeFile(file, JSON.stringify({ version, ...reading }));
+  await writeFile(file, encodeHandedSelection(reading));
 }
 
 /** A shard refuses unreadable input rather than selecting apart from its siblings. */
@@ -48,19 +47,19 @@ export async function handedReading(file: string): Promise<HandedReading> {
   } catch (error) {
     throw new OperatorError(`the reading this shard was handed, ${file}, cannot be read (${(error as NodeJS.ErrnoException).code ?? String(error)}), so it would select apart from its siblings`);
   }
-  let parsed: { version?: unknown; input?: SelectInput; queue?: QueueReading; read?: string } | null;
+  let parsed: ReturnType<typeof decodeHandedSelection<ReadOnce, QueueReading>>;
   try {
-    parsed = JSON.parse(text) as typeof parsed;
+    parsed = decodeHandedSelection<ReadOnce, QueueReading>(text);
   } catch {
     throw new OperatorError(`the reading this shard was handed, ${file}, is not JSON, so it would select apart from its siblings`);
   }
-  const { version, input, queue, read } = parsed ?? {};
-  const record = read === undefined ? {} : { read };
-  if (version === ORDINARY && queue === undefined && input?.ground !== undefined) return { input, ...record };
-  if (version === TESTED && input === undefined && (read === undefined || typeof read === 'string') && finished(queue)) {
-    return { queue, ...record };
+  if (parsed.kind === 'ordinary') {
+    return { once: parsed.once, ...(parsed.read === undefined ? {} : { read: parsed.read }) };
   }
-  throw new OperatorError(`the reading this shard was handed, ${file}, is not a reading this build writes (version ${String(version)})`);
+  if (parsed.kind === 'tested' && (parsed.read === undefined || typeof parsed.read === 'string') && finished(parsed.queue)) {
+    return { queue: parsed.queue, ...(parsed.read === undefined ? {} : { read: parsed.read }) };
+  }
+  throw new OperatorError(`the reading this shard was handed, ${file}, is not a reading this build writes (version ${String(parsed.version)})`);
 }
 
 /** Full IDs let the shard compare the merge inputs without opening either object. */

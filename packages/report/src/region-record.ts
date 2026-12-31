@@ -41,3 +41,16 @@ export interface RegionRecord {
    */
   readonly fingerprint?: string;
 }
+
+/**
+ * What a region, or the change it belongs to, is called beside its component.
+ *
+ * `collateral` says an edit elsewhere moved this component, so it needs a
+ * component to be said of: a region none owns has no role, whatever caused it.
+ */
+export function regionRole(
+  region: Pick<RegionRecord, 'cause' | 'component'>,
+): 'cause' | 'collateral' | undefined {
+  if (region.cause) return 'cause';
+  return region.component === undefined ? undefined : 'collateral';
+}

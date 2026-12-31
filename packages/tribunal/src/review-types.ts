@@ -433,7 +433,7 @@ export interface Cause {
   readonly file?: string;
   readonly subjects: readonly string[];
   readonly pixels: number;
-  /** Regions in the same builds that no component claimed as a cause. */
+  /** Regions in the same builds whose component is not a cause. A region no component owns is not counted. */
   readonly collateralPixels: number;
 }
 

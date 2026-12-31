@@ -183,13 +183,6 @@
   },
   {
     "files": [
-      "packages/playwright-test/src/page-agent.ts",
-      "packages/storybook-collector/src/page-agent.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
       "packages/playwright-test/src/promote.ts",
       "packages/vitest-browser/src/node.ts"
     ],
@@ -298,7 +291,7 @@
       "packages/route-collector/src/page-agent.ts",
       "packages/storybook-collector/src/page-agent.ts"
     ],
-    "count": 3
+    "count": 2
   },
   {
     "files": [

@@ -31,7 +31,7 @@ import { writePieces } from '../json-pieces.js';
 /** The commands that answer without loading a project configuration. */
 export type Configless = Extract<
   Parsed,
-  { command: 'watch' | 'daemon' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'prune' }
+  { command: 'watch' | 'daemon' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'init' | 'prune' }
 >;
 
 export function withoutConfig(parsed: Parsed): parsed is Configless {
@@ -53,6 +53,7 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     || parsed.command === 'trace'
     || parsed.command === 'view'
     || parsed.command === 'view live'
+    || parsed.command === 'init'
     || parsed.command === 'prune'
   );
 }
@@ -170,9 +171,14 @@ export async function answerConfigless(
     // About a checkout, not a project: the index it keeps is read by questions
     // that need no config either.
     case 'daemon': {
-      const { runDaemon } = await import('./daemon-run.js');
       if (streams.launch === undefined) throw new OperatorError('`variance daemon` runs from the command line only');
-      return await runDaemon(process.cwd(), streams.launch, streams);
+      const { runDaemon } = await import('./daemon-run.js');
+      const lifetime = new AbortController();
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => lifetime.abort());
+      if (await runDaemon(process.cwd(), streams.launch, streams, lifetime.signal) !== 'busy') return EXIT_CLEAN;
+      const { daemonPlaces, sourceIndexPath } = await import('@variance-authority/sense/source-index');
+      streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(sourceIndexPath(process.cwd())).hold}\n`);
+      return EXIT_OPERATOR;
     }
 
     // Evidence named on the command line, and nothing else consulted: the paths
@@ -426,6 +432,10 @@ export async function answerConfigless(
       streams.out(said.out);
       return EXIT_CLEAN;
     }
+
+    case 'init':
+      streams.out((await import('./init.js')).initOutput(process.cwd()));
+      return EXIT_CLEAN;
 
     // The cache is the repository's, named by its root config or by
     // `VARIANCE_AUTHORITY_CACHE`, and a checkout whose tests another runner

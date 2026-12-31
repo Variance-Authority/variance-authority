@@ -109,13 +109,10 @@ rather than the working directory, and unknown keys are refused by name.
 `profile` is what the run is capable of observing — `chromium` resolves computed
 style, layout and pixels, and a Storybook loop paints, so it is `chromium`.
 
-Track the approved images. `.variance/` also collects per-run junk, so exclude
-the contents rather than the directory:
-
-```gitignore
-.variance/*
-!.variance/baselines/
-```
+CI compares against approved images that its cache or git keeps for it.
+[Choose which one](https://variance-authority.dev/start/storybook#choose-who-keeps-the-baselines)
+before you set up CI: the choice decides what goes in `baselines` and in
+`.gitignore`.
 
 ### 4. Check the machine, run, accept, run again
 

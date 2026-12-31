@@ -39,11 +39,12 @@ description: >-
 # whose base branch kept its baselines in the Actions cache: the CLI cannot know
 # the cache lost them, so the `gone` step asks and the verdict is red.
 #
-# `2` additionally suppresses the comment and the commit-back. A run that never
-# launched a renderer has no report worth quoting and no baselines worth
-# promoting; posting the previous run's report as though it were this one's is the
-# stale-finding failure, and accepting baselines from it would overwrite the only
-# copy of what a subject used to look like.
+# `2` suppresses the docket and the commit-back. A run that never launched a
+# renderer has no report worth quoting and no baselines worth promoting; posting
+# the previous run's report as though it were this one's is the stale-finding
+# failure, and accepting baselines from it would overwrite the only copy of what
+# a subject used to look like. The comment then says the run did not happen and
+# links the job, so an earlier docket does not stand under a red it cannot explain.
 
 inputs:
   config:
@@ -85,9 +86,10 @@ inputs:
       suite index and the subject costs with `share --publish`, and exits 0, 1
       or 2 as one run would. The count comes from the shards' own `k/n`, so a
       missing shard, a shard given twice or reports cut two ways exit 2, and
-      so does a line that names no file. Leave the inputs that shape or accept
-      a run, such as `shard`, `flakes`, `tick-to-accept` and
-      `commit-baselines`, off beside it. Publishing needs `contents: write`.
+      so does a line that names no file. `accept`, `tick-to-accept` or
+      `commit-baselines` beside it fails the job before anything is restored,
+      kept or pushed. Leave the inputs that shape a run, such as `shard` and
+      `flakes`, off too. Publishing needs `contents: write`.
     required: false
     default: ''
 
@@ -126,7 +128,8 @@ inputs:
   comment:
     description: >-
       Post the docket to the pull request: one comment for the config's
-      `project`, updated in place.
+      `project`, updated in place. A run that did not happen leaves one that
+      says so and links the job.
     required: false
     default: 'true'
 
@@ -149,7 +152,7 @@ inputs:
       but the accept is kept either way: one unstable subject does not take the
       others' baselines with it. For a store the
       host cache carries (`carry: actions-cache`); a committed store accepts
-      through `commit-baselines` instead. Turn it on only for a run a person
+      through `tick-to-accept` or `commit-baselines` instead. Turn it on only for a run a person
       asked for, such as a push to `main` or a dispatch; the rerun a tick
       starts accepts without it. On every run, `accept --all` promotes the
       regression the check was added to catch. Off by default.
@@ -251,8 +254,9 @@ inputs:
       run accepts as `accept: true` would, with `accepted: ticked by @them` in
       its intent and on the approval row where a history is kept. It needs the
       comment written by a bot or an app, so a personal `github-token` leaves it
-      off. Accepting here saves to the runner's cache, so a git or LFS store
-      leaves this off.
+      off. With `carry: actions-cache` the accept is saved to the runner's cache.
+      A git or LFS store commits it to the pull request's head branch, which
+      needs `contents: write` and a checkout of that branch.
     required: false
     default: 'false'
 
@@ -291,12 +295,33 @@ outputs:
 runs:
   using: composite
   steps:
-    - if: ${{ inputs.image-ref != '' }}
-      name: refuse the removed image-ref input
+    # First, so nothing is restored, rendered or kept under inputs that cannot
+    # stand together. A merge restores no baselines and writes no run
+    # report, so an accept there would take every subject as new and keep them
+    # all, or push the images of an older run's report.
+    - name: refuse the inputs no run can use
       shell: bash
+      env:
+        VARIANCE_IMAGE_REF: ${{ inputs.image-ref }}
+        VARIANCE_REPORTS: ${{ inputs.reports }}
+        # Compared as the steps that accept compare them, where `True` is on too.
+        VARIANCE_ACCEPT: ${{ inputs.accept == 'true' }}
+        VARIANCE_TICK_TO_ACCEPT: ${{ inputs.tick-to-accept == 'true' }}
+        VARIANCE_COMMIT_BASELINES: ${{ inputs.commit-baselines == 'true' }}
       run: |
-        echo "::error::image-ref is removed: set image-ref-prefix, such as refs/variance/project, and the action names the ref for the project and the branch"
-        exit 1
+        refused=0
+        refuse() { echo "::error::$1"; refused=1; }
+
+        if [ -n "$VARIANCE_IMAGE_REF" ]; then
+          refuse "image-ref is removed: set image-ref-prefix, such as refs/variance/project, and the action names the ref for the project and the branch"
+        fi
+        if [ -n "$VARIANCE_REPORTS" ]; then
+          merges='cannot be used beside `reports`: a job that merges shard reports renders nothing, so it has nothing to accept. Turn it off in this job'
+          if [ "$VARIANCE_ACCEPT" = true ]; then refuse "\`accept\` $merges"; fi
+          if [ "$VARIANCE_TICK_TO_ACCEPT" = true ]; then refuse "\`tick-to-accept\` $merges"; fi
+          if [ "$VARIANCE_COMMIT_BASELINES" = true ]; then refuse "\`commit-baselines\` $merges"; fi
+        fi
+        exit "$refused"
 
     # Before the run, because the baselines have to be in place before it
     # compares. A config the parser refuses stops here, with the CLI's message.
@@ -314,9 +339,7 @@ runs:
 
     # Saved keys end in the run, so no key is exact and the newest prefix match
     # wins: this commit's accept first, then the newest on the line, then the
-    # newest on another mainline, for a line nobody accepted on. A pull
-    # request searches its own cache scope before its base's, which is how an
-    # accept made on it outranks what the base painted since.
+    # newest on another mainline, for a line nobody accepted on.
     - id: restored
       if: ${{ steps.carry.outputs.baselines-key != '' && inputs.reports == '' }}
       name: restore the newest accepted baselines
@@ -325,6 +348,18 @@ runs:
         path: ${{ steps.carry.outputs.baselines-path }}
         key: ${{ steps.carry.outputs.baselines-key }}
         restore-keys: ${{ steps.carry.outputs.baselines-restore-keys }}
+
+    # The subjects accepted on this pull request, which the run lays over what
+    # the step above restored. Apart from it, so an accept here never hides a
+    # baseline the base saved later.
+    - id: layer
+      if: ${{ steps.carry.outputs.accepted-key != '' && inputs.reports == '' }}
+      name: restore what was accepted on this pull request
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.carry.outputs.accepted-path }}
+        key: ${{ steps.carry.outputs.accepted-key }}
+        restore-keys: ${{ steps.carry.outputs.accepted-restore-keys }}
 
     # Before anything compares, because the run meets an LFS pointer only at a
     # subject whose document moved: one that did not is settled from its `.json`
@@ -392,6 +427,7 @@ runs:
         VARIANCE_SUBJECTS: ${{ inputs.subjects }}
         VARIANCE_INTENT: ${{ steps.tick.outputs.intent || inputs.intent }}
         VARIANCE_BY: ${{ steps.tick.outputs.by }}
+        VARIANCE_MESSAGE: ${{ inputs.commit-message }}
       run: |
         set -euo pipefail
 
@@ -402,8 +438,14 @@ runs:
 
         # shellcheck disable=SC2086
         $VARIANCE_COMMAND "${args[@]}" || [ $? -eq 1 ]
+        # The comment names who accepted only when something was: a rerun that
+        # renders the baseline again accepts nothing, whoever ticked, and
+        # `accept` writes no message then. The message is the commit step's too,
+        # when the baselines are in the checkout.
+        accepted="$(mktemp)"
         # shellcheck disable=SC2086
-        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"}
+        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} ${VARIANCE_BY:+--message-file "$accepted" --message "$VARIANCE_MESSAGE"}
+        if [ -s "$accepted" ]; then printf 'by=%s\nmessage=%s\n' "$VARIANCE_BY" "$accepted" >> "$GITHUB_OUTPUT"; fi
 
     - id: run
       name: variance run
@@ -465,6 +507,10 @@ runs:
         if $VARIANCE_COMMAND "${args[@]}"; then code=0; else code=$?; fi
 
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        # A 0 or a 1 is a verdict, and only a run that happened gives one. A
+        # step below that needs only that asks this and not the code: a step that
+        # did not run leaves no output, and GitHub reads a missing one as '0'.
+        if [ "$code" = 0 ] || [ "$code" = 1 ]; then echo "happened=true" >> "$GITHUB_OUTPUT"; fi
         # What the code means: under the flag a change is 0, and a 1 is a hole.
         echo "exit-zero-on-changes=$VARIANCE_EXIT_ZERO_ON_CHANGES" >> "$GITHUB_OUTPUT"
         echo "variance exited $code"
@@ -552,7 +598,7 @@ runs:
     # container. The report directory is resolved in here, so it is the right one.
     - id: page
       name: write the report page
-      if: ${{ inputs.report-page == 'true' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ inputs.report-page == 'true' && steps.run.outputs.happened == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -657,9 +703,13 @@ runs:
 
         echo "root=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/$commit" >> "$GITHUB_OUTPUT"
 
+    # A run that did not happen gets a comment too: a 2, a crash, or an earlier
+    # step of this action that failed, which is why the condition names a status
+    # function. A step that failed after a run that happened still costs the
+    # docket, as every step after a failure does.
     - id: render
       name: render the docket
-      if: ${{ inputs.comment == 'true' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ !cancelled() && inputs.comment == 'true' && (success() || steps.run.outputs.happened != 'true') }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -668,10 +718,27 @@ runs:
         VARIANCE_RUN_URL: ${{ steps.upload.outputs.artifact-url || inputs.run-url }}
         VARIANCE_TO_ACCEPT: ${{ inputs.to-accept }}
         VARIANCE_TICK_BOX: ${{ steps.tick.outputs.box }}
+        VARIANCE_BY: ${{ steps.promote.outputs.by }}
         VARIANCE_IMAGE_ROOT: ${{ steps.images.outputs.root }}
         VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
+        VARIANCE_HAPPENED: ${{ steps.run.outputs.happened }}
+        VARIANCE_JOB: ${{ job.check_run_id }}
       run: |
         set -euo pipefail
+
+        # No report is this run's, so the body says that and links the log. `v1`
+        # moves ahead of the CLI a lockfile holds, and the check is already red,
+        # so a CLI without this body costs the comment and nothing else.
+        if [ "$VARIANCE_HAPPENED" != true ]; then
+          job="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID${VARIANCE_JOB:+/job/$VARIANCE_JOB}"
+          # shellcheck disable=SC2086
+          if ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --did-not-run --run-url "$job" > "$RUNNER_TEMP/variance-comment.md"; then
+            echo "::warning::the comment for a run that did not happen could not be written, so the pull request does not say so; the config could not be read, or this CLI is older than the action"
+            exit 0
+          fi
+          echo "marker=$(head -n 1 "$RUNNER_TEMP/variance-comment.md")" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
 
         # The marker, asked for separately, because the poster needs it in the
         # one case where there is no body to read it out of: a clean run, where
@@ -682,7 +749,6 @@ runs:
         # $VARIANCE_COMMAND is unquoted so `node path/to/bin.js` splits.
         # shellcheck disable=SC2086
         marker=$($VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --marker)
-        echo "marker=$marker" >> "$GITHUB_OUTPUT"
 
         to_accept="$VARIANCE_TO_ACCEPT"
         if [ -n "$VARIANCE_TICK_BOX" ]; then to_accept+=$'\n\n'"$VARIANCE_TICK_BOX"; fi
@@ -690,8 +756,10 @@ runs:
         # What that previous docket becomes, for the same reason. `v1` moves
         # ahead of the CLI a lockfile holds, and only a clean run with a docket
         # to clear needs this, so a CLI without it costs that run and no other.
+        # A CLI that has it and not `--by` clears the docket without the name.
         # shellcheck disable=SC2086
-        if ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --cleared > "$RUNNER_TEMP/variance-cleared.md"; then
+        if ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --cleared ${VARIANCE_BY:+--by "$VARIANCE_BY"} > "$RUNNER_TEMP/variance-cleared.md" &&
+          ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --cleared > "$RUNNER_TEMP/variance-cleared.md"; then
           rm -f "$RUNNER_TEMP/variance-cleared.md"
           echo "::warning::this CLI could not write the cleared comment, so a previous docket cannot be cleared; update the variance package"
         fi
@@ -712,10 +780,12 @@ runs:
           --to-accept "$to_accept" \
           --image-root "$VARIANCE_IMAGE_ROOT" \
           ${reports[@]+"${reports[@]}"}
+        # Last, because the poster runs on it: a marker says a body was rendered.
+        echo "marker=$marker" >> "$GITHUB_OUTPUT"
 
     - id: post
       name: post the docket
-      if: ${{ inputs.comment == 'true' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ !cancelled() && steps.render.outputs.marker != '' }}
       shell: bash
       env:
         # Through the environment rather than interpolated into the command line:
@@ -744,7 +814,7 @@ runs:
     # would be believed as the whole, and a run that does not shard publishes
     # from its own workflow. After the docket, so a refused push still posts it.
     - name: publish the suite index and the subject costs
-      if: ${{ inputs.reports != '' && steps.run.outputs.exit-code != '' && steps.run.outputs.exit-code != '2' }}
+      if: ${{ inputs.reports != '' && steps.run.outputs.happened == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -761,8 +831,13 @@ runs:
         # shellcheck disable=SC2086
         $VARIANCE_COMMAND share --publish --config "$VARIANCE_CONFIG" "${reports[@]}"
 
-    - name: commit regenerated baselines
-      if: ${{ inputs.commit-baselines == 'true' && steps.run.outputs.exit-code != '2' }}
+    # A tick commits too, when what it accepted is in the checkout and no cache
+    # keeps it: the images exist nowhere else once the job ends. `!cancelled()`
+    # for the tick alone, as `keep` below has it for the cache: a comment that
+    # could not be posted must not drop what a person accepted.
+    - id: commit
+      name: commit regenerated baselines
+      if: ${{ !cancelled() && ((success() && inputs.commit-baselines == 'true') || (steps.promote.outputs.message != '' && steps.carry.outputs.baselines-root != '' && steps.carry.outputs.baselines-key == '')) && steps.run.outputs.happened == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -771,6 +846,7 @@ runs:
         VARIANCE_BASELINES: ${{ steps.carry.outputs.baselines-root }}
         VARIANCE_PATHSPECS: ${{ steps.carry.outputs.baselines-pathspecs }}
         VARIANCE_MESSAGE: ${{ inputs.commit-message }}
+        VARIANCE_ACCEPTED: ${{ steps.promote.outputs.message }}
         VARIANCE_EVENT: ${{ github.event_name }}
         VARIANCE_HEAD_REF: ${{ github.head_ref }}
         VARIANCE_REF_NAME: ${{ github.ref_name }}
@@ -805,7 +881,7 @@ runs:
         # is already on the branch it ran on.
         current="$(git rev-parse --abbrev-ref HEAD)"
         if [ "$current" != "$VARIANCE_BRANCH" ]; then
-          echo "::error::the workspace is on '$current', not '$VARIANCE_BRANCH'; check out the branch '$VARIANCE_BRANCH' before enabling commit-baselines (on a pull_request, give actions/checkout the head ref), because pushing from another commit would rewrite the branch with it"
+          echo "::error::the workspace is on '$current', not '$VARIANCE_BRANCH'; check out the branch '$VARIANCE_BRANCH' so the accepted images can be committed to it (on a pull_request, give actions/checkout the head ref), because pushing from another commit would rewrite the branch with it"
           exit 2
         fi
 
@@ -814,11 +890,15 @@ runs:
         # opaque trailers for `variance changelog` a month later. The message is
         # written here and committed below, because `accept` promotes images and
         # deliberately owns no branch policy.
-        message="$(mktemp)"
-
-        # shellcheck disable=SC2086
-        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all \
-          --message-file "$message" --message "$VARIANCE_MESSAGE"
+        # A tick accepted before the gate ran and left its message. Accepting
+        # again here would take what the gate rendered, which nobody accepted.
+        message="${VARIANCE_ACCEPTED:-}"
+        if [ -z "$message" ]; then
+          message="$(mktemp)"
+          # shellcheck disable=SC2086
+          $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all \
+            --message-file "$message" --message "$VARIANCE_MESSAGE"
+        fi
 
         # The paths `baselines.path` renders, never the root: collocated, the
         # root is the repository. Listed first, because `git add` refuses a
@@ -828,6 +908,7 @@ runs:
         # A CLI older than this action prints no pathspecs, and an empty one
         # matches the whole checkout, so that CLI's root is staged as before.
         if [ -z "$VARIANCE_PATHSPECS" ]; then
+          pathspecs=("$VARIANCE_BASELINES")
           git add -- "$VARIANCE_BASELINES"
         else
           # A read loop, not `mapfile`: a self-hosted macOS runner's bash is 3.2.
@@ -847,7 +928,14 @@ runs:
           fi
         fi
 
-        if git diff --cached --quiet; then
+        # The commit names its paths, and so do the two checks before it: the
+        # index is the whole job's, and a step before this one may have staged
+        # files of its own. Both sides of a rename, or the old file stays.
+        changed="$(mktemp)"
+        if [ "${#pathspecs[@]}" -gt 0 ]; then
+          git diff --cached -z --name-only --no-renames --no-relative -- "${pathspecs[@]}" > "$changed"
+        fi
+        if [ ! -s "$changed" ]; then
           echo "no baseline changed; nothing to commit"
           exit 0
         fi
@@ -855,10 +943,10 @@ runs:
         # One commit, containing image artifacts and the sidecars without which an
         # image is not a baseline — the sidecar carries the width, the scale, and
         # the document digest that `settle` compares against on the next run —
-        # and, for `lfs`, the `.gitattributes` line that tracks them. A staged
-        # path that is none of these is a bug in this step, and it stops here
-        # rather than riding into a contributor's branch.
-        unexpected="$(git diff --cached --name-only | grep -Ev '(\.(png|webp|json)|(^|/)\.gitattributes)$' || true)"
+        # and, for `lfs`, the `.gitattributes` line that tracks them. A path of
+        # the store that is none of these stops here rather than riding into a
+        # contributor's branch.
+        unexpected="$(tr '\0' '\n' < "$changed" | grep -Ev '(\.(png|webp|json)|(^|/)\.gitattributes)$' || true)"
         if [ -n "$unexpected" ]; then
           echo "::error::refusing to commit non-artifact paths staged under the baseline store"
           echo "$unexpected"
@@ -867,21 +955,30 @@ runs:
 
         # `-F`, and a fallback to `-m`. `accept` writes no message when nothing
         # was accepted or when the report could not name its run — and there is
-        # still a staged baseline here, since `git diff --cached` said so. A
+        # still a changed baseline here, since `git diff --cached` said so. A
         # commit that failed because the explanation was missing would leave the
         # promoted images uncommitted with nothing saying why.
         if [ -s "$message" ]; then
-          git -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -F "$message"
+          said=(-F "$message")
         else
           echo "::warning::no changelog message was written for this update; committing without one"
-          git -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "$VARIANCE_MESSAGE"
+          said=(-m "$VARIANCE_MESSAGE")
         fi
+        # From the top of the checkout, which the names in the list start at.
+        git -C "$(git rev-parse --show-toplevel)" --literal-pathspecs \
+            -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit "${said[@]}" --only --pathspec-from-file="$changed" --pathspec-file-nul
 
-        git push origin "HEAD:refs/heads/$VARIANCE_BRANCH"
+        # A tick accepts one commit, so its images go only onto that commit. A
+        # plain push refuses a branch that moved forward, but one taken back to
+        # an older commit takes it, and the commits its author dropped would
+        # return. The lease names the commit: without one it reads the tracking
+        # ref, which any `git fetch` moves, and could overwrite a newer push.
+        lease=()
+        if [ -n "${VARIANCE_ACCEPTED:-}" ]; then lease=("--force-with-lease=refs/heads/$VARIANCE_BRANCH:$(git rev-parse HEAD~1)"); fi
+        git push ${lease[@]+"${lease[@]}"} origin "HEAD:refs/heads/$VARIANCE_BRANCH"
+        if [ -n "${VARIANCE_ACCEPTED:-}" ]; then echo "kept=true" >> "$GITHUB_OUTPUT"; fi
 
     # Saved under this commit and this run, so the next comparison restores this
     # store and not an older one. An Actions cache key is never overwritten,
@@ -912,6 +1009,14 @@ runs:
         path: ${{ steps.keep.outputs.baselines-path }}
         key: ${{ steps.keep.outputs.baselines-key }}
 
+    - id: saved-layer
+      if: ${{ !cancelled() && steps.keep.outputs.accepted-key != '' }}
+      name: keep what was accepted for this pull request's later runs
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.keep.outputs.accepted-path }}
+        key: ${{ steps.keep.outputs.accepted-key }}
+
     - name: verdict
       # `always()`, so the exit code still decides the check even if the comment
       # step failed. A comment that could not be posted is a real failure and the
@@ -922,7 +1027,7 @@ runs:
       shell: bash
       env:
         CODE: ${{ steps.run.outputs.exit-code || steps.doctor.outputs.exit-code }}
-        KEPT: ${{ steps.saved.outcome == 'success' }}
+        KEPT: ${{ steps.saved.outcome == 'success' || steps.saved-layer.outcome == 'success' || steps.commit.outputs.kept == 'true' }}
         EXIT_ZERO_ON_CHANGES: ${{ steps.run.outputs.exit-zero-on-changes == 'true' }}
         DOCKET_URL: ${{ steps.post.outputs.comment-url }}
         REPORT_URL: ${{ steps.upload.outputs.artifact-url }}

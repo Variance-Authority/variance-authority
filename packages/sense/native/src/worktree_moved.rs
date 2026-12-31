@@ -36,6 +36,13 @@ pub(crate) struct Before<'a> {
     pub(crate) moved: &'a [String],
 }
 
+/// The folder whose files git answers for differently once `path` moved, empty at the top: the one a list of rules
+/// is in. `None` for any other file.
+pub(crate) fn ruled(path: &[u8]) -> Option<&[u8]> {
+    let (dir, name) = path.rsplit_once_str("/").unwrap_or((b"", path));
+    matches!(name, b".gitignore" | b".gitattributes").then_some(dir)
+}
+
 /// The working tree walked against the index where `before` cannot say, or
 /// `None` where the walk of the whole tree must answer.
 pub(crate) fn walk(head: &Checkout, config: &Config, before: &Before, index: &gix_index::File) -> Option<Changes> {
@@ -76,14 +83,10 @@ pub(crate) fn walk(head: &Checkout, config: &Config, before: &Before, index: &gi
         index.entry_by_path(full.as_bstr()).is_some()
     };
 
-    // A directory whose `.gitignore` moved may hide or show any file below it, and is walked again.
+    // A directory whose list of rules moved may hide or show any file below it, and is walked again.
     let mut again: Vec<Vec<u8>> = moved
         .iter()
-        .filter_map(|path| match path.rsplit_once_str("/") {
-            Some((dir, name)) if name == b".gitignore" => Some(dir.to_vec()),
-            None if *path == b".gitignore" => Some(Vec::new()),
-            _ => None,
-        })
+        .filter_map(|path| ruled(path).map(<[u8]>::to_vec))
         .filter(|dir| top.join(gix_path::from_bstr(join(prefix, dir).as_bstr()).ok().unwrap_or_default()).is_dir())
         .collect();
     again.sort();
@@ -143,6 +146,12 @@ fn nested_above<'p>(top: &Path, prefix: &[u8], path: &'p [u8], seen: &mut HashMa
         at += slash + 1;
     }
     None
+}
+
+/// Whether any of `paths`, relative to the top of the checkout at `root`, is one git may refuse or answer nothing about.
+pub(crate) fn beyond(root: &Path, paths: &[String]) -> bool {
+    let mut seen = HashMap::new();
+    paths.iter().any(|path| nested_above(root, b"", path.as_bytes(), &mut seen).is_some())
 }
 
 /// Which of `paths`, relative to `root`, git ignores, and whether it answered for every one of them.
