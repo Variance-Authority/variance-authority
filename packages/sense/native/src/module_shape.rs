@@ -32,9 +32,16 @@ use oxc_parser::ParseOptions;
 use oxc_span::Span;
 use oxc_syntax::scope::ScopeFlags;
 
+use crate::read_any::{language_of, Language};
+
 /// The program, erased and optionally emptied, or nothing when the parser
 /// reported any error: a change is read only from two texts that both parse.
+/// Nothing for a component file either: its template reads what its script
+/// imports, and the script does not say so.
 pub fn parse<'a>(allocator: &'a Allocator, file: &str, text: &'a str, bodies: bool) -> Option<Program<'a>> {
+    if language_of(file) == Some(Language::Component) {
+        return None;
+    }
     let options = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
     let parsed = crate::read::parser_or(allocator, file, text, SourceType::default()).with_options(options).parse();
     if parsed.fatal_error || !parsed.diagnostics.is_empty() {
