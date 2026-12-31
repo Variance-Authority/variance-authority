@@ -2,10 +2,36 @@
 
 `symbol` answers what a name is *supposed* to be: the signature and the comment
 somebody wrote above it. `uses` answers how it is *actually* written here, from
-the imports, which a stale doc comment cannot change. Ask it whenever you are
+the imports and the calls in the files that hold them, which a stale doc comment
+cannot change. Ask it whenever you are
 about to write a call and the signature alone leaves a choice open. Read the
 stories first: a story is somebody's worked example of the call. A section with
 no members is left out rather than shown empty.
+
+Before the places, an answer about a component or a function of a JavaScript or
+TypeScript file says which props or arguments the source files that import it
+write, the most written first:
+
+```
+How the 3 source files that import it and call or render it write it:
+  spacing 3: "bleed" 2
+  title 3
+  back 2: .href 2
+  sticky 1
+  1 spreads into it or computes a key, so more may be set there.
+```
+
+A number is how many files write the prop, and a file counts once however often
+it writes it. After the colon are the literal values, and the keys of an object
+written in place, that two or more files share. A function's arguments are
+counted by position: `2nd argument 2: .replace 2 (true 2)`. The counts say what
+is common here, not what is required: the signature says that.
+
+Not counted: a call in a story, in a test or in the file that declares the name;
+a call through a variable the name was copied to; and a value that is not
+written in place, as `title={text}` counts `title` and no value. A file that
+changed since the index, or that does not parse, is counted apart and named as
+not read. A name no source file calls or renders has no such lines.
 
 A published name that nothing imports is a different answer, not an empty list:
 

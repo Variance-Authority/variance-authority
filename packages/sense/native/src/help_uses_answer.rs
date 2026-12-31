@@ -25,6 +25,8 @@ use crate::help_unread::{Said, STORE};
 use crate::order::code_unit;
 use crate::package_owners::Ownership;
 
+#[path = "help_uses_called.rs"]
+mod called;
 #[path = "help_uses_consumer.rs"]
 mod consumer;
 #[path = "help_uses_exported.rs"]
@@ -288,6 +290,7 @@ fn primary_sites(lines: &mut Vec<String>, asking: &Asking<'_>, owner: &str, (fil
     let exported = own::Exported::of(spellings, &sites);
     let imported = !sites.is_empty() || !strays.dead.is_empty() || !strays.unresolved.is_empty();
     if imported {
+        called::list_written(lines, asking, &sites);
         lines.push(order_line(asking));
         // An export no package owns has no inside to set apart: every site lists with its owner.
         list_kinds(lines, asking, (!owner.is_empty()).then_some(owner), sites);

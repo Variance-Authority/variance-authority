@@ -13,6 +13,9 @@ Snapshot <masked>
 
 ## uses --name freeze
 `freeze` [function] is imported in 1 place, from another package.
+How the 1 source file that imports it and calls or renders it writes it:
+  1st argument 1
+
 Path order; `--from` sorts nearest first.
 
 Source, from other packages:
@@ -67,6 +70,13 @@ Snapshot <masked>
 
 ## uses --name count
 `count` [function] is imported in 1 place, from another package, published by kit, declared as `tally` at packages/kit/src/tally.ts:2.
+How the 1 source file that imports it and calls or renders it writes it:
+  1st argument 1
+  2nd argument 1
+  3rd argument 1
+  4th argument 1
+  5th argument 1
+
 Path order; `--from` sorts nearest first.
 
 Source, from other packages:
@@ -117,6 +127,9 @@ Snapshot <masked>
 
 ## uses --name Shape
 `Shape` [class] is imported in 1 place, from another package.
+How the 1 source file that imports it and calls or renders it writes it:
+  1 passes nothing to it.
+
 Path order; `--from` sorts nearest first.
 
 Source, from other packages:
@@ -230,6 +243,9 @@ Snapshot <masked>
 
 ## uses --name plain
 `plain` [const] is imported in 1 place, from another package.
+How the 1 source file that imports it and calls or renders it writes it:
+  1st argument 1
+
 Path order; `--from` sorts nearest first.
 
 Source, from other packages:

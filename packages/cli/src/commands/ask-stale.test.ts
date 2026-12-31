@@ -58,6 +58,11 @@ function snapshotOf(out: string): string | undefined {
   return /^Snapshot (\S+Z)/mu.exec(out)?.[1];
 }
 
+/** An answer from its order line on: the places that import the name. */
+function placesOf(out: string): string {
+  return out.slice(out.indexOf('Path order'));
+}
+
 describe('variance ask about a name written after the source index', () => {
   it.each(['symbol', 'uses'])('answers `%s` for a function written since `variance index` from the index, and says it may miss later changes', async (question) => {
     const root = checkout();
@@ -159,7 +164,9 @@ describe('variance ask about a name whose file changed since the source index', 
     write(root, { [IMPORTER]: `// one\n// two\n// three\n${readFileSync(join(root, IMPORTER), 'utf8')}` });
 
     const { out } = await run(['ask', 'uses', '--name', 'taxOf']);
-    expect(out).toBe(before.out);
+    // How the file calls the name is read from its text, so a changed one is named as not counted.
+    expect(placesOf(out)).toBe(placesOf(before.out));
+    expect(out).toContain('\n1 source file that imports it changed since the index or did not parse, so how the name is written there is not counted.\n');
     expect(snapshotOf(out)).toBe(snapshotOf(before.out));
   });
 
