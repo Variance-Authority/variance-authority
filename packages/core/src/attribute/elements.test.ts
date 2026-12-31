@@ -105,6 +105,23 @@ describe('the elements a component gained or lost', () => {
     ]);
   });
 
+  it('names both sides where one left and another of its kind arrived past a sibling that stayed', () => {
+    const help = node('a', { role: 'link', name: 'Help' });
+
+    expect(elementsOf(page(heading('Your profile'), help), page(help, heading('Danger zone')))).toEqual([
+      { presence: 'removed', kind: 'heading', label: 'Your profile' },
+      { presence: 'added', kind: 'heading', label: 'Danger zone' },
+    ]);
+  });
+
+  it('names only what arrived where an element beside it was reworded', () => {
+    const banner = node('p', { children: [text('New here?')] });
+
+    expect(elementsOf(page(heading('Your profile')), page(banner, heading('My profile')))).toEqual([
+      { presence: 'added', kind: 'p', label: 'New here?' },
+    ]);
+  });
+
   it('names every side where more elements left than arrived', () => {
     expect(elementsOf(page(heading('A'), heading('B')), page(heading('C')))).toEqual([
       { presence: 'removed', kind: 'heading', label: 'A' },

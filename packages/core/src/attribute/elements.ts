@@ -107,9 +107,9 @@ function cancel(
  * Drop what these pairs say is one element under another label.
  *
  * A pair of one kind is one element, unless either was found elsewhere on the
- * page. Under a matched parent, as many of a kind that arrived as left are read
- * as the same elements reworded: a counter in a button's name is no new button.
- * Different numbers do not say which was which, so all of them stay.
+ * page. Between the same two siblings, as many of a kind that arrived as left
+ * are read as the same elements reworded: a counter in a button's name is no new
+ * button. Different numbers do not say which was which, so all of them stay.
  */
 function dropReworded(
   pairs: ReadonlyMap<SemanticNode, SemanticNode>,
@@ -122,12 +122,19 @@ function dropReworded(
     gone.delete(was);
     arrived.delete(is);
   }
+  /** What stayed, under one number on both pages. */
+  const stayed = new Map<SemanticNode, number>();
   for (const [was, is] of pairs) {
-    const left = byKind(was, gone);
+    if (gone.has(was) || arrived.has(is)) continue;
+    const number = stayed.size;
+    stayed.set(was, number).set(is, number);
+  }
+  for (const [was, is] of pairs) {
+    const left = bySlot(was, gone, stayed);
     if (left.size === 0) continue;
-    const came = byKind(is, arrived);
-    for (const [kind, nodes] of left) {
-      const counterparts = came.get(kind);
+    const came = bySlot(is, arrived, stayed);
+    for (const [slot, nodes] of left) {
+      const counterparts = came.get(slot);
       if (counterparts?.length !== nodes.length) continue;
       nodes.forEach((node, at) =>
         dropReworded(matchTrees(node, counterparts[at]!).pairs, gone, arrived, elsewhere),
@@ -136,14 +143,20 @@ function dropReworded(
   }
 }
 
-/** The unsettled children of this element, by the component and the kind of each. */
-function byKind(parent: SemanticNode, unsettled: Unsettled): Map<string, SemanticNode[]> {
-  const kinds = new Map<string, SemanticNode[]>();
+/** The unsettled children of this element, by component, kind and the sibling that stayed before each. */
+function bySlot(
+  parent: SemanticNode,
+  unsettled: Unsettled,
+  stayed: ReadonlyMap<SemanticNode, number>,
+): Map<string, SemanticNode[]> {
+  const slots = new Map<string, SemanticNode[]>();
+  let after: number | undefined;
   for (const child of parent.children) {
+    after = stayed.get(child) ?? after;
     const named = unsettled.get(child);
-    if (named !== undefined) push(kinds, JSON.stringify([named.component, named.change.kind]), child);
+    if (named !== undefined) push(slots, JSON.stringify([named.component, named.change.kind, after]), child);
   }
-  return kinds;
+  return slots;
 }
 
 function push(into: Map<string, SemanticNode[]>, key: string, node: SemanticNode): void {

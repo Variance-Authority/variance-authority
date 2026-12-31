@@ -95,8 +95,9 @@ components:
 - **An indented `heading "Your profile" removed` or `link "Help" added`** is an
   element only one run has: its role, or its tag where it has no role, and its
   name or text. An element that only moved, or was wrapped or reworded, is not
-  listed. With no such line on a component, either it lost and gained no element
-  that can be named, or the baseline keeps no snapshot to compare with.
+  listed. No such line does not mean that nothing was lost: one element
+  replaced by another of its kind in the same place reads as a rewording, and a
+  baseline may keep no snapshot to compare with.
 - **The other indented lines are the declarations that changed**, as `property from →
   to`. Values are what the browser computed for a property some rule declared,
   so a `1.5rem` reads `24px`. A custom property is listed under its own name,
