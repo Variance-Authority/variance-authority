@@ -51,7 +51,11 @@ evaluates, in order: moving a declaration above or below its first use at load
 is `load`, because the order decides whether that use throws. An import is a
 step of the sequence only when it binds nothing. An import that binds a name is
 a use by whatever reads the name, so adding a name, or adding an import of a new
-module, is a change to the functions that use it. A class is compared with all
+module, is a change to the functions that use it. A re-export that names what it
+gives, `export { b } from` or `export * as b from`, is the same use by whoever
+imports the name from this file: it moves that export, and its source is asked
+about its package as an import's is. `export * from` and `export {} from` name
+nothing the text can compare, and stay steps. A class is compared with all
 its members. An enum runs as the module loads, `const` or not, and a `declare`
 one is a type.
 
@@ -130,9 +134,9 @@ and its package say whether loading it does something, and both are read.
   object is a property read and counts as load. `Object.prototype` patched from
   another module does not appear in this file's text.
 - **An undeclared module that runs something is trusted to be quiet when it did
-  not change.** A new import of a module whose text is unchanged, whose package
-  declares no `sideEffects`, and which runs something at load, charges only the
-  functions that use its names. A bundler reads the missing field the other
+  not change.** A new import or named re-export of a module whose text is
+  unchanged, whose package declares no `sideEffects`, and which runs something
+  at load, charges only the functions that use its names. A bundler reads the missing field the other
   way and keeps the module; this reads it as the author's silence. The package
   is the owner of that answer, and the fix is its declaration.
 - **The declaration is matched against the file the scan resolves to.** A
@@ -140,8 +144,9 @@ and its package say whether loading it does something, and both are read.
   resolved into `src/`. The resolver runs with the scan's default options.
 - **An edit to `sideEffects` itself charges nothing new.** Selection reads a
   changed manifest only as the install it records.
-- **A re-export is still a load step.** Adding or removing one charges every
-  test that loaded the file, even when the target is undeclared.
+- **`export * from` is still a load step.** Its names are in its source, not in
+  the text read here, so adding or removing one charges every test that loaded
+  the file, even when the target is undeclared.
 - **The reading is only as good as the recording's lines.** A recording made
   before `sense:instrument/presence-v5` placed parameters and injected helpers on
   the wrong lines. It is read as stale and recorded again.

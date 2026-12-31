@@ -1074,11 +1074,13 @@ below is one stage of that call.
    load charges that module, and an importer that hands a namespace on whole
    charges its module. An import that binds a name is a use by the functions
    that read it, so an import added to a file charges those functions and not
-   the file's loaders. When you pass `root`, the `package.json` each changed
-   file sits under, and of every file an added or removed import loads at any
-   depth that the file did not already load, is read for its `sideEffects`: a
-   declared file, or an importer that starts or stops loading one, is `load`,
-   and its reading lists the declared files in `effects`. A test that crossed the
+   the file's loaders. A re-export that names what it gives moves that export,
+   and charges whoever reads it; `export * from` and `export {} from` are `load`.
+   When you pass `root`, the `package.json` each changed file sits under, and of
+   every file an added or removed import or re-export loads at any depth that
+   the file did not already load, is read for its `sideEffects`: a declared
+   file, or an importer that starts or stops loading one, is `load`, and its
+   reading lists the declared files in `effects`. A test that crossed the
    changed module through no importer the graph holds is listed in `unseen` and
    charged nothing. An importer with no row is read from the text the change
    leaves it, which for a file the diff adds is its hunks alone. An importer
