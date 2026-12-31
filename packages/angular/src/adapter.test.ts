@@ -69,7 +69,7 @@ afterEach(() => {
 /** A shop holding one card, rendered in a page with a paragraph Angular did not write. */
 function shop(heading: unknown = 'Lamp') {
   document.body.innerHTML =
-    '<app-shop ng-version="22.0.0"><app-card><b><i></i></b></app-card></app-shop><p></p><div id="overlays"></div>';
+    '<app-shop ng-version="22.0.0"><app-card><b><i></i></b><!--container--></app-card></app-shop><p></p><div id="overlays"></div>';
   const page = new Shop();
   const card = new _Card(heading);
   const root = view({});
@@ -78,6 +78,8 @@ function shop(heading: unknown = 'Lamp') {
   rendered('app-shop', root, page);
   rendered('app-card', pageView, card);
   rendered('b', cardView);
+  // Where a `@defer` block stands in the card's template.
+  Object.assign(document.querySelector('b')!.nextSibling!, { __ngContext__: { lView: cardView } });
   publish();
   return { pageView, cardView };
 }

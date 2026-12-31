@@ -190,6 +190,17 @@ describe.skipIf(!BROWSER_AVAILABLE)('an Angular page in development', () => {
     expect(origin(declared, 'Loading')).toMatchObject({ createdBy: 'LoadingReport' });
   }, 60_000);
 
+  it.each([
+    ['at the top of an overlay', '/loading-in-an-overlay', 'OverlayReport'],
+    ['in a shadow root', '/loading-in-a-shadow-root', 'ShadowPanel'],
+  ])('refuses a page whose deferred block is loading %s', async (_where, page, author) => {
+    const refused = await capture(page);
+    const declared = await recorded(page, { loading: ['route:page'] });
+
+    expect(refused).toMatchObject({ ok: false, because: expect.stringMatching(new RegExp(`@defer.*${author}`, 's')) });
+    expect(origin(declared, 'Loading')).toMatchObject({ createdBy: author });
+  }, 60_000);
+
   it('refuses a finished page declared as loading', async () => {
     const page = await recorded('/loaded');
     const declared = await capture('/loaded', { loading: ['route:page'], ready: { 'route:page': 'figure' } });

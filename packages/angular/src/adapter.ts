@@ -81,7 +81,7 @@ function isStarting(root: Element): boolean {
   return (angularDebug() !== undefined || isMarked(root)) && !hasRendered(root);
 }
 
-/** Why a page Angular rendered names no component. Said once, so the absence does not read as a page nobody wrote. */
+/** Why a page Angular rendered names no component, said once for the page. */
 function notes(root: Element, subjectId: string): Diagnostic[] {
   // Until Angular has rendered here, there is no build to judge.
   if (!hasRendered(root) || angularDebug() !== undefined) return [];

@@ -1,7 +1,7 @@
 import { angularDebug, authorOf, viewOf, type DeferBlock } from './runtime.js';
 import { nameOf } from './provenance.js';
-import { overlaysIn } from './overlay.js';
-import { entriesOf, treeOf } from './tree.js';
+import { holdingOf } from './overlay.js';
+import { anchorsUnder, treeOf } from './tree.js';
 
 /** Triggers that fire on their own. The rest wait for the visitor or for the application's own condition. */
 const UNPROMPTED = /^on (idle|immediate|timer)\b/;
@@ -12,16 +12,12 @@ export function deferredIn(root: Element): DeferBlock[] {
   const read = ng?.ɵgetControlFlowBlocks ?? ng?.ɵgetDeferBlocks;
   if (ng === undefined || read === undefined) return [];
 
-  const tree = treeOf(ng);
-  const scopes = [root, ...overlaysIn(tree, root)];
-  const found = new Map<unknown, DeferBlock>();
-  // Angular reads from the view a node belongs to, so a view placed under a node it did not render is asked by itself.
-  for (const start of scopes.flatMap((scope) => [scope, ...entriesOf(tree, scope)])) {
-    for (const block of read.call(ng, start)) {
-      if (block.state !== undefined) found.set(block.rootNodes?.[0] ?? block.hostNode ?? block, block);
-    }
-  }
-  return [...found.values()];
+  // A block is answered for a node that contains its anchor. An overlay's outermost node does not, nor does
+  // anything outside a shadow root, so each anchor is asked for itself.
+  const holds = holdingOf(treeOf(ng), root);
+  return anchorsUnder(root.ownerDocument)
+    .filter(holds)
+    .flatMap((anchor) => read.call(ng, anchor).filter(({ state }) => state !== undefined));
 }
 
 /** Whether the block's content is on its way without anybody doing anything. */

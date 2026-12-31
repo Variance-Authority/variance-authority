@@ -913,7 +913,8 @@ A route where no root is found is collected, not refused, with a
 `react-root-absent` `warn` diagnostic on that subject, which the report
 carries. No component could have been read there: either React does not render
 it, or its client never created a root, and the warning says which, and is how
-you tell that apart from a node no component rendered. When neither React
+you tell that apart from a node no component rendered. Server markup from an
+Angular application that never started is collected without a warning. When neither React
 nor Angular renders your routes, set `wiring: false`: the collector then reads
 no components, waits for nothing and says nothing.
 

@@ -10,24 +10,30 @@ import { entriesOf, type Tree } from './tree.js';
  * application, so it is answered for a subject that holds the application's root.
  */
 export function overlaysIn(tree: Tree, root: Element): Element[] {
-  const holdsTheApplication = holdsApplication(root);
+  const holds = holdingOf(tree, root);
   const found: Element[] = [];
   for (const entry of entriesOf(tree, root.ownerDocument)) {
     if (root.contains(entry) || entry.contains(root)) continue;
     if (found.some((overlay) => overlay.contains(entry))) continue;
-    if (openedUnder(tree, root, entry) ?? holdsTheApplication) found.push(entry);
+    if (holds(entry)) found.push(entry);
   }
   return found;
 }
 
+/** Tells whether a node belongs to the subject, wherever in the document it was placed. */
+export function holdingOf(tree: Tree, root: Element): (node: Node) => boolean {
+  const holdsTheApplication = holdsApplication(root);
+  return (node) => openedUnder(tree, root, node) ?? holdsTheApplication;
+}
+
 /**
- * Whether an entry was opened from inside the subject, or `undefined` when the
- * climb ends outside every application root, as it does from a dialog a service
- * opened and from a menu opened inside that dialog.
+ * Whether a node stands in the subject or was opened from inside it, or
+ * `undefined` when the climb ends outside every application root, as it does
+ * from a dialog a service opened and from a menu opened inside that dialog.
  */
-function openedUnder(tree: Tree, root: Element, entry: Element): boolean | undefined {
+function openedUnder(tree: Tree, root: Element, start: Node): boolean | undefined {
   const seen = new Set<Node>();
-  for (let node: Node | undefined = entry; node !== undefined && !seen.has(node); node = tree.above(node)) {
+  for (let node: Node | undefined = start; node !== undefined && !seen.has(node); node = tree.above(node)) {
     if (root.contains(node)) return true;
     if (node.nodeType === 1 && applicationAround(node as Element) === node) return false;
     seen.add(node);

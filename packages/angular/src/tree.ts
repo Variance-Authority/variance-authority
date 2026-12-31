@@ -1,5 +1,5 @@
 import { parentAcross } from '@variance-authority/core/format';
-import { openerOf, viewOf, type AngularDebug, type View } from './runtime.js';
+import { isRendered, openerOf, viewOf, type AngularDebug, type View } from './runtime.js';
 
 /** The page as Angular nests it, which differs from the document where an overlay is placed elsewhere. */
 export interface Tree {
@@ -37,6 +37,19 @@ export function entriesOf(tree: Tree, scope: ParentNode): Element[] {
     const parent = parentOf(element);
     return parent === undefined || tree.viewOf(parent) === undefined;
   });
+}
+
+/** The comments Angular anchors its containers to, a `@defer` block's among them, open shadow roots included. */
+export function anchorsUnder(scope: Document | ShadowRoot): Node[] {
+  const found: Node[] = [];
+  // 129 is elements and comments: the first lead to shadow roots, the second are the anchors.
+  const walker = document.createTreeWalker(scope, 129);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node.nodeType === 8 && isRendered(node)) found.push(node);
+    const shadow = (node as Element).shadowRoot;
+    if (shadow != null) found.push(...anchorsUnder(shadow));
+  }
+  return found;
 }
 
 /** What a node stands in. A shadow root is passed over for its host, since the host does not contain it. */
