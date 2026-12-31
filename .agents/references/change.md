@@ -68,6 +68,12 @@ questions" and "joining them would change what the other gives" are claims too:
 join them, run both callers' tests, and quote what failed. If nothing fails, or
 only the copy was wrong, they are one function.
 
+**Did splitting a reader out leave something shared behind?** When a second
+reader is cut from a file, list what each imports from the other. Two that
+import each other share something that is neither's: give it a file below both.
+A cost the cut adds, such as a second walk, is timed on real files before the
+change is reviewed; "not measured" in a body is an unfinished step.
+
 **Does it change how a record is carried or read?** Carrying, the case index,
 and the selection and comparison read off them, keep one contract: an
 ambiguous correspondence never becomes measured absence, and evidence never
