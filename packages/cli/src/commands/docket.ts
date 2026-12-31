@@ -4,6 +4,7 @@ import {
   type RegionRecord,
   type UnstableSubject,
   byReason,
+  elementWord,
   isUnstable,
   promotionOf,
   unstableOf,
@@ -42,6 +43,8 @@ export interface CauseEntry {
   readonly named: boolean;
   readonly files: readonly string[];
   readonly wheres: readonly string[];
+  /** Each element these subjects gained or lost, under its component, the cause's own first. */
+  readonly elements: readonly string[];
   readonly subjects: readonly string[];
   /**
    * Subjects in which the semantic tier actually named this a cause.
@@ -165,6 +168,8 @@ interface CauseAccumulator {
   named: boolean;
   readonly files: Set<string>;
   readonly wheres: Set<string>;
+  /** The cause's own component's, and every other component's: the words, by the whole change, since they cut a long name. */
+  readonly elements: { readonly own: Map<string, string>; readonly other: Map<string, string> };
   readonly subjects: string[];
   namedIn: number;
   pixels: number;
@@ -246,6 +251,7 @@ export function docketOf(report: CliRunReport): Docket {
       ...labelOf(lead),
       files: new Set<string>(),
       wheres: new Set<string>(),
+      elements: { own: new Map<string, string>(), other: new Map<string, string>() },
       subjects: [],
       namedIn: 0,
       pixels: 0,
@@ -256,6 +262,13 @@ export function docketOf(report: CliRunReport): Docket {
     if (lead.cause) entry.namedIn += 1;
     if (lead.file !== undefined) entry.files.add(lead.file);
     if (lead.where !== undefined) entry.wheres.add(lead.where);
+    for (const { component, elements = [] } of observation.moved ?? []) {
+      const held = component === lead.component ? entry.elements.own : entry.elements.other;
+      for (const change of elements) {
+        const key = JSON.stringify([component, change.presence, change.kind, change.label]);
+        held.set(key, `${component}: ${elementWord(change)}`);
+      }
+    }
     causes.set(key, entry);
 
     for (const region of observation.regions) {
@@ -281,6 +294,7 @@ export function docketOf(report: CliRunReport): Docket {
       named: entry.named,
       files: [...entry.files],
       wheres: [...entry.wheres],
+      elements: [...entry.elements.own.values(), ...entry.elements.other.values()],
       subjects: entry.subjects,
       namedIn: entry.namedIn,
       pixels: entry.pixels,

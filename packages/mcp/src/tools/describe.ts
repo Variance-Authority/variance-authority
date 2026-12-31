@@ -299,9 +299,9 @@ function movedLines(moved: readonly Moved[] | undefined): readonly string[] {
   return [
     '',
     'components:',
-    ...moved.map(movedWords).flatMap(({ role, component, what, changed }) => [
+    ...moved.map(movedWords).flatMap(({ role, component, what, elements, changed }) => [
       `  ${role.padEnd(10)} ${component} — ${what}`,
-      ...changed.map((change) => `      ${change}`),
+      ...[...elements, ...changed].map((line) => `      ${line}`),
     ]),
   ];
 }
