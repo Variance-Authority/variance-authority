@@ -1,7 +1,7 @@
 /**
  * The half of `variance reach` with a git process, a scan and a disk in it: it
- * takes the diff, scans the tree and says which changed paths are walked from.
- * [`reach.ts`](./reach.ts) holds the walk and its refusals.
+ * takes the diff, scans the tree and prints. [`reach.ts`](./reach.ts) says which
+ * changed paths are walked from, and holds the walk and its refusals.
  *
  * stdout is read by `xargs`, so it carries paths and only paths, and a reading
  * that cannot produce a list is an operator error rather than a short one: an
@@ -20,10 +20,9 @@
 import { execFile } from 'node:child_process';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { idOf } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
-import { affectedFiles, refused } from './reach.js';
+import { affectedFiles, refused, walkedFrom } from './reach.js';
 import { listed, many } from './prose-counts.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { changedSince, diffPoint, movedSince } from './since.js';
@@ -89,11 +88,7 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
     );
   }
 
-  const readable = present.filter((file) => READABLE.has(suffixOf(file)));
-  // A file no reader opens is in the graph only as what an edge names.
-  const named = present.filter((file) => !readable.includes(file) && idOf(relations, 'file', file) !== undefined);
-  const unread = present.filter((file) => !readable.includes(file) && !named.includes(file));
-  const walked = [...readable, ...named];
+  const { readable, walked, unread } = walkedFrom(relations, present, (file) => READABLE.has(suffixOf(file)));
   if (walked.length === 0) {
     // Refused here, where the files are still known: the walk is handed none
     // of them and would count the none. The count is git's, deletions in it.

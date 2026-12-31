@@ -1,6 +1,6 @@
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
-import { affectedFiles, refused } from './reach.js';
+import { affectedFiles, refused, walkedFrom } from './reach.js';
 
 /**
  * The walk behind `variance reach`, asserted for the one property the command
@@ -85,5 +85,25 @@ describe('every file a diff affects', () => {
 
     expect(affected.files).toEqual(['src/lib/parse.py']);
     expect(affected.how).toBe('1 file reached from 1 changed file');
+  });
+});
+
+describe('which changed files are walked from', () => {
+  const NAMES_A_TEMPLATE = relationsOfFiles([
+    { file: 'src/card.ts', edges: [{ to: 'src/card.html', kind: 'imports' }] },
+    { file: 'src/card.html' },
+  ]);
+  const readable = (file: string) => file.endsWith('.ts');
+
+  it('is one a reader opens or an edge names, and the rest are told apart', () => {
+    expect(walkedFrom(NAMES_A_TEMPLATE, ['src/card.html', 'yarn.lock', 'src/card.ts'], readable)).toEqual({
+      readable: ['src/card.ts'],
+      walked: ['src/card.ts', 'src/card.html'],
+      unread: ['yarn.lock'],
+    });
+  });
+
+  it('is a file a reader opens and the graph lacks, so the walk can refuse over the gap', () => {
+    expect(walkedFrom(NAMES_A_TEMPLATE, ['src/new.ts'], readable).walked).toEqual(['src/new.ts']);
   });
 });
