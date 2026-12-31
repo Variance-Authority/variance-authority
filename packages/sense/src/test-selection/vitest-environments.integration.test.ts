@@ -37,13 +37,13 @@ afterEach(async () => {
 });
 
 /** A server on the seam's configuration, with `between` running after the seam's first plugin and before its last. */
-async function serve(between: Plugin): Promise<ViteDevServer> {
+async function serve(...between: Plugin[]): Promise<ViteDevServer> {
   const { plugins } = withTestSelection({}, { root, coverageFile: resolve(root, 'coverage.bin'), include: () => true });
   server = await createServer({
     root,
     configFile: false,
     logLevel: 'silent',
-    plugins: [...(plugins as Plugin[]), between],
+    plugins: [...(plugins as Plugin[]), ...between],
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   });
@@ -86,10 +86,10 @@ describe('a module two Vite environments transform at the same time', () => {
 
   it('is refused in each, where another step rewrote it and left no map', async () => {
     const file = resolve(root, 'src/price.ts');
-    const { environments } = await serve({
-      name: 'banner',
-      transform: (code, id) => (id === file ? { code: `/* banner */\n${code}` } : null),
-    });
+    const { environments } = await serve(
+      { name: 'banner', transform: (code, id) => (id === file ? { code: `/* banner */\n${code}` } : null) },
+      meeting(file, 2),
+    );
 
     const results = await Promise.allSettled([environments.client.transformRequest(file), environments.ssr.transformRequest(file)]);
 
