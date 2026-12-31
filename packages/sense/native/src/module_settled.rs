@@ -6,7 +6,8 @@
 //! graph's. Each caller holds its own graph, so it brings the two lookups of
 //! [`Graph`] and nothing else: how far to follow them and which of those
 //! loads the change is charged for is
-//! decided here.
+//! decided here. A source that lands outside the caller's graph answers for
+//! itself alone: what it loads in turn is not known.
 
 // compass: variance-authority.reach
 

@@ -372,7 +372,6 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         notes,
         probes,
         readings,
-        by_lines: false,
         unentered,
         stale,
         unread,

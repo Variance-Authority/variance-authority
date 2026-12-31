@@ -389,8 +389,7 @@ tree instead. Git still lists the files and names each file's blob, so the index
 is the same one: a later `variance index` without the flag reads nothing again.
 Use it where the object store is expensive or unsafe to open, such as a partial
 clone or a store on a network filesystem. `select` and `reach` take the same
-flag, and it applies to the update they make on a workstation when nothing is
-published.
+flag for the build or the update they make before they read the index.
 
 ### Naming what changed
 

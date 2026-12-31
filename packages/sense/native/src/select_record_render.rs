@@ -46,7 +46,7 @@ struct Answer<'a> {
     ignored: Option<Vec<String>>,
     stale: Vec<String>,
     readings: Vec<Reading>,
-    /// [`Told::by_lines`], for whoever prints the readings.
+    /// Whether a `values` or a `load` charged the changed lines alone, for whoever prints the readings.
     #[serde(rename = "byLines", skip_serializing_if = "std::ops::Not::not")]
     by_lines: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -148,6 +148,7 @@ pub(super) struct Told<'a> {
     pub(super) at: &'a str,
     /// The commit the record is of, which a journey file does not name.
     pub(super) commit: Option<&'a str>,
+    /// Whether the record is of coverage. A journey is not, and charges a `values` or a `load` by the changed lines alone.
     pub(super) has_coverage: bool,
     pub(super) format: Option<&'a str>,
     pub(super) job: bool,
@@ -158,8 +159,6 @@ pub(super) struct Told<'a> {
     pub(super) notes: Vec<String>,
     pub(super) probes: Option<Positioned<'a>>,
     pub(super) readings: Vec<Reading>,
-    /// Whether a `values` or a `load` charged the changed lines alone, as a journey does.
-    pub(super) by_lines: bool,
     pub(super) unentered: Vec<String>,
     pub(super) stale: Vec<String>,
     /// The changed files neither the record nor the graph holds.
@@ -189,7 +188,8 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading], by_l
 }
 
 pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec<Selected<'a>>)) -> Option<(String, String)> {
-    let Told { at, commit, has_coverage, format, job, tree, changed, journal_paths, mut notes, probes, mut readings, by_lines, mut unentered, stale, unread, install, declined, ignored, own, local, leg, stands, stale_index } = told;
+    let Told { at, commit, has_coverage, format, job, tree, changed, journal_paths, mut notes, probes, mut readings, mut unentered, stale, unread, install, declined, ignored, own, local, leg, stands, stale_index } = told;
+    let by_lines = !has_coverage;
     let (mut whole, mut incomplete, entered) = found;
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));

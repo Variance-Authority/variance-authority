@@ -133,7 +133,6 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
         notes,
         probes: None,
         readings,
-        by_lines: true,
         unentered: Vec::new(),
         stale: Vec::new(),
         unread: picked.unread,
