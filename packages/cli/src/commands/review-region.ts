@@ -16,13 +16,12 @@
  * removed somewhere, which makes it moved. Anything else is modified.
  */
 
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { append } from '@variance-authority/core/append';
 import { coveringChange, distancesToSources, unheldLines, type CoveringRegion } from '@variance-authority/sense/covering';
 import { coveringTestsInFile, NO_LINE, type ExecutionBlock, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
-import { hunksOf, placeInTexts, type FileReading, type LineRange, type Placement } from '@variance-authority/sense/change';
+import { hunksOf, placeInTexts, type LineRange, type Placement } from '@variance-authority/sense/change';
 import { caseHeard } from '@variance-authority/sense/case-said';
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
@@ -65,34 +64,23 @@ export interface Removed {
   readonly holders: ReadonlyMap<string, readonly string[]>;
 }
 
-/** What a diff did to one file, as the new side numbers its lines. */
-export interface NewSide {
-  /** The lines it wrote. */
-  readonly written: readonly LineRange[];
-  /** Where it removed text and wrote none in its place: the line that now stands there. */
-  readonly cut: readonly number[];
-}
-
 /**
- * What `diff` did to each file it holds hunks of. A hunk's body says which
- * lines it wrote and not its header: git's config can join two hunks over the
- * lines between them.
+ * The lines `diff` wrote in each file it holds hunks of, as the new side
+ * numbers them. A hunk's body says which they are and not its header: git's
+ * config can join two hunks over the lines between them.
  */
-export function newSideOf(diff: string): ReadonlyMap<string, NewSide> {
+export function writtenLines(diff: string): ReadonlyMap<string, readonly LineRange[]> {
   return new Map([...hunksOf(diff)].map(([file, hunks]) => {
     // How far the hunks above moved the new side from the old one.
     let moved = 0;
-    const written: { start: number; end: number }[] = [];
-    const cut: number[] = [];
-    for (const { at, count, lines } of hunks) {
+    return [file, hunks.flatMap(({ at, count, lines }) => {
+      const written: { start: number; end: number }[] = [];
       // A hunk that holds no old line stands after the line it names.
       let line = at + moved + (count === 0 ? 1 : 0);
-      let removing = false;
       for (const text of lines) {
         if (text.startsWith('\\')) continue;
         if (text.startsWith('-')) {
           moved -= 1;
-          removing = true;
           continue;
         }
         if (text.startsWith('+')) {
@@ -100,44 +88,12 @@ export function newSideOf(diff: string): ReadonlyMap<string, NewSide> {
           if (last?.end === line - 1) last.end = line;
           else written.push({ start: line, end: line });
           moved += 1;
-        } else if (removing) cut.push(line);
-        removing = false;
+        }
         line += 1;
       }
-      if (removing) cut.push(line);
-    }
-    return [file, { written, cut }];
+      return written;
+    })];
   }));
-}
-
-/** A line no row holds, lines counting from 1: the file is asked about, and no region meets it. */
-const NO_ROW: readonly LineRange[] = [{ start: 0, end: 0 }];
-
-/**
- * The lines of the working tree the change wrote, in the record's names.
- *
- * They are the new side of the diff from the base, taken as a record's lines
- * are placed, forward and with no context: git can settle a moved function the
- * other way round otherwise, and the one left alone would read as written.
- *
- * Text only removed left nothing to cover, so it is not asked about. A file
- * with only that is asked about at {@link NO_ROW}, and one the diff shows no
- * hunk of, whole. A file the edit reading proved changes nothing that runs is
- * not asked about, and neither is a file no longer in the tree.
- */
-export function inTreeLines(
-  files: Iterable<string>,
-  sides: ReadonlyMap<string, NewSide>,
-  root: string,
-  readings: ReadonlyMap<string, FileReading>,
-): ReadonlyMap<string, readonly LineRange[]> {
-  const kept = new Map<string, readonly LineRange[]>();
-  for (const file of files) {
-    if (readings.get(file)?.verdict === 'none' || !existsSync(resolve(root, file))) continue;
-    const written = sides.get(file)?.written;
-    kept.set(file, written?.length === 0 ? NO_ROW : written ?? []);
-  }
-  return kept;
 }
 
 /**

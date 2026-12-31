@@ -389,9 +389,10 @@ Code that ran is read for what it lost:
   base no longer does. In code the change edited, the edit may have moved the
   case off it. In code it did not edit, look for a caller the change removed,
   or a case that takes a different path from run to run. Where that is not
-  known, read the diff. If the change meant it, the pull request says so;
-  otherwise it is a regression to fix. ▼ names regions whose case stopped
-  before them too: rerun a stopped case before you call its regions lost.
+  known, the review was kept by an older version: read the diff. If the change
+  meant it, the pull request says so; otherwise it is a regression to fix.
+  ▼ names regions whose case stopped before them too: rerun a stopped case
+  before you call its regions lost.
 - **Cases added and removed**: the added ones are the red tests the change
   claims; each removed one is named in the pull request with why.
 
