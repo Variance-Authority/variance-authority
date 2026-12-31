@@ -267,13 +267,12 @@ describe('settling a flow', () => {
 describe('what a consumer sees, held against the flow', () => {
   const cache = FLOWS.cache;
   const row = (test: string) => `| 🟢 | \`Panel\` | modified | [\`src/Panel.jsx:3-10\`](x) | 1 | 1 | \`${test}\` |`;
-  const seen = (might: string) => ({
-    checks: { variance: { conclusion: 'failure' }, tests: { conclusion: 'success' } },
-    annotations: { variance: [{ message: `${NEEDS_REVIEW}; see the comment` }], tests: [] },
+  const seen = (evidence: string) => ({
+    checks: { variance: { conclusion: 'failure' }, tests: { conclusion: 'success' }, post: { conclusion: 'success' } },
+    annotations: { variance: [{ message: `${NEEDS_REVIEW}; see the comment` }], tests: [], post: [] },
     comments: [
       { body: `${cache.marker}\n## Visual variance in project \`case\` — 1 subject(s) need review\n\`panel--settings\` \`src/Panel.jsx\`` },
-      { body: `${cache.unit.might}\n${might}` },
-      { body: `${cache.unit.evidence}\n${row('src/Panel.test.jsx')}` },
+      { body: `${cache.unit.evidence}\n${evidence}` },
     ],
     logs: { tests: 'variance-authority: selected 1 of 2\n ✓ src/Panel.test.jsx (1 test)' },
   });
@@ -282,7 +281,7 @@ describe('what a consumer sees, held against the flow', () => {
     const prose = `${row('src/Panel.test.jsx')}\n\nNot compared: \`src/Button.test.jsx\` ran nothing.`;
     expect(changeProblems(cache, seen(prose))).toEqual([]);
     expect(changeProblems(cache, seen(`${row('src/Panel.test.jsx')}\n${row('src/Button.test.jsx')}`))).toEqual([
-      'the might-do comment names `src/Button.test.jsx`, which the change does not reach',
+      'the evidence comment names `src/Button.test.jsx`, which the change does not reach',
     ]);
   });
 
@@ -308,7 +307,7 @@ describe('what a consumer sees, held against the flow', () => {
     ]);
   });
 
-  it("declares the docket marker the CLI on this branch still prints for each 0.26.0 example", () => {
+  it("declares the docket marker the CLI on this branch still prints for each example whose marker names its project", () => {
     expect(FLOWS.cache.marker).toBe(commentMarker('example-storybook'));
     expect(FLOWS.lfs.marker).toBe(commentMarker('example-static-site'));
   });

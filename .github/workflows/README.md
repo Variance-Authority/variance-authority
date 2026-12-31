@@ -350,9 +350,8 @@ renders, and a control that changes nothing any subject reaches. It proves:
 - the change's `variance` check is red because a change needs review, and the
   docket names the changed subject;
 - the control is green and nothing is pushed to it;
-- on `example-storybook`, the "What this change might do" and test evidence
-  comments name the one test that covers the changed file, and the test run
-  selected only it;
+- on `example-storybook`, the test evidence comment names the one test that ran
+  the changed file, and the test run selected only it;
 - on `example-tribunal`, the deployment holds exactly one build for the
   change's branch, listing the four changed product-card subjects;
 - after the tick on `example-storybook` and the dispatch on
