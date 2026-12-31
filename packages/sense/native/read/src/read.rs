@@ -292,7 +292,7 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     }
     requests.extend(loads.files);
     if loads.unread_files > 0 {
-        reasons.push(format!("{} file(s) an Angular component names that this cannot read", loads.unread_files));
+        reasons.push(format!("{} value(s) or option(s) of an Angular component that this cannot read", loads.unread_files));
     }
     let depends = crate::depends::depends_in(source, &parsed.program.comments, &lines);
     requests.extend(depends.requests);

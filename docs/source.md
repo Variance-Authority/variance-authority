@@ -365,7 +365,7 @@ produces byte-stable graph input across machines.
 | `digest` | Content digest when one is available. |
 | `edges` | Resolved outgoing targets with their edge kinds, deduplicated and sorted. |
 | `declares` | [Component names](#component-declarations) declared by this file. Test, spec, story and declaration files are not component declarations. |
-| `unresolved` | Specifiers that produced no repository file, preserved as written, except that a path an Angular component names without `./` is given one. |
+| `unresolved` | Specifiers that produced no repository file, preserved as written, except that a path an Angular component or a `/// <depends>` names without `./` is given one. |
 | `unknown` | Sentence explaining why outgoing edges could not be enumerated completely. |
 
 An unreadable file still receives a record, with the edges that could be read
