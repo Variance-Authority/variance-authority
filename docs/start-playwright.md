@@ -2,11 +2,14 @@
 
 Keep the navigation, login and waits in your Playwright test. Add a
 [Variance Authority](README.md) observation when the page is ready to
-compare a single locator with its approved baseline.
+compare a single locator with its approved baseline. The test then fails when
+the locator's pixels or accessibility tree change, and the failure names what
+changed. On a pull request, you accept the change by committing the new
+baseline.
 
-If the test already reports `new` or `changed`, [review and update that
-test](#review-accept-and-prove-the-rerun). A snapshot update takes a fresh
-capture.
+If you already have such a test and it reports `new` or `changed`, [review and
+update it](#review-accept-and-prove-the-rerun) on your machine, or [on its pull
+request](#review-a-change-on-a-pull-request).
 
 ## What this adds to a suite that already has `toHaveScreenshot`
 
@@ -185,6 +188,99 @@ npx playwright test cart.spec.ts
 
 For a stable state, the observation now returns `unchanged` and the
 assertion passes.
+
+## Review a change on a pull request
+
+A pull request that changes the cart fails your Playwright check. The job's log
+names the observation and the reason:
+
+```
+Error: cart/empty: changed — 5,583 pixels differ across 1 faint region, only its colour changed
+1 region(s), ordered by area — no causes were supplied, so this
+ordering measures displacement rather than blame:
+  5583px — at 17,133 (154×40)
+      in button "Continue shopping"
+```
+
+You accept the change by committing the new baseline to the pull request's
+branch. There is no comment with a box to tick: the `Variance-Authority/action`
+step writes that comment from the report of `variance run`, and a Playwright run
+writes no such report.
+
+### Save the images from the CI job
+
+A suite that uses `varianceFixtures` already saves the images and attaches them
+to Playwright's HTML report, as [Seeing the
+disagreement](../packages/playwright-test/README.md#seeing-the-disagreement)
+describes. A direct call to `observe` saves none by default. Give it a directory
+inside the test's own output directory:
+
+```ts
+const observation = await observe(page, page.getByTestId('cart'), testInfo, {
+  subjectId: 'cart/empty',
+  evidence: testInfo.outputPath('variance'),
+});
+```
+
+A `changed` observation then leaves a before, an after and a diff image under
+`test-results/`, in the folder of the test that failed. Upload `test-results/`
+as an artifact of the job, also when the tests fail, so that a reviewer can open
+them.
+
+### Paint the baselines where CI paints
+
+A baseline accepted on a Mac fails in a Linux job even when nobody changed the
+cart, because the two machines draw text differently:
+
+```
+Error: cart/empty: changed — the baseline and this run were painted under different identities
+(engine chromium@156.0.8078.4 → chromium@156.0.8078.80, platform darwin/arm64 → linux/arm64);
+1,999 pixels differ across 3 regions, each changed in shape
+```
+
+When the cart did change, those pixels are counted together with the real
+change, and a reviewer cannot tell them apart. So run the CI job in a pinned
+container image, and accept baselines only from inside the same image. Use the
+Playwright image whose version matches your installed `@playwright/test`.
+
+After you do this, a plain `npx playwright test` on the Mac reports `changed`
+for the same reason. Run the comparison in the container there too.
+
+### Accept the change on the branch
+
+Check out the pull request's branch and run the update in the container that the
+CI job uses. The second volume keeps the container's Linux packages apart from
+the `node_modules` on your machine:
+
+```bash
+docker run --rm --ipc=host -v "$PWD:/work" -v linux-modules:/work/node_modules -w /work \
+  mcr.microsoft.com/playwright:v1.64.1-noble \
+  sh -c "npm ci && npx playwright test cart.spec.ts --update-snapshots=changed"
+```
+
+`git status` lists the changed files of the baseline. Open the `.webp` to check
+the picture, and compare `platform` in the `.json` with the one CI has.
+The image does not decide the processor: on a Mac with Apple silicon this
+command paints as `linux/arm64`, while a CI runner may be `linux/x64`. Text can
+be drawn differently there too. If the check still reports different identities,
+run the update on a machine with the same processor architecture as CI.
+
+When the check says `the browser accessibility tree changed while no pixels
+changed`, the images look the same and only the `.json` is modified. Its diff
+shows the old and the new tree, under `accessibility`:
+
+```diff
+-      "- heading \"Cart\" [level=2]\n- paragraph: Your cart is empty\n- button \"Continue shopping\""
++      "- heading \"Cart\" [level=2]\n- paragraph: Your cart is empty\n- button \"Keep shopping\": Continue shopping"
+```
+
+Then commit the changed files and push. They are in the same pull request as the
+code that changed them, so approving the pull request approves the baseline.
+When the platforms match, the next run of the check returns `unchanged`.
+
+If your routes or Storybook stories are compared by `variance run`, a reviewer
+can accept from the comment instead. [Who accepts a
+change](placement.md#who-accepts-a-change) compares the arrangements.
 
 ## Go deeper
 
