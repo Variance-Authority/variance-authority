@@ -110,8 +110,7 @@ It is read under Angular 20, 21 and 22.
   components are not named and a loading `@defer` block does not hold it.
 - **Markup added through `innerHTML` has no author.** The components around it
   are still named.
-- **Server markup that Angular never started in** names no component and carries
-  an `angular-not-started` warning.
+- **Server markup that Angular never started in** names no component.
 
 ---
 

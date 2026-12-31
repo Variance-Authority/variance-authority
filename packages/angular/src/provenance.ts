@@ -79,7 +79,7 @@ interface Enclosing {
 /** The name a component was declared with. The class can carry another, since a bundler renames it. */
 export function nameOf(component: Component): string {
   const type = classOf(component);
-  return type?.ɵcmp?.debugInfo?.className ?? type?.name ?? 'anonymous';
+  return type?.ɵcmp?.debugInfo?.className ?? type?.name ?? 'Anonymous';
 }
 
 /** Where the component's class is declared, which is the only position Angular records. */

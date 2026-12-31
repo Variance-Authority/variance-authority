@@ -83,19 +83,8 @@ function isStarting(root: Element): boolean {
 
 /** Why a page Angular rendered names no component. Said once, so the absence does not read as a page nobody wrote. */
 function notes(root: Element, subjectId: string): Diagnostic[] {
-  if (!isAngular(root)) return [];
-  if (!hasRendered(root)) {
-    return [
-      {
-        severity: 'warn',
-        code: 'angular-not-started',
-        message:
-          `${subjectId} is markup Angular rendered on a server, and Angular had not started in the page once nothing ` +
-          'it requested was still arriving, so its components were not read.',
-      },
-    ];
-  }
-  if (angularDebug() !== undefined) return [];
+  // Until Angular has rendered here, there is no build to judge.
+  if (!hasRendered(root) || angularDebug() !== undefined) return [];
   return [
     {
       severity: 'warn',

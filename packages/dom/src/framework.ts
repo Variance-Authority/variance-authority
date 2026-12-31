@@ -133,9 +133,11 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
 /**
  * What each framework found of its mount.
  *
- * A framework that is not on the page asks only whether a script is arriving
- * that could bring it. Once another has mounted the subject the answer is no:
- * a script that never comes would otherwise hold a page that is ready.
+ * A framework that has not loaded asks whether a script is arriving that could
+ * bring it. Once another has mounted the subject the answer is no: a script
+ * that never comes would otherwise hold a page that is ready. One that is on the
+ * page asks the same of its own route, and is always answered. Which of the two
+ * it is, only the framework says, and it can change while the script arrives.
  */
 async function mountedTogether(
   adapters: readonly FrameworkAdapter[],
@@ -144,15 +146,21 @@ async function mountedTogether(
 ): Promise<readonly Mounting[]> {
   let found!: () => void;
   const mounted = new Promise<false>((resolve) => (found = () => resolve(false)));
-  const told: MountRequest = {
-    ...request,
-    ...(outstanding === undefined
-      ? {}
-      : { outstanding: (of) => (of === 'script' ? Promise.race([mounted, outstanding(of)]) : outstanding(of)) }),
+  const told = (adapter: FrameworkAdapter): MountRequest => {
+    if (outstanding === undefined) return request;
+    return {
+      ...request,
+      outstanding: async (of) => {
+        const arriving = outstanding(of);
+        if (of === 'any') return arriving;
+        const first = await Promise.race([mounted, arriving]);
+        return adapter.settled(root, request).present ? arriving : first;
+      },
+    };
   };
   return Promise.all(
     adapters.map(async (adapter) => {
-      const mounting = await adapter.mounted(root, told);
+      const mounting = await adapter.mounted(root, told(adapter));
       if (mounting.present) found();
       return mounting;
     }),

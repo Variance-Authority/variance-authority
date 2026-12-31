@@ -274,12 +274,12 @@ describe('a page', () => {
     expect(angularAdapter().readers()).not.toHaveProperty('provenanceOf');
   });
 
-  it('a server rendered and Angular never started in is present, and says so', async () => {
+  it('a server rendered and Angular never started in is present, and is not taken for a production build', async () => {
     document.body.innerHTML = '<app-shop ng-version="22.0.0"></app-shop>';
     const { mounted, present } = await both();
 
     expect(present).toEqual([true, true]);
-    expect(mounted.diagnostics.map(({ code }) => code)).toEqual(['angular-not-started']);
+    expect(mounted.diagnostics.map(({ code }) => code)).toEqual([]);
   });
 
   it('is waited for while a route is on its way, and only for scripts once it has rendered', async () => {
