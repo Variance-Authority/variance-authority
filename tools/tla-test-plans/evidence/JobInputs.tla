@@ -7,7 +7,7 @@
 \* If wrong: a pull request that moves a package leaves out a check that reads the package, and
 \*   the check fails on `main`.
 \* Leaves out: a file outside the repository; an install changed by hand, or by a patch or a
-\*   setting that the lockfile does not hold; an install outside the repository, such as Yarn
+\*   setting that the lockfile does not hold; an install outside `node_modules`, such as Yarn
 \*   Plug'n'Play's; an install by Bun, whose lockfile nothing here reads; a nearer lockfile that
 \*   the change adds; and a base that never ran the command.
 \* Held by: `landJob` in `packages/sense/src/test-selection/job-record.ts` and `selectSuite` in

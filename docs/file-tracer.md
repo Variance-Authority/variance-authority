@@ -39,15 +39,16 @@ Linux, where `strace` runs; on a Mac, record in a Linux container.
 wrote is its output, and a change to it says nothing about its inputs.
 
 A package installed in `node_modules` is not in git, so its lockfile stands for
-it. A job that read a file under `node_modules` runs when the nearest lockfile
+it. A job that opened anything under `node_modules` runs when the nearest lockfile
 changes, from the folder that holds that `node_modules` up, even if the job never
 opened the lockfile. Two lockfiles in that folder both count. The lockfiles are
 npm's, Yarn's and pnpm's.
 
-No lockfile stands for a package when git tracks none, when Bun installed it, or
-when it is kept outside the repository, as with Yarn Plug'n'Play or a store that
-`node_modules` links to. A new version of such a package does not run the job. Name
-the file that decides the version, such as `bun.lock`, under the suite's
+The right lockfile is missed when git tracks none, when Bun installed the package,
+or when the package is not under `node_modules`, as with Yarn Plug'n'Play or a
+store that `node_modules` links to. Unless git tracks the package itself, a new
+version of it does not run the job. Name the file that decides the version, such
+as `bun.lock`, under the suite's
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared).
 
 ## Access errs towards running
