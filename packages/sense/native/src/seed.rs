@@ -1,13 +1,24 @@
 //! Repository files under configured roots, selected from Git identity when available.
 
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use napi_derive::napi;
 use rayon::prelude::*;
 use rayon::ThreadPoolBuilder;
 
+use crate::repo_path::{from_root, in_declined};
+
 const READERS: usize = 6;
+
+/// Every readable path of `paths`, which Git lists, below the configured roots.
+/// One call for the whole list, since the answer is a part of it.
+///
+/// bound: the paths the caller already holds
+#[napi(js_name = "seedPaths", catch_unwind)]
+pub fn seed_listed(root: String, dirs: Vec<String>, paths: Vec<String>) -> Vec<String> {
+    seed_paths(&root, &dirs, &paths)
+}
 
 /// Select readable paths from the snapshot that supplies their content identity.
 pub(crate) fn seed_paths(root: &str, dirs: &[String], paths: &[String]) -> Vec<String> {
@@ -20,7 +31,7 @@ pub(crate) fn seed_paths(root: &str, dirs: &[String], paths: &[String]) -> Vec<S
             } else {
                 root.join(dir)
             };
-            repo_path(&root, &absolute)
+            from_root(&root, &absolute)
         })
         .collect();
 
@@ -68,15 +79,10 @@ fn below(path: &str, prefix: &str) -> bool {
     } else {
         return false;
     };
-    let mut components = relative.split('/').peekable();
-    while let Some(component) = components.next() {
-        // Every path seeded here is one Git lists, so a tracked `build/` is
-        // source; the disk walk below still declines it.
-        if components.peek().is_some() && crate::path::excluded_when_listed(component) {
-            return false;
-        }
-    }
-    !relative.is_empty()
+    // Every path seeded here is one Git lists, so a tracked `build/` is source;
+    // the disk walk below still declines it. A configured root is exempt: the
+    // project named it.
+    !relative.is_empty() && !in_declined(relative)
 }
 
 struct Directory {
@@ -102,7 +108,7 @@ pub fn seed_files(root: String, dirs: Vec<String>) -> Vec<String> {
 /// repository of its own is stepped over unless it is one of `asked`, or holds
 /// one: its manifests are what resolves the files asked for.
 pub(crate) fn disk_listing(root: &Path, asked: &[String]) -> Vec<String> {
-    let asked: Vec<String> = asked.iter().filter_map(|dir| repo_path(root, &root.join(dir))).filter(|dir| !dir.is_empty()).collect();
+    let asked: Vec<String> = asked.iter().filter_map(|dir| from_root(root, &root.join(dir))).filter(|dir| !dir.is_empty()).collect();
     walk(root, vec![String::new()], every, &asked)
 }
 
@@ -115,7 +121,7 @@ fn walk(root: &Path, dirs: Vec<String>, keep: fn(&str) -> bool, asked: &[String]
             } else {
                 root.join(dir)
             };
-            let prefix = repo_path(root, &absolute)?;
+            let prefix = from_root(root, &absolute)?;
             Some(Directory {
                 absolute,
                 prefix,
@@ -187,18 +193,6 @@ fn read(directory: &Directory, keep: fn(&str) -> bool, asked: &[String]) -> Opti
         }
     }
     Some(Found { directories, files })
-}
-
-fn repo_path(root: &Path, absolute: &Path) -> Option<String> {
-    let relative = absolute.strip_prefix(root).ok()?;
-    let mut parts = Vec::new();
-    for component in relative.components() {
-        let Component::Normal(part) = component else {
-            return None;
-        };
-        parts.push(part.to_str()?);
-    }
-    Some(parts.join("/"))
 }
 
 #[cfg(test)]

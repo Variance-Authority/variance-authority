@@ -269,6 +269,35 @@ describe('a change travels by use', () => {
     expect(narrowing.entered).toEqual(tests('label', 'slide'));
   });
 
+  it('charges a name re-exported from another module to the tests that read it, not to every loader', async () => {
+    // `step` reads `STEP`, and `count` holds the namespace whole. The other six
+    // load `limits.ts` and read no name that moved.
+    const bounds = 'export const STEP = 3;\n';
+    const now = recorded.get(limits)!.replace('export const STEP = 2;', "export { STEP } from './wrap';");
+    const tree = await treeAfter({ [wrap]: bounds, [limits]: now });
+    const diff = (await diffOf(wrap, undefined, bounds)) + (await diffOf(limits, recorded.get(limits), now));
+    const narrowing = await narrowByExecution(coverageFile, diff, { ...tree, sourceAt });
+    expect(narrowing.entered).toEqual(tests('count', 'step'));
+  });
+
+  it('charges a re-export nothing reads yet to no test that loads the file', async () => {
+    const now = `${recorded.get(slider)!}export { wrap } from './wrap';\n`;
+    const tree = await treeAfter({ [wrap]: wrapText, [slider]: now });
+    const diff = (await diffOf(wrap, undefined, wrapText)) + (await diffOf(slider, recorded.get(slider), now));
+    const narrowing = await narrowByExecution(coverageFile, diff, { ...tree, sourceAt });
+    expect(narrowing.entered).toEqual([]);
+  });
+
+  it('charges a re-export of a declared module to every test that loads the file', async () => {
+    const now = `${recorded.get(slider)!}export { wrap } from './wrap';\n`;
+    const manifest = JSON.stringify({ sideEffects: ['./src/wrap.ts'] });
+    const tree = await treeAfter({ [wrap]: wrapText, [slider]: now, [named('package.json')]: manifest });
+    const diff = (await diffOf(wrap, undefined, wrapText)) + (await diffOf(slider, recorded.get(slider), now));
+    const narrowing = await narrowByExecution(coverageFile, diff, { ...tree, sourceAt });
+    expect(narrowing.readings).toContainEqual({ file: slider, verdict: 'load', names: [], effects: [wrap] });
+    expect(narrowing.entered).toEqual(tests('label', 'slide'));
+  });
+
   it('charges an edit inside a function of a declared file to every test that loaded it', async () => {
     const tree = await treeAfter({ [named('package.json')]: JSON.stringify({ sideEffects: true }) });
     const before = recorded.get(limits)!;

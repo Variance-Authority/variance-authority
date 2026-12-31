@@ -17,6 +17,7 @@ import {
   renamedThenEdited,
   partOfAFileThenMoved,
   pathsThenRunElsewhere,
+  reexportWrittenThenRunElsewhere,
   typeWrittenThenRunElsewhere,
 } from './__fixtures__/carry-stories.js';
 import { endpointsThenRunElsewhere, endpointsInProcess } from './__fixtures__/carry-endpoints.js';
@@ -67,6 +68,10 @@ describe('a record carried through a history, asked in-process', () => {
 
   it('keeps every case and the load evidence when a run of other tests carries the record over a type written at the top', async () => {
     await typeWrittenThenRunElsewhere(selected);
+  });
+
+  it('owes every test that loaded a file a named re-export was written in, and keeps each branch\'s case, when a run of other tests carries the record over it', async () => {
+    await reexportWrittenThenRunElsewhere(selected);
   });
 
   it('dates a test file by the landing it last ran in, never by a later one that carried it', async () => {

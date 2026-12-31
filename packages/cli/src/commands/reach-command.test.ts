@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError } from '../exit.js';
@@ -240,6 +241,23 @@ describe('a changed file read by the exports it changed', () => {
     expect(said.err).toMatch(/\(src\/cart\.ts changes total\)/);
   });
 
+  it('reaches every importer of a file that newly re-exports a module its package declares to do something on load', async () => {
+    const index = "export { a } from './a.js';\n";
+    checkout({
+      'package.json': '{ "name": "shop", "type": "module", "sideEffects": ["./src/polyfill.ts"] }\n',
+      'src/a.ts': 'export const a = 1;\n',
+      'src/b.ts': "import './polyfill.js';\nexport const b = 1;\n",
+      'src/polyfill.ts': "globalThis.name = 'polyfilled';\n",
+      'src/index.ts': index,
+      'test/a.test.ts': "import { a } from '../src/index.js';\nvoid a;\n",
+    });
+    commit(process.cwd(), { 'src/index.ts': `${index}export { b } from './b.js';\n` }, 'publish b');
+
+    const said = await reach(['reach', '--since', 'HEAD~1']);
+
+    expect(said.out.trim().split('\n').sort()).toEqual(['src/index.ts', 'test/a.test.ts']);
+  });
+
   it('names the changed exports in the JSON it prints', async () => {
     checkout(SHOP);
     commit(process.cwd(), { 'src/cart.ts': SHOP['src/cart.ts'].replace("'cart'", "'basket'") }, 'rename the label');
@@ -415,6 +433,56 @@ describe('an index updated after the entry a package prefers appears', () => {
 
     expect(said.code).toBe(EXIT_CLEAN);
     expect(said.out.trim().split('\n')).toContain('packages/app/src/value.ts');
+  });
+});
+
+describe('over a source index of an older commit', () => {
+  /** `index.js` starts to re-export from `mid.js`, which starts to load a declared file, after the index was built. */
+  async function older(): Promise<string> {
+    const root = checkout({
+      '.gitignore': '.variance\n',
+      'package.json': '{ "private": true, "sideEffects": ["./src/fx/boot.js"] }\n',
+      'src/fx/boot.js': 'export const boot = 1;\n',
+      'src/mid.js': 'export const m = 1;\n',
+      'src/index.js': 'export const a = 1;\n',
+      'src/user.js': "import { a } from './index.js';\nexport const user = a;\n",
+    });
+    await main(['index'], { out: () => {}, err: () => {} });
+    commit(root, {
+      'src/mid.js': "import { boot } from './fx/boot.js';\nexport const m = 1;\nexport const n = boot;\n",
+      'src/index.js': "export { n } from './mid.js';\nexport const a = 1;\n",
+    }, 'load the declared file');
+    return root;
+  }
+
+  async function reachAsItStands(): Promise<Said> {
+    let out = '';
+    let err = '';
+    const code = await main(['reach', '--since', 'HEAD~1'], { out: (text) => { out += text; }, err: (text) => { err += text; } });
+    return { code, out, err };
+  }
+
+  const ALL = ['src/index.js', 'src/mid.js', 'src/user.js'];
+
+  it('brings it up to the checkout, and reaches the importer of a file that starts to load a declared one', async () => {
+    await older();
+
+    const said = await reachAsItStands();
+
+    expect(said.code).toBe(EXIT_CLEAN);
+    expect(said.out.trim().split('\n')).toEqual(ALL);
+  });
+
+  it('reaches that importer when the index cannot be brought up to the checkout', async () => {
+    const root = await older();
+    const lock = `${sourceIndexPath(root)}.lock`;
+    rmSync(lock, { force: true });
+    mkdirSync(lock);
+
+    const said = await reachAsItStands();
+
+    expect(said.code).toBe(EXIT_CLEAN);
+    expect(said.out.trim().split('\n')).toEqual(ALL);
   });
 });
 

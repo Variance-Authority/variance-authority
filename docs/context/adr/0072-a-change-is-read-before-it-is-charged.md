@@ -51,7 +51,11 @@ evaluates, in order: moving a declaration above or below its first use at load
 is `load`, because the order decides whether that use throws. An import is a
 step of the sequence only when it binds nothing. An import that binds a name is
 a use by whatever reads the name, so adding a name, or adding an import of a new
-module, is a change to the functions that use it. A class is compared with all
+module, is a change to the functions that use it. A re-export that names what it
+gives, `export { b } from` or `export * as b from`, is the same use by whoever
+imports the name from this file: it moves that export, and its source is asked
+about its package as an import's is. `export * from` and `export {} from` name
+nothing the text can compare, and stay steps. A class is compared with all
 its members. An enum runs as the module loads, `const` or not, and a `declare`
 one is a type.
 
@@ -74,7 +78,9 @@ already loaded runs whether or not the new import names it. A declared file
 left over makes the importer `load`. Either reading carries `effects`, the
 declared files, as repository paths. `false`, or no field, leaves the
 assumption standing. The manifest is asked only when the caller passes `root`,
-the directory the diff's names are relative to.
+the directory the diff's names are relative to. A graph that does not hold
+the file, or is an older commit's, like no graph, cannot tell what an added or removed import loads, so
+one is `load`.
 
 **A moved value is charged where it is read.** The reads are lexical, and a
 parameter with the same name counts as a read. A read inside a function charges
@@ -130,18 +136,24 @@ and its package say whether loading it does something, and both are read.
   object is a property read and counts as load. `Object.prototype` patched from
   another module does not appear in this file's text.
 - **An undeclared module that runs something is trusted to be quiet when it did
-  not change.** A new import of a module whose text is unchanged, whose package
-  declares no `sideEffects`, and which runs something at load, charges only the
-  functions that use its names. A bundler reads the missing field the other
+  not change.** A new import or named re-export of a module whose text is
+  unchanged, whose package declares no `sideEffects`, and which runs something
+  at load, charges only the functions that use its names. A bundler reads the missing field the other
   way and keeps the module; this reads it as the author's silence. The package
   is the owner of that answer, and the fix is its declaration.
+- **The order of named imports and re-exports is not compared.** Reordering them
+  changes the order in which their sources load, and charges nothing. A source
+  that has to load before another says so in its own imports. The same holds
+  for one moved past a bare `import './x'` or an `export *`, and a `sideEffects`
+  declaration does not change it: neither source starts or stops loading.
 - **The declaration is matched against the file the scan resolves to.** A
   pattern naming `dist/` does not match an import the `source` condition
   resolved into `src/`. The resolver runs with the scan's default options.
 - **An edit to `sideEffects` itself charges nothing new.** Selection reads a
   changed manifest only as the install it records.
-- **A re-export is still a load step.** Adding or removing one charges every
-  test that loaded the file, even when the target is undeclared.
+- **`export * from` is still a load step.** Its names are in its source, not in
+  the text read here, so adding or removing one charges every test that loaded
+  the file, even when the target is undeclared.
 - **The reading is only as good as the recording's lines.** A recording made
   before `sense:instrument/presence-v5` placed parameters and injected helpers on
   the wrong lines. It is read as stale and recorded again.

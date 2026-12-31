@@ -84,6 +84,9 @@ enum Read {
         /// The files whose declared side effects the change starts to run.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         effects: Vec<String>,
+        /// The sources the change adds or drops that no graph holding the file could follow.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        unfollowed: Vec<String>,
         /// The tests that loaded the file through no importer its moved values were followed to.
         #[serde(skip_serializing_if = "Option::is_none")]
         unseen: Option<Vec<String>>,
@@ -111,7 +114,9 @@ impl Reading {
         let (how, unseen) = match &self.reading {
             Read::Unread { unread } => (How::Unread(*unread), None),
             Read::RanOver(_) => (How::Kept, None),
-            Read::Compared { verdict, names, effects, unseen } => (How::Compared { verdict, names, effects }, unseen.as_deref()),
+            Read::Compared { verdict, names, effects, unfollowed, unseen } => {
+                (How::Compared { verdict, names, effects, unfollowed }, unseen.as_deref())
+            }
         };
         Said { file: &self.file, how, unseen: unseen.unwrap_or_default() }
     }

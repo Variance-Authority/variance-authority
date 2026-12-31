@@ -46,6 +46,9 @@ struct Answer<'a> {
     ignored: Option<Vec<String>>,
     stale: Vec<String>,
     readings: Vec<Reading>,
+    /// Whether a `values` or a `load` charged the changed lines alone, for whoever prints the readings.
+    #[serde(rename = "byLines", skip_serializing_if = "std::ops::Not::not")]
+    by_lines: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     leg: Option<Leg>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,6 +148,7 @@ pub(super) struct Told<'a> {
     pub(super) at: &'a str,
     /// The commit the record is of, which a journey file does not name.
     pub(super) commit: Option<&'a str>,
+    /// Whether the record is of coverage. A journey is not, and charges a `values` or a `load` by the changed lines alone.
     pub(super) has_coverage: bool,
     pub(super) format: Option<&'a str>,
     pub(super) job: bool,
@@ -173,11 +177,11 @@ pub(super) struct Told<'a> {
 }
 
 /// The notes, then how each changed file was read.
-pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
+pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading], by_lines: bool) {
     for note in notes {
         err.push_str(&format!("{note}.\n"));
     }
-    for line in lines(readings.iter().map(Reading::said)) {
+    for line in lines(readings.iter().map(Reading::said), by_lines) {
         err.push_str(&line);
         err.push('\n');
     }
@@ -185,6 +189,7 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 
 pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec<Selected<'a>>)) -> Option<(String, String)> {
     let Told { at, commit, has_coverage, format, job, tree, changed, journal_paths, mut notes, probes, mut readings, mut unentered, stale, unread, install, declined, ignored, own, local, leg, stands, stale_index } = told;
+    let by_lines = !has_coverage;
     let (mut whole, mut incomplete, entered) = found;
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));
@@ -331,7 +336,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
     let mut err = String::new();
     if let Some(notes) = notes.terminal(format) {
         err = widened.as_ref().map_or_else(|| format!("{because}.\n"), |why| format!("skipping nothing: {why}.\n"));
-        say(&mut err, notes, &readings);
+        say(&mut err, notes, &readings, by_lines);
     }
     let out = if matches!(format, Some("json" | NODE)) {
         let mut positions = HashMap::new();
@@ -375,6 +380,7 @@ pub(super) fn answer<'a>(told: Told<'a>, found: (Vec<&'a str>, Vec<&'a str>, Vec
             ignored,
             stale,
             readings,
+            by_lines,
             leg: leg.map(|asked| asked.leg),
             left: outside,
             distances,
@@ -484,7 +490,7 @@ fn whole(format: Option<&str>, widened: &str, notes: &[String], leg: Option<Leg>
     let mut err = String::new();
     if let Some(notes) = notes.terminal(format) {
         err = format!("skipping nothing: {widened}.\n");
-        say(&mut err, notes, &[]);
+        say(&mut err, notes, &[], false);
     }
     Some((structured(format, &answer)?.unwrap_or_default(), err))
 }

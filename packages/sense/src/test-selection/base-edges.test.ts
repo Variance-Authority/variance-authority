@@ -79,4 +79,16 @@ describe('the merge base walk, as the checkout with the change undone', () => {
     expect(edges.created).toEqual(new Set([id('src/new.ts')]));
     expect(edges.unknown).toEqual(new Set(['src/a.ts', 'src/gone.ts']));
   });
+
+  it('names a file whose edit does not parse on either side, and moves no edge of it', () => {
+    const broken = "import { b } from './b;\nexport const = ;\n";
+    const edges = baseEdgesOf(root, RELATIONS, [
+      { file: 'src/a.ts', before: broken, after: HEAD['src/a.ts']! },
+      { file: 'src/two.ts', before: BASE['src/two.ts']!, after: broken },
+    ]);
+
+    expect(edges.unknown).toEqual(new Set(['src/a.ts', 'src/two.ts']));
+    expect(edges.added).toEqual(new Map());
+    expect(edges.removed).toEqual(new Map());
+  });
 });

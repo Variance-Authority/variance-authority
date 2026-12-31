@@ -7,12 +7,11 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use super::super::{patch, source, Read, Reading, Unread};
-use super::{install, local::LocalEntries, regions::Selected, render, resting, rowless, Request, Snapshot};
+use super::{install, local::LocalEntries, regions::Selected, render, resting, settled, Request, Snapshot};
 use super::unmeasured::{unindexed, unparsed, unsince, Answered};
 use crate::journey_columns::FileFrame;
 use crate::journey_query::JourneyChange;
 use crate::journey_select;
-use crate::module_verdict::classified;
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
 use crate::source_query::RuntimeTree;
@@ -111,7 +110,7 @@ pub(super) fn answer(root: &Path, request: &Request<'_>, held: &Snapshot, at: &s
     notes.extend(installed.notes(false));
     notes.extend(declared);
 
-    let (changes, readings) = read(root.to_str()?, &tree, held, files)?;
+    let (changes, readings) = read(root.to_str()?, &tree, stale.is_some(), held, files)?;
     let readers = tree.declared_readers(changes.iter().map(|change| change.file.as_str()).chain(ignored.iter().map(String::as_str)));
     let mut picked = match bytes().and_then(|bytes| journey_select::select_lines(at, bytes, &changes, &tree, held.declines, &readers)) {
         Ok(picked) => picked,
@@ -156,7 +155,7 @@ fn sort(files: &mut Vec<String>) {
 }
 
 /// What moved in each changed module, read from the text its patch names as the one before.
-fn read(root: &str, tree: &RuntimeTree, held: &Snapshot, files: Vec<patch::File<'_>>) -> Option<(Vec<JourneyChange>, Vec<Reading>)> {
+fn read(root: &str, tree: &RuntimeTree, older: bool, held: &Snapshot, files: Vec<patch::File<'_>>) -> Option<(Vec<JourneyChange>, Vec<Reading>)> {
     let ids: Vec<_> = files.iter().filter_map(|file| file.preimage).collect();
     let blobs = if ids.is_empty() { Vec::new() } else { crate::commit_text::objects(root, &ids).ok()? };
     let mut blobs = blobs.into_iter();
@@ -173,19 +172,12 @@ fn read(root: &str, tree: &RuntimeTree, held: &Snapshot, files: Vec<patch::File<
             None => Read::Unread { unread: Unread::Source },
             Some(bytes) => {
                 let before = String::from_utf8_lossy(&bytes);
-                match file.applied(&before).map(|after| classified(name, &before, &after)) {
+                match file.applied(&before).map(|after| settled::verdict(root, tree, &held.tsconfig, older, name, &before, &after)) {
                     None => Read::Unread { unread: Unread::Hunk },
                     Some(None) => Read::Unread { unread: Unread::Parse },
                     Some(Some(moved)) => {
-                        let effects = if moved.kind == "bodies" {
-                            rowless::effects(root, tree, rowless::spelled(&held.tsconfig), name, moved.imported)
-                        } else {
-                            Vec::new()
-                        };
-                        // A module that starts to run another's side effects is read as loaded anew.
-                        let (verdict, names) = if effects.is_empty() { (moved.kind, moved.names) } else { ("load".to_owned(), Vec::new()) };
-                        file.change.read = matches!(verdict.as_str(), "none" | "bodies").then(|| verdict.clone());
-                        Read::Compared { verdict, names, effects, unseen: None }
+                        file.change.read = Some(moved.kind.clone());
+                        Read::Compared { verdict: moved.kind, names: moved.names, effects: moved.effects, unfollowed: moved.unfollowed, unseen: None }
                     }
                 }
             }

@@ -8,7 +8,7 @@ import { nativeAvailable } from './addon.js';
 import { realPath } from './resolve.js';
 import { scanRelations } from './test-support/scan.js';
 import { taintRecords, taintTable } from './taint/index.js';
-import { declaredEffects } from './test-selection/effects.js';
+import { settledVerdict } from './test-selection/effects.js';
 import { gitDigests } from './tree.js';
 
 /**
@@ -116,7 +116,7 @@ describe.runIf(nativeAvailable())('an import into a tracked build directory', ()
   it('walks the graph from an added import of it, to what its package declares loading does', async () => {
     const relations = relationsOfFiles(await scanRelations({ root, dirs: ['src'] }));
 
-    expect(declaredEffects(root, relations, 'src/commands/other.ts', ['./build/a'])).toEqual([
+    expect(settledVerdict(root, relations, 'src/commands/other.ts', '', "import { a } from './build/a';\n")?.effects).toEqual([
       'src/commands/build/effect.ts',
     ]);
   });

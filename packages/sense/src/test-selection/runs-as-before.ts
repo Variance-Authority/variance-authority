@@ -23,15 +23,17 @@
  *
  * A file is named only when both sides were read and parsed and the verdict
  * could name its exports. A file added or deleted, one that does not parse, one
- * whose load moved, one in a language the addon has no verdict for, and every
- * file on a machine without the addon are absent — changed whole, which is the
- * answer the walk already gave them.
+ * whose load moved or may have ({@link settledVerdict}), one in a language
+ * the addon has no verdict for, and every file on a machine without the addon
+ * are absent — changed whole, which is the answer the walk already gave them.
  */
 
 import { readFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, relative } from 'node:path';
+import type { Relations } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
 import { MODULE_EXTENSIONS } from '../read.js';
+import { settledVerdict } from './effects.js';
 import { textAtRecording } from './recorded-text.js';
 
 export type RunsAsBefore =
@@ -51,11 +53,12 @@ export type RunsAsBefore =
  * What moved in each of `files` since `commit`, for its importers.
  *
  * `root` is the repository's top level and `files` are relative to it, which is
- * what git names a path by at a commit.
+ * what git names a path by at a commit. `graph` is the file graph and the
+ * directory its files are named from; without it, a file that binds or drops an
+ * import is charged whole.
  */
-export function runsAsBefore(root: string, commit: string, files: readonly string[]): RunsAsBefore {
-  const verdict = native()?.moduleVerdict;
-  if (verdict === undefined) return { unread: 'addon' };
+export function runsAsBefore(root: string, commit: string, files: readonly string[], graph?: { readonly root: string; readonly relations: Relations }): RunsAsBefore {
+  if (native()?.moduleVerdict === undefined) return { unread: 'addon' };
 
   const modules = files.filter((file) => MODULE_EXTENSIONS.includes(extname(file)));
   const before = textAtRecording(root, modules);
@@ -70,7 +73,8 @@ export function runsAsBefore(root: string, commit: string, files: readonly strin
     } catch {
       continue;
     }
-    const exports = verdict(file, old, now)?.moved;
+    const at = graph?.root ?? root;
+    const exports = settledVerdict(at, graph?.relations, relative(at, join(root, file)), old, now)?.moved;
     if (exports !== undefined) moved.set(file, exports);
   }
 

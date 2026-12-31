@@ -246,6 +246,27 @@ export async function importEditedThenRunElsewhere(compare: Compare): Promise<vo
   });
 }
 
+/**
+ * A named re-export written at the top of the subject, and a run of other tests
+ * that carries the subject's record over it.
+ *
+ * It moves an export and nothing a function does. The record holds no importer
+ * to ask who reads the name, so every test that loaded the module is selected
+ * and owed a run, and an edit inside a branch is still its own test's.
+ */
+export async function reexportWrittenThenRunElsewhere(ask: Ask): Promise<void> {
+  await walking(branches(), { [A]: ['top', 'body', 'one'], [B]: ['top', 'body', 'two'], [C]: ['top'] }, async (walk) => {
+    await runTests(walk, [A, B, C]);
+    const reexported = branches({ top: "export { elsewhere } from './elsewhere';" });
+    await commit(walk, reexported, 'a re-export at the top');
+    await runElsewhere(walk);
+
+    check(walk, 'owed after the re-export', await owed(walk), [A, B, C]);
+    check(walk, 'an edit in the first branch', await ask(walk, touching(walk.text, 'one')), [A]);
+    check(walk, 'an edit in the second branch', await ask(walk, touching(walk.text, 'two')), [B]);
+  });
+}
+
 /** A later partial run names its own cases after a carried edit changes the index's row numbering. */
 export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise<readonly string[]>): Promise<void> {
   // Defer the reader so the fault-injection harness installs its edit-reading mock before the landing loads.

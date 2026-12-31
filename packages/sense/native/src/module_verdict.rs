@@ -32,7 +32,10 @@
 //! reaches this one only through the names read from it, and a name nothing
 //! reads yet has no audience: importing a new module and calling it in one
 //! function is a change to that function. A module whose loading does
-//! something is charged for that in its own reading.
+//! something is charged for that in its own reading. A re-export that names what
+//! it gives is the same use, by whoever imports the name from here: it moves
+//! that export and no step. `export *` names nothing this text can compare, so
+//! it stays a step.
 //!
 //! A different sequence is a load-time change, and the module is charged. An
 //! equal sequence with a binding whose value changed is a changed value, and
@@ -59,9 +62,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_span::ContentEq;
-use napi_derive::napi;
 
-use crate::left_out::module_functions_differ;
 use crate::module_moved::{exported, Top};
 use crate::module_readers::{bound, declared, interface_of, Erased};
 use crate::module_shape::{parse, plain_class, pure, Lines};
@@ -73,8 +74,9 @@ pub enum Verdict {
     /// The load is the same but for these bindings' values and these exports;
     /// with both empty, what differs runs only when something calls. `gone` is
     /// the exports the new text no longer has. `imported` is every source an
-    /// import binds from on one side only: loading it is a use only when its
-    /// package declares so, which is the manifest's to answer, not the text's.
+    /// import or a re-export names something from on one side only: loading it
+    /// is a use only when its package declares so, which is the manifest's to
+    /// answer, not the text's.
     /// `moved` is the exports an importer sees move (`module_moved.rs`), or
     /// nothing when the module hands a moved binding on at load.
     Values { names: Vec<String>, exports: Vec<String>, gone: Vec<String>, imported: Vec<String>, moved: Option<Vec<String>> },
@@ -86,7 +88,8 @@ pub enum Verdict {
 enum Step<'s, 'a> {
     /// An import that binds nothing: `import './x'`, `import {} from './x'`.
     Import(String),
-    /// A re-export loads its source.
+    /// A re-export that lists no name: `export * from './x'`, whose names only
+    /// its source knows, and `export {} from './x'`, which gives none.
     From(String),
     Declaration(&'s Declaration<'a>),
     Statement(&'s Statement<'a>),
@@ -147,7 +150,7 @@ struct View<'s, 'a> {
     bindings: BTreeMap<String, Bound<'s, 'a>>,
     /// Each non-hoisted binding and each step, as written: `None` is a step.
     order: Vec<Option<String>>,
-    /// The sources an import binds names from.
+    /// The sources an import binds names from, or a re-export names exports of.
     imports: BTreeSet<String>,
 }
 
@@ -155,6 +158,16 @@ impl<'s, 'a> View<'s, 'a> {
     fn step(&mut self, step: Step<'s, 'a>) {
         self.sequence.push(step);
         self.order.push(None);
+    }
+
+    /// A statement that names something of `source` is a binding its importers
+    /// are asked about; one that names nothing only loads it, as `step`.
+    fn loads(&mut self, source: &str, named: bool, step: fn(String) -> Step<'s, 'a>) {
+        if named {
+            self.imports.insert(source.to_string());
+        } else {
+            self.step(step(source.to_string()));
+        }
     }
 
     fn bind(&mut self, name: String, bound: Bound<'s, 'a>) {
@@ -245,11 +258,7 @@ fn view_of<'s, 'a>(program: &'s Program<'a>) -> Option<View<'s, 'a>> {
         match statement {
             Statement::ImportDeclaration(it) => {
                 let source = it.source.value.as_str()?;
-                if it.specifiers.as_ref().is_none_or(|specifiers| specifiers.is_empty()) {
-                    view.step(Step::Import(source.to_string()));
-                } else if !it.import_kind.is_type() {
-                    view.imports.insert(source.to_string());
-                }
+                view.loads(source, it.specifiers.as_ref().is_some_and(|specifiers| !specifiers.is_empty()), Step::Import);
                 for specifier in it.specifiers.iter().flatten() {
                     let (local, imported) = match specifier {
                         ImportDeclarationSpecifier::ImportSpecifier(it) => (&it.local, Some(it.imported.name().to_string())),
@@ -259,11 +268,9 @@ fn view_of<'s, 'a>(program: &'s Program<'a>) -> Option<View<'s, 'a>> {
                     view.bind(local.name.to_string(), Bound::Import(source.to_string(), imported));
                 }
             }
-            // FIXME: a re-export that binds names is a use by whoever imports
-            // them, as an import that binds names is; adding or removing one of
-            // an undeclared module charges every test that loaded this file.
-            Statement::ExportFromDeclaration(it) => view.step(Step::From(it.source.value.as_str()?.to_string())),
-            Statement::ExportAllDeclaration(it) => view.step(Step::From(it.source.value.as_str()?.to_string())),
+            // The names a re-export gives are exports, compared as the interface.
+            Statement::ExportFromDeclaration(it) => view.loads(it.source.value.as_str()?, !it.specifiers.is_empty(), Step::From),
+            Statement::ExportAllDeclaration(it) => view.loads(it.source.value.as_str()?, it.exported.is_some(), Step::From),
             // An export list without a source runs nothing.
             Statement::ExportNamedDeclaration(_) => {}
             Statement::ExportDeclaration(it) => declaration(&mut view, &it.declaration),
@@ -376,43 +383,4 @@ fn reads_of(program: &Program) -> BTreeSet<String> {
     let mut names = Names(BTreeSet::new());
     names.visit_program(program);
     names.0
-}
-
-/// What a change did to a module's load, as the selector reads it.
-#[napi(object)]
-pub struct ModuleVerdict {
-    /// `none`, `bodies`, `values` or `load`.
-    pub kind: String,
-    /// Bindings whose value moved: their readers answer for the change.
-    pub names: Vec<String>,
-    /// Exports that moved or disappeared: their importers' readers answer.
-    pub exports: Vec<String>,
-    /// Exports the new text no longer has.
-    pub gone: Vec<String>,
-    /// Sources an import binds names from on one side only.
-    pub imported: Vec<String>,
-    /// Exports an importer sees behave differently, bodies included; nothing
-    /// when every export may.
-    pub moved: Option<Vec<String>>,
-}
-
-/// The verdict on one file's change, or nothing when either text does not parse.
-#[napi(catch_unwind)]
-pub fn module_verdict(file: String, before: String, after: String) -> Option<ModuleVerdict> {
-    classified(&file, &before, &after)
-}
-
-pub(crate) fn classified(file: &str, before: &str, after: &str) -> Option<ModuleVerdict> {
-    const LOAD: (&str, Vec<String>, Vec<String>, Vec<String>, Vec<String>, Option<Vec<String>>) =
-        ("load", Vec::new(), Vec::new(), Vec::new(), Vec::new(), None);
-    let (kind, names, exports, gone, imported, moved) = match verdict(file, before, after)? {
-        Verdict::None => ("none", Vec::new(), Vec::new(), Vec::new(), Vec::new(), Some(Vec::new())),
-        Verdict::Load => LOAD,
-        Verdict::Values { .. } if module_functions_differ(file, before, after) => LOAD,
-        Verdict::Values { names, exports, gone, imported, moved } => {
-            let kind = if names.is_empty() && exports.is_empty() { "bodies" } else { "values" };
-            (kind, names, exports, gone, imported, moved)
-        }
-    };
-    Some(ModuleVerdict { kind: kind.to_string(), names, exports, gone, imported, moved })
 }

@@ -31,6 +31,18 @@ export interface PathKinds {
 }
 
 export interface NativePaths {
+  /** Of `paths`, which Git lists, the readable ones below `dirs`: `seed.rs`. */
+  seedPaths(root: string, dirs: string[], paths: string[]): string[];
+  /**
+   * Where `absolute` sits in the repository, or `null` outside it and under a directory a scan declines: `repo_path.rs`.
+   * A file under a `build/` needs `listed`, the caller's listing, to hold it.
+   */
+  repositoryPath(root: string, absolute: string, listed?: (file: string) => boolean): string | null;
+  /**
+   * Where each source `file` imports from lands: a repository path, an absolute path outside it, or `''`.
+   * `listed` says whether the caller's graph holds a file, which a landing under a tracked `build/` needs; `tsconfig`, the one the scan that built it resolved under ([`typescript.ts`](./typescript.ts)).
+   */
+  resolveSources(root: string, file: string, sources: string[], listed?: (file: string) => boolean, tsconfig?: string | false, conditionNames?: string[]): string[];
   pathKinds(packages: string[], extensions: string[]): PathKinds;
   testPathPatterns(): { readonly named: string; readonly withTheTests: string };
   /** The regular expression an `entrypoints` pattern spells, anchored at both ends. */

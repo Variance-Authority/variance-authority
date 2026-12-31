@@ -544,9 +544,6 @@
   "packages/cli/src/commands/merge.ts overview": [
     34
   ],
-  "packages/cli/src/commands/narrowing.ts docblock": [
-    12
-  ],
   "packages/cli/src/commands/observe-one.ts block": [
     13,
     9,
@@ -640,14 +637,14 @@
     11
   ],
   "packages/cli/src/commands/run-context.ts docblock": [
-    12
+    11
   ],
   "packages/cli/src/commands/run-report.ts docblock": [
     13,
     13
   ],
   "packages/cli/src/commands/run-select.ts docblock": [
-    14,
+    13,
     12
   ],
   "packages/cli/src/commands/run-select.ts overview": [
@@ -684,8 +681,7 @@
     28,
     21,
     14,
-    12,
-    11
+    12
   ],
   "packages/cli/src/commands/step-progress.ts docblock": [
     13
@@ -2469,9 +2465,6 @@
   ],
   "packages/sense/src/test-selection/divergence.ts overview": [
     19
-  ],
-  "packages/sense/src/test-selection/effects.ts docblock": [
-    11
   ],
   "packages/sense/src/test-selection/execution-format.ts overview": [
     29

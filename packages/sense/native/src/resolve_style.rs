@@ -5,15 +5,15 @@
 
 // compass: variance-authority.reach.source-scan
 
-use std::collections::HashMap;
 use std::path::Path;
 
+use crate::repo_path::Listing;
 use super::{request_of, Landing, ResolutionKind, Resolvers, Target};
 use crate::style::style_requests;
 
 impl Resolvers {
     /// The repository file a stylesheet's specifier names, or nothing.
-    pub(crate) fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&HashMap<String, u32>>, candidates: &mut Vec<String>) -> Option<String> {
+    pub(crate) fn resolve_style(&self, root: &Path, from: &Path, written: &str, known: Option<&dyn Listing>, candidates: &mut Vec<String>) -> Option<String> {
         let request = request_of(written)?;
         let attempts = style_requests(request);
         let modules = self.project_for(from, ResolutionKind::Runtime).1;
@@ -51,7 +51,7 @@ mod tests {
         std::fs::canonicalize(root).unwrap()
     }
 
-    fn listed(files: &[&str]) -> HashMap<String, u32> {
+    fn listed(files: &[&str]) -> std::collections::HashMap<String, u32> {
         files.iter().zip(0..).map(|(file, at)| ((*file).to_owned(), at)).collect()
     }
 

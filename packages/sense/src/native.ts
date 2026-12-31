@@ -60,7 +60,7 @@ import type { NativeScopeAsk, NativeScopeRead } from './native-scope.js';
 import type { NativeRecordedFailures } from './native-recorded-failures.js';
 import type { NativeRecords } from './native-record.js';
 import type { NativeCheckouts } from './native-checkout.js';
-import type { NativeModuleReaders, NativeModuleReferences, NativeModuleVerdict } from './native-module-reads.js';
+import type { NativeModuleGraph, NativeModuleReaders, NativeModuleReferences, NativeModuleVerdict } from './native-module-reads.js';
 import type { NativeUpdateOptions, NativeUpdated } from './native-update.js';
 /** Every tracked path under a root, with the digest of the bytes on disk. */
 export interface NativeGitTree extends NativeOrientMapListing, NativeJourneysListing {
@@ -262,9 +262,11 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   /**
    * What one change to a module does when the module loads, read from both
    * texts: `none`, `bodies`, `values` with the bindings whose values moved, or
-   * `load`. `null` when either text does not parse.
+   * `load`. `null` when either text does not parse. A file declared to do
+   * something as it loads that the change starts or stops loading, as `graph` has it, makes it `load`, and so does
+   * an import it adds or drops when no `graph` holds `file`. Without `root` no package is asked.
    */
-  moduleVerdict?(file: string, before: string, after: string): NativeModuleVerdict | null;
+  moduleVerdict?(file: string, before: string, after: string, root: string | undefined, graph: NativeModuleGraph | undefined): NativeModuleVerdict | null;
   /**
    * Where one file reads the given names: its own bindings, or when
    * `imported`, the exports of a module it imports. `null` when it does not parse.
@@ -275,11 +277,6 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * reference runs when the file loads. A name in a type position is no reference. `null` when it does not parse.
    */
   moduleReferences?(file: string, text: string): NativeModuleReferences | null;
-  /**
-   * Where each source `file` imports from lands: a repository path, an absolute path outside it, or `''`.
-   * `listed` names the files the caller's graph holds under a tracked `build/` ([`repo-path.ts`](./repo-path.ts)); `tsconfig`, the one the scan that built it resolved under ([`typescript.ts`](./typescript.ts)).
-   */
-  resolveSources?(root: string, file: string, sources: string[], listed?: string[], tsconfig?: string | false, conditionNames?: string[]): string[];
   /** Of these files, those whose nearest `package.json` declares that loading them does something. */
   declaredEffects?(root: string, files: string[]): string[];
   /** Every module id a run's cases and parts name, for the caller to cut again with `deriveModules`. */
