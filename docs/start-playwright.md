@@ -209,8 +209,11 @@ writes no such report.
 
 ### Save the images from the CI job
 
-By default the job keeps no image of the change. Give `observe` a directory for
-them, inside the test's own output directory:
+A suite that uses `varianceFixtures` already saves the images and attaches them
+to Playwright's HTML report, as [Seeing the
+disagreement](../packages/playwright-test/README.md#seeing-the-disagreement)
+describes. A direct call to `observe` saves none by default. Give it a directory
+inside the test's own output directory:
 
 ```ts
 const observation = await observe(page, page.getByTestId('cart'), testInfo, {
@@ -222,10 +225,7 @@ const observation = await observe(page, page.getByTestId('cart'), testInfo, {
 A `changed` observation then leaves a before, an after and a diff image under
 `test-results/`, in the folder of the test that failed. Upload `test-results/`
 as an artifact of the job, also when the tests fail, so that a reviewer can open
-them. [Seeing the
-disagreement](../packages/playwright-test/README.md#seeing-the-disagreement)
-describes the files, and the fixtures that also put them in Playwright's HTML
-report.
+them.
 
 ### Paint the baselines where CI paints
 
