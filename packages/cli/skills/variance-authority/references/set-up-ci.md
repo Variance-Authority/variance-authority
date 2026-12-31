@@ -42,7 +42,7 @@ setup, with no pictures in the comment: read it, and do not copy it.
 
 | Choice | Take it from | What the person must do or grant |
 |---|---|---|
-| A box in the comment | [the whole job](https://variance-authority.dev/docs/placement#the-whole-job), three workflows; example: [a Storybook whose changes are accepted by the box](https://github.com/Variance-Authority/example-storybook) | merge the tick workflow: the box works only once that file is on the default branch |
+| A box in the comment | [the whole job](https://variance-authority.dev/docs/placement#the-whole-job), three workflows; example: [a Storybook set up to accept by the box](https://github.com/Variance-Authority/example-storybook) | merge the tick workflow: the box works only once that file is on the default branch |
 | Images in git | [Git](https://variance-authority.dev/docs/placement#git), which changes the whole job; example: [built HTML pages with images in git-LFS](https://github.com/Variance-Authority/example-static-site), accepted only by a run with **accept** ticked | save a `VARIANCE_PUSH_TOKEN` secret, or the commit with the images gets no check; merge the tick workflow, as for the box above |
 | A review service | [A review service](https://variance-authority.dev/docs/placement#a-review-service), which changes the whole job | [deploy it](deploy-a-tribunal.md); that run prints the config, and `id-token: write` to add to the job's permissions: keep the others |
 

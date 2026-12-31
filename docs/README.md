@@ -63,7 +63,8 @@ application, or a rendered state to compare an interface.
 - [Find out why a test failed or hangs](path-test-failure.md).
 - [Review a visual change](path-visual-review.md) with your existing harness.
 - [Set up visual review in CI](placement.md#who-accepts-a-change), so a reviewer
-  can accept a red check. Read the workflow in one of two example repositories.
+  can accept a red check. Two example repositories show a smaller setup than the
+  one that page prints.
   [One renders a Storybook](https://github.com/Variance-Authority/example-storybook),
   keeps its baselines in the CI cache, and puts a box in the pull request's
   comment that a reviewer ticks to accept.
