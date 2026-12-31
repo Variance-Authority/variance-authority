@@ -1,5 +1,12 @@
 # @variance-authority/storybook-collector
 
+## 0.43.0
+
+### Patch Changes
+
+- 57c2b69: A capture's waits for the framework that rendered the page, its reasons to refuse and its readers are one `FrameworkAdapter`, and `frameworks()` joins several. `reactAdapter()` is React's. `arrivalRefusal()` in `core` says when a page that is, or is not, still loading must be refused.
+- efb3ef9: A run whose `baseUrl` names a Storybook that is not started ends with `nothing is listening at <origin>` instead of a message that calls it a defect in the tool. The exit code is still `2`. `@variance-authority/playwright` exports `unserved`, which makes this error for both collectors.
+
 ## 0.42.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
