@@ -3,7 +3,7 @@
 [Variance Authority](README.md) records which code your tests run, and compares
 screenshots of your screens. It is a command-line tool with plugins for test
 runners. Its main promise is that every job that runs has a reason to run: when
-a change needs no tests, no test runs, and no test job has to start.
+a change needs no tests, no test runs, and your CI can start no test job.
 
 Here is what you can expect when you add it to a project, small or large, that
 already has tests. The main promise comes first. Each section says what you get,
@@ -15,8 +15,8 @@ requirements that several parts share.
 
 On a pull request, the reason is your change. A test runs because the change
 concerns it. A test job starts because there are tests for it to run. A build
-runs because a file it read has changed. You can ask for the reason, and when
-there is none, the work can be left out.
+runs because a file it read has changed. You can ask for the reason. When there
+is none, a test is left out, and your CI configuration can skip the job.
 
 - **Tests.** Several runners leave out tests by themselves once you
   [set one variable](test-an-edit.md#wrap-once-then-set-one-variable). When your
@@ -33,8 +33,11 @@ there is none, the work can be left out.
 - **The reason.** `variance select --format explain` lists the tests to run and
   how each one is connected to your change. When a change runs the whole suite,
   it names the cause.
-- Your CI configuration does the skipping. You write the step that asks and the
-  condition that skips a job, and the job that asks still runs on every change.
+
+What it needs, and where it stops:
+
+- You write the CI step that asks and the condition that skips a job. The job
+  that asks still runs on every change.
 - When there is not enough information about a build, it runs. That includes a
   build that you have not recorded, or whose recorded run failed.
 - It looks at one job at a time. It does not notice that two jobs compile the
