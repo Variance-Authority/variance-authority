@@ -167,10 +167,10 @@ describe('what a Rust file asks for', () => {
   it('asks for a path among a macro\'s arguments as for one in an expression', () => {
     expect(requested(
       'fn walk() {',
-      '    assert_eq!(tiny::a::a(1), [crate::b::B { held: x.y, z: 1 }], "{}", super::c::<u8>());',
+      '    assert_eq!(tiny::a::a(1), [crate::b::B { held: x.y, z: 1 }], "{}", super::c::<u8>(), tiny /* the crate */ ::f::g);',
       '    write!(out, ::tiny::d::d, <T as tiny::E>::e, Self::f, g);',
       '}',
-    )).toEqual(['tiny::a', 'tiny::a::a', 'super::c', 'crate::b', 'crate::b::B', 'tiny::E']);
+    )).toEqual(['tiny::a', 'tiny::a::a', 'super::c', 'tiny::f', 'tiny::f::g', 'crate::b', 'crate::b::B', 'tiny::E']);
   });
 
   it('starts a path at the name a `use` or an `extern crate` binds, and at the file\'s own module before a crate', () => {
@@ -179,17 +179,6 @@ describe('what a Rust file asks for', () => {
     expect(requested('use std::mem;', 'fn walk() { mem::take(x); }')).toEqual(['std::mem', 'std::mem::take']);
     expect(requested('use log::log;', 'fn walk() { log::info(x); }')).toEqual(['log::log', 'log::info']);
     expect(requested('mod tiny;', 'fn walk() { tiny::a(1); }')).toEqual(['self::tiny', 'self::tiny::a']);
-  });
-
-  it('starts a path in an inline module at what a `use super::*` brings in, unless the module has its own', () => {
-    const inner = (...lines: string[]): string[] => ['mod outer {', '    mod inner {', ...lines, '        fn walk() { tiny::a(1); }', '    }', '}'];
-
-    expect(requested('mod tiny;', ...inner('        use super::super::*;'))).toContain('self::tiny::a');
-    expect(requested('use crate::held::tiny;', ...inner('        use super::super::*;'))).toContain('crate::held::tiny::a');
-    // No glob, or a glob of a module that holds no `tiny`: the crate's.
-    expect(requested('mod tiny;', ...inner())).toContain('tiny::a');
-    expect(requested('mod tiny;', ...inner('        use super::*;'))).toContain('tiny::a');
-    expect(requested('mod tiny;', ...inner('        use super::super::*;', '        mod tiny;'))).toContain('self::outer::inner::tiny::a');
   });
 
   it('reads the items a macro call writes in the inline module they sit in', () => {

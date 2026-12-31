@@ -92,7 +92,7 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(left).toContain('tests/b.rs');
   });
 
-  it('leaves out a test whose own module has the crate\'s name, also where `use super::*` brings it in', async () => {
+  it('leaves out a test whose own module has the crate\'s name', async () => {
     const left = await leftOutAfter({
       ...CRATE,
       'tests/own.rs': [
@@ -104,16 +104,7 @@ describe('variance select over the paths a Rust test names a crate by', () => {
         '    }',
         '}',
         '',
-        'mod inner {',
-        '    use super::*;',
-        '',
-        '    #[test]',
-        '    fn names_its_own() {',
-        '        let got = tiny::a::a(1);',
-        '        assert_eq!(got, 1);',
-        '    }',
-        '}',
-        '',
+        testing('let got = tiny::a::a(1);\n    assert_eq!(got, 1);'),
       ].join('\n'),
     }, 'src/a.rs');
 

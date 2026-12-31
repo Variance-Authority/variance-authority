@@ -32,8 +32,8 @@
 //! `pub use` may hold a name it does not declare, so the walk's answer stands
 //! there, as it does for a `use`; and `tiny::twice!(2)` is asked as a `use`,
 //! since `#[macro_export]` names a macro from a root that does not declare it.
-//! A single name is not asked: which item it
-//! means is scope, and the `use` that brought it in is counted.
+//! A single name is not asked: which item it means is scope, and the `use` that
+//! brought it in is counted.
 //!
 //! `tiny::a::a(1)` starts at the crate `tiny`, and lands when a manifest of the
 //! tree names it. `std::mem::take(x)` and `Vec::new()` are asked the same way,

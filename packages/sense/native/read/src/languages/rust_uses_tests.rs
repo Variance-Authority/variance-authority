@@ -126,6 +126,16 @@ fn a_macro_argument_and_a_macro_of_the_file_are_uses() {
 }
 
 #[test]
+fn a_macro_argument_that_starts_at_a_module_named_as_a_word_of_rust_is_a_use_of_the_module() {
+    let found = uses(concat!(
+        "mod union { pub fn a() -> u32 { 1 } }\n",
+        "fn f() -> bool { matches!(union::a(), 1) }\n",
+        "fn g(x: X) -> bool { matches!(x.union, X::union) }\n",
+    ));
+    assert_eq!(found, vec![one("union", 2)]);
+}
+
+#[test]
 fn a_name_a_top_level_use_imports_is_used_at_any_depth_and_a_parameter_of_its_name_shadows_it() {
     let found = uses(concat!(
         "use crate::language::read_file;\n",

@@ -9,6 +9,8 @@
 //! It also says whether an outside name is a crate of the repository: `tiny` in
 //! `tiny::a::a(1)` and `std` in `std::mem::take(x)` read alike here.
 
+// compass: variance-authority.reach.source-scan
+
 use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
@@ -17,12 +19,11 @@ use super::{line_of, named_children, preorder, text_of, RustKind};
 
 /// What a block of items can start a path with: the inline modules it sits
 /// inside, the modules it declares, and the path each name its `use` and
-/// `extern crate` lines bind stands for. `outer` is the block it is written in.
-pub(super) struct Scope<'a> {
+/// `extern crate` lines bind stands for.
+pub(super) struct Scope {
     prefix: Vec<String>,
     mods: HashSet<String>,
     bound: HashMap<String, Vec<String>>,
-    outer: Option<&'a Scope<'a>>,
 }
 
 /// One path an item is named by: the path from its anchor, the name it takes,
@@ -38,54 +39,37 @@ pub(super) struct Named {
 
 /// What the block's paths can start with besides `crate`, `self`, `super` and
 /// a crate's name: the modules it declares, and the names its `use` and
-/// `extern crate` lines bind. `use super::*` brings in those of the block
-/// around it, and any other glob binds no name a path could start with. `use
+/// `extern crate` lines bind. A glob binds no name a path could start with, so
+/// what `use super::*` brings into an inline module is not known here. `use
 /// log::log;` leaves `log::` the crate's, since what it binds is most often a
 /// macro or a function, which starts no path.
-pub(super) fn scope_of<'a>(children: &[Node], source: &str, prefix: &[String], outer: Option<&'a Scope<'a>>) -> Scope<'a> {
+pub(super) fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
     let written = |node: &Node, field| node.child_by_field_name(field).map(|name| text_of(name, source).to_string());
     let of_kind = |kind| children.iter().filter(move |child| child.rust_kind() == kind);
     let mut scope = Scope {
         prefix: prefix.to_vec(),
         mods: of_kind("mod_item").filter_map(|child| written(child, "name")).collect(),
         bound: HashMap::new(),
-        outer,
     };
-    let uses: Vec<_> = of_kind("use_declaration")
-        .filter_map(|child| child.child_by_field_name("argument"))
-        .flat_map(|argument| used(argument, source, &[]))
-        .collect();
-    for (path, _, _) in uses.iter().filter(|(path, _, glob)| *glob && path[0] == "super") {
-        let from = folded(path, prefix);
-        let around = std::iter::successors(outer, |around| around.outer).find(|around| from[0] == "self" && from[1..] == around.prefix);
-        if let Some(around) = around {
-            scope.bound.extend(around.bound.iter().map(|(name, path)| (name.clone(), path.clone())));
-            scope.bound.extend(around.mods.iter().map(|name| (name.clone(), around.own(std::slice::from_ref(name)))));
-        }
-    }
     let mut bound = Vec::new();
     for child in of_kind("extern_crate_declaration") {
         if let (Some(name), Some(alias)) = (written(child, "name"), written(child, "alias")) {
-            bound.push((alias, Some(vec![if name == "self" { "crate".to_string() } else { name }])));
+            bound.push((alias, vec![if name == "self" { "crate".to_string() } else { name }]));
         }
     }
-    for (path, local, glob) in uses {
+    let uses = of_kind("use_declaration").filter_map(|child| child.child_by_field_name("argument"));
+    for (path, local, glob) in uses.flat_map(|argument| used(argument, source, &[])) {
         if let Some(local) = binding(&path, local, glob) {
-            let full = anchored(&path, &scope).or_else(|| (path[0] != local).then_some(path));
-            bound.push((local, full));
+            if let Some(full) = anchored(&path, &scope).or_else(|| (path[0] != local).then_some(path)) {
+                bound.push((local, full));
+            }
         }
     }
-    // What the block binds itself wins over what a glob brings in.
-    for (name, full) in bound {
-        match full {
-            Some(full) => scope.bound.insert(name, full),
-            None => scope.bound.remove(&name),
-        };
-    }
+    scope.bound.extend(bound);
     scope
 }
 
-impl Scope<'_> {
+impl Scope {
     /// `path`, which starts at a module this block declares, from the file.
     fn own(&self, path: &[String]) -> Vec<String> {
         let mut full = vec!["self".to_string()];
@@ -177,37 +161,51 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
     }
 }
 
-/// The paths among a macro's arguments, as names joined by `::`. One that
-/// starts with `::`, or after a type or a macro variable, is left out, as
-/// [`simple`] leaves it out of an expression. `str`, `default`, `union` and
-/// `gen` are words of Rust's own that a module may take as its name.
+/// The paths among a macro's arguments.
 fn tokens(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
-    let mut path: Vec<Node> = Vec::new();
-    let mut joined = false;
     let mut cursor = node.walk();
-    for token in node.children(&mut cursor) {
-        let kind = token.rust_kind();
-        let name = matches!(kind, "identifier" | "crate" | "self" | "super" | "default" | "union" | "gen") || (joined && kind == "primitive_type");
-        if kind != "::" && !(name && joined) {
-            spelled(&mut path, kind == "!", source, scope, found);
+    token_paths(node.children(&mut cursor), |names, call| {
+        // One name alone is no path.
+        if names.len() > 1 {
+            let path = names.iter().map(|name| text_of(*name, source).to_string()).collect();
+            named(path, line_of(names[0]), call, scope, found);
         }
-        // A name after a `::` that no name came before starts no path.
-        if name && (!joined || !path.is_empty()) {
-            path.push(token);
-        }
-        joined = kind == "::";
-    }
-    spelled(&mut path, false, source, scope, found);
+    });
 }
 
-/// The path `held` spells, read and let go of; one name alone is no path.
-/// `call` is whether a `!` follows it, which calls it as a macro.
-fn spelled(held: &mut Vec<Node>, call: bool, source: &str, scope: &Scope, found: &mut Vec<Named>) {
-    if held.len() > 1 {
-        let path = held.iter().map(|name| text_of(*name, source).to_string()).collect();
-        named(path, line_of(held[0]), call, scope, found);
+/// The one reading of a macro's arguments, which are tokens and not a tree:
+/// each run of names joined by `::`, a single name included, with whether a
+/// `!` after it calls it as a macro. A tree nested among them is given alone,
+/// for the caller to enter. A name after `.` is a field, and one after a `::`
+/// that no name came before is the tail of a type, a macro variable or a
+/// leading `::`, which [`simple`] leaves out of an expression too. `str`,
+/// `default`, `union` and `gen` are words of Rust's own that a module may take
+/// as its name.
+pub(super) fn token_paths<'a>(tokens: impl Iterator<Item = Node<'a>>, mut read: impl FnMut(&[Node<'a>], bool)) {
+    let mut held: Vec<Node> = Vec::new();
+    let mut before = "";
+    for token in tokens {
+        let kind = token.rust_kind();
+        if matches!(kind, "line_comment" | "block_comment") {
+            continue;
+        }
+        let joined = before == "::";
+        let name = matches!(kind, "identifier" | "crate" | "self" | "super" | "default" | "union" | "gen") || (joined && kind == "primitive_type");
+        if kind != "::" && !(name && joined) && !held.is_empty() {
+            read(&held, kind == "!");
+            held.clear();
+        }
+        if name && if joined { !held.is_empty() } else { before != "." } {
+            held.push(token);
+        }
+        if matches!(kind, "token_tree" | "token_repetition") {
+            read(&[token], false);
+        }
+        before = kind;
     }
-    held.clear();
+    if !held.is_empty() {
+        read(&held, false);
+    }
 }
 
 /// Every prefix of a path past its anchor, each as the item it would name:
