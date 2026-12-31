@@ -2,7 +2,7 @@ import { arrivalReason, type Diagnostic } from '@variance-authority/core/format'
 import { deferredIn, describeDeferred, isLoading } from './deferred.js';
 import { overlaysIn } from './overlay.js';
 import { provenanceReader } from './provenance.js';
-import { angularDebug, applicationAround, holdsApplication, isRendered } from './runtime.js';
+import { angularDebug, applicationAround, applicationsIn, isRendered } from './runtime.js';
 import { treeOf } from './tree.js';
 
 /**
@@ -68,7 +68,7 @@ function isAngular(root: Element): boolean {
 
 /** Whether the markup says Angular wrote it, which a server's does before Angular starts. */
 function isMarked(root: Element): boolean {
-  return applicationAround(root) !== null || holdsApplication(root);
+  return applicationAround(root) !== null || applicationsIn(root).length > 0;
 }
 
 function hasRendered(root: Element): boolean {
@@ -76,9 +76,14 @@ function hasRendered(root: Element): boolean {
   return [root, ...(around === null ? [] : [around]), ...root.querySelectorAll('*')].some(isRendered);
 }
 
-/** Angular is on the page and has not rendered the subject yet. */
+/**
+ * Angular may still be about to render the subject. Having rendered elsewhere on
+ * the page is no sign of it: that application has started, and its polling would
+ * hold a subject it has no part in.
+ */
 function isStarting(root: Element): boolean {
-  return (angularDebug() !== undefined || isMarked(root)) && !hasRendered(root);
+  if (hasRendered(root)) return false;
+  return isMarked(root) || (angularDebug() !== undefined && !applicationsIn(root.ownerDocument).some(isRendered));
 }
 
 /** Why a page Angular rendered names no component, said once for the page. */

@@ -159,6 +159,18 @@ describe.skipIf(!BROWSER_AVAILABLE)('an Angular page in development', () => {
     }
   }, 60_000);
 
+  it('reads a dialog a service opened with its own application, when the page holds two', async () => {
+    const shop = await recorded('/shop-and-chat', { roots: ['app-root'] });
+    const refused = await capture('/shop-and-chat', { roots: ['app-chat'] });
+    const chat = await recorded('/shop-and-chat', { roots: ['app-chat'], loading: ['route:page'] });
+
+    expect(origin(shop, 'opened-by-a-service')).toMatchObject({ createdBy: 'HelpDialog' });
+    expect(saying(shop, 'Connecting')).toBeUndefined();
+    expect(refused).toMatchObject({ ok: false, because: expect.stringMatching(/@defer.*ChatDialog/s) });
+    expect(origin(chat, 'Connecting')).toMatchObject({ createdBy: 'ChatDialog' });
+    expect(saying(chat, 'opened-by-a-service')).toBeUndefined();
+  }, 60_000);
+
   it('reads an element a component moved out of the page with the subject that holds the component', async () => {
     const menu = await recorded('/shop', { roots: ['#navigation'] });
     const products = await recorded('/shop', { roots: ['#products'] });

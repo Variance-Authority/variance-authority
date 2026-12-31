@@ -24,12 +24,20 @@ class Unrecorded {
 }
 
 type FakeView = unknown[];
+/** The application every view belongs to unless it names another. */
+const APPLICATION = { changeDetectionScheduler: {} };
 /** A view: what it hangs from, the component it renders and the component whose template it was written in. */
-function view({ host = null, parent = null, component }: { host?: unknown; parent?: unknown; component?: object }): FakeView {
+function view({
+  host = null,
+  parent = null,
+  component,
+  application = APPLICATION,
+}: { host?: unknown; parent?: unknown; component?: object; application?: object } = {}): FakeView {
   const slots: FakeView = [];
   slots[0] = host;
   slots[3] = parent;
   slots[8] = component;
+  slots[10] = application;
   slots[15] = slots;
   return slots;
 }
@@ -166,6 +174,41 @@ describe('an overlay', () => {
   });
 });
 
+describe('a dialog a service opened on a page with two applications', () => {
+  /** What every view of one application carries: the record of the application that rendered it. */
+  const application = () => ({ changeDetectionScheduler: {} });
+  function twoApplications() {
+    const [store, chat] = [application(), application()];
+    document.body.innerHTML =
+      '<app-store ng-version="22.0.0"></app-store><app-chat ng-version="22.0.0"></app-chat><app-dialog><!--container--></app-dialog>';
+    rendered('app-store', view({ application: store }));
+    rendered('app-chat', view({ application: chat }));
+    const opened = view({ application: { ...chat } });
+    const dialog = rendered('app-dialog', opened);
+    Object.assign(dialog.firstChild!, { __ngContext__: { lView: opened } });
+    publish();
+    return dialog;
+  }
+
+  it('is captured with the application that opened it, and not with the other', () => {
+    const dialog = twoApplications();
+    const { portalsOf } = angularAdapter().readers();
+
+    expect(portalsOf?.(document.querySelector('app-chat')!)).toEqual([dialog]);
+    expect(portalsOf?.(document.querySelector('app-store')!)).toEqual([]);
+  });
+
+  it('holds back only the application that opened it while its @defer block loads', () => {
+    twoApplications();
+    blocks = [{ state: 'loading', triggers: ['on idle'] }];
+    const pending = (selector: string) =>
+      angularAdapter().settled(document.querySelector(selector)!, request).pending;
+
+    expect(pending('app-chat')).toBe(true);
+    expect(pending('app-store')).toBe(false);
+  });
+});
+
 describe('an overlay placed inside another', () => {
   it('is answered once, with the one that holds it', () => {
     const { cardView } = shop();
@@ -291,6 +334,19 @@ describe('a page', () => {
 
     expect(present).toEqual([true, true]);
     expect(mounted.diagnostics.map(({ code }) => code)).toEqual([]);
+  });
+
+  it('that has rendered elsewhere on the page is asked only about scripts, since it is not starting in the subject', async () => {
+    shop();
+    const asked: string[] = [];
+    const outstanding = async (of: 'any' | 'script') => {
+      asked.push(of);
+      return false;
+    };
+    const mounting = await angularAdapter().mounted(document.querySelector('p')!, { ...request, outstanding });
+
+    expect(asked).toEqual(['script']);
+    expect(mounting.present).toBe(false);
   });
 
   it('is waited for while a route is on its way, and only for scripts once it has rendered', async () => {

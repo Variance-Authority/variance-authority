@@ -30,6 +30,7 @@ yarn vitest run --config vitest.chromium.config.mts cases/angular-case/src/angul
 - A menu placed at the end of the document is read with the part of the page
   that opened it and not with its neighbour. A dialog that a service opened,
   and what opens from inside it, are read with a part that holds the application.
+  When the page holds two, that is the application it was opened in.
 - A page whose `@defer` block is loading is refused, naming the block. It is
   recorded when loading is what was declared, and refused when it was declared
   and the page has finished. A block that waits for the visitor is finished.
@@ -38,6 +39,5 @@ yarn vitest run --config vitest.chromium.config.mts cases/angular-case/src/angul
 
 ## What it does not test
 
-Server rendering and hydration, more than one application on a page, and Angular
-beside React. The compiler is run directly, so the Angular CLI's own build is
+Server rendering and hydration, and Angular beside React. The compiler is run directly, so the Angular CLI's own build is
 not covered.

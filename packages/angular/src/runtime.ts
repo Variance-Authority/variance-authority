@@ -48,6 +48,7 @@ const HOST = 0;
 const TYPE = 1;
 const PARENT = 3;
 const CONTEXT = 8;
+const ENVIRONMENT = 10;
 const DECLARATION_COMPONENT_VIEW = 15;
 
 /** `window.ng`, or `undefined` where Angular published nothing, as in production. */
@@ -68,9 +69,17 @@ export function applicationAround(element: Element): Element | null {
   return element.closest('[ng-version]');
 }
 
-/** Whether an application's root element is this one or inside it. */
-export function holdsApplication(element: Element): boolean {
-  return element.matches('[ng-version]') || element.querySelector('[ng-version]') !== null;
+/** The root elements of the applications inside a node. One that is itself a root is answered by `applicationAround`. */
+export function applicationsIn(scope: ParentNode): Element[] {
+  return [...scope.querySelectorAll('[ng-version]')];
+}
+
+/**
+ * What tells one application's views from another's: its scheduler, of which
+ * every application has one and which each view it renders carries.
+ */
+export function applicationOf(view: View | undefined): unknown {
+  return (view?.[ENVIRONMENT] as { readonly changeDetectionScheduler?: unknown } | undefined)?.changeDetectionScheduler;
 }
 
 /** The class of a component, or `undefined` for a value that is not one. */

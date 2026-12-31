@@ -90,8 +90,8 @@ It is read under Angular 20, 21 and 22.
   blocks cannot be read, so one that is still loading is recorded as it
   stands. Name a `ready` selector for such a page.
 - **An overlay opened by a service names no opener.** It is captured with a part
-  of the page that contains the application's root element, and with no smaller
-  part.
+  of the page that contains the root element of the application it was opened in,
+  and with no smaller part.
 - **A block that waits for the visitor is a finished page.** `on interaction`,
   `on hover`, `on viewport` and `when` do not hold a capture. `on idle`,
   `on immediate` and `on timer` do, because they fire on their own.

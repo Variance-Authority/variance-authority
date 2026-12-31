@@ -1,4 +1,4 @@
-import { applicationAround, holdsApplication } from './runtime.js';
+import { applicationAround, applicationOf, applicationsIn } from './runtime.js';
 import { entriesOf, type Tree } from './tree.js';
 
 /**
@@ -7,7 +7,8 @@ import { entriesOf, type Tree } from './tree.js';
  * container it was placed in.
  *
  * An overlay that a service opened names no opener. It belongs to the
- * application, so it is answered for a subject that holds the application's root.
+ * application that rendered it, so it is answered for a subject that holds that
+ * application's root, and not for one that holds another's.
  */
 export function overlaysIn(tree: Tree, root: Element): Element[] {
   const holds = holdingOf(tree, root);
@@ -22,8 +23,9 @@ export function overlaysIn(tree: Tree, root: Element): Element[] {
 
 /** Tells whether a node belongs to the subject, wherever in the document it was placed. */
 export function holdingOf(tree: Tree, root: Element): (node: Node) => boolean {
-  const holdsTheApplication = holdsApplication(root);
-  return (node) => openedUnder(tree, root, node) ?? holdsTheApplication;
+  const roots = applicationAround(root) === root ? [root, ...applicationsIn(root)] : applicationsIn(root);
+  const held = new Set(roots.map((application) => applicationOf(tree.viewOf(application))));
+  return (node) => openedUnder(tree, root, node) ?? held.has(applicationOf(tree.viewOf(node)));
 }
 
 /**
