@@ -1170,6 +1170,15 @@ Against base/coverage.bin at 3f9e21c07a44: 1 lost, 1 hidden, 2 gained.
 src/checkout/total.test.ts now enters formatTotal in src/checkout/format.ts (2 regions), and no longer enters applyDiscount in src/checkout/total.ts (1 region).
 ```
 
+With `--format json`, each region that moved carries `edited`: whether the diff
+touches the function it sits in. A region that lost its cases with
+`edited: false` lost them to a change elsewhere, such as a caller that stopped
+calling it. A changed line that opens or closes a nested function, such as
+`xs.map((x) => {`, counts as an edit of the nested one. The function around it
+then carries no `edited`, because the line may be its edit too. Nor
+does any region of a file git names as changed without showing its lines, such
+as one marked `-diff` in `.gitattributes`.
+
 A region is matched across the two through git's diff from the base's commit to
 your working tree: the diff carries each region at the base to the lines it
 stands on now, so a function your change moved down the file is still the same
@@ -1659,7 +1668,7 @@ coverage at 7556a03a against each suite's base — 4,812 regions (4,790 at the b
     checkout  e2e     3,900  81.0%  +51 newly run · −2 no longer run · +19 run in 22 added regions  over this text; ran in any text 3,832 → 3,900 (80.0% → 81.0%): 0 over an older text
     stories   visual  718    14.9%  −716 no longer run · −3 no longer run after a case stopped      over this text; ran in any text 1,437 → 718 (30.0% → 14.9%): 0 over an older text
     unit      unit    3,352  69.7%  +4 newly run · −9 no longer run · +4 run in 22 added regions    over this text; ran in any text 3,353 → 3,352 (70.0% → 69.7%): 0 over an older text
-  stories: src/checkout.stories.tsx no longer runs 212 functions in 9 files (716 regions) at the base
+  stories: src/checkout.stories.tsx no longer runs Checkout, Basket, Address, Payment in src/checkout/checkout.tsx and 208 more functions (716 regions) at the base
   unit: src/checkout/total.test.ts no longer runs total in src/checkout/total.ts (3 regions) at the base
 ```
 

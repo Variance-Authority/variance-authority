@@ -104,3 +104,15 @@ describe('an older record of a region the edit left two of', () => {
       ['early', 'late'].flatMap((name) => ['e2e', 'integration'].map((suite) => [file, name, suite]))));
   });
 });
+
+describe('two callbacks of one name', () => {
+  it('marks touched only the branches of the callback the change is in', () => {
+    const branch = (startLine: number, occurrence: number): CoveringRegion =>
+      ({ ...callback(startLine, startLine, []), kind: 'branch', address: `panel/when.arg0\0if#0/then\0${occurrence}` });
+    const area = growArea([reading('unit', [callback(5, 8, [draws]), branch(6, 1), callback(10, 13, [draws], 2), branch(11, 2)], {
+      touched: new Map([[FILE, [{ start: 7, end: 7 }]]]),
+    })], { packages, limit: 3 });
+
+    expect(area.unguarded.map((region) => [region.startLine, region.role]).sort()).toEqual([[6, 'touched'], [11, 'area']].sort());
+  });
+});

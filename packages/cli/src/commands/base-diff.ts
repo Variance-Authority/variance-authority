@@ -12,7 +12,7 @@
 import { execFile } from 'node:child_process';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { hunksByFile, type Hunk } from '@variance-authority/sense/change';
+import { changeReadOf, type Hunk } from '@variance-authority/sense/change';
 import { diffNames, GIT_PLAIN } from '@variance-authority/sense/checkout';
 import { OperatorError } from '../exit.js';
 import { diffSince, topLevel } from './since.js';
@@ -56,6 +56,7 @@ export async function requireCommit(at: string, repository: string, name: string
 /**
  * The diff by file from `at`, the commit the base `base` names was recorded at,
  * to the tree at `root`, with that commit and the checkout it was diffed in.
+ * A file git names as changed without showing its lines is held with no hunks.
  * `base` opens each refusal, as a sentence's subject; `unnamed`, when given,
  * says why a base of that kind can name no commit.
  */
@@ -74,7 +75,8 @@ export async function diffFromBase(
   await requireCommit(at, repository, base.name);
   const diff = await diffSince(at, [], at, { cwd: root });
   if (diff === undefined) throw new OperatorError(unreadDiff(base.name, at), { kind: 'undiffed' });
-  return { commit: at, diff: hunksByFile(diff) };
+  const { lines, hunks } = changeReadOf(diff);
+  return { commit: at, diff: new Map([...[...lines.keys()].map((file) => [file, []] as const), ...hunks]) };
 }
 
 /**
