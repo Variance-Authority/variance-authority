@@ -77,8 +77,12 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, pref
     let modules = &reexports.modules;
     if spelled_path(request) {
         trail.files.push(from.to_owned());
-        let at = spelled_file(from, request, &modules.spelled);
-        return at.filter(|at| at != from && world.has(at)).into_iter().collect();
+        let Some(at) = spelled_file(from, request, &modules.spelled).filter(|at| at != from) else { return Vec::new() };
+        if world.has(&at) {
+            return vec![at];
+        }
+        trail.missed = Some(at);
+        return Vec::new();
     }
     let Some(Walk { place, holder, left, last }) = walk(world, modules, from, request, trail) else { return Vec::new() };
     let (mut beside, mut first) = (None, false);

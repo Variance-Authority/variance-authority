@@ -197,6 +197,7 @@ impl<'a> World<'a> {
                 let mut trail = crate::rust_modules::Trail::default();
                 let landed = crate::resolve_rust::resolve(self, from, request, item, prefix, &mut trail);
                 listed.extend(crate::rust_witness::keys(&trail));
+                tried.extend(trail.missed);
                 landed
             }
             Language::Swift => crate::resolve_swift::resolve(self, from, request),

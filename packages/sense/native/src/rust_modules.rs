@@ -35,12 +35,13 @@ pub(crate) fn sources<'a>(world: &World<'a>) -> Sources<'a> {
     Sources { files: below(|path| path.ends_with(".rs")), manifests: below(|path| basename(path) == "Cargo.toml") }
 }
 
-/// What a path was answered from: the files it went through, and the crate it
-/// named, found or not.
+/// What a path was answered from: the files it went through, the crate it
+/// named, found or not, and a `#[path]` target the tree does not hold.
 #[derive(Default)]
 pub(crate) struct Trail {
     pub files: Vec<String>,
     pub crates: Vec<String>,
+    pub missed: Option<String>,
 }
 
 /// The name a `mod` line takes its file whole under: `NAMESPACE_NAME` in `read.ts`.
@@ -95,9 +96,7 @@ impl Index {
 
     /// The file the crate `name` starts at, where the tree holds one.
     pub(crate) fn crate_root(&self, world: &World, name: &str) -> Option<String> {
-        let directory = self.crates.get(name)?;
-        let source = if directory.is_empty() { SOURCE.to_owned() } else { format!("{directory}/{SOURCE}") };
-        ROOTS.iter().map(|root| format!("{source}/{root}")).find(|path| world.has(path))
+        root_under(world, self.crates.get(name)?)
     }
 
     /// The module tree alone.
@@ -402,10 +401,16 @@ fn normalize(path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// The file a crate in `directory` starts at, where the tree holds one.
+pub(crate) fn root_under(world: &World, directory: &str) -> Option<String> {
+    let source = if directory.is_empty() { SOURCE.to_owned() } else { format!("{directory}/{SOURCE}") };
+    ROOTS.iter().map(|root| format!("{source}/{root}")).find(|path| world.has(path))
+}
+
 /// Every Cargo manifest's directory, by the crate name a `use` spells: the
 /// `[package]` name when the manifest can be read, its directory's otherwise,
 /// a hyphen an underscore either way.
-fn crates(world: &World, manifests: &[&str]) -> HashMap<String, String> {
+pub(crate) fn crates(world: &World, manifests: &[&str]) -> HashMap<String, String> {
     let named: Vec<(String, &str)> = manifests
         .par_iter()
         .map(|path| {

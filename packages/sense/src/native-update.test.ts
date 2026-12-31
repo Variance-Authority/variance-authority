@@ -265,6 +265,9 @@ describe('the native warm update', () => {
       'tool/tests/run.rs': 'fn all() { tool::run(); }\n',
       'bare/Cargo.toml': '[package]\nname = "bare"\nversion = "0.0.0"\n',
       'bare/tests/run.rs': 'fn all() { bare::run(); }\n',
+      'pair/Cargo.toml': '[package]\nname = "pair"\nversion = "0.0.0"\n',
+      'pair/src/lib.rs': '#[cfg(windows)]\n#[path = "windows/mod.rs"]\nmod imp;\n#[cfg(unix)]\n#[path = "unix/mod.rs"]\nmod imp;\n',
+      'pair/src/unix/mod.rs': 'pub fn go() -> i32 { 1 }\n',
       'twin/src/lib.rs': 'pub mod add;\n',
       'twin/src/add.rs': 'pub fn add() -> i32 { 1 }\n',
     };
@@ -277,7 +280,7 @@ describe('the native warm update', () => {
 
     afterEach(() => {
       git('checkout', '--', '.');
-      git('clean', '--quiet', '--force', 'tiny', 'tool', 'bare', 'twin');
+      git('clean', '--quiet', '--force', '-d', 'tiny', 'tool', 'bare', 'pair', 'twin');
     });
 
     it.each([
@@ -286,6 +289,7 @@ describe('the native warm update', () => {
       ['a mod line is added', 'tiny/src/b.rs', 'pub mod nested;\npub fn moved() -> i32 { 3 }\n'],
       ['a pub use line is added', 'tiny/src/lib.rs', 'pub mod add;\npub mod b;\npub mod later;\npub use b::moved;\n'],
       ['a declared module gets its file', 'tiny/src/later.rs', 'pub fn soon() -> i32 { 5 }\n'],
+      ['a module written once per platform gets its second file', 'pair/src/windows/mod.rs', 'pub fn go() -> i32 { 2 }\n'],
       ['a binary crate gets a library root', 'tool/src/lib.rs', 'pub fn run() {}\n'],
       ['a crate gets its first root', 'bare/src/lib.rs', 'pub fn run() {}\n'],
       ['a crate is renamed', 'tiny/Cargo.toml', '[package]\nname = "renamed"\nversion = "0.0.0"\n'],
