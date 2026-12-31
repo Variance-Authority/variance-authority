@@ -130,12 +130,13 @@ button from the two that did not change without a selector.
 [From a pixel to a line](attribution.md) owns how each hop is made.
 
 The pull request hears the largest cause first. `variance comment` writes a
-comment that leads with it and its line, and shows the change image under it;
-the comment counts every other region, the button and the rules included, in
-one collateral line under its causes:
+comment that leads with it and its line, and shows the change image under it.
+Under the fold it lists each cause that has a changed region, with its line: the
+button and the rules too, and not `Plans`, which has none. It counts any region
+that is not a cause in one collateral line:
 
 ```text
-Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`
+Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`, and 2 more cause(s)
 ```
 
 The example's [`comment.md`](../examples/visual-review-case/artifacts/comment.md)

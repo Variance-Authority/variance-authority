@@ -66,6 +66,20 @@ describe('the elements a cause added or removed', () => {
     expect(body).toContain('`Profile: heading "Your profile" removed` and 1 other element');
   });
 
+  it('puts each under its own cause when one subject has several, and the rest under the first', () => {
+    const both = changed(
+      'a',
+      entry('Button', 'Save', 'button'),
+      entry('Profile', 'Your profile'),
+      entry('Footer', 'Contact'),
+    );
+    const button = { ...both.regions[0]!, component: 'Button', pixels: 20 };
+    const body = comment({ ...both, regions: [...both.regions, button] });
+
+    expect(body).toContain('`Profile: heading "Your profile" removed` and 1 other element');
+    expect(body).toContain('    `Button: button "Save" removed`\n');
+  });
+
   it('counts two whose long names differ only after the cut as two', () => {
     const long = 'word '.repeat(30);
     const body = comment(changed('a', entry('Profile', `${long}one`)), changed('b', entry('Profile', `${long}two`)));
