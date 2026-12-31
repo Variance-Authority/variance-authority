@@ -10,13 +10,12 @@
 //! work was split. JavaScript turns the columns into the published shapes.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 
 use napi::bindgen_prelude::{Buffer, Float64Array, Uint32Array, Uint8Array};
 use napi_derive::napi;
 use rayon::prelude::*;
 
-use crate::distill_own::{causes_of, Cause, DistillGraph, FileGraph, Scratch};
+use crate::distill_own::{causes_of, Cause, DistillGraph, FileGraph, Scratch, Scratches};
 use crate::distill_pairs::{DistillCheckout, DistillPair, Packages, Pairs};
 use crate::distill_read::{Names, Paths, Record};
 use crate::distill_cases::DistillPlaces;
@@ -188,15 +187,12 @@ impl DistillRecords {
         let graph = graph.as_ref();
         let packages = checkout.filter(|_| graph.is_some()).map(|at| Packages::read(&at.root, &at.index, paths));
         let packages = packages.as_ref();
-        // One scratch per worker thread, taken by the thread that runs the reading: never contended.
-        let scratches: Vec<Mutex<Option<Scratch>>> = (0..rayon::current_num_threads().max(1)).map(|_| Mutex::new(None)).collect();
+        let scratches = Scratches::new(size);
         let read: Vec<(Reading, Vec<Load>)> = work
             .par_iter()
             .with_min_len(16)
             .map(|(record, file)| {
-                let slot = rayon::current_thread_index().unwrap_or(0) % scratches.len();
-                let mut scratch = scratches[slot].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                let reading = read(&records[*record as usize], paths, *file, graph, packages, scratch.get_or_insert_with(|| Scratch::new(size)))?;
+                let reading = scratches.with(|scratch| read(&records[*record as usize], paths, *file, graph, packages, scratch))?;
                 let loads = loads_of(&reading, graph.is_some());
                 // A scope keeps a reading's summary; only one test file read alone lists its modules.
                 Ok((Reading { modules: Vec::new(), ..reading }, loads))

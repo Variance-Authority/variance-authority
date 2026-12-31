@@ -25,7 +25,6 @@ import { keepsCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { asOperator } from '../as-operator.js';
-import { NAMED_IMPORTS } from './coverage-deferrable-imports-text.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
@@ -38,6 +37,9 @@ import type { textOver } from './coverage-over-text.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
 import { nothingRecorded } from './suite-record.js';
+
+/** How many imports `--deferrable-imports` names, in every format: only the largest are worth a change. */
+const NAMED_IMPORTS = 20;
 
 /** One suite's record and its base, or why it has neither. */
 export interface CoverageSuite {
@@ -273,7 +275,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(request.moduleState === true ? { moduleState: moduleState(request.root, now, cuts) } : {}),
     ...(request.deferrableImports === true ? {
       deferrableImports: deferrableImports(request.root, {
-        records: await Promise.all(records.map((record) => readFile(record))), relations: graph!, harness, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
+        records: await Promise.all(records.map(async (file) => ({ record: await readFile(file), harness: harnessOf([file]) }))),
+        relations: graph!, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
       }),
     } : {}),
     ...(request.bridges === true ? { bridges: await coverageBridges(request.root, recordings, graph!, scope) } : {}),

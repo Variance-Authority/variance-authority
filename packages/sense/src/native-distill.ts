@@ -137,7 +137,7 @@ export interface NativeDistillRecords {
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;
   places(file: string, importer: string, lines: number[]): NativeDistillPlaces;
-  brings(graph: NativeDistillGraph, beside: string[]): NativeDistillBrings;
+  brings(graph: NativeDistillGraph, beside: string[][]): NativeDistillBrings;
 }
 
 /** One group of a file's unentered modules under its cause; `kind` as a scope's, and both names empty for the shared and the unseen. */

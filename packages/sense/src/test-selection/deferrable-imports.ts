@@ -4,9 +4,9 @@
  * in: `variance coverage --deferrable-imports`.
  *
  * A static import runs its target as the importer loads, whatever uses it. One
- * that some function uses can move into that function; one the top level uses
- * is held there by the line that uses it, `memo(Chart)` or a route table, and
- * stays until that line is deferred too. The record sizes the import by what
+ * the top level uses is held there by the line that uses it, `memo(Chart)` or a
+ * route table, and cannot be lazy until that line is deferred too. One a
+ * function uses is left out: whether that function runs is another question. The record sizes the import by what
  * it alone brings into a test file, and the importer's text names the line.
  */
 
@@ -41,14 +41,15 @@ export interface DeferrableImports {
 }
 
 export interface DeferrableAsk {
-  /** Coverage records, each with its case index. */
-  readonly records: readonly Uint8Array[];
+  /**
+   * Coverage records, each with its case index and the files every test of it
+   * rests on: what those load runs without any import a test file makes.
+   */
+  readonly records: readonly { readonly record: Uint8Array; readonly harness: readonly string[] }[];
   /** The import graph of the checkout. */
   readonly relations: Relations;
   /** Only the imports of these files are named. Absent: every file's that is not a test file. */
   readonly scope?: ReadonlySet<string>;
-  /** The files every test rests on. What they load runs without any import a test file makes. */
-  readonly harness: readonly string[];
   /** How many imports to name. */
   readonly limit: number;
 }
@@ -57,8 +58,8 @@ export interface DeferrableAsk {
 const PAGE = 64;
 
 /** The largest imports of the records' modules that only the top level of their file uses. */
-export function deferrableImports(root: string, { records, relations, scope, harness, limit }: DeferrableAsk): DeferrableImports {
-  const brings = readDistillRecords(records).brings(relations, harness);
+export function deferrableImports(root: string, { records, relations, scope, limit }: DeferrableAsk): DeferrableImports {
+  const brings = readDistillRecords(records.map(({ record }) => record)).brings(relations, records.map(({ harness }) => harness));
   const imports: DeferrableImport[] = [];
   const unread = new Map<string, string>();
   const read = new Map<string, FileReferences | undefined>();
@@ -74,7 +75,7 @@ export function deferrableImports(root: string, { records, relations, scope, har
       }
       const uses = found.references.filter((reference) => reference.file === imported);
       if (uses.length === 0 || uses.some(({ load }) => !load)) continue;
-      // Loaded for its effect, or handed to whoever imports this file: no line here holds it.
+      // Loaded for its effect, or handed to whoever imports this file: no line here holds it. `distill` gives each a kind of its own, as it answers for every import.
       if (found.passed.includes(imported) || found.effects.includes(imported)) continue;
       if (imports.length === limit) return { imports, more: true, unread: unreadFiles(unread) };
       imports.push({ file, imported, uses: uses.map(({ name, line }) => ({ name, line })), lines, modules, testFiles: files });

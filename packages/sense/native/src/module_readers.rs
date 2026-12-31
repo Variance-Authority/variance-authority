@@ -52,6 +52,8 @@ enum Where {
 
 struct Read {
     name: String,
+    /// Where it is written, as an offset into the text.
+    start: u32,
     line: u32,
     at: Where,
     into: Option<String>,

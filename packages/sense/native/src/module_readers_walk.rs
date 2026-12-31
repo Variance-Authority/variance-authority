@@ -97,7 +97,7 @@ impl Walker<'_> {
         let converted = self.converting && !self.in_function && !self.in_fields;
         let nested = self.in_function || self.in_fields;
         let line = self.lines.at(offset);
-        self.reading.reads.push(Read { name: name.to_string(), line, at, into, converted, nested });
+        self.reading.reads.push(Read { name: name.to_string(), start: offset, line, at, into, converted, nested });
     }
 
     fn export_as(&mut self, local: &str, name: &str) {

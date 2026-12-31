@@ -19,6 +19,8 @@
 //! hold is kept, because the record cannot say it was not loaded; keeping it can
 //! only turn an owned load into a shared one, never the reverse.
 
+use std::sync::Mutex;
+
 use napi_derive::napi;
 
 use crate::distill_pairs::Packages;
@@ -151,6 +153,24 @@ pub(crate) struct Scratch {
     importer: Vec<u32>,
     /// Whether some way stays in the importer's package, and the package the others enter first.
     enters: Vec<(bool, u32)>,
+}
+
+/// One scratch per worker thread, taken by the thread that runs the reading: never contended.
+pub(crate) struct Scratches {
+    paths: usize,
+    held: Vec<Mutex<Option<Scratch>>>,
+}
+
+impl Scratches {
+    pub fn new(paths: usize) -> Scratches {
+        Scratches { paths, held: (0..rayon::current_num_threads().max(1)).map(|_| Mutex::new(None)).collect() }
+    }
+
+    pub fn with<T>(&self, run: impl FnOnce(&mut Scratch) -> T) -> T {
+        let slot = rayon::current_thread_index().unwrap_or(0) % self.held.len();
+        let mut scratch = self.held[slot].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        run(scratch.get_or_insert_with(|| Scratch::new(self.paths)))
+    }
 }
 
 impl Scratch {

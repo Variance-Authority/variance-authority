@@ -8,14 +8,13 @@
 //! reference inside a function runs when the function is called; any other
 //! runs when the file loads.
 //!
-//! For an import, shadowing is not resolved, so a parameter named like one
-//! counts as a reference to it; that charges an import more, never less. What
-//! the file itself declares is followed by scope.
+//! A name is followed by scope: a parameter named like an import is not a
+//! reference to it.
 
 use std::collections::{BTreeSet, HashSet};
 
 use napi_derive::napi;
-use oxc_ast::ast::{Expression, JSXMemberExpressionObject, PropertyKey};
+use oxc_ast::ast::{Expression, JSXMemberExpressionObject, Program, PropertyKey};
 use oxc_ast::AstKind;
 use oxc_semantic::{NodeId, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
@@ -62,10 +61,22 @@ pub struct ModuleReferences {
     pub untraced: bool,
 }
 
-fn references_in(reading: &Reading) -> ModuleReferences {
+/// Where the text reads a name that some function, block or catch binds for itself, whatever the module imports.
+fn bound_within(program: &Program) -> HashSet<u32> {
+    let semantic = SemanticBuilder::new().with_build_nodes(true).build(program).semantic;
+    let scoping = semantic.scoping();
+    semantic.nodes().iter().filter_map(|node| {
+        let AstKind::IdentifierReference(it) = node.kind() else { return None };
+        let symbol = scoping.get_reference(it.reference_id.get()?).symbol_id()?;
+        (scoping.symbol_scope_id(symbol) != scoping.root_scope_id()).then_some(it.span.start)
+    }).collect()
+}
+
+/// `bound` holds the places whose name is not the module's own.
+fn references_in(reading: &Reading, bound: &HashSet<u32>) -> ModuleReferences {
     let value = |local: &str| reading.imports.iter().find(|it| it.local == local);
     let mut references = BTreeSet::new();
-    for read in &reading.reads {
+    for read in reading.reads.iter().filter(|read| !bound.contains(&read.start)) {
         let taken = match read.name.split_once('.') {
             Some((namespace, member)) => value(namespace).map(|it| (it, member.to_string())),
             None => value(&read.name).map(|it| (it, it.imported.clone())),
@@ -97,7 +108,7 @@ fn references_in(reading: &Reading) -> ModuleReferences {
 pub fn module_references(file: String, text: String) -> Option<ModuleReferences> {
     let allocator = oxc_allocator::Allocator::default();
     let program = crate::module_shape::parse(&allocator, &file, &text, true)?;
-    Some(references_in(&reading_of(&program, &Lines::new(&text))))
+    Some(references_in(&reading_of(&program, &Lines::new(&text)), &bound_within(&program)))
 }
 
 /// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use

@@ -10,8 +10,6 @@
 import type { DeferrableImport, DeferrableImports } from '@variance-authority/sense/coverage-count';
 import { cell, grouped, inFiles, notRead, table } from './coverage-summary.js';
 
-/** How many imports an answer names, in every format: only the largest are worth a change. */
-export const NAMED_IMPORTS = 20;
 /** How many uses an import's row names. */
 const NAMED_USES = 5;
 
@@ -19,7 +17,7 @@ const TITLE = 'imports only the top level uses';
 const NOTHING = 'no import was found that only the top level of its file uses and that alone brings code in';
 const SMALLER = 'smaller ones are not named: `--from <dir>` asks about one directory';
 const RUNS = 'a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function';
-const LEFT_OUT = 'not counted: code that another import or a setup file loads too, and installed packages';
+const LEFT_OUT = 'not counted: code that another import or a setup file loads too, and installed packages; an import that adds no code by itself has no row';
 
 export function deferrableImportsLines(answer: DeferrableImports | undefined): readonly string[] {
   if (answer === undefined) return [];

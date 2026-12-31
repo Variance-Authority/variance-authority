@@ -6,15 +6,14 @@
 //! this asks what one import costs. A module two imports bring in is neither's.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
 
 use napi_derive::napi;
 use rayon::prelude::*;
 
 use crate::distill_gather::DistillRecords;
-use crate::distill_own::{walk, way_in, DistillGraph, FileGraph, Scratch};
+use crate::distill_own::{walk, way_in, DistillGraph, FileGraph, Scratch, Scratches};
+use crate::distill_rank::{ranked, Ranked, IMPORT};
 use crate::distill_read::{Names, Record};
-use crate::order::code_unit;
 
 /// One static import and what it alone brings in.
 #[napi(object)]
@@ -60,14 +59,17 @@ type Owned = (u64, u32);
 
 #[napi]
 impl DistillRecords {
-    /// Every static import that alone brings a recorded line into some test file. `beside` names what the
-    /// runner loads next to every test file: what those load no import owns, and neither their own imports nor a
-    /// test file's are named.
-    /// bound: `beside` is the setup files the runner's config names
+    /// Every static import that alone brings a recorded line into some test file. `beside` names, for each
+    /// record, what its runner loads next to every test file: what those load no import owns there. Neither the
+    /// imports written in such a file nor those in a test file are named.
+    /// bound: `beside` is the setup files each runner's config names
     #[napi(catch_unwind)]
-    pub fn brings(&mut self, graph: DistillGraph, beside: Vec<String>) -> napi::Result<DistillBrings> {
+    pub fn brings(&mut self, graph: DistillGraph, beside: Vec<Vec<String>>) -> napi::Result<DistillBrings> {
         let graph = FileGraph::new(&graph, &mut self.paths).map_err(napi::Error::from_reason)?;
-        let beside: Vec<u32> = beside.iter().filter_map(|file| self.paths.id(file)).collect();
+        if beside.len() != self.records.len() {
+            return Err(napi::Error::from_reason(format!("{} records were given {} lists of setup files", self.records.len(), beside.len())));
+        }
+        let beside: Vec<Vec<u32>> = beside.iter().map(|files| files.iter().filter_map(|file| self.paths.id(file)).collect()).collect();
         // A test file two records hold is one test file, read against each.
         let mut work: Vec<(u32, u32)> = self.records.iter().enumerate()
             .flat_map(|(at, record)| record.tests.iter().map(move |file| (*file, at as u32)))
@@ -75,21 +77,16 @@ impl DistillRecords {
         work.sort_unstable();
         work.dedup();
         let work: Vec<&[(u32, u32)]> = work.chunk_by(|a, b| a.0 == b.0).collect();
-        let size = self.paths.len();
         let records = &self.records;
-        // One scratch per worker thread, taken by the thread that runs the reading: never contended.
-        let scratches: Vec<Mutex<Option<Scratch>>> = (0..rayon::current_num_threads().max(1)).map(|_| Mutex::new(None)).collect();
+        let scratches = Scratches::new(self.paths.len());
         // Summed per worker and then together, by maximum and by count: the answer does not depend on how the work was split.
         let brought = work
             .par_iter()
             .with_min_len(16)
             .fold(HashMap::<Edge, (Owned, u32)>::new, |mut sums, held| {
-                let slot = rayon::current_thread_index().unwrap_or(0) % scratches.len();
-                let mut scratch = scratches[slot].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                let scratch = scratch.get_or_insert_with(|| Scratch::new(size));
                 let mut owned: Vec<(Edge, Owned)> = Vec::new();
-                for (file, record) in held.iter() {
-                    owned_by(&records[*record as usize], &graph, *file, &beside, scratch, &mut owned);
+                for (file, record) in held.iter().map(|(file, record)| (*file, *record as usize)) {
+                    scratches.with(|scratch| owned_by(&records[record], &graph, file, &beside[record], scratch, &mut owned));
                 }
                 owned.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
                 owned.dedup_by_key(|(edge, _)| *edge);
@@ -105,13 +102,12 @@ impl DistillRecords {
                 }
                 into
             });
-        let own: HashSet<u32> = beside.iter().copied().chain(work.iter().map(|held| held[0].0)).collect();
+        let own: HashSet<u32> = beside.iter().flatten().copied().chain(work.iter().map(|held| held[0].0)).collect();
         let mut rows: Vec<(Edge, (Owned, u32))> = brought.into_iter().filter(|((importer, _), _)| !own.contains(importer)).collect();
-        let name = |id: u32| self.paths.name(id);
-        rows.sort_unstable_by(|((a, x), ((lines, _), files)), ((b, y), ((other_lines, _), other_files))| {
-            other_lines.cmp(lines).then(other_files.cmp(files))
-                .then_with(|| code_unit(name(*a), name(*b))).then_with(|| code_unit(name(*x), name(*y)))
-        });
+        let spill = |((importer, imported), ((lines, _), files)): &(Edge, (Owned, u32))| Ranked {
+            kind: IMPORT, importer: self.paths.name(*importer), imported: self.paths.name(*imported), lazy: false, lines: *lines, files: *files as usize,
+        };
+        rows.sort_unstable_by(|a, b| ranked(&spill(a), &spill(b)));
         let mut names = Names::default();
         for ((importer, imported), _) in &mut rows {
             *importer = names.id(&self.paths, *importer);

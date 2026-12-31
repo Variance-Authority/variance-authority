@@ -30,7 +30,7 @@ const TEST = "import { Page } from './routes';\nPage();\n";
 
 const RUNS = 'a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function';
 const SMALLER = 'smaller ones are not named: `--from <dir>` asks about one directory';
-const LEFT_OUT = 'not counted: code that another import or a setup file loads too, and installed packages';
+const LEFT_OUT = 'not counted: code that another import or a setup file loads too, and installed packages; an import that adds no code by itself has no row';
 
 async function ask(argv: readonly string[]) {
   let out = '';

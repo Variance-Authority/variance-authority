@@ -33,6 +33,14 @@ const TEXT: Readonly<Record<string, string>> = {
     'export const Bar = () => <nav>{icon}{again}</nav>;',
     'export { Passed };',
   ].join('\n'),
+  'src/context.tsx': [
+    "import { createContext } from 'react';",
+    "import { theme } from './theme';",
+    "import { Registry } from './registry';",
+    'export const Theme = createContext(theme);',
+    'export const Label = ({ theme }) => <b style={theme} />;',
+    'export const registry = new Registry();',
+  ].join('\n'),
 };
 
 const EDGES: Readonly<Record<string, readonly string[]>> = {
@@ -61,6 +69,9 @@ const LOADED: Readonly<Record<string, readonly [lines: number, by: readonly stri
   'src/passed.tsx': [900, [A, B]],
   'src/icon.tsx': [5, [A, B]],
 };
+
+/** What `src/context.tsx` loads, asked about on its own. */
+const CONTEXT: typeof LOADED = { 'src/context.tsx': [6, [A]], 'src/theme.tsx': [70, [A]], 'src/registry.tsx': [30, [A]] };
 
 /** A record in which one case of every test file entered every module it loaded. */
 function recordOf(modules: typeof LOADED, only: readonly string[] = [A, B]): Uint8Array {
@@ -99,7 +110,7 @@ let root: string;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'variance-deferrable-'));
-  for (const [file, text] of [...Object.keys(LOADED).map((file) => [file, 'export const one = 1;\n'] as const), ...Object.entries(TEXT)]) {
+  for (const [file, text] of [...[...Object.keys(LOADED), ...Object.keys(CONTEXT)].map((file) => [file, 'export const one = 1;\n'] as const), ...Object.entries(TEXT)]) {
     await mkdir(dirname(join(root, file)), { recursive: true });
     await writeFile(join(root, file), text);
   }
@@ -108,7 +119,7 @@ beforeAll(async () => {
 afterAll(() => rm(root, { recursive: true, force: true }));
 
 const ask = (given: Partial<DeferrableAsk> = {}) =>
-  deferrableImports(root, { records: [recordOf(LOADED)], relations: graphOf(EDGES), harness: [SETUP], limit: 20, ...given });
+  deferrableImports(root, { records: [{ record: recordOf(LOADED), harness: [SETUP] }], relations: graphOf(EDGES), limit: 20, ...given });
 
 describe('deferrableImports', () => {
   it('names an import only the top level uses, the most code first, though a case entered what it imports', () => {
@@ -138,9 +149,27 @@ describe('deferrableImports', () => {
   });
 
   it('counts a test file two suites ran once, and the more code of the two', () => {
-    const chart = ask({ records: [recordOf(LOADED, [B]), recordOf(LOADED, [A]), recordOf(LOADED, [A])] }).imports[0];
+    const chart = ask({ records: [[B], [A], [A]].map((only) => ({ record: recordOf(LOADED, only), harness: [SETUP] })) }).imports[0];
 
     expect(chart).toMatchObject({ imported: 'src/chart.tsx', lines: 550, modules: 3, testFiles: 2 });
+  });
+
+  it('names a top-level `new`, and an import whose name a parameter of some function hides', () => {
+    const relations = graphOf({ [A]: ['src/context.tsx'], 'src/context.tsx': ['src/theme.tsx', 'src/registry.tsx'] });
+
+    expect(ask({ records: [{ record: recordOf(CONTEXT, [A]), harness: [] }], relations }).imports.map(({ imported, uses }) => [imported, uses])).toEqual([
+      ['src/theme.tsx', [{ name: 'theme', line: 4 }]],
+      ['src/registry.tsx', [{ name: 'Registry', line: 6 }]],
+    ]);
+  });
+
+  it('leaves what one suite sets up out of that suite alone', () => {
+    const relations = graphOf({ ...EDGES, [SETUP]: ['src/chart.tsx'] });
+    const [a, b] = [[A], [B]].map((only) => recordOf(LOADED, only));
+    const chart = (records: DeferrableAsk['records']) => ask({ records, relations }).imports.find(({ imported }) => imported === 'src/chart.tsx');
+
+    expect(chart([{ record: a!, harness: [] }, { record: b!, harness: [SETUP] }])).toMatchObject({ testFiles: 1 });
+    expect(chart([{ record: a!, harness: [SETUP] }, { record: b!, harness: [SETUP] }])).toBeUndefined();
   });
 
   it('names nothing an `import()` already defers, nor what a test file imports itself', () => {

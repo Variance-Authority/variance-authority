@@ -1971,24 +1971,29 @@ imports only the top level uses: 2 in 1 file
   src/routes.tsx -> src/chart.tsx     550    3        2           Chart 9
   src/routes.tsx -> src/editor.tsx    200    1        2           Editor 10
   a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function
-  not counted: code that another import or a setup file loads too, and installed packages
+  not counted: code that another import or a setup file loads too, and installed packages; an import that adds no code by itself has no row
 ```
 
 `export const Wrapped = memo(Chart)`, a route table that names a page,
 `styled(Button)`, `createContext(defaultTheme)` and `const icon = <Icon />` are
-uses at the top level. `<Chart />` inside a component is not: an import that a
-function uses too is not listed, because no top-level line has to change before
-it can be deferred. An import that a file exports again is not listed, and
-neither is `import './setup'`.
+uses at the top level. `<Chart />` inside a component is not, and an import that
+any function uses too is not listed, a function the file calls at once included.
+An import that a file exports again is not listed, and neither is
+`import './setup'`.
+
+An import is listed only when it adds code by itself. When two imports load the
+same module, making one of them lazy still loads it, so neither is charged for
+it, and an import with nothing else to bring in has no row. An import used only
+for a type counts as such a second import unless it is written `import type`.
 
 `lines` is the length of every module that would not have loaded without the
 import, counted in the test file where that is the most, and `modules` is how
-many they are. `test files` is how many load it. A module that one row brings
+many they are. `test files` is how many test files it adds code to. A module that one row brings
 in can have a row of its own, so the rows do not add up. A test that uses the
 import still loads it, later. The lines under `used at` are those of the
 checkout as it is now. The twenty largest are named, and
-`deferrableImports` in `--format json` holds the same twenty; `--from <dir>`
-asks about one directory. `--at-distance` does not narrow the list.
+`deferrableImports` in `--format json` holds the same twenty. `--from <dir>`
+asks about the files the entry points of one directory reach. `--at-distance` does not narrow the list.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that
