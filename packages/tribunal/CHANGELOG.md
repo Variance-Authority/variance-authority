@@ -1,5 +1,11 @@
 # @variance-authority/tribunal
 
+## 0.43.0
+
+### Patch Changes
+
+- a6f96aa: A changed region that no component owns is no longer labelled `collateral`. On a page with no components, every change had that label, as if an edit elsewhere had caused it. The report page, `ask describe`, `ask changes`, the changelog and the review app now show such a change with its place, size and shape, and no label.
+
 ## 0.42.0
 
 ### Minor Changes
