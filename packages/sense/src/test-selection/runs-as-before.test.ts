@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { relationsOfFiles } from '@variance-authority/core/relate';
-import { describe, expect, it } from 'vitest';
-import { nativeAvailable } from '../addon.js';
+import { describe, expect, it, vi } from 'vitest';
+import * as addon from '../addon.js';
 import { readEdit } from './edit-readings.js';
 import { runsAsBefore } from './runs-as-before.js';
 
@@ -37,7 +37,16 @@ function write(root: string, files: Readonly<Record<string, string>>): void {
 /** A graph of files that import nothing. */
 const alone = (...files: string[]) => relationsOfFiles(files.map((file) => ({ file, edges: [] })));
 
-describe.runIf(nativeAvailable())('what each changed file moves for its importers', () => {
+it('says it read nothing on a machine without the native addon', () => {
+  const scanner = vi.spyOn(addon, 'native').mockReturnValue(undefined);
+  try {
+    expect(runsAsBefore('/nowhere', 'HEAD', ['src/price.ts'])).toEqual({ unread: 'addon' });
+  } finally {
+    scanner.mockRestore();
+  }
+});
+
+describe.runIf(addon.nativeAvailable())('what each changed file moves for its importers', () => {
   it('names no export for an edit that was a comment, a type or formatting, and the export whose code moved', () => {
     const { root, commit } = checkout({
       'src/price.ts': PRICE,

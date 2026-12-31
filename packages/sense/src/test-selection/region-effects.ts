@@ -213,7 +213,7 @@ function framed(root: string, modules: readonly (readonly [string, RecordOfRows 
  */
 function ownImports(root: string, file: string, text: string): string[] {
   const sources = native()?.moduleReferences?.(file, text)?.sources ?? [];
-  const landed = resolvedImports(root, undefined, file, sources) ?? [];
+  const landed = resolvedImports(root, undefined, file, sources);
   return sources.filter((_, at) => {
     const target = landed[at];
     return target !== undefined && target !== '' && !isAbsolute(target) && !target.split('/').includes('node_modules');

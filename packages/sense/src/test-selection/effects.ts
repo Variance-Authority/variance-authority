@@ -8,6 +8,7 @@ import {
 } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
 import type { NativeModuleVerdict } from '../native-module-reads.js';
+import { nativePaths } from '../package-owner.js';
 import { declaredTsconfig } from '../typescript.js';
 
 /**
@@ -30,7 +31,7 @@ export function settledVerdict(
 ): NativeModuleVerdict | null | undefined {
   const graph = root === undefined || relations === undefined ? undefined : {
     holds: (from: string) => idOf(relations, 'file', from) !== undefined,
-    lands: (from: string, sources: string[]) => [...(resolvedImports(root, relations, from, sources) ?? [])],
+    lands: (from: string, sources: string[]) => [...resolvedImports(root, relations, from, sources)],
     imports: (files: string[]) => files.flatMap((from) => importsOf(relations, from)),
   };
   return native()?.moduleVerdict?.(file, before, after, root, graph);
@@ -39,14 +40,12 @@ export function settledVerdict(
 /**
  * Where each of `specifiers`, written in `file`, lands at the checkout, in
  * order: a root-relative file, an absolute path outside the checkout, or `''`
- * where it lands nowhere. `undefined` without the addon. The graph's files are
+ * where it lands nowhere. The graph's files are
  * the listing a landing under a tracked `build/` needs, because a scan records
  * a file there only where Git lists it.
  */
-export function resolvedImports(root: string, relations: Relations | undefined, file: string, specifiers: readonly string[]): readonly string[] | undefined {
-  const scanner = native();
-  if (scanner === undefined) return undefined;
-  return specifiers.length === 0 ? [] : scanner.resolveSources(root, file, [...specifiers], relations && ((path) => idOf(relations, 'file', path) !== undefined), declaredTsconfig(root));
+export function resolvedImports(root: string, relations: Relations | undefined, file: string, specifiers: readonly string[]): readonly string[] {
+  return specifiers.length === 0 ? [] : nativePaths().resolveSources(root, file, [...specifiers], relations && ((path) => idOf(relations, 'file', path) !== undefined), declaredTsconfig(root));
 }
 
 /** What `file` imports at runtime, as the graph holds it. */
