@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { jobMinutes } from '../.github/scripts/outer-loop/drive.mjs';
 import { FLOWS, NEEDS_REVIEW } from '../.github/scripts/outer-loop/flows.mjs';
 import { commentMarker } from '../packages/cli/src/commands/comment-marker.js';
+import { formatReview, REVIEW_MARKER } from '../packages/cli/src/commands/review-text.js';
 import { buildProblems, changeProblems, commitProblems } from '../.github/scripts/outer-loop/observe.mjs';
 import { fake, type Behaviour } from './outer-loop.fake.js';
 
@@ -267,13 +268,12 @@ describe('settling a flow', () => {
 describe('what a consumer sees, held against the flow', () => {
   const cache = FLOWS.cache;
   const row = (test: string) => `| 🟢 | \`Panel\` | modified | [\`src/Panel.jsx:3-10\`](x) | 1 | 1 | \`${test}\` |`;
-  const seen = (might: string) => ({
-    checks: { variance: { conclusion: 'failure' }, tests: { conclusion: 'success' } },
-    annotations: { variance: [{ message: `${NEEDS_REVIEW}; see the comment` }], tests: [] },
+  const seen = (evidence: string) => ({
+    checks: { variance: { conclusion: 'failure' }, tests: { conclusion: 'success' }, post: { conclusion: 'success' } },
+    annotations: { variance: [{ message: `${NEEDS_REVIEW}; see the comment` }], tests: [], post: [] },
     comments: [
       { body: `${cache.marker}\n## Visual variance in project \`case\` — 1 subject(s) need review\n\`panel--settings\` \`src/Panel.jsx\`` },
-      { body: `${cache.unit.might}\n${might}` },
-      { body: `${cache.unit.evidence}\n${row('src/Panel.test.jsx')}` },
+      { body: `${cache.unit.evidence}\n${evidence}` },
     ],
     logs: { tests: 'variance-authority: selected 1 of 2\n ✓ src/Panel.test.jsx (1 test)' },
   });
@@ -282,7 +282,17 @@ describe('what a consumer sees, held against the flow', () => {
     const prose = `${row('src/Panel.test.jsx')}\n\nNot compared: \`src/Button.test.jsx\` ran nothing.`;
     expect(changeProblems(cache, seen(prose))).toEqual([]);
     expect(changeProblems(cache, seen(`${row('src/Panel.test.jsx')}\n${row('src/Button.test.jsx')}`))).toEqual([
-      'the might-do comment names `src/Button.test.jsx`, which the change does not reach',
+      'the evidence comment names `src/Button.test.jsx`, which the change does not reach',
+    ]);
+  });
+
+  it('refuses a review made from a record older than the change, which no run stands behind', () => {
+    const review = { from: 'f'.repeat(40), base: 'since', files: [], suite: 1 } as const;
+    const posted = (record: 'ran' | 'before') => `${formatReview({ ...review, record }, 'markdown')}\n${row('src/Panel.test.jsx')}`;
+
+    expect(changeProblems(cache, seen(posted('ran')))).toEqual([]);
+    expect(changeProblems(cache, seen(posted('before')))).toEqual([
+      'the evidence comment was made from a record older than the change, so it does not say what ran',
     ]);
   });
 
@@ -308,9 +318,13 @@ describe('what a consumer sees, held against the flow', () => {
     ]);
   });
 
-  it("declares the docket marker the CLI on this branch still prints for each 0.26.0 example", () => {
+  it("declares the docket marker the CLI on this branch still prints for each example whose marker names its project", () => {
     expect(FLOWS.cache.marker).toBe(commentMarker('example-storybook'));
     expect(FLOWS.lfs.marker).toBe(commentMarker('example-static-site'));
+  });
+
+  it('declares the review marker the CLI on this branch prints', () => {
+    expect(FLOWS.cache.unit.evidence).toBe(REVIEW_MARKER);
   });
 
   it('holds the deployment to exactly the declared subjects', () => {

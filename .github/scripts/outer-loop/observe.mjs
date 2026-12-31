@@ -15,7 +15,7 @@ export function commentWith(comments, marker) {
 /**
  * The change pull request's first runs: the gate red because of the change,
  * every other check green, the docket naming the change, and — where the flow
- * records unit tests — the two review comments and the selection.
+ * records unit tests — the review's comment and the selection.
  */
 export function changeProblems(flow, { checks, annotations, comments, logs }) {
   const problems = [];
@@ -50,34 +50,32 @@ export function changeProblems(flow, { checks, annotations, comments, logs }) {
 }
 
 /**
- * The unit-test half: "What this change might do" names the tests that stand
- * on the changed file and no other, the evidence comment says they ran it, and
- * the test run selected only them.
+ * The unit-test half: the evidence comment names the tests that ran the changed
+ * file and no other, and the test run selected only them.
  *
- * Read from the comments' table rows, because the comments also name tests in
- * prose that is about the recording rather than the selection.
+ * Read from the comment's table rows, because it also names tests in prose that
+ * is about the recording rather than the selection.
  */
 function unitProblems(unit, comments, log) {
   const problems = [];
-  for (const [what, marker] of [
-    ['might-do', unit.might],
-    ['evidence', unit.evidence],
-  ]) {
-    const comment = commentWith(comments, marker);
-    if (comment === undefined) {
-      problems.push(`no ${what} comment (${marker}) on the pull request`);
-      continue;
+  const comment = commentWith(comments, unit.evidence);
+  if (comment === undefined) {
+    problems.push(`no evidence comment (${unit.evidence}) on the pull request`);
+  } else {
+    // Without a run of the change, the CLI prints the same marker and table from an older record.
+    if (comment.body.includes('The record was made before this change')) {
+      problems.push('the evidence comment was made from a record older than the change, so it does not say what ran');
     }
     const rows = comment.body.split('\n').filter((line) => line.startsWith('|'));
     const onFile = rows.filter((row) => row.includes(`\`${unit.file}`));
     for (const test of unit.tests) {
       if (!onFile.some((row) => row.includes(`\`${test}\``))) {
-        problems.push(`the ${what} comment has no row naming \`${test}\` for \`${unit.file}\``);
+        problems.push(`the evidence comment has no row naming \`${test}\` for \`${unit.file}\``);
       }
     }
     for (const test of unit.untouched) {
       if (rows.some((row) => row.includes(`\`${test}\``))) {
-        problems.push(`the ${what} comment names \`${test}\`, which the change does not reach`);
+        problems.push(`the evidence comment names \`${test}\`, which the change does not reach`);
       }
     }
   }
