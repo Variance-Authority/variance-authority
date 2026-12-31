@@ -4,7 +4,7 @@
  * per-session object both keep their copies here.
  */
 
-// Data, not a module: a script would be isolated as the reader's own is, and wait for this runtime to load.
+// Data, not a script: the isolator rewrites a script of a linked workspace, and that script would then wait for this runtime to load.
 import mutators from '@variance-authority/sense/mutators.json' with { type: 'json' };
 
 import { parentSession } from './realm.js';
