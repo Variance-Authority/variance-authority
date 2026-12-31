@@ -4468,9 +4468,9 @@ variance comment --body-file body.md \
 ```
 
 `--lost-baselines` is for a run that found no baselines although your repository
-recorded some, for example because a cache removed them. When a
-subject is new, the comment prints your text under its heading. Write why the baselines are missing and
-how to record them again, and leave out `--to-accept`: accepting there records
+recorded some, for example because a cache removed them. The
+comment prints your text under its heading, even when the run observed no
+subject. Write why the baselines are missing and how to record them again, and leave out `--to-accept`: accepting there records
 images that nobody compared with anything.
 
 `--image-root` puts pictures in the comment: the leading cause's change on the

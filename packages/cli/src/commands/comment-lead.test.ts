@@ -97,6 +97,18 @@ describe('the reason over NEW subjects', () => {
     expect(lead).toContain(LOST);
     expect(lead).toContain('**changed** — 1 subject: stated');
   });
+
+  it('says the baselines are lost when the shard that lost them observed nothing', () => {
+    const report = reportOf([observed('story:b', 'changed')]);
+
+    expect(firstScreen(renderComment({ project: 'shop', report, lostBaselines: LOST }))).toContain(LOST);
+  });
+
+  it('is a comment even over a run that observed nothing, because the check is red', () => {
+    const body = renderComment({ project: 'shop', report: reportOf([]), lostBaselines: LOST });
+
+    expect(body).toContain(`this run cannot claim a clean result\n\n${LOST}`);
+  });
 });
 
 describe('a subject that logged an error, which holds the check red whatever its verdict', () => {

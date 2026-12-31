@@ -65,7 +65,7 @@ export function leadBlocks(
           // zero findings over it would be the tool inventing the reassurance.
           `${title} — this run cannot claim a clean result`;
 
-  const lost = docket.fresh === 0 ? undefined : options.lostBaselines;
+  const lost = options.lostBaselines;
   const subject = leadSubject(docket);
   const picture = subject === undefined ? undefined : pictures(subject);
 
