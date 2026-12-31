@@ -1,12 +1,11 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError } from '../exit.js';
+import { checkout, commit, git, reach } from './reach-command.fixture.js';
 import { deletedAt } from './reach-command.js';
 
 /**
@@ -23,57 +22,6 @@ import { deletedAt } from './reach-command.js';
  * printed a path, or exited `0` and printed nothing, is broken in a way that a
  * single combined assertion would let through.
  */
-
-const cwd = process.cwd();
-afterEach(() => process.chdir(cwd));
-
-function git(at: string, args: readonly string[]): void {
-  execFileSync('git', args, { cwd: at, stdio: 'pipe' });
-}
-
-function commit(at: string, files: Readonly<Record<string, string>>, message: string): void {
-  for (const [path, body] of Object.entries(files)) {
-    mkdirSync(join(at, path, '..'), { recursive: true });
-    writeFileSync(join(at, path), body);
-  }
-  git(at, ['add', '-A']);
-  git(at, ['commit', '--quiet', '-m', message]);
-}
-
-/** A checkout with no `variance.config.json` in it, which is the whole point. */
-function checkout(files: Readonly<Record<string, string>>): string {
-  const root = mkdtempSync(join(tmpdir(), 'va-reach-'));
-  mkdirSync(root, { recursive: true });
-  git(root, ['init', '--quiet', '--initial-branch', 'main']);
-  git(root, ['config', 'user.email', 'fixture@example.test']);
-  git(root, ['config', 'user.name', 'Fixture']);
-  commit(root, files, 'the checkout');
-  process.chdir(root);
-  return root;
-}
-
-interface Said {
-  readonly code: number;
-  readonly out: string;
-  readonly err: string;
-}
-
-/** The pipeline's two steps: publish the index, then ask it. */
-async function reach(argv: readonly string[]): Promise<Said> {
-  const index = argv.includes('--no-git') ? ['index', '--no-git'] : ['index'];
-  await main(index, { out: () => {}, err: () => {} });
-  let out = '';
-  let err = '';
-  const code = await main(argv, {
-    out: (text) => {
-      out += text;
-    },
-    err: (text) => {
-      err += text;
-    },
-  });
-  return { code, out, err };
-}
 
 const PYTHON = {
   'app/main.py': 'from lib.parse import parse\n',
@@ -407,52 +355,6 @@ describe('a diff of files in no language this build reads', () => {
     expect(said.err).toMatch(
       /of the 2 changed files, 1 is deleted \(src\/old\.ts\) and the other 1 is in no language this build reads \(README\.md\)/,
     );
-  });
-});
-
-describe('a file an Angular component names in its decorator', () => {
-  const component = (from: string, files: string) =>
-    `import { Component } from '${from}';\n@Component({ selector: 'x-card', ${files} })\nexport class Card {}\n`;
-  const CARD = {
-    'src/card.html': '<p>one</p>\n',
-    'src/card.css': 'p { color: red }\n',
-    'src/card.spec.ts': "import { Card } from './card';\nnew Card();\n",
-    'src/other.html': '<p>nobody names this</p>\n',
-  };
-
-  it.each([
-    { edited: 'src/card.css', files: "template: '', styleUrls: ['./card.css']" },
-    { edited: 'src/card.css', files: "template: '', styleUrl: './card.css'" },
-    { edited: 'src/card.html', files: "templateUrl: './card.html'" },
-    { edited: 'src/card.html', files: "templateUrl: 'card.html'" },
-  ])('reaches the component and its spec from $edited, named by $files', async ({ edited, files }) => {
-    checkout({ ...CARD, 'src/card.ts': component('@angular/core', files) });
-    commit(process.cwd(), { [edited]: 'p { color: blue }\n' }, 'edit');
-
-    const said = await reach(['reach', '--since', 'HEAD~1']);
-
-    expect(said.code).toBe(EXIT_CLEAN);
-    expect(said.out.trim().split('\n')).toEqual([edited, 'src/card.spec.ts', 'src/card.ts']);
-  });
-
-  it('leaves a template no component names out of the walk, beside one that is named', async () => {
-    checkout({ ...CARD, 'src/card.ts': component('@angular/core', "templateUrl: './card.html'") });
-    commit(process.cwd(), { 'src/card.html': '<p>two</p>\n', 'src/other.html': '<p>two</p>\n' }, 'edit');
-
-    const said = await reach(['reach', '--since', 'HEAD~1']);
-
-    expect(said.out.trim().split('\n')).toEqual(['src/card.html', 'src/card.spec.ts', 'src/card.ts']);
-    expect(said.err).toMatch(/1 left out of the walk, in no language this build reads: src\/other\.html/);
-  });
-
-  it('reaches nothing through a decorator that is not Angular\'s', async () => {
-    checkout({ ...CARD, 'src/card.ts': component('./decorators', "templateUrl: './card.html'"), 'src/decorators.ts': 'export const Component = (_: object) => (it: unknown) => it;\n' });
-    commit(process.cwd(), { 'src/card.html': '<p>two</p>\n' }, 'edit');
-
-    const said = await reach(['reach', '--since', 'HEAD~1']);
-
-    expect(said.code).toBe(EXIT_OPERATOR);
-    expect(said.out).toBe('');
   });
 });
 
