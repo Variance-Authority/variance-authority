@@ -270,6 +270,10 @@ function shapeOf(value: unknown, seen: WeakSet<object>, budget: Budget): unknown
     const host = asHostObject(object);
     if (host !== null) return host;
 
+    const marked = object as VueMarked;
+    if (marked.__v_isRef === true) return shapeOf(marked._value, seen, budget);
+    if (marked.__v_skip === true) return `\u0000vue:${vueName(marked)}`;
+
     const shape: Record<string, unknown> = {};
     for (const key of Object.keys(object).sort()) {
       shape[key] = shapeOf((object as Record<string, unknown>)[key], seen, budget);
@@ -332,4 +336,26 @@ function asReactElement(object: object): string | null {
   if (typeof type === 'string') return type;
   if (typeof type === 'function') return type.name || 'Anonymous';
   return 'Unknown';
+}
+
+/** What Vue 3 writes on its own objects, and on one passed to `markRaw`. */
+interface VueMarked {
+  readonly __v_isRef?: unknown;
+  readonly __v_isVNode?: unknown;
+  readonly __v_skip?: unknown;
+  readonly _value?: unknown;
+  readonly type?: unknown;
+}
+
+/**
+ * An object Vue says not to observe, named rather than walked.
+ *
+ * A vnode and an instance both reach the application, and through it every
+ * element on the page. A vnode is named by its type, as a React element is.
+ */
+function vueName({ __v_isVNode, type }: VueMarked): string {
+  if (__v_isVNode !== true) return 'held';
+  if (typeof type === 'string') return type;
+  const { name, __name } = (type ?? {}) as { readonly name?: unknown; readonly __name?: unknown };
+  return [name, __name].find((it) => typeof it === 'string' && it !== '') as string | undefined ?? 'Anonymous';
 }

@@ -4,7 +4,7 @@ import {
   type SourceIndex,
   type SourceRef,
 } from '@variance-authority/core/attribute';
-import { relativizeSource, type StackFrame } from '@variance-authority/core/format';
+import { isVendorPath, relativizeSource, type StackFrame } from '@variance-authority/core/format';
 import type { CDPSession, Page } from 'playwright';
 import { AGENT_GLOBAL } from './agent.js';
 import { fetchModules } from './modules.js';
@@ -29,7 +29,10 @@ import { fetchModules } from './modules.js';
  * question the scan cannot answer and precisely the half a reader of this run
  * needs.
  *
- * Chromium only. `[[FunctionLocation]]` is a V8 internal property and CDP is the
+ * A framework whose compiler writes a component's file on the component needs no
+ * engine: the page agent hands those over as `places`, in any browser.
+ *
+ * Asking is Chromium only. `[[FunctionLocation]]` is a V8 internal property and CDP is the
  * road to it; on WebKit and Firefox `newCDPSession` throws, the reader notes it
  * once, and `read()` answers an empty index for the rest of the page's life.
  * Nothing downstream distinguishes that from a page with no components, and
@@ -75,6 +78,8 @@ interface FunctionLocation {
 interface Registered {
   readonly id: string;
   readonly names: readonly string[];
+  /** Components whose compiler wrote the file, which nothing has to be asked for. */
+  readonly places: readonly { readonly name: string; readonly file: string; readonly line: number }[];
 }
 
 /**
@@ -197,12 +202,20 @@ export function createDeclarationReader(
       try {
         const registered = await page.evaluate((name: string): Registered | null => {
           const agent = (globalThis as Record<string, unknown>)[name] as
-            | { declared?: { id: string; names: readonly string[] } }
+            | { declared?: Omit<Registered, 'places'> & Partial<Pick<Registered, 'places'>> }
             | undefined;
           const declared = agent?.declared;
-          return declared === undefined ? null : { id: declared.id, names: [...declared.names] };
+          return declared === undefined
+            ? null
+            : { id: declared.id, names: [...declared.names], places: [...(declared.places ?? [])] };
         }, global);
         if (registered === null) return snapshot();
+
+        for (const { name, file, line } of registered.places) {
+          if (isVendorPath(file)) continue;
+          const at = relativizeSource({ file, line, column: 1 }, root);
+          add(name, { file: at.file, line: at.line, via: 'engine' });
+        }
 
         if (registered.id !== generation) {
           generation = registered.id;

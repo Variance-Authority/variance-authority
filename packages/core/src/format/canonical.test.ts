@@ -136,3 +136,27 @@ describe('propsDigest', () => {
     );
   });
 });
+
+describe('a prop holding an object Vue marked', () => {
+  /** A rendered node as Vue marks one: it holds the element, the instance and the app. */
+  const vnode = (type: unknown, el: object) => ({ __v_isVNode: true, __v_skip: true, type, el });
+
+  it('digests a rendered node as its type, not as the page it was mounted into', () => {
+    const held = propsDigest({ icon: vnode({ name: 'Star' }, { mounted: 1 }) });
+    expect(propsDigest({ icon: vnode({ name: 'Star' }, { mounted: 2 }) })).toBe(held);
+    expect(propsDigest({ icon: vnode({ __name: 'Moon' }, { mounted: 1 }) })).not.toBe(held);
+    expect(propsDigest({ icon: vnode('svg', { mounted: 1 }) })).not.toBe(held);
+  });
+
+  it('digests a ref as the value it holds, not as the effects that read it', () => {
+    const ref = (value: unknown, version: number) => ({ __v_isRef: true, _value: value, dep: { version } });
+    expect(propsDigest({ open: ref(true, 1) })).toBe(propsDigest({ open: ref(true, 2) }));
+    expect(propsDigest({ open: ref(true, 1) })).not.toBe(propsDigest({ open: ref(false, 1) }));
+  });
+
+  it('names an object that must not be observed, whatever it holds', () => {
+    const chart = (frames: number) => ({ __v_skip: true, frames });
+    expect(propsDigest({ chart: chart(1) })).toBe(propsDigest({ chart: chart(2) }));
+    expect(propsDigest({ chart: chart(1) })).not.toBe(propsDigest({ chart: { frames: 1 } }));
+  });
+});
