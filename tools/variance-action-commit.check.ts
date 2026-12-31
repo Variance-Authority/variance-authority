@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -95,6 +95,24 @@ describe('the commit-back', () => {
     const second = await commitBack(next, dispatch('feature', 'branch'));
     expect(second.out).toContain('no baseline changed; nothing to commit');
     expect(git(origin, 'rev-parse', 'feature')).toBe(tip);
+  });
+
+  it('commits a baseline an accept moved as one file added and one removed, from a folder of the repository', async () => {
+    const { origin, workspace } = await checkout();
+    const app = join(workspace, 'app[1]');
+    await mkdir(join(app, 'baselines'), { recursive: true });
+    await writeFile(join(app, 'baselines/Old-chromium.png'), RENDERED);
+    git(workspace, 'add', '-A');
+    git(workspace, '-c', 'user.name=person', '-c', 'user.email=person@example.com', 'commit', '--quiet', '-m', 'a baseline');
+    await writeFile(join(at, 'accept.sh'), `mv baselines/Old-chromium.png ${IMAGE}\n`);
+
+    const { status } = await commitBack(app, dispatch('feature', 'branch'));
+
+    expect(status).toBe(0);
+    expect(git(origin, 'show', '--format=', '--name-status', '--no-renames', 'feature').split('\n')).toEqual([
+      `A\tapp[1]/${IMAGE}`,
+      'D\tapp[1]/baselines/Old-chromium.png',
+    ]);
   });
 
   it('pushes what a pull request accepted to its head branch', async () => {

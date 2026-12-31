@@ -38,6 +38,10 @@ interface Job {
   readonly proposes?: 'changed' | 'unchanged';
   /** A step between the gate and the commit fails, as a refused comment does. */
   readonly commentFails?: boolean;
+  /** `commit-baselines`, which accepts with no tick. */
+  readonly commitBaselines?: boolean;
+  /** A file a step before the action stages. */
+  readonly stagedBefore?: string;
   /** What happens to the branch while the job runs. */
   readonly meanwhile?: () => Promise<void>;
 }
@@ -60,7 +64,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
   afterEach(async () => { await rm(at, { recursive: true, force: true }); });
 
   /** Runs the job's steps, and answers what they printed, how the last one that ran ended, and whether the verdict may say it kept the accept. */
-  async function rerun({ tickedBy, store = {}, proposes = 'changed', commentFails = false, meanwhile }: Job): Promise<{ readonly status: number; readonly printed: string; readonly kept: string }> {
+  async function rerun({ tickedBy, store = {}, proposes = 'changed', commentFails = false, commitBaselines = false, stagedBefore, meanwhile }: Job): Promise<{ readonly status: number; readonly printed: string; readonly kept: string }> {
     await writeFile(
       join(workspace, 'variance.config.json'),
       JSON.stringify({
@@ -77,6 +81,11 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     git(workspace, 'commit', '--quiet', '-m', 'app');
     git(workspace, 'push', '--quiet', 'origin', 'feature');
     tip = git(origin, 'rev-parse', 'feature');
+
+    if (stagedBefore !== undefined) {
+      await writeFile(join(workspace, stagedBefore), 'a file of the project');
+      git(workspace, 'add', stagedBefore);
+    }
 
     // Each run leaves its report and its image, the first run's and then the gate's.
     const command = join(at, 'variance');
@@ -95,7 +104,7 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
       { mode: 0o755 },
     );
 
-    const inputs = { command, config: 'variance.config.json', 'tick-to-accept': 'true' };
+    const inputs = { command, config: 'variance.config.json', 'tick-to-accept': 'true', 'commit-baselines': String(commitBaselines) };
     const outputs: Record<string, Record<string, string>> = {
       tick: tickedBy === undefined ? {} : { accept: 'true', by: tickedBy, intent: 'Move a button' },
     };
@@ -119,6 +128,8 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
   }
 
   const committed = () => git(origin, 'log', '--format=%an%n%B', `${tip}..feature`);
+  const files = () => git(origin, 'diff', '--name-only', tip, 'feature').split('\n');
+  const stillStaged = () => git(workspace, 'diff', '--cached', '--name-only');
   const sidecars = () =>
     git(origin, 'ls-tree', '-r', '--name-only', 'feature').split('\n')
       .filter((file) => file.endsWith('.json') && file.startsWith('baselines/'))
@@ -141,6 +152,24 @@ describe('the rerun a tick starts, over baselines in the checkout', () => {
     await rerun({ tickedBy: 'ana', commentFails: true });
 
     expect(committed()).toContain('ticked by @ana');
+  });
+
+  it.each([
+    ['an image', 'logo.png', { tickedBy: 'ana' }],
+    ['a source file', 'a.ts', { tickedBy: 'ana' }],
+    ['an image, with commit-baselines and no tick', 'logo.png', { commitBaselines: true }],
+  ])('leaves out %s an earlier step staged outside the store, and leaves it staged', async (_, stagedBefore, job) => {
+    const { status } = await rerun({ ...job, stagedBefore });
+
+    expect(status).toBe(0);
+    expect(files()).toEqual(['baselines/fixture-a-chromium.json', 'baselines/fixture-a-chromium.webp']);
+    expect(stillStaged()).toBe(stagedBefore);
+  });
+
+  it('commits the line that tracks the images in git-lfs with them', async () => {
+    await rerun({ tickedBy: 'ana', store: { kind: 'lfs' } });
+
+    expect(files()).toEqual(['baselines/.gitattributes', 'baselines/fixture-a-chromium.json', 'baselines/fixture-a-chromium.webp']);
   });
 
   it('commits nothing when nobody ticked', async () => {

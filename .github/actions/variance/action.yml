@@ -908,6 +908,7 @@ runs:
         # A CLI older than this action prints no pathspecs, and an empty one
         # matches the whole checkout, so that CLI's root is staged as before.
         if [ -z "$VARIANCE_PATHSPECS" ]; then
+          pathspecs=("$VARIANCE_BASELINES")
           git add -- "$VARIANCE_BASELINES"
         else
           # A read loop, not `mapfile`: a self-hosted macOS runner's bash is 3.2.
@@ -927,7 +928,14 @@ runs:
           fi
         fi
 
-        if git diff --cached --quiet; then
+        # The commit names its paths, and so do the two checks before it: the
+        # index is the whole job's, and a step before this one may have staged
+        # files of its own. Both sides of a rename, or the old file stays.
+        changed="$(mktemp)"
+        if [ "${#pathspecs[@]}" -gt 0 ]; then
+          git diff --cached -z --name-only --no-renames -- "${pathspecs[@]}" > "$changed"
+        fi
+        if [ ! -s "$changed" ]; then
           echo "no baseline changed; nothing to commit"
           exit 0
         fi
@@ -935,10 +943,10 @@ runs:
         # One commit, containing image artifacts and the sidecars without which an
         # image is not a baseline — the sidecar carries the width, the scale, and
         # the document digest that `settle` compares against on the next run —
-        # and, for `lfs`, the `.gitattributes` line that tracks them. A staged
-        # path that is none of these is a bug in this step, and it stops here
-        # rather than riding into a contributor's branch.
-        unexpected="$(git diff --cached --name-only | grep -Ev '(\.(png|webp|json)|(^|/)\.gitattributes)$' || true)"
+        # and, for `lfs`, the `.gitattributes` line that tracks them. A path of
+        # the store that is none of these stops here rather than riding into a
+        # contributor's branch.
+        unexpected="$(tr '\0' '\n' < "$changed" | grep -Ev '(\.(png|webp|json)|(^|/)\.gitattributes)$' || true)"
         if [ -n "$unexpected" ]; then
           echo "::error::refusing to commit non-artifact paths staged under the baseline store"
           echo "$unexpected"
@@ -947,19 +955,20 @@ runs:
 
         # `-F`, and a fallback to `-m`. `accept` writes no message when nothing
         # was accepted or when the report could not name its run — and there is
-        # still a staged baseline here, since `git diff --cached` said so. A
+        # still a changed baseline here, since `git diff --cached` said so. A
         # commit that failed because the explanation was missing would leave the
         # promoted images uncommitted with nothing saying why.
         if [ -s "$message" ]; then
-          git -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -F "$message"
+          said=(-F "$message")
         else
           echo "::warning::no changelog message was written for this update; committing without one"
-          git -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "$VARIANCE_MESSAGE"
+          said=(-m "$VARIANCE_MESSAGE")
         fi
+        # From the top of the checkout, which the names in the list start at.
+        git -C "$(git rev-parse --show-toplevel)" --literal-pathspecs \
+            -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit "${said[@]}" --only --pathspec-from-file="$changed" --pathspec-file-nul
 
         # A tick accepts one commit, so its images go only onto that commit. A
         # plain push refuses a branch that moved forward, but one taken back to
