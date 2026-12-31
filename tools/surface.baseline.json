@@ -2670,6 +2670,7 @@
         "isUnstable": "function",
         "methodLine": "function",
         "mixedAges": "function",
+        "movedWords": "function",
         "originOf": "function",
         "parseCommitMessage": "function",
         "parseRoot": "function",

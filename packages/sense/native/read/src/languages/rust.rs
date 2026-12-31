@@ -6,12 +6,12 @@
 //! can be a hole, a `use` path names an item whose module prefix is a fact about
 //! the disk, so every `use` is guessed and a written `mod` beats it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use tree_sitter::{Node, Range, Tree};
 
 use super::rust_js_export::{js_export, napi_module};
-use super::rust_paths::{anchored, binding, qualified, used, Named, Scope};
+use super::rust_paths::{anchored, called, qualified, scope_of, used, Named};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
 use crate::grammar::{self, Grammar};
@@ -304,8 +304,14 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
 
             _ => {
                 let mut found = Vec::new();
-                qualified(*child, source, &scope, &mut found);
-                for Named { path, binding, line } in found {
+                // Items a macro call writes are spliced in after it, and read
+                // in the inline module they sit in: here only its name is.
+                let call = written.iter().any(|(call, _)| call == child).then(|| call_of(*child)).flatten();
+                match call {
+                    Some(call) => called(call, source, &scope, &mut found),
+                    None => qualified(*child, source, &scope, &mut found),
+                }
+                for Named { path, binding, line, item } in found {
                     want(
                         held,
                         Request {
@@ -320,7 +326,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             line,
                             // As a `use`: the module tree says which segment is the item.
                             guessed: true,
-                            item: true,
+                            item,
                             binds: false,
                         },
                     );
@@ -342,38 +348,6 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
             }
         }
     }
-}
-
-/// What the block's paths can start with besides `crate`, `self` and `super`:
-/// the modules it declares, and the names its `use` lines bind to a path from
-/// this crate. A glob binds no name a path could start with.
-fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
-    let mut scope = Scope {
-        prefix: prefix.to_vec(),
-        mods: children
-            .iter()
-            .filter(|child| child.rust_kind() == "mod_item")
-            .filter_map(|child| child.child_by_field_name("name"))
-            .map(|name| text_of(name, source).to_string())
-            .collect::<HashSet<_>>(),
-        bound: HashMap::new(),
-    };
-    let mut bound = HashMap::new();
-    for child in children.iter().filter(|child| child.rust_kind() == "use_declaration") {
-        let Some(argument) = child.child_by_field_name("argument") else {
-            continue;
-        };
-        for (path, local, glob) in used(argument, source, &[]) {
-            let Some(local) = binding(&path, local, glob) else {
-                continue;
-            };
-            if let Some(full) = anchored(&path, &scope) {
-                bound.insert(local, full);
-            }
-        }
-    }
-    scope.bound = bound;
-    scope
 }
 
 /// The attributes written directly above the item that follows `before`, nearest first.

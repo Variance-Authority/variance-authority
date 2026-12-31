@@ -10,7 +10,7 @@
 
 use crate::harvest::{kind_named, reach_of, JsExport, SourceSymbol};
 use crate::parse_columns::{ParseColumns, ParseRow};
-use crate::read::{Binding, Kind, Read, Request};
+use crate::read::{Binding, Export, Kind, Read, Request};
 use crate::segment::{Collected, Strings};
 use crate::stored::{Stored, U32s};
 
@@ -31,8 +31,8 @@ impl<'s, 'a> ParseView<'s, 'a> {
     }
 
     /// The row as the walk reads a parse: its requests, the names it declares,
-    /// its top-level symbols' names and kinds, and why it is unknown — what a
-    /// record is built and resolved from.
+    /// its top-level symbols' names and kinds, the names it re-exports, and why
+    /// it is unknown — what a record is built and resolved from.
     pub(crate) fn read(&self) -> Option<Read> {
         let (stored, columns, row) = (self.stored, self.columns, self.row);
         let mut requests = Vec::new();
@@ -62,11 +62,35 @@ impl<'s, 'a> ParseView<'s, 'a> {
         }
         Some(Read {
             requests,
+            exports: self.reexports(),
             declares: self.declares().map(|at| stored.text(columns.declare_name.at(at)).to_owned()).collect(),
             unknown: self.unknown().map(str::to_owned),
             size: self.size(),
             ..self.symbols().map_or_else(Read::default, |symbols| Read { symbols, harvested: true, ..Read::default() })
         })
+    }
+
+    /// The names the row passes on from another module, without their heads and
+    /// docs: whether a Rust path to one lands (`resolve_rust.rs`).
+    fn reexports(&self) -> Vec<Export> {
+        let (stored, columns) = (self.stored, self.columns);
+        let named = |column: U32s, at: usize| stored.optional(column.at(at)).map(str::to_owned);
+        self.exports()
+            .filter(|&at| stored.optional(columns.export_from.at(at)).is_some())
+            .map(|at| Export {
+                exported: named(columns.export_exported, at),
+                from: named(columns.export_from, at),
+                imported: named(columns.export_imported, at),
+                type_only: flag(columns.export_type, at),
+                line: columns.export_line.at(at),
+                local: None,
+                signature: None,
+                doc: None,
+                tags: 0,
+                assigned: false,
+                line_text: None,
+            })
+            .collect()
     }
 
     /// The row's top-level symbols, without their heads and docs, which no walk

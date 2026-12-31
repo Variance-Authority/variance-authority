@@ -3,9 +3,13 @@
 //!
 //! A `use` is one such path and a type or an expression written as
 //! `crate::a::Name` is another. Each is told where it starts — the crate root,
-//! the file's own module, its parent — and nothing more: which segments are
-//! modules and which is the item is the module tree's answer, and
-//! `resolve_rust.rs` reads it from the `mod` lines.
+//! the file's own module, its parent, or a name from outside the file — and
+//! nothing more: which segments are modules and which is the item is the
+//! module tree's answer, and `resolve_rust.rs` reads it from the `mod` lines.
+//! It also says whether an outside name is a crate of the repository: `tiny` in
+//! `tiny::a::a(1)` and `std` in `std::mem::take(x)` read alike here.
+
+// compass: variance-authority.reach.source-scan
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,38 +18,77 @@ use tree_sitter::Node;
 use super::{line_of, named_children, preorder, text_of, RustKind};
 
 /// What a block of items can start a path with: the inline modules it sits
-/// inside, the modules it declares, and the names its `use` lines bind to a
-/// path from this crate.
+/// inside, the modules it declares, and the path each name its `use` and
+/// `extern crate` lines bind stands for.
 pub(super) struct Scope {
-    pub(super) prefix: Vec<String>,
-    pub(super) mods: HashSet<String>,
-    pub(super) bound: HashMap<String, Vec<String>>,
+    prefix: Vec<String>,
+    mods: HashSet<String>,
+    bound: HashMap<String, Vec<String>>,
 }
 
 /// One path an item is named by: the path from its anchor, the name it takes,
-/// and the line it is written on.
+/// and the line it is written on. `item` is false for a macro called by its
+/// path: a macro the crate exports is named from the crate's root, which does
+/// not declare it, so it lands where a `use` of it lands.
 pub(super) struct Named {
     pub(super) path: Vec<String>,
     pub(super) binding: String,
     pub(super) line: u32,
+    pub(super) item: bool,
+}
+
+/// What the block's paths can start with besides `crate`, `self`, `super` and
+/// a crate's name: the modules it declares, and the names its `use` and
+/// `extern crate` lines bind. A glob binds no name a path could start with, so
+/// what `use super::*` brings into an inline module is not known here. `use
+/// log::log;` leaves `log::` the crate's, since what it binds is most often a
+/// macro or a function, which starts no path.
+pub(super) fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
+    let written = |node: &Node, field| node.child_by_field_name(field).map(|name| text_of(name, source).to_string());
+    let of_kind = |kind| children.iter().filter(move |child| child.rust_kind() == kind);
+    let mut scope = Scope {
+        prefix: prefix.to_vec(),
+        mods: of_kind("mod_item").filter_map(|child| written(child, "name")).collect(),
+        bound: HashMap::new(),
+    };
+    let mut bound = Vec::new();
+    for child in of_kind("extern_crate_declaration") {
+        if let (Some(name), Some(alias)) = (written(child, "name"), written(child, "alias")) {
+            bound.push((alias, vec![if name == "self" { "crate".to_string() } else { name }]));
+        }
+    }
+    let uses = of_kind("use_declaration").filter_map(|child| child.child_by_field_name("argument"));
+    for (path, local, glob) in uses.flat_map(|argument| used(argument, source, &[])) {
+        if let Some(local) = binding(&path, local, glob) {
+            if let Some(full) = anchored(&path, &scope).or_else(|| (path[0] != local).then_some(path)) {
+                bound.push((local, full));
+            }
+        }
+    }
+    scope.bound.extend(bound);
+    scope
+}
+
+impl Scope {
+    /// `path`, which starts at a module this block declares, from the file.
+    fn own(&self, path: &[String]) -> Vec<String> {
+        let mut full = vec!["self".to_string()];
+        full.extend_from_slice(&self.prefix);
+        full.extend_from_slice(path);
+        full
+    }
 }
 
 /// `path` as the file's own module reads it: `crate` as written, `self` and
 /// `super` from the file rather than from the inline module the path sits in,
 /// and a module or a name this block declares or binds spelled out from the
-/// file; nothing for a path that starts anywhere else, as an external crate's
-/// does.
+/// file; nothing for a path that starts with any other name, as a crate's does.
 pub(super) fn anchored(path: &[String], scope: &Scope) -> Option<Vec<String>> {
     let first = path.first()?;
     match first.as_str() {
         "crate" => Some(path.to_vec()),
         "self" | "super" => Some(folded(path, &scope.prefix)),
-        name if scope.mods.contains(name) => {
-            let mut full = vec!["self".to_string()];
-            full.extend_from_slice(&scope.prefix);
-            full.extend_from_slice(path);
-            Some(full)
-        }
+        name if scope.mods.contains(name) => Some(scope.own(path)),
         name => scope.bound.get(name).map(|bound| {
             let mut full = bound.clone();
             full.extend_from_slice(&path[1..]);
@@ -81,6 +124,13 @@ pub(super) fn qualified(node: Node, source: &str, scope: &Scope, found: &mut Vec
     preorder(node, |current| current.is_named() && entered(current, source, scope, found));
 }
 
+/// The path a macro call names its macro by, and nothing of its arguments.
+pub(super) fn called(call: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
+    if let Some(path) = call.child_by_field_name("macro").and_then(|name| simple(name, source)).filter(|path| path.len() > 1) {
+        named(path, line_of(call), true, scope, found);
+    }
+}
+
 /// Whether the paths under `node` are still to read, after reading its own.
 fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> bool {
     match node.rust_kind() {
@@ -88,14 +138,73 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
         | "macro_definition" | "extern_crate_declaration" => false,
         "scoped_identifier" | "scoped_type_identifier" => match simple(node, source) {
             Some(path) => {
-                if let Some(full) = anchored(&path, scope) {
-                    named(full, line_of(node), found);
-                }
+                named(path, line_of(node), false, scope, found);
                 false
             }
             None => true,
         },
+        // Its path is read again below as an item, which the call wins over.
+        "macro_invocation" => {
+            called(node, source, scope, found);
+            true
+        }
+        // A macro's arguments are tokens, and a path among them is one too.
+        // Most hold no `::`, and nothing under one that holds none is a path.
+        "token_tree" | "token_repetition" => {
+            let paths = text_of(node, source).contains("::");
+            if paths {
+                tokens(node, source, scope, found);
+            }
+            paths
+        }
         _ => true,
+    }
+}
+
+/// The paths among a macro's arguments.
+fn tokens(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
+    let mut cursor = node.walk();
+    token_paths(node.children(&mut cursor), |names, call| {
+        // One name alone is no path.
+        if names.len() > 1 {
+            let path = names.iter().map(|name| text_of(*name, source).to_string()).collect();
+            named(path, line_of(names[0]), call, scope, found);
+        }
+    });
+}
+
+/// The one reading of a macro's arguments, which are tokens and not a tree:
+/// each run of names joined by `::`, a single name included, with whether a
+/// `!` after it calls it as a macro. A tree nested among them is given alone,
+/// for the caller to enter. A name after `.` is a field, and one after a `::`
+/// that no name came before is the tail of a type, a macro variable or a
+/// leading `::`, which [`simple`] leaves out of an expression too. `str`,
+/// `default`, `union` and `gen` are words of Rust's own that a module may take
+/// as its name.
+pub(super) fn token_paths<'a>(tokens: impl Iterator<Item = Node<'a>>, mut read: impl FnMut(&[Node<'a>], bool)) {
+    let mut held: Vec<Node> = Vec::new();
+    let mut before = "";
+    for token in tokens {
+        let kind = token.rust_kind();
+        if matches!(kind, "line_comment" | "block_comment") {
+            continue;
+        }
+        let joined = before == "::";
+        let name = matches!(kind, "identifier" | "crate" | "self" | "super" | "default" | "union" | "gen") || (joined && kind == "primitive_type");
+        if kind != "::" && !(name && joined) && !held.is_empty() {
+            read(&held, kind == "!");
+            held.clear();
+        }
+        if name && if joined { !held.is_empty() } else { before != "." } {
+            held.push(token);
+        }
+        if matches!(kind, "token_tree" | "token_repetition") {
+            read(&[token], false);
+        }
+        before = kind;
+    }
+    if !held.is_empty() {
+        read(&held, false);
     }
 }
 
@@ -103,13 +212,20 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
 /// nothing in `crate::map::JourneyMap::new()` says whether `map` is a module,
 /// or whether `new` is a function of the module or of the type. The module
 /// tree answers, by landing only the prefix that leaves one segment past the
-/// modules (`resolve_rust.rs`).
-fn named(full: Vec<String>, line: u32, found: &mut Vec<Named>) {
+/// modules (`resolve_rust.rs`). A path from no anchor starts with a crate's
+/// name, or with a type's, which the module tree lands nowhere. The whole path
+/// of a macro that is called names the macro.
+fn named(path: Vec<String>, line: u32, call: bool, scope: &Scope, found: &mut Vec<Named>) {
+    if path.first().is_some_and(|first| first == "Self") {
+        return;
+    }
+    let full = anchored(&path, scope).unwrap_or(path);
     let anchor = full.iter().take_while(|segment| matches!(segment.as_str(), "crate" | "self" | "super")).count();
-    for end in anchor + 1..=full.len() {
+    for end in anchor.max(1) + 1..=full.len() {
         let path = full[..end].to_vec();
         let binding = path.last().cloned().unwrap_or_default();
-        found.push(Named { path, binding, line });
+        let item = !(call && end == full.len());
+        found.push(Named { path, binding, line, item });
     }
 }
 

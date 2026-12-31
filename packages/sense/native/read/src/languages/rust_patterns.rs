@@ -7,7 +7,7 @@
 //! known; an import's kind is not, so an imported name is read by Rust's
 //! naming: a `const`, a struct and a variant start upper case, and a
 //! function, which no pattern names, lower case. A macro's arguments are
-//! tokens: an identifier among them is a use unless it is a field after `.` or
+//! tokens: a name among them is a use unless it is a field after `.` or
 //! a path's tail after `::`. One before `:` is a use too: a bound, `T: Send`,
 //! and a struct literal's key look alike there.
 
@@ -16,6 +16,7 @@
 use tree_sitter::Node;
 
 use super::{Space, Walker};
+use crate::languages::rust_paths::token_paths;
 use crate::languages::{Children, RustKind};
 
 impl<'a> Walker<'a> {
@@ -106,32 +107,15 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// A macro's arguments, token by token.
+    /// A macro's arguments: of each path among them, its first name.
     pub(super) fn tokens(&mut self, node: Node<'a>) {
-        // Each token is judged once the one after it is known.
         let mut tokens = Children::of(node, &mut self.spare);
-        let (mut before, mut current) = (None, None);
-        loop {
-            let after = tokens.next().map(|(token, _)| token);
-            if let Some(token) = current {
-                self.token(token, before, after.map(|token| token.rust_kind()));
-            }
-            let Some(after) = after else { break };
-            before = current.map(|token: Node<'a>| token.rust_kind());
-            current = Some(after);
-        }
+        token_paths(tokens.by_ref().map(|(token, _)| token), |names, call| match names[0].rust_kind() {
+            "token_tree" | "token_repetition" => self.tokens(names[0]),
+            "crate" | "self" | "super" => {}
+            _ if call && names.len() == 1 => self.uses(names[0], &[Space::Macro]),
+            _ => self.uses(names[0], &[Space::Value, Space::Type]),
+        });
         tokens.done(&mut self.spare);
-    }
-
-    /// One token of a macro's arguments, between the kinds of its neighbours.
-    fn token(&mut self, token: Node<'a>, before: Option<&str>, after: Option<&str>) {
-        match token.rust_kind() {
-            "token_tree" | "token_repetition" => self.tokens(token),
-            "identifier" if !matches!(before, Some("." | "::")) => {
-                let spaces: &[Space] = if after == Some("!") { &[Space::Macro] } else { &[Space::Value, Space::Type] };
-                self.uses(token, spaces);
-            }
-            _ => {}
-        }
     }
 }
