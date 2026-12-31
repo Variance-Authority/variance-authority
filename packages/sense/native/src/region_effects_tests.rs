@@ -1,4 +1,5 @@
 use super::*;
+use variance_sense_instrument::native::cut;
 
 fn effects(source: &str) -> Vec<(String, [bool; 5])> {
     handing_to(source, &[])

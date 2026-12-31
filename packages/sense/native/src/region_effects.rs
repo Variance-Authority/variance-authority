@@ -38,7 +38,7 @@ use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
-use variance_sense_instrument::native::{symbol_of, Block, Kind, LeftOut};
+use variance_sense_instrument::native::{Block, Kind, LeftOut};
 use variance_sense_read::is_function;
 use crate::block_owner::innermost_function;
 use crate::module_text::{addresses, global_of, parsed};

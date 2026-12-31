@@ -225,8 +225,9 @@ functions write, each write with its line and what it does: `assigned`,
 another, or before you share one module between tests. A binding that is not
 listed is not proved unwritten: a value changed through another name, or by a
 function it was handed to, is not seen, and neither is a write in a field or a
-static block of a top-level class, or a method called on anything but a variable
-declared with a new array, `Map`, `Set`, `WeakMap` or `WeakSet`, such as
+static block of a top-level class, a method named by a computed key, such as
+`cache[method](key)`, or a method called on anything but a variable declared
+with a new array, `Map`, `Set`, `WeakMap` or `WeakSet`, such as
 `state.items.push(1)`. `--format json` lists every binding
 under `moduleState`.
 

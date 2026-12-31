@@ -8,7 +8,7 @@
  */
 
 import type { ModuleState, StateBinding, StateWrite } from '@variance-authority/sense/coverage-count';
-import { grouped, inFiles, moreInJson, notRead, table } from './coverage-summary.js';
+import { cell, grouped, inFiles, moreInJson, notRead, table } from './coverage-summary.js';
 
 /** How many bindings are named; the JSON has every one. */
 const NAMED_BINDINGS = 20;
@@ -17,7 +17,7 @@ const NAMED_WRITES = 5;
 
 const TITLE = 'module state that functions write';
 const NOTHING = 'no recorded function was seen to write a top-level binding of its module';
-const UNSEEN = 'not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet';
+const UNSEEN = 'not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, a method named by a computed key, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet';
 
 export function moduleStateLines(state: ModuleState | undefined): readonly string[] {
   if (state === undefined) return [];
@@ -39,7 +39,7 @@ export function moduleStateMarkdown(state: ModuleState | undefined): readonly st
   return [
     '', '<details><summary>Module state that functions write</summary>',
     '', `**${TITLE}**: ${inFiles(bindings)}`, '', '| At | Name | Writes |', '|---|---|---|',
-    ...bindings.slice(0, NAMED_BINDINGS).map((one) => `| \`${place(one)}\` | \`${one.name}\` | ${writes(one)} |`),
+    ...bindings.slice(0, NAMED_BINDINGS).map((one) => `| ${cell(place(one))} | ${cell(one.name)} | ${writes(one)} |`),
     ...(bindings.length > NAMED_BINDINGS ? ['', moreInJson(bindings, NAMED_BINDINGS)] : []),
     '', UNSEEN, ...unreadLines(state).flatMap((line) => ['', line]), '', '</details>',
   ];

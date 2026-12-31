@@ -178,6 +178,9 @@ it.each([
   // Two functions of one line are two regions, each with the loaders of its own.
   { flags: ['--function', 'load', '--format', 'refs'], loadedBy: 'twin', contains: 'loaded: 1*\n', lacks: '2*' },
   { flags: ['--function', 'load', '--format', 'json'], loadedBy: 'twin', contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/other.spec.ts"' },
+  // `--where` lists the kept cases of the same answer: the case it keeps here loaded the module, not this region.
+  { flags: ['--function', 'load', '--where', 'flags:open=no', '--format', 'json'], loadedBy: 'twin', contains: '"tests": []', lacks: '"file": "e2e/other.spec.ts"' },
+  { flags: ['--line', '5', '--where', 'flags:open=no', '--format', 'json'], loadedBy: 'region', contains: '"tests": []', lacks: '"file": "e2e/other.spec.ts"' },
 ])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer, loaded by $loadedBy', async ({ flags, contains, importer, lacks, loadedBy }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/greet.ts';
@@ -196,10 +199,11 @@ it.each([
   try {
     expect((await run(['index', '--wait'])).code).toBe(0);
     const recording = testCoverageFile(root, { suite: 'e2e' });
+    const open = (value: string) => (flags.includes('--where') ? { said: JSON.stringify({ said: [['flags:open', JSON.stringify(value), `${spec}:1`, 1]] }) } : {});
     const index = encodeAsSetExecutionIndex({
       tests: [
-        { id: `${spec} > opens the page`, file: spec, name: 'opens the page', stopped: false },
-        ...(extra === undefined ? [] : [{ id: `${extra} > greets`, file: extra, name: 'greets', stopped: false }]),
+        { id: `${spec} > opens the page`, file: spec, name: 'opens the page', stopped: false, ...open('yes') },
+        ...(extra === undefined ? [] : [{ id: `${extra} > greets`, file: extra, name: 'greets', stopped: false, ...open('no') }]),
       ],
       modules: [{ file, blocks: named.map((name) => (
         { kind, name, path: 'load', startLine: 5, endLine: 5, source: true, loaded: true, crossings: [] })) }],

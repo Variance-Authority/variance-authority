@@ -23,6 +23,7 @@ use oxc_syntax::symbol::SymbolId;
 
 use variance_sense_instrument::native::{bare, choice_of, comparison, method_of, path_of, spelled_literal, symbol_of};
 
+use crate::module_shape::one_line;
 use crate::read::Lines;
 use crate::module_text::global_of;
 use crate::region_effects::exported_symbols;
@@ -142,7 +143,7 @@ impl<'a> Reader<'_, '_, 'a> {
 
     /// The text of a span, on one line.
     fn spelled(&self, span: Span) -> String {
-        self.source[span.start as usize..span.end as usize].split_whitespace().collect::<Vec<_>>().join(" ")
+        one_line(self.source, span)
     }
 
     fn step(&self, op: &str, literal: Option<String>, span: Span) -> ChainStep {

@@ -34,7 +34,7 @@ export function reset(): void {
 }
 `;
 
-const UNSEEN = 'not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet';
+const UNSEEN = 'not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, a method named by a computed key, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet';
 
 async function ask(argv: readonly string[]) {
   let out = '';

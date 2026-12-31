@@ -202,3 +202,8 @@ export function notRead(unread: readonly { readonly file: string; readonly why: 
   if (unread.length === 0) return [];
   return [`not read, so ${what} is not known: ${listed(unread.map(({ file, why }) => `${file} (${why})`))}${unread.length > 3 ? ': `--format json`' : ''}`];
 }
+
+/** A name is the source's own text, which may hold a backtick or a bar. */
+export function cell(text: string): string {
+  return code(text).replaceAll('|', '\\|');
+}

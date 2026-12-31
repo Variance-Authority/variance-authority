@@ -10,7 +10,7 @@
  */
 
 import type { LoadUse, LoadUses } from '@variance-authority/sense/coverage-count';
-import { grouped, inFiles, moreInJson, notRead, table } from './coverage-summary.js';
+import { cell, grouped, inFiles, moreInJson, notRead, table } from './coverage-summary.js';
 import { listed } from './prose-counts.js';
 
 /** How many uses each list names; the JSON has every one. */
@@ -39,7 +39,7 @@ export function atLoadMarkdown(loads: LoadUses | undefined): readonly string[] {
   for (const { title, uses } of lists(loads)) {
     if (uses.length === 0) continue;
     lines.push('', `**${title}**: ${inFiles(uses)}`, '', '| At | Test files |  | Name | From |', '|---|--:|---|---|---|');
-    lines.push(...uses.slice(0, NAMED_USES).map(row).map(([at, files, did, name, from]) => `| \`${at}\` | ${files} | ${did} | \`${name}\` | ${from === '' ? '' : `\`${from}\``} |`));
+    lines.push(...uses.slice(0, NAMED_USES).map(row).map(([at, files, did, name, from]) => `| ${cell(at)} | ${files} | ${did} | ${cell(name)} | ${from === '' ? '' : cell(from)} |`));
     if (uses.length > NAMED_USES) lines.push('', moreInJson(uses, NAMED_USES));
   }
   lines.push(...unreadLines(loads).flatMap((line) => ['', line]), '', '</details>');
