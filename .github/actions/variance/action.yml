@@ -616,10 +616,8 @@ runs:
         [ "$empty" != false ] || say none
 
         # In a `container:` job the runner's user owns the checkout and this step
-        # is another, so git refuses to read it. The trust is for this step alone,
-        # after whatever git settings the job already passes this way.
-        at=${GIT_CONFIG_COUNT:-0}
-        export GIT_CONFIG_COUNT=$((at + 1)) "GIT_CONFIG_KEY_$at=safe.directory" "GIT_CONFIG_VALUE_$at=$GITHUB_WORKSPACE"
+        # is another, so git refuses to read it unless told, call by call, to trust it.
+        git() { command git -c "safe.directory=$GITHUB_WORKSPACE" "$@"; }
         # A checkout holds one commit unless it asked for more.
         git cat-file -e "$VARIANCE_BASE^{commit}" 2> /dev/null || git fetch --quiet --depth=1 origin "$VARIANCE_BASE" || say unknown
         listed=$(git ls-tree --name-only "$VARIANCE_BASE" -- "$VARIANCE_CONFIG") || say unknown
