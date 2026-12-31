@@ -72,7 +72,9 @@ describe('a module is read from disk once', () => {
     const plugin = testSelectionProbes({ root });
     plugin.configResolved({ command: 'serve', plugins: [] } as never);
     expect(plugin.load(file)).toBeNull();
-    const placed = plugin.transform.handler.call({ getCombinedSourcemap: () => MAP }, COMPILED, file);
+    // The context Vite makes for one module's transforms, with the text they began with.
+    const context = { getCombinedSourcemap: () => MAP, originalCode: SOURCE };
+    const placed = plugin.transform.handler.call(context, COMPILED, file);
 
     expect(placed?.code).toContain('__va');
     expect(reads.get(file)).toBe(1);
