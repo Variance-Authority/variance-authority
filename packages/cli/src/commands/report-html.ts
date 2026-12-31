@@ -87,6 +87,7 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
     '<main>',
     rail(report, docket, reviewable),
     '<div class="pane">',
+    asked(docket),
     narrowNote(wide, reviewable),
     errors(docket),
     wide.changes,
@@ -118,6 +119,16 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
       yield piece;
     }
   }
+}
+
+/**
+ * The decision the page is opened for, in the pane so it scrolls away with it.
+ * How an accepted baseline is kept differs by project and is not in the report,
+ * so nothing here says it.
+ */
+function asked(docket: Docket): string {
+  if (docket.reviewable === 0) return '';
+  return '<p class="asked">Decide whether each change is intended: if it is, accept it; if not, fix the code and run again.</p>';
 }
 
 /**
