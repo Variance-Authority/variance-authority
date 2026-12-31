@@ -145,3 +145,10 @@ impl r#As<r#deep::B> for r#Type { fn b() {} }
     assert_eq!(found, names(&raw.replace("r#", "")));
     assert!(found.contains(&"gen/one".to_owned()), "{found:?}");
 }
+
+#[test]
+fn a_raw_string_in_the_type_of_an_impl_keeps_its_prefix() {
+    let out = cut("impl r#Held<{ len(r#\"a\"#) }> { fn a() {} }\n").expect("parses");
+    let names: Vec<_> = out.blocks.iter().map(|block| block.name.as_str()).collect();
+    assert!(names.contains(&"Held<{ len(r#\"a\"#) }>/a"), "{names:?}");
+}

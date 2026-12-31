@@ -38,11 +38,6 @@ pub fn unraw_path(path: &str) -> Cow<'_, str> {
     Cow::Owned(path.split("::").map(unraw).collect::<Vec<_>>().join("::"))
 }
 
-/// A type as its source spells it, with every name in it plain: `r#gen::Held<r#Type>` is `gen::Held<Type>`.
-pub fn unraw_type(spelled: &str) -> String {
-    spelled.replace("r#", "")
-}
-
 /// What a block of items can start a path with: the inline modules it sits
 /// inside, the modules it declares, and the path each name its `use` and
 /// `extern crate` lines bind stands for.

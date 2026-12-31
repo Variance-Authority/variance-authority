@@ -14,7 +14,7 @@ use tree_sitter::Node;
 use variance_sense_instrument::native::{argument, body as body_of, Block, Cut, Kind, Names};
 
 use crate::grammar::Grammar;
-use crate::languages::{cut_with, name_of, text_of, unraw_type};
+use crate::languages::{cut_with, name_of, preorder, text_of};
 
 /// The cut of one Rust file, or nothing when it does not parse.
 pub fn cut(source: &str) -> Option<Cut> {
@@ -163,12 +163,26 @@ fn is_const(function: Node, source: &str) -> bool {
     constant
 }
 
+/// The type `node` as its source writes it, each name in it as [`name_of`] reads it.
+fn type_text(node: Node, source: &str) -> String {
+    let (mut text, mut from) = (String::new(), node.start_byte());
+    preorder(node, |it| {
+        if it.child_count() == 0 && it.kind().ends_with("identifier") {
+            text.push_str(&source[from..it.start_byte()]);
+            text.push_str(name_of(it, source));
+            from = it.end_byte();
+        }
+        true
+    });
+    text + &source[from..node.end_byte()]
+}
+
 /// `Type` for an inherent `impl`, `<Type as Trait>` for a trait's, as Rust
 /// writes the path of a function in it.
 fn impl_name(node: Node, source: &str) -> Option<String> {
     let spelled = |field| {
         node.child_by_field_name(field)
-            .map(|it| unraw_type(text_of(it, source)).split_whitespace().collect::<Vec<_>>().join(" "))
+            .map(|it| type_text(it, source).split_whitespace().collect::<Vec<_>>().join(" "))
     };
     let ty = spelled("type")?;
     Some(match spelled("trait") {

@@ -103,14 +103,14 @@ impl NameAnswer {
 /// `symbol`'s answer about `asked.name` in the checkout at `root`, read from
 /// the help store `store`, with the layer `layer` over it when there is one,
 /// and the chain `index` holds; `None` when there is no index, and refused,
-/// saying why, when the answer did not read.
+/// saying why, when the answer did not read. The name is one `asked_names` gave.
 ///
 /// bound: the help store and its layer JavaScript already holds, lent without a copy, and one answer whose lists are cut at the limit
 #[napi(catch_unwind)]
 pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Option<Uint8Array>) -> napi::Result<Option<NameAnswer>> {
     let lexicon = Path::new(index.path()).parent().map(Path::to_path_buf);
     let surface = Surface(asked.shell.as_deref());
-    let names = [&*unraw_path(&asked.name)];
+    let names = [asked.name.as_str()];
     let Some(answer) = opened_chain(index, |layers| {
         let owners = Ownership::indexed(&root, index.path(), layers);
         let asking = help_symbol_answer::Asking {
