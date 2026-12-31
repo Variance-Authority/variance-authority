@@ -13,9 +13,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::coverage_rows::{CoverageRows, Preconditions, FUNCTION, MODULE, NO_LINE};
+use crate::coverage_rows::{CoverageRows, FUNCTION, MODULE, NO_LINE};
 use crate::distill_cases::{CaseIndex, Cases, DistillPlaces};
 use crate::product_source::loader_config;
+use crate::record_coverage;
 
 /// Every path a distillation names, once.
 #[derive(Default)]
@@ -101,7 +102,8 @@ impl Record {
     /// A coverage record that carries its case index, read for `distill`.
     pub fn read(bytes: &[u8], paths: &mut Paths) -> Result<Record, String> {
         let coverage = CoverageRows::read(bytes)?;
-        let preconditions = Preconditions::read(bytes)?;
+        let whole = record_coverage::read(bytes)?.coverage.ok_or(record_coverage::WITHOUT_COVERAGE)?;
+        let text = whole.text()?;
         let mut tests = Vec::with_capacity(coverage.tests());
         let mut incomplete = HashSet::new();
         let mut beside: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -111,14 +113,15 @@ impl Record {
             if !coverage.complete(test) {
                 incomplete.insert(file);
             }
-            for name in preconditions.of(test)? {
-                let said = coverage.precondition(*name)?;
+            for name in &whole.precondition_name[whole.preconditions(test)] {
+                let said = text.at(*name);
                 let name = paths.intern(said);
                 if name != file && !loader_config(said) {
                     beside.entry(file).or_default().push(name);
                 }
             }
         }
+        drop(whole);
         let held = tests.iter().copied().collect();
 
         let mut rows = Vec::with_capacity(coverage.modules());

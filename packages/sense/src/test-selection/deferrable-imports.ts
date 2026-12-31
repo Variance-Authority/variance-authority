@@ -76,8 +76,8 @@ export function deferrableImports(root: string, { records, tree, relations, scop
       }
       const uses = found.references.filter((reference) => reference.file === imported);
       if (uses.length === 0 || uses.some(({ load }) => !load)) continue;
-      // Loaded for its effect, or handed to whoever imports this file: no line here holds it. `distill` gives each a kind of its own, as it answers for every import.
-      if (found.passed.includes(imported) || found.effects.includes(imported)) continue;
+      // Loaded whatever these lines say: deferring them would not make it lazy.
+      if (found.regardless.has(imported)) continue;
       if (imports.length === limit) return { imports, more: true, unread: unreadFiles(unread) };
       imports.push({ file, imported, uses: uses.map(({ name, line }) => ({ name, line })), lines, modules, testFiles: files });
     }

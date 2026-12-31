@@ -7,6 +7,7 @@
  * every answer, an empty one included.
  */
 
+import { firstNames } from '@variance-authority/help/tools';
 import type { DeferrableImport, DeferrableImports } from '@variance-authority/sense/coverage-count';
 import { cell, grouped, inFiles, notRead, table } from './coverage-summary.js';
 
@@ -57,8 +58,7 @@ function sizes({ lines, modules, testFiles }: DeferrableImport): readonly string
 }
 
 function uses({ uses: all }: DeferrableImport): string {
-  const named = all.slice(0, NAMED_USES).map(({ name, line }) => `${name} ${line}`).join(', ');
-  return all.length > NAMED_USES ? `${named} and ${grouped(all.length - NAMED_USES)} more` : named;
+  return firstNames(all.map(({ name, line }) => `${name} ${line}`), NAMED_USES);
 }
 
 function unreadLines({ unread }: DeferrableImports): readonly string[] {

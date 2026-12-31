@@ -42,6 +42,17 @@ const TEXT: Readonly<Record<string, string>> = {
     'export const Label = ({ theme }) => <b style={theme} />;',
     'export const registry = new Registry();',
   ].join('\n'),
+  'src/lists.tsx': [
+    "import { memo } from 'react';",
+    "import { Table } from './table';",
+    "import { Grid } from './grid';",
+    "import './grid';",
+    "import { Row } from './row';",
+    'export const MemoTable = memo(Table);',
+    'export const MemoGrid = memo(Grid);',
+    'export const MemoRow = memo(Row);',
+    'export { Table };',
+  ].join('\n'),
 };
 
 const EDGES: Readonly<Record<string, readonly string[]>> = {
@@ -73,6 +84,9 @@ const LOADED: Readonly<Record<string, readonly [lines: number, by: readonly stri
 
 /** What `src/context.tsx` loads, asked about on its own. */
 const CONTEXT: typeof LOADED = { 'src/context.tsx': [6, [A]], 'src/theme.tsx': [70, [A]], 'src/registry.tsx': [30, [A]] };
+
+/** What `src/lists.tsx` loads: the top level wraps each, and two are loaded whatever it wraps. */
+const LISTS: typeof LOADED = { 'src/lists.tsx': [9, [A]], 'src/table.tsx': [70, [A]], 'src/grid.tsx': [60, [A]], 'src/row.tsx': [50, [A]] };
 
 /** A record in which one case of every test file entered every module it loaded, and `prepared` ones ran the setup file first. */
 function recordOf(modules: typeof LOADED, only: readonly string[] = [A, B], prepared = only): Uint8Array {
@@ -113,7 +127,7 @@ let root: string;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'variance-deferrable-'));
-  for (const [file, text] of [...[...Object.keys(LOADED), ...Object.keys(CONTEXT)].map((file) => [file, 'export const one = 1;\n'] as const), ...Object.entries(TEXT)]) {
+  for (const [file, text] of [...[...Object.keys(LOADED), ...Object.keys(CONTEXT), ...Object.keys(LISTS)].map((file) => [file, 'export const one = 1;\n'] as const), ...Object.entries(TEXT)]) {
     await mkdir(dirname(join(root, file)), { recursive: true });
     await writeFile(join(root, file), text);
   }
@@ -149,6 +163,12 @@ describe('deferrableImports', () => {
     const named = ask().imports.map(({ imported }) => imported);
 
     for (const name of ['dialog', 'both', 'effect', 'passed']) expect(named).not.toContain(`src/${name}.tsx`);
+  });
+
+  it('leaves out an import the top level uses when the file also re-exports it, or imports it for its effect', () => {
+    const graph = graphOf({ [A]: ['src/lists.tsx'], 'src/lists.tsx': ['src/table.tsx', 'src/grid.tsx', 'src/row.tsx'] });
+
+    expect(ask({ records: [recordOf(LISTS, [A])], ...graph }).imports.map(({ imported }) => imported)).toEqual(['src/row.tsx']);
   });
 
   it('counts a test file two suites ran once, and the more code of the two', () => {

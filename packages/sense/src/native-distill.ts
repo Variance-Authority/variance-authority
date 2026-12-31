@@ -8,16 +8,6 @@
 import type { NativeJourneyGraph } from './native-journey.js';
 import type { SourceTree } from './source-tree.js';
 
-/** The file graph, and the `EDGE_KINDS` indices a distillation reads. */
-export interface NativeDistillGraph {
-  readonly graph: NativeJourneyGraph;
-  /** Imports, re-exports and assets: what a runtime evaluates on load. */
-  readonly loading: readonly number[];
-  /** A literal `import()`. */
-  readonly lazy: readonly number[];
-  readonly reexports: number;
-}
-
 /** Each test file read, in reading order. `withheld`: 0 read, 1 no cases, 2 an incomplete row, 3 a case that did not settle. */
 export interface NativeDistillReadings {
   readonly file: Uint32Array;
@@ -133,8 +123,8 @@ export interface NativeDistillBrings {
 }
 
 export interface NativeDistillRecords {
-  scope(within: string | undefined, graph: NativeDistillGraph | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
-  file(file: string, graph: NativeDistillGraph | undefined): NativeDistillFile;
+  scope(within: string | undefined, graph: NativeJourneyGraph | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
+  file(file: string, graph: NativeJourneyGraph | undefined): NativeDistillFile;
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;
   places(file: string, importer: string, lines: number[]): NativeDistillPlaces;

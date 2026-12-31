@@ -15,11 +15,12 @@ use napi::bindgen_prelude::{Buffer, Float64Array, Uint32Array, Uint8Array};
 use napi_derive::napi;
 use rayon::prelude::*;
 
-use crate::distill_own::{causes_of, Cause, DistillGraph, FileGraph, Scratch, Scratches};
+use crate::distill_own::{causes_of, Cause, FileGraph, Scratch, Scratches};
 use crate::distill_pairs::{DistillCheckout, DistillPair, Packages, Pairs};
 use crate::distill_read::{Names, Paths, Record};
 use crate::distill_cases::DistillPlaces;
 use crate::distill_rank::{ranked, Ranked, IMPORT, SHARED, UNSEEN};
+use crate::journey_graph::JourneyGraph;
 use crate::order::code_unit;
 
 /// A reading's withheld code: none, no cases, an incomplete coverage row, a case that did not settle.
@@ -156,7 +157,7 @@ impl DistillRecords {
     /// record by record in code-unit order, and with a graph each spill's import; with the `checkout` too, what
     /// those imports brought in across packages.
     #[napi(catch_unwind)]
-    pub fn scope(&mut self, within: Option<String>, graph: Option<DistillGraph>, checkout: Option<DistillCheckout>) -> napi::Result<DistillScope> {
+    pub fn scope(&mut self, within: Option<String>, graph: Option<JourneyGraph>, checkout: Option<DistillCheckout>) -> napi::Result<DistillScope> {
         let graph = graph.map(|graph| FileGraph::new(&graph, &mut self.paths)).transpose().map_err(napi::Error::from_reason)?;
         let paths = &self.paths;
         let inside = |file: u32| within.as_ref().is_none_or(|within| {
@@ -210,7 +211,7 @@ impl DistillRecords {
 
     /// One test file, as the record holding it reads it; with a graph each unentered module's cause.
     #[napi(catch_unwind)]
-    pub fn file(&mut self, file: String, graph: Option<DistillGraph>) -> napi::Result<DistillFile> {
+    pub fn file(&mut self, file: String, graph: Option<JourneyGraph>) -> napi::Result<DistillFile> {
         let graph = graph.map(|graph| FileGraph::new(&graph, &mut self.paths)).transpose().map_err(napi::Error::from_reason)?;
         let id = self.paths.id(&file);
         let found = id.and_then(|id| self.records.iter().position(|record| record.holds(id)).map(|at| (id, at)));

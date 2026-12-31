@@ -21,39 +21,18 @@
 
 use std::sync::Mutex;
 
-use napi_derive::napi;
-
 use crate::distill_pairs::Packages;
 use crate::distill_read::{Paths, Record};
 use crate::graph_dominators::Dominators;
 use crate::journey_graph::JourneyGraph;
 use crate::package_owners::NO_OWNER;
 use crate::source_query::SourceTree;
+use crate::source_tree::{Load, EDGE_KINDS};
 
 const FILE: u8 = 0;
 const NONE: u32 = u32::MAX;
 /// In `Scratch::enters`: the ways that leave the importer's package enter different ones, or a file in none.
 const PARTED: u32 = u32::MAX - 1;
-
-/// The file graph, and which of its `EDGE_KINDS` a distillation reads.
-#[napi(object, object_to_js = false)]
-pub struct DistillGraph {
-    pub graph: JourneyGraph,
-    /// The edges a runtime evaluates a module through on load: imports, re-exports and assets.
-    pub loading: Vec<u32>,
-    /// The edge a literal `import()` leaves.
-    pub lazy: Vec<u32>,
-    /// The re-export edge, which decides a barrel.
-    pub reexports: u32,
-}
-
-/// How an edge loads what it lands on.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Load {
-    Import,
-    Reexport,
-    Lazy,
-}
 
 /// The file graph by path id: what each file imports on load and lazily, and whether it is a barrel.
 pub(crate) struct FileGraph {
@@ -64,8 +43,7 @@ pub(crate) struct FileGraph {
 }
 
 impl FileGraph {
-    pub fn new(input: &DistillGraph, paths: &mut Paths) -> Result<FileGraph, String> {
-        let graph = &input.graph;
+    pub fn new(graph: &JourneyGraph, paths: &mut Paths) -> Result<FileGraph, String> {
         let (names, kinds) = (&graph.names, &*graph.kinds);
         let (offset, target, kind): (&[u32], &[u32], &[u8]) = (&graph.depends_offset, &graph.depends_target, &graph.depends_kind);
         let nodes = names.len();
@@ -84,13 +62,9 @@ impl FileGraph {
                 ids[node] = paths.intern(&names[node]);
             }
         }
-        let load = |kind: u32| match kind {
-            _ if input.loading.contains(&kind) => Some(if kind == input.reexports { Load::Reexport } else { Load::Import }),
-            _ if input.lazy.contains(&kind) => Some(Load::Lazy),
-            _ => None,
-        };
+        let load = |kind: u8| EDGE_KINDS.get(kind as usize).and_then(|kind| Load::of(kind));
         Ok(FileGraph::over(&ids, paths.len(), |node| {
-            (offset[node] as usize..offset[node + 1] as usize).filter_map(move |at| Some((target[at] as usize, load(kind[at] as u32)?)))
+            (offset[node] as usize..offset[node + 1] as usize).filter_map(move |at| Some((target[at] as usize, load(kind[at])?)))
         }))
     }
 
@@ -98,14 +72,7 @@ impl FileGraph {
     pub fn of_tree(tree: &SourceTree, paths: &mut Paths) -> FileGraph {
         let ids: Vec<u32> = tree.files().map(|file| paths.intern(file)).collect();
         FileGraph::over(&ids, paths.len(), |node| {
-            tree.targets(node).filter_map(|(to, kind)| {
-                Some((to, match kind {
-                    "imports" | "asset" => Load::Import,
-                    "reexports" => Load::Reexport,
-                    "dynamic" => Load::Lazy,
-                    _ => return None,
-                }))
-            })
+            tree.targets(node).filter_map(|(to, kind)| Some((to, Load::of(kind)?)))
         })
     }
 

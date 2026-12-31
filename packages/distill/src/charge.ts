@@ -69,7 +69,7 @@ export function chargesOf(input: ChargeInput): (importer: string, imported: stri
   };
 
   /** What an importer says of the files it imports, by file, and the regions its references are placed in: read once, however many of its imports are charged. */
-  const usesOf = (importer: string, { references, passed, effects, imported }: FileReferences) => {
+  const usesOf = (importer: string, { references, imported }: FileReferences) => {
     const to = new Map<string, Reference[]>();
     for (const reference of references) {
       const held = to.get(reference.file);
@@ -81,8 +81,6 @@ export function chargesOf(input: ChargeInput): (importer: string, imported: stri
     return {
       to,
       at: new Map(lines.map((line, at) => [line, on[at]!.map((place) => regions[place]!)])),
-      passed: new Set(passed),
-      effects: new Set(effects),
       imported: new Set(imported),
     };
   };
@@ -93,9 +91,9 @@ export function chargesOf(input: ChargeInput): (importer: string, imported: stri
     if (!used.has(importer)) used.set(importer, usesOf(importer, found));
     const uses = used.get(importer)!;
     const references = uses.to.get(imported) ?? [];
+    const regardless = found.regardless.get(imported);
     if (references.length === 0) {
-      if (uses.passed.has(imported)) return { kind: 'handed' };
-      if (uses.effects.has(imported)) return { kind: 'effect' };
+      if (regardless !== undefined) return { kind: regardless };
       if (found.untraced) return { kind: 'unmeasured' };
       return uses.imported.has(imported) ? { kind: 'never' } : undefined;
     }
@@ -118,7 +116,7 @@ export function chargesOf(input: ChargeInput): (importer: string, imported: stri
     // The case index names no case for a run at load, so any test file's reads as this one's: a load is never mocked.
     const atLoad = [...regions].find(([block]) => block.loaded);
     if (atLoad !== undefined) return { kind: 'load', line: atLoad[1].line, name: atLoad[1].name };
-    if (uses.passed.has(imported)) return { kind: 'handed' };
+    if (regardless === 'handed') return { kind: 'handed' };
     if (ran.length > 0) return { kind: 'ran', functions: ran.map(named) };
     if (unmeasured !== undefined) return { kind: 'unmeasured', line: unmeasured };
     const union = new Set<number>();

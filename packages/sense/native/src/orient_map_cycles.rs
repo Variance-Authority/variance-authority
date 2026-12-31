@@ -18,6 +18,7 @@ use rayon::prelude::*;
 use crate::graph_components::components;
 use crate::orient_map_read::File;
 use crate::orient_map_state::Graph;
+use crate::source_tree::Load;
 
 #[napi(object)]
 pub struct OrientFileCycle {
@@ -46,12 +47,12 @@ pub(crate) const CLOSED_BY: [&str; 4] = ["import", "dynamic", "type", "unknown"]
 /// on in a comment is no import, and closes nothing; a file whose parse does
 /// not match its record has requests of no kind.
 fn strength(kind: &str) -> Option<usize> {
-    match kind {
-        "imports" | "reexports" | "asset" => Some(0),
-        "dynamic" => Some(1),
-        "type" => Some(2),
-        "depends" => None,
-        _ => Some(3),
+    match (Load::of(kind), kind) {
+        (Some(Load::Import | Load::Reexport), _) => Some(0),
+        (Some(Load::Lazy), _) => Some(1),
+        (None, "type") => Some(2),
+        (None, "depends") => None,
+        (None, _) => Some(3),
     }
 }
 

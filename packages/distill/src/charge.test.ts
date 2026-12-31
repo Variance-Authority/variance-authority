@@ -77,7 +77,7 @@ function chargeOf(result: ReturnType<typeof distillFile>): ImportCharge | undefi
 const referencing = (
   references: FileReferences['references'],
   more: Partial<FileReferences> = {},
-): FileReferences => ({ references, passed: [], imported: [PDF], effects: [], untraced: false, ...more });
+): FileReferences => ({ references, regardless: new Map(), imported: [PDF], untraced: false, ...more });
 
 describe('an import a used file writes, charged to the code that reads it', () => {
   it('names the functions no case of the file ran that read it, and how many test files that load the importer run one', () => {
@@ -129,12 +129,12 @@ describe('an import a used file writes, charged to the code that reads it', () =
     expect(chargeOf(read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }]), {}, [1])))
       .toEqual({ kind: 'load', line: 25, name: 'PdfViewer' });
     // A re-export does not hide it: the file still pays for the module when it loads.
-    expect(chargeOf(read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }], { passed: [PDF] }), {}, [0])))
+    expect(chargeOf(read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }], { regardless: new Map([[PDF, 'handed']]) }), {}, [0])))
       .toEqual({ kind: 'load', line: 25, name: 'PdfViewer' });
   });
 
   it('leaves an import written only to load the module where it is, and says where else it could go', () => {
-    const result = read(referencing([], { effects: [PDF] }));
+    const result = read(referencing([], { regardless: new Map([[PDF, 'effect']]) }));
 
     expect(chargeOf(result)).toEqual({ kind: 'effect' });
     expect(formatFileDistillation(result)).toContain(
@@ -152,12 +152,12 @@ describe('an import a used file writes, charged to the code that reads it', () =
   });
 
   it('hands a re-exported import to the importers, and reads no import as never read past an untraced `require`', () => {
-    expect(chargeOf(read(referencing([], { passed: [PDF] })))).toEqual({ kind: 'handed' });
+    expect(chargeOf(read(referencing([], { regardless: new Map([[PDF, 'handed']]) })))).toEqual({ kind: 'handed' });
     expect(chargeOf(read(referencing([], { untraced: true })))).toEqual({ kind: 'unmeasured' });
     // A barrel's `export *` is its importers' use, whatever else the barrel loads untraced.
-    expect(chargeOf(read(referencing([], { passed: [PDF], untraced: true })))).toEqual({ kind: 'handed' });
+    expect(chargeOf(read(referencing([], { regardless: new Map([[PDF, 'handed']]), untraced: true })))).toEqual({ kind: 'handed' });
     // So is one the barrel also reads in a function of its own.
-    const handed = read(referencing([{ file: PDF, name: 'Modal', line: 3, load: false }], { passed: [PDF] }));
+    const handed = read(referencing([{ file: PDF, name: 'Modal', line: 3, load: false }], { regardless: new Map([[PDF, 'handed']]) }));
     expect(chargeOf(handed)).toEqual({ kind: 'handed' });
     expect(formatFileDistillation(handed)).toContain(
       `    ${UTILS} re-exports what it imports from ${PDF}, so its importers use it: import past ${UTILS} where they do.`,

@@ -54,27 +54,6 @@ const COLUMNS: [&str; 16] = [
     "sets.off",
 ];
 
-/// The files each test row's run rests on, by a number [`CoverageRows::precondition`] spells. Read apart from the rows: it is one entry
-/// per test and file, and most readings of the rows do not ask.
-pub(crate) struct Preconditions {
-    bounds: Vec<u32>,
-    name: Vec<u32>,
-}
-
-impl Preconditions {
-    pub fn read(bytes: &[u8]) -> Result<Preconditions, String> {
-        let (_, decoded) = journey_columns::decode_wanted(bytes, &["tests.preconditions", "preconditions.name"])?;
-        Ok(Preconditions { bounds: decoded.words("tests.preconditions")?, name: decoded.words("preconditions.name")? })
-    }
-
-    /// Those of test row `test`.
-    pub fn of(&self, test: usize) -> Result<&[u32], String> {
-        self.bounds.get(test).zip(self.bounds.get(test + 1))
-            .and_then(|(from, to)| self.name.get(*from as usize..*to as usize))
-            .ok_or_else(|| format!("the record is damaged: test row {test} has no preconditions"))
-    }
-}
-
 /// A record's coverage rows, decoded and checked against each other.
 pub(crate) struct CoverageRows {
     text: Vec<String>,
@@ -165,11 +144,6 @@ impl CoverageRows {
     /// The test file of test row `test`.
     pub fn test_file(&self, test: usize) -> Result<&str, String> {
         self.text(self.test_path[test])
-    }
-
-    /// A file [`Preconditions`] names.
-    pub fn precondition(&self, name: u32) -> Result<&str, String> {
-        self.text(name)
     }
 
     /// Whether test row `test` recorded every module its file loaded.

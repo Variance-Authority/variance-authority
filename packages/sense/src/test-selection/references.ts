@@ -20,12 +20,14 @@ export interface FileReferences {
     readonly line: number;
     readonly load: boolean;
   }[];
-  /** The files it re-exports a name from, which its importers use. */
-  readonly passed: readonly string[];
   /** Every file a value import or re-export of it lands on, side effects included. */
   readonly imported: readonly string[];
-  /** The files it imports with no binding, `import './x'`, which it loads for their effect. */
-  readonly effects: readonly string[];
+  /**
+   * The files it imports whatever it references of them, with why: `handed`, it
+   * re-exports a name from the file, which its importers use, or `effect`, it
+   * imports the file with no binding, `import './x'`. Both at once is `handed`.
+   */
+  readonly regardless: ReadonlyMap<string, 'handed' | 'effect'>;
   /** A `require`, an `import()` or an `import x = require()` no name traces. */
   readonly untraced: boolean;
   /**
@@ -65,12 +67,15 @@ export function importReferences(root: string, relations: Relations | undefined,
     const target = at.get(source);
     return target === undefined ? [] : [{ file: target, name, line, load }];
   });
+  const landing = (why: 'handed' | 'effect', from: readonly string[]) => from.flatMap((source) => {
+    const target = at.get(source);
+    return target === undefined ? [] : [[target, why] as const];
+  });
   const exports = exportsOf(file, text);
   return {
     references,
-    passed: [...new Set(found.passed.flatMap(({ source }) => at.get(source) ?? []))],
     imported: [...new Set(at.values())],
-    effects: [...new Set(found.effects.flatMap((source) => at.get(source) ?? []))],
+    regardless: new Map([...landing('effect', found.effects), ...landing('handed', found.passed.map(({ source }) => source))]),
     untraced: found.untraced,
     ...(exports === undefined ? {} : { exports }),
   };

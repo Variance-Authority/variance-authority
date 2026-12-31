@@ -11,9 +11,10 @@
  * `@variance-authority/distill` turns them into the shapes it publishes.
  */
 
-import { EDGE_KINDS, type EdgeKind, type Relations } from '@variance-authority/core/relate';
+import type { Relations } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from '../addon.js';
-import type { NativeDistillBrings, NativeDistillCause, NativeDistillFile, NativeDistillGraph, NativeDistillPlaces, NativeDistillRecords, NativeDistillScope } from '../native-distill.js';
+import type { NativeDistillBrings, NativeDistillCause, NativeDistillFile, NativeDistillPlaces, NativeDistillRecords, NativeDistillScope } from '../native-distill.js';
+import type { NativeJourneyGraph } from '../native-journey.js';
 import { sourceIndexPath } from '../source-index.js';
 import type { SourceTree } from '../source-tree.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
@@ -50,19 +51,14 @@ export interface DistillRecords {
   brings(tree: SourceTree): NativeDistillBrings;
 }
 
-/** The edges a runtime evaluates a module through on load, and the one a literal `import()` leaves. */
-const LOADING = (['imports', 'reexports', 'asset'] as const satisfies readonly EdgeKind[]).map((kind) => EDGE_KINDS.indexOf(kind));
-const LAZY = [EDGE_KINDS.indexOf('dynamic')];
-const REEXPORTS = EDGE_KINDS.indexOf('reexports');
-
-const graphs = new WeakMap<Relations, NativeDistillGraph>();
+const graphs = new WeakMap<Relations, NativeJourneyGraph>();
 
 /** The graph as the addon reads it, flattened once however many questions ask it. */
-function graphOf(relations: Relations | undefined): NativeDistillGraph | undefined {
+function graphOf(relations: Relations | undefined): NativeJourneyGraph | undefined {
   if (relations === undefined) return undefined;
   let graph = graphs.get(relations);
   if (graph === undefined) {
-    graphs.set(relations, (graph = { graph: flatten(relations), loading: LOADING, lazy: LAZY, reexports: REEXPORTS }));
+    graphs.set(relations, (graph = flatten(relations)));
   }
   return graph;
 }
