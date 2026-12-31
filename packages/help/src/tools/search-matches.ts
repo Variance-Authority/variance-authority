@@ -81,7 +81,7 @@ export interface ExportedMatch {
   readonly summary?: string;
 }
 
-/** A name a file declares at its top level and does not export. */
+/** A name a file declares and does not list among its exports. */
 export interface DeclaredMatch {
   readonly source: 'declared';
   readonly name: string;

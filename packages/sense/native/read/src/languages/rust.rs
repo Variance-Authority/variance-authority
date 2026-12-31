@@ -56,15 +56,17 @@ pub fn read(source: &str, tree: &Tree) -> Read {
 /// Every item the file declares, `pub` or not, each with the doc lines above
 /// it and past its attributes. One inside an inline module is named on the
 /// path from the file's own module, `tests::fixture`, the way rustdoc names it.
-/// A `pub` one whose inline modules are all `pub` is left out: the file
-/// exports the outermost module, and the item is named through it.
+/// The file's export list names only the outermost module, so one that is
+/// `pub` or `pub(crate)`, as every inline module around it is, says itself that
+/// another file can name it. The outermost module may be `pub(super)` too: the
+/// module that names is another file's.
 pub fn declarations(tree: &Tree, source: &str) -> Vec<SourceSymbol> {
     let mut held = Vec::new();
     declared_in(tree.root_node(), source, &[], true, None, &mut held);
     held
 }
 
-/// `open` is whether every inline module of `prefix` is `pub`, and `namespace`
+/// `open` is whether every inline module of `prefix` can be named from another file, and `namespace`
 /// what the one `node` is the body of gives its items in JavaScript.
 fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, namespace: Option<&str>, held: &mut Vec<SourceSymbol>) {
     let children = named_children(node);
@@ -82,25 +84,28 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, namespac
         // The binding macros read the name as it is spelled.
         let spelled = text_of(name, source);
         let path: Vec<String> = prefix.iter().cloned().chain([unraw(spelled).to_string()]).collect();
-        let shared = published(node, source);
-        if prefix.is_empty() || !(open && shared) {
-            // A `macro_rules!` has no module path: it is named as written.
-            let named = if node.rust_kind() == "macro_definition" { path[path.len() - 1].clone() } else { path.join("::") };
-            let mut symbol = declaration(&children, at, named, kind, source, between_doc_and_item);
-            // A `macro_rules!` is in scope by where it is written, and
-            // `#[macro_export]` or `#[macro_use]` carry it further: never by
-            // the module rule an item's visibility follows. A `pub` item
-            // inside a private inline module reaches as far as the modules
-            // around it let it, which the item alone does not say.
-            if node.rust_kind() != "macro_definition" && (prefix.is_empty() || !shared) {
-                symbol.reach = Some("module");
-            }
-            symbol.js_export = js_export(&attributes(&children[..at]), spelled, kind, namespace, source);
-            held.push(symbol);
-        }
+        let from = visible_from(node, source);
+        let leaves = if prefix.is_empty() { published(node, source) } else { from == Visible::Crate };
+        // A `macro_rules!` has no module path: it is named as written.
+        let is_macro = node.rust_kind() == "macro_definition";
+        let named = if is_macro { path[path.len() - 1].clone() } else { path.join("::") };
+        let mut symbol = declaration(&children, at, named, kind, source, between_doc_and_item);
+        symbol.reach = match (prefix.is_empty(), from != Visible::Inside) {
+            // It is in scope by where it is written, and `#[macro_export]` or
+            // `#[macro_use]` carry it further: never by the module rule an
+            // item's visibility follows.
+            _ if is_macro => None,
+            (true, _) | (false, false) => Some("module"),
+            (false, true) if open && leaves => Some("exported"),
+            // It reaches as far as the private modules around it let it,
+            // which the item alone does not say.
+            (false, true) => None,
+        };
+        symbol.js_export = js_export(&attributes(&children[..at]), spelled, kind, namespace, source);
+        held.push(symbol);
         if let Some(body) = (node.rust_kind() == "mod_item").then(|| node.child_by_field_name("body")).flatten() {
             let namespace = napi_module(&attributes(&children[..at]), spelled, source);
-            declared_in(body, source, &path, open && shared, namespace.as_deref(), held);
+            declared_in(body, source, &path, open && leaves, namespace.as_deref(), held);
         }
     }
 }
@@ -414,16 +419,35 @@ fn named(node: Node) -> Option<Node> {
     node.child_by_field_name("name")
 }
 
-/// Whether another file can name the item: any `pub`, `pub(crate)` and
-/// `pub(super)` among them, but not `pub(self)` or `pub(in self)`, which are
-/// no `pub` at all.
-fn published(node: Node, source: &str) -> bool {
+/// How far the visibility an item is written with lets it be named, before the
+/// modules around it are asked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Visible {
+    /// In its own module alone: no `pub`, or `pub(self)` and `pub(in self)`, which are none.
+    Inside,
+    /// Up to a module above it, by `pub(super)` or `pub(in a::b)`. Inside an
+    /// inline module that one may be this file's; at a file's top it is another's.
+    Above,
+    /// In the whole crate at least.
+    Crate,
+}
+
+fn visible_from(node: Node, source: &str) -> Visible {
     let mut cursor = node.walk();
-    let published = node
+    let written = node
         .named_children(&mut cursor)
-        .filter(|child| child.rust_kind() == "visibility_modifier")
-        .any(|modifier| !matches!(visibility(modifier, source).as_str(), "pub(self)" | "pub(inself)"));
-    published
+        .find(|child| child.rust_kind() == "visibility_modifier")
+        .map(|modifier| visibility(modifier, source));
+    match written.as_deref() {
+        None | Some("pub(self)" | "pub(inself)") => Visible::Inside,
+        Some("pub" | "pub(crate)" | "pub(incrate)") => Visible::Crate,
+        Some(_) => Visible::Above,
+    }
+}
+
+/// Whether another file can name an item written at a file's top.
+fn published(node: Node, source: &str) -> bool {
+    visible_from(node, source) != Visible::Inside
 }
 
 /// The filename in `#[path = "other.rs"]`, when `node` is that attribute.

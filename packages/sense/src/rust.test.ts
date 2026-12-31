@@ -305,16 +305,17 @@ describe('what a Rust file declares', () => {
     ]);
   });
 
-  it('declares what nested inline modules hold on the path through them, and says who can name it only when it is not `pub`', () => {
+  it('declares what nested inline modules hold on the path through them, and leaves out who can name it when a private module holds a `pub` one', () => {
     const contents = 'pub mod a {\n    pub struct Open;\n    mod b {\n        /// Shown.\n        pub fn deep() {}\n        fn deeper() {}\n    }\n}\nmod tests {\n    use super::*;\n    fn fixture() {}\n    macro_rules! check {\n        () => {};\n    }\n}\n';
     const read = readRust(contents);
 
     // `pub` inside a private inline module reaches as far as the modules
     // around it let it, which the item alone does not say. `a::Open` is `pub`
-    // all the way up: the file exports `a`, and it is named through that. A
+    // all the way up, so another file names it on that path. A
     // `macro_rules!` has no module path: it is in scope by where it is written.
     expect(read.symbols?.map(({ name, kind, line, reach }) => ({ name, kind, line, reach }))).toEqual([
       { name: 'a', kind: 'module', line: 1, reach: 'module' },
+      { name: 'a::Open', kind: 'struct', line: 2, reach: 'exported' },
       { name: 'a::b', kind: 'module', line: 3, reach: 'module' },
       { name: 'a::b::deep', kind: 'function', line: 5, reach: undefined },
       { name: 'a::b::deeper', kind: 'function', line: 6, reach: 'module' },
@@ -322,7 +323,35 @@ describe('what a Rust file declares', () => {
       { name: 'tests::fixture', kind: 'function', line: 11, reach: 'module' },
       { name: 'check', kind: 'macro', line: 12, reach: undefined },
     ]);
-    expect(spelled(contents, read)[2]?.doc).toBe('/// Shown.');
+    expect(spelled(contents, read)[3]?.doc).toBe('/// Shown.');
+  });
+
+  it('leaves out who can name a nested item whose visibility stops at a module of the file', () => {
+    const read = readRust([
+      'pub mod a {',
+      '    pub(crate) fn whole() {}',
+      '    pub(in crate) fn spelled() {}',
+      '    pub(super) fn parent() {}',
+      '    pub(super) mod shut {',
+      '        pub fn under() {}',
+      '    }',
+      '    pub mod b {',
+      '        pub(in crate::a) fn within() {}',
+      '    }',
+      '}',
+      'pub(super) mod beside {',
+      '    pub fn open() {}',
+      '}',
+      '',
+    ].join('\n'));
+    expect(read.symbols?.filter(({ kind }) => kind === 'function').map(({ name, reach }) => ({ name, reach }))).toEqual([
+      { name: 'a::whole', reach: 'exported' },
+      { name: 'a::spelled', reach: 'exported' },
+      { name: 'a::parent', reach: undefined },
+      { name: 'a::shut::under', reach: undefined },
+      { name: 'a::b::within', reach: undefined },
+      { name: 'beside::open', reach: 'exported' },
+    ]);
   });
 
   it('says an item is its module\'s, and records no reach for a `macro_rules!`, which no visibility governs', () => {

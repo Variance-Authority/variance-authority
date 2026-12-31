@@ -480,7 +480,7 @@ fn site_line(site: &Site<'_>, name: &str, inside: bool, limit: usize) -> String 
     let mut text = format!("{}:{}", site.at, site.line);
     if !inside && !site.by.is_empty() { text.push_str(&format!(" — {}", site.by)); }
     if let Some((kind, specifier)) = site.path { text.push_str(&kind.how(specifier)); }
-    if let Some(local) = site.local.filter(|local| *local != name) {
+    if let Some(local) = site.local.filter(|local| *local != kept::own_name(name)) {
         text.push_str(&format!(" (as {local})"));
     }
     if site.type_only { text.push_str(" (type only)"); }

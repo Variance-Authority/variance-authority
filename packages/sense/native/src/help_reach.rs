@@ -3,6 +3,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+use crate::harvest::is_exported;
 use crate::help_declared::DeclaredName;
 use crate::help_js_export::ToJavaScript;
 
@@ -13,6 +14,8 @@ pub(crate) enum Who {
     File,
     Module,
     Package,
+    /// Any file, on its module path: the file's export list names only the module around it.
+    Exported,
     /// Any module, by name: what is told keeps it out of `import *` only.
     ByName(&'static str),
     Unrecorded,
@@ -34,6 +37,7 @@ impl<'a> Reach<'a> {
             (None, Some("file")) => Who::File,
             (None, Some("module")) => Who::Module,
             (None, Some("package")) => Who::Package,
+            (None, reach) if is_exported(reach) => Who::Exported,
             (None, Some("underscore")) => Who::ByName("a leading underscore"),
             (None, Some("all")) => Who::ByName("`__all__`"),
             (None, _) => Who::Unrecorded,
