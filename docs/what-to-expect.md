@@ -2,19 +2,51 @@
 
 [Variance Authority](README.md) records which code your tests run, and compares
 screenshots of your screens. It is a command-line tool with plugins for test
-runners. Here is what you can expect when you add it to a project, small or
-large, that already has tests. Each section says what you get, then what it
-needs and where it stops. The
+runners. Its main promise is that every job that runs has a reason to run: when
+a change needs no tests, no test runs, and no test job has to start.
+
+Here is what you can expect when you add it to a project, small or large, that
+already has tests. The main promise comes first. Each section says what you get,
+then what it needs and where it stops. The
 [last section](#keep-the-tests-you-have-and-run-it-yourself) has the
 requirements that several parts share.
 
+## Every job that runs has a reason to run
+
+On a pull request, the reason is your change. A test runs because the change
+concerns it. A test job starts because there are tests for it to run. A build
+runs because a file it read has changed. You can ask for the reason, and when
+there is none, the work can be left out.
+
+- **Tests.** Several runners leave out tests by themselves once you
+  [set one variable](test-an-edit.md#wrap-once-then-set-one-variable). When your
+  change concerns no test, none runs, and the output says so.
+- **Test jobs.** `variance shards` answers
+  [how many jobs to start](sharding.md#choose-how-many-shards). Give it the time
+  a job needs to set up, and it adds a job only when that shortens the wait by
+  more than the setup costs. Give it your runner's list of test files too, and
+  it can [answer zero](sharding.md#start-only-what-the-change-needs).
+- **Builds and other commands.** `variance job` records
+  [the files a command read](file-tracer.md). For a later change,
+  `variance select` answers whether the command has to run, and why. The
+  recording works on Linux only.
+- **The reason.** `variance select --format explain` lists the tests to run and
+  how each one is connected to your change. When a change runs the whole suite,
+  it names the cause.
+- Your CI configuration does the skipping. You write the step that asks and the
+  condition that skips a job, and the job that asks still runs on every change.
+- When there is not enough information about a build, it runs. That includes a
+  build that you have not recorded, or whose recorded run failed.
+- It looks at one job at a time. It does not notice that two jobs compile the
+  same code, and it does not give you the output of a build that was skipped.
+
 ## Wait less for your tests
 
-On a pull request, tests that your change does not concern can be left out. Each
-test is judged by the best signal available: the code it ran, where that is
-recorded, and the files it imports, where it is not. CI jobs can be split by how
-long the tests took, so they finish closer together. Keep a full run on your
-main branch as the backstop.
+Whether a test has a reason to run is judged by the best signal available: the
+code it ran, where that is recorded, and the files it imports, where it is not.
+The tests that do run can be split between CI jobs by how long they took, so the
+jobs finish closer together. Keep a full run on your main branch as the
+backstop.
 
 - It works before you record anything, by imports. A recorded run makes it more
   precise: a test that imports the file you changed, but never ran the part you

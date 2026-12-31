@@ -39,19 +39,22 @@ observations their purpose.
 
 ## Work smart
 
-The cost that matters is the work between a question and a decision. A command
-can finish faster while the investigation still takes an afternoon. Before
-optimising an operation, ask whether it is the operation the question needs.
+Work that is not needed should not be run. This is true of a test, a build, a
+model check and a whole CI job. Each should run because something gives it a
+reason to, and anyone should be able to ask what the reason is. Before we make a
+piece of work faster, we ask whether it has to happen at all.
 
-Read what is already known. Use what a previous run established. Change the
-question when an answer reveals a better one. Making an investigation cheap
-enough changes when we can afford to do it. Something reserved for a failure
-can become part of every edit.
+The cost that matters is the work between a question and a decision. A command
+can finish faster while the investigation still takes an afternoon. Read what is
+already known. Use what a previous run established. Change the question when an
+answer reveals a better one. Making an investigation cheap enough changes when
+we can afford to do it. Something reserved for a failure can become part of
+every edit.
 
 Waiting is part of that cost, and we want people to wait less for their tests.
-A test should run because the change gives it a reason to. Caution makes people
-wait too, so when we add some, we should be able to say what it protects and
-how much longer everyone waits for it.
+Caution makes people wait too. It can be a good reason to run something, but
+when we add some, we should be able to say what it protects and how much longer
+everyone waits for it.
 
 ## Let other tools be good at their jobs
 
