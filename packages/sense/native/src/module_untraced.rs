@@ -31,9 +31,8 @@ pub(super) fn written_in(semantic: &Semantic, at: NodeId) -> NodeId {
 /// Every node that gives `symbol` a value: where it is declared, declared again and written.
 pub(super) fn given(semantic: &Semantic, symbol: SymbolId) -> Vec<NodeId> {
     let scoping = semantic.scoping();
-    let again = scoping.symbol_redeclarations(symbol).iter().map(|one| one.declaration);
     let writes = scoping.get_resolved_references(symbol).filter(|one| one.is_write()).map(|one| written_in(semantic, one.node_id()));
-    std::iter::once(scoping.symbol_declaration(symbol)).chain(again).chain(writes).collect()
+    scoping.symbol_declarations(symbol).chain(writes).collect()
 }
 
 /// Whether `symbol` is a parameter, or a local of a function, a block or a catch, whose value the text does not say.
