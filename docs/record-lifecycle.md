@@ -144,7 +144,8 @@ Actions only:
 
 - **[Test a pull request on the record's commit](sharing.md#a-pull-request-that-runs-the-mainlines-changes-too)**
   with `variance carry merge`, which merges the pull request into the record's
-  commit, so the run holds no mainline commit the record has not seen.
+  commit, so the only mainline commits the record has not seen are those the
+  pull request's branch already has.
 - **[Keep a pull request's record for its next push](selecting.md#a-pull-requests-next-push)**
   with `variance carry keep` and `take`, so each push runs what changed since
   the last one.
@@ -162,7 +163,7 @@ Actions only:
 | One machine, or trying it out | nothing beyond the wrap | your own last run; a selection in CI goes by imports |
 | CI time only | the CI host's cache, with a selecting run on pull requests | the last mainline push that saved; laptops record their own |
 | Laptops and agents should select from CI's run | a share, published on each mainline push | the latest publish; a git share gives each branch the one at or behind its merge base |
-| A busy mainline | a share and `carry merge` | the mainline's latest, with the pull request merged into its commit, so only the pull request's change counts |
+| A busy mainline | a share and `carry merge` | the mainline's latest, with the pull request merged into its commit |
 | A merge queue | `--from-queue` on the push | the queue's run, from the moment the commit lands |
 | Many pushes per pull request | `carry keep` and `take` | the last push's, over the mainline's |
 | A sharded suite | a share, `carry hand` and `receive` | one record for every shard and re-run |

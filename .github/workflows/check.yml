@@ -61,7 +61,9 @@ jobs:
     # still installing. The timed measurements run before them, and the carry
     # contract and the native crate's unit tests after them, for the reasons
     # written at their steps. A merge group runs `queue` instead, and times
-    # nothing: no group's change moves a bound its pull requests did not.
+    # nothing: no group's change moves a bound its pull requests did not. It
+    # waits for no job, so a crate nobody has compiled is compiled here beside
+    # `base`: waiting would hold every lint error back.
     if: github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
 
@@ -361,16 +363,9 @@ jobs:
       # Uploaded before the merge below replaces it: a later run of this pull
       # request and its merge group build this crate, not the merge's.
       - name: hand the native scanner on
-        uses: actions/upload-artifact@v7
+        uses: ./.github/actions/hand-on-native
         with:
-          name: ${{ steps.initial.outputs.native-artifact }}
-          path: |
-            packages/sense/npm/*/scan.node
-            packages/sense/npm/*/scan.node.tree
-            packages/sense/npm/*/variance.exe
-            packages/sense/npm/*/variance.exe.tree
-          if-no-files-found: error
-          retention-days: 30
+          artifact: ${{ steps.initial.outputs.native-artifact }}
 
       # What the line answers, read once and written where the jobs below are
       # handed it: the record, or the line's answer that it gave none. A miss is
@@ -496,6 +491,7 @@ jobs:
       # action names the artifact, since the jobs below download it with that
       # action; one that gives no name predates the naming and downloads
       # `variance-native`.
+      # Written out, not `hand-on-native`: the merge may predate that action.
       - name: hand the merge's native scanner on
         if: steps.merge.outputs.merged == 'true' && steps.scanner.outputs.native-artifact != steps.initial.outputs.native-artifact
         uses: actions/upload-artifact@v7
@@ -790,8 +786,9 @@ jobs:
     steps:
       # Every commit, because the review below diffs from a base it does not
       # choose: on a pull request the commit the mainline's record was made at,
-      # or the base tip when the head conflicts with it, and on `main` the
-      # commit the previous push left, which can be any number of commits back. No trees,
+      # the base tip when the head conflicts with it, or the commit where the
+      # head left the base branch when that is newer, and on `main` the commit
+      # the previous push left, which can be any number of commits back. No trees,
       # for the reason written at the checkout in `rules`. Nothing here pushes,
       # so the token is not left in the clone beside the install scripts and
       # the build; the comment step hands its own token to the script that
@@ -850,8 +847,8 @@ jobs:
       #
       # The base: on a pull request the checkout is the merge of its head into
       # the commit the mainline's record was made at, or else into the base
-      # tip, and the merge's first parent is that commit, so the change is the
-      # pull request's own. On a push it is the commit the push replaced.
+      # tip. The change starts at that commit, or where the head left the base
+      # branch when that is newer. On a push it is the commit the push replaced.
       - name: what to carry
         id: carry
         shell: bash
@@ -995,6 +992,8 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.record.outputs.handed == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
+      # To take the native scanner an earlier run compiled.
+      actions: read
       contents: write
 
     steps:
@@ -1089,8 +1088,6 @@ jobs:
       # compiling it again was most of this job's time whenever the crate
       # moved: four to ten minutes, against seconds to download.
       - uses: ./.github/actions/build
-        with:
-          borrow: 'true'
 
       - name: what to carry
         id: carry
@@ -1243,16 +1240,9 @@ jobs:
           retention-days: 30
 
       - name: hand the native scanner on
-        uses: actions/upload-artifact@v7
+        uses: ./.github/actions/hand-on-native
         with:
-          name: ${{ steps.build.outputs.native-artifact }}
-          path: |
-            packages/sense/npm/*/scan.node
-            packages/sense/npm/*/scan.node.tree
-            packages/sense/npm/*/variance.exe
-            packages/sense/npm/*/variance.exe.tree
-          if-no-files-found: error
-          retention-days: 30
+          artifact: ${{ steps.build.outputs.native-artifact }}
 
   queue:
     # A merge group's gate, and the only harness a group runs: lint and the

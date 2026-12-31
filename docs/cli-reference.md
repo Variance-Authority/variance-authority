@@ -4187,6 +4187,18 @@ holding a lone surrogate, which has no UTF-8 bytes, is refused. The composite
 action names its report page artifact and its images ref with it, and
 `variance comment --marker` spells the project the same way.
 
+`base` is the commit where the change starts, for `--since`. On a pull request
+it is the first parent of the checked-out merge: the base tip, or the commit
+given to `carry merge`. When the head left the branch it targets at a newer
+commit than that, `base` is that newer commit, so the files other pull requests
+merged in between are not listed as this one's. The suite keys still name the
+first parent, because the recording was made there. `base` stays the first
+parent when git cannot find where the head left the branch, as in a clone
+without `refs/remotes/<remote>/<branch>` (`share.remote`, or `origin`), and when
+the branch already holds the checkout or the head. It can stay the first parent
+too when the head shares several latest commits with the branch, because it also
+merged another branch that has since landed.
+
 A key is `variance-<file>:<branch>:<commit>`. The branch is the one a pull
 request targets, so a pull request restores what its target saved. What a pull
 request accepted has the key `variance-<project>-accepted:pr-<number>:<commit>`,

@@ -127,8 +127,8 @@ compared" on every comment.
 
 A pull request checks out as its head merged into the base tip, so a shared
 suite compares with a record made before what the base gained since. Merge the
-head with the record's commit before this step, and the comparison holds the
-pull request alone:
+head with the record's commit before this step, and the evidence lists the code
+the pull request changed, even when its branch was cut after that commit:
 
 ```yaml
 - id: merge

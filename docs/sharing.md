@@ -1361,7 +1361,9 @@ saw. `select` leaves out the tests only those commits reach, and runs the ones
 your change reaches through a file they changed.
 
 Merge the head with the record's commit instead, and the checkout holds nothing
-the record has not seen but the pull request. With `--format github`, `share --suite <name>` prints that
+the record has not seen but the pull request and the commits its branch already
+has: a branch cut after the record's commit brings the mainline's commits up to
+the cut. With `--format github`, `share --suite <name>` prints that
 commit as a step output, `commit=<sha>`, and `commit=` when the mainline has
 no record of the suite; the `record of "<name>":` line goes to stderr. In a
 sharded build, take it from [`carry hand`](sharding.md#run-a-failed-shard-again)
