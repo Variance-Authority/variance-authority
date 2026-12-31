@@ -26,7 +26,7 @@ use crate::journeys_parse::{parse, Callee, Export, Parsed};
 use crate::package_graph::{join_parses, Crossing};
 use crate::read_any::{language_of, Language};
 use crate::resolve::{Resolvers, Tsconfig};
-use crate::resolve_export::{resolve_through, Bound, Exports, Modules, Passes};
+use crate::resolve_export::{resolve_through, Bound, Exports, Modules, Passes, Passing};
 
 /// How a resolved call names its target.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -379,7 +379,7 @@ impl Graph {
         let (reached, trail) = resolve_through(self, &file, name);
         let declaration = reached.declaration()?;
         let mut through: Vec<u32> = Vec::new();
-        for (file, _) in trail.through {
+        for Passing { file, .. } in trail.through {
             if !through.contains(&file) { through.push(file) }
         }
         Some((declaration, through))

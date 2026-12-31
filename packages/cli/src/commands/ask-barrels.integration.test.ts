@@ -50,6 +50,6 @@ describe('the imports `barrels` lists, rewritten', () => {
       writeFileSync(path, readFileSync(path, 'utf8').replace(/^import .*\n/u, imports.join('')));
     }
     execFileSync(process.execPath, [TSC, '--noEmit', '--strict', '--module', 'nodenext', '--ignoreConfig', 'packages/lib/src/cart.ts'], { cwd: root, stdio: 'pipe' });
-    expect(await listed()).toContain(`${barrel} — nothing imports it`);
+    expect(await listed()).toContain(`${barrel} — no import of it was read`);
   });
 });

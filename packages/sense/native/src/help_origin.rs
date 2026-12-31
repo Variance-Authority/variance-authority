@@ -201,10 +201,8 @@ pub(crate) enum Taken<'a> {
     Nothing,
 }
 
-/// One import: the module as the file writes it, how it is asked for, its target, and its bindings as `(imported, local)`.
+/// One import's target and its bindings as `(imported, local)`.
 pub(crate) struct RequestRow<'a> {
-    pub written: &'a str,
-    pub kind: &'a str,
     pub target: Option<&'a str>,
     pub bindings: Vec<(&'a str, &'a str)>,
 }
@@ -297,14 +295,15 @@ impl<'a> Parsed<'a> {
 
     /// Everything the file hands on from another module, in the order it exports it.
     pub(crate) fn handed_on(&self) -> Vec<HandedOn<'a>> {
-        let mut bound = std::collections::HashMap::new();
-        for request in self.import_requests() {
-            bound.extend(request.bindings.iter().map(|&(imported, local)| (local, (imported, request.written, request.target))));
-        }
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        let first = parses.requests.at(self.row) as usize;
+        let bound: std::collections::HashMap<_, _> = self.bindings().map(|(local, imported, request)| (local, (imported, request))).collect();
         self.exports()
             .filter_map(|export| match export.from {
                 Some(written) => Some(HandedOn { exported: export.exported, imported: export.imported.unwrap_or("*"), written, target: export.target }),
-                None => bound.get(export.local?).map(|&(imported, written, target)| HandedOn { exported: export.exported, imported, written, target }),
+                None => bound.get(export.local?).map(|&(imported, request)| {
+                    HandedOn { exported: export.exported, imported, written: text.text(parses.request_value.at(request)), target: self.resolved[request - first] }
+                }),
             })
             .collect()
     }
@@ -320,16 +319,16 @@ impl<'a> Parsed<'a> {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
         let mut takes = Vec::new();
         for (request, _) in parses.requests.range(self.row).zip(&self.resolved).filter(|(_, to)| **to == Some(target)) {
-            let line = parses.request_line.at(request);
             if self.republishes(request) {
                 let republished = self.grouped.get_or_init(|| republished(self.layer, self.row));
-                takes.extend(republished.iter().flat_map(|republished| republished.passed_on(request)).map(|one| (line, Taken::Passed { imported: one.imported, exported: one.exported })));
+                takes.extend(republished.iter().flat_map(|republished| republished.passed_on(request)).map(|one| (one.line, Taken::Passed { imported: one.imported, exported: one.exported })));
                 continue;
             }
             let names = taken(self.layer, self.row, request, "", "", file, "");
             if names.is_empty() {
+                if self.erased(request) { continue }
                 let loads = text.text(parses.request_kind.at(request)) == "imports" && parses.request_bindings.range(request).is_empty();
-                takes.push((line, if loads { Taken::Nothing } else { Taken::Whole }));
+                takes.push((parses.request_line.at(request), if loads { Taken::Nothing } else { Taken::Whole }));
             }
             takes.extend(names.into_iter().map(|(name, _)| (name.line, match name {
                 NameUse { through_default: true, through, .. } => Taken::Name { name: "default".to_owned(), read_off: through.is_some() },
@@ -338,6 +337,33 @@ impl<'a> Parsed<'a> {
             })));
         }
         takes
+    }
+
+    /// Whether `request` is what `import { type T } from` leaves beside the request of its types: an import that
+    /// binds nothing, of a module the same line takes types of.
+    fn erased(&self, request: usize) -> bool {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        let kind = |request: usize| text.text(parses.request_kind.at(request));
+        let (written, line) = (parses.request_value.at(request), parses.request_line.at(request));
+        kind(request) == "imports" && parses.request_bindings.range(request).is_empty()
+            && parses.requests.range(self.row).any(|other| kind(other) == "type" && parses.request_value.at(other) == written && parses.request_line.at(other) == line)
+    }
+
+    /// The modules it imports and binds nothing of, as it writes them.
+    pub(crate) fn loaded_alone(&self) -> impl Iterator<Item = &'a str> + '_ {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        parses.requests.range(self.row)
+            .filter(|&request| !self.republishes(request) && parses.request_bindings.range(request).is_empty() && !self.erased(request))
+            .filter(|&request| matches!(text.text(parses.request_kind.at(request)), "imports" | "asset"))
+            .map(|request| text.text(parses.request_value.at(request)))
+    }
+
+    /// Each name an import statement binds, as `(local, imported, request)`; a dynamic import binds none.
+    fn bindings(&self) -> impl Iterator<Item = (&'a str, &'a str, usize)> + '_ {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        parses.requests.range(self.row)
+            .filter(|&request| !self.republishes(request) && matches!(text.text(parses.request_kind.at(request)), "imports" | "type"))
+            .flat_map(move |request| parses.request_bindings.range(request).map(move |at| (text.text(parses.binding_local.at(at)), text.text(parses.binding_imported.at(at)), request)))
     }
 
     /// Whether `request` is an `export … from`, `export type` included.
@@ -364,8 +390,6 @@ impl<'a> Parsed<'a> {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
         let first = parses.requests.at(self.row) as usize;
         parses.requests.range(self.row).filter(|&request| !self.republishes(request)).map(move |request| RequestRow {
-            written: text.text(parses.request_value.at(request)),
-            kind: text.text(parses.request_kind.at(request)),
             target: self.resolved[request - first],
             bindings: parses
                 .request_bindings
@@ -423,21 +447,11 @@ impl<'a> Parsed<'a> {
     /// resolved to and the name it has there, or unbound for a namespace
     /// import and for a name no import binds.
     fn imports(&self, local: &str) -> Bound<&'a str, usize> {
-        let (text, parses) = (&self.layer.stored, &self.layer.parses);
-        let first = parses.requests.at(self.row) as usize;
-        for request in parses.requests.range(self.row) {
-            if !matches!(text.text(parses.request_kind.at(request)), "imports" | "type") {
-                continue;
-            }
-            for binding in parses.request_bindings.range(request) {
-                if text.text(parses.binding_local.at(binding)) != local {
-                    continue;
-                }
-                let imported = text.text(parses.binding_imported.at(binding));
-                return if imported == "*" { Bound::Unbound } else { Bound::Imported(self.resolved[request - first], imported.to_owned()) };
-            }
+        let first = self.layer.parses.requests.at(self.row) as usize;
+        match self.bindings().find(|&(bound, ..)| bound == local) {
+            Some((_, imported, request)) if imported != "*" => Bound::Imported(self.resolved[request - first], imported.to_owned()),
+            _ => Bound::Unbound,
         }
-        Bound::Unbound
     }
 
     /// What the file passes `name` on from, as [`Passes`] holds it; `None`

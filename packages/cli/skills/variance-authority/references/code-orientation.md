@@ -153,9 +153,11 @@ variance ask barrels --from src/pricing
 
 It lists rewrites and makes none. A barrel a package entry publishes, or another
 package imports, is left out and counted: it is the package's boundary. One git marks generated
-or a fixture package holds is left out too. One
-that its package's `sideEffects` names says so, since removing it changes what
-loads; code it runs undeclared is not reported, so read a barrel before you
+or a fixture package holds is left out too. A listed barrel says so when its
+package declares an entry that leads to no source file, since it may be
+published after all, when the package's `sideEffects` names it, and when it
+loads a module it takes no name from, since removing it then changes what loads.
+Other code it runs is not reported, so read a barrel before you
 delete it. An import the index does not hold, such as a mock's path string or
 one in a kind of file it does not parse, is not listed.
 A barrel with importers is not a defect by itself.

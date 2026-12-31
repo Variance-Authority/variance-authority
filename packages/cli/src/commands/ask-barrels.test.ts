@@ -138,7 +138,7 @@ describe('barrels no entry publishes', () => {
     expect((await run(['ask', 'barrels', '--from', 'packages/lib/__fixtures__/shop/index.ts'])).err).toContain('is in a fixture package');
   });
 
-  it('leaves out a barrel git marks generated, since a rewrite would be written over', async () => {
+  it('leaves out a barrel git marks generated, since whether an entry publishes it is not kept', async () => {
     const out = await barrels({
       ...INTERNAL,
       '.gitattributes': '**/made/** linguist-generated\n',
@@ -148,6 +148,72 @@ describe('barrels no entry publishes', () => {
     expect(out).not.toMatch(/^packages\/lib\/src\/made/mu);
     expect(out).toContain('1 barrel git marks generated is left out');
     expect((await run(['ask', 'barrels', '--from', 'packages/lib/src/made/index.ts'])).err).toContain('is marked generated for git');
+  });
+
+  it('says a listed barrel may be published where its package declares an entry that leads to no source file', async () => {
+    const out = await barrels({
+      ...INTERNAL,
+      'packages/bundled/package.json': JSON.stringify({ name: '@acme/bundled', exports: { '.': './dist/index.js' } }),
+      'packages/bundled/src/index.ts': "export { q } from './q.js';\n",
+      'packages/bundled/src/q.ts': 'export const q = 1;\n',
+    });
+    const maybe = 'its package declares an entry that leads to no source file here, so it may be published';
+    expect(paragraph(out, /^packages\/bundled\/src\/index\.ts/u)).toContain(maybe);
+    expect(paragraph(out, /^packages\/lib\/src\/internal\/index\.ts/u)).not.toContain(maybe);
+  });
+
+  it('names the line of each `export … from`, where one file has several of one barrel', async () => {
+    const out = await barrels({
+      ...INTERNAL,
+      'packages/lib/src/passes.ts': "export const own = 1;\nexport { addTax } from './internal/index.js';\nexport { price } from './internal/index.js';\nexport * as all from './internal/index.js';\n",
+    });
+    expect(out).toContain('packages/lib/src/passes.ts:2  addTax → packages/lib/src/internal/math.ts, passed on');
+    expect(out).toContain('packages/lib/src/passes.ts:3  price → packages/lib/src/internal/deep/format.ts as formatPrice, passed on');
+    expect(out).toContain('packages/lib/src/passes.ts:4  the whole module, passed on as all');
+  });
+
+  it('reads an import of a type alone as that type, not as a load for its effect', async () => {
+    const out = await barrels({
+      'packages/lib/src/types/index.ts': "export type { Tax } from './tax.js';\n",
+      'packages/lib/src/types/tax.ts': 'export type Tax = number;\n',
+      'packages/lib/src/typed.ts': "import { type Tax } from './types/index.js';\nexport const typed: Tax = 1;\n",
+    }, '--from', 'packages/lib/src/types/index.ts');
+    expect(out).toContain('packages/lib/src/typed.ts:1  Tax → packages/lib/src/types/tax.ts');
+    expect(out).not.toContain('for its effect');
+  });
+
+  it('follows the way a name takes, where the barrel also stars an outside module', async () => {
+    const out = await barrels({
+      'packages/lib/src/round/index.ts': "export { y as x } from './g.js';\nexport * from './g.js';\nexport * from '@acme/far';\n",
+      'packages/lib/src/round/g.ts': "export { z as y } from './index.js';\n",
+      'packages/lib/src/rounds.ts': "import { x } from './round/index.js';\nexport const rounds = x;\n",
+    }, '--from', 'packages/lib/src/round/index.ts');
+    expect(out).toContain("packages/lib/src/rounds.ts:1  x → '@acme/far' as z");
+  });
+
+  it('says a namespace a barrel exports is the whole module', async () => {
+    const out = await barrels({
+      'packages/lib/src/spaces/index.ts': "export * as shapes from './shapes.js';\n",
+      'packages/lib/src/spaces/shapes.ts': 'export const square = 1;\n',
+      'packages/lib/src/spaced.ts': "import { shapes } from './spaces/index.js';\nexport const spaced = shapes.square;\n",
+    }, '--from', 'packages/lib/src/spaces/index.ts');
+    expect(out).toContain('packages/lib/src/spaced.ts:1  shapes → the whole of packages/lib/src/spaces/shapes.ts');
+  });
+
+  it('leaves out of an `export *` a name another star of the same file disagrees on', async () => {
+    const out = await barrels({
+      'packages/lib/src/in/index.ts': "export { x, ok } from './one.js';\n",
+      'packages/lib/src/in/one.ts': 'export const x = 1;\nexport const ok = 1;\n',
+      'packages/lib/src/two.ts': 'export const x = 2;\n',
+      'packages/lib/src/pass.ts': "export * from './in/index.js';\nexport * from './two.js';\n",
+    }, '--from', 'packages/lib/src/in/index.ts');
+    expect(out).toContain('packages/lib/src/pass.ts:1  ok → packages/lib/src/in/one.ts, passed on by `export *`');
+    expect(out).not.toContain('pass.ts:1  x →');
+  });
+
+  it('lists a name once where its importer exports the import again', async () => {
+    const out = await barrels({ ...INTERNAL, 'packages/lib/src/again.ts': "import { addTax } from './internal/index.js';\nexport { addTax };\nexport const again = 1;\n" });
+    expect(out.match(/again\.ts:\d+ {2}addTax/gu)).toEqual(['again.ts:1  addTax']);
   });
 
   it('names the package a name comes from, as the last file of its own package writes it', async () => {
