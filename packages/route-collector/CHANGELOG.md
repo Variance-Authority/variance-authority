@@ -1,5 +1,22 @@
 # @variance-authority/route-collector
 
+## 0.43.0
+
+### Patch Changes
+
+- 57c2b69: A capture's waits for the framework that rendered the page, its reasons to refuse and its readers are one `FrameworkAdapter`, and `frameworks()` joins several. `reactAdapter()` is React's. `arrivalRefusal()` in `core` says when a page that is, or is not, still loading must be refused.
+- b026774: When a route's page holds none of the selectors in `roots`, `variance run` lists that route as not observed, with the selectors and the address, and observes the other routes. Before, the run ended at that page with exit `2`.
+- 4ce4a2d: A route that the server answers with a status of 400 or above is listed as not observed, and its reason names the status and the address. The error page is not photographed, so `variance accept` cannot store it as a baseline.
+
+  Two routes that differ only after the `#` are now each loaded. Before, the second was read from the page the first had left, so its baseline can change once.
+
+  A run no longer waits without end when the browser never reports a loaded page as idle, which Chromium on Linux can do. After half a second the collector asks for a background task instead, which runs when the page has no other task queued. A page that still has other tasks queued is waited for, as before.
+- af0c949: A run whose application is not started ends with `nothing is listening at <origin>` instead of a message that calls it a defect in the tool. A run that records tests ends the same way when all of its routes are on that one server; before, it listed every route as not observed. The exit code is `2`. A server that stops while the run is reading routes still costs only the routes the run had not read.
+
+  A run that records tests no longer says that the application is built without probes when it could read no page and nothing reported.
+- efb3ef9: A run whose `baseUrl` names a Storybook that is not started ends with `nothing is listening at <origin>` instead of a message that calls it a defect in the tool. The exit code is still `2`. `@variance-authority/playwright` exports `unserved`, which makes this error for both collectors.
+- b58d5f5: The README says that a production build shortens component names, links the setting that keeps them, and links the choice of who keeps the baselines.
+
 ## 0.42.0
 
 ### Minor Changes

@@ -2,7 +2,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { causesOf } from './charging.js';
 import type { TestCoverageView } from './format-view.js';
-import { testPathOf } from './lookup.js';
+import { testsByCompletion } from './lookup.js';
 import { changeOfDiff, ignoredChange, type Change } from './change.js';
 import { declarable, ranOverAll, withRanOver } from './ran-over.js';
 import { rowlessNames } from './reading.js';
@@ -33,12 +33,7 @@ export function narrowByChangeFromView(
   change: Change,
   options: ExecutionNarrowingOptions = {},
 ): ExecutionNarrowing {
-  const whole: string[] = [];
-  const incomplete: string[] = [];
-  for (let test = 0; test < coverage.testPath.length; test += 1) {
-    (coverage.testComplete.at(test) === 1 ? whole : incomplete).push(testPathOf(coverage, test));
-  }
-
+  const { whole, incomplete } = testsByCompletion(coverage);
   return {
     whole: whole.sort(codeUnitOrder),
     incomplete: incomplete.sort(codeUnitOrder),

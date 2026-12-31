@@ -6,7 +6,7 @@ import { sourceIndexPath } from '../source-index.js';
 import { digestString } from '../digest.js';
 import type { TestCoverage } from './coverage.js';
 import { commitRunsFile, localRecordOf, readCommitRuns } from './commit-runs-read.js';
-import { decodeTestCoverage } from './format.js';
+import { decodeTestCoverage, type RunCoverage } from './format.js';
 import { landRun } from './landing.js';
 import { checkout, COMMITTED, FILE, FIRST_EDITED, NOTED, recording, TESTS, type Checkout } from './landing.fixture.js';
 import { localEntries } from './local-entries.js';
@@ -33,7 +33,7 @@ const [FIRST, SECOND] = TESTS as [string, string];
 const recordIn = (at: Checkout): string => testCoverageFile(at.root, { cacheRoot: at.cacheRoot });
 
 /** Put `text` on disk and land a run over it, `change` applied to the run. */
-async function ranOver(at: Checkout, text: string, change = (run: TestCoverage) => run): Promise<string> {
+async function ranOver(at: Checkout, text: string, change = (run: TestCoverage): RunCoverage => run): Promise<string> {
   await writeFile(resolve(at.root, FILE), text, 'utf8');
   await landRun(recordIn(at), change(recording(text, at.commit)), at.root);
   return recordIn(at);
@@ -168,6 +168,26 @@ describe('which record a run is written to', () => {
 
       await ranOver(at, COMMITTED, only(SECOND));
       expect(existsSync(localRecordOf(record))).toBe(false);
+    });
+  });
+});
+
+describe('what the record says of the suite it holds', () => {
+  const part = (run: TestCoverage): RunCoverage => ({ ...only(FIRST)(run), part: true });
+
+  it('holds part of the suite while every run laid on it since nothing left test files out', async () => {
+    await checkout(async (at) => {
+      const record = await ranOver(at, COMMITTED, part);
+      expect((await readCommitRuns(record))?.part).toBe(true);
+
+      await ranOver(at, COMMITTED, part);
+      expect((await readCommitRuns(record))?.part).toBe(true);
+
+      await ranOver(at, COMMITTED);
+      expect((await readCommitRuns(record))?.part).toBeUndefined();
+
+      await ranOver(at, COMMITTED, part);
+      expect((await readCommitRuns(record))?.part).toBeUndefined();
     });
   });
 });

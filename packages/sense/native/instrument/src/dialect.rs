@@ -1,5 +1,7 @@
 //! The dialect a source file is read in, by its extension.
 
+use oxc_allocator::Allocator;
+use oxc_parser::Parser;
 use oxc_span::SourceType;
 use std::path::Path;
 
@@ -26,4 +28,18 @@ pub fn dialect(file: &str) -> Option<SourceType> {
     }
     let widened = [".js", ".mjs", ".cjs"].iter().any(|end| file.ends_with(end));
     Some(if widened { source_type.with_jsx(true) } else { source_type })
+}
+
+/// The parser of a file's module code, or nothing for a file of no dialect.
+///
+/// The index, the probes and the region readers parse a file through here, so
+/// a file of a known dialect is read the same by each. Offsets in the tree are
+/// offsets in `source`.
+pub fn parser<'a>(allocator: &'a Allocator, file: &str, source: &'a str) -> Option<Parser<'a>> {
+    Some(Parser::new(allocator, source, dialect(file)?))
+}
+
+/// [`parser`], reading a file of no dialect as `otherwise`.
+pub fn parser_or<'a>(allocator: &'a Allocator, file: &str, source: &'a str, otherwise: SourceType) -> Parser<'a> {
+    parser(allocator, file, source).unwrap_or_else(|| Parser::new(allocator, source, otherwise))
 }

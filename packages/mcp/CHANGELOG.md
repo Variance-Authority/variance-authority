@@ -1,5 +1,34 @@
 # @variance-authority/mcp
 
+## 0.43.0
+
+### Minor Changes
+
+- a1ad93f: `variance serve` now runs the daemon while an agent is connected to it, and stops it with the connection. `"daemon": false` in the `variance.config.json` at the repository root turns that off. When several agents work in one checkout, one connection runs it and another takes over when that one closes. None is started in CI, with `--just-answer`, or outside a git checkout. With `false`, only a typed `variance daemon` runs one.
+
+  A daemon no longer makes a deleted cache folder in the checkout again, so deleting a worktree with an agent connected no longer ends in "Directory not empty" while its index is at rest. After you delete the cache folder alone, run `variance index` once and the daemon goes on.
+
+  `variance serve` now starts with no `variance.config.json`, or with one that renders nothing, and then serves the workspace tools alone. It refused both before. A file named with `--config` still has to exist.
+
+  A setting that only the root `variance.config.json` may hold, such as `daemon` or `suites`, is now refused in a second config file beside it. It was accepted there, while the test runners and `variance select` read only the root file.
+
+  A program that starts either server itself can now pass `mainline`, a function that says which branch a question such as `docs_landed` measures from. It is asked at each call, and what it throws is that call's error. `serveWorkspace` also reads a test run over uncommitted edits before it answers what ran, as `variance serve` does.
+- 5adc1ff: `variance daemon` keeps the source index current while files change. While it runs, a question from `variance ask` or an MCP server waits until the index covers every change made before it, so an answer right after an edit or a branch switch is right without running `variance index`. It listens to Watchman where Watchman already watches the checkout, and to the operating system's file events otherwise. With no daemon running, questions answer as before.
+
+  An update under a Watchman watch no longer slows down when thousands of files change at once.
+
+  `variance index --wait` exits `2` when it could not write the questions, the dependency lexicon or the code map, which `variance ask` answers from. It printed the reason and exited `0` before. When a run without `--wait` could not write one of them, the next command that reads them now says why and exits `2`.
+
+  `snapshotLine`, which words the line that dates an answer, is now exported by `@variance-authority/sense/source-index` and no longer by `@variance-authority/help`.
+
+### Patch Changes
+
+- b5a230c: The HTML report lists the components that changed in each subject, with every changed style property and its values before and after.
+- de143b0: A subject whose region list the run cut short no longer counts as settled by a shape, since `variance accept --shape` refuses it. The HTML report, the pull request comment, `variance ask changes` and `variance adjudicate` leave it out of the count, and offer the command only when the shape settles another subject. The first three say that the run did not record every region there. A `Change` from `clusterChanges` lists such subjects in `cut`, and those where something else moved in `mixed`; `NOT_WHOLE` holds the words for both reasons.
+- 78fb941: When `variance accept` would refuse a change, because it did not reproduce when rendered by itself, its two readings disagreed, or the run kept no image or record of it, nothing offers to accept it. The HTML report, the pull request comment, `variance ask changes`, the MCP tool `variance_changes` and `variance adjudicate` print `variance accept --shape` only for a shape that settles a subject `accept` would take, and count only those subjects as settled. The report's list of commands for a subject leaves out `variance accept` where it would refuse. A `Change` from `clusterChanges` lists such subjects in `refused`, and `NOT_WHOLE.refused` holds the words for the reason.
+- e0124a0: A changed subject names each element that was added or removed, such as `heading "Your profile" removed`, in `variance report`, its HTML page and the pull request comment.
+- a6f96aa: A changed region that no component owns is no longer labelled `collateral`. On a page with no components, every change had that label, as if an edit elsewhere had caused it. The report page, `ask describe`, `ask changes`, the changelog and the review app now show such a change with its place, size and shape, and no label.
+
 ## 0.42.0
 
 ### Patch Changes

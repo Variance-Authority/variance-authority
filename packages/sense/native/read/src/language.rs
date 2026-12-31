@@ -35,10 +35,28 @@ impl Language {
     }
 }
 
-/// Every suffix the standalone source updater may seed.
-pub const EXTENSIONS: &[&str] = &[
-    ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".css", ".scss", ".sass",
-    ".less", ".py", ".pyi", ".rs", ".java", ".kt", ".kts", ".swift",
+/// Every extension some reader claims, with the language it is read as. A new
+/// one also takes a row in the TypeScript table, and a module one a case in `parser`.
+pub const EXTENSIONS: &[(&str, Language)] = &[
+    (".ts", Language::Module),
+    (".tsx", Language::Module),
+    (".mts", Language::Module),
+    (".cts", Language::Module),
+    (".js", Language::Module),
+    (".jsx", Language::Module),
+    (".mjs", Language::Module),
+    (".cjs", Language::Module),
+    (".css", Language::Style),
+    (".scss", Language::Style),
+    (".sass", Language::Style),
+    (".less", Language::Style),
+    (".py", Language::Python),
+    (".pyi", Language::Python),
+    (".rs", Language::Rust),
+    (".java", Language::Java),
+    (".kt", Language::Kotlin),
+    (".kts", Language::Kotlin),
+    (".swift", Language::Swift),
 ];
 
 /// The language a path is read as, by the extension its name ends in, or
@@ -46,16 +64,7 @@ pub const EXTENSIONS: &[&str] = &[
 pub fn language_of(file: &str) -> Option<Language> {
     let name = file.rsplit('/').next().unwrap_or(file);
     let extension = &name[name.rfind('.')?..];
-    match extension {
-        ".ts" | ".tsx" | ".mts" | ".cts" | ".js" | ".jsx" | ".mjs" | ".cjs" => Some(Language::Module),
-        ".css" | ".scss" | ".sass" | ".less" => Some(Language::Style),
-        ".py" | ".pyi" => Some(Language::Python),
-        ".rs" => Some(Language::Rust),
-        ".java" => Some(Language::Java),
-        ".kt" | ".kts" => Some(Language::Kotlin),
-        ".swift" => Some(Language::Swift),
-        _ => None,
-    }
+    EXTENSIONS.iter().find(|(claimed, _)| *claimed == extension).map(|(_, language)| *language)
 }
 
 /// Whether the file at `file` is code rather than an asset, as `carriesCode`
@@ -120,6 +129,7 @@ fn from_shape(read: crate::languages::shape::Read) -> Read {
         guessed: request.guessed,
         item: request.item,
         binds: request.binds,
+        prefix: request.prefix,
         glob: false,
     });
     let exports = read.exports.unwrap_or_default().into_iter().map(|export| Export {

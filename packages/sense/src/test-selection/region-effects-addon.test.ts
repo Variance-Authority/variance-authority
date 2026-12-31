@@ -8,6 +8,7 @@ describe('a reading of the recorded texts without the native addon', () => {
 
   it.each([
     ['loadSites', 'what a module runs as it loads'],
+    ['moduleWrites', 'what a module\'s functions write to it'],
   ] as const)('`%s` refuses, naming the missing call', async (call, what) => {
     vi.resetModules();
     vi.doMock('../addon.js', () => ({ native: () => ({}), nativeRefusal: () => undefined }));

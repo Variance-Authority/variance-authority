@@ -1,5 +1,11 @@
 # @variance-authority/react
 
+## 0.43.0
+
+### Minor Changes
+
+- 57c2b69: A capture's waits for the framework that rendered the page, its reasons to refuse and its readers are one `FrameworkAdapter`, and `frameworks()` joins several. `reactAdapter()` is React's. `arrivalRefusal()` in `core` says when a page that is, or is not, still loading must be refused.
+
 ## 0.42.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

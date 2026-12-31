@@ -18,3 +18,4 @@ export { earnedCoverage, type EarnedCount, type EarnedCoverage } from '../test-s
 export { coverageFanIn, type FanIn, type FanInFile, type FanInKind } from '../test-selection/coverage-fan-in.js';
 export { NEAR_HOPS, coverageByOwner, withoutTests, type OwnedFile } from '../test-selection/coverage-owner.js';
 export { loadUses, type LoadAsk, type LoadUse, type LoadUses } from '../test-selection/load-uses.js';
+export { moduleState, type ModuleState, type StateBinding, type StateWrite } from '../test-selection/module-state.js';

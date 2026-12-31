@@ -12,6 +12,7 @@ import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { daemonCaughtUp, daemonPlaces, holdFile, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { deleteFolder } from './commands/deleted-folder.fixture.js';
 import { followUpsLockPath } from './commands/index-follow-ups.js';
 import { BIN, REPORT, writeConfig } from './serve.fixture.js';
 
@@ -326,7 +327,7 @@ it('still answers when the daemon fails after it started, and says why', async (
     await vi.waitFor(() => expect(server.log()).toContain('update 1: done'), { timeout: 15_000 });
     // A file where the daemon's folder of questions was: its next read of the folder throws.
     const { questions } = daemonPlaces(sourceIndexPath(root));
-    rmSync(questions, { recursive: true });
+    await deleteFolder(questions);
     writeFileSync(questions, '');
     await vi.waitFor(() => expect(server.log()).toContain('no daemon keeps this checkout'), { timeout: 10_000 });
     expect(await server.list()).toMatchObject({ result: { tools: expect.any(Array) } });
@@ -361,7 +362,7 @@ it('makes no folder in a checkout that is being deleted, and keeps it again once
   try {
     await vi.waitFor(() => expect(first.log() + second.log()).toContain('update 1: done'), { timeout: 15_000 });
     // As far as deleting the checkout comes: the cache is gone, other files are not yet.
-    rmSync(join(root, 'node_modules'), { recursive: true, maxRetries: 10, retryDelay: 50 });
+    await deleteFolder(join(root, 'node_modules'));
     writeFileSync(join(root, 'a.ts'), 'export const a = 2;\n');
     await waited(2_500);
     expect(existsSync(join(root, 'node_modules'))).toBe(false);
@@ -385,7 +386,7 @@ it('makes no folder again from an update that runs while the packages are delete
     source('b');
     // The update takes this lock before it writes anything, and starts after a rest nine times as long as the last one was.
     await vi.waitFor(() => expect(existsSync(lock)).toBe(true), { timeout: 45_000, interval: 5 });
-    rmSync(join(root, 'node_modules'), { recursive: true, maxRetries: 10, retryDelay: 5 });
+    await deleteFolder(join(root, 'node_modules'));
     await vi.waitFor(() => expect(connected.log()).toContain('update 2: '), { timeout: 15_000 });
     await waited(2_500);
     expect(existsSync(join(root, 'node_modules'))).toBe(false);
@@ -416,7 +417,7 @@ it('leaves a deleted checkout deleted while another connection waits to keep it'
     second = connect();
     await second.list();
     // The daemon may write its index into a folder that is just being emptied.
-    rmSync(root, { recursive: true, maxRetries: 10, retryDelay: 50 });
+    await deleteFolder(root);
     // The claim is deleted before the folder is, so the second connection may keep the checkout for that moment.
     await vi.waitFor(() => expect(first.log() + second?.log()).toContain('is gone; its daemon stops'), { timeout: 10_000 });
     await waited(2_500);

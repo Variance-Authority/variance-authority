@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { commitRunsAfter, landOn, type CommitRuns } from './commit-runs.js';
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
 import { decodeExecutionTests } from './execution-format.js';
 import { caseSectionsAt } from './case-record.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -208,6 +209,19 @@ describe('the runs recorded at one commit', () => {
       { commit: 'P', files: ['b.test.ts'], ...ranAtP },
       { commit: 'H', files: ['a.test.ts'], first: atH.landings[0]!.first, latest: atH.latest, runs: 1 },
     ]);
+  });
+
+  it('says it holds part of the suite while only runs that left files out were laid, from nothing on', () => {
+    const tests = (...files: string[]) => files.map((file) => ({ file, complete: true }));
+    const part = { instrumentation: 'fixture', laid: 'none', part: true } as const;
+    const first = commitRunsAfter(undefined, undefined, { ...part, commit: 'P', tests: tests('a.test.ts') });
+    expect(commitRunsIn(commitRunsText(first), 'runs').part).toBe(true);
+    const snapshot = { instrumentation: 'fixture', commit: 'P', tests: tests('a.test.ts') };
+    expect(commitRunsAfter(snapshot, first, { ...part, commit: 'Q', tests: tests('b.test.ts') }).part).toBe(true);
+    // A run not known to have left files out ends it, and a narrowed run over a record that never said so does not start it.
+    const whole = commitRunsAfter(snapshot, first, { instrumentation: 'fixture', laid: 'none', commit: 'P', tests: tests('a.test.ts') });
+    expect(whole.part).toBeUndefined();
+    expect(commitRunsAfter(snapshot, whole, { ...part, commit: 'P', tests: tests('a.test.ts') }).part).toBeUndefined();
   });
 
   it('keeps each run at a commit apart when the runs there land again', () => {

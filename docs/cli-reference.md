@@ -214,7 +214,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -612,6 +612,18 @@ reached, the record held here answers and the line says why; with none held, the
 answer names what the share said. A suite not given to the share has the nearest record this
 machine holds, and no such line. `--execution <path>` reads that record and asks
 the share nothing.
+
+Your checkout's own record may hold part of a suite: its first run, and every
+run since, left test files out and said so, as a shard, a
+selection that skipped files, or a file filter under Vitest does. A run of some
+of a runner's projects does not say so, and neither does a `variance run` over
+stories or pages. A file none of those runs loaded is answered
+from the mainline's record this machine holds, and the `record of "<suite>":`
+line says so. That answer leaves out the test files your checkout ran whole and
+those no longer on disk, since the mainline's runs of them are no longer yours.
+A test file you ran only in part, as `-t` does, stays in it. `--since` reads
+your own record alone. A record of the whole suite, or one whose runner did not
+say what it left out, refuses the file as never loaded.
 
 When the root `variance.config.json` declares
 [suites](execution-record.md#one-record-for-each-suite),
@@ -1942,6 +1954,25 @@ its text has changed since the record and no copy of the recorded text is left.
 `--at-distance` does not narrow the lists, and `--format json` lists every row
 under `atLoad`.
 
+`--module-state` lists the top-level variables that a module's functions write,
+and each write. Such a variable keeps its value from one test to the next in the
+same file:
+
+```text
+module state that functions write: 2 in 1 file
+  at               name    writes
+  src/cart.ts:3    total   assigned 7
+  src/cart.ts:4    prices  set 8, clear 12
+  not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, a method named by a computed key, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet
+```
+
+A write is an assignment, a change of a member, or a call of a method that
+changes an array, a `Map`, a `Set`, a `WeakMap` or a `WeakSet`, each with its
+line. The method counts only on a variable declared with that collection. What
+a module writes outside any function is not listed, and neither is a write by a
+function that is not in the record or in a test file; a module whose record holds none of the
+functions that write is named as not read. `--format json` lists every variable under `moduleState`.
+
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that
 hands on names other files declare, runs nothing when a call goes through it, so
@@ -2290,8 +2321,8 @@ report server or account.
 
 It renders the same docket the pull-request body does: one entry per root
 cause, grouping every subject that cause reached, instead of one entry per
-subject. Causes come first, with `file:line`, and their collateral is counted
-there and not listed. Each card shows the subject id in its heading, the changed
+subject. A subject that several causes reached is in the entry of each. Causes
+come first, with `file:line`. Each card shows the subject id in its heading, the changed
 region with its component and `file:line`, and the commands for that id. It also
 lists each component that changed, marked `cause` or `collateral`, with the
 elements added to it or removed from it, and the style properties that changed in
@@ -4434,7 +4465,8 @@ variance comment --body-file body.md \
 ```
 
 `--image-root` puts pictures in the comment: the leading cause's change on the
-first screen, and each further cause's in the fold. The change is the
+first screen, and each further cause's in the fold. A subject is pictured once,
+so a further cause shows one not pictured yet, or no picture. The change is the
 `change.png` a run writes beside a subject's diff: each of the largest changed
 regions with the rows around it, before beside after, at one image pixel per
 pixel. Each row sits level with the row it became, with striped filler opposite

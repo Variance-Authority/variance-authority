@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/sense",
-  "version": "0.42.0",
+  "version": "0.43.0",
   "description": "Which components and tests a source change reaches: test selection and impact analysis from a versioned index of a checkout.",
   "keywords": [
     "variance-authority",
@@ -75,6 +75,7 @@
     "./cache-root": "./dist/test-selection/cache-root.js",
     "./memory-ceiling": "./dist/memory-ceiling.js",
     "./side-effects": "./dist/side-effects.js",
+    "./mutators.json": "./native/instrument/src/mutators.json",
     "./journal": "./dist/test-selection/journal.js",
     "./journey": "./dist/test-selection/journey.js",
     "./record": "./dist/test-selection/record-read.js",
@@ -105,6 +106,7 @@
     "native/instrument/Cargo.toml",
     "native/instrument/build.rs",
     "native/instrument/src/*.rs",
+    "native/instrument/src/mutators.json",
     "native/instrument/src/probe-recipes.json",
     "native/read/Cargo.toml",
     "native/read/src/**/*.rs",

@@ -15,9 +15,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use oxc_allocator::Allocator;
-use oxc_parser::Parser;
+use oxc_span::SourceType;
 
-use crate::dialect::dialect;
+use crate::dialect::parser_or;
 use crate::{instrument, Mode};
 
 /// `.js`, `.jsx`, `.ts`, `.tsx` and their `.c`/`.m` forms, but no declaration file.
@@ -46,7 +46,7 @@ fn modules(directory: &Path, out: &mut Vec<PathBuf>) {
 
 fn parses(name: &str, text: &str) -> Result<(), String> {
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, text, dialect(name).unwrap_or_default()).parse();
+    let parsed = parser_or(&allocator, name, text, SourceType::default()).parse();
     if parsed.fatal_error && parsed.diagnostics.is_empty() {
         return Err("a fatal error".to_string());
     }

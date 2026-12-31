@@ -1,5 +1,12 @@
 # @variance-authority/store
 
+## 0.43.0
+
+### Patch Changes
+
+- 603f2ec: `variance share --publish` on a git share no longer slows down as the mainline's history grows. The push fetched one tree from the remote for each commit a ref there points at, such as a pull request's; now it fetches none of them.
+- a90ec32: Accepting on a pull request that keeps its baselines in the Actions cache no longer hides the baselines `main` saves afterwards: only the subjects you accepted compare against your accept, and every other subject compares against the newest baseline on `main`. Upgrade `Variance-Authority/action` together with the CLI. If your own workflow restores and saves the cache, also restore and save the entry that `variance carry` prints as `accepted-path`, `accepted-key` and `accepted-restore-keys`. Without it, an accept on a pull request is not kept.
+
 ## 0.42.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

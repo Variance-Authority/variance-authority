@@ -13,12 +13,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::GetSpan;
 
 use crate::help_member_uses::{reads_of, spelled_string};
-use crate::read::{dialect, Lines};
+use crate::read::{parser, Lines};
 
 /// What a name is read off: values of one type on a line are one, as the index
 /// keeps one use of a type per line.
@@ -43,7 +42,7 @@ pub(crate) struct NameLine<'s> {
 /// string; none when the source does not parse.
 pub(crate) fn name_reads<'s>(file: &str, source: &'s str, name: &str) -> Option<BTreeMap<u32, NameLine<'s>>> {
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
+    let parsed = parser(&allocator, file, source)?.parse();
     if parsed.fatal_error { return None }
     let lines = Lines::new(source);
     let built = SemanticBuilder::new().build(&parsed.program);

@@ -68,8 +68,8 @@ git-LFS, on the install and build it already paid for, and `tribunal-service`
 deploys this commit's review service to workers.dev and pushes the build to it.
 That one needs the `CLOUDFLARE_API_TOKEN` secret and fails without it.
 
-`check.yml` runs one job per harness — the repository's rules, with the carry
-contract as one of their steps, the timed measurements, and the vitest suite —
+`check.yml` runs one job per harness — the repository's rules, with the timed
+measurements and the carry contract among their steps, and the vitest suite —
 and a `check` job that turns their results into the one check a branch rule
 names. In a merge group `plan` and `queue`
 replace the harness jobs, and `check` still runs, reading only their results.
@@ -231,7 +231,7 @@ did.
 ## The pictures in the comment
 
 The comment shows the leading cause's change on its first screen, and each
-further cause's inside its fold. A change is one picture at its own size: each
+further cause's inside its fold, a subject once. A change is one picture at its own size: each
 of the largest changed regions with the rows around it, as before, after and the
 difference, top to bottom. A subject with no region to crop shows its whole
 before and after instead. The action pushes those images from the report to

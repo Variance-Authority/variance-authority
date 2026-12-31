@@ -1,7 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readCommitRuns } from './commit-runs-read.js';
 import { decodeTestCoverage } from './format.js';
 import { statusesComplete } from './finished-files.js';
 import { runOf } from './selection-run.js';
@@ -14,6 +16,7 @@ const temporary: string[] = [];
 
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
@@ -203,6 +206,28 @@ describe('a watching Rstest', () => {
     // Nothing held the directory before the run, and nothing is left in it.
     await expect(shims()).rejects.toMatchObject({ code: 'ENOENT' });
   });
+
+  it.each([['a configuration of its own', {}], ['one that names projects', { projects: ['./packages/*'] }]])(
+    'records every cycle of a shard as part of the suite under %s, which Rstest said before the first cycle started and never says again',
+    async (_layout, layout) => {
+      const directory = await root();
+      const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: directory });
+      await writeFile(resolve(directory, 'a.test.ts'), '// a\n', 'utf8');
+      git('init', '--quiet');
+      git('add', 'a.test.ts');
+      git('commit', '--quiet', '-m', 'first');
+      const coverageFile = resolve(directory, 'coverage.bin');
+      vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'rstest', '--shard=1/2']);
+      const reporter = (withTestSelection({ root: directory, ...layout }, { coverageFile }).reporters as ReadonlyArray<Watching>)[1]!;
+
+      for (const cycle of ['first', 'second']) {
+        await reporter.onTestRunStart();
+        await reporter.onTestRunEnd({ results: [{ testPath: resolve(directory, 'a.test.ts'), status: 'pass', results: [{ status: 'pass' }] }] });
+        expect((await readCommitRuns(coverageFile))?.part, cycle).toBe(true);
+      }
+      await reporter.onExit();
+    },
+  );
 });
 
 interface Watching {
