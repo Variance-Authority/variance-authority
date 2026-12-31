@@ -144,7 +144,7 @@ shows the declaration.
 You do not need a record to start. With none, `variance select` and a runner's
 seam select by the [source index](source-index.md), which they build if it is
 missing. The same answer is given for
-the first six doubts in [the list of messages](#what-each-doubt-prints), and for
+the first seven doubts in [the list of messages](#what-each-doubt-prints), and for
 a suite whose [precision](selecting.md#how-precisely-a-suite-selects) is `file`:
 
 ```text
@@ -554,6 +554,7 @@ against that text before it is compared with your diff.
 | Doubt | What runs | What the output says |
 |---|---|---|
 | No record of the suite: not this checkout's, not the mainline's | the test files that import a changed file | `no execution journal at <path>, so imports chose: …` |
+| Every recorded run was over uncommitted files, or git could not tell | the test files that import a changed file, and those whose last run failed | `every run recorded at <path> was over uncommitted files, or git could not tell, and a record counts from its first run at a commit, so imports chose: …` |
 | The record holds no coverage | the test files that import a changed file | `the record at <path> holds no coverage, so imports chose: …` |
 | The record holds no test file whole | every test file it holds, and those it does not hold that import a changed file | `no test file is recorded whole, so the record skips none; a test file this record does not hold runs when it imports a changed file` |
 | git cannot produce the diff from the record's commit | the test files that import a changed file, by the diff from another base | `cannot read what changed since <ref>, so imports chose: …` |
