@@ -75,8 +75,8 @@ of its own laws names its promises above it, one to a line, with
 `\* Keeps: ../promises/<name>.md`. So do `claims` and `gaps`, which the
 contract's laws judge: `Grounded` the first, `Accounted` the second. The verifier
 refuses a model that links to no part, and any of them with no link, or with a
-link to a promise that is missing or that the part does not keep. It prints, and
-does not refuse, a promise that nothing in the given plans links to. No tool reads "Broken when": a reviewer
+link to a promise that is missing or that the part does not keep. Regenerating
+prints, and does not refuse, a promise that nothing in the given plans links to. No tool reads "Broken when": a reviewer
 checks that a wrong policy of a linked law is that failure. The owner decides
 what a promise says, so an agent does not edit one to make a model pass.
 
@@ -85,17 +85,24 @@ contract. The same check then runs over every model below it.
 
 Run these from the repository root, with Java 21 on your PATH. TLC is
 [in the repository](../../tools/tla2tools.jar), so there is nothing to download.
-To take a newer build, replace that file and verify every plan.
+To take a newer build, replace that file: every plan's test names it, so all of them run.
 
 ```bash
-node tools/tla-plan.mjs --java java tools/tla-test-plans/shard-fold.json
+yarn vitest run --config vitest.integration.config.mts tools/tla-test-plans/shard-fold.integration.test.ts
 yarn vitest run packages/cli/src/commands/shard-fold.tla.test.ts
 ```
 
-Verification compares the committed cases byte for byte with the model output.
-It runs no replay: a replay is an ordinary test, so the recording chooses it when
+Each plan has a test beside it that explores it and compares the committed cases
+byte for byte with the model output. The test names every file TLC reads with
+`/// <depends path="…" />`: the plan, its model, the models that one instances, and
+the case files. The recording therefore chooses it when one of them changes, and
+leaves it out when none does. The plan lists the models its own one instances
+under `instances`. The test fails when TLC read another, and `yarn check` fails
+when the test leaves out a file its plan declares. A change to the code chooses the replay and not this test, because TLC
+never reads the code. The test runs no replay: a replay is an ordinary test, so the recording chooses it when
 a change reaches the code or the case file it read, and the full suite runs them
-all. A replay added for a new boundary needs no wiring beyond its plan.
+all. A new plan needs its own copy of the test, with its own files named, and
+`yarn check` refuses a plan without one. A new replay needs no wiring beyond its plan.
 
 A model exports each case as `[question |-> [...], answers |-> [...]]`, and the
 verifier refuses any other shape, so a field added to a model is compared or is

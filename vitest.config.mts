@@ -5,7 +5,7 @@ import { defineConfig, mergeConfig } from 'vitest/config';
 import { withTestSelection } from '@variance-authority/sense/vitest';
 import { HANG } from './tools/hang-limit.mjs';
 import { marked, probeable } from './tools/page-side.mjs';
-import { MARKERS, PLACES, excludeOf, includeOf } from './tools/slices.mjs';
+import { INTEGRATION_CORES, MARKERS, PLACES, excludeOf, includeOf } from './tools/slices.mjs';
 
 /** This file's directory, so the exclusions read the same from any cwd. */
 const ROOT = import.meta.dirname;
@@ -13,20 +13,9 @@ const ROOT = import.meta.dirname;
 /**
  * The tests, and only the tests — and the suite records what each one executed.
  *
- * `tools/` used to be in this list, and it should not have been. What lives
- * there asks whether the *repository* is in a legal state — is every link
- * resolvable, does every package declare what it imports, is any file over five
- * hundred lines. Those are real checks and they are not tests: they exercise no
- * behaviour, they have no subject, and a failure means somebody has to move a
- * file rather than fix a bug.
- *
- * Mixed in here they did two kinds of damage. They inflated the count — over a
- * thousand "tests" that are assertions about file layout — so nobody could tell
- * from the number whether the product was covered. And they made `yarn test`
- * fail for reasons that have nothing to do with the code under test, which is
- * how a suite stops being trusted.
- *
- * They now run under `yarn check`, from `vitest.checks.config.ts`.
+ * `tools/` is left out: what lives there checks the state of the repository and
+ * has no subject, so it runs under `yarn check`, from `vitest.checks.config.ts`,
+ * and is not counted as tests. `PLACES` names the one exception.
  *
  * ## Why the wrapper
  *
@@ -174,7 +163,7 @@ const CORES = availableParallelism();
 export const SLICES = {
   unit: { workers: undefined },
   // A file here is two processes at least, and a runner it starts is more.
-  integration: { workers: Math.max(1, Math.floor(CORES / 4)) },
+  integration: { workers: Math.max(1, Math.floor(CORES / INTEGRATION_CORES)) },
   // A browser is a handful of processes, each busy while a page renders.
   chromium: { workers: Math.max(1, Math.floor(CORES / 8)) },
 } as const;

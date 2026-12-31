@@ -68,8 +68,8 @@ git-LFS, on the install and build it already paid for, and `tribunal-service`
 deploys this commit's review service to workers.dev and pushes the build to it.
 That one needs the `CLOUDFLARE_API_TOKEN` secret and fails without it.
 
-`check.yml` runs one job per harness — the repository's rules, with the carry
-contract as one of their steps, the timed measurements, and the vitest suite —
+`check.yml` runs one job per harness — the repository's rules, with the timed
+measurements and the carry contract among their steps, and the vitest suite —
 and a `check` job that turns their results into the one check a branch rule
 names. In a merge group `plan` and `queue`
 replace the harness jobs, and `check` still runs, reading only their results.
