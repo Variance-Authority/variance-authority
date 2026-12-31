@@ -1913,7 +1913,8 @@ static field and a computed class key run at load and are listed; an instance
 field, a function body and a callback nothing called are not. Calls to globals
 and to Node's own modules are left out. A function passed by name to another
 call is not seen as called. What only a setup file loaded is a second list. A
-module whose recorded text is no longer held is named as not read.
+module whose text has changed since the record, with no copy of the recorded
+text left, is named as not read.
 `--at-distance` does not narrow the lists, and `--format json` holds every row
 under `atLoad`.
 
