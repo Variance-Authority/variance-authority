@@ -229,8 +229,7 @@ before you edit either, say what should be true,
 and not from the code or the test, and which of the two breaks it.
 
 When the test passed before the change, ask which of the changed code its file's
-cases ran. The record kept from before the change answers, so there is nothing to
-run first:
+cases ran:
 
 ```bash
 variance covering --since main --cases src/cart.test.ts --format refs
