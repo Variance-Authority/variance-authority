@@ -146,11 +146,36 @@ fn a_renamed_crate_is_spelled_out_after_a_leading_colon_pair() {
     }
 }
 
-/// `in` and `dyn` stand before a path, and are no name it hangs off.
+/// The new name holds in the whole crate, where a module's own name wins
+/// unless a leading `::` passes over it.
 #[test]
-fn a_leading_colon_pair_after_a_keyword_in_a_macro_starts_a_path() {
-    let found = requests("fn call() { check!(for x in ::kit::a::f(1)..3 {}); check!(x as &dyn ::kit::b::T); }\n");
-    for value in ["kit::a::f", "kit::b::T"] {
+fn a_renamed_crate_is_known_inside_an_inline_module() {
+    let found = requests(concat!(
+        "extern crate kit as small;\n",
+        "mod inner {\n",
+        "    use ::small::a::one;\n",
+        "    fn call() { small::b::f(1); check!(::small::c::f(1)); }\n",
+        "}\n",
+        "mod other {\n",
+        "    mod small {}\n",
+        "    fn call() { small::d::f(1); ::small::e::f(1); }\n",
+        "}\n",
+    ));
+    for (value, line) in [
+        ("kit::a::one", 3), ("kit::b::f", 4), ("kit::c::f", 4), ("self::other::small::d::f", 8), ("kit::e::f", 8),
+    ] {
+        assert!(found.contains(&(value.to_owned(), line)), "{value} in {found:?}");
+    }
+}
+
+/// `in`, `dyn`, a lifetime and a label stand before a path, and are no name it hangs off.
+#[test]
+fn a_leading_colon_pair_after_a_keyword_or_a_lifetime_in_a_macro_starts_a_path() {
+    let found = requests(concat!(
+        "fn call() { check!(for x in ::kit::a::f(1)..3 {}); check!(x as &dyn ::kit::b::T); ",
+        "check!(x: &'a ::kit::c::T); check!(break 'out ::kit::d::f(1)); }\n",
+    ));
+    for value in ["kit::a::f", "kit::b::T", "kit::c::T", "kit::d::f"] {
         assert!(found.contains(&(value.to_owned(), 1)), "{value} in {found:?}");
     }
 }

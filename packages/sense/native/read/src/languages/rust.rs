@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use tree_sitter::{Node, Range, Tree};
 
 use super::rust_js_export::{js_export, napi_module};
-use super::rust_paths::{anchored, called, name_of, qualified, scope_of, unraw, used, Named, Written};
+use super::rust_paths::{anchored, called, name_of, qualified, scope_of, unraw, used, Named, Scope, Written};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
 use crate::grammar::{self, Grammar};
@@ -36,7 +36,7 @@ pub fn read(source: &str, tree: &Tree) -> Read {
         broken: false,
     };
 
-    block(root, source, &[], &mut held);
+    block(root, source, &[], None, &mut held);
     held.requests.extend(std::mem::take(&mut held.called).into_values());
 
     Read {
@@ -171,13 +171,14 @@ fn between_doc_and_item(node: Node) -> bool {
 
 /// `prefix` is the inline-module path this block sits inside. `mod b;` inside
 /// `mod a { … }` is the file `a/b.rs`, so the nesting has to be carried down,
-/// and `self` and `super` in a `use` name that module, not the file.
-fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
+/// and `self` and `super` in a `use` name that module, not the file. `around` is
+/// the scope of the block it sits in.
+fn block(node: Node, source: &str, prefix: &[String], around: Option<&Scope>, held: &mut Gathering) {
     let top = prefix.is_empty();
     let children = named_children(node);
     let written = written_among(&children, source);
     let children = spliced(&children, &written);
-    let scope = scope_of(&children, source, prefix);
+    let scope = scope_of(&children, source, prefix, around);
     for (at, child) in children.iter().enumerate() {
         if child.rust_kind() == "ERROR" || child.is_missing() {
             held.broken = true;
@@ -240,7 +241,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                         // the name is carried instead (`rust.test.ts` todo).
                         let mut inner = prefix.to_vec();
                         inner.push(name.clone());
-                        block(body, source, &inner, held);
+                        block(body, source, &inner, Some(&scope), held);
                     }
                 }
 
