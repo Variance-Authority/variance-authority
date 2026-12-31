@@ -26,7 +26,7 @@ use crate::compact::Layer;
 use crate::external_dependencies::requests_of;
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::NO_OWNER;
-use crate::read_any::holds_script;
+use crate::read_any::{language_of, Language};
 
 const MAGIC: &[u8] = b"variance-authority-dependency-sites\0";
 const VERSION: u32 = 1;
@@ -57,7 +57,7 @@ pub(super) fn sites(rows: &[u8]) -> impl Iterator<Item = Site<'_>> {
 }
 
 pub(super) fn is_source(path: &str) -> bool {
-    holds_script(path)
+    language_of(path) == Some(Language::Module)
 }
 
 /// The digest of the names a request is not external to, as the header keeps it.

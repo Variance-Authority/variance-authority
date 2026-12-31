@@ -121,6 +121,11 @@ used without an import in a script, as an auto-import plugin allows, records no
 edge, and neither does an `import()` written in the markup: a change to either
 does not reach the file that uses it.
 
+The `default` export a compiler gives a Svelte component, or a Vue one with
+`<script setup>`, is written in no script, so `variance ask uses --name Card`
+does not find `Card.svelte`. Look for the imports of the file instead:
+`variance ask grep --query Card.svelte --from src`.
+
 Such a file can still be an edge target. The edge kind follows the target, not
 the syntax that imports it, so `import './Page.astro'`, `import './icon.svg'` and
 `import data from './data.json'` each record an `asset` edge to a repository

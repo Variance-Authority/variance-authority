@@ -4,10 +4,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXIT_CLEAN } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
+import { treeAt } from './source-tree.js';
 
 /**
  * `variance ask uses` over an importer that is a `.vue` or a `.svelte` file. It
  * is listed as any module is, at its lines in the file and not in its script.
+ * And what its style asks for in vain counts as a stylesheet's does.
  */
 
 const cwd = process.cwd();
@@ -54,5 +56,22 @@ describe('variance ask uses over a component file', () => {
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toMatch(/^packages\/lib\/src\/Card\.vue:6; used on line 7$/m);
     expect(out).toMatch(/^packages\/lib\/src\/Hello\.svelte:2; used on line 6$/m);
+  });
+});
+
+describe('a component style that asks for what a workspace package does not hold', () => {
+  it('counts as a file with a missing local import, as the same line in a stylesheet does', async () => {
+    const line = "@use '~@t/look/gone';";
+    checkout({
+      'packages/look/package.json': JSON.stringify({ name: '@t/look', exports: {} }),
+      'packages/lib/src/Card.vue': ['<style lang="scss">', line, '</style>', ''].join('\n'),
+      'packages/lib/src/Hello.svelte': ['<style lang="scss">', line, '</style>', ''].join('\n'),
+      'packages/lib/src/card.scss': `${line}\n`,
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const tree = await treeAt(process.cwd());
+    const missing = (file: string) => tree.walk([file], false).projectPackages([{ directory: 'packages/look', name: '@t/look' }]).unresolved;
+    expect(['card.scss', 'Card.vue', 'Hello.svelte'].map((name) => missing(`packages/lib/src/${name}`))).toEqual([1, 1, 1]);
   });
 });

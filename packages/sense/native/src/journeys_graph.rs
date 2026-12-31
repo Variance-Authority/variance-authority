@@ -24,7 +24,7 @@ use crate::compact::Layer;
 use crate::git_store::{LeftOutLazily, Unread};
 use crate::journeys_parse::{parse, Callee, Export, Parsed};
 use crate::package_graph::{join_parses, Crossing};
-use crate::read_any::holds_script;
+use crate::read_any::{language_of, Language};
 use crate::resolve::{Resolvers, Tsconfig};
 use crate::resolve_export::{resolve_through, Bound, Exports, Modules, Passes};
 
@@ -75,7 +75,7 @@ pub(crate) struct Graph {
 }
 
 pub(crate) fn code(path: &str) -> bool {
-    holds_script(path)
+    language_of(path) == Some(Language::Module)
 }
 
 fn bare(value: &str) -> bool {

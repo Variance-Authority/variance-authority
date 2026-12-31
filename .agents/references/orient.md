@@ -60,14 +60,9 @@ follow, and none of them needs a measurement to apply.
   two drift apart without an error: carry it from where it was made and join on
   exact identity, or refuse the join.
 - **When one thing comes to hold two kinds, who still asks the whole?** A rule
-  that was the file's becomes the part's, and every reader that picks it by the
-  file is now guessing. List those readers with `ask uses` before the first
-  edit, and give them the part's answer. A component's script asks as a module
-  and its style as a stylesheet: the resolver took the rule from each request,
-  while the watched names and the missing imports took it from the file.
-  Change which rule applies, not the value the rule makes, unless the task needs
-  that value changed: every reader that joins on it then has to follow, and the
-  repair of one reader is not the end of them.
+  that was the file's becomes the part's. List every reader that picks it by the
+  file before the first edit, and change which rule each applies, not the value
+  the rule makes: every reader that joins on that value would have to follow.
 - **Holding an answer and not using it is a bug.** `scan_graph_with_tree`
   computed every file's object name, spelled an identity out of it, and then
   opened all of them off the disk. Before a reader works a fact out from a
