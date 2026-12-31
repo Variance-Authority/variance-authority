@@ -50,7 +50,7 @@ export function moduleState(root: string, suites: readonly CountedSuite[], recor
   for (const [suite, { index }] of withoutTests(suites).entries()) {
     const read = moduleWrites(root, new Map(index.modules.map(({ file }) => [file, records[suite]])));
     for (const { file, blocks } of index.modules) {
-      const found = read.get(file) ?? { unread: 'the checkout no longer holds it' };
+      const found = read.get(file)!;
       if ('unread' in found) {
         unread.set(file, found.unread);
         continue;

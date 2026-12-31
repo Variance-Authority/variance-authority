@@ -147,7 +147,7 @@ function everyFile<T>(asked: ReadonlyMap<string, unknown>, answers: ReadonlyMap<
 export function moduleWrites(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly ModuleWrite[] | { readonly unread: string }> {
   const read = native()?.moduleWrites;
   if (read === undefined) throw new Error(`reading what a module's functions write to it requires the Sense native addon: ${whyAbsent('moduleWrites')}`);
-  return readEach(root, asked, read);
+  return everyFile(asked, readEach(root, asked, read));
 }
 
 /** Each module of `asked` as `read` reads it in the text its record ran over, or why that text was not read. */
