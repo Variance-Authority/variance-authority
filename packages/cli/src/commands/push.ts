@@ -89,8 +89,12 @@ import { type Reached, baselinesAt, reach, shareAt, versionNote } from '../versi
 
 export interface PushOptions {
   readonly report: CliRunReport;
-  /** Where `ObservationRecord.images` paths are relative to. */
-  readonly reportDir: string;
+  /**
+   * Where a subject's `ObservationRecord.images` paths are relative to: the
+   * directory of the report that named them, which for a sharded suite is its
+   * shard's.
+   */
+  readonly reportDirOf: (subject: string) => string;
   readonly review: ReviewConfig;
   /** The operator's own id for the run — a CI job number, a workflow run id. */
   readonly build: string;
@@ -279,11 +283,12 @@ export async function push(options: PushOptions): Promise<PushResult> {
     if (named === undefined) continue;
 
     const subject = observation.subject;
+    const reportDir = options.reportDirOf(subject);
 
     for (const kind of ['before'] as const) {
       const path = named[kind];
       if (path === undefined) continue;
-      const bytes = await bytesOf(read, resolve(options.reportDir, path));
+      const bytes = await bytesOf(read, resolve(reportDir, path));
       if (!bytes.ok) {
         withheld.push({ subject, kind, because: bytes.because });
         continue;
@@ -305,7 +310,7 @@ export async function push(options: PushOptions): Promise<PushResult> {
     }
 
     if (named.after !== undefined) {
-      const after = await candidate(read, resolve(options.reportDir, named.after));
+      const after = await candidate(read, resolve(reportDir, named.after));
       if (!after.ok) withheld.push({ subject, kind: 'after', because: after.because });
       else {
         pending.push({
