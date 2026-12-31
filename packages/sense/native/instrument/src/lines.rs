@@ -1,7 +1,13 @@
 //! Where each line of a text starts, which the walk keys a guard's site by and the
-//! addon's readers name lines by.
+//! addon's readers name lines by, and which of a text's spans holds an offset.
 
 use crate::cut::Utf16;
+
+/// The span holding an offset, of spans in order. No two overlap, so only the last to start at or before it can.
+pub(crate) fn holding(spans: &[(u32, u32)], offset: u32) -> Option<(u32, u32)> {
+    let after = spans.partition_point(|&(start, _)| start <= offset);
+    after.checked_sub(1).map(|it| spans[it]).filter(|&(_, end)| offset < end)
+}
 
 /// Where each line of one text starts, in bytes or in UTF-16 code units; a line ends at `\n`.
 pub struct Lines(Vec<usize>);

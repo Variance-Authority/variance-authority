@@ -149,8 +149,7 @@ impl LeftOut {
 
     /// The segment holding an offset.
     pub fn of(&self, offset: u32) -> Option<(u32, u32)> {
-        let after = self.spans.partition_point(|&(start, _)| start <= offset);
-        after.checked_sub(1).map(|it| self.spans[it]).filter(|&(_, end)| offset < end)
+        crate::lines::holding(&self.spans, offset)
     }
 
     pub fn holds(&self, offset: u32) -> bool {

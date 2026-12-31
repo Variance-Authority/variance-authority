@@ -127,6 +127,10 @@ pub struct Walker<'p> {
     /// The authored regions each region of this text fires, when the text is a
     /// project's transform of the file the regions were cut from: `fires.rs`.
     pub fires: Option<crate::fires::Fires>,
+    /// The parts of every class body that run nothing: its braces, and each field with no value and no computed key.
+    /// A compiler maps the field it writes for a parameter property into the constructor, which defining a class does
+    /// not call, so `place` takes none of them as evidence.
+    pub(crate) idle: Vec<(u32, u32)>,
 }
 
 impl<'p> Walker<'p> {
@@ -149,6 +153,7 @@ impl<'p> Walker<'p> {
             authored: None,
             sites: std::collections::HashSet::new(),
             fires: None,
+            idle: Vec::new(),
         }
     }
 
@@ -374,6 +379,27 @@ impl<'a> Visit<'a> for Walker<'_> {
         self.named(it.id.as_ref().map(|id| id.name.to_string()).or(hint));
         walk::walk_class(self, it);
         self.scopes.pop();
+    }
+
+    fn visit_class_body(&mut self, it: &ClassBody<'a>) {
+        let mut from = it.span.start;
+        for element in &it.body {
+            let decorators = match element {
+                ClassElement::PropertyDefinition(field) if field.value.is_none() && !field.computed => Some(&field.decorators),
+                ClassElement::AccessorProperty(field) if field.value.is_none() && !field.computed => Some(&field.decorators),
+                _ => None,
+            };
+            let runs = match decorators {
+                Some(decorators) => decorators.first().zip(decorators.last()).map(|(first, last)| (first.span.start, last.span.end)),
+                None => Some((element.span().start, element.span().end)),
+            };
+            if let Some((start, end)) = runs {
+                self.idle.push((from, start));
+                from = end;
+            }
+        }
+        self.idle.push((from, it.span.end));
+        walk::walk_class_body(self, it);
     }
 
     fn visit_variable_declarator(&mut self, it: &VariableDeclarator<'a>) {
