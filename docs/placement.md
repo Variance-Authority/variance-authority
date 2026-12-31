@@ -355,7 +355,14 @@ red again. The store lasts as long as GitHub keeps the cache entry. GitHub
 removes an entry nothing has restored for seven days. The next pull request then
 has nothing to compare against, so its check goes red and says so. Dispatch the
 workflow on `main` with **accept** ticked to record the store again, then re-run
-the check. A pull request from a fork runs with a read-only token, so it gets no
+the check. In a job with a `container:`, git refuses a checkout another user owns,
+and in two cases the check passes with a warning instead of going red:
+
+- **The checkout step has a `path:`.** Run
+  `git config --global --add safe.directory "$GITHUB_WORKSPACE/<path>"` after it.
+- **The image's git is older than 2.38.** Use an image with a newer one.
+
+A pull request from a fork runs with a read-only token, so it gets no
 comment and no box: its change is accepted by the push to `main` after the
 merge, and a required `variance` check that is red blocks that merge.
 
