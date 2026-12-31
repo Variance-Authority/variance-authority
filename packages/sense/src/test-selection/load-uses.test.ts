@@ -59,6 +59,13 @@ describe('the uses of one module in two suites', () => {
     expect(loads.uses).toHaveLength(2);
   });
 
+  it('names no unplaced test file when the setup reaches no module that used anything at load', () => {
+    const loads = ask({ harness: ['src/setup.ts'], reaches: (_, files) => files.map(() => false) });
+
+    expect(loads).toMatchObject({ setup: [], unplaced: [] });
+    expect(loads.uses).toHaveLength(2);
+  });
+
   it('lists nothing under the setup when no test rests on a setup file', () => {
     expect(ask({ reaches: () => null }).setup).toEqual([]);
   });

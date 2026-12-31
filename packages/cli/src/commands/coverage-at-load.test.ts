@@ -133,7 +133,7 @@ describe('coverage --at-load', () => {
       atLoad: {
         uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }, { file: 'src/shared.ts', line: 3 }],
         setup: [{ file: 'src/setup.ts', line: 4, testFiles: 2 }, { file: 'src/setup.ts', line: 4, testFiles: 2, conditional: true }],
-        unread: [{ file: 'src/odd.ts', why: 'the record holds none of the regions its text has' }, { file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' }],
+        unread: [{ file: 'src/odd.ts', why: 'its text has a region the record does not hold' }, { file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' }],
         unplaced: ['src/b.test.ts'],
       },
     });

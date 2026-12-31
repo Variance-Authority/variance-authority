@@ -84,16 +84,17 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
       // from and its place among those, never by its line.
       const nth = new Map<string, number>();
       const regions = loaders.get(file)!;
-      for (const site of sites) {
-        if (site.from !== undefined && isBuiltin(site.from)) continue;
+      // A record of functions alone holds no branch: the function or the module around one is asked instead.
+      const placed = sites
+        .filter((site) => site.from === undefined || !isBuiltin(site.from))
+        .map((site) => ({ site, held: site.regions.findIndex((region) => regions.has(region)) }));
+      if (placed.some(({ held }) => held === -1)) {
+        unread.set(file, 'its text has a region the record does not hold');
+        continue;
+      }
+      for (const { site, held } of placed) {
         const named = [file, site.regions[0], site.kind, site.name, site.from ?? ''].join('\0');
         const key = addressKey(named, nth);
-        // A record of functions alone holds no branch: the function or the module around one is asked instead.
-        const held = site.regions.findIndex((region) => regions.has(region));
-        if (held === -1) {
-          unread.set(file, 'the record holds none of the regions its text has');
-          break;
-        }
         const entered = regions.get(site.regions[held]!)!;
         if (entered.length === 0) continue;
         let row = rows.get(key);

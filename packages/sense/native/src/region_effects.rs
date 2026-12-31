@@ -41,7 +41,7 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 use variance_sense_instrument::native::{cut, dialect, symbol_of, Block, Kind, LeftOut, Utf16};
-
+use variance_sense_read::is_function;
 use crate::block_owner::innermost_function;
 
 /// One function region of a module: whether it returns a value, and whether it
@@ -301,9 +301,7 @@ impl Sites<'_, '_> {
         }
         match self.nodes.kind(self.scoping.symbol_declaration(symbol)) {
             AstKind::FormalParameter(_) => true,
-            AstKind::VariableDeclarator(it) => {
-                matches!(it.init.as_ref().map(Expression::get_inner_expression), Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)))
-            }
+            AstKind::VariableDeclarator(it) => it.init.as_ref().is_some_and(is_function),
             _ => false,
         }
     }

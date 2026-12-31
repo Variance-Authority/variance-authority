@@ -30,7 +30,7 @@ use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::SymbolId;
 use variance_sense_instrument::native::{in_chain, symbol_of, LeftOut};
-
+use variance_sense_read::is_function;
 use crate::block_owner::{around, innermost_block};
 use crate::field_visits::visits_of_fields;
 use crate::loads::{constant, Requires};
@@ -179,7 +179,7 @@ impl Loading<'_, '_> {
             return;
         }
         let (name, origin) = match callee.get_inner_expression() {
-            Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_) => ("(function)".to_owned(), Some(Origin::Here)),
+            inner if is_function(inner) => ("(function)".to_owned(), Some(Origin::Here)),
             Expression::ClassExpression(_) => ("(class)".to_owned(), Some(Origin::Here)),
             inner => match self.written(inner) {
                 Some(name) => (name, self.origin(inner, &mut Vec::new())),
@@ -209,7 +209,7 @@ impl Loading<'_, '_> {
     where
         Self: Visit<'a>,
     {
-        let here = matches!(callee.get_inner_expression(), Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_));
+        let here = is_function(callee);
         let handing = std::mem::replace(&mut self.handing, here);
         self.visit_expression(callee);
         self.handing = handing;
