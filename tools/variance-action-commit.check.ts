@@ -104,6 +104,8 @@ describe('the commit-back', () => {
     await writeFile(join(app, 'baselines/Old-chromium.png'), RENDERED);
     git(workspace, 'add', '-A');
     git(workspace, '-c', 'user.name=person', '-c', 'user.email=person@example.com', 'commit', '--quiet', '-m', 'a baseline');
+    // The commit reads names from the top, so git must not print them from here.
+    git(workspace, 'config', 'diff.relative', 'true');
     await writeFile(join(at, 'accept.sh'), `mv baselines/Old-chromium.png ${IMAGE}\n`);
 
     const { status } = await commitBack(app, dispatch('feature', 'branch'));

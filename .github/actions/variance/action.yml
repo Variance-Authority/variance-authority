@@ -933,7 +933,7 @@ runs:
         # files of its own. Both sides of a rename, or the old file stays.
         changed="$(mktemp)"
         if [ "${#pathspecs[@]}" -gt 0 ]; then
-          git diff --cached -z --name-only --no-renames -- "${pathspecs[@]}" > "$changed"
+          git diff --cached -z --name-only --no-renames --no-relative -- "${pathspecs[@]}" > "$changed"
         fi
         if [ ! -s "$changed" ]; then
           echo "no baseline changed; nothing to commit"
