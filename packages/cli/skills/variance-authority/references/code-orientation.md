@@ -151,7 +151,8 @@ would name instead:
 variance ask barrels --from src/pricing
 ```
 
-It lists rewrites and makes none. A barrel a package entry publishes, or another
+It lists rewrites and makes none. The file it names is the first file on the way that does more than hand names on,
+so a rewrite skips no module that sets something up on the way. A barrel a package entry publishes, or another
 package imports, is left out and counted: it is the package's boundary. One git marks generated
 or a fixture package holds is left out too. A listed barrel says so when its
 package declares an entry that leads to no source file, since it may be

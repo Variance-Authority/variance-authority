@@ -201,6 +201,24 @@ describe('barrels no entry publishes', () => {
     expect(out).not.toContain('for its effect');
   });
 
+  it('stops at the first module that does more than hand names on, since a rewrite past it would no longer load it', async () => {
+    const out = await barrels({
+      'packages/lib/src/set/index.ts': "export { store } from './configured.js';\nexport { far } from './far.js';\nexport { deep } from './loads.js';\n",
+      'packages/lib/src/set/configured.ts': "import { store } from './store.js';\nconst plugin = 'p';\nstore.push(plugin);\nexport { store };\n",
+      'packages/lib/src/set/store.ts': 'export const store: string[] = [];\n',
+      'packages/lib/src/set/far.ts': "import far from '@acme/far';\nconst options = {};\nfar.init(options);\nexport { far };\n",
+      'packages/lib/src/set/loads.ts': "import './setup.js';\nexport { deep } from './deep.js';\n",
+      'packages/lib/src/set/setup.ts': 'globalThis.name = "set";\n',
+      'packages/lib/src/set/deep.ts': 'export const deep = 1;\n',
+      'packages/lib/src/main.ts': "import { deep, far, store } from './set/index.js';\nexport const main = [deep, far, store];\n",
+    }, '--from', 'packages/lib/src/set/index.ts');
+    expect(out.split('\n').filter((line) => line.includes('main.ts')).map((line) => line.trim()).sort()).toEqual([
+      'packages/lib/src/main.ts:1  deep → packages/lib/src/set/loads.ts',
+      'packages/lib/src/main.ts:1  far → packages/lib/src/set/far.ts',
+      'packages/lib/src/main.ts:1  store → packages/lib/src/set/configured.ts',
+    ]);
+  });
+
   it('follows the way a name takes, where the barrel also stars an outside module', async () => {
     const out = await barrels({
       'packages/lib/src/round/index.ts': "export { y as x } from './g.js';\nexport * from './g.js';\nexport * from '@acme/far';\n",

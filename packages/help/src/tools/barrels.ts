@@ -19,7 +19,7 @@ export const barrels: Tool<Help> = {
   name: 'docs_barrels',
   description:
     'Barrels internal to one package, most imported first: each import through one, with the module ' +
-    'that holds the name past every re-export, and which barrels are declared to have side effects.',
+    'to name instead, and which barrels are declared to have side effects.',
   inputSchema: {
     type: 'object',
     properties: {

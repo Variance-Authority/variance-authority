@@ -5,7 +5,7 @@
 //!
 //! The name an import takes is followed by ECMAScript's export resolution
 //! (`resolve_export.rs`), so a name behind ten barrels answers with the file
-//! that holds it. What a package publishes is read off the code map. This
+//! behind them all. What a package publishes is read off the code map. This
 //! answer lists and writes no code: a barrel loaded for what it does is said
 //! to be one, and an import that takes the module whole is said to.
 
@@ -123,7 +123,7 @@ pub(crate) fn barrels(root: &str, index: &str, owners: &Ownership, layers: &[Lay
     let shown = &listed[asked.page.rows(total)];
     let effects: HashSet<String> = crate::side_effects::declared_effects(root.to_owned(), shown.iter().map(|(file, _)| (*file).to_owned()).collect()).into_iter().collect();
     let offset = asked.surface.input("offset");
-    let mut said = vec![format!("{} internal to one package, most imported first. Each line is an import through the barrel, then the module that holds the name:", counted(total, "barrel", "barrels"))];
+    let mut said = vec![format!("{} internal to one package, most imported first. Each line is an import through the barrel, then the module to name instead:", counted(total, "barrel", "barrels"))];
     said.extend(left);
     said.extend(asked.page.above(total, &offset));
     said.extend(shown.iter().map(|(file, by)| paragraph(&checkout, file, by, effects.contains(*file), asked)));
@@ -219,18 +219,15 @@ fn starred<'a>(checkout: &'a Checkout, barrel: &'a str, importer: &str) -> Vec<(
 
 const UNKNOWN: &str = "cannot be told from the source";
 
-/// The module that holds what `barrel` exports as `name`, and its name there when that is another. A module of another
+/// The module to name for what `barrel` exports as `name`, and its name there when that is another: the first on the
+/// way that does more than hand names on, since naming one behind it would no longer load it. A module of another
 /// package is said as the file that reaches across writes it. `None` for a name `barrel` does not export.
 fn held(checkout: &Checkout, barrel: &str, name: &str, importer: &str) -> Option<String> {
     let trail = export_trail(checkout.layers, barrel, name)?;
     let home = checkout.owners.owner(barrel);
-    if let Some((file, there)) = trail.held.as_ref().filter(|(file, _)| checkout.owners.owner(file) == home) {
-        return Some(renamed(if *file == importer { "this file itself" } else { file }, there, name));
-    }
-    // Nothing in this package holds it, so the way leaves the package, or ends at a namespace: go by the line each file
-    // hands the name on with, up to the one that does.
     let (mut file, mut asked) = (barrel, name.to_owned());
-    while let Some(passing) = trail.through.iter().find(|passing| passing.file == file && passing.name == asked) {
+    while file == barrel || only_hands_on(checkout, file) {
+        let Some(passing) = trail.through.iter().find(|passing| passing.file == file && passing.name == asked) else { break };
         let handed = Parsed::of(checkout.layers, file)?.handed_on();
         let row = handed.into_iter().find(|one| match passing.by {
             Hop::Named => one.exported == Some(asked.as_str()),
@@ -243,7 +240,16 @@ fn held(checkout: &Checkout, barrel: &str, name: &str, importer: &str) -> Option
             _ => return Some(renamed(&module(checkout, barrel, file, &row), &there, name)),
         }
     }
-    Some(UNKNOWN.to_owned())
+    Some(match file {
+        _ if file == barrel => UNKNOWN.to_owned(),
+        _ if file == importer => renamed("this file itself", &asked, name),
+        _ => renamed(file, &asked, name),
+    })
+}
+
+/// Whether loading `file` does nothing but load the modules it takes names from.
+fn only_hands_on(checkout: &Checkout, file: &str) -> bool {
+    checkout.barrels.contains(file) && Parsed::of(checkout.layers, file).is_some_and(|parsed| parsed.loaded_alone().next().is_none())
 }
 
 /// The module `row` of `file` names, as a file beside `barrel` can name it: the checkout's file when the package holds
