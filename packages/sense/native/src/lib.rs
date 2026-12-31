@@ -217,6 +217,7 @@ mod block_owner;
 mod region_effects;
 mod left_out;
 mod load_sites;
+mod module_writes;
 mod region_guards;
 mod region_holders;
 mod region_layout;
