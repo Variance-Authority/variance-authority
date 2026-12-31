@@ -208,7 +208,7 @@ and call this underneath.
 | `profile` | whether this DOM has a layout engine, probed rather than declared, and therefore whether geometry and computed styles are in the capture |
 | `assets` | the external URLs a document refers to, so hashes fetched over the wire have somewhere to land |
 | `stabilize` | the interventions applied to a live page, and which ones reported applying |
-| `framework` | everything a page agent asks of the framework that rendered the page, as one `FrameworkAdapter`, and `frameworks()`, which reads several as one |
+| `framework` | the waits, refusals and readers of the framework that rendered the page, as one `FrameworkAdapter`, and `frameworks()`, which reads several as one |
 | `attributed` | component names, creators, and props read off the nodes they are written on, from values you declare rather than guesses from a tag name |
 
 ## Component names are optional

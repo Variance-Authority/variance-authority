@@ -60,7 +60,9 @@ reading and pays nothing, which is the overwhelmingly common case.
 `string | undefined` — the shape `unresizable` already uses, so a collector's use
 of it is one `if` and cannot decay into a warning nobody reads. The sentence names
 the subject, the boundaries, the components above each one, and says what it is:
-a flake source, with the two things a person can do about it.
+a flake source, with the two things a person can do about it. Where it runs is
+[amended below](#amended-2026-12-31--the-frameworks-adapter-decides-in-the-page):
+in the page, not on the driver.
 
 **The one escape hatch is a declaration.** `loading: ['some-subject']` says this
 subject's *loading state* is what the baseline is over. A declared subject waits

@@ -42,7 +42,8 @@ export interface SettleRequest {
 }
 
 /**
- * Everything a page agent asks of the framework that rendered its subject.
+ * The waits, refusals and readers a page agent takes from the framework that
+ * rendered its subject.
  *
  * An adapter only names the cause. The document, its styles and its pixels are
  * read whether or not one recognises the page.
@@ -69,31 +70,12 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
 
   return {
     mounted: async (root, request) => {
-      const arrivals = await Promise.all(adapters.map((adapter) => adapter.mounted(root, request)));
-      const present = arrivals.filter((arrival) => arrival.present);
-      // No framework here: one of them says so, rather than each in turn.
-      if (present.length === 0) return arrivals[0]!;
-      const refusal = present.find((arrival) => arrival.refusal !== undefined)?.refusal;
-      return {
-        present: true,
-        ...(refusal === undefined ? {} : { refusal }),
-        diagnostics: present.flatMap((arrival) => arrival.diagnostics),
-      };
+      const { heard, said } = join(await Promise.all(adapters.map((adapter) => adapter.mounted(root, request))));
+      return { ...said, diagnostics: heard.flatMap((mounting) => mounting.diagnostics) };
     },
 
-    settled: async (root, request) => {
-      const arrivals = await Promise.all(adapters.map((adapter) => adapter.settled(root, request)));
-      const present = arrivals.filter((arrival) => arrival.present);
-      // No framework here: one of them says so, rather than each in turn.
-      if (present.length === 0) return arrivals[0]!;
-      // A declared loading state holds when any framework is still loading.
-      const refused = present.filter((arrival) => arrival.refusal !== undefined);
-      const stands = request.loading === true ? refused.length === present.length : refused.length > 0;
-      return {
-        present: true,
-        ...(stands ? { refusal: refused[0]!.refusal! } : {}),
-      };
-    },
+    settled: async (root, request) =>
+      join(await Promise.all(adapters.map((adapter) => adapter.settled(root, request))), request.loading).said,
 
     readers: (request) => {
       const readers = adapters.map((adapter) => adapter.readers(request));
@@ -112,6 +94,21 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
       };
     },
   };
+}
+
+/**
+ * Which frameworks are heard, and what they say together.
+ *
+ * On a page that holds none of them the first one speaks, rather than each in
+ * turn. A declared loading state holds while any framework is still loading,
+ * so there a refusal stands only when all of them refuse.
+ */
+function join<T extends Arrival>(arrivals: readonly T[], loading = false): { heard: readonly T[]; said: Arrival } {
+  const present = arrivals.filter((arrival) => arrival.present);
+  const heard = present.length > 0 ? present : arrivals.slice(0, 1);
+  const refusals = heard.flatMap(({ refusal }) => refusal ?? []);
+  const stands = refusals.length >= (loading ? heard.length : 1);
+  return { heard, said: { present: present.length > 0, ...(stands ? { refusal: refusals[0]! } : {}) } };
 }
 
 function firstOf<T>(reads: readonly ((element: Element) => T | undefined)[]): (element: Element) => T | undefined {

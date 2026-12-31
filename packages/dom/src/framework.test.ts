@@ -96,6 +96,23 @@ describe('a page read with several frameworks', () => {
   });
 });
 
+describe('a page read with one framework', () => {
+  it.each<Arrival>([
+    { present: true },
+    { present: true, refusal: 'a loads' },
+    { present: false },
+    { present: false, refusal: 'no a here' },
+  ])('hears exactly what the framework said: %o', async (arrival) => {
+    const only = framework('a', arrival);
+
+    for (const loading of [false, true]) {
+      const asked = { ...request, loading };
+      expect(await frameworks(only).mounted(document.body, asked)).toEqual(await only.mounted(document.body, asked));
+      expect(await frameworks(only).settled(document.body, asked)).toEqual(arrival);
+    }
+  });
+});
+
 describe('a page no framework recognises', () => {
   const read = frameworks(framework('a', { present: false }), framework('b', { present: false }));
 

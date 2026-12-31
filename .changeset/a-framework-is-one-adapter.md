@@ -8,4 +8,4 @@
 '@variance-authority/presentation': patch
 ---
 
-Everything a capture asks of the framework that rendered the page is one `FrameworkAdapter`, and `frameworks()` joins several. `reactAdapter()` is React's.
+A capture's waits for the framework that rendered the page, its reasons to refuse and its readers are one `FrameworkAdapter`, and `frameworks()` joins several. `reactAdapter()` is React's.

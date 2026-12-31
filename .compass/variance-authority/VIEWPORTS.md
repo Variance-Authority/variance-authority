@@ -356,7 +356,9 @@ sequenceDiagram
   `suspenseRefusal(settlement, declaration: LoadingDeclaration): string |
   undefined` is the bridging shape, owned by
   [`arrival`](./stability/arrival/README.md). It is checked symmetrically — a
-  subject declared a loading capture that then settles is refused too. The
+  subject declared a loading capture that then settles is refused too.
+  `reactAdapter` in `packages/react/src/adapter.ts` calls it in the page, and
+  the sentence crosses as `settled.refusal`. The
   receiving entry points are `packages/route-collector/src/index.ts`,
   `packages/storybook-collector/src/index.ts` and
   `packages/playwright-test/src/fixture.ts`.
@@ -606,7 +608,7 @@ flowchart TB
   because }`.
 - Arrival to that refusal — `awaitSuspense` in `packages/react/src/arrival.ts`
   answers `settled | pending | unobserved`; `suspenseRefusal` reduces a
-  settlement to `string | undefined`. `packages/route-collector/src/index.ts`
+  settlement to `string | undefined`, in the page, through `reactAdapter`. `packages/route-collector/src/index.ts`
   and `packages/playwright-test/src/fixture.ts` turn that string straight into
   `{ ok: false, because }`.
 - Store failure to operator channel — `RasterStoreError` and the appended

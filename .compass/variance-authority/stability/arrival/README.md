@@ -99,9 +99,10 @@ committing, and the fix is made where the markup is.
   at the hydration commit (`tap.hydration(root)`) with the markup it ends on.
   A page agent that is stopped while it waits on the wire is named by the
   requests still arriving (`stillArriving`, in `arrivals.ts`).
-  `packages/route-collector/src/read.ts` turns the settlement into the
-  warnings, and `packages/route-collector/src/page-agent-entry.ts` taps once
-  per document.
+  `packages/route-collector/src/page-agent-entry.ts` taps once per document.
+- `packages/react/src/adapter.ts` — `reactAdapter` words both settlements in
+  the page: hydration as a refusal or warnings, Suspense as a refusal. A driver
+  receives the sentence and never the settlement.
 - `packages/react/src/suspense.ts` — `boundariesUnder`, which reads a boundary's
   state off the committed fiber and distinguishes resolved, pending and
   dehydrated by traversal, with nothing installed.
