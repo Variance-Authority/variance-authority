@@ -258,16 +258,25 @@ docker run --rm --ipc=host -v "$PWD:/work" -v linux-modules:/work/node_modules -
   sh -c "npm ci && npx playwright test cart.spec.ts --update-snapshots=changed"
 ```
 
-`git status` lists the two files of the baseline as modified. Open the `.webp`
-to check the picture, and compare `platform` in the `.json` with the one CI has.
+`git status` lists the changed files of the baseline. Open the `.webp` to check
+the picture, and compare `platform` in the `.json` with the one CI has.
 The image does not decide the processor: on a Mac with Apple silicon this
 command paints as `linux/arm64`, while a CI runner may be `linux/x64`. Text can
 be drawn differently there too. If the check still reports different identities,
 run the update on a machine with the same processor architecture as CI.
 
-Then commit both files and push. They are in the same pull request as the code
-that changed them, so approving the pull request approves the baseline. When the
-platforms match, the next run of the check returns `unchanged`.
+When the check says `the browser accessibility tree changed while no pixels
+changed`, the images look the same and only the `.json` is modified. Its diff
+shows the old and the new tree, under `accessibility`:
+
+```diff
+-      "- heading \"Cart\" [level=2]\n- paragraph: Your cart is empty\n- button \"Continue shopping\""
++      "- heading \"Cart\" [level=2]\n- paragraph: Your cart is empty\n- button \"Keep shopping\": Continue shopping"
+```
+
+Then commit the changed files and push. They are in the same pull request as the
+code that changed them, so approving the pull request approves the baseline.
+When the platforms match, the next run of the check returns `unchanged`.
 
 If your routes or Storybook stories are compared by `variance run`, a reviewer
 can accept from the comment instead. [Who accepts a
