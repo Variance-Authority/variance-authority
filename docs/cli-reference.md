@@ -4454,7 +4454,8 @@ variance comment --body-file body.md \
 ```
 
 `--image-root` puts pictures in the comment: the leading cause's change on the
-first screen, and each further cause's in the fold. The change is the
+first screen, and each further cause's in the fold. A subject is pictured once,
+so a further cause shows one not pictured yet, or no picture. The change is the
 `change.png` a run writes beside a subject's diff: each of the largest changed
 regions with the rows around it, before beside after, at one image pixel per
 pixel. Each row sits level with the row it became, with striped filler opposite
