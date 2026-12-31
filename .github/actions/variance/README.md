@@ -644,7 +644,10 @@ the branch moved after the tick, the rerun commits nothing. A job that runs in a
 `git config --global --add safe.directory "$GITHUB_WORKSPACE"` after the checkout.
 
 `commit-baselines: 'true'` accepts every changed subject and pushes the images to
-the branch a person asked about, so turn it on only for a run a person started:
+the branch a person asked about, so turn it on only for a run a person started.
+The accept comes before the comparison: the check is green when what was accepted
+renders the same way again. The images are pushed when it is red too, but not when
+the comparison could not run. The branch is:
 
 - On a `pull_request` event, the pull request's head branch. The default
   checkout is a merge commit, so check out the head with
@@ -653,7 +656,7 @@ the branch a person asked about, so turn it on only for a run a person started:
   already is.
 
 Any other run, such as a push or a dispatch on a tag, names no branch to push to,
-and the step exits 2 and says so. The job needs `contents: write`, and a token
+and the action exits 2 and says so before it accepts anything. The job needs `contents: write`, and a token
 other than `GITHUB_TOKEN` if the commit should be checked again without a person
 approving the run. The token the checkout is given stays in the clone for that
 push, so it reaches every later step with the job's `contents: write`, the

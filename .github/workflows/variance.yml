@@ -451,9 +451,8 @@ jobs:
           to-accept: 'check the report, then run the **variance** workflow on this branch with **accept** ticked. The accepted images are committed to this branch through git-LFS, and the next run compares against them.'
           # Only on a dispatch with `accept` ticked, never on every run:
           # without a person behind it, `accept --all` promotes the regression
-          # the check was added to catch, and the next run is green. The run
-          # itself stays red, because it found the change it then committed;
-          # the push starts the run that checks the new commit, when
+          # the check was added to catch, and the next run is green. The push
+          # starts the run that checks the new commit, when
           # `VARIANCE_PUSH_TOKEN` made it. Not on `main`: a dispatch there
           # with `accept` records the cached checks' first baseline, and the
           # images reach `main` with the merge of the branch that changed them.

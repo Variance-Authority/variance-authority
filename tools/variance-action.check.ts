@@ -31,7 +31,7 @@ describe('the variance action', () => {
   });
 
   it('promotes as the step the keep step reads', async () => {
-    expect(conditionOf('promote')).toBe("${{ inputs.accept == 'true' || steps.tick.outputs.accept == 'true' }}");
+    expect(conditionOf('promote')).toBe("${{ inputs.accept == 'true' || inputs.commit-baselines == 'true' || steps.tick.outputs.accept == 'true' }}");
   });
 
   it('reads a tick only where it was asked to, on the pull request the tick belongs to', async () => {

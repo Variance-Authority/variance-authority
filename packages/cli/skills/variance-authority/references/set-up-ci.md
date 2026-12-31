@@ -71,8 +71,7 @@ Setup is done when somebody has turned a red check green from the pull request:
    shows how to accept, the report link, and the picture before and after when
    `image-ref-prefix` is set.
 3. Accept it the way the comment says. The pull request's check goes green. With
-   git, read the check on the commit that adds the images: a dispatched run that
-   commits them stays red itself.
+   git, read the check on the commit that adds the images.
 
 Do steps 1 and 2 and hand the person step 3, since accepting is theirs. If a
 part of the comment is missing, fix the setup before you report it done:
