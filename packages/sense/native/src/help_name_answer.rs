@@ -16,6 +16,7 @@ use crate::help_unread::{symbol_not_answered, uses_not_answered, Said, SymbolAsk
 use crate::help_symbol_answer::{self, exact_symbols, Declared, SymbolAnswer};
 use crate::help_symbol_line::at_line;
 use crate::help_uses_answer::{self, uses, Listed};
+use crate::languages::unraw_path;
 use crate::package_owners::Ownership;
 
 /// One name as `symbol` or `uses` is asked about it.
@@ -102,13 +103,14 @@ impl NameAnswer {
 /// `symbol`'s answer about `asked.name` in the checkout at `root`, read from
 /// the help store `store`, with the layer `layer` over it when there is one,
 /// and the chain `index` holds; `None` when there is no index, and refused,
-/// saying why, when the answer did not read.
+/// saying why, when the answer did not read. The name is one `asked_names` gave.
 ///
 /// bound: the help store and its layer JavaScript already holds, lent without a copy, and one answer whose lists are cut at the limit
 #[napi(catch_unwind)]
 pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Option<Uint8Array>) -> napi::Result<Option<NameAnswer>> {
     let lexicon = Path::new(index.path()).parent().map(Path::to_path_buf);
     let surface = Surface(asked.shell.as_deref());
+    let names = [asked.name.as_str()];
     let Some(answer) = opened_chain(index, |layers| {
         let owners = Ownership::indexed(&root, index.path(), layers);
         let asking = help_symbol_answer::Asking {
@@ -121,9 +123,8 @@ pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked
             limit: asked.limit.map(|limit| limit as usize),
             surface,
         };
-        exact_symbols(&asking, &mut Lent::new(&store, layer.as_deref()), &[&asked.name])?.pop().said(STORE)
+        exact_symbols(&asking, &mut Lent::new(&store, layer.as_deref()), &names)?.pop().said(STORE)
     })? else { return Ok(None) };
-    let names = [asked.name.as_str()];
     let said = SymbolAsked {
         names: &names, package: asked.package.as_deref(), from: asked.from.as_deref().unwrap_or_default(),
         line: asked.line.as_deref(), limit: asked.limit.map(|limit| limit as usize),
@@ -144,13 +145,14 @@ pub fn answer_symbol(root: String, index: &OpenedIndex, store: Uint8Array, asked
 #[napi(catch_unwind)]
 pub fn answer_uses(root: String, index: &OpenedIndex, store: Uint8Array, asked: NameAsked, layer: Option<Uint8Array>) -> napi::Result<Option<NameAnswer>> {
     let surface = Surface(asked.shell.as_deref());
+    let name = unraw_path(&asked.name);
     let Some(answer) = opened_chain(index, |layers| {
         let owners = Ownership::indexed(&root, index.path(), layers);
         let asking = help_uses_answer::Asking {
             root: &root,
             owners: &owners,
             layers,
-            name: &asked.name,
+            name: &name,
             wanted: asked.package.as_deref(),
             from: asked.from.as_deref().and_then(<[String]>::first).map(String::as_str),
             file: asked.file.as_deref(),

@@ -11,11 +11,32 @@
 
 // compass: variance-authority.reach.source-scan
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
 use super::{line_of, named_children, preorder, text_of, RustKind};
+
+/// The name a node spells. `r#` before it says that a word of the language is
+/// a name here, and is no part of the name: `r#gen` and `gen` are one module,
+/// and rustc reads `src/gen.rs` for both.
+pub fn name_of<'s>(node: Node, source: &'s str) -> &'s str {
+    unraw(text_of(node, source))
+}
+
+pub(super) fn unraw(name: &str) -> &str {
+    name.strip_prefix("r#").unwrap_or(name)
+}
+
+/// A name or a module path somebody asks by, spelled as the index keeps it:
+/// `r#gen::r#match` is `gen::match`.
+pub fn unraw_path(path: &str) -> Cow<'_, str> {
+    if !path.contains("r#") {
+        return Cow::Borrowed(path);
+    }
+    Cow::Owned(path.split("::").map(unraw).collect::<Vec<_>>().join("::"))
+}
 
 /// What a block of items can start a path with: the inline modules it sits
 /// inside, the modules it declares, and the path each name its `use` and
@@ -46,7 +67,7 @@ pub(super) struct Named {
 /// log::log;` leaves `log::` the crate's, since what it binds is most often a
 /// macro or a function, which starts no path.
 pub(super) fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
-    let written = |node: &Node, field| node.child_by_field_name(field).map(|name| text_of(name, source).to_string());
+    let written = |node: &Node, field| node.child_by_field_name(field).map(|name| name_of(name, source).to_string());
     let of_kind = |kind| children.iter().filter(move |child| child.rust_kind() == kind);
     let mut scope = Scope {
         prefix: prefix.to_vec(),
@@ -169,7 +190,7 @@ fn tokens(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
     token_paths(node.children(&mut cursor), |names, call| {
         // One name alone is no path.
         if names.len() > 1 {
-            let path = names.iter().map(|name| text_of(*name, source).to_string()).collect();
+            let path = names.iter().map(|name| name_of(*name, source).to_string()).collect();
             named(path, line_of(names[0]), call, scope, found);
         }
     });
@@ -242,10 +263,10 @@ fn simple(node: Node, source: &str) -> Option<Vec<String>> {
             if !matches!(name.rust_kind(), "identifier" | "type_identifier" | "super" | "self") {
                 return None;
             }
-            held.push(text_of(name, source).to_string());
+            held.push(name_of(name, source).to_string());
             Some(held)
         }
-        "identifier" | "type_identifier" | "crate" | "self" | "super" => Some(vec![text_of(node, source).to_string()]),
+        "identifier" | "type_identifier" | "crate" | "self" | "super" => Some(vec![name_of(node, source).to_string()]),
         _ => None,
     }
 }
@@ -280,7 +301,7 @@ pub(super) fn used(node: Node, source: &str, prefix: &[String]) -> Vec<(Vec<Stri
             path.extend(segments(node.child_by_field_name("path"), source));
             let alias = node
                 .child_by_field_name("alias")
-                .map(|alias| text_of(alias, source).to_string());
+                .map(|alias| name_of(alias, source).to_string());
             vec![(without_self(path), alias, false)]
         }
         "use_wildcard" => {
@@ -334,12 +355,12 @@ fn segments(node: Option<Node>, source: &str) -> Vec<String> {
     if node.rust_kind() == "scoped_identifier" {
         let mut held = segments(node.child_by_field_name("path"), source);
         if let Some(name) = node.child_by_field_name("name") {
-            held.push(text_of(name, source).to_string());
+            held.push(name_of(name, source).to_string());
         }
         return held;
     }
     // `crate`, `super`, `self` are their own node types, and their text is the word.
-    let text = text_of(node, source);
+    let text = name_of(node, source);
     if text.is_empty() || text.contains('\n') {
         return Vec::new();
     }

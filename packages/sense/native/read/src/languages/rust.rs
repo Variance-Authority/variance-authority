@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use tree_sitter::{Node, Range, Tree};
 
 use super::rust_js_export::{js_export, napi_module};
-use super::rust_paths::{anchored, called, qualified, scope_of, used, Named};
+use super::rust_paths::{anchored, called, name_of, qualified, scope_of, unraw, used, Named};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
 use crate::grammar::{self, Grammar};
@@ -73,13 +73,15 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, namespac
     for at in 0..children.len() {
         let node = children[at];
         let Some(name) = (match node.rust_kind() {
-            "mod_item" | "macro_definition" => node.child_by_field_name("name").map(|name| text_of(name, source).to_string()),
-            _ => named(node, source),
+            "mod_item" | "macro_definition" => node.child_by_field_name("name"),
+            _ => named(node),
         }) else {
             continue;
         };
         let Some(kind) = kind_of(node.rust_kind()) else { continue };
-        let path: Vec<String> = prefix.iter().cloned().chain([name]).collect();
+        // The binding macros read the name as it is spelled.
+        let spelled = text_of(name, source);
+        let path: Vec<String> = prefix.iter().cloned().chain([unraw(spelled).to_string()]).collect();
         let shared = published(node, source);
         if prefix.is_empty() || !(open && shared) {
             // A `macro_rules!` has no module path: it is named as written.
@@ -93,11 +95,11 @@ fn declared_in(node: Node, source: &str, prefix: &[String], open: bool, namespac
             if node.rust_kind() != "macro_definition" && (prefix.is_empty() || !shared) {
                 symbol.reach = Some("module");
             }
-            symbol.js_export = js_export(&attributes(&children[..at]), &path[path.len() - 1], kind, namespace, source);
+            symbol.js_export = js_export(&attributes(&children[..at]), spelled, kind, namespace, source);
             held.push(symbol);
         }
         if let Some(body) = (node.rust_kind() == "mod_item").then(|| node.child_by_field_name("body")).flatten() {
-            let namespace = napi_module(&attributes(&children[..at]), &path[path.len() - 1], source);
+            let namespace = napi_module(&attributes(&children[..at]), spelled, source);
             declared_in(body, source, &path, open && shared, namespace.as_deref(), held);
         }
     }
@@ -184,7 +186,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
             "mod_item" => {
                 let Some(name) = child
                     .child_by_field_name("name")
-                    .map(|name| text_of(name, source).to_string())
+                    .map(|name| name_of(name, source).to_string())
                 else {
                     continue;
                 };
@@ -344,7 +346,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                 if !top {
                     continue;
                 }
-                if let Some(name) = named(*child, source) {
+                if let Some(name) = named(*child).map(|name| name_of(name, source).to_string()) {
                     if published(*child, source) {
                         held.exports.push(Export {
                             exported: Some(name.clone()),
@@ -404,12 +406,11 @@ pub(super) const ITEMS: [&str; 8] = [
     "static_item",
 ];
 
-fn named(node: Node, source: &str) -> Option<String> {
+fn named(node: Node) -> Option<Node> {
     if !ITEMS.contains(&node.rust_kind()) {
         return None;
     }
     node.child_by_field_name("name")
-        .map(|name| text_of(name, source).to_string())
 }
 
 /// Whether another file can name the item: any `pub`, `pub(crate)` and

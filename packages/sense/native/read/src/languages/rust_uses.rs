@@ -40,8 +40,8 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::{Node, Tree, TreeCursor};
 
 use super::rust::{call_of, spliced, written_among, ITEMS};
-use super::rust_paths::{binding, used};
-use super::{line_of, text_of, Children, RustKind};
+use super::rust_paths::{binding, name_of, used};
+use super::{line_of, Children, RustKind};
 use crate::help_own_uses::OwnUse;
 use crate::order::code_unit;
 
@@ -122,7 +122,7 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
 
 /// The names an item binds where it is written, each in its namespace.
 fn item_names(node: Node, source: &str) -> Vec<(Space, String)> {
-    let name = |field: &str| node.child_by_field_name(field).map(|name| text_of(name, source).to_string());
+    let name = |field: &str| node.child_by_field_name(field).map(|name| name_of(name, source).to_string());
     let kind = node.rust_kind();
     let spaces: &[Space] = match kind {
         "function_item" | "const_item" | "static_item" => &[Space::Value],
@@ -141,7 +141,7 @@ fn item_names(node: Node, source: &str) -> Vec<(Space, String)> {
 
 impl<'a> Walker<'a> {
     fn text(&self, node: Node) -> &'a str {
-        text_of(node, self.source)
+        name_of(node, self.source)
     }
 
     /// Call `visit` with every named child of `node` and the field it sits in, in order.
