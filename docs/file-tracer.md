@@ -38,6 +38,12 @@ Linux, where `strace` runs; on a Mac, record in a Linux container.
 `variance select` selects the job when a file it read changed. A file it only
 wrote is its output, and a change to it says nothing about its inputs.
 
+An installed package is not in git, so its lockfile stands for it. A job that
+read a file under `node_modules` runs when the nearest lockfile changes, from
+the folder that holds that `node_modules` up, even if the job never opened the
+lockfile. Where git tracks no lockfile, a new version of a package does not run
+the job.
+
 ## Access errs towards running
 
 The record is of file access, not file use. A file the job opened counts

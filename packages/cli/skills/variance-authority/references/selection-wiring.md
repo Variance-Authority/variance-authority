@@ -149,7 +149,8 @@ command of the job with `variance job --suite <name> -- <command>...` on Linux w
 clean clone of the commit at the primary checkout's path, with the cache mounted,
 as the `job` section of the CLI reference describes.
 `variance select --suite <name>` then runs the job when a file it read changes. A
-changed file it only wrote does not run it.
+changed file it only wrote does not run it. A job that read a file under
+`node_modules` also runs when the nearest tracked lockfile changes.
 
 A job is atomic and its recording reproducible: it builds from nothing, with no
 cache of its own, and every skip happens before it or through `variance select`. A

@@ -1,0 +1,227 @@
+[
+  {
+    "question": {
+      "changed": "app lockfile",
+      "installed": "by the command"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "app lockfile",
+      "installed": "none"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "app lockfile",
+      "installed": "own"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "app lockfile",
+      "installed": "root"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "app lockfile",
+      "installed": "two"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "nothing it read",
+      "installed": "by the command"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "nothing it read",
+      "installed": "none"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "nothing it read",
+      "installed": "own"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "nothing it read",
+      "installed": "root"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "nothing it read",
+      "installed": "two"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "nothing it read",
+      "installed": "unlocked"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "nothing it read",
+      "installed": "workspace"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "root lockfile",
+      "installed": "by the command"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "root lockfile",
+      "installed": "none"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "root lockfile",
+      "installed": "own"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "root lockfile",
+      "installed": "root"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "root lockfile",
+      "installed": "two"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "root lockfile",
+      "installed": "workspace"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "source",
+      "installed": "by the command"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "source",
+      "installed": "none"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "source",
+      "installed": "own"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "source",
+      "installed": "root"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "source",
+      "installed": "two"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "source",
+      "installed": "unlocked"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "source",
+      "installed": "workspace"
+    },
+    "answers": {
+      "run": true
+    }
+  }
+]
