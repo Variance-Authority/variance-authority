@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clusterChanges, describeClustering } from './cluster.js';
 import type { ObservationRecord } from './format.js';
-import { selectByShape } from './promotion.js';
+import { promotionOf, selectByShape } from './promotion.js';
 import type { RegionRecord } from './region-record.js';
 
 /**
@@ -28,7 +28,14 @@ function region(overrides: Partial<RegionRecord> = {}): RegionRecord {
 }
 
 function changed(subject: string, regions: readonly RegionRecord[]): ObservationRecord {
-  return { subject, verdict: 'changed', because: 'moved', changedPixels: 100, regions };
+  return {
+    subject,
+    verdict: 'changed',
+    because: 'moved',
+    changedPixels: 100,
+    regions,
+    images: { after: 'images/after.png' },
+  };
 }
 
 const BRAND = 'v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -70,23 +77,48 @@ describe('one edit across many subjects is one decision', () => {
 });
 
 describe('what a bulk decision is not allowed to reach', () => {
-  it('settles exactly the subjects `accept --shape` takes, so none whose region list was cut short', () => {
+  it('settles exactly the subjects `accept --shape` takes, so none it would refuse', () => {
     const observations: readonly ObservationRecord[] = [
       changed('story:clean', [region({ fingerprint: BRAND })]),
       changed('story:mixed', [region({ fingerprint: BRAND }), region({ fingerprint: SPACING })]),
       changed('story:unnamed', [region({ fingerprint: BRAND }), region()]),
       { ...changed('story:cut', [region({ fingerprint: BRAND })]), truncated: { regions: 3, pixels: 40 } },
+      {
+        ...changed('story:leaked', [region({ fingerprint: BRAND })]),
+        alone: { reproduced: false, because: 'it follows another subject' },
+      },
+      {
+        ...changed('story:leaked-mixed', [region({ fingerprint: BRAND }), region({ fingerprint: SPACING })]),
+        alone: { reproduced: false, because: 'it follows another subject' },
+      },
+      {
+        ...changed('story:unstable', [region({ fingerprint: BRAND })]),
+        unstable: { because: 'two readings disagreed', components: [], bands: [] },
+      },
       { ...changed('story:none-cut', [region({ fingerprint: SPACING })]), truncated: { regions: 0, pixels: 0 } },
     ];
     const { changes } = clusterChanges(observations);
 
     for (const change of changes) {
       const { whole } = selectByShape(observations, new Set([change.fingerprint]));
-      expect(change.settles).toEqual(whole.map((observation) => observation.subject));
+      const accepted = whole.filter((observation) => promotionOf(observation).kind === 'promotable');
+      expect(change.settles).toEqual(accepted.map((observation) => observation.subject));
     }
-    expect(changes.map(({ fingerprint, settles, mixed, cut }) => ({ fingerprint, settles, mixed, cut }))).toEqual([
-      { fingerprint: BRAND, settles: ['story:clean'], mixed: ['story:mixed', 'story:unnamed'], cut: ['story:cut'] },
-      { fingerprint: SPACING, settles: ['story:none-cut'], mixed: ['story:mixed'], cut: [] },
+    expect(changes.map(({ fingerprint, settles, mixed, cut, refused }) => ({ fingerprint, settles, mixed, cut, refused }))).toEqual([
+      {
+        fingerprint: BRAND,
+        settles: ['story:clean'],
+        mixed: ['story:mixed', 'story:unnamed'],
+        cut: ['story:cut'],
+        refused: ['story:leaked', 'story:leaked-mixed', 'story:unstable'],
+      },
+      {
+        fingerprint: SPACING,
+        settles: ['story:none-cut'],
+        mixed: ['story:mixed'],
+        cut: [],
+        refused: ['story:leaked-mixed'],
+      },
     ]);
   });
 

@@ -72,10 +72,10 @@ for (const change of clustering.changes) {
     `${where}: ${change.subjects.length} subject(s) touched, ` +
       `${change.settles.length} settled by one decision`,
   );
-  // `settles` names subjects where the run recorded every region and this shape
-  // is the *whole* difference. `mixed` names those where something else also
-  // moved, and `cut` those whose region list the run cut short.
-  // Acceptance still checks each candidate before writing it.
+  // `settles` names subjects where this shape is the *whole* difference and
+  // `accept` would take it. `refused` names those it would refuse, `mixed` those
+  // where something else also moved, and `cut` those whose region list the run
+  // cut short. Acceptance still reads each candidate before writing it.
   if (change.settles.length > 0) {
     console.log(`  variance accept --shape ${change.fingerprint}`);
   }
@@ -112,8 +112,10 @@ Card: 1 subject(s) touched, 0 settled by one decision
 `variance accept` uses the images that run already produced; it never
 re-renders. It takes subject ids, `--all`, or `--shape <fingerprint>` as printed
 above. Shape selection refuses by name a subject with another change, which is
-why the checkout route is in `subjects` and not in `settles`. Eligibility,
-instability or an unreadable candidate can also prevent a write. Read the
+why the checkout route is in `subjects` and not in `settles`. It also refuses a
+subject whose two readings disagreed, one that did not reproduce when rendered
+by itself, and one the run kept no image or record of: those are in `refused`.
+An unreadable candidate can still prevent a write. Read the
 accepted and refused results after [reviewing the selection](https://variance-authority.dev/docs/ignores#accepting-a-shape-instead-of-silencing-it).
 
 `promotionOf(observation)` is the same rule as a function, for a caller that has
