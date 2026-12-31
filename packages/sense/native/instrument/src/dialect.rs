@@ -33,7 +33,8 @@ pub fn dialect(file: &str) -> Option<SourceType> {
 /// The parser of a file's module code, or nothing for a file of no dialect.
 ///
 /// The index, the probes and the region readers parse a file through here, so
-/// a file of a known dialect is read the same by each. Offsets in the tree are
+/// a file of a known dialect is read the same by each. The index cuts a
+/// component's scripts out first, in `component.rs`. Offsets in the tree are
 /// offsets in `source`.
 pub fn parser<'a>(allocator: &'a Allocator, file: &str, source: &'a str) -> Option<Parser<'a>> {
     Some(Parser::new(allocator, source, dialect(file)?))

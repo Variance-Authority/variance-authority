@@ -13,7 +13,7 @@ use crate::emitted::{Emitted, Listing};
 use crate::git::Oid;
 use crate::parse_origin::FromBlob;
 use crate::read::Kind;
-use crate::read_any::{language_of, Language};
+use crate::read_any::language_of;
 use crate::record::{records_json, RecordOptions, Settled};
 use crate::resolve::{Resolvers, Tsconfig};
 use crate::world::World;
@@ -141,7 +141,7 @@ pub fn scan_batch(
     let opened = crate::parse_store::Opened::answering(None, held.as_deref());
     let kept = |identity: &str, file: &str| opened.view(identity, &crate::index::way(file))?.read();
     let listed: Option<HashMap<String, u32>> = listed.map(|paths| paths.into_iter().zip(0..).collect());
-    let over_tree = |file: &String| !matches!(language_of(file), None | Some(Language::Module | Language::Style | Language::Component));
+    let over_tree = |file: &String| language_of(file).is_some_and(|language| !language.takes_resolvers());
     let walked: Option<HashMap<String, u32>> = (listed.is_none() && files.iter().any(over_tree))
         .then(|| crate::seed::disk_listing(Path::new(&root), dirs.as_deref().unwrap_or_default()).into_iter().zip(0..).collect());
     scan_batch_with_oids(

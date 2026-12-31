@@ -113,10 +113,10 @@ any other extension gets none, so a walk starts from it only when a file with a
 record names it.
 
 In a `.vue` or `.svelte` file the scan reads every `<script>` block as the
-language its `lang` names, and every `<style>` block as a stylesheet. A block
-that takes its text from another file with `src` records an edge to that file.
-Lines are counted in the whole file, not in the block. The template is not
-read: a component used only in markup, without an import in a script, as an
+language its `lang` names, and every `<style>` block as a stylesheet. In a
+`.vue` file, either block may take its text from another file with `src`, which
+records an edge to that file. Lines are counted in the whole file, not in the
+block. The template is not read, nor is the `src` of one: a component used only in markup, without an import in a script, as an
 auto-import plugin allows, records no edge, so a change to it does not reach the
 file that uses it.
 

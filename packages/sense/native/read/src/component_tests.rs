@@ -70,8 +70,8 @@ fn a_block_that_never_closes_ends_with_the_file() {
 
 #[test]
 fn a_vue_block_asks_for_the_file_its_src_names() {
-    let source = "<template src=\"./a.html\" />\n<script src=\"./a.js\"></script>\n<style src=\"./a.scss\" />\n<style src=\"https://a.b/c.css\"></style>";
-    assert_eq!(asked("A.vue", source), [named("./a.html", 1, false), named("./a.js", 2, false), named("./a.scss", 3, true)]);
+    let source = "<template />\n<script src=\"./a.js\"></script>\n<style src=\"./a.scss\" />\n<style src=\"https://a.b/c.css\"></style>";
+    assert_eq!(asked("A.vue", source), [named("./a.js", 2, false), named("./a.scss", 3, true)]);
     assert_eq!(asked("A.svelte", source), []);
 }
 
@@ -79,4 +79,22 @@ fn a_vue_block_asks_for_the_file_its_src_names() {
 fn a_component_with_no_script_is_read_and_asks_for_nothing() {
     let read = read("A.svelte", "<p>hello</p>\n");
     assert_eq!((read.requests.len(), read.exports.len(), read.unknown, read.harvested), (0, 0, None, true));
+}
+
+#[test]
+fn a_block_named_in_text_or_in_an_attribute_hides_no_script() {
+    let script = "\n<script>\nimport './a';\n</script>\n<style>.a{}</style>\n<!-- end -->";
+    for before in [
+        "<template><p title=\"the <style> element\" /></template>",
+        "<template><p title=\"<!--\" /></template>",
+        "<template><p>{{ '<script>' }}</p></template>",
+        "<template><template #a>{{ a <b }}</template></template>",
+        "<template lang=\"pug\">p the <script> element</template>",
+        "<docs>The <style> and the <script> element</docs>",
+    ] {
+        assert_eq!(asked("A.vue", &format!("{before}{script}")), [named("./a", 3, false)], "{before}");
+    }
+    for before in ["<p title=\"the <style> element\" />", "{#if a <b}", "<b onclick={() => a > 1}>x</b>"] {
+        assert_eq!(asked("A.svelte", &format!("{before}{script}")), [named("./a", 3, false)], "{before}");
+    }
 }

@@ -89,7 +89,7 @@ pub fn parser<'a>(allocator: &'a Allocator, file: &str, source: &'a str) -> Opti
 
 /// [`parser`], reading a file that holds no module code as `otherwise`.
 pub fn parser_or<'a>(allocator: &'a Allocator, file: &str, source: &'a str, otherwise: SourceType) -> Parser<'a> {
-    parser(allocator, file, source).unwrap_or_else(|| Parser::new(allocator, source, otherwise))
+    crate::component::parser(allocator, file, source).unwrap_or_else(|| native::parser_or(allocator, file, source, otherwise))
 }
 
 /// One module's `Parsed` value, from OXC's native module record.
@@ -403,7 +403,7 @@ pub fn import_requests(record: &ModuleRecord, lines: &Lines, erased: impl Fn(u32
     requests
 }
 
-fn static_request(value: String, kind: Kind, bindings: Vec<Binding>, line: u32, republishes: bool) -> Request {
+pub(crate) fn static_request(value: String, kind: Kind, bindings: Vec<Binding>, line: u32, republishes: bool) -> Request {
     Request { value, kind, bindings, line, republishes, guessed: false, item: false, binds: false, prefix: false, glob: false }
 }
 

@@ -1,10 +1,10 @@
 //! The blocks of a component file, `.vue` or `.svelte`: which text is script and
 //! which is style.
 //!
-//! A cut and not a parse of the markup. The scan goes tag by tag, skips an HTML
-//! comment, and takes a block to its own closing tag, as both compilers do. It
-//! does not follow how the markup nests, so a `<script>` inside a template is
-//! read too: that costs an edge, where a missed one costs a test.
+//! A cut and not a parse of the markup: the scan goes tag by tag, over quoted
+//! attributes and comments. A block of a `.vue` file is an element at its top,
+//! so one named in its template, or in a block of another name, is text. A
+//! `.svelte` file has markup at its top, and there every `<script>` is read.
 //!
 //! Only a reader of the file on disk cuts it. The probes are handed what a
 //! compiler made of the file under the same name, so their parser does not.
@@ -16,21 +16,22 @@ use std::ops::Range;
 use oxc_allocator::Allocator;
 use oxc_parser::Parser;
 use oxc_span::SourceType;
+use variance_sense_instrument::native;
 
 use crate::language::{language_of, Language};
-use crate::read::{read_parsed, Kind, Lines, Read, Request};
+use crate::read::{read_parsed, static_request, Kind, Lines, Read};
 use crate::style::{is_external, read_style};
 
 /// The parser of a component's scripts, or nothing for a file that is not one.
 /// Offsets in the tree are offsets in `source`.
 pub fn parser<'a>(allocator: &'a Allocator, file: &str, source: &str) -> Option<Parser<'a>> {
-    (language_of(file) == Some(Language::Component)).then(|| Component::of(source).parser(allocator, source))
+    (language_of(file) == Some(Language::Component)).then(|| Component::of(source, file.ends_with(".vue")).parser(allocator, source))
 }
 
 /// What a component's scripts and its style blocks ask for and declare. A
 /// request of a style block is a [`Kind::Asset`], which nothing in a script is.
 pub fn read_component(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
-    let component = Component::of(source);
+    let component = Component::of(source, file.ends_with(".vue"));
     let lines = Lines::new(source);
     let mut read = read_parsed(file, source, component.parser(allocator, source), symbols).0;
     if file.ends_with(".svelte") {
@@ -40,13 +41,8 @@ pub fn read_component(file: &str, source: &str, allocator: &Allocator, symbols: 
         read.exports.retain(|export| exporting.iter().any(|&(first, last)| (first..=last).contains(&export.line)));
     } else {
         for &(value, at, style) in component.sources.iter().filter(|(value, ..)| !value.is_empty() && !is_external(value)) {
-            read.requests.push(Request {
-                value: value.to_owned(),
-                kind: if style { Kind::Asset } else { Kind::Imports },
-                bindings: Vec::new(),
-                line: lines.at(at as u32),
-                republishes: false, guessed: false, item: false, binds: false, prefix: false, glob: false,
-            });
+            let kind = if style { Kind::Asset } else { Kind::Imports };
+            read.requests.push(static_request(value.to_owned(), kind, Vec::new(), lines.at(at as u32), false));
         }
     }
     if !component.styles.is_empty() {
@@ -76,23 +72,26 @@ struct Script {
 }
 
 impl<'s> Component<'s> {
-    fn of(source: &'s str) -> Self {
+    fn of(source: &'s str, vue: bool) -> Self {
         let mut found = Self::default();
-        let bytes = source.as_bytes();
         let mut at = 0;
-        while let Some(open) = memchr::memchr(b'<', &bytes[at..]).map(|next| at + next) {
-            at = open + 1;
-            if source[open..].starts_with("<!--") {
-                // One that never closes hides nothing.
-                at = memchr::memmem::find(&bytes[open + 4..], b"-->").map_or(open + 4, |end| open + 4 + end + 3);
+        while let Some((name, tag, open, start)) = next_tag(source, at) {
+            at = start;
+            let block = matches!(name, "script" | "style");
+            if name.starts_with('/') || !block && (!vue || tag.closed) {
                 continue;
             }
-            let Some(name) = ["script", "style", "template"].into_iter().find(|name| opens(&bytes[at..], name)) else { continue };
-            let Some((tag, start)) = Tag::read(source, at + name.len()) else { break };
-            // A template holds templates of its own, so its text is scanned on, never jumped over.
-            let end = if tag.closed || name == "template" { start } else { closing(bytes, start, name) };
-            found.add(name, &tag, open, start..end);
-            at = end;
+            if vue && name == "template" && tag.lang.is_none_or(|lang| lang == "html") {
+                at = template_end(source, start).unwrap_or(start);
+                continue;
+            }
+            let end = if tag.closed { Some(start) } else { closing(source.as_bytes(), start, name) };
+            if block {
+                at = end.unwrap_or(source.len());
+                found.add(name, &tag, open, start..at);
+            } else {
+                at = end.unwrap_or(start);
+            }
         }
         found
     }
@@ -112,11 +111,12 @@ impl<'s> Component<'s> {
         }
     }
 
-    /// The dialect the scripts are written in. Two scripts of one component
-    /// share a scope, so they share a dialect too, the wider of the two. JSX is
-    /// on without TypeScript, as `dialect` has it for a `.js` file.
+    /// The dialect the scripts are written in, as the extension their `lang`
+    /// stands for has it. Two scripts of one component share a scope, so they
+    /// share a dialect too, the wider of the two.
     fn dialect(&self) -> SourceType {
-        SourceType::mjs().with_typescript(self.typescript).with_jsx(self.jsx || !self.typescript)
+        let named = if self.jsx { "a.tsx" } else if self.typescript { "a.ts" } else { "a.js" };
+        native::dialect(named).unwrap_or_default().with_module(true)
     }
 
     /// `source` with a space for each byte outside its scripts, so each token
@@ -138,21 +138,56 @@ impl<'s> Component<'s> {
 
 /// Whether `type` names a script the browser runs, and not data such as JSON-LD.
 fn is_script(kind: &str) -> bool {
-    kind.is_empty() || kind == "module" || kind.ends_with("javascript") || kind.ends_with("typescript") || kind == "text/babel"
+    kind.is_empty() || kind == "module" || kind.ends_with("javascript") || kind.ends_with("typescript")
 }
 
-/// Whether the text after a `<` opens an element called `name`.
-fn opens(rest: &[u8], name: &str) -> bool {
-    rest.starts_with(name.as_bytes()) && rest.get(name.len()).is_some_and(|next| next.is_ascii_whitespace() || matches!(next, b'>' | b'/'))
+/// The next tag from `at` that is not in a comment: its name, with the `/` of
+/// a closing one, what it says, where it opens and where its text starts. A `<`
+/// that opens no whole tag is text.
+fn next_tag(source: &str, mut at: usize) -> Option<(&str, Tag<'_>, usize, usize)> {
+    let bytes = source.as_bytes();
+    loop {
+        let open = at + memchr::memchr(b'<', &bytes[at..])?;
+        at = open + 1;
+        if source[open..].starts_with("<!--") {
+            // One that never closes hides nothing.
+            at = memchr::memmem::find(&bytes[open + 4..], b"-->").map_or(open + 4, |end| open + 4 + end + 3);
+            continue;
+        }
+        let first = at + usize::from(bytes.get(at) == Some(&b'/'));
+        if !bytes.get(first).is_some_and(u8::is_ascii_alphabetic) {
+            continue;
+        }
+        let ends = |byte: &u8| byte.is_ascii_whitespace() || matches!(byte, b'>' | b'/');
+        let Some(end) = bytes[first..].iter().position(ends).map(|length| first + length) else { continue };
+        if let Some((tag, start)) = Tag::read(source, end) {
+            return Some((&source[at..end], tag, open, start));
+        }
+    }
 }
 
-/// Where the block that starts at `start` ends: at its closing tag, or with the file.
-fn closing(bytes: &[u8], start: usize, name: &str) -> usize {
+/// Where a template whose text starts at `at` ends, past the templates it
+/// holds, or nothing for one that never closes.
+fn template_end(source: &str, mut at: usize) -> Option<usize> {
+    let mut depth = 1;
+    while depth > 0 {
+        let (name, tag, _, start) = next_tag(source, at)?;
+        match name {
+            "template" if !tag.closed => depth += 1,
+            "/template" => depth -= 1,
+            _ => {}
+        }
+        at = start;
+    }
+    Some(at)
+}
+
+/// Where the block called `name` that starts at `start` ends: at its closing tag, if it has one.
+fn closing(bytes: &[u8], start: usize, name: &str) -> Option<usize> {
     let tag = format!("</{name}");
     memchr::memmem::find_iter(&bytes[start..], &tag)
         .map(|at| start + at)
         .find(|at| bytes.get(at + tag.len()).is_none_or(|next| next.is_ascii_whitespace() || *next == b'>'))
-        .unwrap_or(bytes.len())
 }
 
 fn blanked<'r>(source: &str, kept: impl Iterator<Item = &'r Range<usize>>, end: char) -> String {
@@ -186,7 +221,8 @@ struct Tag<'s> {
 }
 
 impl<'s> Tag<'s> {
-    /// The attributes from `at`, and where the tag ends; nothing for one that never does.
+    /// The attributes from `at`, and where the tag ends; nothing for one that
+    /// never does, or that another `<` cuts short, as after the `<` of `a <b`.
     /// A quoted value may hold a `>`, as `generic="T extends Row<string>"` does.
     fn read(source: &'s str, mut at: usize) -> Option<(Self, usize)> {
         let bytes = source.as_bytes();
@@ -195,6 +231,9 @@ impl<'s> Tag<'s> {
             let next = *bytes.get(at)?;
             if next == b'>' {
                 return Some((tag, at + 1));
+            }
+            if next == b'<' {
+                return None;
             }
             if next.is_ascii_whitespace() || next == b'/' {
                 tag.closed = next == b'/';

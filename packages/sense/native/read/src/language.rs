@@ -36,6 +36,19 @@ impl Language {
             Self::Swift => "swift",
         }
     }
+
+    /// Whether its requests go through the module and stylesheet resolvers, and
+    /// not over the tree.
+    pub fn takes_resolvers(self) -> bool {
+        matches!(self, Self::Module | Self::Style | Self::Component)
+    }
+
+    /// Whether a request of it may be a stylesheet's. A component's are not told
+    /// apart by its file: a stylesheet's spellings hold a module's, so its script
+    /// witnesses a few names more and none fewer.
+    pub fn may_ask_as_style(self) -> bool {
+        matches!(self, Self::Style | Self::Component)
+    }
 }
 
 /// Every extension some reader claims, with the language it is read as. A new

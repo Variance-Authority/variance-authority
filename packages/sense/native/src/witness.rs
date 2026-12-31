@@ -51,7 +51,7 @@ pub fn witnesses_of<'a>(
     listed: impl IntoIterator<Item = &'a str>,
 ) -> Vec<String> {
     let directory = parent(file);
-    let stems = matches!(language, Language::Module | Language::Style | Language::Component);
+    let stems = language.takes_resolvers();
     let named = |at: &str| -> String {
         if stems && !at.is_empty() { stem_key(&parent(at), basename(at)) } else { parent(at) }
     };
@@ -81,7 +81,7 @@ pub fn witnesses_of<'a>(
     };
     for value in requests {
         let Some(request) = request_of(value) else { continue };
-        let spellings = if styled(language) { style_requests(request) } else { vec![request.to_owned()] };
+        let spellings = if language.may_ask_as_style() { style_requests(request) } else { vec![request.to_owned()] };
         for spelling in &spellings {
             let bare = spelling.strip_prefix('~').unwrap_or(spelling);
             if is_relative(bare) {
@@ -111,13 +111,6 @@ pub fn witnesses_of<'a>(
     found.into_iter().map(|Ordered(value)| value).collect()
 }
 
-/// Whether a file's requests may be a stylesheet's. A component's are not told
-/// apart here: a stylesheet's spellings hold a module's, so its script witnesses
-/// a few names more and none fewer.
-fn styled(language: Language) -> bool {
-    matches!(language, Language::Style | Language::Component)
-}
-
 /// What a resolver asks a directory for: `package.json`, the one description
 /// file OXC reads, and the main files every resolver in `resolve.rs` keeps at
 /// OXC's default; for a stylesheet, each spelling [`style_requests`] gives a
@@ -129,7 +122,7 @@ fn directory_names(language: Language) -> &'static [String] {
         let mains = oxc_resolver::ResolveOptions::default().main_files;
         std::iter::once("package".to_owned()).chain(mains.iter().flat_map(|main| spell(main))).collect()
     };
-    if styled(language) {
+    if language.may_ask_as_style() {
         STYLE.get_or_init(|| names(style_requests))
     } else {
         MODULE.get_or_init(|| names(|main| vec![main.to_owned()]))

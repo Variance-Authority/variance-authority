@@ -127,7 +127,7 @@ impl<'a> Records<'a> {
         if self.packages.range(row).any(|at| workspaces.contains(stored.text(self.package_to.at(at)))) {
             return true;
         }
-        let style = matches!(crate::read_any::language_of(stored.text(self.file.at(row))), Some(crate::read_any::Language::Style | crate::read_any::Language::Component));
+        let style = crate::read_any::language_of(stored.text(self.file.at(row))).is_some_and(|language| language.may_ask_as_style());
         self.unresolved.range(row)
             .filter_map(|at| crate::specifier::request_of(stored.text(self.unresolved_value.at(at))))
             .any(|request| {
