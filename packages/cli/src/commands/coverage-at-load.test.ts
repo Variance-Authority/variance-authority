@@ -180,6 +180,11 @@ describe('the at-load lists', () => {
     ]);
   });
 
+  it('keeps a name that holds a backtick or a bar in its own cell', () => {
+    const use: LoadUse = { file: 'src/a.ts', line: 1, kind: 'call', name: 'on[`a|b`]', from: './on', testFiles: 2 };
+    expect(atLoadMarkdown({ uses: [use], unread: [], unplaced: [] })).toContain('| `src/a.ts:1` | 2 | called | ``on[`a\\|b`]`` | `./on` |');
+  });
+
   it('names the files whose imports it could not walk', () => {
     const loads = { uses: [use(1)], setup: [], unread: [], unplaced: ['a.test.ts', 'b.test.ts', 'c.test.ts', 'd.test.ts'] };
 

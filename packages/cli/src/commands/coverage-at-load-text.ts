@@ -10,6 +10,7 @@
  */
 
 import type { LoadUse, LoadUses } from '@variance-authority/sense/coverage-count';
+import { code } from './comment-text.js';
 import { grouped, table } from './coverage-summary.js';
 import { listed, many } from './prose-counts.js';
 
@@ -39,11 +40,16 @@ export function atLoadMarkdown(loads: LoadUses | undefined): readonly string[] {
   for (const { title, uses } of lists(loads)) {
     if (uses.length === 0) continue;
     lines.push('', `**${title}**: ${tally(uses)}`, '', '| At | Test files |  | Name | From |', '|---|--:|---|---|---|');
-    lines.push(...uses.slice(0, NAMED_USES).map(row).map(([at, files, did, name, from]) => `| \`${at}\` | ${files} | ${did} | \`${name}\` | ${from === '' ? '' : `\`${from}\``} |`));
+    lines.push(...uses.slice(0, NAMED_USES).map(row).map(([at, files, did, name, from]) => `| ${cell(at)} | ${files} | ${did} | ${cell(name)} | ${from === '' ? '' : cell(from)} |`));
     if (uses.length > NAMED_USES) lines.push('', more(uses));
   }
   lines.push(...unreadLines(loads).flatMap((line) => ['', line]), '', '</details>');
   return lines;
+}
+
+/** A name is the source's own text, which may hold a backtick or a bar. */
+function cell(text: string): string {
+  return code(text).replaceAll('|', '\\|');
 }
 
 function lists({ uses, setup }: LoadUses) {

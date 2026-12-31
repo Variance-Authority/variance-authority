@@ -65,8 +65,14 @@ fn every_spelling_of_a_load_gives_the_module_it_loads() {
     let source = "import { createRequire } from 'node:module';\nconst load = createRequire(import.meta.url);\nconst { a } = module.require('./a.js');\na();\nconst { b } = require(`./b.js`);\nb();\nconst { c } = load('./c.js');\nc();\nconst { d } = await import('./d.js');\nd();\nconst m = await import('./m.js');\nm.go();\n(await import('./n.js')).go();\nimport e = require('./e.js');\ne.go();\n";
     assert_eq!(
         sites(source)[1..],
-        ["4 call a <./a.js>", "6 call b <./b.js>", "8 call c <./c.js>", "10 call d <./d.js>", "12 call m.go <./m.js>", "13 call import('./n.js').go <./n.js>", "15 call e.go <./e.js>"]
+        ["4 call a <./a.js>", "6 call b <./b.js>", "8 call c <./c.js>", "10 call d <./d.js>", "12 call m.go <./m.js>", "13 call (await import('./n.js')).go <./n.js>", "15 call e.go <./e.js>"]
     );
+}
+
+#[test]
+fn a_use_is_named_by_its_text_on_one_line_and_a_chain_by_its_first_call() {
+    let source = "import { a, z } from './a.js';\na[z]();\na\n  .b\n  .c();\nz.object({}).strict();\n";
+    assert_eq!(sites(source), ["2 call a[z] <./a.js>", "3 call a .b .c <./a.js>", "6 call z.object <./a.js>"]);
 }
 
 #[test]

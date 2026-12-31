@@ -34,7 +34,7 @@ use variance_sense_read::is_function;
 use crate::block_owner::{around, innermost_block};
 use crate::field_visits::visits_of_fields;
 use crate::loads::{constant, Requires};
-use crate::module_shape::Lines;
+use crate::module_shape::{one_line, Lines};
 use crate::passed_over::visits_of_what_may_be_passed_over;
 use crate::region_effects::{addresses, parsed};
 use crate::route_declarations::{declared_at, Bound};
@@ -69,7 +69,7 @@ pub fn load_sites(source: String, file: String) -> Option<Vec<LoadSite>> {
 pub(crate) fn sites_of(source: &str, file: &str) -> Option<Vec<LoadSite>> {
     parsed(source, file, |blocks, program, semantic, at16| {
         let mut visit = Loading {
-            semantic, requires: Requires::of(program, semantic.scoping()), left: LeftOut::read(program),
+            source, semantic, requires: Requires::of(program, semantic.scoping()), left: LeftOut::read(program),
             deferred: false, handing: false, conditional: false, found: Vec::new(),
         };
         visit.visit_program(program);
@@ -102,6 +102,7 @@ enum Origin {
 }
 
 struct Loading<'s, 'a> {
+    source: &'s str,
     semantic: &'s Semantic<'a>,
     requires: Requires,
     /// What an author's comment leaves out has no region a record could hold.
@@ -116,20 +117,15 @@ struct Loading<'s, 'a> {
 }
 
 impl Loading<'_, '_> {
-    /// The name `expression` writes, as far as it is one: `a.b.c`, and `a` of `a[key]`.
-    fn written(&self, expression: &Expression) -> Option<String> {
+    /// Whether `expression` names what it holds: a name, or a module it loads, and any members read off it. The value
+    /// a call makes has no name, so of a chain the first call is the one named.
+    fn names(&self, expression: &Expression) -> bool {
         match expression.get_inner_expression() {
-            Expression::Identifier(it) => Some(it.name.to_string()),
-            Expression::StaticMemberExpression(it) => match it.object.get_inner_expression() {
-                Expression::ComputedMemberExpression(_) => self.written(&it.object),
-                object => self.written(object).map(|object| format!("{object}.{}", it.property.name)),
-            },
-            Expression::ComputedMemberExpression(it) => self.written(&it.object),
-            Expression::PrivateFieldExpression(it) => self.written(&it.object),
-            Expression::CallExpression(it) => self.requires.specifier(it).map(|specifier| format!("require('{specifier}')")),
-            Expression::AwaitExpression(it) => self.written(&it.argument),
-            Expression::ImportExpression(it) => constant(&it.source).map(|specifier| format!("import('{specifier}')")),
-            _ => None,
+            Expression::Identifier(_) => true,
+            Expression::CallExpression(it) => self.requires.specifier(it).is_some(),
+            Expression::AwaitExpression(it) => self.names(&it.argument),
+            Expression::ImportExpression(it) => constant(&it.source).is_some(),
+            inner => inner.as_member_expression().is_some_and(|member| self.names(member.object())),
         }
     }
 
@@ -181,10 +177,8 @@ impl Loading<'_, '_> {
         let (name, origin) = match callee.get_inner_expression() {
             inner if is_function(inner) => ("(function)".to_owned(), Some(Origin::Here)),
             Expression::ClassExpression(_) => ("(class)".to_owned(), Some(Origin::Here)),
-            inner => match self.written(inner) {
-                Some(name) => (name, self.origin(inner, &mut Vec::new())),
-                None => return,
-            },
+            inner if self.names(inner) => (one_line(self.source, inner.span()), self.origin(inner, &mut Vec::new())),
+            _ => return,
         };
         let Some(origin) = origin else { return };
         let from = match origin {
