@@ -74,6 +74,7 @@ describe('regions that lost cases, said as edited by the change or not', () => {
     ['a function whose last line is removed', { base: { text: ARROW, last: 4 }, tree: CUT, lines }, 'edited'],
     ['a function whose last line is removed beside an edited line', { base: { text: ARROW, last: 4 }, tree: CUT.replace('other = 1', 'other = 2'), lines }, 'edited'],
     ['only a comment inside a function', { base: { text: NOTED, last: 4 }, tree: NOTED.replace('Ten', 'A tenth'), lines: { applyDiscount: [1, 4], round: [5, 5] } }, 'edited'],
+    ['a file git is told not to show the lines of', { others: { '.gitattributes': ['src/total.ts -diff\n', 'src/total.ts -diff\n'] } }, 'not known'],
   ])('reads from the diff and the record whether the change edited %s', async (_name, options, sort) => {
     const { root, first, against } = await changed({ ...options, stopped: true });
     const review = async (format: string): Promise<string> => {
@@ -82,8 +83,8 @@ describe('regions that lost cases, said as edited by the change or not', () => {
       return out;
     };
 
-    expect(await review('markdown')).toContain(`${LOST}, in code the change ${sort}: applyDiscount in src/total.ts (1 region).`);
+    expect(await review('markdown')).toContain(`${LOST}, ${sort === 'not known' ? 'and whether the change edited them is not known' : `in code the change ${sort}`}: applyDiscount in src/total.ts (1 region).`);
     expect((JSON.parse(await review('json')) as Review).motion?.moved?.regions.map((region) => [region.name, region.edited]))
-      .toEqual([['applyDiscount', sort === 'edited']]);
+      .toEqual([['applyDiscount', sort === 'not known' ? undefined : sort === 'edited']]);
   });
 });

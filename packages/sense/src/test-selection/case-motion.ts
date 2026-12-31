@@ -150,8 +150,9 @@ export interface CaseMotionOptions {
   readonly retained?: ExecutionIndex;
   /**
    * The `-U0` diff from the text the base was recorded over to the text the
-   * current record was, by file, as `hunksByFile` reads it; a file it does not
-   * hold did not change. It is the only pairing: a caller that cannot read it
+   * current record was, by file, as `hunksByFile` reads it. A file it does not
+   * hold did not change; one it holds with no hunks changed in lines git does
+   * not show, so no region of it is said to be edited or not. It is the only pairing: a caller that cannot read it
    * has nothing to compare.
    */
   readonly diff: ReadonlyMap<string, readonly Hunk[]>;
@@ -188,7 +189,8 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       continue;
     }
     let stopped: ReadonlySet<number> | undefined | null = null;
-    const hunks = options.diff.get(module.file) ?? [];
+    const shown = options.diff.get(module.file);
+    const hunks = shown ?? [];
     const paired = throughLines(held, module, hunks);
     let edits: ReturnType<typeof editsOf> | undefined;
     // A loop, not a spread: V8 refuses a call past about 125k arguments.
@@ -237,7 +239,7 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       for (const file of is) if (!was.has(file) && !unknownOf.has(file)) reachOf(file).entered.push(region);
       for (const file of was) if (!is.has(file) && !unsureOf.has(file)) reachOf(file).left.push(region);
       const moved = { ...region, before, now: after };
-      const edited = (): { readonly edited?: boolean } => (edits ??= editsOf(held, module, hunks))(row, block);
+      const edited = (): { readonly edited?: boolean } => shown?.length === 0 ? {} : (edits ??= editsOf(held, module, hunks))(row, block);
       if (fewer && unsure.length + maybe.length > 0) {
         unmeasured.push(maybe.length === 0 ? moved : { ...moved, unknown: maybe });
       }
