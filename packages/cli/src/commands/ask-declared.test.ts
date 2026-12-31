@@ -108,7 +108,7 @@ describe('variance ask about a name declared and not exported', () => {
     const { code, out } = await run(['ask', 'search', '--query', 'launch']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).not.toContain('nor the doc of one, nor a function inside a function, writes `launch`');
-    expect(out).toMatch(/^1 more name is declared somewhere in the repository without being exported:$/m);
+    expect(out).toMatch(/^1 more name is declared somewhere in the repository, outside the file's exports:$/m);
     expect(out).toMatch(/^relaunch \[function\] — @acme\/kit · packages\/kit\/src\/money\/restart\.ts:4 — Start the program again in a process of its own\.$/m);
   });
 
@@ -118,7 +118,7 @@ describe('variance ask about a name declared and not exported', () => {
 
     const { out } = await run(['ask', 'search', '--query', 'restart']);
     expect(out).toMatch(/^restart — @acme\/kit · packages\/kit\/src\/money\/restart\.ts:1$/m);
-    expect(out).not.toContain('without being exported');
+    expect(out).not.toContain('outside the file\'s exports');
   });
 
   it('answers `search` from a start point only with the declarations in its reach', async () => {
@@ -257,6 +257,65 @@ describe('variance ask about a name declared and not exported', () => {
       expect(block).toContain('A program to restart.');
       expect(block).toContain('Only the module it is declared in, and the modules inside that one, can name it: it is not `pub`.');
     }
+  });
+
+  it('answers a `pub` Rust item inside `pub` inline modules as one another file imports on its module path', async () => {
+    checkout({
+      ...PRIVATE_RUST,
+      'packages/kit/src/lib.rs': [
+        'pub mod inner {', '    pub fn plain() -> i32 { hidden() }', '    fn hidden() -> i32 { 4 }', '    pub struct Held;', '    pub fn twice() {}', '}',
+        'mod shut {', '    pub fn shy() {} pub struct Held;', '}', 'pub fn twice() {}', '',
+      ].join('\n'),
+      'packages/kit/tests/imp.rs': 'use kit::inner::{plain, twice};\n#[test]\nfn one() { twice(); assert_eq!(plain(), 4); }\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    const ask = async (question: string, name: string): Promise<string> => {
+      const { code, out, err } = await run(['ask', question, question === 'search' ? '--query' : '--name', name]);
+      expect(err).toBe('');
+      expect(code).toBe(EXIT_CLEAN);
+      return out;
+    };
+
+    for (const [name, line] of [['plain', 2], ['inner::plain', 2], ['Held', 4], ['inner::Held', 4]] as const) {
+      const block = paragraph(await ask('symbol', name), /^inner::(plain \[function\]|Held \[struct\])\n/);
+      expect(block).toContain(`exported on its module path, at packages/kit/src/lib.rs:${line}`);
+      expect(block).toContain('Another file can import it on that path: it and every module around it here can be named outside this file.');
+    }
+    for (const name of ['hidden', 'shy']) expect(await ask('symbol', name)).not.toContain('Another file can import it');
+    for (const name of ['plain', 'inner::plain']) expect(await ask('uses', name)).toMatch(/^packages\/kit\/tests\/imp\.rs:1; used on line 3$/m);
+    expect(await ask('uses', 'inner::plain')).not.toContain('gives another item');
+    expect(await ask('uses', 'Held')).toContain('`Held` is declared in 2 places:');
+    expect(await ask('uses', 'inner::twice')).toContain('packages/kit/src/lib.rs:10 gives another item the name `twice`, and uses are matched by file and name');
+
+    const found = await ask('search', 'plain');
+    expect(found).toMatch(/^1 more name is declared somewhere in the repository, outside the file's exports:$/m);
+    expect(found).toMatch(/^inner::plain \[function\] — .* · packages\/kit\/src\/lib\.rs:2$/m);
+    const oriented = (await run(['ask', 'orient', '--files', 'packages/kit/src/lib.rs'])).out;
+    expect(oriented).toMatch(/^ +2 +exported function inner::plain$/m);
+    expect(oriented).toMatch(/^ +3 +function inner::hidden$/m);
+    expect(await ask('search', 'hidden')).toMatch(/^inner::hidden \[function\] — .* · packages\/kit\/src\/lib\.rs:3$/m);
+  });
+
+  it('answers `symbol` and `uses` for a raw Rust name in either spelling, alone or on its module path', async () => {
+    checkout({
+      ...PRIVATE_RUST,
+      'packages/kit/src/lib.rs': 'mod r#gen {\n    fn r#match() {}\n}\npub fn r#loop() {}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    for (const asked of ['symbol', 'uses']) {
+      for (const [plain, raw, line] of [['loop', 'r#loop', 4], ['match', 'r#match', 2], ['gen::match', 'r#gen::r#match', 2]] as const) {
+        const answer = await run(['ask', asked, '--name', plain]);
+        expect(answer.out).toContain(`packages/kit/src/lib.rs:${line}`);
+        expect(await run(['ask', asked, '--name', raw])).toEqual(answer);
+      }
+    }
+    expect(await run(['ask', 'symbol', '--name', 'r#loop,loop'])).toEqual(await run(['ask', 'symbol', '--name', 'loop']));
+    const search = async (query: string): Promise<string> => (await run(['ask', 'search', '--query', query])).out;
+    for (const [plain, raw] of [['match', 'r#match'], ['gen::match', 'r#gen::r#match']] as const) {
+      expect(await search(raw)).toEqual(await search(plain));
+    }
+    expect(await search('r#match')).toContain('packages/kit/src/lib.rs:2');
   });
 
   it('answers `uses` for a Rust item that is not `pub` with who can name it', async () => {

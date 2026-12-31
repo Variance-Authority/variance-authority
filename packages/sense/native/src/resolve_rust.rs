@@ -57,8 +57,9 @@
 //!
 //! A parse error **where an import could have been** — the top level and the
 //! body of an inline `mod` — and a missing grammar. An `ERROR` node inside a
-//! function body hides no import, so it costs nothing. `include!` and the paths
-//! a macro expands to are invisible, which is why the answer is a floor.
+//! function body hides no import, so it costs nothing. `include!`, and a path
+//! a macro puts together from its variables or from `$crate`, are invisible,
+//! which is why the answer is a floor.
 
 // compass: variance-authority.reach.source-scan
 

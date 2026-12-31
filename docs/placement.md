@@ -353,9 +353,19 @@ diff. A push after an accept does not dismiss a reviewer's approval of the pull
 request, and it does not need to: a push that changes a pixel turns the check
 red again. The store lasts as long as GitHub keeps the cache entry. GitHub
 removes an entry nothing has restored for seven days. The next pull request then
-has nothing to compare against, so its check goes red and says so. Dispatch the
+has nothing to compare against, so its check goes red, and the check and the
+comment say so. That comment has no box. Dispatch the
 workflow on `main` with **accept** ticked to record the store again, then re-run
-the check. A pull request from a fork runs with a read-only token, so it gets no
+the check.
+
+In a job with a `container:`, another user owns the checkout, and git refuses to
+read it. The action handles that, except in two cases, where the check passes
+with a warning instead of going red: the checkout step has a `path:`, or the
+image's git is older than 2.38. In either case, add a step after the checkout
+that runs `git config --global --add safe.directory "$GITHUB_WORKSPACE"`, with
+`/<path>` after `$GITHUB_WORKSPACE` when the checkout has a `path:`.
+
+A pull request from a fork runs with a read-only token, so it gets no
 comment and no box: its change is accepted by the push to `main` after the
 merge, and a required `variance` check that is red blocks that merge.
 

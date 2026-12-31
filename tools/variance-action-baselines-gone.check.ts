@@ -62,10 +62,17 @@ interface Asked {
   readonly empty?: readonly (boolean | undefined)[];
   /** The repository's default branch, when the pull request targets another. */
   readonly mainline?: string;
+  /** Another user owns the checkout, as the runner's does in a `container:` job, so git refuses it. */
+  readonly refused?: boolean;
+  /** Git settings the job already hands its steps through `GIT_CONFIG_COUNT`; `origin` is reached only through them. */
+  readonly jobSettings?: boolean;
 }
 
-/** What the step prints to `$GITHUB_OUTPUT` as `baselines`, on a shallow clone of the pull request. */
-async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): Promise<string | undefined> {
+/** What the step prints to `$GITHUB_OUTPUT` as `baselines`. */
+const asked = async (about: Asked): Promise<string | undefined> => (await answered(about))['baselines'];
+
+/** Everything the step prints to `$GITHUB_OUTPUT`, on a shallow clone of the pull request. */
+async function answered({ base, sha, empty = [true], mainline = 'main', refused = false, jobSettings = false }: Asked): Promise<Record<string, string>> {
   const at = await mkdtemp(join(tmpdir(), 'variance-baselines-gone-'));
   made.push(at);
   const origin = join(at, 'origin');
@@ -91,6 +98,11 @@ async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): P
   await Promise.all(empty.map((held, index) => writeFile(paths[index]!, reportOf(index, held))));
   const output = join(at, 'output');
   await writeFile(output, '');
+  // The refusal is for the clone alone: a real origin is a server, and answers whoever asks.
+  const settings = join(at, 'gitconfig');
+  const trusted = `[safe]\n\tdirectory = ${origin}\n\tdirectory = ${join(origin, '.git')}\n`;
+  await writeFile(settings, trusted);
+  if (jobSettings) git(clone, 'remote', 'set-url', 'origin', 'job-host:origin');
   const host = {
     ...process.env,
     GITHUB_EVENT_NAME: 'pull_request',
@@ -113,19 +125,25 @@ async function asked({ base, sha, empty = [true], mainline = 'main' }: Asked): P
       VARIANCE_PATH: carried['baselines-path'],
       VARIANCE_REPORTS: empty.length === 1 ? '' : paths.join('\n'),
       GITHUB_OUTPUT: output,
+      GITHUB_WORKSPACE: clone,
+      GIT_CONFIG_GLOBAL: settings,
+      GIT_CONFIG_NOSYSTEM: '1',
+      ...(refused ? { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' } : {}),
+      ...(jobSettings ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${at}/.insteadOf`, GIT_CONFIG_VALUE_0: 'job-host:' } : {}),
     },
     encoding: 'utf8',
     stdio: 'pipe',
   });
+  expect(await readFile(settings, 'utf8')).toBe(trusted);
   expect(git(clone, 'status', '--porcelain')).toBe('');
-  return outputsOf(await readFile(output, 'utf8'))['baselines'];
+  return outputsOf(await readFile(output, 'utf8'));
 }
 
 /** What the verdict step exits with and prints, for a run that exited `code`. */
-async function verdict(baselines: string, exitZeroOnChanges = 'false', code = '0'): Promise<{ status: number; out: string }> {
+async function verdict(baselines: string, exitZeroOnChanges = 'false', code = '0', lost = 'variance lost the baselines'): Promise<{ status: number; out: string }> {
   try {
     const out = execFileSync('/bin/bash', ['-c', runBlock('verdict')], {
-      env: { ...process.env, CODE: code, KEPT: 'false', EXIT_ZERO_ON_CHANGES: exitZeroOnChanges, BASELINES: baselines, BASE_REF: 'main' },
+      env: { ...process.env, CODE: code, KEPT: 'false', EXIT_ZERO_ON_CHANGES: exitZeroOnChanges, BASELINES: baselines, LOST: lost },
       encoding: 'utf8',
       stdio: 'pipe',
     });
@@ -152,6 +170,21 @@ describe('baselines the base branch had and the cache no longer holds', () => {
   it('are unknown when the base commit or its config cannot be read', async () => {
     expect(await asked({ base: configOf('shop', CARRIED), sha: 'f'.repeat(40) })).toBe('unknown');
     expect(await asked({ base: '{' })).toBe('unknown');
+  });
+
+  it('are told apart the same way in a container job, whose checkout git refuses', async () => {
+    const base = configOf('shop', CARRIED);
+
+    expect(await asked({ base, refused: true })).toBe('gone');
+    expect(await asked({ refused: true })).toBe('none');
+    expect(await asked({ base, refused: true, sha: 'f'.repeat(40) })).toBe('unknown');
+  });
+
+  it('are asked about under the git settings the job already gave its steps', async () => {
+    const base = configOf('shop', CARRIED);
+
+    expect(await asked({ base, jobSettings: true })).toBe('gone');
+    expect(await asked({ base, jobSettings: true, refused: true })).toBe('gone');
   });
 
   it('are still there when the run opened a store that held some, so a pull request may rename every subject', async () => {
@@ -188,7 +221,8 @@ describe('baselines the base branch had and the cache no longer holds', () => {
 
 describe('the verdict over a run that compared nothing', () => {
   it('fails, and names the branch and the way back', async () => {
-    const { status, out } = await verdict('gone');
+    const { baselines = '', lost } = await answered({ base: configOf('shop', CARRIED) });
+    const { status, out } = await verdict(baselines, 'false', '0', lost);
 
     expect(status).toBe(1);
     expect(out).toContain('::error::variance had nothing to compare with');

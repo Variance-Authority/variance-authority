@@ -36,6 +36,7 @@ mod top_level;
 
 #[doc(hidden)]
 pub use depends::beside;
+#[doc(hidden)]
 pub use nested::is_function;
 
 #[doc(hidden)]
