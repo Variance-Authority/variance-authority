@@ -264,10 +264,9 @@ export function docketOf(report: CliRunReport): Docket {
       continue;
     }
 
-    // The entries this subject has a cause in, by component. A set, because one
+    // The entries this subject has a cause in. A set, because one
     // component can move in several places and the subject is still one.
     const reached = new Set<CauseAccumulator>();
-    const byComponent = new Map<string, CauseAccumulator>();
     for (const region of leads) {
       const key = keyOf(region);
       const entry = causes.get(key) ?? {
@@ -284,7 +283,6 @@ export function docketOf(report: CliRunReport): Docket {
       entry.pixels += region.pixels;
       if (region.file !== undefined) entry.files.add(region.file);
       if (region.where !== undefined) entry.wheres.add(region.where);
-      if (region.component !== undefined) byComponent.set(region.component, entry);
     }
     for (const entry of reached) {
       entry.subjects.push(observation.subject);
@@ -295,8 +293,8 @@ export function docketOf(report: CliRunReport): Docket {
     // first cause when its component is none.
     const [first] = reached;
     for (const { component, elements = [] } of observation.moved ?? []) {
-      const own = byComponent.get(component);
-      const held = own === undefined ? first?.elements.other : own.elements.own;
+      const own = causes.get(component);
+      const held = own !== undefined && reached.has(own) ? own.elements.own : first?.elements.other;
       for (const change of elements) {
         const key = JSON.stringify([component, change.presence, change.kind, change.label]);
         held?.set(key, `${component}: ${elementWord(change)}`);
@@ -304,7 +302,7 @@ export function docketOf(report: CliRunReport): Docket {
     }
 
     for (const region of observation.regions) {
-      if (leads.includes(region)) continue;
+      if (region.cause || region === lead) continue;
       collateralRegions += 1;
       collateralPixels += region.pixels;
       // Components, not keys. `keyOf` falls back to a path so that regions group
