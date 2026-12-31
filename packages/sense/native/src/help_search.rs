@@ -79,6 +79,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_name_that_is_a_raw_prefix_alone_is_no_name() {
+        let asked = ["r#", "r#loop", "", "loop"].map(String::from).to_vec();
+        assert_eq!(super::asked_names(asked), ["loop"]);
+    }
+
+    #[test]
     fn name_presence_matches_the_tokenizer_without_building_its_terms() {
         let pieces = ["", "x", "é", "𐐀", "😀", "worker", "HTTP2", "_", "-", " ", "`", "+", "\u{301}"];
         for left in pieces {
@@ -147,13 +153,14 @@ pub fn name_terms_of(names: Vec<String>) -> NameTerms {
 }
 
 /// The names `asked` stands for, spelled as the index keeps them, each once, in
-/// the order asked: `r#loop` and `loop` are one name, asked in either spelling.
+/// the order asked: `r#loop` and `loop` are one name, asked in either spelling,
+/// and an empty one is none.
 ///
 /// bound: the names one question lists
 #[napi(js_name = "askedNames")]
 pub fn asked_names(asked: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::new();
-    asked.iter().map(|name| unraw_path(name).into_owned()).filter(|name| seen.insert(name.clone())).collect()
+    asked.iter().map(|name| unraw_path(name).into_owned()).filter(|name| !name.is_empty() && seen.insert(name.clone())).collect()
 }
 
 /// `wordsOf`: the words one token is written in, split where the case or a

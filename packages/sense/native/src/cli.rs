@@ -10,6 +10,7 @@ use std::path::Path;
 use crate::help_grep_answer::{self, Roots, Said};
 use crate::help_page::Page;
 use crate::help_package_answer;
+use crate::help::help_search::asked_names;
 use crate::help_search_answer::search;
 use crate::help_surface::{CLI, Surface};
 use crate::help_unread::{symbol_not_answered, uses_not_answered, SymbolAsked};
@@ -127,7 +128,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
             let asking = help_symbol_answer::Asking {
                 root: root_text, owners: &owners, lexicon: &layers.top, layers: chain.layers(), wanted: request.package, from: &request.from, limit: request.limit, surface: Surface(Some(CLI)),
             };
-            let names: Vec<_> = request.names.iter().map(AsRef::as_ref).collect();
+            let names: Vec<_> = request.names.iter().map(String::as_str).collect();
             let asked = SymbolAsked { names: &names, package: request.package, from: &request.from, line: request.line, limit: request.limit };
             let refused = |why: String| symbol_not_answered(Surface(Some(CLI)), &asked, &why);
             let answers = match exact_symbols(&asking, &mut file, &names) { Ok(answers) => answers, Err(why) => break 'symbol Err(refused(why)) };
@@ -257,7 +258,7 @@ impl<'a> UsesRequest<'a> {
 }
 
 struct SymbolRequest<'a> {
-    names: Vec<Cow<'a, str>>,
+    names: Vec<String>,
     package: Option<&'a str>,
     from: Vec<String>,
     limit: Option<usize>,
@@ -286,12 +287,7 @@ impl<'a> SymbolRequest<'a> {
                 _ => return None,
             }
         }
-        let mut seen = std::collections::HashSet::new();
-        let names: Vec<_> = name?.split(',')
-            .map(|name| name.trim_matches(blank))
-            .map(unraw_path)
-            .filter(|name| !name.is_empty() && seen.insert(name.clone()))
-            .collect();
+        let names = asked_names(name?.split(',').map(|name| name.trim_matches(blank).to_owned()).collect());
         (!names.is_empty() && names.iter().all(|name| !name.starts_with("--")))
             .then_some(Self { names, package: package.filter(|value| !value.is_empty()), from, limit, line })
     }
