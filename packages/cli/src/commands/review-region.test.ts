@@ -14,24 +14,29 @@ import {
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { digestString } from '@variance-authority/core/format';
 import { hashObject } from './review-fixture.js';
-import { editOf, ranAsTree, regionsOf, removedText, writtenLines } from './review-region.js';
+import { editOf, newSideOf, ranAsTree, regionsOf, removedText } from './review-region.js';
 
-describe('the lines a diff wrote', () => {
+describe('what a diff did to a file', () => {
   const diff = (...lines: string[]) => ['diff --git a/src/pay.ts b/src/pay.ts', '--- a/src/pay.ts', '+++ b/src/pay.ts', ...lines, ''].join('\n');
 
   it('counts them on the new side, below hunks that added, removed and only added lines', () => {
-    const wrote = writtenLines(diff('@@ -2 +2,2 @@', '-two', '+two', '+and', '@@ -4,0 +6 @@', '+after four', '@@ -8,2 +9,0 @@', '-eight', '-nine', '@@ -12,3 +12,3 @@', ' twelve', '-old', '+new', ' last'));
-    expect([...wrote]).toEqual([['src/pay.ts', [{ start: 2, end: 3 }, { start: 6, end: 6 }, { start: 13, end: 13 }]]]);
+    const wrote = newSideOf(diff('@@ -2 +2,2 @@', '-two', '+two', '+and', '@@ -4,0 +6 @@', '+after four', '@@ -8,2 +9,0 @@', '-eight', '-nine', '@@ -12,3 +12,3 @@', ' twelve', '-old', '+new', ' last'));
+    expect([...wrote]).toEqual([['src/pay.ts', { written: [{ start: 2, end: 3 }, { start: 6, end: 6 }, { start: 13, end: 13 }], cut: [10] }]]);
+  });
+
+  it('names the line standing where text was only removed, inside a hunk and at its end', () => {
+    const wrote = newSideOf(diff('@@ -1,6 +1,3 @@', ' one', '-two', ' three', '-four', '-five', ' six', '@@ -9 +5,0 @@', '-nine'));
+    expect([...wrote]).toEqual([['src/pay.ts', { written: [], cut: [2, 3, 6] }]]);
   });
 
   it('counts no line for the marker of an old text that ended without a newline', () => {
-    const wrote = writtenLines(diff('@@ -3 +3,2 @@', '-last', '\\ No newline at end of file', '+last', '+and one more'));
-    expect([...wrote]).toEqual([['src/pay.ts', [{ start: 3, end: 4 }]]]);
+    const wrote = newSideOf(diff('@@ -3 +3,2 @@', '-last', '\\ No newline at end of file', '+last', '+and one more'));
+    expect([...wrote]).toEqual([['src/pay.ts', { written: [{ start: 3, end: 4 }], cut: [] }]]);
   });
 
   it.each([['a lone carriage return', '\r'], ['a line separator', '\u2028']])('reads no hunk header inside a written line, after %s', (_name, end) => {
-    const wrote = writtenLines(diff('@@ -1 +1 @@', '-old', `+a${end}@@ -1 +1 @@`));
-    expect([...wrote]).toEqual([['src/pay.ts', [{ start: 1, end: 1 }]]]);
+    const wrote = newSideOf(diff('@@ -1 +1 @@', '-old', `+a${end}@@ -1 +1 @@`));
+    expect([...wrote]).toEqual([['src/pay.ts', { written: [{ start: 1, end: 1 }], cut: [] }]]);
   });
 });
 

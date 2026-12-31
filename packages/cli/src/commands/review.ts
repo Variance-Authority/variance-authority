@@ -39,7 +39,7 @@ import { reviewedCommit } from './review-head.js';
 import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
-import { placedCases, ranAsTree, recordedRegions, removedText, writtenLines } from './review-region.js';
+import { inTreeLines, newSideOf, placedCases, ranAsTree, recordedRegions, removedText } from './review-region.js';
 import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
@@ -134,6 +134,8 @@ export interface ReviewFile {
   readonly regions?: readonly ReviewRegion[];
   /** The lines of the file the change wrote, beside `regions`: what a diff shows of a function. */
   readonly written?: readonly LineRange[];
+  /** Where the change removed text and wrote none in its place, beside `written`: the line that now stands there. */
+  readonly cut?: readonly number[];
   /** Case names the file declares now and did not, and the reverse. Absent when there is no base to compare with. */
   readonly cases?: { readonly added: readonly string[]; readonly removed: readonly string[] };
 }
@@ -323,7 +325,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const readings = new Map(reading.readings.map((read) => [read.file, read]));
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
-  const now = inTreeLines(changed.keys(), writtenLines(forward), root, readings);
+  const sides = newSideOf(forward);
+  const now = inTreeLines(changed.keys(), sides, root, readings);
   const removed = removedText(forward, based);
   const read = await placedCases(from, now, root);
   const changedCases = read.cases;
@@ -355,7 +358,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
       ...(created ? { created: true } : read === undefined ? {} : readingOf(read)),
       ...(sources.has(file) ? { indexed: true } : {}),
       ...(holds.has(file) ? { holdsCases: true } : {}),
-      ...(change === undefined ? {} : { recorded: change.recorded, regions: change.regions, written: now.get(file) ?? [] }),
+      ...(change === undefined ? {} : { recorded: change.recorded, regions: change.regions, written: now.get(file) ?? [], cut: sides.get(file)?.cut ?? [] }),
       ...(fresh.has(file) || change?.ran === true ? { ran: true } : {}),
       ...(cases === undefined ? {} : { cases }),
     });
@@ -442,35 +445,6 @@ async function prefetch(
 
 function textsAt(texts: ReadonlyMap<string, string>): (file: string) => string | undefined {
   return (file) => texts.get(file);
-}
-/** A line no row holds, lines counting from 1: the file is asked about, and no region meets it. */
-const NO_LINE: readonly LineRange[] = [{ start: 0, end: 0 }];
-
-/**
- * The lines of the working tree the change wrote, in the record's names.
- *
- * They are the new side of the diff from the base, taken as a record's lines
- * are placed, forward and with no context: git can settle a moved function the
- * other way round otherwise, and the one left alone would read as written.
- *
- * Text only removed left nothing to cover, so it is not asked about. A file
- * with only that is asked about at {@link NO_LINE}, and one the diff shows no
- * hunk of, whole. A file the edit reading proved changes nothing that runs is
- * not asked about, and neither is a file no longer in the tree.
- */
-function inTreeLines(
-  files: Iterable<string>,
-  added: ReadonlyMap<string, readonly LineRange[]>,
-  root: string,
-  readings: ReadonlyMap<string, FileReading>,
-): ReadonlyMap<string, readonly LineRange[]> {
-  const kept = new Map<string, readonly LineRange[]>();
-  for (const file of files) {
-    if (readings.get(file)?.verdict === 'none' || !existsSync(resolve(root, file))) continue;
-    const written = added.get(file);
-    kept.set(file, written?.length === 0 ? NO_LINE : written ?? []);
-  }
-  return kept;
 }
 
 function readingOf(read: FileReading): Pick<ReviewFile, 'verdict' | 'names' | 'unread'> {
