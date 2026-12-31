@@ -135,8 +135,8 @@ export async function fake(name: keyof typeof FLOWS, behaviour: Behaviour, serve
     if (!behaviour.untouched) check(state.pulls.get(pull)!.head.sha, flow.gate, 'success');
   };
 
-  // A dispatch with `accept` on the branch commits the images back, and its
-  // own run stays red on the change it committed.
+  // A dispatch with `accept` on the branch commits the images back. Its own run
+  // is red here, as one is whose images render differently the second time.
   const dispatched = (pull: Json) => {
     const sha = pull.head.sha;
     check(sha, flow.gate, 'failure', [`${NEEDS_REVIEW}; the docket is in the pull request comment at https://github.test/o/r/pull/${pull.number}#issuecomment-1`]);

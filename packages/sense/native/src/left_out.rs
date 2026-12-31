@@ -8,10 +8,9 @@ use napi_derive::napi;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{ArrowFunctionExpression, Function, Program};
 use oxc_ast_visit::Visit;
-use oxc_parser::Parser;
 use oxc_span::Span;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{dialect, LeftOut};
+use variance_sense_instrument::native::{parser, LeftOut};
 
 use crate::read::Lines;
 
@@ -55,7 +54,7 @@ pub fn left_out(source: String, file: String) -> Option<LeftOutLines> {
 
 fn read<T>(source: &str, file: &str, of: impl FnOnce(&Program, LeftOut) -> T) -> Option<T> {
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
+    let parsed = parser(&allocator, file, source)?.parse();
     (!parsed.fatal_error && parsed.diagnostics.is_empty()).then(|| of(&parsed.program, LeftOut::read(&parsed.program)))
 }
 

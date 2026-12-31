@@ -135,7 +135,7 @@ pub mod native {
     use oxc_ast::ast::Program;
 
     pub use crate::cut::{cut, own_digests, Cut, Utf16};
-    pub use crate::dialect::{declaration_stem, dialect};
+    pub use crate::dialect::{declaration_stem, dialect, parser, parser_or};
     pub use crate::header::{for_blocks as header_for_blocks, header};
     pub use crate::left_out::LeftOut;
     pub use crate::lines::Lines;
@@ -143,7 +143,7 @@ pub mod native {
     pub use crate::place::{place, Placed};
     pub use crate::walk::{Block, Guard, Kind};
     pub use crate::walk::capture::{bound, declared, parameters, Erased};
-    pub use crate::walk::guarded::{bare, callee_name, choice_of, comparison, member_path, method_of, path_of, subject_call, Sites, Subject, Tests};
+    pub use crate::walk::guarded::{bare, callee_name, choice_of, comparison, in_chain, member_path, method_of, path_of, subject_call, Sites, Subject, Tests, MAP_CHANGES, MUTATING, REORDERING, SET_CHANGES};
     pub use crate::walk::reads::{bounded, noted, spelled_literal, spelled_string, symbol_of, Bound, Noted};
     pub use crate::unprobed::{Passes, Unprobed};
 

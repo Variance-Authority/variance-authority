@@ -46,7 +46,8 @@ import { mergeHead } from './carry-merge.js';
 import { transformCached, type TransformAsked } from './carry-transform.js';
 import { movePushed, PUSHED } from './carry-pushed.js';
 import { DEFAULT_BASELINE_PATH, KEPT, parseBaselinePath } from '@variance-authority/store/durable';
-import type { Mainlines } from '../share-lines.js';
+import { ask } from '../clone-cut.js';
+import { mergeBase, type Mainlines } from '../share-lines.js';
 import type { Config } from '../config.js';
 import { loadConfig } from '../config-load.js';
 import { EXIT_CLEAN, OperatorError, type ExitCode } from '../exit.js';
@@ -134,15 +135,14 @@ export interface CarryPlan {
 const git = promisify(execFile);
 
 /**
- * Where the change starts, asked of git.
+ * The commit a recording is restored from, asked of git.
  *
- * On a pull request the checkout is a merge of its head, and the merge's first
- * parent is where the change starts: the base tip in the merge the host makes,
- * or the commit the mainline's record was made at when the workflow merged the
- * head with that instead. Either way the change is the pull request's own and
- * not whatever the base gained since it branched. On a push
- * it is the commit the push replaced, which the event names; a push with none
- * (a new branch) or any other event starts one commit back.
+ * On a pull request the checkout is a merge of its head, and this is the
+ * merge's first parent: the base tip in the merge the host makes, or the commit
+ * the mainline's record was made at when the workflow merged the head with that
+ * instead. The change starts there too, unless {@link startOf} names a newer
+ * commit. On a push it is the commit the push replaced, which the event names;
+ * a push with none (a new branch) or any other event starts one commit back.
  */
 export async function baseOf(root: string, run: HostRun, eventPath: string | undefined): Promise<string | undefined> {
   if (run.event === 'push' && eventPath !== undefined) {
@@ -151,6 +151,27 @@ export async function baseOf(root: string, run: HostRun, eventPath: string | und
   }
 
   return commit(root, 'HEAD^1');
+}
+
+/**
+ * Where a pull request's change starts, when that is newer than `base`.
+ *
+ * A head cut from the mainline after the record's commit brings the mainline's
+ * later commits into its merge with that commit, so a diff from the first
+ * parent holds other pull requests' changes. The change then starts where the
+ * checkout left the branch the pull request targets.
+ *
+ * `undefined` when it starts at `base`: the head left at or before it, as it
+ * always did on the host's merge, this clone does not hold the branch, or the
+ * branch already holds the checkout or its head. A diff from `base` is then wider than the
+ * change, never narrower.
+ */
+async function startOf(root: string, run: HostRun, base: string, config?: Config): Promise<string | undefined> {
+  if (run.event !== 'pull_request' || run.baseRef === undefined) return undefined;
+  const left = await mergeBase(config, run.baseRef, root);
+  if (left === undefined || left === base) return undefined;
+  if (left === (await commit(root, 'HEAD')) || left === (await commit(root, 'HEAD^2'))) return undefined;
+  return (await ask(root, ['merge-base', '--is-ancestor', base, left])).code === 0 ? left : undefined;
 }
 
 async function pushedOver(eventPath: string): Promise<string | undefined> {
@@ -180,6 +201,8 @@ export interface CarryInput {
   /** The suites the repository root declares. */
   readonly suites?: readonly DeclaredSuite[];
   readonly run: HostRun;
+  /** Where the change starts, when that is newer than `run.base`: see {@link startOf}. */
+  readonly start?: string;
   readonly mainlines: Mainlines;
   /** Restore: the transform cache asked for, which nothing else carries. */
   readonly transform?: TransformAsked;
@@ -255,10 +278,12 @@ export function carryPlan(input: CarryInput): CarryPlan {
       ? undefined
       : said(entryOf(direction, run, { artifact: 'pushed', paths: [resolve(input.root, PUSHED)], prefix: 'pushed', line: pull }));
   const store = config?.baselines;
+  // A restore is keyed by the record's commit, and a diff starts at the change's.
+  const started = input.start ?? run.base;
   return {
     direction,
     ...(line === undefined ? {} : { line }),
-    ...(run.base === undefined ? {} : { base: run.base }),
+    ...(started === undefined ? {} : { base: started }),
     ...(config === undefined ? {} : { project: projectSegment(config.project) }),
     cached,
     ...(pushed === undefined ? {} : { pushed }),
@@ -433,12 +458,14 @@ export async function runCarry(
   }
   const host = hostRunOf(env);
   const base = await baseOf(root, host, env['GITHUB_EVENT_PATH']);
+  const start = base === undefined ? undefined : await startOf(root, host, base, config);
   const plan = carryPlan({
     direction,
     root,
     ...(config === undefined ? {} : { config }),
     ...(suites === undefined ? {} : { suites }),
     run: base === undefined ? host : { ...host, base },
+    ...(start === undefined ? {} : { start }),
     mainlines: await mainlinesOf(config, env),
     ...(parsed.transform === undefined
       ? {}

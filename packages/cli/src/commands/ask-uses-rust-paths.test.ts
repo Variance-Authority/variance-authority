@@ -135,4 +135,23 @@ describe('variance ask uses over the paths a Rust file names an item by', () => 
     expect(code).toBe(EXIT_CLEAN);
     expect(out).toMatch(/^packages\/kit\/src\/draw\.rs:1\b/m);
   });
+
+  it.each([
+    ['pub use add::add;', 'src/add.rs'],
+    ['pub use add::*;', 'src/add.rs'],
+    ['pub fn add(x: i32) -> i32 {\n    x + 1\n}', 'src/lib.rs'],
+  ])('answers for the function, not the module beside it, under a crate root with `pub mod add` and `%s`', async (line, declares) => {
+    checkout({
+      'Cargo.toml': '[package]\nname = "tiny"\nversion = "0.1.0"\nedition = "2021"\n',
+      'src/lib.rs': `pub mod add;\n${line}\n`,
+      'src/add.rs': declares === 'src/add.rs' ? 'pub fn add(x: i32) -> i32 {\n    x + 1\n}\n' : 'pub fn helper() {}\n',
+      'tests/imported.rs': 'use tiny::add;\n\n#[test]\nfn adds() {\n    let got = add(1);\n    assert_eq!(got, 2);\n}\n',
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { code, out } = await run(['ask', 'uses', '--name', 'add', '--consumer', 'tests/imported.rs']);
+    expect(code).toBe(EXIT_CLEAN);
+    expect(out).toContain(`\`add\` from ${declares}:`);
+    expect(out).toContain('let got = add(1);');
+  });
 });

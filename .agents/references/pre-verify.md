@@ -152,9 +152,9 @@ by path, wave 2, and push.
 
 **The gate is CI's.** `verify` is `yarn lint && yarn check && yarn measure &&
 yarn test`, and the check workflow runs every part of it on the pull request:
-`rules` runs lint and wave 2, the build type-checks, `suite` runs the test legs
-of waves 1 and 3, `measure` times the product on a
-quiet machine. Running `yarn verify` locally repeats that at laptop speed. Run
+`rules` times the product with `yarn measure` as soon as it has built, then runs
+lint and wave 2, the build type-checks, and `suite` runs the test legs of waves
+1 and 3. Running `yarn verify` locally repeats that at laptop speed. Run
 it, or `yarn measure`, only to reproduce a check that failed there.
 
 `check` is the `tools/*.check.ts` suite, which includes the documentation

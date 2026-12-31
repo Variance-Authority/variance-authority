@@ -167,9 +167,51 @@ env:
   VARIANCE_IMAGES: refs/variance/project
 
 jobs:
-  variance:
-    # Closing a pull request is not a reason to paint.
+  native:
+    # The native scanner, built once for the jobs below, which would each
+    # compile it when no earlier run has. When this fails they still run, and
+    # compile their own.
     if: github.event.action != 'closed'
+
+    # One run per branch, as for the jobs below. Without it an older push's
+    # scanner could finish after a newer one's, and the older run's jobs would
+    # then start last and cancel the newer run's.
+    concurrency:
+      group: variance-native-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+    permissions:
+      actions: read
+      contents: read
+
+    runs-on: ubuntu-24.04
+    outputs:
+      native-key: ${{ steps.build.outputs.native-key }}
+      toolchain: ${{ steps.build.outputs.toolchain }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Node 24, for the reason written at the same step in `variance`.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: ./.github/actions/native
+        id: build
+
+      - name: hand the native scanner on
+        uses: ./.github/actions/hand-on-native
+        with:
+          artifact: ${{ steps.build.outputs.native-artifact }}
+
+  variance:
+    needs: native
+    # Closing a pull request is not a reason to paint. A cancelled `native`
+    # is a newer push's doing, and that push's run paints.
+    if: ${{ !cancelled() && needs.native.result != 'cancelled' && github.event.action != 'closed' }}
 
     # One run per branch. The poster looks for this project's previous comment
     # and then writes, and those two steps are not atomic — two runs racing on
@@ -188,7 +230,7 @@ jobs:
 
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
+      image: ghcr.io/variance-authority/ci:d4057c59d754ae52c3a0095f8189bc49386232f4
       # Chromium's renderer processes need more shared memory than a container's
       # default 64MB, and the failure without this is a browser that dies partway
       # through a suite — which arrives as a coverage hole, not as a crash.
@@ -226,6 +268,9 @@ jobs:
         run: corepack enable && yarn install --immutable
 
       - uses: ./.github/actions/build
+        with:
+          native-key: ${{ needs.native.outputs.native-key }}
+          toolchain: ${{ needs.native.outputs.toolchain }}
 
       # The subject has to exist before it can be observed, and Storybook's own
       # build is what produces the `index.json` the collector reads. `yarn build`
@@ -406,9 +451,8 @@ jobs:
           to-accept: 'check the report, then run the **variance** workflow on this branch with **accept** ticked. The accepted images are committed to this branch through git-LFS, and the next run compares against them.'
           # Only on a dispatch with `accept` ticked, never on every run:
           # without a person behind it, `accept --all` promotes the regression
-          # the check was added to catch, and the next run is green. The run
-          # itself stays red, because it found the change it then committed;
-          # the push starts the run that checks the new commit, when
+          # the check was added to catch, and the next run is green. The push
+          # starts the run that checks the new commit, when
           # `VARIANCE_PUSH_TOKEN` made it. Not on `main`: a dispatch there
           # with `accept` records the cached checks' first baseline, and the
           # images reach `main` with the merge of the branch that changed them.
@@ -460,7 +504,8 @@ jobs:
   # comparison after it did not hold. The tick still accepts, so the next run
   # compares against what was ticked.
   project:
-    if: github.event.action != 'closed'
+    needs: native
+    if: ${{ !cancelled() && needs.native.result != 'cancelled' && github.event.action != 'closed' }}
     # The check is the project's name, as it was when each was its own job.
     name: ${{ matrix.project }}
     strategy:
@@ -489,7 +534,7 @@ jobs:
 
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
+      image: ghcr.io/variance-authority/ci:d4057c59d754ae52c3a0095f8189bc49386232f4
       options: --ipc=host
 
     steps:
@@ -519,6 +564,9 @@ jobs:
         run: corepack enable && yarn install --immutable
 
       - uses: ./.github/actions/build
+        with:
+          native-key: ${{ needs.native.outputs.native-key }}
+          toolchain: ${{ needs.native.outputs.toolchain }}
 
       # What the site's job read and wrote, recorded under `site-job` from the
       # build to the last photograph, so selection can answer by what the job
@@ -738,8 +786,9 @@ jobs:
     needs: project
     # A row that found a change is red and has uploaded its report. One that
     # died before reporting left nothing to send, and this job fails with it. A
-    # row still queued when a newer push replaced it is that push's to publish.
-    if: ${{ !cancelled() && needs.project.result != 'cancelled' && github.event_name == 'push' }}
+    # row still queued when a newer push replaced it is that push's to publish,
+    # and so is one skipped because `native` was replaced the same way.
+    if: ${{ !cancelled() && needs.project.result != 'cancelled' && needs.project.result != 'skipped' && github.event_name == 'push' }}
     permissions:
       actions: read
       contents: read
@@ -757,7 +806,13 @@ jobs:
       - shell: bash
         run: corepack enable && yarn install --immutable
 
+      # This job's `id-token` is `main`'s, and an earlier run's scanner may come
+      # from a branch nobody merged. So it takes `main`'s cache or compiles, and
+      # what it compiles is what keeps that cache, and Cargo's, current. It runs
+      # last and nothing waits for it.
       - uses: ./.github/actions/build
+        with:
+          borrow: 'false'
 
       - uses: actions/download-artifact@v8
         with:

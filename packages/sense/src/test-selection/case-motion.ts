@@ -1,7 +1,7 @@
 // compass: variance-authority/runtime/attention
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { addressKey } from './carried-rows.js';
+import { regionAddress } from './carried-rows.js';
 import { matchedThrough, type Paired } from './paired-regions.js';
 import type { Hunk } from './placed.js';
 import { sameCut } from './region-landing.js';
@@ -286,7 +286,7 @@ function matched(base: ExecutionModule, now: ExecutionModule): readonly (readonl
  */
 export function regionAddresses(blocks: readonly ExecutionBlock[]): readonly (readonly [string, ExecutionBlock])[] {
   const seen = new Map<string, number>();
-  return blocks.map((block) => [addressKey(`${block.name}\0${block.path}`, seen), block] as const);
+  return blocks.map((block) => [regionAddress(block.name, block.path, seen), block] as const);
 }
 
 /**

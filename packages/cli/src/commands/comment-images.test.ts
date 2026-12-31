@@ -86,6 +86,41 @@ describe('pictures in the comment, when the operator published the images', () =
     expect(fold).not.toContain('story%253Atoggle');
   });
 
+  it.each([
+    ['its own', (subject: string) => [`One of ${subject}`, `Two of ${subject}`]],
+    // The second cause's first subject is pictured above the fold, so it shows its other one.
+    ['shared', () => ['One', 'Two']],
+  ])('pictures each subject once when its several causes are %s', (_, causesOf) => {
+    const report: CliRunReport = {
+      ...REPORT,
+      observations: REPORT.observations.map((entry) => ({
+        ...entry,
+        regions: causesOf(entry.subject).map((component) => ({ ...entry.regions[0]!, component })),
+      })),
+    };
+    const body = renderComment({ project: PROJECT, report, imageRoot: ROOT });
+
+    expect(body).toContain('Two');
+    expect(body.match(/<img [^>]*?alt="[^:]*:[^:]*/g)?.map((img) => img.split('alt=')[1])).toEqual([
+      '"story:toggle',
+      '"story:&quot;quoted&quot;',
+    ]);
+  });
+
+  it('pictures the largest region in the fold when the run named no cause to lead with', () => {
+    const report: CliRunReport = {
+      ...REPORT,
+      observations: REPORT.observations.map((entry) => ({
+        ...entry,
+        regions: entry.regions.map((region) => ({ ...region, cause: false })),
+      })),
+    };
+    const body = renderComment({ project: PROJECT, report, imageRoot: ROOT });
+
+    expect(body.match(/<img /g)).toHaveLength(2);
+    expect(body.indexOf('<img ')).toBeGreaterThan(body.indexOf('<details>'));
+  });
+
   it('falls back to the whole before and after when the change was not cropped', () => {
     const pair: CliRunReport = {
       ...REPORT,

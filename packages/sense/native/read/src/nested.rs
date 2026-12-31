@@ -70,7 +70,8 @@ fn pending(key: &PropertyKey<'_>) -> Option<String> {
     key.static_name()?.into_cow_str().map(|name| name.into_owned())
 }
 
-fn is_function(expression: &Expression<'_>) -> bool {
+/// Whether `expression` is a function written there, its parentheses and TypeScript's assertions looked through.
+pub fn is_function(expression: &Expression<'_>) -> bool {
     matches!(expression.get_inner_expression(), Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_))
 }
 

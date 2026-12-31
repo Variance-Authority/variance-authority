@@ -18,6 +18,10 @@ export interface ParsedCoverage {
   readonly atDistance?: string;
   /** `--fan-in`: count, for every region and every file, the test files that called into it. */
   readonly fanIn?: true;
+  /** `--at-load`: name what modules call, construct and extend while they load, with the test files that ran each. */
+  readonly atLoad?: true;
+  /** `--module-state`: name the top-level bindings that functions write, with each write. */
+  readonly moduleState?: true;
   /** `--bridges`: name the files recorded calls fan into and out of. */
   readonly bridges?: true;
   /** `--session <name>=<path>`, repeatable: V8 coverage a person exported from a run of their own, set beside the record by name. */
@@ -50,6 +54,10 @@ export function parseCoverageArgs(flags: Flags): ParsedCoverage {
   if (format === 'html' && sessions.length > 0) throw new OperatorError('`--format html` draws no session; pass `--session` with `--format text`, `markdown` or `json`.');
   const bridges = flags.present.has('--bridges');
   if ((format === 'html' || format === 'badge') && bridges) throw new OperatorError(`\`--format ${format}\` draws no bridges; pass \`--bridges\` with \`--format text\`, \`markdown\` or \`json\`.`);
+  const atLoad = flags.present.has('--at-load');
+  if ((format === 'html' || format === 'badge') && atLoad) throw new OperatorError(`\`--format ${format}\` draws nothing of what ran at load; pass \`--at-load\` with \`--format text\`, \`markdown\` or \`json\`.`);
+  const moduleState = flags.present.has('--module-state');
+  if ((format === 'html' || format === 'badge') && moduleState) throw new OperatorError(`\`--format ${format}\` draws no module state; pass \`--module-state\` with \`--format text\`, \`markdown\` or \`json\`.`);
   return {
     command: 'coverage',
     ...(against === undefined ? {} : { against: resolve(against) }),
@@ -58,6 +66,8 @@ export function parseCoverageArgs(flags: Flags): ParsedCoverage {
     ...(packages ? { packages: true as const } : {}),
     ...(atDistance === undefined ? {} : { atDistance }),
     ...(flags.present.has('--fan-in') ? { fanIn: true as const } : {}),
+    ...(atLoad ? { atLoad: true as const } : {}),
+    ...(moduleState ? { moduleState: true as const } : {}),
     ...(bridges ? { bridges: true as const } : {}),
     ...(sessions.length === 0 ? {} : { sessions }),
     ...(served === undefined ? {} : { served: resolve(served) }),

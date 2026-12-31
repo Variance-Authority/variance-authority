@@ -12,10 +12,15 @@ export const PLACES = [
   'packages/*/test/**/*.test.ts',
   'examples/*/src/**/*.test.{ts,tsx}',
   'cases/*/src/**/*.test.{js,ts,tsx}',
+  // One exploration to a TLA+ plan. Its subject is the model, and nothing else under `tools/` has one.
+  'tools/tla-test-plans/*.test.ts',
 ];
 
 /** Each slice's marker; the unit slice has none. */
 export const MARKERS = { unit: undefined, integration: 'integration', chromium: 'chromium' };
+
+/** The cores one worker of the integration slice has: what a test there starts shares them. */
+export const INTEGRATION_CORES = 4;
 
 const OTHERS = Object.values(MARKERS).filter((marker) => marker !== undefined);
 

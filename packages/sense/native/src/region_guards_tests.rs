@@ -123,6 +123,12 @@ fn a_member_write_or_a_mutating_call_drops_only_the_length_guards_of_its_paramet
 }
 
 #[test]
+fn a_member_written_through_a_cast_drops_the_length_guards_of_its_parameter() {
+    let source = "export function f(xs: number[]) {\n  (xs[0] as unknown) = 2;\n  return xs.length === 0;\n}\n";
+    assert_eq!(guards(source), [] as [&str; 0]);
+}
+
+#[test]
 fn a_fill_keeps_the_length_guard_of_what_it_fills() {
     let source = "export function f(xs: number[]) {\n  xs.fill(0);\n  return xs.length === 0;\n}\n";
     assert_eq!(guards(source), ["f xs length compare === 0 3"]);

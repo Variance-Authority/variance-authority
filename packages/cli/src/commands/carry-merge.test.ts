@@ -1,26 +1,16 @@
-import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { ParsedCarry } from '../carry-args.js';
 import { runCarry } from './carry.js';
-import { mergeHead } from './carry-merge.js';
+import { merge } from './carry-merge.fixture.js';
+import { commitIn, git } from './carry-pushed.fixture.js';
 
 /**
  * `carry merge`: a pull request's head merged with the commit the mainline's
  * record was made at, the same commit in every job of a run, or the host's
  * merge left as it was.
  */
-
-const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-
-async function commitIn(repo: string, file: string, text: string): Promise<string> {
-  await writeFile(join(repo, file), text);
-  git(repo, 'add', file);
-  git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', file);
-  return git(repo, 'rev-parse', 'HEAD');
-}
 
 /**
  * An upstream whose `main` gained a commit after `record`, the commit its
@@ -49,34 +39,6 @@ function job(at: string, upstream: string, head: string, name: string): { clone:
   git(clone, 'checkout', '-q', '--detach', 'origin/main');
   git(clone, '-c', 'user.name=github', '-c', 'user.email=g@h', 'merge', '-q', '--no-ff', '--no-edit', head);
   return { clone, checked: git(clone, 'rev-parse', 'HEAD') };
-}
-
-interface Asked {
-  readonly head?: string;
-  readonly onConflict?: 'stay' | 'fail';
-  readonly expect?: string;
-  readonly env?: NodeJS.ProcessEnv;
-}
-
-/** `carry merge <commit>` in `clone` under `--format github`: its exit, its outputs, and what it said. */
-async function merge(clone: string, commit: string, asked: Asked = {}): Promise<{ exit: number; outputs: string; said: string }> {
-  const parsed: ParsedCarry = {
-    command: 'carry',
-    direction: 'merge',
-    commit,
-    ...(asked.head === undefined ? {} : { head: asked.head }),
-    onConflict: asked.onConflict ?? 'fail',
-    ...(asked.expect === undefined ? {} : { expect: asked.expect }),
-    format: 'github',
-  };
-  let outputs = '';
-  let said = '';
-  const streams = { out: (text: string) => void (outputs += text), err: (text: string) => void (said += text) };
-  try {
-    return { exit: await mergeHead(parsed, clone, streams, asked.env ?? {}), outputs, said };
-  } catch (error) {
-    return { exit: 2, outputs, said: said + (error instanceof Error ? error.message : String(error)) };
-  }
 }
 
 describe("a pull request's head merged with the commit of the mainline's record", () => {

@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PLAIN_LINE, PREMIUM_LINE, diffAt, forgetThePage, inRoot, twoCases } from './__fixtures__/browser-page.js';
+import { readCommitRuns } from './commit-runs-read.js';
 import { readTestCoverage } from './coverage-snapshot.js';
 import { selectTestFiles } from './file-readers.js';
 import { recordExecution } from './journal.js';
@@ -101,6 +102,30 @@ describe('a run that left a project of a file out', () => {
       { projects: ['desktop', 'mobile'], named: first },
       { projects: ['desktop'], named: second, leftOut: ['mobile'] },
     )).toEqual({ whole: false, plain: true, premium: true });
+  });
+});
+
+describe('a run of part of the suite', () => {
+  afterEach(forgetThePage);
+
+  it.each([
+    { left: 'a project of a file it ran', leftOut: ['mobile'], part: undefined },
+    { left: 'only other files', leftOut: undefined, part: true },
+  ])('says so of the record when it left out $left: $part', async ({ leftOut, part }) => {
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const page = twoCases(root);
+      await page.write();
+      await recordExecution({
+        root,
+        cacheRoot: resolve(root, 'cache'),
+        coverageFile,
+        subjects: [{ owner: SPEC, journal: page.plain, complete: true }],
+        part: true,
+        ...(leftOut === undefined ? {} : { leftOut: new Map([[SPEC, leftOut]]) }),
+      });
+      expect((await readCommitRuns(coverageFile))?.part).toBe(part);
+    });
   });
 });
 

@@ -32,6 +32,8 @@ working tree, as the operator chooses; the digest names the record either way.
   cache that let an unchanged file cost two map lookups
 - [`normalization`](../../normalization/README.md) — which component a source
   file declares, read from the same parse
+- [`relations`](../relations/README.md) — the export walk, which says whether a
+  Rust module passes on an item beside a module of its name
 
 ## Used by
 

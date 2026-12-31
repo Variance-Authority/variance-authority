@@ -214,7 +214,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -612,6 +612,18 @@ reached, the record held here answers and the line says why; with none held, the
 answer names what the share said. A suite not given to the share has the nearest record this
 machine holds, and no such line. `--execution <path>` reads that record and asks
 the share nothing.
+
+Your checkout's own record may hold part of a suite: its first run, and every
+run since, left test files out and said so, as a shard, a
+selection that skipped files, or a file filter under Vitest does. A run of some
+of a runner's projects does not say so, and neither does a `variance run` over
+stories or pages. A file none of those runs loaded is answered
+from the mainline's record this machine holds, and the `record of "<suite>":`
+line says so. That answer leaves out the test files your checkout ran whole and
+those no longer on disk, since the mainline's runs of them are no longer yours.
+A test file you ran only in part, as `-t` does, stays in it. `--since` reads
+your own record alone. A record of the whole suite, or one whose runner did not
+say what it left out, refuses the file as never loaded.
 
 When the root `variance.config.json` declares
 [suites](execution-record.md#one-record-for-each-suite),
@@ -1898,6 +1910,69 @@ since a split file still sends every test file that called into either part.
 None has a threshold. Under `--at-distance` the counts read only the band. `--format json` lists
 every file under `fanIn`. For one file or line, `covering` names the tests.
 
+`--at-load` lists what modules call, construct and extend while they load, with
+how many test files ran each before their first test:
+
+```text
+run as an imported module loads: 90 in 46 files
+  at                                               test files                name                  from
+  packages/core/src/format/drive.ts:124            1,357       called        freezeClockAt
+  packages/core/src/relate/carried.ts:344          950         called        allowedKinds
+  packages/sense/src/test-selection/suites.ts:121  811         extended      OperatorError         ../operator.js
+  packages/sense/src/language.ts:169               697         called        languageOf
+  packages/sense/src/language.ts:170               697         maybe called  carriesCode
+```
+
+`from` is the import, `require` or `import()` the name came from, and is empty
+for the module's own. A static field, a decorator and a computed class key run
+at load and are listed; an instance field, a function body and a callback that
+did not run are not.
+
+`maybe` marks a use the record cannot confirm: one operand of `&&`, `||` or
+`??`, a branch of a conditional expression, a default value, an optional call
+or its computed key, a `case` test after the first, the update of a `for`, the target of a `for…of` or
+`for…in`, the test of a `do…while`, anything in a `try` block.
+A record made with `mode: 'entries'` has no branches, so there every use inside
+an `if` is marked too. The test files are then those that ran the code around it.
+
+Not listed:
+
+- what a recorded test file does at its own top level;
+- calls to globals and to Node's own modules;
+- what a named function calls when loading calls it: `init()` is listed, the calls in its body are not;
+- a function passed by name to another call;
+- `new this()` and `this.make()` in a static part of a class;
+- a call through a name that is reassigned, chosen by a condition or bound by a loop;
+- what a module loads with a `createRequire` made for another file.
+
+What only a setup file loaded is a second list, told apart by the source index
+`variance index` writes; when no index holds a setup file there is one list, and
+the command says so. A recorded test file the index does not hold is named, since what only
+it imports may stand with the setup.
+A module is named as not read when it is not JavaScript or TypeScript, or when
+its text has changed since the record and no copy of the recorded text is left.
+`--at-distance` does not narrow the lists, and `--format json` lists every row
+under `atLoad`.
+
+`--module-state` lists the top-level variables that a module's functions write,
+and each write. Such a variable keeps its value from one test to the next in the
+same file:
+
+```text
+module state that functions write: 2 in 1 file
+  at               name    writes
+  src/cart.ts:3    total   assigned 7
+  src/cart.ts:4    prices  set 8, clear 12
+  not seen: a value changed through another name or by a function it was handed to, a write in a field or a static block of a top-level class, a method named by a computed key, and a method called on anything but a variable declared with a new array, Map, Set, WeakMap or WeakSet
+```
+
+A write is an assignment, a change of a member, or a call of a method that
+changes an array, a `Map`, a `Set`, a `WeakMap` or a `WeakSet`, each with its
+line. The method counts only on a variable declared with that collection. What
+a module writes outside any function is not listed, and neither is a write by a
+function that is not in the record or in a test file; a module whose record holds none of the
+functions that write is named as not read. `--format json` lists every variable under `moduleState`.
+
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that
 hands on names other files declare, runs nothing when a call goes through it, so
@@ -2246,8 +2321,8 @@ report server or account.
 
 It renders the same docket the pull-request body does: one entry per root
 cause, grouping every subject that cause reached, instead of one entry per
-subject. Causes come first, with `file:line`, and their collateral is counted
-there and not listed. Each card shows the subject id in its heading, the changed
+subject. A subject that several causes reached is in the entry of each. Causes
+come first, with `file:line`. Each card shows the subject id in its heading, the changed
 region with its component and `file:line`, and the commands for that id. It also
 lists each component that changed, marked `cause` or `collateral`, with the
 elements added to it or removed from it, and the style properties that changed in
@@ -4143,6 +4218,18 @@ holding a lone surrogate, which has no UTF-8 bytes, is refused. The composite
 action names its report page artifact and its images ref with it, and
 `variance comment --marker` spells the project the same way.
 
+`base` is the commit where the change starts, for `--since`. On a pull request
+it is the first parent of the checked-out merge: the base tip, or the commit
+given to `carry merge`. When the head left the branch it targets at a newer
+commit than that, `base` is that newer commit, so the files other pull requests
+merged in between are not listed as this one's. The suite keys still name the
+first parent, because the recording was made there. `base` stays the first
+parent when git cannot find where the head left the branch, as in a clone
+without `refs/remotes/<remote>/<branch>` (`share.remote`, or `origin`), and when
+the branch already holds the checkout or the head. It can stay the first parent
+too when the head shares several latest commits with the branch, because it also
+merged another branch that has since landed.
+
 A key is `variance-<file>:<branch>:<commit>`. The branch is the one a pull
 request targets, so a pull request restores what its target saved. What a pull
 request accepted has the key `variance-<project>-accepted:pr-<number>:<commit>`,
@@ -4378,7 +4465,8 @@ variance comment --body-file body.md \
 ```
 
 `--image-root` puts pictures in the comment: the leading cause's change on the
-first screen, and each further cause's in the fold. The change is the
+first screen, and each further cause's in the fold. A subject is pictured once,
+so a further cause shows one not pictured yet, or no picture. The change is the
 `change.png` a run writes beside a subject's diff: each of the largest changed
 regions with the rows around it, before beside after, at one image pixel per
 pixel. Each row sits level with the row it became, with striped filler opposite

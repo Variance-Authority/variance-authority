@@ -874,9 +874,11 @@ every checkout those minutes:
   keep the latest only.
 - **Every fetch and push runs in a bare repository of the share's own**, at
   `<cache>/share/<digest>.git`, one per remote URL, never in your clone. It
-  fetches commits and trees, and an image only when something opens it, so a
-  publish over a record that names a thousand images downloads none of them and
-  sends only the images the remote does not have. A publish pushes with
+  holds the mainline's commits and the list of kept records, and a second one
+  inside it holds the lines. A line's fetch brings commits and trees, and an
+  image only when something opens it, so a publish over a record that names a
+  thousand images downloads none of them and sends only the images the remote
+  does not have. A publish pushes with
   `--force-with-lease`. When the remote refuses the push, the publish reads
   where the line is now. A line at another commit than the one the publish read
   is another writer's, and the publish reads it again. A line that has not
@@ -1361,7 +1363,9 @@ saw. `select` leaves out the tests only those commits reach, and runs the ones
 your change reaches through a file they changed.
 
 Merge the head with the record's commit instead, and the checkout holds nothing
-the record has not seen but the pull request. With `--format github`, `share --suite <name>` prints that
+the record has not seen but the pull request and the commits its branch already
+has: a branch cut after the record's commit brings the mainline's commits up to
+the cut. With `--format github`, `share --suite <name>` prints that
 commit as a step output, `commit=<sha>`, and `commit=` when the mainline has
 no record of the suite; the `record of "<name>":` line goes to stderr. In a
 sharded build, take it from [`carry hand`](sharding.md#run-a-failed-shard-again)

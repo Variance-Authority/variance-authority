@@ -24,6 +24,9 @@
 # - openjdk-21-jre-headless, for TLC, which `.github/actions/tla-test-plans`
 #   runs. Installing Java in the job made the merge queue depend on a download
 #   service being up.
+# - python3 and pytest, for the pytest recorder's integration test, which skips
+#   without CPython 3.12 and pytest. pytest comes from PyPI at a pinned version,
+#   since Ubuntu's package is two major versions behind it.
 #
 # The image is published by `.github/workflows/ci-image.yml` under this file's
 # git blob id, so a workflow names the image by the content it was built from,
@@ -31,7 +34,8 @@
 FROM mcr.microsoft.com/playwright:v1.64.1-noble
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git-lfs build-essential curl ca-certificates strace openjdk-21-jre-headless \
+  && apt-get install -y --no-install-recommends git-lfs build-essential curl ca-certificates strace openjdk-21-jre-headless python3 python3-pip \
+  && python3 -m pip install --no-cache-dir --break-system-packages pytest==9.2.0 \
   && rm -rf /var/lib/apt/lists/* \
   && git lfs uninstall --system \
   && ! git config --system --get-regexp '^filter\.lfs\.'

@@ -17,18 +17,17 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast::AstKind;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::Parser;
 use oxc_semantic::{Semantic, SemanticBuilder};
 use oxc_syntax::symbol::SymbolId;
 
-use crate::read::{dialect, Lines};
+use crate::read::{parser, Lines};
 
 /// Each line of `source` that hands on the top-level declaration it calls one
 /// of `names`; none of a declaration no call can go through, and `None` when
 /// the source does not parse.
 pub(crate) fn handed_on(file: &str, source: &str, names: &[String]) -> Option<BTreeSet<u32>> {
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
+    let parsed = parser(&allocator, file, source)?.parse();
     if parsed.fatal_error { return None }
     let semantic = SemanticBuilder::new().with_build_nodes(true).build(&parsed.program).semantic;
     let root = semantic.scoping().get_bindings(semantic.scoping().root_scope_id());

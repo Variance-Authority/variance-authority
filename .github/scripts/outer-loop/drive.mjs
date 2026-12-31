@@ -290,9 +290,8 @@ const ACCEPTS = {
     return explained(gate(context, change.sha, seen), flow.untouched);
   },
 
-  // The dispatched run commits the accepted images to the branch and stays
-  // red, because it found the change it committed; the commit's own run is the
-  // green one.
+  // The dispatched run commits the accepted images to the branch. The verdict
+  // read here is the commit's own run, not the dispatched one's.
   async dispatch(context, change, seen) {
     const { flow, repo, gh, wait } = context;
     await gh('POST', `/repos/${repo}/actions/workflows/${flow.dispatch.workflow}/dispatches`, {

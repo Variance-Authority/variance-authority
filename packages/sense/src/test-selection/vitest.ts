@@ -308,7 +308,11 @@ function selecting(
     sharded: (asked) => {
       if (asked) refuseUnhandedShard(options.selection);
       run.sharded = asked;
+      if (asked) run.part = true;
       run.alone = recordsAlone(asked, selection !== undefined, readsHanded(asked, root, coverageFile));
+    },
+    leftFilesOut: () => {
+      run.part = true;
     },
     // A run that records nothing installs no case runner to read a cut, so it writes none.
     ...(options.record === false ? {} : { cut: (cases: CaseCut) => {

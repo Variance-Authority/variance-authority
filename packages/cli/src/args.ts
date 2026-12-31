@@ -100,6 +100,8 @@ export const BOOLEAN = new Set([
   '--fail-on-lost',
   '--bridges',
   '--fan-in',
+  '--at-load',
+  '--module-state',
   '--concurrent',
   '--as-base',
   '--story',

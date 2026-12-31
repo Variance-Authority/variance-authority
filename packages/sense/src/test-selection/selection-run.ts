@@ -123,6 +123,12 @@ export interface SelectionRun {
   /** Whether the run is one shard, which decides the record it reads. */
   sharded: boolean;
   /**
+   * Whether the run left test files of the suite out, set once the runner has
+   * said so: a shard, a file filter, a selection that skipped files. A name
+   * filter leaves no file out. The runs record keeps it (`CommitRuns.part`).
+   */
+  part: boolean;
+  /**
    * The workers the runner ran test files in, set once it has said so: the
    * machine its landing names carries them (`readMachine`).
    * TODO: Rstest, `node --test`, cargo and a wrapped runner do not say them yet.
@@ -183,6 +189,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
     watching: false,
     alone: false,
     sharded: false,
+    part: false,
     workers: undefined,
   };
 }

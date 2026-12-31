@@ -95,6 +95,7 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
     landings: (landings as Fields[]).map(known),
     ...(storySnapshot === undefined ? {} : { storySnapshot }),
     ...(snapshot === undefined ? {} : { snapshot }),
+    ...(parsed.part === true ? { part: true } : {}),
   } as unknown as CommitRuns;
 }
 
@@ -140,4 +141,12 @@ export function storyRunsOver(record: CommitRuns | undefined, over: Uint8Array |
   if (record?.storySnapshot === undefined) return record;
   const digest = typeof over === 'string' || over === undefined ? over : recordDigest(over);
   return record.storySnapshot === digest ? record : withoutStoryRuns(record);
+}
+
+/**
+ * `held` as the seed of a checkout that has not run: none of its runs are this
+ * checkout's, and a record laid on a seed holds no part of the suite of its own.
+ */
+export function seedRunsText({ part: _part, ...held }: CommitRuns): string {
+  return commitRunsText({ ...held, runs: 0 });
 }

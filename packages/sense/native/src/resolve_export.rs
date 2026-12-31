@@ -13,9 +13,10 @@
 //! answer for it.
 //!
 //! The source index's parses answer where a passed-on name is declared
-//! (`help_origin.rs`), and the journeys' parses answer which function a call
-//! through a barrel lands in (`journeys_graph.rs`); each implements
-//! [`Modules`] over its own reading.
+//! (`help_origin.rs`), the journeys' parses answer which function a call
+//! through a barrel lands in (`journeys_graph.rs`), and a Rust crate's parses
+//! answer whether a file passes on a name it also gives a module
+//! (`rust_reexports.rs`); each implements [`Modules`] over its own reading.
 
 // compass: variance-authority.reach.relations
 

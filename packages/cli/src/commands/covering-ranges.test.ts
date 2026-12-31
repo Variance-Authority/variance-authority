@@ -1,5 +1,6 @@
 // compass: variance-authority.reach
 import { coveringTestsInFile, type ExecutionBlock } from '@variance-authority/sense/execution';
+import { regionAddresses } from '@variance-authority/sense/cases';
 import { sourceCut } from '@variance-authority/sense/coverage';
 import { placeAcross, type Placement } from '@variance-authority/sense/change';
 import { expect, it } from 'vitest';
@@ -49,15 +50,14 @@ it('gives each of two callbacks recorded on one line its own case when an edit p
     frame: 'mapped', recorded, edit: { held, hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 2 }] },
     place: placeAcross(recorded, held)!, recordedLine: () => undefined, unplacedLines: () => [1, 2],
   };
-  const asked: ExecutionBlock[] = [];
-  const loadedIn = (block: ExecutionBlock): readonly string[] => (asked.push(block), []);
+  const asked: string[] = [];
+  const loadedIn = (address: string): readonly string[] => (asked.push(address), []);
 
   const { ranges } = placedRanges(index, FILE, { loadedIn }, coveringTestsInFile(index, FILE), placement);
 
   const on = (line: number): readonly string[] => ranges.filter(({ startLine, endLine }) => startLine <= line && line <= endLine)
     .flatMap(({ tests }) => tests.map(({ name }) => name));
   expect([on(1), on(2)]).toEqual([['one'], ['two']]);
-  // Who loaded a region is asked of the recorded one, each its own.
-  expect(new Set(asked)).toEqual(new Set(blocks));
-  expect(asked.every((block) => blocks.includes(block))).toBe(true);
+  // Who loaded a region is asked by the address the record holds it at, each its own.
+  expect(new Set(asked)).toEqual(new Set(regionAddresses(blocks).map(([address]) => address)));
 });

@@ -28,7 +28,7 @@ use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
 use variance_sense_instrument::native::{bare, symbol_of, Noted};
 
-use crate::region_effects::global_of;
+use crate::module_text::global_of;
 use crate::region_parts::called;
 
 /// What a value can be: a set of the three below.

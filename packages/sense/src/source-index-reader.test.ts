@@ -242,11 +242,12 @@ describe('the source index the addon reads', () => {
     expect(read.parses.get(B)).toEqual({ requests: [] });
   });
 
-  it('keeps whether a reader guessed a request, and whether it asked for it as an item', () => {
+  it('keeps whether a reader guessed a request, whether it asked for it as an item, and whether a longer path passes through it', () => {
     const requests: Parsed['requests'] = [
       { value: 'self::graph', kind: 'imports', line: 1, bindings: [] },
       { value: 'crate::graph::Limits', kind: 'imports', line: 2, bindings: [], guessed: true },
       { value: 'crate::graph', kind: 'imports', line: 3, bindings: [], guessed: true, item: true },
+      { value: 'crate::shape', kind: 'imports', line: 4, bindings: [], guessed: true, item: true, prefix: true },
     ];
 
     expect(readSourceIndexSegment(parsesOnly([[A, { requests }]])).parses.get(A)?.requests).toEqual(requests);

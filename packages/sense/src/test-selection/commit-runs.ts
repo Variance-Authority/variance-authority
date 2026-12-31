@@ -51,7 +51,7 @@ import { dropsCasesWithoutAny, layCases, recordedTexts, textsOf, unansweredOver,
 import { casesRan } from './case-last-run.js';
 import { inputsOf } from './case-readings.js';
 import { casesRecordedOver, recordOfCases, withCaseSections, withoutChecks } from './case-record.js';
-import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { commitRunsFile, heldCommitRuns, readCommitRuns } from './commit-runs-read.js';
 import { commitRunsText, storyRunsOver, withoutStoryRuns } from './commit-runs-text.js';
 import { askCoverageFile } from './coverage-file.js';
 import { decodeExecutionTests } from './execution-format.js';
@@ -131,6 +131,13 @@ export interface CommitRuns {
    * a reader that falls back, to `over` or to `commit`, says it did.
    */
   readonly standing?: readonly StandingEntry[];
+  /**
+   * The record was laid on nothing, and every run since left test files of the
+   * suite out: it holds part of the suite, and a reader may answer for the
+   * rest from another record (`SuiteBase`'s `beside`). A run not known to have left
+   * files out clears it, and nothing sets it again over a record.
+   */
+  readonly part?: true;
 }
 
 /** Tests that last ran at one commit, or were assumed to have when no record could say. */
@@ -223,6 +230,9 @@ export function heldCases(coverageFile: string): HeldTests['cases'] {
  * file `leftOut` names a project for held to {@link unlessLeftOut}. The caller
  * holds the record's lock and has prepared it: which record a run lands on is
  * certain only then.
+ *
+ * Such a run does not say it holds part of the suite (`CommitRuns.part`): its
+ * row of the file may be whole, and says nothing of the projects it left out.
  */
 export async function heldToLeftOut<Cases extends FreshCases | undefined>(
   coverageFile: string,
@@ -232,9 +242,10 @@ export async function heldToLeftOut<Cases extends FreshCases | undefined>(
 ): Promise<{ readonly current: RunCoverage; readonly cases: Cases }> {
   if (leftOut === undefined || leftOut.size === 0) return { current, cases };
   const tests = unlessLeftOut(current.tests, leftOut, await heldTests(coverageFile, leftOut));
+  const { part: _, ...unsaid } = current;
   return {
     // A run that laid no module lands its cases alone and retires no row.
-    current: laidProbes(current) === undefined ? current : { ...current, tests },
+    current: laidProbes(current) === undefined ? unsaid : { ...unsaid, tests },
     cases: cases && { ...cases, run: { ...cases.run, tests } },
   };
 }
@@ -316,7 +327,7 @@ export async function laidOnto(
   const ranOver = ranOverTexts(on.tree, current, installed);
   // A run whose cases are not in the record laid none.
   const ranCases = cases === undefined || laid.index === undefined ? 'none' : casesRan(laid);
-  const ran: RanTests = { instrumentation: current.instrumentation, ...(current.commit === undefined ? {} : { commit: current.commit }), tests: current.tests, laid: ranCases, ...(storyRun === undefined ? {} : { storyRun }), ...(current.machine === undefined ? {} : { machines: () => current.machine }) };
+  const ran: RanTests = { instrumentation: current.instrumentation, ...(current.commit === undefined ? {} : { commit: current.commit }), tests: current.tests, laid: ranCases, ...(storyRun === undefined ? {} : { storyRun }), ...(current.machine === undefined ? {} : { machines: () => current.machine }), ...(current.part === undefined ? {} : { part: current.part }) };
   const record = commitRunsAfter(before, held, ran, installed, ranOver);
   return { bytes, tests: current.tests, runs: { ...record, ...(storySnapshot === undefined ? {} : { storySnapshot }) } };
 }
@@ -438,6 +449,8 @@ export function commitRunsAfter(
   const landings = landingsAfter(again ? held.landings : [], observedBy(prior, current), at, installed, texts);
   const ran = whatLanded(landings).files;
   const standing = current.commit === undefined ? undefined : standingAfter(prior, held, retried ? held.commit : stood, ran);
+  // Part of the suite only while nothing but runs that left files out was ever laid.
+  const part = current.part === true && (before === undefined || held?.part === true);
   return {
     ...(current.commit === undefined ? {} : { commit: current.commit }),
     ...(over === undefined ? {} : { over }),
@@ -445,6 +458,7 @@ export function commitRunsAfter(
     runs: again ? held.runs + 1 : 1,
     ...(standing === undefined ? {} : { standing }),
     landings,
+    ...(part ? { part: true } : {}),
   };
 }
 
@@ -454,29 +468,6 @@ export function commitRunsAfter(
  */
 export async function writeCommitRuns(to: string, record: CommitRuns): Promise<void> {
   await writeCoverageBytes(to, Buffer.from(commitRunsText(record)));
-}
-
-/**
- * The record a writer lays its run over: {@link readCommitRuns}, except that a
- * record this cannot read is no record to carry forward. The writer then
- * writes a fresh one, which places no test it did not run, and `warn` is told
- * so, naming the file. Refusing would leave the same fresh record to be
- * written by hand, after deleting this one, and would fail every run until then.
- */
-export async function heldCommitRuns(
-  coverageFile: string,
-  warn: (line: string) => void = (line) => console.warn(`variance-authority: ${line}`),
-  over?: string,
-): Promise<CommitRuns | undefined> {
-  try {
-    return await readCommitRuns(coverageFile, over);
-  } catch (error) {
-    warn(
-      `${error instanceof Error ? error.message : String(error)}; this run writes it afresh, so it says ` +
-        'where each test last ran only as an assumption until the runs at one commit together observe every test.',
-    );
-    return undefined;
-  }
 }
 
 /**
