@@ -45,11 +45,14 @@ or [through MCP](agent-workflows.md). This works before you record a single test
 In a small project or a large one, you can start with an overview and then
 open the part you need.
 
-- The overview depends on how the code is laid out. With several packages you
-  get [a map of them](orientation.md#start-from-the-map), and open one area at a
-  time. With a single package there is no map. Ask about its source folder
-  instead, and you get
-  [how many of its files are production code, tests or support code](agent-questions.md#route-from-the-evidence).
+- [`variance view`](view.md#the-map) draws a map that starts at the level your
+  project needs: areas of packages in a very large repository, packages in a
+  smaller one, folders when there is one package. You open a box to see what is
+  inside it.
+- In the terminal, `variance ask orient` gives
+  [the same kind of start](orientation.md#start-from-the-map) when there are
+  several packages. For one package, name a folder with `--roles`, and it
+  [counts the files that are production code, tests or support code](agent-questions.md#route-from-the-evidence).
 - Many answers show a fixed amount, whatever the size of the project, and say
   what they left out. You narrow the question or, where the command has a limit
   you can set, raise it.
@@ -75,7 +78,8 @@ trim or speed up.
 - Finding [code whose work grows too fast](quadratic-complexity.md) covers
   JavaScript, TypeScript and Rust. It needs its own recording, and tests that use
   different amounts of data.
-- You can read what one test did, step by step. A long test
+- You can read [what one test did](test-stories.md), step by step, after you run
+  it again with its steps recorded. A long test
   [opens as a summary](test-stories.md#a-long-story-opens-as-a-summary), and you
   choose the part to read closely.
 
