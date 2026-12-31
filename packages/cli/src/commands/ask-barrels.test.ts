@@ -162,6 +162,23 @@ describe('barrels no entry publishes', () => {
     expect(paragraph(out, /^packages\/lib\/src\/internal\/index\.ts/u)).not.toContain(maybe);
   });
 
+  it('says so where another entry of the package does lead to a source file, and not for an entry that is no code', async () => {
+    const out = await barrels({
+      ...INTERNAL,
+      'packages/partly/package.json': JSON.stringify({ name: '@acme/partly', exports: { '.': './src/main.ts', './inner': './dist/inner.js' } }),
+      'packages/partly/src/main.ts': "import { q } from './inner/index.js';\nexport const main = q;\n",
+      'packages/partly/src/inner/index.ts': "export { q } from './q.js';\n",
+      'packages/partly/src/inner/q.ts': 'export const q = 1;\n',
+      'packages/styled/package.json': JSON.stringify({ name: '@acme/styled', exports: { '.': './src/main.ts', './package.json': './package.json', './theme.css': './dist/theme.css' } }),
+      'packages/styled/src/main.ts': "import { q } from './inner/index.js';\nexport const main = q;\n",
+      'packages/styled/src/inner/index.ts': "export { q } from './q.js';\n",
+      'packages/styled/src/inner/q.ts': 'export const q = 1;\n',
+    });
+    const maybe = 'its package declares an entry that leads to no source file here, so it may be published';
+    expect(paragraph(out, /^packages\/partly\/src\/inner\/index\.ts/u)).toContain(maybe);
+    expect(paragraph(out, /^packages\/styled\/src\/inner\/index\.ts/u)).not.toContain(maybe);
+  });
+
   it('names the line of each `export … from`, where one file has several of one barrel', async () => {
     const out = await barrels({
       ...INTERNAL,

@@ -77,7 +77,7 @@ pub(crate) fn barrels(root: &str, index: &str, owners: &Ownership, layers: &[Lay
     let published: HashSet<&str> = map.graph.entries.iter().flatten().map(|&at| map.graph.paths[at].as_str()).collect();
     let files: HashSet<&str> = live_records(layers).into_iter().map(|(file, _)| file).filter(|file| crate::journeys_graph::code(file)).collect();
     let barrels = files.iter().copied().filter(|file| Parsed::of(layers, file).is_some_and(|parsed| parsed.is_barrel())).collect();
-    let unfollowed = map.manifests.iter().zip(&map.graph.entries).filter(|(package, entries)| !package.offers.is_empty() && entries.is_empty()).map(|(package, _)| package.directory.as_str()).collect();
+    let unfollowed = map.manifests.iter().zip(&map.graph.unfollowed).filter(|(_, unfollowed)| **unfollowed).map(|(package, _)| package.directory.as_str()).collect();
     let checkout = Checkout { owners, layers, barrels, unfollowed };
     let by_path = ByPath::new();
     let generated: HashSet<&str> = map.made.iter().map(String::as_str).collect();

@@ -131,6 +131,7 @@ fn renumber(state: &mut State, kept: Vec<Option<Package>>, came: Vec<Package>, d
     let moved = |b: &u32| to[*b as usize];
     let mut tables = vec![Table::default(); n];
     let mut entries = vec![Vec::new(); n];
+    let mut unfollowed = vec![false; n];
     for (was, table) in std::mem::take(&mut state.tables).into_iter().enumerate() {
         let Some(now) = to[was] else { continue };
         let mut edges: Vec<(u32, u32)> = table.edges.iter().filter_map(|(b, files)| Some((moved(b)?, *files))).collect();
@@ -141,6 +142,7 @@ fn renumber(state: &mut State, kept: Vec<Option<Package>>, came: Vec<Package>, d
         uses.sort_unstable_by(|x, y| x.0.cmp(&y.0).then_with(|| code_unit(&x.1, &y.1)));
         tables[now as usize] = Table { source: table.source, unread: table.unread, edges, tested, uses };
         entries[now as usize] = std::mem::take(&mut state.graph.entries[was]);
+        unfollowed[now as usize] = state.graph.unfollowed[was];
     }
     state.tables = tables;
 
@@ -163,6 +165,7 @@ fn renumber(state: &mut State, kept: Vec<Option<Package>>, came: Vec<Package>, d
         }
     }
     graph.entries = entries;
+    graph.unfollowed = unfollowed;
     graph.closures = vec![Default::default(); n];
     let mut left: Vec<u32> = left.into_iter().collect();
     left.sort_unstable();

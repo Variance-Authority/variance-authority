@@ -119,11 +119,15 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
     let resolved = resolves.then(|| resolve(state, root, snapshot, &resolving, &by_path, &touched, repackaged.unwrap_or_default()));
     let mut entries_moved = false;
     match &resolved {
-        Some(Some((entries, _))) => {
-            entries_moved = *entries != state.graph.entries;
+        Some(Some((entries, unfollowed, _))) => {
+            entries_moved = *entries != state.graph.entries || *unfollowed != state.graph.unfollowed;
             state.graph.entries.clone_from(entries);
+            state.graph.unfollowed.clone_from(unfollowed);
         }
-        None if repackaged.is_some() => state.graph.entries = vec![Vec::new(); state.manifests.len()],
+        None if repackaged.is_some() => {
+            state.graph.entries = vec![Vec::new(); state.manifests.len()];
+            state.graph.unfollowed = vec![false; state.manifests.len()];
+        }
         _ => {}
     }
     Ok(Some(Recounted {
@@ -132,7 +136,7 @@ pub(super) fn recount(state: &mut State, root: &str, layers: &[Layer], snapshot:
         emptied,
         listed,
         importers,
-        resolved: resolved.flatten().map(|(_, inputs)| inputs),
+        resolved: resolved.flatten().map(|(_, _, inputs)| inputs),
     }))
 }
 
@@ -227,7 +231,7 @@ fn directories_of(manifests: &[crate::package_owners::Package]) -> HashMap<&str,
 /// other package resolves to what it did, since a file it does not hold is
 /// never its entry and its reads stand; it keeps its entries and its reads.
 /// `None` when no package is resolved again and none went.
-fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, by_path: &ByPath, touched: &[String], repackaged: &[String]) -> Option<(Vec<Vec<usize>>, Option<Inputs>)> {
+fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, by_path: &ByPath, touched: &[String], repackaged: &[String]) -> Option<(Vec<Vec<usize>>, Vec<bool>, Option<Inputs>)> {
     let kept_reads: HashMap<&str, &crate::orient_map_inputs::Reads> =
         resolving.kept.and_then(|kept| kept.packages.as_ref()).map(|packages| packages.iter().map(|reads| (reads.directory.as_str(), reads)).collect()).unwrap_or_default();
     let directories = directories_of(&state.manifests);
@@ -256,12 +260,18 @@ fn resolve(state: &State, root: &str, snapshot: &Listed, resolving: &Resolving, 
     let attributes = notes.attributes(root);
     let packages: Vec<&crate::package_owners::Package> = state.manifests.iter().collect();
     let declared = crate::orient_map_entries::declared(root, &packages, &counted, &owner, &notes, |at| wanted[at]);
-    let (resolved, reads): (Vec<_>, Vec<_>) = declared.into_iter().map(|declared| declared.map_or((Vec::new(), None), |declared| (declared.entries, declared.reads))).unzip();
+    let (mut resolved, mut unfollowed, mut reads) = (Vec::new(), Vec::new(), Vec::new());
+    for (at, declared) in declared.into_iter().enumerate() {
+        unfollowed.push(declared.as_ref().map_or_else(|| graph.unfollowed[at], |declared| declared.unfollowed));
+        let (entries, read) = declared.map_or((Vec::new(), None), |declared| (declared.entries, declared.reads));
+        resolved.push(entries);
+        reads.push(read);
+    }
     let mut entries = kept_entries(resolved, &kept, &state.shown, by_path);
     for (at, entry) in entries.iter_mut().enumerate().filter(|&(at, _)| !wanted[at]) {
         entry.clone_from(&graph.entries[at]);
     }
     let packages = state.manifests.iter().zip(reads).map(|(package, reads)| reads.or_else(|| kept_reads.get(package.directory.as_str()).map(|&reads| reads.clone()))).collect::<Option<Vec<_>>>();
     let inputs = resolving.kept.zip(packages).and_then(|(kept, packages)| notes.inputs(attributes.filter(|_| !resolving.unmarked), kept.env.clone(), kept.tsconfig.clone(), &kept.entrypoints, packages));
-    Some((entries, inputs))
+    Some((entries, unfollowed, inputs))
 }
