@@ -32,6 +32,8 @@ pub(crate) use runtime::{ChangeReach, Moved, RuntimeTree, Walked as WalkedBack};
 
 #[path = "source_scope.rs"]
 mod scope;
+#[path = "source_query_loads.rs"]
+mod loads;
 
 #[path = "source_query_packages.rs"]
 mod packages;

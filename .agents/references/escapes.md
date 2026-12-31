@@ -210,7 +210,39 @@ which then says which question would have seen the test.
    other facts of a workflow host, and the shell and the decision both import
    it. The author asks it of each function a change starts to call from another
    file, and the `alignment` agent of each new import of a command's file. #3270.
-35. **Does the change extend a condition that stands in a shell, because the
+35. **When a change adds a cheaper way to hand over an input, does every caller
+   of the old way move to it in the same change?** `coverage
+   --deferrable-imports` read the import graph from the tree the addon already
+   holds, because handing it over whole failed the repository-size check, and
+   `distill`, the walk's first caller, went on handing it over. The check's
+   baseline listed `distill`, and that entry was read as a reason to leave it,
+   though a baseline records debt. The old way is now deleted. The author asks
+   it of each second constructor of one structure, and the `alignment` agent of
+   each baseline entry a body cites. #3389.
+36. **When a shared reader is corrected for one caller, was every other caller
+   run on the corrected answer before one was left on the old one?**
+   `importReferences` was made to follow a name by scope in the native function
+   it reads, and the callers were listed from the TypeScript side alone. Test
+   selection calls the same function from Rust. Told so, the author gave
+   selection the old reading beside the new, with a reason and no run. Joined,
+   no selection test failed, yet tests were lost: a parameter, and then a local
+   read from a context or a ref, that held the import had been found only
+   because the two were spelled alike. The author
+   asks what the old answer caught by accident and writes that case, lists the
+   Rust callers of each native function a change alters and runs their tests on
+   it, and the `alignment` agent asks for the failing case behind each caller
+   kept apart. #3389.
+37. **When a corrected answer costs another caller a case, does the fix put
+   back what was lost, or start a rule for the wider case?** The tests question
+   36 names were lost because a parameter may hold the import it is spelled
+   like. The fix set out to follow what any parameter may hold: first by pairing
+   calls with functions, then by listing the forms that hand a value out. Each
+   review found a form the list lacked, and the last found tests `main` runs and
+   the change did not. The walk now reports those reads apart and selection
+   counts them, a few lines that lose nothing by construction. The author asks
+   it before writing a rule in a caller the task did not name, and the `occam`
+   agent of each mechanism that answers more than the case that was lost. #3389.
+38. **Does the change extend a condition that stands in a shell, because the
    condition was already there?** `variance reach` chose the files it walks from
    by their extension, in the command's own file. A template an Angular
    component names had to be walked too, and the change added a second test, of

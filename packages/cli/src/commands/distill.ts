@@ -2,7 +2,6 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Relations } from '@variance-authority/core/relate';
 import { parseJournalRow } from '@variance-authority/eyes/archive';
 import {
   distill,
@@ -31,7 +30,7 @@ import { asOperator } from '../as-operator.js';
 import { OperatorError } from '../exit.js';
 import { jsonPieces } from '../json-pieces.js';
 import { executionIndexOf, recordedExecutionFile } from './execution-input.js';
-import { relationsFor } from './source-graph.js';
+import { importsOf } from './source-graph.js';
 import { nothingRecorded } from './suite-record.js';
 
 export interface DistillOptions {
@@ -77,12 +76,12 @@ export async function distillFiles(options: DistillOptions): Promise<Distillatio
       const flat = readingOf([record], () => distillFile(input));
       // The graph is read only when there is a load to give a cause, or a mock to hold against it: the scan costs more than the record.
       if (!flat.modules?.some(({ entered }) => entered === 0) && !(await mocksIn(options.root, flat.file))) return flat;
-      const graph = await fileGraph(options.root);
+      const { relations, tree } = await importsOf(options.root);
       return distillFile({
         ...input,
-        relations: graph,
-        references: (file) => importReferences(options.root, graph, file),
-        shadows: (file) => shadowReach(graph, file),
+        tree: await tree(),
+        references: (file) => importReferences(options.root, relations, file),
+        shadows: (file) => shadowReach(relations, file),
       });
     }
     const execution = executionIndexOf(bytes);
@@ -106,8 +105,8 @@ async function distillRecords(options: DistillOptions): Promise<ScopeDistillatio
   const { input, paths } = await scopeOf(options);
   const flat = readingOf(paths, () => distillScope(input));
   if (flat.spills.length === 0) return flat;
-  const graph = await fileGraph(options.root);
-  return distillScope({ ...input, relations: graph, root: options.root });
+  const { tree } = await importsOf(options.root);
+  return distillScope({ ...input, tree: await tree(), root: options.root });
 }
 
 /**
@@ -174,10 +173,6 @@ function suitesOf(root: string): readonly string[] | undefined {
 async function mocksIn(root: string, file: string): Promise<boolean> {
   const path = join(root, file);
   return existsSync(path) && mayMock(await readFile(path, 'utf8'));
-}
-
-function fileGraph(root: string): Promise<Relations> {
-  return relationsFor(root, ['.'], [], []);
 }
 
 /**

@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import { within } from '@variance-authority/core/relate';
 import type { SourceTree } from '@variance-authority/sense/source-index';
 import { listed, many } from './prose-counts.js';
+import { treeAt } from './source-tree.js';
 
 /** Whether the diff moved what the suite rests on, and what to say either way. */
 export interface Rests {
@@ -78,14 +79,6 @@ export async function restsOf(
               `${missing.length === 1 ? 'it covers' : 'each covers'} only a change that adds it back`,
           ],
   };
-}
-
-/** The tree the source index at `index` (the checkout's own by default) draws: the one walk of what a suite rests on, which the coverage count walks too. */
-export async function treeAt(root: string, index?: string): Promise<SourceTree> {
-  const { sourceTreeOf } = await import('@variance-authority/sense/source-index');
-  const tree = await sourceTreeOf(root, index);
-  if (tree === null) throw new Error(`no source index is published at ${index ?? root}, so what its suites rest on cannot be walked`);
-  return tree;
 }
 
 /**
