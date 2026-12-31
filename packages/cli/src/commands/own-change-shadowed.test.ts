@@ -9,26 +9,40 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Imports `mine`, and on the line `main` edits gives the name to a parameter, or calls the import. */
-const reader = (name: string, line: string) =>
-  `import { mine } from './mine';\nexport function ${name}() {\n  return ${line};\n}\nexport const other = () => mine();\n`;
+/** The parameter that takes the import, spelled like it and not. */
+const handing: Record<string, string> = { handed: 'mine', renamed: 'held' };
 
-it('leaves a test to the mainline where the line the mainline wrote only gives an import\'s name to a parameter', async () => {
+/** Imports `mine`, reads it or hands it to `name` on its last line, and has `main` edit the line inside `name`. */
+const reader = (name: string, line: string) => [
+  "import { mine } from './mine';",
+  `export function ${name}(${handing[name] ?? ''}) {`,
+  `  return ${line};`,
+  '}',
+  `export const other = () => ${name in handing ? `${name}(mine)` : 'mine'};`,
+  '',
+].join('\n');
+
+const written = {
+  /** Gives the import's name to a parameter that never holds the import. */
+  shadowed: '[1].map((mine) => mine)[0]',
+  /** Calls the import. */
+  calling: '[1].map(() => mine())[0]',
+  /** Call a parameter that `other` hands the import to. */
+  handed: 'mine()',
+  renamed: 'held()',
+};
+const names = Object.keys(written) as (keyof typeof written)[];
+const sources = (line: (name: keyof typeof written) => string) =>
+  Object.fromEntries(names.map((name) => [`src/${name}.ts`, reader(name, line(name))]));
+
+it('runs what the mainline made reach the change, by the import or by a parameter handed it, and leaves the rest', async () => {
   const { home, origin, ci, first } = await firstCheckout({
     'src/mine.ts': sourceOf('mine', 0),
-    'src/shadowed.ts': reader('shadowed', '0'),
-    'src/calling.ts': reader('calling', '0'),
-    [testOf('shadowed')]: testing('shadowed'),
-    [testOf('calling')]: testing('calling'),
+    ...sources(() => '0'),
+    ...Object.fromEntries(names.map((name) => [testOf(name), testing(name)])),
   });
-  await publishRecord(home, ci, first, {
-    shadowed: { 'src/shadowed.ts': ['shadowed'] },
-    calling: { 'src/calling.ts': ['calling'] },
-  });
-  await commit(ci, 'main moves on', {
-    'src/shadowed.ts': reader('shadowed', '[1].map((mine) => mine)[0]'),
-    'src/calling.ts': reader('calling', '[1].map(() => mine())[0]'),
-  });
+  await publishRecord(home, ci, first, Object.fromEntries(names.map((name) => [name, { [`src/${name}.ts`]: [name] }])));
+  await commit(ci, 'main moves on', sources((name) => written[name]));
   await git(ci, 'push', '--quiet', 'origin', 'main');
   const root = await cloneOf(home, origin);
   await git(root, 'checkout', '--quiet', '-b', 'mine');
@@ -38,6 +52,6 @@ it('leaves a test to the mainline where the line the mainline wrote only gives a
 
   const { skip, reading } = await selectSuite({ root, ...SUITE });
 
-  expect(['shadowed', 'calling'].filter((name) => !skip.has(testOf(name)))).toEqual(['calling']);
+  expect(names.filter((name) => !skip.has(testOf(name)))).toEqual(['calling', 'handed', 'renamed']);
   expect(reading.mainline).toEqual([testOf('shadowed')]);
 });

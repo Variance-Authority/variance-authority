@@ -2,13 +2,13 @@
 //! each read and where it sits, each export and import, and whether any binding
 //! is reached by a name the parser cannot match.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
+use oxc_ast::AstKind;
+use oxc_semantic::{Semantic, SemanticBuilder};
 use oxc_syntax::scope::ScopeFlags;
-
-use oxc_semantic::SemanticBuilder;
 
 use crate::field_visits::visits_of_fields;
 use crate::loads::{factories, globs, Requires};
@@ -19,14 +19,15 @@ use variance_sense_instrument::native::LeftOut;
 use super::{declared, Erased, Import, Read, Reading, Reexport, Where};
 
 pub(super) fn reading_of(program: &Program, lines: &Lines) -> Reading {
-    // A scope is built only for a module that imports `createRequire`, the one load it needs a binding for.
+    let semantic = SemanticBuilder::new().with_build_nodes(true).build(program).semantic;
     let requires = match factories(program).next() {
-        Some(_) => Requires::of(program, SemanticBuilder::new().build(program).semantic.scoping()),
+        Some(_) => Requires::of(program, semantic.scoping()),
         None => Requires::default(),
     };
     let mut walker = Walker {
         lines,
         requires,
+        bound: HashSet::new(),
         reading: Reading {
             reads: Vec::new(),
             exports: BTreeMap::new(),
@@ -67,14 +68,35 @@ pub(super) fn reading_of(program: &Program, lines: &Lines) -> Reading {
             walker.reading.imports.push(Import { local: local.name.to_string(), imported, source: source.clone() });
         }
     }
+    walker.bound = bound_within(&semantic, &walker.reading.imports);
     for statement in &program.body {
         walker.top(statement);
     }
     walker.reading
 }
 
+/// Where the text reads a name that a function, a block or a catch binds for itself, which is no read of the module's.
+/// `const Store = class Store {}` binds the name twice for one value, so what the class says of itself stays a read,
+/// unless the module's `Store` is an import.
+fn bound_within(semantic: &Semantic, imports: &[Import]) -> HashSet<u32> {
+    let scoping = semantic.scoping();
+    semantic.nodes().iter().filter_map(|node| {
+        let AstKind::IdentifierReference(it) = node.kind() else { return None };
+        let symbol = scoping.get_reference(it.reference_id.get()?).symbol_id()?;
+        let names_itself = match semantic.symbol_declaration(symbol).kind() {
+            AstKind::Class(class) => class.is_expression(),
+            AstKind::Function(function) => function.is_expression(),
+            _ => false,
+        };
+        let own = scoping.symbol_scope_id(symbol) != scoping.root_scope_id();
+        (own && (!names_itself || imports.iter().any(|import| import.local == it.name.as_str()))).then_some(it.span.start)
+    }).collect()
+}
+
 struct Walker<'l> {
     requires: Requires,
+    /// Where a name is read that a scope inside the module binds.
+    bound: HashSet<u32>,
     lines: &'l Lines,
     reading: Reading,
     namespaces: BTreeSet<String>,
@@ -92,12 +114,15 @@ struct Walker<'l> {
 
 impl Walker<'_> {
     fn read(&mut self, name: &str, offset: u32, escape: bool) {
+        if self.bound.contains(&offset) {
+            return;
+        }
         let at = if escape || self.left_out { Where::Escape } else if self.in_function { Where::Function } else { Where::Top };
         let into = if self.in_function { None } else { self.into.clone() };
         let converted = self.converting && !self.in_function && !self.in_fields;
         let nested = self.in_function || self.in_fields;
         let line = self.lines.at(offset);
-        self.reading.reads.push(Read { name: name.to_string(), start: offset, line, at, into, converted, nested });
+        self.reading.reads.push(Read { name: name.to_string(), line, at, into, converted, nested });
     }
 
     fn export_as(&mut self, local: &str, name: &str) {

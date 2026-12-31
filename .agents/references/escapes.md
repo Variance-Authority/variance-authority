@@ -225,7 +225,9 @@ which then says which question would have seen the test.
    it reads, and the callers were listed from the TypeScript side alone. Test
    selection calls the same function from Rust. Told so, the author gave
    selection the old reading beside the new, with a reason and no run. Joined,
-   no selection test failed: the old reading only ran tests that a parameter's
-   name had picked. The author lists the Rust callers of each native function a
-   change alters and runs their tests on it, and the `alignment` agent asks for
-   the failing case behind each caller kept apart. #3389.
+   no selection test failed, yet one test was lost: a parameter that held the
+   import had been found only because the two were spelled alike. The author
+   asks what the old answer caught by accident and writes that case, lists the
+   Rust callers of each native function a change alters and runs their tests on
+   it, and the `alignment` agent asks for the failing case behind each caller
+   kept apart. #3389.

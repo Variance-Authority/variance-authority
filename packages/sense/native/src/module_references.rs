@@ -7,9 +7,6 @@
 //! parse erases every type first, so a name in one is never a reference. A
 //! reference inside a function runs when the function is called; any other
 //! runs when the file loads.
-//!
-//! A name is followed by scope, so a parameter named like an import is not a
-//! reference to it.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -22,6 +19,10 @@ use oxc_span::{GetSpan, Span};
 use crate::module_shape::Lines;
 
 use super::{reading_of, Import, Reexport};
+
+#[path = "module_handed.rs"]
+mod handed;
+use handed::{handed, parameter_of};
 
 /// One reference to an imported binding.
 #[napi(object)]
@@ -61,23 +62,11 @@ pub struct ModuleReferences {
     pub untraced: bool,
 }
 
-/// Where the text reads a name that some function, block or catch binds for itself, whatever the module imports.
-fn bound_within(program: &Program) -> HashSet<u32> {
-    let semantic = SemanticBuilder::new().with_build_nodes(true).build(program).semantic;
-    let scoping = semantic.scoping();
-    semantic.nodes().iter().filter_map(|node| {
-        let AstKind::IdentifierReference(it) = node.kind() else { return None };
-        let symbol = scoping.get_reference(it.reference_id.get()?).symbol_id()?;
-        (scoping.symbol_scope_id(symbol) != scoping.root_scope_id()).then_some(it.span.start)
-    }).collect()
-}
-
 fn references_in(program: &Program, text: &str) -> ModuleReferences {
     let reading = reading_of(program, &Lines::new(text));
-    let bound = bound_within(program);
     let value = |local: &str| reading.imports.iter().find(|it| it.local == local);
     let mut references = BTreeSet::new();
-    for read in reading.reads.iter().filter(|read| !bound.contains(&read.start)) {
+    for read in &reading.reads {
         let taken = match read.name.split_once('.') {
             Some((namespace, member)) => value(namespace).map(|it| (it, member.to_string())),
             None => value(&read.name).map(|it| (it, it.imported.clone())),
@@ -113,7 +102,8 @@ pub fn module_references(file: String, text: String) -> Option<ModuleReferences>
 }
 
 /// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use
-/// in turn: a function they call, a value they read, a member they name. Nothing when the text does not parse.
+/// in turn: a function they call, a value they read, a member they name, and what the
+/// text hands a function whose parameter they read. Nothing when the text does not parse.
 pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -> Option<Vec<[u32; 2]>> {
     let allocator = oxc_allocator::Allocator::default();
     let program = crate::module_shape::parse(&allocator, file, text, true)?;
@@ -145,11 +135,13 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
         read(name).into_iter().chain(from.map(|from| from.expression.span())).collect()
     };
     let span_lines = |span: Span| [lines.at(span.start), lines.at(span.end.saturating_sub(1))];
-    let mut uses: Vec<([u32; 2], Vec<Span>)> = Vec::new();
+    let mut uses: Vec<([u32; 2], Vec<Span>, Option<NodeId>)> = Vec::new();
     for node in nodes.iter() {
+        let mut called = None;
         let held = match node.kind() {
             AstKind::IdentifierReference(it) => {
                 let Some(symbol) = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()) else { continue };
+                called = parameter_of(&semantic, symbol);
                 let given = scoping.get_resolved_references(symbol).filter(|one| one.is_write()).map(|one| nodes.parent_node(one.node_id()).span());
                 std::iter::once(nodes.get_node(scoping.symbol_declaration(symbol)).span()).chain(given).collect()
             }
@@ -176,17 +168,19 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
         let destructured = matches!(node.kind(), AstKind::BindingProperty(_) | AstKind::AssignmentTargetPropertyIdentifier(_) | AstKind::AssignmentTargetPropertyProperty(_));
         let at = nodes.ancestors(node.id()).take_while(|one| destructured && !matches!(one.kind(), AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)))
             .find(|one| matches!(one.kind(), AstKind::VariableDeclarator(_) | AstKind::AssignmentExpression(_))).unwrap_or(node);
-        uses.push((span_lines(at.span()), held));
+        uses.push((span_lines(at.span()), held, called));
     }
     let mut taken = HashSet::new();
+    let mut asked = HashSet::new();
     let mut found: Vec<[u32; 2]> = Vec::new();
-    let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span]| {
-        found.extend(spans.iter().filter(|span| taken.insert(**span)).map(|span| span_lines(*span)));
+    let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span], called: Option<NodeId>| {
+        let given = called.filter(|one| asked.insert(*one)).map(|one| handed(&semantic, one)).unwrap_or_default();
+        found.extend(spans.iter().chain(&given).filter(|span| taken.insert(**span)).map(|span| span_lines(*span)));
     };
-    uses.iter().filter(|([from, to], _)| (*from..=*to).any(&wrote)).for_each(|(_, spans)| take(&mut found, spans));
+    uses.iter().filter(|([from, to], ..)| (*from..=*to).any(&wrote)).for_each(|(_, spans, called)| take(&mut found, spans, *called));
     let mut next = 0;
     while let Some(&[first, last]) = found.get(next) {
-        uses.iter().filter(|([from, _], _)| (first..=last).contains(from)).for_each(|(_, spans)| take(&mut found, spans));
+        uses.iter().filter(|([from, _], ..)| (first..=last).contains(from)).for_each(|(_, spans, called)| take(&mut found, spans, *called));
         next += 1;
     }
     Some(found)

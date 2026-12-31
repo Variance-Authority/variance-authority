@@ -8,10 +8,9 @@
 //! to the module that declares the value — which would be every test that ever
 //! loaded the file.
 //!
-//! A read is what the parser calls one: an `IdentifierReference`. Shadowing is
-//! not resolved, so a parameter of the same name counts as a read; that selects
-//! more, never less. A read the walk cannot place in a function is placed on the
-//! module:
+//! A read is what the parser calls one: an `IdentifierReference`, followed by
+//! scope, so a parameter of the same name is not a read. A read the walk
+//! cannot place in a function is placed on the module:
 //!
 //! - a read at top level that the module evaluates when it loads — an argument,
 //!   a condition, an initializer that calls — happened at load, so every test
@@ -52,8 +51,6 @@ enum Where {
 
 struct Read {
     name: String,
-    /// Where it is written, as an offset into the text.
-    start: u32,
     line: u32,
     at: Where,
     into: Option<String>,

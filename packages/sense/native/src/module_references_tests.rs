@@ -35,6 +35,25 @@ fn takes_the_name_the_scope_binds() {
 }
 
 #[test]
+fn follows_a_parameter_to_what_its_function_is_handed() {
+    for (declared, handed) in [
+        ("function run(cb) {\n  return cb();\n}", "run(mine)"),
+        ("const run = ({ cb }) => {\n  return cb();\n};", "run({ cb: mine })"),
+        ("const run = wrap((cb) => {\n  return cb();\n});", "run(mine)"),
+        ("const Run = ({ cb }) => {\n  return cb();\n};", "<Run cb={mine} />"),
+        ("class Run { constructor(cb) {\n  cb();\n} }", "new Run(mine)"),
+        ("const all = { run(cb) {\n  return cb();\n} };", "all.run(mine)"),
+    ] {
+        let text = format!("{declared}\nexport const same = () => {handed};\nconst apart = 2;\n");
+        let mut found = used_within("a.tsx", &text, |line| line == 2).unwrap();
+        found.sort_unstable();
+        assert!(found.contains(&[4, 4]), "{text}{found:?}");
+        assert!(!found.iter().any(|[_, last]| *last > 4), "{text}{found:?}");
+    }
+    assert!(within("[\n  mine,\n].map((cb) => {\n  return cb();\n});\n", 4).contains(&[1, 5]));
+}
+
+#[test]
 fn takes_every_member_where_this_is_read_without_a_name() {
     for read in ["this[\"b\"]()", "this[name]()", "(({ b }) => b())(this)"] {
         let text = format!("class One {{\n  a() {{ return {read}; }}\n  b() {{}}\n}}\nconst apart = 2;\n");
