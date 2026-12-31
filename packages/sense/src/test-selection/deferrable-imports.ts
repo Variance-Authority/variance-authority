@@ -64,7 +64,7 @@ export function deferrableImports(root: string, { records, relations, scope, lim
   const unread = new Map<string, string>();
   const read = new Map<string, FileReferences | undefined>();
   // bound: one page is held at a time, and the reading stops at the first import past `limit`
-  for (let from = 0, page = brings.page(from, PAGE); page.length > 0; from += PAGE, page = brings.page(from, PAGE)) {
+  for (let from = 0, page = brings.brought(from, PAGE); page.length > 0; from += PAGE, page = brings.brought(from, PAGE)) {
     for (const { importer: file, imported, lines, modules, files } of page) {
       if (scope?.has(file) === false) continue;
       if (!read.has(file)) read.set(file, importReferences(root, relations, file));

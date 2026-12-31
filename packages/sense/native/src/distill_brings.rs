@@ -41,7 +41,7 @@ impl DistillBrings {
     /// The imports from place `from` on.
     /// bound: at most `limit`
     #[napi(catch_unwind)]
-    pub fn page(&self, from: u32, limit: u32) -> Vec<DistillBrought> {
+    pub fn brought(&self, from: u32, limit: u32) -> Vec<DistillBrought> {
         self.rows.iter().skip(from as usize).take(limit as usize).map(|((importer, imported), ((lines, modules), files))| DistillBrought {
             importer: self.names[*importer as usize].clone(),
             imported: self.names[*imported as usize].clone(),

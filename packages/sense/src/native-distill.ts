@@ -128,7 +128,7 @@ export interface NativeDistillBrought {
 
 /** The static imports that alone bring something in, the most lines first, read a page at a time. */
 export interface NativeDistillBrings {
-  page(from: number, limit: number): NativeDistillBrought[];
+  brought(from: number, limit: number): NativeDistillBrought[];
 }
 
 export interface NativeDistillRecords {
