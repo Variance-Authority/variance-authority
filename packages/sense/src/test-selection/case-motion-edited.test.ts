@@ -80,4 +80,16 @@ describe('whether the change edited the function a moved region sits in', () => 
     expect(edits(base, now, one(2)).filter(([, , edited]) => edited)).toEqual([['function', 'Cart/add', true], ['branch', 'Cart/add', true]]);
     expect(edits(base, now, one(12)).filter(([, , edited]) => edited)).toEqual([['module', '', true]]);
   });
+
+  it('marks a branch outside every function by the top level it sits in', () => {
+    const topLevel = (tests: readonly number[]) => index([
+      { ...block('', 1, tests, 'module'), endLine: 20 },
+      { ...block('', 10, tests, 'branch'), path: 'entry/if', endLine: 12 },
+      block('add', 3, tests),
+    ]);
+    const one = (line: number) => [{ oldStart: line, oldCount: 1, newStart: line, newCount: 1 }];
+
+    expect(edits(topLevel([0]), topLevel([]), one(18))).toEqual([['module', '', true], ['function', 'add', false], ['branch', '', true]]);
+    expect(edits(topLevel([0]), topLevel([]), one(4))).toEqual([['module', '', false], ['function', 'add', true], ['branch', '', false]]);
+  });
 });

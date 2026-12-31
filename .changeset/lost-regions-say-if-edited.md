@@ -7,4 +7,4 @@
 
 A list of moved functions in `covering`, `coverage` and `review` names the first four and counts the rest, where past four it gave only a count, and it names a method apart from its class.
 
-`variance grow` marks as changed only the branches of the callback a change is in. Before, it marked those of every callback of the same name in the file.
+`variance grow` marks as changed only the branches of the callback a change is in. Before, it marked those of every callback of the same name in the file. A branch outside every function is marked when the change edited the top level.

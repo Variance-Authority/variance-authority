@@ -31,19 +31,21 @@ export function maybeTouchedRegions<Region extends Placed>(regions: readonly Reg
 }
 
 /**
- * `touched`, and the parts of each function in it: its branches, loops and the
- * like, which carry its name and stand on its lines. A function nested in it
- * carries another name, and its text did not change.
+ * `touched`, and the parts of each function and top level in it: the branches,
+ * loops and the like which carry its name and stand on its lines. Those of the
+ * top level carry none. A function nested in it carries another name, and its
+ * text did not change.
  */
 export function withParts<Region extends Placed>(regions: readonly Region[], touched: ReadonlySet<Region>): ReadonlySet<Region> {
-  const functions = new Map<string, Region[]>();
+  const owners = new Map<string, Region[]>();
   for (const region of touched) {
-    if (region.kind !== 'function') continue;
-    const named = functions.get(region.name);
-    if (named === undefined) functions.set(region.name, [region]);
+    if (region.kind !== 'function' && region.kind !== 'module') continue;
+    const name = region.kind === 'module' ? '' : region.name;
+    const named = owners.get(name);
+    if (named === undefined) owners.set(name, [region]);
     else named.push(region);
   }
-  return new Set(regions.filter((region) => touched.has(region) || (region.kind !== 'module' && (functions.get(region.name) ?? [])
+  return new Set(regions.filter((region) => touched.has(region) || (region.kind !== 'module' && (owners.get(region.name) ?? [])
     .some((one) => one.startLine <= region.startLine && region.endLine <= one.endLine))));
 }
 
