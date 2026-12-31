@@ -381,11 +381,13 @@ names no component for that reason; on a route React never loaded on, the
 warning says so. A route whose markup changed after its hydration commit
 carries a `hydration-changed-markup` warning that quotes the markup at that
 commit and the client's, and names the components that committed after
-hydrating. With `wiring: false` the collector reads no components, waits for
-nothing, and says nothing.
+hydrating. With `wiring: false` the collector does not wait for this, and says
+nothing.
 
-A route Vue renders is waited for in the same way while a script is still
-arriving.
+A route Vue renders is waited for while a script is still arriving, until Vue
+has mounted it, and carries no `react-root-absent` warning. Once either
+framework has mounted the route, a script that could bring the other is not
+waited for.
 
 Then it waits for every React Suspense boundary and every Vue `<Suspense>`
 under the selected roots to resolve real content rather than still be showing a

@@ -154,9 +154,18 @@ describe('a prop holding an object Vue marked', () => {
     expect(propsDigest({ open: ref(true, 1) })).not.toBe(propsDigest({ open: ref(false, 1) }));
   });
 
-  it('names an object that must not be observed, whatever it holds', () => {
-    const chart = (frames: number) => ({ __v_skip: true, frames });
-    expect(propsDigest({ chart: chart(1) })).toBe(propsDigest({ chart: chart(2) }));
-    expect(propsDigest({ chart: chart(1) })).not.toBe(propsDigest({ chart: { frames: 1 } }));
+  it('digests what the application marked raw as it digests any other object', () => {
+    const raw = (icon: string) => Object.defineProperty({ icon }, '__v_skip', { value: true });
+    expect(propsDigest({ of: raw('star') })).not.toBe(propsDigest({ of: raw('moon') }));
+    expect(propsDigest({ of: raw('star') })).toBe(propsDigest({ of: { icon: 'star' } }));
+  });
+
+  it('names a component instance, whatever application it reaches', () => {
+    const instance = (name: string, app: object) => ({ vnode: vnode({ name }, app), type: { name }, app });
+    const exposed = (name: string, app: object) => ({ __v_skip: true, $: instance(name, app), _: app });
+    for (const held of [instance, exposed]) {
+      expect(propsDigest({ on: held('Map', { a: 1 }) })).toBe(propsDigest({ on: held('Map', { a: 2 }) }));
+      expect(propsDigest({ on: held('Map', {}) })).not.toBe(propsDigest({ on: held('List', {}) }));
+    }
   });
 });

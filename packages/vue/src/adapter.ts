@@ -6,7 +6,7 @@ import { isHeldBy, placeOf, reaches, readVue, type Instance, type VuePage } from
 
 /** What the page agent holds that Vue is read with. */
 export interface VueAdapterOptions {
-  /** Where the file of each component met while reading is put, once. */
+  /** Where the file of each component met while reading is put, once. Left out, no file is reported. */
   readonly places?: VuePlace[];
 }
 

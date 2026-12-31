@@ -271,8 +271,10 @@ function shapeOf(value: unknown, seen: WeakSet<object>, budget: Budget): unknown
     if (host !== null) return host;
 
     const marked = object as VueMarked;
+    // `_value` is empty until a computed is first read. Reading `value` instead would run the application's code.
     if (marked.__v_isRef === true) return shapeOf(marked._value, seen, budget);
-    if (marked.__v_skip === true) return `\u0000vue:${vueName(marked)}`;
+    const type = vueTypeOf(marked);
+    if (type !== undefined) return `\u0000vue:${typeof type === 'string' ? type : vueComponentName(type)}`;
 
     const shape: Record<string, unknown> = {};
     for (const key of Object.keys(object).sort()) {
@@ -345,17 +347,30 @@ interface VueMarked {
   readonly __v_skip?: unknown;
   readonly _value?: unknown;
   readonly type?: unknown;
+  readonly vnode?: VueMarked | null;
+  /** On what a template ref to a component holds: the instance behind it, in every build. */
+  readonly $?: VueMarked;
 }
 
 /**
- * An object Vue says not to observe, named rather than walked.
- *
- * A vnode and an instance both reach the application, and through it every
- * element on the page. A vnode is named by its type, as a React element is.
+ * The type of a vnode or a component instance, which are named rather than
+ * walked: both reach the application, and through it every element on the page.
+ * `__v_skip` alone does not tell them, since `markRaw` writes it on the
+ * application's own values.
  */
-function vueName({ __v_isVNode, type }: VueMarked): string {
-  if (__v_isVNode !== true) return 'held';
-  if (typeof type === 'string') return type;
-  const { name, __name } = (type ?? {}) as { readonly name?: unknown; readonly __name?: unknown };
-  return [name, __name].find((it) => typeof it === 'string' && it !== '') as string | undefined ?? 'Anonymous';
+function vueTypeOf(marked: VueMarked): unknown {
+  if (marked.__v_isVNode === true) return marked.type ?? null;
+  const instance = (marked.__v_skip === true ? marked.$ : undefined) ?? marked;
+  return instance.vnode?.__v_isVNode === true ? (instance.type ?? null) : undefined;
+}
+
+/**
+ * The name of a Vue component, from its type. `Anonymous` when the build left
+ * none, as in a production build of a file with only a template.
+ */
+export function vueComponentName(type: unknown): string {
+  const { displayName, name, __name, __file } = (type ?? {}) as Readonly<Record<string, unknown>>;
+  const written = [displayName, name, __name].find((it) => typeof it === 'string' && it !== '');
+  const file = typeof __file === 'string' ? /([^\\/]+?)(?:\.\w+)?$/.exec(__file)?.[1] : undefined;
+  return (written as string | undefined) ?? file ?? 'Anonymous';
 }

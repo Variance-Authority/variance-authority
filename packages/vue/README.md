@@ -20,9 +20,10 @@ Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt)
 - whether a **`<Suspense>`** is still waiting, and which component it is in.
 
 [`@variance-authority/route-collector`](https://variance-authority.dev/reference/packages/route-collector)
-already uses it: give that package the URL of a Vue page and there is nothing
-here to install. Use this package directly when you build a page agent of your
-own on [`@variance-authority/dom`](https://variance-authority.dev/reference/packages/dom).
+already uses it, and is the only collector that does: give that package the URL
+of a Vue page and there is nothing here to install. Use this package directly
+when you build a page agent of your own on
+[`@variance-authority/dom`](https://variance-authority.dev/reference/packages/dom).
 
 ## Install
 

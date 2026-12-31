@@ -1,7 +1,7 @@
 // compass: variance-authority.stability.arrival
-import { arrivalReason, awaitArrival } from '@variance-authority/core/format';
+import { awaitArrival, suspenseReason } from '@variance-authority/core/format';
 import { applicationChain, authorName, nameOf } from './component.js';
-import { isHeldBy, reaches, readVue, type Boundary } from './vnode.js';
+import { isHeldBy, reaches, readVue } from './vnode.js';
 
 /** Wait until no `<Suspense>` the subject holds is waiting, and say what was found. ADR-0037. */
 export async function settle(root: Element, subjectId: string, timeoutMs?: number) {
@@ -20,25 +20,18 @@ export async function settle(root: Element, subjectId: string, timeoutMs?: numbe
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     },
   );
-  const refusal = arrivalReason({
+  const refusal = suspenseReason({
     subjectId,
-    kind: 'Suspense boundary',
     waitedMs,
-    loading: waiting.map(describeBoundary),
-    finished: !present
-      ? 'no Vue application was found under its root at all'
-      : held === 0
-        ? 'it holds no Suspense boundary at all'
-        : `all ${held} of its Suspense boundaries had resolved after ${Math.round(waitedMs)}ms`,
+    waiting: waiting.map(({ instance, author }) => {
+      const createdBy = authorName(author);
+      return {
+        owners: Array.from(applicationChain(instance), nameOf),
+        ...(createdBy === undefined ? {} : { createdBy }),
+      };
+    }),
+    held: present ? held : null,
+    tree: 'Vue application',
   });
   return { present, pending, refusal };
-}
-
-function describeBoundary({ instance, author }: Boundary): string {
-  const owners = Array.from(applicationChain(instance), nameOf);
-  const writer = authorName(author);
-  return (
-    (owners.length > 0 ? `<Suspense> inside ${owners.join(' ← ')}` : '<Suspense> at the root of the subject') +
-    (writer === undefined ? '' : `, written by ${writer}`)
-  );
 }

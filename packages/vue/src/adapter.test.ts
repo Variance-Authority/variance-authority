@@ -6,10 +6,12 @@ import {
   Suspense,
   Teleport,
   Transition,
+  TransitionGroup,
   createApp,
   defineAsyncComponent,
   defineComponent,
   h,
+  markRaw,
   nextTick,
   ref,
   render,
@@ -34,8 +36,8 @@ function container(): HTMLElement {
   return document.body.appendChild(document.createElement('div'));
 }
 
-function mount(component: Component, into: Element | ShadowRoot = container()): void {
-  createApp(component).mount(into as Element);
+function mount(component: Component, into: Element | ShadowRoot = container()): object {
+  return createApp(component).mount(into as Element);
 }
 
 const titled = (title: string): Element => document.querySelector(`[title="${title}"]`)!;
@@ -93,6 +95,22 @@ describe('the components of an element', () => {
     expect(read(document.querySelector('u')!)).toEqual({ owners: ['Fading'], by: 'Fading' });
   });
 
+  it('gives what Vue itself renders inside a slot to the component that wrote the slot', async () => {
+    const Lazy = defineAsyncComponent(async () => defineComponent({ name: 'Lazy', render: () => h('i') }));
+    mount(defineComponent({
+      name: 'App',
+      render: () => h(Card, null, {
+        default: () => [h(Lazy), h(TransitionGroup, { tag: 'ul' }, { default: () => [h('li', { key: 1 })] })],
+      }),
+    }));
+    await vi.waitFor(() => expect(document.querySelector('i')).not.toBeNull());
+
+    const { provenanceOf } = vueAdapter().readers({});
+    expect(provenanceOf(document.querySelector('ul')!)).toMatchObject({ createdBy: 'App', owners: [{ name: 'Card' }, { name: 'App' }] });
+    expect(provenanceOf(document.querySelector('i')!)?.owners.map(({ name, createdBy }) => [name, createdBy]))
+      .toEqual([['Lazy', 'App'], ['Card', 'App'], ['App', undefined]]);
+  });
+
   it('gives markup Vue did not create to the element that holds it', () => {
     mount(sfc({ __name: 'Raw', setup: () => () => h('p', { innerHTML: '<em><b>raw</b></em>' }) }));
     expect(read(document.querySelector('b')!)).toEqual({ owners: ['Raw'], by: 'Raw' });
@@ -118,7 +136,8 @@ describe('the components of an element', () => {
 describe('what a component was given', () => {
   const digest = (props: object, slot = 'a'): string => {
     const into = container();
-    render(h(Card, props, { default: () => slot }), into);
+    // Its props are not declared, and are kept off the element.
+    render(h(sfc({ ...Card, inheritAttrs: false }), props, { default: () => slot }), into);
     return vueAdapter().readers({}).provenanceOf(into.firstElementChild!)!.owners[0]!.propsDigest;
   };
 
@@ -128,6 +147,14 @@ describe('what a component was given', () => {
     expect(digest({ size: 2, class: 'a' })).not.toBe(held);
     expect(digest({ size: 1, class: 'b' })).not.toBe(held);
     expect(digest({ size: 1, class: 'a', onOpen: function open() {} })).not.toBe(held);
+  });
+
+  it('moves with what is inside a value marked raw, and not with the page a held component is on', () => {
+    expect(digest({ of: markRaw({ icon: 'star' }) })).not.toBe(digest({ of: markRaw({ icon: 'moon' }) }));
+
+    const on = (name: string) => mount(defineComponent({ name, render: () => h('i') }));
+    expect(digest({ on: on('Map') })).toBe(digest({ on: on('Map') }));
+    expect(digest({ on: on('Map') })).not.toBe(digest({ on: on('List') }));
   });
 
   it('does not move with what is addressed to Vue', () => {

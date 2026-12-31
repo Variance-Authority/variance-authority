@@ -1040,6 +1040,11 @@
     "count": 1
   },
   {
+    "idiom": "timer",
+    "at": "packages/dom/src/framework.test.ts",
+    "count": 1
+  },
+  {
     "idiom": "fresh-page",
     "at": "packages/isolator/src/loader.chromium.test.ts",
     "count": 2

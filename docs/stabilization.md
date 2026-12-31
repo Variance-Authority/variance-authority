@@ -906,16 +906,16 @@ boundary renders its error instead of the shell waiting on it. Or move the read
 under a `<Suspense>` boundary, whose fallback the next section's wait handles.
 `loading` and `suspenseTimeoutMs` do not apply here: they decide what a
 fallback means, and a root that has not committed has no boundary React has
-finished reading. The one setting that skips this wait is `wiring: false`,
-which reads no components either.
+finished reading. The one setting that skips this wait is `wiring: false`.
 
 A route where no root is found is collected, not refused, with a
 `react-root-absent` `warn` diagnostic on that subject, which the report
 carries. No component could have been read there: either React does not render
 it, or its client never created a root, and the warning says which, and is how
 you tell that apart from a node no component rendered. When React renders none
-of your routes, set `wiring: false`: the collector then reads no components,
-waits for nothing and says nothing.
+of your routes, set `wiring: false`: the collector then skips this wait and
+says nothing. A route Vue has mounted carries no such warning, and needs no
+setting.
 
 A route that hydrates is read twice: its markup as React's hydration commit
 found it, copied in that commit, and again once React has nothing left to do.
@@ -979,8 +979,8 @@ things a person can do:
 1 Suspense boundary(s) had not resolved after 5000ms — <Suspense> inside
 Stalled ← StalledFeed, written by StalledFeed. This is a flake source: the
 same subject records a fallback on a slow run and its content on a fast one,
-and nobody wrote that difference. Fix what the boundary is waiting for, or
-declare this subject as a loading-state capture to record the fallback
+and nobody wrote that difference. Fix what the Suspense boundary is waiting
+for, or declare this subject as a loading-state capture to record the fallback
 deliberately.
 ```
 

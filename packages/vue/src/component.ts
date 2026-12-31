@@ -1,5 +1,5 @@
 // compass: variance-authority.normalization.provenance
-import { propsDigest, type OwnerFrame } from '@variance-authority/core/format';
+import { propsDigest, vueComponentName, type OwnerFrame } from '@variance-authority/core/format';
 import type { Instance } from './vnode.js';
 
 /** A component and the file its compiler wrote on it. */
@@ -13,19 +13,14 @@ export interface VuePlace {
 interface ComponentType {
   readonly name?: unknown;
   readonly displayName?: unknown;
-  /** From the file name, by the compiler, for `<script setup>`. */
-  readonly __name?: unknown;
   /** In development builds only. */
   readonly __file?: unknown;
   readonly __isKeepAlive?: unknown;
   readonly __asyncLoader?: unknown;
 }
 
-/** `Anonymous` when the build left no name, as in a production build of a file with only a template. */
 export function nameOf({ type }: Instance): string {
-  const { name, displayName, __name } = type as ComponentType;
-  const written = [displayName, name, __name].find((it) => typeof it === 'string' && it !== '');
-  return (written as string | undefined) ?? fileOf(type)?.match(/([^\\/]+?)(?:\.\w+)?$/)?.[1] ?? 'Anonymous';
+  return vueComponentName(type);
 }
 
 /**
@@ -42,9 +37,13 @@ export function* applicationChain(instance: Instance | null): Iterable<Instance>
   for (let at = instance; at !== null; at = at.parent) if (!isBuiltIn(at.type)) yield at;
 }
 
-/** The component that wrote something created while `author` was rendering. */
+/**
+ * The component that wrote something created while `author` was rendering. What
+ * Vue itself rendered goes to whoever wrote Vue's component there, which inside
+ * a slot is not the component around it.
+ */
 export function authorName(author: Instance | null): string | undefined {
-  for (const instance of applicationChain(author)) return nameOf(instance);
+  for (let at = author; at !== null; at = at.vnode.ctx) if (!isBuiltIn(at.type)) return nameOf(at);
   return undefined;
 }
 
