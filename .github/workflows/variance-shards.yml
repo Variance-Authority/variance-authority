@@ -89,7 +89,7 @@ jobs:
     # the merge refuses them naming both files (ADR-0011). A matrix that varied
     # the image would produce reports that cannot be added up.
     container:
-      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
+      image: ghcr.io/variance-authority/ci:d4057c59d754ae52c3a0095f8189bc49386232f4
       options: --ipc=host
 
     steps:
