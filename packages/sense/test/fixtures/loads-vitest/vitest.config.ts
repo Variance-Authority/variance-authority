@@ -21,5 +21,6 @@ export default withTestSelection(
   {
     coverageFile,
     include: (file) => file.startsWith(source),
+    mode: process.env['LOADS_MODE'] === 'entries' ? 'entries' : 'presence',
   },
 );

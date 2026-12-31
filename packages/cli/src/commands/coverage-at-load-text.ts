@@ -50,7 +50,7 @@ function lists({ uses, setup }: LoadUses) {
 }
 
 function row(use: LoadUse): readonly [string, string, string, string, string] {
-  return [`${use.file}:${use.line}`, grouped(use.testFiles), DID[use.kind], use.name, use.from ?? ''];
+  return [`${use.file}:${use.line}`, grouped(use.testFiles), use.conditional === true ? `maybe ${DID[use.kind]}` : DID[use.kind], use.name, use.from ?? ''];
 }
 
 function tally(uses: readonly LoadUse[]): string {
@@ -62,7 +62,9 @@ function more(uses: readonly LoadUse[]): string {
   return `${grouped(uses.length - NAMED_USES)} more: \`--format json\``;
 }
 
-function unreadLines({ unread }: LoadUses): readonly string[] {
-  if (unread.length === 0) return [];
-  return [`not read, so what they run as they load is not known: ${unread.slice(0, 3).map(({ file, why }) => `${file} (${why})`).join(', ')}${unread.length > 3 ? ` and ${grouped(unread.length - 3)} more: \`--format json\`` : ''}`];
+function unreadLines({ unread, unplaced }: LoadUses): readonly string[] {
+  return [
+    ...(unplaced.length === 0 ? [] : [`not on the import graph, so what they import may stand in the wrong list: ${unplaced.slice(0, 3).join(', ')}${unplaced.length > 3 ? ` and ${grouped(unplaced.length - 3)} more: \`--format json\`` : ''}`]),
+    ...(unread.length === 0 ? [] : [`not read, so what they run as they load is not known: ${unread.slice(0, 3).map(({ file, why }) => `${file} (${why})`).join(', ')}${unread.length > 3 ? ` and ${grouped(unread.length - 3)} more: \`--format json\`` : ''}`]),
+  ];
 }

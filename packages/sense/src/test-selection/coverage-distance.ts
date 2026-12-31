@@ -63,7 +63,11 @@ export function testHops(indexes: readonly ExecutionIndex[], options: DistanceOp
       }
     }
   }
+  return hopsOver(entered, options);
+}
 
+/** Walk from each file of `entered` over the modules it is given with. */
+export function hopsOver(entered: ReadonlyMap<string, ReadonlySet<string>>, options: DistanceOptions): TestHops {
   const hops = new Map<string, ReadonlyMap<string, number>>();
   const unplaced: string[] = [];
   for (const [file, modules] of entered) {

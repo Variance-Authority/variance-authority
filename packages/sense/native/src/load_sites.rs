@@ -29,18 +29,20 @@ use oxc_semantic::{AstNodes, Scoping};
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
-use variance_sense_instrument::native::{symbol_of, LeftOut};
+use variance_sense_instrument::native::{symbol_of, Block, Kind, LeftOut};
 
 use crate::block_owner::innermost_block;
+use crate::loads::{constant, Requires};
 use crate::module_shape::Lines;
-use crate::region_effects::{addresses, global_of, parsed};
+use crate::region_effects::{addresses, parsed};
 
 /// One use that loading its module evaluates.
 #[napi(object)]
 #[derive(Debug, PartialEq, Eq)]
 pub struct LoadSite {
-    /// `name\0path\0n` of the innermost region around it: the address the record carries that region by.
-    pub address: String,
+    /// `name\0path\0n` of each region around it, the innermost first, up to its function or the module: the
+    /// addresses a record carries them by. A record that cuts functions alone holds only the last.
+    pub regions: Vec<String>,
     /// The name used, as it is written: `freezeClockAt`, `z.object`; `(function)` for a function called where it is written.
     pub name: String,
     /// The line it starts on, from 1.
@@ -49,6 +51,8 @@ pub struct LoadSite {
     pub kind: String,
     /// The specifier the name is imported by, or that made the value it is a member of; none for this module's own.
     pub from: Option<String>,
+    /// An operand, a branch or a default holds it that the expression around it may pass over, which no region tells.
+    pub conditional: bool,
 }
 
 /// Each use `source` evaluates as it loads, in the order it is written; `null` when it does not parse.
@@ -61,7 +65,8 @@ pub fn load_sites(source: String, file: String) -> Option<Vec<LoadSite>> {
 pub(crate) fn sites_of(source: &str, file: &str) -> Option<Vec<LoadSite>> {
     parsed(source, file, |blocks, program, semantic, at16| {
         let mut visit = Loading {
-            scoping: semantic.scoping(), nodes: semantic.nodes(), left: LeftOut::read(program), deferred: false, handing: false, found: Vec::new(),
+            scoping: semantic.scoping(), nodes: semantic.nodes(), requires: Requires::of(program, semantic.scoping()), left: LeftOut::read(program),
+            deferred: false, handing: false, conditional: false, found: Vec::new(),
         };
         visit.visit_program(program);
         visit.found.sort_by_key(|one| one.at);
@@ -69,11 +74,20 @@ pub(crate) fn sites_of(source: &str, file: &str) -> Option<Vec<LoadSite>> {
         visit
             .found
             .into_iter()
-            .filter_map(|Found { at, name, kind, from }| {
-                let address = addresses.get(innermost_block(blocks, at16(at))? as usize)?.clone();
-                Some(LoadSite { address, name, line: lines.at(at), kind: kind.to_owned(), from })
+            .filter_map(|Found { at, name, kind, from, conditional }| {
+                let innermost = innermost_block(blocks, at16(at))?;
+                let regions = around(blocks, innermost).filter_map(|region| addresses.get(region as usize).cloned()).collect();
+                Some(LoadSite { regions, conditional, name, line: lines.at(at), kind: kind.to_owned(), from })
             })
             .collect()
+    })
+}
+
+/// `region` and each region around it, up to its function or the module.
+fn around(blocks: &[Block], region: u32) -> impl Iterator<Item = u32> + '_ {
+    std::iter::successors(Some(region), |&at| match blocks[at as usize].kind {
+        Kind::Function => None,
+        _ => blocks[at as usize].owner,
     })
 }
 
@@ -82,7 +96,19 @@ struct Found {
     name: String,
     kind: &'static str,
     from: Option<String>,
+    conditional: bool,
 }
+
+/// The methods that only read an array, a string, a function or an object. Their names are common, and the text does
+/// not tell a value's own from the language's. One that changes its array, or runs its function, is named.
+const READS: &[&str] = &[
+    "at", "bind", "charAt", "charCodeAt", "codePointAt", "concat", "endsWith", "entries", "every", "filter", "find", "findIndex", "findLast",
+    "findLastIndex", "flat", "flatMap", "forEach", "hasOwnProperty", "includes", "indexOf", "isPrototypeOf", "isWellFormed", "join", "keys",
+    "lastIndexOf", "localeCompare", "map", "match", "matchAll", "normalize", "padEnd", "padStart", "propertyIsEnumerable", "reduce",
+    "reduceRight", "repeat", "replace", "replaceAll", "search", "slice", "some", "split", "startsWith", "substring", "toFixed",
+    "toLocaleLowerCase", "toLocaleString", "toLocaleUpperCase", "toLowerCase", "toReversed", "toSorted", "toSpliced", "toString",
+    "toUpperCase", "toWellFormed", "trim", "trimEnd", "trimStart", "valueOf", "values", "with",
+];
 
 /// Where the code a name leads to is written.
 enum Origin {
@@ -93,51 +119,90 @@ enum Origin {
 struct Loading<'s, 'a> {
     scoping: &'s Scoping,
     nodes: &'s AstNodes<'a>,
+    requires: Requires,
     /// What an author's comment leaves out has no region a record could hold.
     left: LeftOut,
     /// Inside code that waits for a call of its own.
     deferred: bool,
     /// Inside what a call is handed, outside any function handed with it.
     handing: bool,
+    /// Inside what the expression around it may pass over.
+    conditional: bool,
     found: Vec<Found>,
 }
 
-/// The specifier `require('<specifier>')` names.
-fn required(scoping: &Scoping, call: &CallExpression) -> Option<String> {
-    match (global_of(scoping, &call.callee)?, call.arguments.first()?) {
-        ("require", Argument::StringLiteral(it)) => it.value.as_str().map(str::to_owned),
-        _ => None,
-    }
-}
-
-/// The name `expression` writes, as far as it is one: `a.b.c`, and `a` of `a[key]`.
-fn written(expression: &Expression) -> Option<String> {
+/// Whether a call or a member is passed over when what it is made on is nullish: `a?.b()`, `a?.()`.
+fn passed_over(expression: &Expression) -> bool {
     match expression.get_inner_expression() {
-        Expression::Identifier(it) => Some(it.name.to_string()),
-        Expression::StaticMemberExpression(it) => match it.object.get_inner_expression() {
-            Expression::ComputedMemberExpression(_) => written(&it.object),
-            object => written(object).map(|object| format!("{object}.{}", it.property.name)),
-        },
-        Expression::ComputedMemberExpression(it) => written(&it.object),
-        Expression::PrivateFieldExpression(it) => written(&it.object),
-        Expression::CallExpression(it) => match it.arguments.first() {
-            Some(Argument::StringLiteral(specifier)) if it.callee.is_specific_id("require") => specifier.value.as_str().map(|specifier| format!("require('{specifier}')")),
-            _ => None,
-        },
-        _ => None,
+        Expression::CallExpression(it) => it.optional || passed_over(&it.callee),
+        inner => inner.as_member_expression().is_some_and(|it| it.optional() || passed_over(it.object())),
     }
 }
 
 impl Loading<'_, '_> {
+    /// The specifier of the module `call` loads.
+    fn required<'e>(&self, call: &'e CallExpression) -> Option<&'e str> {
+        self.requires.load(&call.callee)?;
+        constant(call.arguments.first()?.as_expression()?)
+    }
+
+    /// The name `expression` writes, as far as it is one: `a.b.c`, and `a` of `a[key]`.
+    fn written(&self, expression: &Expression) -> Option<String> {
+        match expression.get_inner_expression() {
+            Expression::Identifier(it) => Some(it.name.to_string()),
+            Expression::StaticMemberExpression(it) => match it.object.get_inner_expression() {
+                Expression::ComputedMemberExpression(_) => self.written(&it.object),
+                object => self.written(object).map(|object| format!("{object}.{}", it.property.name)),
+            },
+            Expression::ComputedMemberExpression(it) => self.written(&it.object),
+            Expression::PrivateFieldExpression(it) => self.written(&it.object),
+            Expression::CallExpression(it) => self.required(it).map(|specifier| format!("require('{specifier}')")),
+            Expression::AwaitExpression(it) => self.written(&it.argument),
+            Expression::ImportExpression(it) => constant(&it.source).map(|specifier| format!("import('{specifier}')")),
+            _ => None,
+        }
+    }
+
+    /// Whether `expression` is a whole module, whose members are what it exports.
+    fn module(&self, expression: &Expression) -> bool {
+        match expression.get_inner_expression() {
+            Expression::CallExpression(it) => self.required(it).is_some(),
+            Expression::AwaitExpression(it) => self.module(&it.argument),
+            Expression::ImportExpression(_) => true,
+            Expression::Identifier(it) => symbol_of(self.scoping, it).is_some_and(|symbol| match self.nodes.kind(self.scoping.symbol_declaration(symbol)) {
+                AstKind::ImportNamespaceSpecifier(_) | AstKind::ImportDefaultSpecifier(_) | AstKind::TSImportEqualsDeclaration(_) => true,
+                AstKind::VariableDeclarator(it) => {
+                    // A name initialised through itself is another name, never a load.
+                    it.id.is_binding_identifier() && it.init.as_ref().is_some_and(|init| !init.get_inner_expression().is_identifier_reference() && self.module(init))
+                }
+                _ => false,
+            }),
+            _ => false,
+        }
+    }
+
+    /// Whether a call of `callee` only reads the value it is a method of.
+    fn reads(&self, callee: &Expression) -> bool {
+        matches!(callee, Expression::StaticMemberExpression(it) if READS.contains(&it.property.name.as_str()) && !self.module(&it.object))
+    }
+
+    /// Visits what the expression around it may pass over.
+    fn perhaps(&mut self, walk: impl FnOnce(&mut Self)) {
+        let conditional = std::mem::replace(&mut self.conditional, true);
+        walk(self);
+        self.conditional = conditional;
+    }
+
     /// Where the code behind `expression` is written, when its root is a name this module binds; `None` for a
     /// global, a literal of data, or a name whose value the text does not tell.
     fn origin(&self, expression: &Expression, seen: &mut Vec<SymbolId>) -> Option<Origin> {
         match expression.get_inner_expression() {
             Expression::Identifier(it) => self.bound(symbol_of(self.scoping, it)?, seen),
-            Expression::CallExpression(it) => match required(self.scoping, it) {
-                Some(from) => Some(Origin::Imported(from)),
+            Expression::CallExpression(it) => match self.required(it) {
+                Some(from) => Some(Origin::Imported(from.to_owned())),
                 None => self.origin(&it.callee, seen),
             },
+            Expression::ImportExpression(it) => constant(&it.source).map(|from| Origin::Imported(from.to_owned())),
             Expression::NewExpression(it) => self.origin(&it.callee, seen),
             Expression::AwaitExpression(it) => self.origin(&it.argument, seen),
             Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) | Expression::ClassExpression(_) | Expression::ObjectExpression(_) => Some(Origin::Here),
@@ -153,7 +218,11 @@ impl Loading<'_, '_> {
         seen.push(symbol);
         let declared = self.scoping.symbol_declaration(symbol);
         if self.scoping.symbol_flags(symbol).contains(SymbolFlags::Import) {
-            return self.nodes.ancestor_kinds(declared).find_map(|kind| match kind {
+            return std::iter::once(self.nodes.kind(declared)).chain(self.nodes.ancestor_kinds(declared)).find_map(|kind| match kind {
+                AstKind::TSImportEqualsDeclaration(it) => match &it.module_reference {
+                    TSModuleReference::ExternalModuleReference(it) => it.expression.value.as_str().map(|from| Origin::Imported(from.to_owned())),
+                    _ => None,
+                },
                 AstKind::ImportDeclaration(it) => it.source.value.as_str().map(|from| Origin::Imported(from.to_owned())),
                 _ => None,
             });
@@ -172,7 +241,8 @@ impl Loading<'_, '_> {
         let (name, origin) = match callee.get_inner_expression() {
             Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_) => ("(function)".to_owned(), Some(Origin::Here)),
             Expression::ClassExpression(_) => ("(class)".to_owned(), Some(Origin::Here)),
-            inner => match written(inner) {
+            inner if kind == "call" && self.reads(inner) => return,
+            inner => match self.written(inner) {
                 Some(name) => (name, self.origin(inner, &mut Vec::new())),
                 None => return,
             },
@@ -182,7 +252,7 @@ impl Loading<'_, '_> {
             Origin::Here => None,
             Origin::Imported(from) => Some(from),
         };
-        self.found.push(Found { at, name, kind, from });
+        self.found.push(Found { at, name, kind, from, conditional: self.conditional });
     }
 
     /// What a call is handed: a function in it may be called before the module is loaded.
@@ -208,11 +278,12 @@ impl Loading<'_, '_> {
 
     /// A function's own code: it waits for a call unless one is at hand.
     fn body(&mut self, waits: bool, walk: impl FnOnce(&mut Self)) {
-        let (deferred, handing) = (self.deferred, self.handing);
+        let (deferred, handing, conditional) = (self.deferred, self.handing, self.conditional);
         self.deferred = deferred || waits || !handing;
-        self.handing = false;
+        // Its own region says whether it was called.
+        (self.handing, self.conditional) = (false, false);
         walk(self);
-        (self.deferred, self.handing) = (deferred, handing);
+        (self.deferred, self.handing, self.conditional) = (deferred, handing, conditional);
     }
 }
 
@@ -257,11 +328,49 @@ impl<'a> Visit<'a> for Loading<'_, 'a> {
     }
 
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
-        if required(self.scoping, it).is_none() {
+        let conditional = self.conditional;
+        self.conditional = conditional || it.optional || passed_over(&it.callee);
+        if self.requires.load(&it.callee).is_none() {
             self.site(&it.callee, it.span.start, "call");
         }
-        self.called(&it.callee);
         self.handed(&it.arguments);
+        self.conditional = conditional;
+        self.called(&it.callee);
+    }
+
+    fn visit_logical_expression(&mut self, it: &LogicalExpression<'a>) {
+        self.visit_expression(&it.left);
+        self.perhaps(|this| this.visit_expression(&it.right));
+    }
+
+    fn visit_conditional_expression(&mut self, it: &ConditionalExpression<'a>) {
+        self.visit_expression(&it.test);
+        self.perhaps(|this| {
+            this.visit_expression(&it.consequent);
+            this.visit_expression(&it.alternate);
+        });
+    }
+
+    fn visit_assignment_expression(&mut self, it: &AssignmentExpression<'a>) {
+        self.visit_assignment_target(&it.left);
+        if it.operator.is_logical() {
+            self.perhaps(|this| this.visit_expression(&it.right));
+        } else {
+            self.visit_expression(&it.right);
+        }
+    }
+
+    fn visit_assignment_pattern(&mut self, it: &AssignmentPattern<'a>) {
+        self.visit_binding_pattern(&it.left);
+        self.perhaps(|this| this.visit_expression(&it.right));
+    }
+
+    fn visit_method_definition(&mut self, it: &MethodDefinition<'a>) {
+        // The class is made with its parameters' decorators; the rest of the function waits for a call.
+        for parameter in &it.value.params.items {
+            self.visit_decorators(&parameter.decorators);
+        }
+        walk::walk_method_definition(self, it);
     }
 
     fn visit_new_expression(&mut self, it: &NewExpression<'a>) {

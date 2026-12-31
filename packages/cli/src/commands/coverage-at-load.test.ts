@@ -18,6 +18,11 @@ export const NOW = freeze(1);
 export const later = () => freeze(2);
 `;
 
+const SETUP = `import { freeze } from './freeze';
+
+freeze(0) && freeze(3);
+`;
+
 async function ask(argv: readonly string[]) {
   let out = '';
   let err = '';
@@ -39,19 +44,23 @@ beforeAll(async () => {
   await mkdir(join(root, 'src'));
   await writeFile(join(root, 'src/clock.ts'), CLOCK);
   await writeFile(join(root, 'src/freeze.ts'), 'export const freeze = (at: number) => at;\n');
+  await writeFile(join(root, 'src/setup.ts'), SETUP);
   const at = testCoverageFile(root, { suite: 'unit' });
   await mkdir(dirname(at), { recursive: true });
   const tests = ['src/a.test.ts', 'src/b.test.ts'];
   await writeTestCoverage(at, {
     version: 3,
     instrumentation: 'fixture-instrumentation',
-    tests: tests.map((file) => ({ file, complete: true, preconditions: [] })),
+    tests: tests.map((file) => ({ file, complete: true, preconditions: [{ name: 'src/setup.ts', digest: digestString(SETUP) }] })),
     modules: [{
       file: 'src/clock.ts', sourceDigest: digestString(CLOCK), instrumented: true,
       blocks: [
         { ordinal: 0, kind: 'module', digest: digestString('module'), name: '', path: 'module', startLine: 1, endLine: 4, source: true, testFiles: tests, loadedBy: tests },
         { ordinal: 1, kind: 'function', digest: digestString('later'), name: 'later', path: 'entry', startLine: 4, endLine: 4, source: true, testFiles: ['src/a.test.ts'], loadedBy: [] },
       ],
+    }, {
+      file: 'src/setup.ts', sourceDigest: digestString(SETUP), instrumented: true,
+      blocks: [{ ordinal: 0, kind: 'module', digest: digestString('setup'), name: '', path: 'module', startLine: 1, endLine: 3, source: true, testFiles: tests, loadedBy: tests }],
     }],
   }, {
     index: encodeExecutionIndex({
@@ -81,11 +90,19 @@ describe('coverage --at-load', () => {
     expect(answer.out).toMatch(/src\/clock\.ts:3\s+2\s+called\s+freeze\s+\.\/freeze/u);
   });
 
+  it('lists what the setup file ran apart, and says which use may not have run', async () => {
+    const answer = await ask(['coverage', '--root', root, '--at-load']);
+
+    expect(answer.out).toContain('run as the setup loads: 2 in 1 file\n');
+    expect(answer.out).toMatch(/src\/setup\.ts:3\s+2\s+called\s+freeze/u);
+    expect(answer.out).toMatch(/src\/setup\.ts:3\s+2\s+maybe called\s+freeze/u);
+  });
+
   it('gives every use to a program', async () => {
     const answer = await ask(['coverage', '--root', root, '--at-load', '--format', 'json']);
 
     expect(JSON.parse(answer.out)).toMatchObject({
-      atLoad: { uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }], setup: [], unread: [] },
+      atLoad: { uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }], setup: [], unread: [], unplaced: [] },
     });
   });
 
@@ -107,7 +124,7 @@ describe('the at-load lists', () => {
   const use = (at: number, extra: Partial<LoadUse> = {}): LoadUse => ({ file: 'src/a.ts', line: at, name: 'make', kind: 'new', testFiles: 1, ...extra });
 
   it('names twenty uses and counts the rest', () => {
-    const loads = { uses: Array.from({ length: 23 }, (_, at) => use(at + 1)), setup: [], unread: [] };
+    const loads = { uses: Array.from({ length: 23 }, (_, at) => use(at + 1)), setup: [], unread: [], unplaced: [] };
 
     expect(atLoadLines(loads).filter((line) => line.includes('constructed'))).toHaveLength(20);
     expect(atLoadLines(loads).at(-1)).toBe('  3 more: `--format json`');
@@ -115,7 +132,7 @@ describe('the at-load lists', () => {
   });
 
   it('lists the setup apart, and names what it could not read', () => {
-    const loads = { uses: [], setup: [use(3)], unread: [{ file: 'src/b.ts', why: 'it does not parse' }] };
+    const loads = { uses: [], setup: [use(3)], unread: [{ file: 'src/b.ts', why: 'it does not parse' }], unplaced: [] };
 
     expect(atLoadLines(loads)[0]).toBe('run as the setup loads: 1 in 1 file');
     expect(atLoadLines(loads).at(-1)).toBe('not read, so what they run as they load is not known: src/b.ts (it does not parse)');
@@ -123,7 +140,7 @@ describe('the at-load lists', () => {
 
   it('says so when nothing ran', () => {
     const nothing = 'no recorded module called, constructed or extended anything of the project or its packages as it loaded';
-    const loads = { uses: [], setup: [], unread: [] };
+    const loads = { uses: [], setup: [], unread: [], unplaced: [] };
 
     expect(atLoadLines(loads)).toEqual([nothing]);
     expect(atLoadMarkdown(loads)).toContain(nothing);

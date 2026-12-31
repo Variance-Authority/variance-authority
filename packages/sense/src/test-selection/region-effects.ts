@@ -44,13 +44,15 @@ export interface NativeRegionEffects {
 
 /** One use a module's text evaluates as it loads. */
 export interface LoadSite {
-  /** The address of the innermost region around it, as the record carries it. */
-  readonly address: string;
+  /** The address, as a record carries it, of each region around it: the innermost first, its function or the module last. */
+  readonly regions: readonly string[];
   readonly name: string;
   readonly line: number;
   readonly kind: 'call' | 'new' | 'extends';
   /** The specifier the name came from; absent for the module's own. */
   readonly from?: string;
+  /** An operand, a branch or a default holds it that the expression around it may pass over. */
+  readonly conditional: boolean;
 }
 
 /** What `variance-disable` and `variance-enable` comments leave out of one module, and the comments that were not followed. */

@@ -13,24 +13,30 @@ const execute = promisify(execFile);
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const fixture = resolve(repository, 'packages/sense/test/fixtures/loads-vitest');
 const at = (path: string): string => `${relative(repository, fixture)}/${path}`;
-const said = (use: LoadUse) => [use.file.slice(at('').length), use.line, use.kind, use.name, use.from, use.testFiles];
+const said = (use: LoadUse) => [use.file.slice(at('').length), use.line, `${use.conditional === true ? 'maybe ' : ''}${use.kind}`, use.name, use.from, use.testFiles];
 
 describe('what a recorded run used as its modules loaded', () => {
   let directory: string;
   let loads: LoadUses;
-  let ask: (scope?: ReadonlySet<string>) => LoadUses;
+  let ask: (scope?: ReadonlySet<string>, mode?: 'entries') => Promise<LoadUses>;
 
   beforeAll(async () => {
     directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-loads-'));
-    const snapshot = resolve(directory, 'coverage.bin');
-    await execute(
-      process.execPath,
-      [resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(fixture, 'vitest.config.ts')],
-      { cwd: fixture, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: snapshot, VARIANCE_AUTHORITY_CACHE: directory } },
-    );
     const relations = relationsOfFiles(await scanRelations({ root: repository, dirs: [relative(repository, fixture)] }));
-    ask = (scope) => loadUses(repository, { records: [{ snapshot }], harness: [at('src/setup.ts')], relations, ...(scope === undefined ? {} : { scope }) });
-    loads = ask();
+    const record = async (mode: string) => {
+      const snapshot = resolve(directory, mode, 'coverage.bin');
+      await execute(
+        process.execPath,
+        [resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(fixture, 'vitest.config.ts')],
+        { cwd: fixture, env: { ...process.env, LOADS_MODE: mode, VARIANCE_AUTHORITY_COVERAGE: snapshot, VARIANCE_AUTHORITY_CACHE: resolve(directory, mode) } },
+      );
+      return snapshot;
+    };
+    const presence = await record('presence');
+    ask = async (scope, mode) => loadUses(repository, {
+      records: [{ snapshot: mode === undefined ? presence : await record(mode) }], harness: [at('src/setup.ts')], relations, ...(scope === undefined ? {} : { scope }),
+    });
+    loads = await ask();
   });
 
   afterAll(() => rm(directory, { recursive: true, force: true }));
@@ -42,6 +48,10 @@ describe('what a recorded run used as its modules loaded', () => {
       ['src/cart.ts', 8, 'extends', 'Clock', './clock', 2],
       ['src/cart.ts', 9, 'call', 'freeze', './clock', 2],
       ['src/cart.ts', 19, 'call', 'register', undefined, 2],
+      ['src/flags.ts', 3, 'call', 'freeze', './clock', 1],
+      ['src/flags.ts', 4, 'call', 'freeze', './clock', 1],
+      ['src/flags.ts', 9, 'call', 'freeze', './clock', 1],
+      ['src/flags.ts', 9, 'maybe call', 'freeze', './clock', 1],
     ]);
     expect(loads.unread).toEqual([]);
   });
@@ -50,7 +60,17 @@ describe('what a recorded run used as its modules loaded', () => {
     expect(loads.setup.map(said)).toEqual([['src/setup.ts', 3, 'call', 'polyfill', './polyfill', 2]]);
   });
 
-  it('names only the files in scope', () => {
-    expect(ask(new Set([at('src/clock.ts')]))).toEqual({ uses: [], setup: [], unread: [] });
+  it('names only the files in scope', async () => {
+    expect(await ask(new Set([at('src/clock.ts')]))).toEqual({ uses: [], setup: [], unread: [], unplaced: [] });
+  });
+
+  it('says a use may have run where the record holds the module and none of its branches', async () => {
+    expect((await ask(new Set([at('src/flags.ts')]), 'entries')).uses.map(said)).toEqual([
+      ['src/flags.ts', 3, 'call', 'freeze', './clock', 1],
+      ['src/flags.ts', 4, 'maybe call', 'freeze', './clock', 1],
+      ['src/flags.ts', 6, 'maybe call', 'freeze', './clock', 1],
+      ['src/flags.ts', 9, 'maybe call', 'freeze', './clock', 1],
+      ['src/flags.ts', 9, 'maybe call', 'freeze', './clock', 1],
+    ]);
   });
 });
