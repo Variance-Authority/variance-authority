@@ -4,6 +4,7 @@ import type { RunOver, SuiteChange, SuiteCount } from '@variance-authority/sense
 import { code } from './comment-text.js';
 import type { CoverageSource } from './coverage-source.js';
 import type { Coverage, CoverageSuite } from './coverage.js';
+import { listed, many } from './prose-counts.js';
 
 /** One part of a suite's change: its regions, whether it adds to the count or takes from it, and what it says. */
 interface Part {
@@ -184,4 +185,25 @@ export function table(rows: readonly (readonly string[])[]): readonly string[] {
   const widths: number[] = [];
   for (const row of rows) row.forEach((cell, at) => (widths[at] = Math.max(widths[at] ?? 0, cell.length)));
   return rows.map((row) => row.map((cell, at) => cell.padEnd(widths[at]!)).join('  ').trimEnd());
+}
+
+/** How many rows a list has, and in how many files: `95 in 67 files`. */
+export function inFiles(rows: readonly { readonly file: string }[]): string {
+  return `${grouped(rows.length)} in ${many(new Set(rows.map((row) => row.file)).size, 'file', grouped)}`;
+}
+
+/** The line under a list that names the first `named` of `rows`. */
+export function moreInJson(rows: readonly unknown[], named: number): string {
+  return `${grouped(rows.length - named)} more: \`--format json\``;
+}
+
+/** The files that were not read, each with why, and `what` of theirs is therefore not known; no line when every file was read. */
+export function notRead(unread: readonly { readonly file: string; readonly why: string }[], what: string): readonly string[] {
+  if (unread.length === 0) return [];
+  return [`not read, so ${what} is not known: ${listed(unread.map(({ file, why }) => `${file} (${why})`))}${unread.length > 3 ? ': `--format json`' : ''}`];
+}
+
+/** A name is the source's own text, which may hold a backtick or a bar. */
+export function cell(text: string): string {
+  return code(text).replaceAll('|', '\\|');
 }

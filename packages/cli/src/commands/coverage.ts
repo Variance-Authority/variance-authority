@@ -17,7 +17,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, loadUses, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
 import type { Relations } from '@variance-authority/core/relate';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
@@ -94,6 +94,11 @@ export interface Coverage {
    * nothing here is one a test made.
    */
   readonly atLoad?: LoadUses;
+  /**
+   * With `--module-state`, each top-level binding a recorded function in scope
+   * writes: a band narrows tests, not what a function's text does.
+   */
+  readonly moduleState?: ModuleState;
   /**
    * With `--bridges`, the files recorded calls fan into and out of, over every
    * call the records hold: a band narrows tests, not calls. Only files
@@ -257,6 +262,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(unloadedChange === undefined ? {} : { unloadedChange }),
     ...(request.fanIn === true ? { fanIn: coverageFanIn(now) } : {}),
     ...(request.atLoad === true ? { atLoad: loadUses(request.root, { records: cuts, harness, ...('missed' in reading ? {} : { reaches: (entries, files) => reading.tree.harnessReaches(entries, files) }), ...(scope === undefined ? {} : { scope }) }) } : {}),
+    ...(request.moduleState === true ? { moduleState: moduleState(request.root, now, cuts) } : {}),
     ...(request.bridges === true ? { bridges: await bridgesOf(request.root, recordings, relations, scope) } : {}),
     ...(request.sessions === undefined ? {} : { sessions: await coverageSessions(request.root, request.sessions, request.served, records) }),
     ...(band === undefined ? {} : {

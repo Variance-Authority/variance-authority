@@ -2986,6 +2986,7 @@ same under every host:
 | `@variance-authority/sense/help-question` | a help question reduced to the one it repeats | nothing |
 | `@variance-authority/sense/cache-root` | `cacheRootFor`, the checkout's cache directory, without loading the parser and resolver | a checkout |
 | `@variance-authority/sense/checkout-path` | `checkoutPath`, a path asked about spelled the way the recording spells it, or why it is outside the checkout, without loading the parser and resolver | a checkout |
+| `@variance-authority/sense/mutators.json` | the methods that change a collection in place: `length` and `order` for an array, `map` and `set` | nothing |
 | `@variance-authority/sense/side-effects` | `declaresSideEffects(files)`, which of these modules their package's `sideEffects` names, the reading test selection uses | absolute paths |
 | `@variance-authority/sense/memory-ceiling` | `guardMemory(command)`, called first by a program's entry: this process warns on stderr past half its memory limit and stops itself at the limit, `VARIANCE_AUTHORITY_MEMORY_LIMIT` MiB or 20 GiB, and a limit it cannot read exits 2 at once, all without loading the parser and resolver | the native addon; without it, nothing is watched |
 | `@variance-authority/sense/rarity` | `rarityNative` and `saturationNative`, the ranking weights the addon defines, without loading the parser and resolver | the native addon |

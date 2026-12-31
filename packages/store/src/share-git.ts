@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   decodeManifest,
@@ -36,24 +37,42 @@ export interface GitLineOptions {
   readonly extraHeader?: string;
 }
 
-const REMOTE = 'share';
+/** Not `share`, the name an earlier version wrote into the repository's own configuration with the URL it had then. */
+const REMOTE = 'lines';
 const EMPTY = '0'.repeat(40);
 /** Refs one push deletes: every one is an argument, and a purge can name years of them. */
 const DROP_PER_PUSH = 500;
 
 type Git = (args: readonly string[], input?: Uint8Array, env?: Record<string, string>) => Promise<Ran>;
 
-/** Git in the cell's own repository, prepared on first use. */
-function gitIn(options: GitLineOptions): Git {
+/**
+ * Git in one bare repository, created on first use. Its remote is named on each
+ * command and never written down: a changed URL is followed, and no process
+ * waits for, or loses the remote to, another one's lock on the configuration.
+ */
+function gitIn(options: GitLineOptions, gitDir: string = options.gitDir): Git {
   const timeout = options.timeoutMs ?? 60_000;
   const header = headerEnv(options.extraHeader, options.url);
+  const remote = Object.entries({ url: options.url, promisor: 'true', partialCloneFilter: 'blob:none' })
+    .flatMap(([key, value]) => ['-c', `remote.${REMOTE}.${key}=${value}`]);
   let ready: Promise<void> | undefined;
   return async (args, input, env = {}) => {
-    ready ??= prepare(options, timeout);
+    // The outer one first: it is moved into place whole, and cannot be over one that is already inside it.
+    ready ??= prepare(options.gitDir, timeout).then(() => prepare(gitDir, timeout));
     await ready;
-    return runGit(['--git-dir', options.gitDir, ...args], { input, env: { ...header, ...env }, timeout });
+    return runGit(['--git-dir', gitDir, ...remote, ...args], { input, env: { ...header, ...env }, timeout, command: args[0] });
   };
 }
+
+/**
+ * The repository lines are pushed from, inside the one that holds what is
+ * fetched as commits alone: a branch's history and the list of kept records.
+ * A push offers every remote ref whose commit its repository holds as already
+ * there, and with a shallow boundary set git reads each one's tree, fetching it
+ * from the remote one at a time where a partial clone left it out. So nothing
+ * fetches such a commit into the repository that pushes.
+ */
+const LINES = 'variance-lines';
 
 /**
  * A configuration value git reads from the environment, after any the
@@ -99,10 +118,10 @@ function headerReaches(key: string, url: string): boolean {
  * Whether one commit of `branch` strictly descends from another, as git answers
  * it from that branch's history on the remote.
  *
- * Fetched once, with `--filter=tree:0`, into the same repository the cell
- * keeps: commits alone, never a tree or a blob, and never into your clone. A
- * commit the fetch did not bring, or a fetch that failed, is `undefined`, which
- * `publishLine` answers by replacing.
+ * Fetched once, with `--filter=tree:0`, into `gitDir`: commits alone, never a
+ * tree or a blob, and never into your clone. A commit the fetch did not bring,
+ * or a fetch that failed, is `undefined`, which `publishLine` answers by
+ * replacing.
  */
 export function gitDescends(options: GitLineOptions, branch: string): Descends {
   const git = gitIn(options);
@@ -120,21 +139,20 @@ export function gitDescends(options: GitLineOptions, branch: string): Descends {
 
 /**
  * A line as a ref: `refs/variance/mainline/main` is one commit whose tree holds
- * the manifest, the entries it names and the images they name.
+ * the manifest, the entries it names and the images they name. Whoever can
+ * fetch the code can fetch the line, and no clone downloads it.
  *
- * The repository that hosts the code hosts the line, so a checkout that can
- * fetch its own branch can fetch its mainline's record with the credentials it
- * already has, and nothing sits under `refs/heads/` for a clone to download.
- *
- * Everything runs in a bare repository this cell owns, under the cache, and
- * never in the user's clone. It is a partial clone of the remote: a fetch
- * brings commits and trees, and a blob comes when it is read. That is what
- * keeps a publish from downloading every image the line holds to write a tree
- * that names them, and a push from sending one the remote already has.
+ * The repository it is kept in is a partial clone: a blob comes when it is
+ * read, so a publish neither downloads nor resends the images the line holds.
  */
 export function createGitLineCell(options: GitLineOptions): LineCell {
   const namespace = (options.namespace ?? 'refs/variance').replace(/\/+$/, '');
-  const git = gitIn(options);
+  const gitDir = join(options.gitDir, LINES);
+  const git = gitIn(options, gitDir);
+  const gitCommits = gitIn(options);
+  const listings = join(options.gitDir, 'variance-fetched');
+  /** Dated by this cache's last publish or drop, which a listing fetched before it may not show. */
+  const changed = join(listings, 'changed');
 
   const refOf = (line: ShareLine): string | ShareMiss => {
     const ref = `${namespace}/${linePath(line)}`;
@@ -145,9 +163,16 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
     return ref;
   };
 
+  const dated = (file: string): Promise<number> => stat(file).then((found) => found.mtimeMs, () => 0);
+
   const held = async (marker: string): Promise<boolean> => {
     const reuse = options.reuseMs ?? 0;
-    return reuse > 0 && stat(marker).then((file) => Date.now() - file.mtimeMs < reuse, () => false);
+    return reuse > 0 && Date.now() - await dated(marker) < reuse;
+  };
+
+  const markChanged = async (): Promise<void> => {
+    await mkdir(listings, { recursive: true });
+    await writeFile(changed, '');
   };
 
   // FIXME: the remote keeps `branch/Feature` and `branch/feature` apart, but on
@@ -155,7 +180,7 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
   // for both, so fetching one line overwrites the other's local ref, and `blob`
   // and a reused marker then answer the other line's commit.
   async function fetched(ref: string): Promise<string | ShareMiss> {
-    const marker = join(options.gitDir, 'variance-fetched', ref);
+    const marker = join(gitDir, 'variance-fetched', ref);
     if (await held(marker)) {
       const at = (await readFile(marker, 'utf8')).trim();
       return at === '' ? { kind: 'absent' } : at;
@@ -221,7 +246,7 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
       const manifest = decodeManifest(write.manifest);
       if ('kind' in manifest) return { kind: 'unreadable', detail: 'the manifest to write is not one' };
 
-      const index = join(options.gitDir, `variance-index-${String(process.pid)}-${String(Date.now())}`);
+      const index = join(gitDir, `variance-index-${String(process.pid)}-${String(Date.now())}`);
       const env = { GIT_INDEX_FILE: index };
       // Built on the held tree, so every blob it already names is carried by
       // name and never read. Then pruned to what the new manifest names, so the
@@ -260,7 +285,7 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
       // boundary makes the pack treat its whole tree as already there. It has
       // no parent, so the boundary hides nothing. Removed after, so no fetch
       // sees it; a publish racing on this cache that loses it only fetches.
-      const shallow = join(options.gitDir, 'shallow');
+      const shallow = join(gitDir, 'shallow');
       if (write.expected !== undefined) await writeFile(shallow, `${write.expected}\n`);
       const pushed = await git([
         'push', '--no-verify', '--porcelain',
@@ -274,19 +299,23 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
         return missOf(pushed, refusalOf(pushed));
       }
       await git(['update-ref', ref, sha]);
+      await markChanged();
       return 'written';
     },
     async commits(line) {
       const pattern = `${namespace}/${keptAtPattern(line)}`;
-      const marker = join(options.gitDir, 'variance-fetched', 'listed', linePath(line));
-      if (!(await held(marker))) {
+      const marker = join(listings, 'listed', linePath(line));
+      if (!(await held(marker)) || await dated(marker) <= await dated(changed)) {
+        const asked = new Date();
         // Commits only, never a tree: when a record was written is its commit's date.
-        const ran = await git(['fetch', '--no-tags', '--no-write-fetch-head', '--prune', '--filter=tree:0', REMOTE, `+${pattern}:${pattern}`]);
+        const ran = await gitCommits(['fetch', '--no-tags', '--no-write-fetch-head', '--prune', '--filter=tree:0', REMOTE, `+${pattern}:${pattern}`]);
         if (ran.code !== 0) return missOf(ran);
         await mkdir(dirname(marker), { recursive: true });
         await writeFile(marker, '');
+        // As old as its question: a publish that landed while git fetched is not in the answer.
+        await utimes(marker, asked, asked);
       }
-      const listed = text((await git(['for-each-ref', '--format=%(refname) %(committerdate:unix)', `${namespace}/`])).stdout);
+      const listed = text((await gitCommits(['for-each-ref', '--format=%(refname) %(committerdate:unix)', `${namespace}/`])).stdout);
       const kept: KeptAt[] = [];
       for (const row of listed.split('\n')) {
         const [ref, seconds] = row.split(' ');
@@ -308,6 +337,7 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
         const pushed = await git(['push', '--no-verify', '--porcelain', REMOTE, ...part.map((ref) => `:${ref}`)]);
         if (pushed.code !== 0) return missOf(pushed, refusalOf(pushed));
         await git(['update-ref', '--stdin'], bytes(part.map((ref) => `delete ${ref}\n`).join('')));
+        await markChanged();
       }
       return 'dropped';
     },
@@ -321,23 +351,17 @@ const IDENTITY = {
   GIT_COMMITTER_EMAIL: 'variance@localhost',
 };
 
-async function prepare(options: GitLineOptions, timeout: number): Promise<void> {
-  const exists = await stat(join(options.gitDir, 'HEAD')).then(() => true, () => false);
-  const at = ['--git-dir', options.gitDir];
-  if (!exists) {
-    await mkdir(options.gitDir, { recursive: true });
-    await runGit(['init', '--bare', '-q', options.gitDir], { timeout });
-  }
-  // Every time rather than once, so a remote whose URL changed is followed.
-  for (const [key, value] of [
-    ['core.repositoryformatversion', '1'],
-    ['extensions.partialClone', REMOTE],
-    [`remote.${REMOTE}.url`, options.url],
-    [`remote.${REMOTE}.promisor`, 'true'],
-    [`remote.${REMOTE}.partialCloneFilter`, 'blob:none'],
-  ] as const) {
-    await runGit([...at, 'config', key, value], { timeout });
-  }
+/**
+ * A bare repository at `gitDir`, made beside it and moved there whole: git
+ * writes one file by file, and another process would read the half-made one as
+ * no repository. Whichever process moves first is kept.
+ */
+async function prepare(gitDir: string, timeout: number): Promise<void> {
+  if (await stat(join(gitDir, 'HEAD')).then(() => true, () => false)) return;
+  await mkdir(dirname(gitDir), { recursive: true });
+  const made = `${gitDir}.${randomUUID()}`;
+  await runGit(['init', '--bare', '-q', made], { timeout, command: 'init' });
+  await rename(made, gitDir).catch(() => rm(made, { recursive: true, force: true }));
 }
 
 interface Ran {
@@ -352,7 +376,7 @@ interface Ran {
  */
 function runGit(
   args: readonly string[],
-  options: { readonly input?: Uint8Array | undefined; readonly env?: Record<string, string>; readonly timeout: number },
+  options: { readonly input?: Uint8Array | undefined; readonly env?: Record<string, string>; readonly timeout: number; readonly command: string | undefined },
 ): Promise<Ran> {
   return new Promise((resolve) => {
     const child = spawn('git', [...args], {
@@ -370,7 +394,7 @@ function runGit(
       resolve({
         code: code ?? -1,
         stdout: new Uint8Array(stdout.buffer, stdout.byteOffset, stdout.byteLength),
-        stderr: signal === null ? Buffer.concat(err).toString('utf8') : `git ${args[2] ?? ''} timed out`,
+        stderr: signal === null ? Buffer.concat(err).toString('utf8') : `git ${options.command ?? ''} timed out`,
       });
     });
     child.stdin.end(options.input);
