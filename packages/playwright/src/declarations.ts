@@ -23,20 +23,13 @@ import { fetchModules } from './modules.js';
  * already fetches turn it into a repository file and line.
  *
  * What comes back is a `SourceIndex` with `via: 'engine'`, meant to be laid over
- * the scan with `overlaySourceIndex`: a name the engine located replaces the
- * scan's candidates for it, and a name the engine never met keeps them. The
- * engine can only speak for a component that rendered, which is the half of the
- * question the scan cannot answer and precisely the half a reader of this run
- * needs.
+ * the scan with `overlaySourceIndex`: a name located here replaces the scan's
+ * candidates for it, and a name never met keeps them. Only a component that
+ * rendered is located.
  *
- * A framework whose compiler writes a component's file on the component needs no
- * engine: the page agent hands those over as `places`, in any browser.
- *
- * Asking is Chromium only. `[[FunctionLocation]]` is a V8 internal property and CDP is the
- * road to it; on WebKit and Firefox `newCDPSession` throws, the reader notes it
- * once, and `read()` answers an empty index for the rest of the page's life.
- * Nothing downstream distinguishes that from a page with no components, and
- * nothing should: both are "the engine said nothing", and the scan still stands.
+ * Asking the engine is Chromium only: on WebKit and Firefox `newCDPSession`
+ * throws, the reader notes it once, and the scan stands. Components whose
+ * compiler wrote the file on them arrive as `places` and are read in any browser.
  *
  * A read is incremental. The registry in the page only grows, so each read asks
  * about the functions registered since the last one and returns the union of

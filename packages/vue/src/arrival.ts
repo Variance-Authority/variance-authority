@@ -16,6 +16,7 @@ export async function settle(root: Element, subjectId: string, timeoutMs?: numbe
     {
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       now: () => performance.now(),
+      // Vue announces a resolved boundary only to the component that wrote it, so the tree is read again.
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     },
   );

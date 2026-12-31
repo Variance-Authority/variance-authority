@@ -24,7 +24,10 @@ const BROWSER_AVAILABLE = ((): boolean => {
 })();
 
 if (!BROWSER_AVAILABLE) {
-  console.warn('\npackages/route-collector (vue): skipped.\n  no browser — npx playwright install chromium\n');
+  console.warn(
+    '\npackages/route-collector (vue): skipped.' +
+      '\n  no browser — npx playwright install chromium\n',
+  );
 }
 
 const PLAN: Plan = {

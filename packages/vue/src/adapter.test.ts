@@ -227,9 +227,11 @@ describe('waiting for content', () => {
     const first = gate('First', () => waiting(second.component));
     mount(sfc({ __name: 'Page', setup: () => () => waiting(first.component) }));
 
-    setTimeout(first.open, 20);
-    setTimeout(second.open, 60);
-    expect(await vueAdapter().settled(document.body, request)).toMatchObject({ present: true, pending: false });
+    const settled = vueAdapter().settled(document.body, request);
+    first.open();
+    await vi.waitFor(() => expect(titled('First')).not.toBeNull());
+    second.open();
+    expect(await settled).toMatchObject({ present: true, pending: false });
     expect(titled('Second')).not.toBeNull();
   });
 

@@ -255,11 +255,15 @@
       },
       "./format": {
         "AccessibilitySnapshot": "interface",
+        "ArrivalFinding": "interface",
+        "ArrivalReading": "interface",
+        "ArrivalWait": "interface",
         "CHROMIUM_PROFILE": "const",
         "COLLECT_RECIPE": "const",
         "CanonicalValue": "type",
         "CapturedValue": "interface",
         "ComponentHash": "interface",
+        "DEFAULT_ARRIVAL_TIMEOUT_MS": "const",
         "DEFAULT_NOW": "const",
         "DEFAULT_STABILIZE": "const",
         "DROPPED": "const",
@@ -325,9 +329,11 @@
         "Widenable": "interface",
         "Wiring": "interface",
         "accessibilitySnapshot": "function",
+        "arrivalReason": "function",
         "arrivalRefusal": "function",
         "assetUrl": "function",
         "atWidth": "function",
+        "awaitArrival": "function",
         "blackBoxRefusal": "function",
         "canonicalNumber": "function",
         "canonicalize": "function",
@@ -5188,6 +5194,34 @@
         "VarianceVitePlugin": "interface",
         "varianceCommands": "function",
         "variancePlugin": "function"
+      }
+    }
+  },
+  "@variance-authority/vue": {
+    "declared": {
+      "type": "module",
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/index.js"
+        }
+      },
+      "files": [
+        "dist",
+        "!dist/**/*.d.ts.map",
+        "mark.svg"
+      ],
+      "engines": {
+        "node": ">=22"
+      }
+    },
+    "names": {
+      ".": {
+        "VueAdapterOptions": "interface",
+        "VuePlace": "interface",
+        "vueAdapter": "function"
       }
     }
   },

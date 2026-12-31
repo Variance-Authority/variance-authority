@@ -261,6 +261,9 @@
       "src/attach.ts",
       "src/index.ts"
     ],
+    "packages/vue": [
+      "src/index.ts"
+    ],
     "packages/vitest-browser": [
       "src/index.ts",
       "src/node.ts"

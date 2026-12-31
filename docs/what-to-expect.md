@@ -83,7 +83,7 @@ trim or speed up.
 
 ## See what a change did to the screen, and what caused it
 
-Compare a screen before and after a change. In a React app, the review
+Compare a screen before and after a change. In a React or Vue app, the review
 separates the components that changed from those that only moved, such as
 content pushed down the page. Your team can approve the change with a tick box on
 a GitHub pull request, by committing the new images, or in a review app you host.
@@ -92,6 +92,9 @@ a GitHub pull request, by committing the new images, or in a review app you host
   screenshots. Vitest browser mode needs Vitest 5 for this.
 - Exact component names need a development build of React. Without one you still
   see [the regions that changed](attribution.md).
+- Vue 3 pages name their components when you
+  [capture routes](start-routes.md). A development build also names the `.vue`
+  file, without a line.
 - The tick box needs a workflow you add, and accepts every changed screen at
   once. To approve screen by screen, commit the new images to the branch, or host
   a review service such as [Tribunal](../packages/tribunal/README.md).
