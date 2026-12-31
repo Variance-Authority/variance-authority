@@ -17,6 +17,8 @@ export interface ElementChange {
 interface Named {
   readonly component: string;
   readonly change: ElementChange;
+  /** A rule the operator wrote says not to report on it. */
+  readonly ignored: boolean;
 }
 
 type Elements = Map<SemanticNode, Named>;
@@ -55,6 +57,10 @@ export function withElements(
   }
   cancel(gone, arrived, (named) => JSON.stringify([named.component, wordsOf(named)]));
   cancel(gone, arrived, wordsOf);
+  // Only now: a rule written since the baseline covers an element on one page alone.
+  for (const side of [was, is, gone, arrived]) {
+    for (const [node, { ignored }] of side) if (ignored) side.delete(node);
+  }
 
   const elements = new Map<string, ElementChange[]>();
   outermost(before, was, gone, elements);
@@ -69,20 +75,21 @@ export function withElements(
 /** Every element of this page that a reader could be pointed at. */
 function nameable(root: SemanticNode, presence: ElementChange['presence']): Elements {
   const named: Elements = new Map();
-  const visit = (node: SemanticNode): void => {
-    // A rule the operator wrote says this subtree is not to be reported on.
-    if (node.tag === '#text' || node.ignoredBy !== undefined) return;
+  const visit = (node: SemanticNode, within: boolean): void => {
+    if (node.tag === '#text') return;
+    const ignored = within || node.ignoredBy !== undefined;
     const role = node.role === undefined || NO_ROLE.has(node.role) ? undefined : node.role;
     const label = labelOf(node);
     if (role !== undefined || label !== undefined) {
       named.set(node, {
         component: authorOf(node),
         change: { presence, kind: role ?? node.tag, ...(label === undefined ? {} : { label }) },
+        ignored,
       });
     }
-    node.children.forEach(visit);
+    node.children.forEach((child) => visit(child, ignored));
   };
-  visit(root);
+  visit(root, false);
   return named;
 }
 

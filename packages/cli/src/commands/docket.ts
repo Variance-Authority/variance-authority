@@ -168,19 +168,11 @@ interface CauseAccumulator {
   named: boolean;
   readonly files: Set<string>;
   readonly wheres: Set<string>;
-  readonly elements: Set<string>;
+  /** The cause's own component's, and every other component's. */
+  readonly elements: { readonly own: Set<string>; readonly other: Set<string> };
   readonly subjects: string[];
   namedIn: number;
   pixels: number;
-}
-
-/** The elements a subject gained or lost, those of the lead region's component first. */
-function elementsOf(observation: ObservationRecord, lead: RegionRecord): readonly string[] {
-  const moved = observation.moved ?? [];
-  return [
-    ...moved.filter((entry) => entry.component === lead.component),
-    ...moved.filter((entry) => entry.component !== lead.component),
-  ].flatMap(({ component, elements = [] }) => elements.map((change) => `${component}: ${elementWord(change)}`));
 }
 
 /**
@@ -259,7 +251,7 @@ export function docketOf(report: CliRunReport): Docket {
       ...labelOf(lead),
       files: new Set<string>(),
       wheres: new Set<string>(),
-      elements: new Set<string>(),
+      elements: { own: new Set<string>(), other: new Set<string>() },
       subjects: [],
       namedIn: 0,
       pixels: 0,
@@ -270,7 +262,10 @@ export function docketOf(report: CliRunReport): Docket {
     if (lead.cause) entry.namedIn += 1;
     if (lead.file !== undefined) entry.files.add(lead.file);
     if (lead.where !== undefined) entry.wheres.add(lead.where);
-    for (const line of elementsOf(observation, lead)) entry.elements.add(line);
+    for (const { component, elements = [] } of observation.moved ?? []) {
+      const held = component === lead.component ? entry.elements.own : entry.elements.other;
+      for (const change of elements) held.add(`${component}: ${elementWord(change)}`);
+    }
     causes.set(key, entry);
 
     for (const region of observation.regions) {
@@ -296,7 +291,7 @@ export function docketOf(report: CliRunReport): Docket {
       named: entry.named,
       files: [...entry.files],
       wheres: [...entry.wheres],
-      elements: [...entry.elements],
+      elements: [...entry.elements.own, ...entry.elements.other],
       subjects: entry.subjects,
       namedIn: entry.namedIn,
       pixels: entry.pixels,

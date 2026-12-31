@@ -98,7 +98,8 @@ components:
   whose name or text changed is listed twice, the old words as `removed` and the
   new ones as `added`, whether it was reworded or replaced. No such line does not
   mean that nothing was lost: an equal element that arrived elsewhere on the page
-  reads as a move, and a baseline may keep no snapshot to compare with.
+  reads as a move, an element no component drew is not listed, and a baseline may
+  keep no snapshot to compare with.
 - **The other indented lines are the declarations that changed**, as `property from →
   to`. Values are what the browser computed for a property some rule declared,
   so a `1.5rem` reads `24px`. A custom property is listed under its own name,

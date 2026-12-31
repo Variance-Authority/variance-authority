@@ -57,6 +57,15 @@ describe('the elements a cause added or removed', () => {
     expect(body).toContain('`Profile: heading "Your profile" removed` and 1 other element');
   });
 
+  it('leads with that component when only a later subject lost one of its own', () => {
+    const body = comment(
+      changed('a', entry('Button', 'Save', 'button')),
+      changed('b', entry('Profile', 'Your profile')),
+    );
+
+    expect(body).toContain('`Profile: heading "Your profile" removed` and 1 other element');
+  });
+
   it('says nothing where no component gained or lost one', () => {
     expect(comment(changed('a', { component: 'Profile', bands: ['token'], cause: true }))).toBe(
       comment(changed('a')),

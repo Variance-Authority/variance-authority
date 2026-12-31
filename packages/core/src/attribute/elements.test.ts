@@ -169,15 +169,6 @@ describe('the elements a component gained or lost', () => {
     expect(elementsOf(page(field), page())).toEqual([{ presence: 'removed', kind: 'input', label: 'Email' }]);
   });
 
-  it('names one that no component drew under the name its hash has', () => {
-    const plain = heading('Your profile');
-    delete (plain as { provenance?: unknown }).provenance;
-
-    expect(withElements(moved('(unattributed)'), page(plain), page())[0]?.elements).toEqual([
-      { presence: 'removed', kind: 'heading', label: 'Your profile' },
-    ]);
-  });
-
   it('names neither side of an element that moved to another parent', () => {
     const nav = (...children: SemanticNode[]) => node('nav', { role: 'navigation', name: 'Main', children });
     const aside = (...children: SemanticNode[]) => node('aside', { role: 'complementary', name: 'Side', children });
@@ -227,6 +218,15 @@ describe('the elements a component gained or lost', () => {
 
   it('leaves out what an ignore rule covers', () => {
     expect(elementsOf(page(), page(heading('Now 10:42', { ignoredBy: ['clock'] })))).toBeUndefined();
+  });
+
+  it('names neither side of an element that an ignore rule covers on one page only', () => {
+    const help = node('a', { role: 'link', name: 'Help' });
+    const covered = heading('Your profile', { ignoredBy: ['clock'] });
+    const lost = [{ presence: 'removed', kind: 'link', label: 'Help' }];
+
+    expect(elementsOf(page(heading('Your profile'), help), page(covered))).toEqual(lost);
+    expect(elementsOf(page(covered, help), page(heading('Your profile')))).toEqual(lost);
   });
 
   it('compares nothing where no component changed', () => {
