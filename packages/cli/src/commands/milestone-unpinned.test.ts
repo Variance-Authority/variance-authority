@@ -87,6 +87,7 @@ function answered(answer: Awaited<ReturnType<typeof asked>>, tests: readonly str
   expect(answer).toMatchObject({ at: by.mainline, source: { from: 'mainline' } });
   expect(answer.source?.says).toContain(`published at ${by.mainline}`);
   expect(answer.source?.says).toContain("because this checkout's own record holds part of the suite and no test it ran loaded the file");
+  expect(answer.source?.says).toContain('the test files it ran here whole, and those no longer on disk, are not read from it');
 }
 
 it('a first run under other probes than the mainline record, of one test file, still leaves the mainline answering the files it did not load', async () => {

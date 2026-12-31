@@ -188,8 +188,8 @@ export function foldRun(
       ...crossedModules(joined.modules, crossings),
       machine: readMachine(run.workers),
       ...storyRun,
-      // A project filter leaves the other projects' files out of the suite too.
-      ...(run.part || projects?.filtered === true ? { part: true } : {}),
+      // Not under a project filter: Vitest no longer names the projects it dropped, so which files ran whole is not known.
+      ...(run.part && projects?.filtered !== true ? { part: true } : {}),
     };
     // In the record, with the coverage, in one write. A run that could record
     // a case, and recorded none and finished no file — no worker loaded this

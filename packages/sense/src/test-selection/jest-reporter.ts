@@ -299,9 +299,8 @@ class JestCoverageReporter {
       // onto nothing. A no-op in the primary checkout and after the first run,
       // and not asked by a shard that is a part of one whole run.
       await prepareRecord(lock, root, laidProbes(current), { alone: this.#alone });
-      // A project left out leaves its test files out of the suite too.
       // TODO: a file named on the command line leaves the others out as well, and is not read here; only Vitest's sequencer reads one.
-      const part = this.#sharded || leftOut.size > 0 || selectionLeftFilesOut() ? { part: true as const } : {};
+      const part = this.#sharded || selectionLeftFilesOut() ? { part: true as const } : {};
       const laid = await heldToLeftOut(coverageFile, { ...current, ...part }, cases, leftOut);
       await landRun(coverageFile, laid.current, root, laid.cases);
       markCheckout(repositoryRoot(root));

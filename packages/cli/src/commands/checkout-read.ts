@@ -54,7 +54,7 @@ export async function checkoutRead(
 /** {@link mainlineRead}'s note for a file asked of the mainline record `read`, because this checkout's own holds part of the suite and nothing of the file. */
 export function besideRead(read: MainlineRecord): string {
   return `${mainlineRead(read)}; asked of it because this checkout's own record holds part of the suite and no test it ran loaded the file; ` +
-    'the test files it ran here, and those no longer on disk, are not read from it';
+    'the test files it ran here whole, and those no longer on disk, are not read from it';
 }
 
 /**

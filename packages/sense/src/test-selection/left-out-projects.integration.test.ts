@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
+import { readCommitRuns } from './commit-runs-read.js';
 import { readTestCoverage } from './coverage-snapshot.js';
 import { selectTestFiles } from './file-readers.js';
 
@@ -85,6 +86,15 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bi
     const coverageFile = await recordAfter(['mobile'], ['mobile']);
     expect(await selectedBy(coverageFile, DESKTOP)).toEqual([]);
     expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  // The row is whole here and the project left out is not in it, so no other
+  // record may be asked for the rest of the suite on this one's word.
+  it('does not say it holds part of the suite when one project of a file ran', async () => {
+    const named = runner === 'Vitest' ? ['which'] : [];
+    const coverageFile = await recordOf([[...only(['mobile']), ...named]]);
+    expect(await whole(coverageFile)).toBe(true);
+    expect((await readCommitRuns(coverageFile))?.part).toBeUndefined();
   }, 120_000);
 
   // A command-line reporter replaces the seam's own, and the worker says which project ran.

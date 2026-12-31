@@ -18,6 +18,7 @@ export {
   journeyDivergences, type JourneyDivergence, type JourneyDivergenceOptions, type JourneyRegion,
 } from '../test-selection/divergence.js';
 export { decodeTestCoverage, encodeTestCoverage } from '../test-selection/format.js';
+export { testsByCompletion } from '../test-selection/lookup.js';
 export { recordBase } from '../test-selection/record-base.js';
 export { recordedCommit, recordMadeAt } from '../test-selection/record-commit.js';
 export { recordDigestAt } from '../test-selection/record-digest.js';

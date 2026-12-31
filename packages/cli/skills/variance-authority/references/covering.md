@@ -18,8 +18,8 @@ names and asks the share nothing.
 
 When the checkout's own record holds part of a suite (its first run, and every
 run since, left test files out and said so, as a shard, a `--subjects` cut, a
-selection that skipped files, a file or project filter under Vitest, or
-`--selectProjects` under Jest does), a file none of those runs loaded is
+selection that skipped files, or a file filter under Vitest does; a run of some
+of a runner's projects does not), a file none of those runs loaded is
 answered from the mainline's record this machine holds, and the `record of` line
 says so. The test files the checkout ran whole, and those no longer on disk, are
 left out of that answer; one it ran only in part, as `-t` does, stays in it.

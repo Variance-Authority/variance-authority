@@ -15,19 +15,13 @@
  * mainline's: nothing here says what the rest of it loads.
  */
 
-import { askCoverageFile } from '@variance-authority/sense/coverage';
+import { askCoverageFile, testsByCompletion } from '@variance-authority/sense/coverage';
 import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { keepCases } from './covering-scope.js';
 
 /** The test files the record at `record` holds whole: every case of them ran, and none was cut short. */
 export function heldWhole(record: string): ReadonlySet<string> {
-  return askCoverageFile(record, (coverage) => {
-    const whole = new Set<string>();
-    for (let test = 0; test < coverage.testPath.length; test += 1) {
-      if (coverage.testComplete.at(test) === 1) whole.add(coverage.string(coverage.testPath.at(test)));
-    }
-    return whole;
-  });
+  return askCoverageFile(record, (coverage) => new Set(testsByCompletion(coverage).whole));
 }
 
 /**

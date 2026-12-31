@@ -230,6 +230,9 @@ export function heldCases(coverageFile: string): HeldTests['cases'] {
  * file `leftOut` names a project for held to {@link unlessLeftOut}. The caller
  * holds the record's lock and has prepared it: which record a run lands on is
  * certain only then.
+ *
+ * Such a run does not say it holds part of the suite (`CommitRuns.part`): its
+ * row of the file may be whole, and says nothing of the projects it left out.
  */
 export async function heldToLeftOut<Cases extends FreshCases | undefined>(
   coverageFile: string,
@@ -239,9 +242,10 @@ export async function heldToLeftOut<Cases extends FreshCases | undefined>(
 ): Promise<{ readonly current: RunCoverage; readonly cases: Cases }> {
   if (leftOut === undefined || leftOut.size === 0) return { current, cases };
   const tests = unlessLeftOut(current.tests, leftOut, await heldTests(coverageFile, leftOut));
+  const { part: _, ...unsaid } = current;
   return {
     // A run that laid no module lands its cases alone and retires no row.
-    current: laidProbes(current) === undefined ? current : { ...current, tests },
+    current: laidProbes(current) === undefined ? unsaid : { ...unsaid, tests },
     cases: cases && { ...cases, run: { ...cases.run, tests } },
   };
 }
