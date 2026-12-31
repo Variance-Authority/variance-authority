@@ -14,6 +14,12 @@ describe('what the page asks of its reader', () => {
     expect(reportHtml(reportOf({ retention: 'ephemeral', observations: [CHANGED] }))).toContain(ASKED);
   });
 
+  it('says to accept when one change can be accepted and another did not reproduce alone', () => {
+    const refused = { ...CHANGED, subject: 'story:refused', alone: { reproduced: false, because: 'it follows another subject' } };
+
+    expect(reportHtml(reportOf({ observations: [CHANGED, refused] }))).toContain(ASKED);
+  });
+
   it.each([
     ['did not reproduce alone', { observations: [{ ...CHANGED, alone: { reproduced: false, because: 'it follows another subject' } }] }],
     [
@@ -30,6 +36,12 @@ describe('what the page asks of its reader', () => {
 
     expect(html).toContain('Decide whether each change is intended: if it is not, fix the code and run again.');
     expect(html).not.toContain('accept it');
+  });
+
+  it('asks nothing when two readings of the only changed subject disagreed', () => {
+    const unstable = { ...CHANGED, unstable: { because: 'two readings disagreed', components: [], bands: [] } };
+
+    expect(reportHtml(reportOf({ observations: [unstable] }))).not.toContain('Decide whether');
   });
 
   it.each(['unchanged', 'ignored', 'new'] as const)('asks nothing when the only subject is %s', (verdict) => {
