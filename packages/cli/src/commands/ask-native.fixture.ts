@@ -21,6 +21,11 @@ export function nativeFiles(question: readonly string[]): Readonly<Record<string
       'packages/unfollowed/src/file.ts': "export const held = 'exists';\n",
       'apps/app/src/unfollowed.ts': "import { held } from '@acme/unfollowed';\nexport const value = held;\n",
     } : {}),
+    ...(question[0] === 'barrels' ? {
+      'packages/lib/src/names/index.ts': "export * from '../greet.js';\nexport { slug } from '@acme/lib-exports';\n",
+      'packages/lib/src/names/again.ts': "export { greet as hello, slug } from './index.js';\n",
+      'packages/lib/src/said.ts': "import { hello, slug } from './names/again.js';\nexport const said = [hello, slug];\n",
+    } : {}),
     ...(question[2] === 'crowdedLine' ? {
       'apps/app/src/crowded/one.ts': '// crowdedLine\n'.repeat(150),
       'apps/app/src/crowded/two.ts': '// crowdedLine\n'.repeat(60),

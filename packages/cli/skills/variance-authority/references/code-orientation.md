@@ -143,6 +143,18 @@ For importers of a known name inside one area, through re-exports too, cross
 variance ask discover --imports src/currency/codes.ts#CURRENCY_CODES --path '^src/currency/' --limit 6
 ```
 
+To shorten the way to a name behind internal barrels, ask which files only pass
+names on and what each import through them would name instead:
+
+```bash
+variance ask barrels --from src/pricing
+```
+
+It lists rewrites and makes none. A barrel a package's `exports` publishes is
+left out and counted, since code outside the checkout may import it, and one
+whose package declares side effects says so: removing it changes what loads.
+A barrel with importers is not a defect by itself.
+
 Keep the full `uses` inventory when changing a name's contract; use
 `discover` to select related code while orienting. A loader naming a transform as a path string creates no
 import edge: ask scoped `grep` for that string. For a data-shape change, inspect

@@ -35,7 +35,8 @@ export {
   CODE_EXTENSIONS, LANGUAGES, READABLE, grainOf, languageOf, membersReadOf, readsMembers, type LanguageId,
 } from '../language.js';
 export {
-  answerGaps, answerSymbol, answerUses, dispatchNotes, routesReached, type NameAnswer, type NameAsked,
+  answerBarrels, answerGaps, answerSymbol, answerUses, dispatchNotes, routesReached, type BarrelsAsked, type NameAnswer,
+  type NameAsked,
 } from '../native-names.js';
 export {
   joinedQuestionsRows, layerHelpStore, mergedQuestionsRows, openQuestionsStore, publishHelpStore, restampHelpStore,

@@ -376,8 +376,13 @@ impl Graph {
     /// as ECMAScript resolves the export (`resolve_export.rs`), with the files
     /// that handed it on.
     pub(crate) fn declaration_of(&self, file: u32, name: &str) -> Option<((u32, String), Vec<u32>)> {
-        let (reached, through) = resolve_through(self, &file, name);
-        reached.declaration().map(|declaration| (declaration, through))
+        let (reached, trail) = resolve_through(self, &file, name);
+        let declaration = reached.declaration()?;
+        let mut through: Vec<u32> = Vec::new();
+        for (file, _) in trail.through {
+            if !through.contains(&file) { through.push(file) }
+        }
+        Some((declaration, through))
     }
 
     /// What a call written in function `from` of `file` calls.

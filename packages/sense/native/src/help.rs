@@ -43,6 +43,8 @@ pub(crate) mod help_unread;
 pub(crate) mod help_symbol_line;
 #[path = "help_gaps_answer.rs"]
 pub(crate) mod help_gaps_answer;
+#[path = "help_barrels_answer.rs"]
+pub(crate) mod help_barrels_answer;
 #[path = "help_member_words.rs"]
 pub(crate) mod help_member_words;
 #[path = "help_members.rs"]

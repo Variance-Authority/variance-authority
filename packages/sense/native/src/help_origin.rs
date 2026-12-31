@@ -26,7 +26,7 @@ use crate::package_graph::{join_parses, Crossing};
 use crate::help::help_declaration_by_name::{declared, Declared};
 use crate::package_reexports::{republished, Republished};
 use crate::package_owners::NO_OWNER;
-use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes, Reached};
+use crate::resolve_export::{resolve_export, resolve_through, Bound, Exports, Modules, Passes, Reached, Trail};
 
 /// The declaration an export binds: the file that declares it, the name it
 /// has there, its line and kind, and its head and doc comment, as
@@ -55,6 +55,13 @@ pub(crate) fn declaration_exported(layers: &[Layer], file: &str, name: &str) -> 
     let index = Index { layers };
     let (file, _) = record(layers, file)?;
     resolve_export(&index, &file, name).declaration()
+}
+
+/// The way the export `name` of `file` goes to what holds it, and whether that is known: ambiguous and absent names go nowhere.
+pub(crate) fn export_trail<'l>(layers: &'l [Layer<'l>], file: &str, name: &str) -> Option<Trail<&'l str>> {
+    let (file, _) = record(layers, file)?;
+    let (reached, trail) = resolve_through(&Index { layers }, &file, name);
+    matches!(reached, Reached::Declaration(_) | Reached::Undecided).then_some(trail)
 }
 
 /// The text of the line an export of `file` is written on, `line`, as the
@@ -171,6 +178,16 @@ pub(crate) struct EdgeUse {
     pub reexports: Option<Vec<(String, String)>>,
 }
 
+/// One name, or with no `exported` every name, a file hands on from another module: by `export … from`, or by exporting an import again.
+pub(crate) struct HandedOn<'a> {
+    pub exported: Option<&'a str>,
+    /// Its name in that module; `*` for the module itself, and for every name of it.
+    pub imported: &'a str,
+    /// The module as the file writes it.
+    pub written: &'a str,
+    pub target: Option<&'a str>,
+}
+
 /// One import's target and its bindings as `(imported, local)`.
 pub(crate) struct RequestRow<'a> {
     pub target: Option<&'a str>,
@@ -261,6 +278,27 @@ impl<'a> Parsed<'a> {
     pub(crate) fn js_export(&self, symbol: usize) -> Option<(&'static str, &'a str)> {
         let (through, name) = self.layer.parses.js_export_of(self.row, symbol)?;
         Some((through, self.layer.stored.text(name)))
+    }
+
+    /// Everything the file hands on from another module.
+    pub(crate) fn handed_on(&self) -> Vec<HandedOn<'a>> {
+        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        let first = parses.requests.at(self.row) as usize;
+        let mut handed = Vec::new();
+        for request in parses.requests.range(self.row) {
+            let (written, target) = (text.text(parses.request_value.at(request)), self.resolved[request - first]);
+            if parses.request_republishes[request] == 1 || text.text(parses.request_kind.at(request)) == "reexports" {
+                let passed = self.grouped.get_or_init(|| republished(self.layer, self.row)).iter().flat_map(|republished| republished.passed_on(request));
+                handed.extend(passed.map(|one| HandedOn { exported: one.exported, imported: one.imported, written, target }));
+                continue;
+            }
+            for binding in parses.request_bindings.range(request) {
+                let (local, imported) = (text.text(parses.binding_local.at(binding)), text.text(parses.binding_imported.at(binding)));
+                let again = parses.exports.range(self.row).filter(|&export| text.optional(parses.export_from.at(export)).is_none() && text.optional(parses.export_local.at(export)) == Some(local));
+                handed.extend(again.filter_map(|export| text.optional(parses.export_exported.at(export))).map(|exported| HandedOn { exported: Some(exported), imported, written, target }));
+            }
+        }
+        handed
     }
 
     /// The file each of its requests resolved to, where one did.

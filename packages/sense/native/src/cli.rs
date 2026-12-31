@@ -7,6 +7,7 @@ use std::path::Path;
 
 
 use crate::help_grep_answer::{self, Roots, Said};
+use crate::help::help_barrels_answer;
 use crate::help_page::Page;
 use crate::help_package_answer;
 use crate::help_search_answer::search;
@@ -67,6 +68,11 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
     }
     let question = match args.as_slice() {
         ["ask", "packages", rest @ ..] => Question::Packages(page_args(rest)?),
+        ["ask", "barrels", rest @ ..] => {
+            let mut from = None;
+            let rest = without_from(rest, &mut from)?;
+            Question::Barrels(page_args(&rest)?, from)
+        }
         ["ask", "gaps"] => Question::Gaps,
         ["ask", "entrypoint", rest @ ..] => {
             let (package, subpath) = entrypoint_args(rest)?;
@@ -105,6 +111,11 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
     };
     let text = match question {
         Question::Packages(page) => Ok(help_package_answer::packages(&mut file, &page)?),
+        Question::Barrels(page, from) => {
+            let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
+            let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
+            help_barrels_answer::barrels(root_text, &owners, chain.layers(), &help_barrels_answer::Asked { page, from, surface: Surface(Some(CLI)) })
+        }
         Question::Gaps => Ok(crate::help_gaps_answer::gaps(&mut file)?),
         Question::Entrypoint(package, subpath) => help_package_answer::names(&mut file, package, subpath)?,
         Question::Discover(request) => {
@@ -176,6 +187,7 @@ pub fn snapshot_line(at: &str, compared: bool, why: Option<&str>) -> String {
 
 enum Question<'a> {
     Packages(Page),
+    Barrels(Page, Option<&'a str>),
     Gaps,
     Entrypoint(&'a str, Option<&'a str>),
     Discover(discover::Request<'a>),
@@ -201,6 +213,21 @@ fn page_args(args: &[&str]) -> Option<Page> {
         }
     }
     Some(Page { offset: offset.unwrap_or(0), limit: limit.unwrap_or(help_package_answer::SHOWN) })
+}
+
+/// `args` without the one `--from` they may hold, which `from` is given.
+fn without_from<'a>(args: &[&'a str], from: &mut Option<&'a str>) -> Option<Vec<&'a str>> {
+    let mut rest = Vec::new();
+    let mut args = args.iter().copied();
+    while let Some(arg) = args.next() {
+        let value = match arg.strip_prefix("--from") {
+            Some("") => args.next().filter(|value| !value.starts_with("--"))?,
+            Some(value) if value.starts_with('=') => &value[1..],
+            _ => { rest.push(arg); continue }
+        };
+        if from.replace(value).is_some() { return None }
+    }
+    Some(rest)
 }
 
 fn entrypoint_args<'a>(args: &[&'a str]) -> Option<(&'a str, Option<&'a str>)> {
