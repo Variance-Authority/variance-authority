@@ -18,17 +18,16 @@ import type { Tool } from './tool.js';
  * Distinct changes in a run, most decidable first, each with the exact command
  * that settles it.
  *
- * Every entry says where the shape is not the whole change, and why, because
- * `variance accept --shape` refuses those subjects by name: the agent proposes a
- * command that will work.
+ * Every entry says which subjects `variance accept --shape` would refuse and
+ * why, so the agent proposes a command that will work.
  */
 export const changes: Tool = {
   name: 'variance_changes',
   description:
     'Group this run’s changed subjects into the distinct changes behind them, most ' +
     'decidable first. A design-token edit touching forty stories is one change, not forty. ' +
-    'Each names the component responsible, the subjects it reached, the subjects where it is ' +
-    'the whole change (and can therefore be settled in one action), and the shape digest to ' +
+    'Each names the component responsible, the subjects it reached, how many of them one ' +
+    'action settles and why it does not settle the rest, and the shape digest to ' +
     'pass to `variance accept --shape`. Ask this before asking about any individual subject.',
   inputSchema: {
     type: 'object',
@@ -99,13 +98,13 @@ function render(change: Change): string {
   const others = change.subjects.length - change.settles.length;
   const cut = change.cut.length;
   const mixed = change.mixed.length;
+  const refused = change.refused.length;
   const inThe = (some: number): string => (some === others ? `in the other ${some}` : `in ${some}`);
 
   const reach =
     others === 0
       ? `  reaches ${change.subjects.length} subject(s), and is the whole change in all of them\n`
-      : `  reaches ${change.subjects.length} subject(s); it is the whole change in ` +
-        `${change.settles.length}\n` +
+      : `  reaches ${change.subjects.length} subject(s); one action settles ${change.settles.length}\n` +
         (mixed === 0
           ? ''
           : `  ${inThe(mixed)}, ${NOT_WHOLE.mixed}, so accepting this shape there would ` +
@@ -113,7 +112,8 @@ function render(change: Change): string {
         (cut === 0
           ? ''
           : `  ${inThe(cut)}, ${NOT_WHOLE.cut}, so this shape may not be the ` +
-            'whole change there\n');
+            'whole change there\n') +
+        (refused === 0 ? '' : `  ${inThe(refused)}, ${NOT_WHOLE.refused}\n`);
 
   // The command, spelled out. An agent that has to derive it will sometimes
   // derive it wrong, and the digest is the one part of this answer that cannot

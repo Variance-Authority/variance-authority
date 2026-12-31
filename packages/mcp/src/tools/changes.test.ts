@@ -42,6 +42,7 @@ const OBSERVATIONS: readonly ObservationRecord[] = [
         component: 'Button', file: 'src/Button.tsx', fingerprint: BRAND,
       },
     ],
+    images: { after: 'images/after.png' },
   })),
   ...Array.from({ length: 3 }, (_, index): ObservationRecord => ({
     subject: `story:card-${index}`,
@@ -54,6 +55,7 @@ const OBSERVATIONS: readonly ObservationRecord[] = [
         component: 'Card', file: 'src/Card.tsx', fingerprint: RADIUS,
       },
     ],
+    images: { after: 'images/after.png' },
   })),
   {
     subject: 'story:both',
@@ -70,6 +72,7 @@ const OBSERVATIONS: readonly ObservationRecord[] = [
         component: 'Card', file: 'src/Card.tsx', fingerprint: RADIUS,
       },
     ],
+    images: { after: 'images/after.png' },
   },
 ];
 
@@ -109,7 +112,7 @@ describe('sizing the review before starting it', () => {
     // the other without review, and `accept --shape` refuses it — so the tool
     // says so here, and the agent proposes a command that will work instead of
     // one that will be refused.
-    expect(answer).toContain('reaches 32 subject(s); it is the whole change in 31');
+    expect(answer).toContain('reaches 32 subject(s); one action settles 31');
     expect(answer).toContain(
       'in the other 1, something else also moved, so accepting this shape there would ' +
         'promote a difference nobody reviewed',
@@ -121,7 +124,7 @@ describe('sizing the review before starting it', () => {
     const unrecorded = 'the run did not record every region, so this shape may not be the whole change there';
 
     const alone = changes.run({ ...REPORT, observations: [cut] }, {});
-    expect(alone).toContain('reaches 1 subject(s); it is the whole change in 0');
+    expect(alone).toContain('reaches 1 subject(s); one action settles 0');
     expect(alone).toContain(`in the other 1, ${unrecorded}`);
     expect(alone).not.toContain('something else');
     expect(alone).not.toContain('accept --shape');
@@ -129,6 +132,23 @@ describe('sizing the review before starting it', () => {
     const both = changes.run({ ...REPORT, observations: [...OBSERVATIONS, cut] }, { component: 'Button' });
     expect(both).toContain('in 1, something else also moved');
     expect(both).toContain(`in 1, ${unrecorded}`);
+  });
+
+  it.each([
+    ['did not reproduce by itself', { alone: { reproduced: false, because: 'it follows another subject' } }],
+    ['read two ways', { unstable: { because: 'two readings disagreed', components: [], bands: [] } }],
+  ])('offers no command for a shape in subjects whose change %s', (_, over) => {
+    const refused = [0, 1].map((index) => ({ ...OBSERVATIONS[index]!, ...over }));
+
+    const alone = changes.run({ ...REPORT, observations: refused }, {});
+    expect(alone).toContain('0 of which can be decided in one action');
+    expect(alone).toContain('reaches 2 subject(s); one action settles 0');
+    expect(alone).toContain('in the other 2, `accept` would refuse the change');
+    expect(alone).not.toContain('accept --shape');
+
+    const beside = changes.run({ ...REPORT, observations: [...refused, OBSERVATIONS[2]!] }, {});
+    expect(beside).toContain('reaches 3 subject(s); one action settles 1');
+    expect(beside).toContain(`variance accept --shape ${BRAND}`);
   });
 
   it('puts the change that finishes more of the review first', () => {

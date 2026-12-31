@@ -99,7 +99,7 @@ export function bulkBlocks(
 
 function bulkItem(change: Change, linked: boolean): string {
   const who = change.component ?? 'no component';
-  const partial = (['mixed', 'cut'] as const)
+  const partial = (['mixed', 'cut', 'refused'] as const)
     .filter((why) => change[why].length > 0)
     .map((why) => `It also appears in ${count(change[why].length, 'subject')} where ${NOT_WHOLE[why]}.`);
 
