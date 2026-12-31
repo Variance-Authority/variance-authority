@@ -65,20 +65,20 @@ fn a_value_a_guard_tests_that_is_no_parameter_passes_through_the_tap_where_the_g
     // step, whatever region numbers a transformed text gives.
     assert!(out.contains("__vaL&&__vaL(1,\"@^v\",f,v);"), "{out}");
     // Read where the guard reads it, by its name and the line and column it starts at, and nowhere after its declaration.
-    assert!(out.contains("if (__vaP(1,\"=parts@4:7\",parts).length === 0 || !__vaP(1,\"=got@4:30\",got)) {__va(3);return"), "{out}");
+    assert!(out.contains("if ( __vaP(1,\"=parts@4:7\",parts).length === 0 || ! __vaP(1,\"=got@4:30\",got)) {__va(3);return"), "{out}");
     assert!(out.contains("const parts = split(v), n = 1;\n"), "{out}");
     // A local no guard tests, a write, a delete, an update and a read in a nested function pass through nothing.
     assert!(!out.contains("=kept"), "{out}");
     assert!(!out.contains("=base@"), "{out}");
     // A call is wrapped whole, so its receiver stays its `this`; a nested function's guards are its own.
     assert!(out.contains("__vaL&&__vaL(8,\"@\");"), "{out}");
-    assert!(out.contains("return (__vaP(8,\"=inner@11:45\",inner) ? __vaP(8,\"=get@11:53\",this.a.get(kept)) ?? read() : n) + base.w"), "{out}");
+    assert!(out.contains("return ( __vaP(8,\"=inner@11:45\",inner) ?  __vaP(8,\"=get@11:53\",this.a.get(kept)) ?? read() : n) + base.w"), "{out}");
 }
 
 #[test]
 fn a_local_written_again_passes_through_where_a_member_read_reads_it() {
     let out = code("function f(v) {\n  let base = v;\n  base = step(base);\n  return base.x;\n}\n", "f.js");
-    assert!(out.contains("base = step(base);\n  return (__vaL||__vaT)(1,\"<f\",__vaP(1,\"=base@4:10\",base).x);"), "{out}");
+    assert!(out.contains("base = step(base);\n  return (__vaL||__vaT)(1,\"<f\", __vaP(1,\"=base@4:10\",base).x);"), "{out}");
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn two_calls_of_one_callee_on_one_line_pass_through_under_two_sites() {
     let out = code("function f(ctx, k) {\n  return ctx.a.get(k) ?? ctx.b.get(k);\n}\n", "f.js");
     assert!(out.contains("__vaP(1,\"=get@2:10\",ctx.a.get(k)) ?? ctx.b.get(k)"), "{out}");
     let out = code("function f(ctx, k) {\n  return (ctx.a.get(k) ?? 0) + (ctx.b.get(k) ?? 1);\n}\n", "f.js");
-    assert!(out.contains("(__vaP(1,\"=get@2:11\",ctx.a.get(k)) ?? 0) + (__vaP(1,\"=get@2:33\",ctx.b.get(k)) ?? 1)"), "{out}");
+    assert!(out.contains("( __vaP(1,\"=get@2:11\",ctx.a.get(k)) ?? 0) + ( __vaP(1,\"=get@2:33\",ctx.b.get(k)) ?? 1)"), "{out}");
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn a_comparison_with_what_no_note_can_spell_passes_through_nothing() {
 #[test]
 fn every_call_a_chain_of_value_ors_can_give_passes_through() {
     let out = code("function f(v) {\n  return a(v) || b(v) || [];\n}\n", "f.js");
-    assert!(out.contains("return (__vaL||__vaT)(1,\"<f\",__vaP(1,\"=a@2:10\",a(v)) || __vaP(1,\"=b@2:18\",b(v)) || []);"), "{out}");
+    assert!(out.contains("return (__vaL||__vaT)(1,\"<f\", __vaP(1,\"=a@2:10\",a(v)) ||  __vaP(1,\"=b@2:18\",b(v)) || []);"), "{out}");
 }
 
 #[test]
@@ -272,4 +272,27 @@ fn a_named_function_hands_back_what_its_own_return_and_throw_give() {
 fn a_module_that_declares_nothing_hands_nothing() {
     let out = code("import y from 'y';\ny();\n", "f.js");
     assert!(!out.contains("__vaL&&"), "{out}");
+}
+
+#[test]
+fn a_subject_a_keyword_touches_stays_apart_from_the_keyword() {
+    for (keyword, body) in [
+        ("else", "if(!e);else/a/.test(e)&&g()"),
+        ("typeof", "let x=typeof/a/.exec(e)?1:2"),
+        ("case", "switch(1){case/a/.test(e)&&1:g()}"),
+        ("return", "return/a/.test(e)&&1"),
+        ("throw", "throw/a/.exec(e)||1"),
+        ("do", "do/a/.test(e)&&g();while(0)"),
+        ("of", "for(let x of[g()].at(0)||[])g(x)"),
+        ("in", "for(let x in[g()].at(0)||[])g(x)"),
+    ] {
+        // A named function's `return` passes through the tap whole, so the function has no name.
+        let source = format!("(function(e){{{body}}})()\n");
+        for entries in [true, false] {
+            let out = cut(&source, "f.js", entries).expect("it parses").code;
+            // `presence` opens a block between `else` or `do` and the statement.
+            assert!(out.contains(&format!("{keyword} __vaP(1,")) || out.contains("; __vaP(1,"), "{keyword}: {out}");
+            assert!(cut(&out, "f.js", entries).is_some(), "{keyword}: it still parses: {out}");
+        }
+    }
 }
