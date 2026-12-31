@@ -10,6 +10,9 @@ use rayon::ThreadPoolBuilder;
 const READERS: usize = 6;
 
 /// Every readable path of `paths`, which Git lists, below the configured roots.
+/// One call for the whole list, since the answer is a part of it.
+///
+/// bound: the paths the caller already holds
 #[napi(js_name = "seedPaths", catch_unwind)]
 pub fn seed_listed(root: String, dirs: Vec<String>, paths: Vec<String>) -> Vec<String> {
     seed_paths(&root, &dirs, &paths)

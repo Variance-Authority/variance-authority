@@ -65,7 +65,7 @@ export function parseWay(file: string): ParseWay {
  * Derived rather than carried, because the answer is wanted only where a file is
  * actually opened and the way is built for every file in the repository. Nothing
  * is the answer for a suffix no reader claims ([`language.ts`](./language.ts)),
- * which a walk seeded from {@link READABLE} cannot produce but a caller handed a
+ * which a walk seeded by {@link seedPaths} cannot produce but a caller handed a
  * path from somewhere else can.
  */
 export function languageFor(way: ParseWay): LanguageId | undefined {
