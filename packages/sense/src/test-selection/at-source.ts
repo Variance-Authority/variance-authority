@@ -69,7 +69,7 @@ import type { BlockKind } from '../instrument/index.js';
 import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { chargeLine, rowsOf } from './blocks-around.js';
-import { addressKey } from './carried-rows.js';
+import { regionAddress } from './carried-rows.js';
 import { askCoverageFile } from './coverage-file.js';
 import { distancesFromView, type DistanceOptions, type TestDistance } from './distance.js';
 import { findModules, testPathOf } from './lookup.js';
@@ -367,7 +367,7 @@ export function loadersByRegion(coverage: TestCoverageView, file: string): Reado
   for (const blocks of rowsUnder(coverage, file)) {
     const seen = new Map<string, number>();
     for (const block of blocks) {
-      const address = addressKey(`${coverage.string(coverage.blockName.at(block))}\0${coverage.string(coverage.blockPath.at(block))}`, seen);
+      const address = regionAddress(coverage.string(coverage.blockName.at(block)), coverage.string(coverage.blockPath.at(block)), seen);
       const held = regions.get(address);
       if (held === undefined) regions.set(address, [block]);
       else held.push(block);
