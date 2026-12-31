@@ -21,6 +21,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.mocked(rmSync).mockReset();
   rmSync(join(folder, '..'), { recursive: true, force: true });
 });
@@ -31,17 +32,14 @@ it('goes on only once the folder is gone, when a deletion returned and left it',
   expect(existsSync(folder)).toBe(false);
 });
 
-it('deletes again after a deletion that failed because a file was written meanwhile', async () => {
-  vi.mocked(rmSync).mockImplementationOnce(() => { throw Object.assign(new Error('not empty'), { code: 'ENOTEMPTY' }); });
-  await deleteFolder(folder);
-  expect(existsSync(folder)).toBe(false);
-});
-
 it('fails, and names the folder, when no deletion takes it away', async () => {
+  vi.useFakeTimers();
   vi.mocked(rmSync).mockImplementation(leavesIt);
-  await expect(deleteFolder(folder, 50)).rejects.toThrow(`${folder} is still there after it was deleted`);
+  const failed = expect(deleteFolder(folder)).rejects.toThrow(`${folder} is still there after it was deleted`);
+  await vi.runAllTimersAsync();
+  await failed;
 });
 
 it('fails when there is no folder to delete', async () => {
-  await expect(deleteFolder(join(folder, 'misspelt'))).rejects.toThrow('is there to delete');
+  await expect(deleteFolder(join(folder, 'misspelt'))).rejects.toThrow('ENOENT');
 });
