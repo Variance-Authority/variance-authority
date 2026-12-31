@@ -654,11 +654,12 @@ the branch a person asked about, so turn it on only for a run a person started:
 
 Any other run, such as a push or a dispatch on a tag, names no branch to push to,
 and the step exits 2 and says so. The job needs `contents: write`, and a token
-whose push starts a workflow if the commit should be checked again. The token
-the checkout is given stays in the clone for that push, so it reaches every later
-step with the job's `contents: write`, the install and the build included: a pull
-request from a branch of this repository runs its own code with them, while a
-fork's pull request gets no secrets and a read-only token.
+other than `GITHUB_TOKEN` if the commit should be checked again without a person
+approving the run. The token the checkout is given stays in the clone for that
+push, so it reaches every later step with the job's `contents: write`, the
+install and the build included: a pull request from a branch of this repository
+runs its own code with them, while a fork's pull request gets no secrets and a
+read-only token.
 
 ## Deleting a pull request's images
 
