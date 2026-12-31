@@ -2309,8 +2309,8 @@ report server or account.
 
 It renders the same docket the pull-request body does: one entry per root
 cause, grouping every subject that cause reached, instead of one entry per
-subject. Causes come first, with `file:line`, and their collateral is counted
-there and not listed. Each card shows the subject id in its heading, the changed
+subject. A subject that several causes reached is in the entry of each. Causes
+come first, with `file:line`. Each card shows the subject id in its heading, the changed
 region with its component and `file:line`, and the commands for that id. It also
 lists each component that changed, marked `cause` or `collateral`, with the
 elements added to it or removed from it, and the style properties that changed in
@@ -4453,7 +4453,8 @@ variance comment --body-file body.md \
 ```
 
 `--image-root` puts pictures in the comment: the leading cause's change on the
-first screen, and each further cause's in the fold. The change is the
+first screen, and each further cause's in the fold. A subject is pictured once,
+so a further cause shows one not pictured yet, or no picture. The change is the
 `change.png` a run writes beside a subject's diff: each of the largest changed
 regions with the rows around it, before beside after, at one image pixel per
 pixel. Each row sits level with the row it became, with striped filler opposite
