@@ -156,7 +156,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
             };
             Ok(match scope {
                 Some(Err(why)) => format!("No search was run: {why}. Say a real path from the root — `src/dispatch/read.ts` is that file, `src/dispatch/*` its folder's own files, `src/dispatch/` everything under it. A name on its own is not a path. To search the whole workspace, leave the start point out."),
-                scope => search(root.to_str()?, &index, &mut file, request.query.trim_matches(blank), request.limit, scope.and_then(Result::ok).as_ref())?,
+                scope => search(root.to_str()?, &index, &mut file, &unraw_path(request.query.trim_matches(blank)), request.limit, scope.and_then(Result::ok).as_ref())?,
             })
         }
     };
@@ -289,8 +289,8 @@ impl<'a> SymbolRequest<'a> {
         let mut seen = std::collections::HashSet::new();
         let names: Vec<_> = name?.split(',')
             .map(|name| name.trim_matches(blank))
-            .filter(|name| !name.is_empty() && seen.insert(*name))
             .map(unraw_path)
+            .filter(|name| !name.is_empty() && seen.insert(name.clone()))
             .collect();
         (!names.is_empty() && names.iter().all(|name| !name.starts_with("--")))
             .then_some(Self { names, package: package.filter(|value| !value.is_empty()), from, limit, line })

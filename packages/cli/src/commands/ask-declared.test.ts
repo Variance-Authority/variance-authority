@@ -273,6 +273,12 @@ describe('variance ask about a name declared and not exported', () => {
         expect(await run(['ask', asked, '--name', raw])).toEqual(answer);
       }
     }
+    expect(await run(['ask', 'symbol', '--name', 'r#loop,loop'])).toEqual(await run(['ask', 'symbol', '--name', 'loop']));
+    const search = async (query: string): Promise<string> => (await run(['ask', 'search', '--query', query])).out;
+    for (const [plain, raw] of [['match', 'r#match'], ['gen::match', 'r#gen::r#match']] as const) {
+      expect(await search(raw)).toEqual(await search(plain));
+    }
+    expect(await search('r#match')).toContain('packages/kit/src/lib.rs:2');
   });
 
   it('answers `uses` for a Rust item that is not `pub` with who can name it', async () => {

@@ -63,7 +63,17 @@ export function functionsUnder<Block extends NamedRegion>(blocks: readonly Block
  * function's name. Never the module, which no scope is inside.
  */
 export function regionsUnder<Region extends { readonly kind: string; readonly name: string }>(regions: readonly Region[], scope: string): readonly Region[] {
-  return regions.filter((region) => region.kind !== 'module' && (region.name === scope || region.name.startsWith(`${scope}/`)));
+  const asked = unraw(scope);
+  return regions.filter((region) => {
+    if (region.kind === 'module') return false;
+    const name = unraw(region.name);
+    return name === asked || name.startsWith(`${asked}/`);
+  });
+}
+
+/** `name` without the `r#` a raw Rust name is written with: a record keeps it, and either spelling asks for the region. */
+function unraw(name: string): string {
+  return name.includes('r#') ? name.replace(/(^|\/|::)r#/gu, '$1') : name;
 }
 
 /** The regions of one module a target lands on. */

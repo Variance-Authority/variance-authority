@@ -21,7 +21,7 @@ export function nativeFiles(question: readonly string[]): Readonly<Record<string
       'packages/unfollowed/src/file.ts': "export const held = 'exists';\n",
       'apps/app/src/unfollowed.ts': "import { held } from '@acme/unfollowed';\nexport const value = held;\n",
     } : {}),
-    ...(question[2]?.startsWith('r#') ? { 'packages/kit/src/raw.rs': 'pub fn r#loop() {}\n' } : {}),
+    ...(question[2]?.startsWith('r#') ? { 'packages/kit/src/raw.rs': 'pub fn r#loop() {}\nfn r#where() {}\n' } : {}),
     ...(question[2] === 'crowdedLine' ? {
       'apps/app/src/crowded/one.ts': '// crowdedLine\n'.repeat(150),
       'apps/app/src/crowded/two.ts': '// crowdedLine\n'.repeat(60),

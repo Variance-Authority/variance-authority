@@ -3833,6 +3833,7 @@
         "answerGaps": "function",
         "answerSymbol": "function",
         "answerUses": "function",
+        "askedNamesOf": "function",
         "classifiedAreas": "function",
         "classifyNames": "function",
         "conditionDefinitions": "function",

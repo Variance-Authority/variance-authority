@@ -47,6 +47,7 @@ it.each([
   { question: ['search', '--query', 'greet', '--from', 'missing.ts'], contains: 'No search was run' },
   { question: ['search', '--query=-only'], contains: "`variance ask search --query=-only --limit 20` lists all matching names." },
   { question: ['symbol', '--name', 'r#loop,loop'], contains: 'at packages/kit/src/raw.rs:1' },
+  { question: ['search', '--query', 'r#where'], contains: 'packages/kit/src/raw.rs:2' },
   { question: ['uses', '--name', 'r#loop'], contains: 'at packages/kit/src/raw.rs:1' },
   { question: ['grep', '--query', 'greet', '--from', 'apps/app/src/hello.ts'], contains: 'greet' },
   { question: ['grep', '--query', 'greet', '--to', 'packages/lib/src/greet.ts'], contains: 'greet' },
