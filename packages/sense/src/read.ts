@@ -178,6 +178,15 @@ export interface Request {
   readonly binds?: boolean;
 
   /**
+   * Whether the item is what a longer path passes through, as `crate::map` in
+   * `crate::map::reach()` is: a name before `::` is a module or a type, never
+   * the function a module of the same name can stand beside
+   * (`native/src/resolve_rust.rs`). `use crate::map::*` asks for `crate::map`
+   * the same way, though it is no item.
+   */
+  readonly prefix?: boolean;
+
+  /**
    * Whether `value` is a pattern an `import.meta.glob` wrote rather than a
    * specifier: each file it matches is an edge, and matching none is no hole.
    * A call with several patterns makes a request for each.

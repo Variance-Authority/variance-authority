@@ -6,7 +6,7 @@
 //! can be a hole, a `use` path names an item whose module prefix is a fact about
 //! the disk, so every `use` is guessed and a written `mod` beats it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use tree_sitter::{Node, Range, Tree};
 
@@ -21,6 +21,8 @@ struct Gathering {
     requests: Vec<Request>,
     exports: Vec<Export>,
     at: HashMap<String, usize>,
+    /// The paths called whole that a `use` also names, by path.
+    called: BTreeMap<String, Request>,
     broken: bool,
 }
 
@@ -30,10 +32,12 @@ pub fn read(source: &str, tree: &Tree) -> Read {
         requests: Vec::new(),
         exports: Vec::new(),
         at: HashMap::new(),
+        called: BTreeMap::new(),
         broken: false,
     };
 
     block(root, source, &[], &mut held);
+    held.requests.extend(std::mem::take(&mut held.called).into_values());
 
     Read {
         requests: held.requests,
@@ -224,6 +228,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                                 guessed: false,
                                 item: false,
                                 binds: false,
+                                prefix: false,
                             },
                         );
                     }
@@ -254,7 +259,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                 };
                 let line = line_of(*child);
                 let shared = published(*child, source);
-                for (path, local, _) in used(argument, source, &[]) {
+                for (path, local, glob) in used(argument, source, &[]) {
                     // A path that names the file itself, as `use super::*`
                     // in a `mod tests` does, asks for nothing.
                     let path = anchored(&path, &scope).unwrap_or(path);
@@ -283,6 +288,9 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             // A `use` may name a module, and is counted as it always was.
                             item: false,
                             binds: false,
+                            // `a::*` takes what is inside `a`, never an item `a`
+                            // beside the module.
+                            prefix: glob,
                         },
                     );
                     // `pub use` is a re-export, and is the only thing in Rust
@@ -291,9 +299,10 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                     // `inner::B`, which is no name of the file.
                     if shared && top {
                         held.exports.push(Export {
-                            exported: Some(local),
+                            // `pub use a::*` binds no name: every one `a` has.
+                            exported: (!glob).then_some(local),
                             from: Some(value),
-                            imported: Some(last),
+                            imported: Some(if glob { NAMESPACE_NAME.to_string() } else { last }),
                             type_only: false,
                             line,
                             ..Export::default()
@@ -311,7 +320,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                     Some(call) => called(call, source, &scope, &mut found),
                     None => qualified(*child, source, &scope, &mut found),
                 }
-                for Named { path, binding, line, item } in found {
+                for Named { path, binding, line, item, prefix } in found {
                     want(
                         held,
                         Request {
@@ -328,6 +337,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             guessed: true,
                             item,
                             binds: false,
+                            prefix,
                         },
                     );
                 }
@@ -370,10 +380,15 @@ fn want(held: &mut Gathering, request: Request) {
     // Written beats guessed. One `mod order;` and one `use self::order::X` name
     // the same file, and the first is the one that can be a hole. A `use` beats
     // an item asked for by the same path: `use crate::graph;` imports the module
-    // a `crate::graph::reach()` also passes through.
-    let held_request = &held.requests[index];
-    if (held_request.guessed && !request.guessed) || (held_request.item && !request.item) {
-        held.requests[index] = request;
+    // a `crate::graph::reach()` also passes through, and that path whole beats
+    // what a longer one passes through.
+    let least = |request: &Request| (request.guessed, request.item, request.prefix);
+    let kept = &mut held.requests[index];
+    let other = if least(kept) > least(&request) { std::mem::replace(kept, request) } else { request };
+    // `use tiny::add` may take the module and `tiny::add(1)` takes the function
+    // beside it, so the call is asked for too.
+    if other.item && !other.prefix && !kept.item {
+        held.called.entry(other.value.clone()).or_insert(other);
     }
 }
 
