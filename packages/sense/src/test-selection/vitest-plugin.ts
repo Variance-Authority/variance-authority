@@ -53,7 +53,7 @@ interface VitePlugin extends ConfigPlugin {
   readonly config: (config: TestConfig) => Promise<void>;
   readonly transform: {
     readonly order: 'pre';
-    readonly handler: (code: string, id: string) => { code: string; map: CutSourceMap | null } | null;
+    readonly handler: (this: object, code: string, id: string) => { code: string; map: CutSourceMap | null } | null;
   };
   readonly closeBundle: () => Promise<void>;
   readonly watchChange: (id: string) => void;
@@ -135,14 +135,14 @@ export function selectionPlugin(
   /** A test file cut for its cases, or a page's story: the file only, since a query asks for a module built from it. */
   const cutting = (id: string, file: string): boolean =>
     cut !== undefined && id === file && (run.cases || story !== undefined) && cut(file);
-  /** The modules probed first because their files name their own maps, until the probes plugin passes them by. */
-  const first = new Set<string>();
   /**
-   * The file each module's cut read, by module, until the probes take it: a
-   * module is read from disk once. Taken when the probes reach the module, and
-   * dropped when its file changes, so nothing is held from one run to the next.
+   * What the cut hands the probes about a module: the file it read, so a module
+   * is read from disk once, and whether it probed the module already, because
+   * the file names its own map. Kept on the context Vite shares across the
+   * plugins of one transform, and not by module: two environments, or a file
+   * saved again, have one module in two transforms at once.
    */
-  const held = new Map<string, string>();
+  const handed = new WeakMap<object, { readonly text: string; readonly probed: boolean }>();
   /** What the plugins ahead of the probes noted by module: each `load` with no map. */
   let notes: UnmappedNotes | undefined;
   let resolved: ResolvedViteConfig;
@@ -254,7 +254,6 @@ export function selectionPlugin(
     // its cache, and a reading of it is the text that runs.
     watchChange(id) {
       const changed = projectPath(root, cleanId(id));
-      for (const moduleId of held.keys()) if (projectPath(root, cleanId(moduleId)) === changed) held.delete(moduleId);
       for (const [moduleId, module] of modules) {
         if (pathOf(moduleId) === changed || module.file === changed) modules.delete(moduleId);
       }
@@ -309,10 +308,10 @@ export function selectionPlugin(
           if (cuts && text !== undefined && !handedTexts(text).includes(code)) {
             throw changedOnArrival(root, file, (notes?.get(id) ?? []).map((step) => step.plugin));
           }
-          if (text !== undefined) held.set(id, text);
+          if (text !== undefined) handed.set(this, { text, probed: false });
           return cutOf(code) ?? null;
         }
-        first.add(id);
+        handed.set(this, { text, probed: true });
       }
       // Its probes report under the file the transform was handed: a source and
       // its build both answer to the name, each with its own regions, and the
@@ -348,11 +347,10 @@ export function selectionPlugin(
     },
     transform: { order: 'post', handler(code, id) {
       const file = cleanId(id);
-      const text = held.get(id);
-      held.delete(id);
+      const ahead = handed.get(this);
       // FIXME: `inPage` skips the probes here; see the FIXME on `late` above.
-      if (own(file) || inPage || before || first.delete(id)) return null;
-      const original = heldOriginal(file, text);
+      if (own(file) || inPage || before || ahead?.probed === true) return null;
+      const original = heldOriginal(file, ahead?.text);
       const captured = after(file, code, () => this.getCombinedSourcemap(), unmappedSteps(this, id, notes), id !== file, original);
       if (captured === undefined) return null;
       modules.set(captured.module.id, captured.module);
