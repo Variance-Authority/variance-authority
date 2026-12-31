@@ -20,3 +20,5 @@ pub(crate) fn breadth_first(offset: &[u32], target: &[u32], seeds: &[u32], mut e
     }
     queue
 }
+
+// Measurement only: a crate no run has compiled.
