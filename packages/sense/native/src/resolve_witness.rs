@@ -2,12 +2,13 @@
 // compass: variance-authority.reach.source-scan
 
 use super::Resolvers;
+use crate::repo_path::{from_root, only_listed};
 use std::path::{Path, PathBuf};
 
 /// A repository-relative path git could list: a tracked `build/` file is
 /// source, so a missing candidate there can appear as one.
 fn listable(root: &Path, absolute: &Path) -> Option<String> {
-    crate::repo_path::repo_path(root, absolute).map(|(file, _)| file)
+    from_root(root, absolute).filter(|file| only_listed(file).is_some())
 }
 
 /// What keeps the paths a resolution probed.

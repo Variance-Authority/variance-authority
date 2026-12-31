@@ -27,10 +27,8 @@ export interface NativeModuleVerdict {
 export interface NativeModuleGraph {
   /** Where each source `file` names lands, `''` where it lands nowhere. */
   readonly lands: (file: string, sources: string[]) => string[];
-  /** What `file` loads by its own imports. */
-  readonly imports: (file: string) => string[];
-  /** `files` and everything they load, a file the graph does not hold as itself. */
-  readonly loads: (files: string[]) => string[];
+  /** What `files` load by their own imports, nothing for a file the graph does not hold. */
+  readonly imports: (files: string[]) => string[];
 }
 
 export interface NativeModuleReaders {

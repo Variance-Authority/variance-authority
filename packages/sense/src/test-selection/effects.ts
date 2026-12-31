@@ -30,8 +30,7 @@ export function settledVerdict(
 ): NativeModuleVerdict | null | undefined {
   const graph = root === undefined || relations === undefined ? undefined : {
     lands: (from: string, sources: string[]) => [...(resolvedImports(root, relations, from, sources) ?? [])],
-    imports: (from: string) => importsOf(relations, from),
-    loads: (files: string[]) => loadedFrom(relations, files),
+    imports: (files: string[]) => files.flatMap((from) => importsOf(relations, from)),
   };
   return native()?.moduleVerdict?.(file, before, after, root, graph);
 }
@@ -45,7 +44,7 @@ export function settledVerdict(
  */
 export function resolvedImports(root: string, relations: Relations | undefined, file: string, specifiers: readonly string[]): readonly string[] | undefined {
   const scanner = native();
-  if (scanner?.resolveSources === undefined) return undefined;
+  if (scanner === undefined) return undefined;
   return specifiers.length === 0 ? [] : scanner.resolveSources(root, file, [...specifiers], relations && ((path) => idOf(relations, 'file', path) !== undefined), declaredTsconfig(root));
 }
 
@@ -57,23 +56,6 @@ function importsOf(relations: Relations, file: string): string[] {
     const node = nodeAt(relations, target);
     return node?.kind === 'file' ? [node.name] : [];
   });
-}
-
-/** These files and every file they load at runtime, at any depth, as the graph holds them. */
-function loadedFrom(relations: Relations, files: readonly string[]): string[] {
-  const loaded: string[] = [];
-  const seen = new Set<NodeId>();
-  for (const file of files) {
-    const id = idOf(relations, 'file', file);
-    if (id === undefined) loaded.push(file);
-    else seen.add(id);
-  }
-  for (const id of seen) {
-    const node = nodeAt(relations, id);
-    if (node?.kind === 'file') loaded.push(node.name);
-    for (const target of runtimeTargets(relations, id)) seen.add(target);
-  }
-  return loaded;
 }
 
 /** The files `id` loads at runtime, itself left out. */

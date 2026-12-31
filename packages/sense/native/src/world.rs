@@ -39,6 +39,12 @@ pub(crate) struct World<'a> {
     jvm: OnceLock<crate::resolve_jvm::Index>,
 }
 
+impl crate::repo_path::Listing for World<'_> {
+    fn holds(&self, path: &str) -> bool {
+        self.has(path)
+    }
+}
+
 impl<'a> World<'a> {
     /// A world over Git's listing: `known` answers whether a path is held,
     /// and `listed`, when the caller has them, are the same paths in the
@@ -122,20 +128,9 @@ impl<'a> World<'a> {
         self.below(directory).iter().copied().filter(move |path| path.split('/').count() == depth + 1)
     }
 
-    /// The importing file as the tree spells it: `to_repo_path` in
-    /// `repo_path.rs`, for a path already relative to the root.
+    /// The importing file as the tree spells it, where the tree admits it.
     pub(crate) fn importer<'f>(&self, file: &'f str) -> Option<&'f str> {
-        if file.is_empty() {
-            return None;
-        }
-        let mut only_listed = false;
-        for part in file.split('/') {
-            if part.is_empty() || part == "." || part == ".." || crate::path::excluded_when_listed(part) {
-                return None;
-            }
-            only_listed |= crate::path::excluded(part);
-        }
-        (!only_listed || self.has(file)).then_some(file)
+        crate::repo_path::admitted(file, Some(self)).then_some(file)
     }
 
     /// The source roots, with the top-level modules each holds.

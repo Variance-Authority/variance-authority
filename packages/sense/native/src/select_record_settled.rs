@@ -20,11 +20,8 @@ impl Graph for Held<'_> {
     fn lands(&self, file: &str, sources: Vec<String>) -> Result<Vec<String>, Infallible> {
         Ok(self.tree.lands(self.root, file, sources, self.tsconfig.clone()))
     }
-    fn imports(&self, file: &str) -> Result<Vec<String>, Infallible> {
-        Ok(self.tree.runtime_targets(file).into_iter().map(str::to_owned).collect())
-    }
-    fn loads(&self, files: Vec<String>) -> Result<Vec<String>, Infallible> {
-        Ok(self.tree.loaded_from(files.iter().map(String::as_str)))
+    fn imports(&self, files: Vec<String>) -> Result<Vec<String>, Infallible> {
+        Ok(files.iter().flat_map(|file| self.tree.runtime_targets(file)).map(str::to_owned).collect())
     }
 }
 

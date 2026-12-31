@@ -52,35 +52,50 @@ impl Listing for Asked<'_> {
 }
 
 /// Where `absolute` sits in the repository, or nothing when it is outside the
-/// checkout or under a directory the scan declines. A `build/` is declined
-/// unless `known` holds the file: the evidence the seeder reads, so an import
-/// lands on every file a scan would read and on nothing the disk alone put
-/// there.
+/// checkout or [`admitted`] declines it.
 pub(crate) fn to_repo_path(root: &Path, absolute: &Path, known: Option<&dyn Listing>) -> Option<String> {
-    let (file, only_listed) = repo_path(root, absolute)?;
-    (!only_listed || known.is_some_and(|listing| listing.holds(&file))).then_some(file)
+    let file = from_root(root, absolute)?;
+    admitted(&file, known).then_some(file)
 }
 
-/// The path from the root, and whether only a listing can admit it.
-pub(crate) fn repo_path(root: &Path, absolute: &Path) -> Option<(String, bool)> {
-    let relative = absolute.strip_prefix(root).ok()?;
-    if relative.as_os_str().is_empty() {
-        return None;
-    }
+/// `absolute` as spelled from the root, empty for the root itself, or nothing
+/// when it is outside the checkout. Whether a scan would read it is
+/// [`admitted`]'s to say.
+pub(crate) fn from_root(root: &Path, absolute: &Path) -> Option<String> {
     let mut parts = Vec::new();
-    let mut only_listed = false;
-    for component in relative.components() {
+    for component in absolute.strip_prefix(root).ok()?.components() {
         let Component::Normal(part) = component else {
             return None;
         };
-        let part = part.to_str()?;
-        if crate::path::excluded_when_listed(part) {
+        parts.push(part.to_str()?);
+    }
+    Some(parts.join("/"))
+}
+
+/// Whether `file`, spelled from the root, is a repository path. One under a
+/// directory the scan declines is not. A `build/` is declined unless `known`
+/// holds the file: the evidence the seeder reads, so an import lands on every
+/// file a scan would read and on nothing the disk alone put there.
+pub(crate) fn admitted(file: &str, known: Option<&dyn Listing>) -> bool {
+    only_listed(file).is_some_and(|only_listed| !only_listed || known.is_some_and(|listing| listing.holds(file)))
+}
+
+/// Whether only a listing can admit `path`, or nothing when none can.
+pub(crate) fn only_listed(path: &str) -> Option<bool> {
+    let mut only_listed = false;
+    for part in path.split('/') {
+        if matches!(part, "" | "." | "..") || crate::path::excluded_when_listed(part) {
             return None;
         }
         only_listed |= crate::path::excluded(part);
-        parts.push(part);
     }
-    Some((parts.join("/"), only_listed))
+    Some(only_listed)
+}
+
+/// Whether the file Git lists at `path` is below a directory a scan declines
+/// even then.
+pub(crate) fn in_declined(path: &str) -> bool {
+    path.rsplit_once('/').is_some_and(|(directories, _)| directories.split('/').any(crate::path::excluded_when_listed))
 }
 
 /// [`to_repo_path`] for a landing JavaScript found itself. `listed` says

@@ -3,8 +3,8 @@
 //! The text (`module_verdict.rs`) names the sources a change starts or stops
 //! naming something from; whether loading one does anything is its package's
 //! to declare (`side_effects.rs`), and which files loading it loads is the file
-//! graph's. Each caller holds its own graph, so it brings the three lookups of
-//! [`Graph`] and nothing else: which of those loads the change is charged for is
+//! graph's. Each caller holds its own graph, so it brings the two lookups of
+//! [`Graph`] and nothing else: how far to follow them and which of those loads the change is charged for is
 //! decided here.
 
 // compass: variance-authority.reach
@@ -53,18 +53,15 @@ pub(crate) trait Graph {
     type Error;
     /// Where each source `file` names lands, an empty string where it lands nowhere.
     fn lands(&self, file: &str, sources: Vec<String>) -> Result<Vec<String>, Self::Error>;
-    /// What `file` loads by its own imports.
-    fn imports(&self, file: &str) -> Result<Vec<String>, Self::Error>;
-    /// `files` and everything they load, a file the graph does not hold as itself.
-    fn loads(&self, files: Vec<String>) -> Result<Vec<String>, Self::Error>;
+    /// What `files` load by their own imports, nothing for a file the graph does not hold.
+    fn imports(&self, files: Vec<String>) -> Result<Vec<String>, Self::Error>;
 }
 
 /// [`Graph`] as JavaScript holds it.
 #[napi(object, object_to_js = false)]
 pub struct ModuleGraph<'a> {
     pub lands: Function<'a, napi::bindgen_prelude::FnArgs<(String, Vec<String>)>, Vec<String>>,
-    pub imports: Function<'a, String, Vec<String>>,
-    pub loads: Function<'a, Vec<String>, Vec<String>>,
+    pub imports: Function<'a, Vec<String>, Vec<String>>,
 }
 
 impl Graph for ModuleGraph<'_> {
@@ -72,11 +69,8 @@ impl Graph for ModuleGraph<'_> {
     fn lands(&self, file: &str, sources: Vec<String>) -> napi::Result<Vec<String>> {
         self.lands.call((file.to_owned(), sources).into())
     }
-    fn imports(&self, file: &str) -> napi::Result<Vec<String>> {
-        self.imports.call(file.to_owned())
-    }
-    fn loads(&self, files: Vec<String>) -> napi::Result<Vec<String>> {
-        self.loads.call(files)
+    fn imports(&self, files: Vec<String>) -> napi::Result<Vec<String>> {
+        self.imports.call(files)
     }
 }
 
@@ -118,16 +112,26 @@ fn effects<G: Graph>(root: &str, graph: Option<&G>, file: &str, imported: &[Stri
     if let (Some(graph), false) = (graph, imported.is_empty()) {
         let mut targets = graph.lands(file, imported.to_vec())?;
         targets.retain(|target| !target.is_empty());
-        let mut kept = graph.imports(file)?;
+        let mut kept = graph.imports(vec![file.to_owned()])?;
         kept.retain(|one| !targets.contains(one));
-        let already: HashSet<_> = graph.loads(kept)?.into_iter().collect();
-        let mut loaded = graph.loads(targets)?;
-        loaded.retain(|one| one != file && !already.contains(one));
+        let already = loaded_from(graph, kept)?;
+        let mut loaded: Vec<_> = loaded_from(graph, targets)?.into_iter().filter(|one| one != file && !already.contains(one)).collect();
         loaded.sort_unstable_by(|a, b| code_unit(a, b));
-        loaded.dedup();
         asked.append(&mut loaded);
     }
     Ok(declared_effects(root.to_owned(), asked))
+}
+
+/// `files` and everything they load, asked of the graph a level at a time.
+fn loaded_from<G: Graph>(graph: &G, files: Vec<String>) -> Result<HashSet<String>, G::Error> {
+    let (mut loaded, mut level) = (HashSet::new(), files);
+    loop {
+        level.retain(|file| loaded.insert(file.clone()));
+        if level.is_empty() {
+            return Ok(loaded);
+        }
+        level = graph.imports(level)?;
+    }
 }
 
 fn classified(file: &str, before: &str, after: &str) -> Option<ModuleVerdict> {

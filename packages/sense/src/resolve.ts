@@ -27,7 +27,6 @@
 import { realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ResolverFactory, type NapiResolveOptions, type ResolveResult } from 'oxc-resolver';
-import { native } from './addon.js';
 import { caseFolded, isDeclaration } from './case-insensitive-match.js';
 import { customConditionsFor } from './conditions.js';
 import { emittedFrom, type Emitted } from './emitted.js';
@@ -271,12 +270,12 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
   const directory = dirname(from);
   const packageRequest = !request.startsWith('.') && !isAbsolute(request);
   const { tsconfig, conditionNames } = resolvers.options;
-  const resolveSources = native()?.resolveSources;
-  const nativeTarget = resolveSources && (() =>
-    resolveSources(root, relative(root, from), [request], holds(resolvers), tsconfig, conditionNames && [...conditionNames])[0] || undefined);
+  const addon = nativePaths();
+  const nativeTarget = () =>
+    addon.resolveSources(root, relative(root, from), [request], holds(resolvers), tsconfig, conditionNames && [...conditionNames])[0] || undefined;
   // The npm binding can also report a success beyond an active null entry.
   // The native runtime resolver distinguishes that refusal from a package miss.
-  if (nativeTarget && packageRequest && (tsconfig === undefined || tsconfig === 'auto')) {
+  if (packageRequest && (tsconfig === undefined || tsconfig === 'auto')) {
     const target = nativeTarget();
     return target === undefined || isAbsolute(target) ? undefined : target;
   }
@@ -291,12 +290,8 @@ function resolved(resolvers: Resolvers, root: string, from: string, request: str
     // entries alike. The native resolver owns the typed refusal and the root retry.
     const packageMiss = packageRequest && path === undefined;
     if (declaration || packageMiss) {
-      if (nativeTarget) {
-        const target = nativeTarget();
-        path = target && resolve(root, target);
-      } else if (declaration) {
-        path = found(() => runtime.sync(directory, request));
-      }
+      const target = nativeTarget();
+      path = target && resolve(root, target);
     }
     if (typeof path === 'string' && !isDeclaration(path)) {
       const { disk, file } = landed(resolvers, root, path);

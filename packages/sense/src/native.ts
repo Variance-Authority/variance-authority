@@ -276,11 +276,6 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * reference runs when the file loads. A name in a type position is no reference. `null` when it does not parse.
    */
   moduleReferences?(file: string, text: string): NativeModuleReferences | null;
-  /**
-   * Where each source `file` imports from lands: a repository path, an absolute path outside it, or `''`.
-   * `listed` says whether the caller's graph holds a file, which a landing under a tracked `build/` needs; `tsconfig`, the one the scan that built it resolved under ([`typescript.ts`](./typescript.ts)).
-   */
-  resolveSources?(root: string, file: string, sources: string[], listed?: (file: string) => boolean, tsconfig?: string | false, conditionNames?: string[]): string[];
   /** Of these files, those whose nearest `package.json` declares that loading them does something. */
   declaredEffects?(root: string, files: string[]): string[];
   /** Every module id a run's cases and parts name, for the caller to cut again with `deriveModules`. */
