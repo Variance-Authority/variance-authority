@@ -1,0 +1,82 @@
+use super::*;
+
+fn read(file: &str, source: &str) -> Read {
+    crate::language::read_file(file, source, &Allocator::default(), true)
+}
+
+/// Each request as what it names, its line, and whether a style block asks for it.
+fn asked(file: &str, source: &str) -> Vec<(String, u32, bool)> {
+    read(file, source).requests.into_iter().map(|request| (request.value, request.line, request.kind == Kind::Asset)).collect()
+}
+
+fn named(value: &str, line: u32, style: bool) -> (String, u32, bool) {
+    (value.to_owned(), line, style)
+}
+
+#[test]
+fn each_request_keeps_its_line_in_the_file_and_the_rules_of_its_block() {
+    let source = "<template>\n  <p>é</p>\n</template>\n\n<script setup lang=\"ts\">\nimport a from './a';\n</script>\n<style lang=\"scss\">\n@use './b';\n</style>\n";
+    assert_eq!(asked("A.vue", source), [named("./a", 6, false), named("./b", 9, true)]);
+}
+
+#[test]
+fn two_scripts_are_read_as_one_module_and_neither_runs_into_the_other() {
+    let source = "<script module>\nimport './a'\nexport const f = g</script>\n<script>\n(1);\nimport './b'\n</script>";
+    let read = read("A.svelte", source);
+    assert_eq!(read.unknown, None);
+    assert_eq!(read.requests.iter().map(|it| (it.value.as_str(), it.line)).collect::<Vec<_>>(), [("./a", 2), ("./b", 6)]);
+}
+
+#[test]
+fn a_svelte_prop_is_no_export_and_what_its_module_script_exports_is() {
+    let source = "<script context=\"module\">\nexport const load = 1;\n</script>\n<script>\nexport let answer;\n</script>\n";
+    let names: Vec<_> = read("A.svelte", source).exports.into_iter().filter_map(|it| it.exported).collect();
+    assert_eq!(names, ["load"]);
+}
+
+#[test]
+fn the_dialect_is_the_one_a_tag_names() {
+    for (tag, body) in [
+        ("lang=\"ts\"", "let a = <string>b;"),
+        ("lang='tsx'", "let a: string = <p/>;"),
+        ("type=\"text/typescript\"", "let a = <string>b;"),
+        ("lang=jsx", "let a = <p/>;"),
+        ("", "let a = <p/>;"),
+    ] {
+        assert_eq!(read("A.vue", &format!("<script {tag}>{body}</script>")).unknown, None, "{tag}");
+    }
+    assert!(read("A.vue", "<script>let a: string = 1;</script>").unknown.is_some());
+}
+
+#[test]
+fn a_tag_ends_past_the_quoted_values_it_holds() {
+    let source = "<script setup lang=\"ts\" generic=\"T extends Row<string>\">import './a'</script>";
+    assert_eq!(asked("A.vue", source), [named("./a", 1, false)]);
+}
+
+#[test]
+fn a_comment_a_data_block_and_another_element_hold_no_script() {
+    let source = "<!-- <script>import './a'</script> -->\n<script type=\"application/ld+json\">{\"a\": 1}</script>\n<scripted>import './b'</scripted>\n<style-guide>@import './c';</style-guide>";
+    let read = read("A.vue", source);
+    assert_eq!((read.requests.len(), read.unknown), (0, None));
+}
+
+#[test]
+fn a_block_that_never_closes_ends_with_the_file() {
+    assert_eq!(asked("A.vue", "<script>\nimport './a'"), [named("./a", 2, false)]);
+    assert_eq!(asked("A.vue", "<script"), []);
+    assert_eq!(asked("A.vue", "<!-- <script>import './a'</script>"), [named("./a", 1, false)]);
+}
+
+#[test]
+fn a_vue_block_asks_for_the_file_its_src_names() {
+    let source = "<template src=\"./a.html\" />\n<script src=\"./a.js\"></script>\n<style src=\"./a.scss\" />\n<style src=\"https://a.b/c.css\"></style>";
+    assert_eq!(asked("A.vue", source), [named("./a.html", 1, false), named("./a.js", 2, false), named("./a.scss", 3, true)]);
+    assert_eq!(asked("A.svelte", source), []);
+}
+
+#[test]
+fn a_component_with_no_script_is_read_and_asks_for_nothing() {
+    let read = read("A.svelte", "<p>hello</p>\n");
+    assert_eq!((read.requests.len(), read.exports.len(), read.unknown, read.harvested), (0, 0, None, true));
+}

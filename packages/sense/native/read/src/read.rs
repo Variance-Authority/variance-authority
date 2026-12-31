@@ -4,10 +4,12 @@ use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Program, Statement};
+use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use oxc_syntax::module_record::{ExportExportName, ExportImportName, ExportLocalName, ImportImportName, ModuleRecord};
 use serde::Serialize;
+use variance_sense_instrument::native;
 
 use crate::declarations::declarations;
 use crate::declared_role::DeclaredRoles;
@@ -79,7 +81,16 @@ struct ImportGroup {
     bindings: Vec<Binding>,
 }
 
-pub use variance_sense_instrument::native::{parser, parser_or};
+/// The parser of the module code in a file as it is on disk, or nothing for a
+/// file that holds none. Offsets in the tree are offsets in `source`.
+pub fn parser<'a>(allocator: &'a Allocator, file: &str, source: &'a str) -> Option<Parser<'a>> {
+    crate::component::parser(allocator, file, source).or_else(|| native::parser(allocator, file, source))
+}
+
+/// [`parser`], reading a file that holds no module code as `otherwise`.
+pub fn parser_or<'a>(allocator: &'a Allocator, file: &str, source: &'a str, otherwise: SourceType) -> Parser<'a> {
+    parser(allocator, file, source).unwrap_or_else(|| Parser::new(allocator, source, otherwise))
+}
 
 /// One module's `Parsed` value, from OXC's native module record.
 pub fn read_module(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
@@ -89,7 +100,12 @@ pub fn read_module(file: &str, source: &str, allocator: &Allocator, symbols: boo
 /// [`read_module`]'s value and the tree it was read from, for a caller that asks
 /// the tree what the module record does not hold, so the file is parsed once.
 pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allocator, symbols: bool) -> (Read, Program<'a>) {
-    let parsed = parser_or(allocator, file, source, SourceType::tsx()).parse();
+    read_parsed(file, source, parser_or(allocator, file, source, SourceType::tsx()), symbols)
+}
+
+/// [`read_module_and_tree`], from the parser its caller chose.
+pub(crate) fn read_parsed<'a>(file: &str, source: &str, parser: Parser<'a>, symbols: bool) -> (Read, Program<'a>) {
+    let parsed = parser.parse();
     let source_type = parsed.program.source_type;
     let record = &parsed.module_record;
     let lines = Lines::new(source);

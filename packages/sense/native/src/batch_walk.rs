@@ -436,6 +436,12 @@ pub(super) fn resolve_all(
                 let runtime = ResolutionKind::Runtime.for_file();
                 let compiler = ResolutionKind::Type.for_file();
                 for (index, request) in held.requests.iter().enumerate() {
+                    // A component's request is its own block's.
+                    let language = match language {
+                        Language::Component if request.kind == crate::read::Kind::Asset => Language::Style,
+                        Language::Component => Language::Module,
+                        language => language,
+                    };
                     let landed: Vec<String> = match language {
                         Language::Style => {
                             resolvers.resolve_style(root, &from, &request.value, listing, &mut reached.candidates).into_iter().collect()

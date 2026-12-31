@@ -13,6 +13,8 @@ use crate::read::{read_module, Read};
 pub enum Language {
     Module,
     Style,
+    /// A `.vue` or `.svelte` file: modules and stylesheets, each in a block of its own.
+    Component,
     Python,
     Rust,
     Java,
@@ -26,6 +28,7 @@ impl Language {
         match self {
             Self::Module => "module",
             Self::Style => "style",
+            Self::Component => "component",
             Self::Python => "python",
             Self::Rust => "rust",
             Self::Java => "java",
@@ -50,6 +53,8 @@ pub const EXTENSIONS: &[(&str, Language)] = &[
     (".scss", Language::Style),
     (".sass", Language::Style),
     (".less", Language::Style),
+    (".vue", Language::Component),
+    (".svelte", Language::Component),
     (".py", Language::Python),
     (".pyi", Language::Python),
     (".rs", Language::Rust),
@@ -74,11 +79,20 @@ pub fn carries_code(file: &str) -> bool {
     language_of(file).is_some_and(|language| language != Language::Style)
 }
 
+/// Whether the file at `file` holds JavaScript or TypeScript, as the whole of it
+/// or as the script blocks of a component. A reader of a recording asks for
+/// [`Language::Module`] instead: an edit of a component's template is in none of
+/// its scripts, so a comparison of those cannot answer for the file.
+pub fn holds_script(file: &str) -> bool {
+    matches!(language_of(file), Some(Language::Module | Language::Component))
+}
+
 /// One file's read, by the reader its language names. A path no reader claims is
 /// read as a module.
 pub fn read_file(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
     match language_of(file) {
         Some(Language::Style) => crate::style::read_style(source),
+        Some(Language::Component) => crate::component::read_component(file, source, allocator, symbols),
         Some(Language::Module) | None => read_module(file, source, allocator, symbols),
         Some(language) => read_language(language, source),
     }

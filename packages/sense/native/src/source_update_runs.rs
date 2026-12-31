@@ -136,7 +136,7 @@ pub(super) fn settled(slice: Slice, settling: &Settling, runs: &Runs) -> Vec<Row
         .zip(targets.par_iter())
         .map(|(((file, identity), (read, _, outcome)), targets)| {
             let mut indexed = built(file, identity, read, *outcome, targets, settling);
-            if outcome.parsed() && matches!(language_of(file), Some(Language::Module | Language::Style))
+            if outcome.parsed() && matches!(language_of(file), Some(Language::Module | Language::Style | Language::Component))
                 && !read.requests.is_empty()
             {
                 remember_workspaces(file, &mut indexed.witnesses);

@@ -141,7 +141,7 @@ pub fn scan_batch(
     let opened = crate::parse_store::Opened::answering(None, held.as_deref());
     let kept = |identity: &str, file: &str| opened.view(identity, &crate::index::way(file))?.read();
     let listed: Option<HashMap<String, u32>> = listed.map(|paths| paths.into_iter().zip(0..).collect());
-    let over_tree = |file: &String| !matches!(language_of(file), None | Some(Language::Module | Language::Style));
+    let over_tree = |file: &String| !matches!(language_of(file), None | Some(Language::Module | Language::Style | Language::Component));
     let walked: Option<HashMap<String, u32>> = (listed.is_none() && files.iter().any(over_tree))
         .then(|| crate::seed::disk_listing(Path::new(&root), dirs.as_deref().unwrap_or_default()).into_iter().zip(0..).collect());
     scan_batch_with_oids(
