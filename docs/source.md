@@ -116,9 +116,10 @@ In a `.vue` or `.svelte` file the scan reads every `<script>` block as the
 language its `lang` names, and every `<style>` block as a stylesheet. In a
 `.vue` file, either block may take its text from another file with `src`, which
 records an edge to that file. Lines are counted in the whole file, not in the
-block. The template is not read, nor is the `src` of one: a component used only in markup, without an import in a script, as an
-auto-import plugin allows, records no edge, so a change to it does not reach the
-file that uses it.
+block. The markup is not read, nor is the `src` of a `<template>`. So a component
+used without an import in a script, as an auto-import plugin allows, records no
+edge, and neither does an `import()` written in the markup: a change to either
+does not reach the file that uses it.
 
 Such a file can still be an edge target. The edge kind follows the target, not
 the syntax that imports it, so `import './Page.astro'`, `import './icon.svg'` and

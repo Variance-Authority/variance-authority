@@ -77,7 +77,8 @@ impl<'s> Component<'s> {
         let mut at = 0;
         while let Some((name, tag, open, start)) = next_tag(source, at) {
             at = start;
-            let block = matches!(name, "script" | "style");
+            // Data in Svelte's markup is markup: an expression may write it, its closing tag escaped.
+            let block = name == "style" || name == "script" && (vue || tag.is_script());
             if name.starts_with('/') || !block && (!vue || tag.closed) {
                 continue;
             }
@@ -103,7 +104,7 @@ impl<'s> Component<'s> {
         }
         if style {
             self.styles.push(text);
-        } else if name == "script" && tag.kind.is_none_or(is_script) {
+        } else if tag.is_script() {
             let lang = tag.lang.or_else(|| tag.kind.filter(|kind| kind.ends_with("typescript")).map(|_| "ts"));
             self.typescript |= matches!(lang, Some("ts" | "tsx" | "typescript"));
             self.jsx |= lang == Some("tsx");
@@ -134,11 +135,6 @@ impl<'s> Component<'s> {
     fn parser<'a>(&self, allocator: &'a Allocator, source: &str) -> Parser<'a> {
         Parser::new(allocator, allocator.alloc_str(&self.script_text(source)), self.dialect())
     }
-}
-
-/// Whether `type` names a script the browser runs, and not data such as JSON-LD.
-fn is_script(kind: &str) -> bool {
-    kind.is_empty() || kind == "module" || kind.ends_with("javascript") || kind.ends_with("typescript")
 }
 
 /// The next tag from `at` that is not in a comment: its name, with the `/` of
@@ -221,6 +217,13 @@ struct Tag<'s> {
 }
 
 impl<'s> Tag<'s> {
+    /// Whether its `type` names a script the browser runs, and not data such as JSON-LD.
+    fn is_script(&self) -> bool {
+        self.kind.is_none_or(|kind| {
+            kind.is_empty() || kind == "module" || kind.ends_with("javascript") || kind.ends_with("typescript")
+        })
+    }
+
     /// The attributes from `at`, and where the tag ends; nothing for one that
     /// never does, or that another `<` cuts short, as after the `<` of `a <b`.
     /// A quoted value may hold a `>`, as `generic="T extends Row<string>"` does.

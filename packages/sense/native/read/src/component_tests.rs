@@ -98,3 +98,14 @@ fn a_block_named_in_text_or_in_an_attribute_hides_no_script() {
         assert_eq!(asked("A.svelte", &format!("{before}{script}")), [named("./a", 3, false)], "{before}");
     }
 }
+
+/// Markup writes structured data as a string, and escapes its closing tag there.
+#[test]
+fn a_data_script_a_svelte_expression_writes_hides_no_block() {
+    let data = "{@html `<script type=\"application/ld+json\">${schema()}<\\/script>`}\n";
+    assert_eq!(asked("A.svelte", &format!("{data}<script>\nimport './a';\n</script>")), [named("./a", 3, false)]);
+    assert_eq!(
+        asked("A.svelte", &format!("<script>\nimport './a';\n</script>\n{data}<style>\n@import './b.css';\n</style>")),
+        [named("./a", 2, false), named("./b.css", 6, true)],
+    );
+}
