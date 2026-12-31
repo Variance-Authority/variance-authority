@@ -316,8 +316,8 @@ function regions(entry: ObservationRecord): string {
  * card still waits for a decision.
  *
  * The headings, the order and the sentences come from the fold the review page
- * reads, so the two never differ. Defects this change did not bring are folded
- * shut: a reviewer of this change cannot act on them.
+ * reads, so one defect reads the same on both. In a dated list, what this change
+ * is not known to have brought is folded shut: its reviewer cannot act on it.
  */
 function findings(entry: ObservationRecord): string {
   if (entry.findings === undefined) return '';
