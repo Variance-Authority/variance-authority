@@ -171,7 +171,7 @@ function restampLine(restamped: number): readonly string[] {
  * The subjects the named selection reaches, or the sentence saying it reaches none.
  *
  * `--shape` carries its own refusals — the subjects where the shape is present
- * beside something else — and they are part of the preview rather than a detail
+ * and not known to be the whole change — and they are part of the preview rather than a detail
  * of the command, because they are the part of the change this update would
  * leave in the suite.
  */

@@ -78,7 +78,7 @@ describe('the page leads with the cause', () => {
 
     expect(html).toContain('<span class="settles none"');
     expect(html).not.toContain('accept --shape');
-    expect(html).toContain('Something else moved in every subject here too: accept each one by name.');
+    expect(html).toContain('Accept each subject here by name: something else also moved.');
   });
 
   it('keeps the command of a shape that settles one subject of the two it reaches', () => {

@@ -29,8 +29,8 @@ import type { RunReport } from './format.js';
  *
  * The subjects on an entry are the intersection of the cluster with the subjects
  * this command actually promoted — never the cluster's own list. `accept --shape`
- * refuses by name any subject where something else also moved, and an entry that
- * copied the cluster would claim those too. What the shape *reached* is carried
+ * refuses by name any subject whose whole change the shape is not known to be,
+ * and an entry that copied the cluster would claim those too. What the shape *reached* is carried
  * as a count beside it, so the shortfall is visible rather than absent.
  *
  * Nothing here re-derives anything from bytes. The entry is built from the report

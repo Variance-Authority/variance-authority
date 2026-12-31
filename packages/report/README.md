@@ -72,8 +72,10 @@ for (const change of clustering.changes) {
     `${where}: ${change.subjects.length} subject(s) touched, ` +
       `${change.settles.length} settled by one decision`,
   );
-  // `settles` names subjects where this shape is the *whole* recorded
-  // difference. Acceptance still checks each candidate before writing it.
+  // `settles` names subjects where the run recorded every region and this shape
+  // is the *whole* difference. `mixed` names those where something else also
+  // moved, and `cut` those whose region list the run cut short.
+  // Acceptance still checks each candidate before writing it.
   if (change.settles.length > 0) {
     console.log(`  variance accept --shape ${change.fingerprint}`);
   }
@@ -403,7 +405,7 @@ was promoted.
 | option | what it decides |
 |---|---|
 | `report` | the run the reviewer read. Nothing is re-derived from bytes; the entry is evidence about a decision, not a second opinion about an image |
-| `accepted` | the subjects actually promoted. Entries are the intersection with each cluster, never the cluster's own list — `accept --shape` refuses by name any subject where something else also changed, and an entry copying the cluster would claim those too |
+| `accepted` | the subjects actually promoted. Entries are the intersection with each cluster, never the cluster's own list — `accept --shape` refuses by name any subject where the shape is not known to be the whole change, and an entry copying the cluster would claim those too |
 | `selection` | `named`, `shape` or `all`. Recorded rather than inferred: a regeneration under `--all` and a reviewed subject are different amounts of review |
 | `at` | ISO 8601, injected. Nothing written into a record comes from a hidden clock |
 | `project` | optional; the name the run is scoped by |

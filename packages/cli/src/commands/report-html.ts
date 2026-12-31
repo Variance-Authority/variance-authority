@@ -1,4 +1,4 @@
-import { clusterChanges, type Change } from '@variance-authority/report';
+import { clusterChanges, NOT_WHOLE, type Change } from '@variance-authority/report';
 import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CliObservationRecord, CliRunReport } from './run-report.js';
 import { docketOf, type Docket } from './docket.js';
@@ -388,9 +388,9 @@ function quiet(subject: string, verdict: string, anchor: string): string {
  * A token edit across forty stories is one decision, and the fingerprint is what
  * makes that a fact rather than an impression: same shape, position removed. The
  * number that matters is `settles` — how much of the review one command would
- * finish — and it is separate from `subjects` because everywhere else something
- * the shape does not name also moved, and accepting there would promote an
- * unreviewed difference alongside a reviewed one.
+ * finish — and it is separate from `subjects` because everywhere else accepting
+ * could promote an unreviewed difference alongside a reviewed one: something the
+ * shape does not name also moved, or the run did not record every region.
  */
 function clusters(changes: readonly Change[], ungrouped: readonly string[]): string {
   if (changes.length === 0 && ungrouped.length === 0) return '';
@@ -411,7 +411,7 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
         '</div>' +
         `<div class="fp">${copy(change.fingerprint)}</div>` +
         (settles === 0
-          ? '<p class="note">Something else moved in every subject here too: accept each one by name.</p>'
+          ? `<p class="note">Accept each subject here by name: ${whyNone(change)}.</p>`
           : '') +
         '<div class="cmds">' +
         (settles === 0 ? '' : cmd(`variance accept --shape ${change.fingerprint}`)) +
@@ -421,7 +421,11 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
           .map(
             (subject) =>
               `<a href="#s-${text(slug(subject))}"${
-                change.settles.includes(subject) ? '' : ' class="partial" title="Something this shape does not name also moved here, so --shape will not settle it."'
+                change.settles.includes(subject)
+                  ? ''
+                  : ` class="partial" title="--shape will not settle it: ${
+                      NOT_WHOLE[change.cut.includes(subject) ? 'cut' : 'mixed']
+                    }."`
               }><code>${text(subject)}</code></a>`,
           )
           .join('')}</div>` +
@@ -443,6 +447,14 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
     `<ol class="clusters">${rows}</ol>${orphans}`,
     'changed',
   );
+}
+
+/** Why a shape settles none of its subjects. */
+function whyNone(change: Change): string {
+  return (['mixed', 'cut'] as const)
+    .filter((why) => change[why].length > 0)
+    .map((why) => NOT_WHOLE[why])
+    .join(', or ');
 }
 
 /** The rule as it would be pasted, from `docs/ignores.md`. Never invented here. */

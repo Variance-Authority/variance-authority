@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clusterChanges, describeClustering } from './cluster.js';
 import type { ObservationRecord } from './format.js';
+import { selectByShape } from './promotion.js';
 import type { RegionRecord } from './region-record.js';
 
 /**
@@ -69,6 +70,26 @@ describe('one edit across many subjects is one decision', () => {
 });
 
 describe('what a bulk decision is not allowed to reach', () => {
+  it('settles exactly the subjects `accept --shape` takes, so none whose region list was cut short', () => {
+    const observations: readonly ObservationRecord[] = [
+      changed('story:clean', [region({ fingerprint: BRAND })]),
+      changed('story:mixed', [region({ fingerprint: BRAND }), region({ fingerprint: SPACING })]),
+      changed('story:unnamed', [region({ fingerprint: BRAND }), region()]),
+      { ...changed('story:cut', [region({ fingerprint: BRAND })]), truncated: { regions: 3, pixels: 40 } },
+      { ...changed('story:none-cut', [region({ fingerprint: SPACING })]), truncated: { regions: 0, pixels: 0 } },
+    ];
+    const { changes } = clusterChanges(observations);
+
+    for (const change of changes) {
+      const { whole } = selectByShape(observations, new Set([change.fingerprint]));
+      expect(change.settles).toEqual(whole.map((observation) => observation.subject));
+    }
+    expect(changes.map(({ fingerprint, settles, mixed, cut }) => ({ fingerprint, settles, mixed, cut }))).toEqual([
+      { fingerprint: BRAND, settles: ['story:clean'], mixed: ['story:mixed', 'story:unnamed'], cut: ['story:cut'] },
+      { fingerprint: SPACING, settles: ['story:none-cut'], mixed: ['story:mixed'], cut: [] },
+    ]);
+  });
+
   it('does not offer to settle a subject where something else also moved', () => {
     const [brand] = clusterChanges([
       changed('story:clean', [region({ fingerprint: BRAND })]),

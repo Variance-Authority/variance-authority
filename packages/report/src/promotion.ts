@@ -106,13 +106,39 @@ export function promotionOf(observation: ObservationRecord): Promotion {
 }
 
 /**
+ * Whether the run found regions in this subject and did not record them.
+ *
+ * A capped list is not a complete one: the regions left out could be anything,
+ * so no shape can be shown to be this subject's whole change.
+ */
+export function regionsCut(observation: ObservationRecord): boolean {
+  return observation.truncated !== undefined && observation.truncated.regions > 0;
+}
+
+/**
+ * Whether these shapes are every difference this subject has.
+ *
+ * The one rule behind what `accept --shape` takes and what a reader is told a
+ * shape settles. A region with no fingerprint counts against it: a shape does
+ * not explain a difference nothing could name.
+ */
+export function isWhole(observation: ObservationRecord, shapes: ReadonlySet<string>): boolean {
+  return (
+    !regionsCut(observation) &&
+    observation.regions.every(
+      (region) => region.fingerprint !== undefined && shapes.has(region.fingerprint),
+    )
+  );
+}
+
+/**
  * Subjects a set of shapes can and cannot settle.
  *
  * `whole` is the safe bulk: every difference this subject has carries one of the
  * named shapes, so promoting the shape here promotes nothing else. `partial` is
- * the refusal that makes the bulk safe — the shape is present, something the
- * shape does not name also moved, and accepting it there would baseline a
- * difference nobody reviewed.
+ * the refusal that makes the bulk safe — the shape is present and is not shown
+ * to be the whole change, so accepting it there could baseline a difference
+ * nobody reviewed. `whyNotWhole` says which of its two reasons holds.
  *
  * A subject with no region at all is in neither list. It is not evidence about
  * these shapes in either direction.
@@ -132,23 +158,24 @@ export function selectByShape<T extends ObservationRecord>(
   for (const observation of observations) {
     if (observation.regions.length === 0) continue;
 
-    const hits = observation.regions.filter(
-      (region) => region.fingerprint !== undefined && shapes.has(region.fingerprint),
-    );
-    if (hits.length === 0) continue;
-
-    // A capped list is not a complete one. Regions the run found and chose not
-    // to record could be anything, so a subject whose evidence was truncated
-    // cannot support "this shape is the entire change" however its recorded
-    // regions look.
-    const capped = observation.truncated !== undefined && observation.truncated.regions > 0;
-
-    if (!capped && hits.length === observation.regions.length) whole.push(observation);
-    else partial.push(observation);
+    if (isWhole(observation, shapes)) whole.push(observation);
+    else if (
+      observation.regions.some(
+        (region) => region.fingerprint !== undefined && shapes.has(region.fingerprint),
+      )
+    ) {
+      partial.push(observation);
+    }
   }
 
   return { whole, partial };
 }
+
+/** The two reasons a shape does not settle a subject, in the words every reader is given. */
+export const NOT_WHOLE = {
+  mixed: 'something else also moved',
+  cut: 'the run did not record every region',
+} as const;
 
 /**
  * Why a shape present in this subject cannot settle it.
@@ -159,11 +186,11 @@ export function selectByShape<T extends ObservationRecord>(
  * evidence that nothing did, which is why it refuses in exactly the same way.
  */
 export function whyNotWhole(observation: ObservationRecord): string {
-  return observation.truncated !== undefined && observation.truncated.regions > 0
-    ? `this shape is present, but the run capped its region list ` +
-        `(${String(observation.truncated.regions)} more, ${String(observation.truncated.pixels)}px), so ` +
+  return regionsCut(observation)
+    ? `this shape is present, but ${NOT_WHOLE.cut} ` +
+        `(${String(observation.truncated?.regions)} more, ${String(observation.truncated?.pixels)}px), so ` +
         'there is no evidence it is the whole change; accept this subject by name'
-    : 'this shape is present and something else changed too, so accepting it here ' +
+    : `this shape is present and ${NOT_WHOLE.mixed}, so accepting it here ` +
       'would baseline that as well; accept this subject by name once you have read it';
 }
 
