@@ -16,6 +16,7 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_span::{SourceType, Span};
 use oxc_syntax::module_record::{ExportExportName, ExportImportName, ImportImportName};
+use variance_sense_read::is_function;
 
 use crate::module_shape::Lines;
 use crate::read::parser_or;
@@ -139,10 +140,6 @@ fn made_by(init: &Expression) -> Option<Callee> {
             other => return callee_of(other),
         }
     }
-}
-
-fn is_function(expression: &Expression) -> bool {
-    matches!(expression, Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_))
 }
 
 fn key_name(key: &PropertyKey) -> Option<String> {
@@ -286,7 +283,7 @@ impl Walker {
         };
         let line = self.line(span.start);
         for (at, argument) in arguments.iter().enumerate() {
-            if matches!(argument, Argument::FunctionExpression(_) | Argument::ArrowFunctionExpression(_)) {
+            if argument.as_expression().is_some_and(is_function) {
                 self.pending = Some(Pending {
                     hint: Some(format!("{}.arg{at}", via.as_deref().unwrap_or("?"))),
                     title: title.clone(),

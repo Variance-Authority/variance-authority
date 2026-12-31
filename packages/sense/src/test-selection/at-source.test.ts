@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { testFilesLoadingFromView, testsReachingFromView } from './at-source.js';
+import { loadersByRegion, testFilesLoadingFromView, testsReachingFromView } from './at-source.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import type { TestCoverage } from './coverage.js';
@@ -164,10 +164,40 @@ describe('asking one place in the source who goes there', () => {
     expect(answer.loaded).toEqual(['test/reads.test.ts']);
   });
 
-  it('names the loaders of the region asked, not of another of its kind', () => {
-    const region = (startLine: number, endLine: number) => ({ kind: 'function', startLine, endLine });
-    expect(testFilesLoadingFromView(view(shaped), 'src/cart.ts', region(5, 20))).toEqual([]);
-    expect(testFilesLoadingFromView(view(shaped), 'src/cart.ts', region(22, 29))).toEqual(['test/reads.test.ts']);
+  it('names the test files that loaded a module by its top level, not by a function in it', () => {
+    const [cart] = shaped.modules;
+    const [root, ...inside] = cart!.blocks;
+    const loaded = view({ ...shaped, modules: [{ ...cart!, blocks: [{ ...root!, loadedBy: ['test/clicks.test.ts'] }, ...inside] }] });
+
+    expect(testFilesLoadingFromView(loaded, 'src/cart.ts')).toEqual(['test/clicks.test.ts']);
+    expect(testFilesLoadingFromView(loaded, 'src/never.ts')).toEqual([]);
+  });
+
+  it('tells two functions of one line apart', () => {
+    const cart = shaped.modules[0]!;
+    const line = { kind: 'function' as const, startLine: 5, endLine: 5 };
+    const [root, one, , other] = cart.blocks;
+    const beside = view({
+      ...shaped,
+      modules: [{ ...cart, blocks: [root!, { ...one!, ...line, loadedBy: [] }, { ...other!, ...line, ordinal: 2 }] }],
+    });
+
+    expect([...loadersByRegion(beside, 'src/cart.ts')].map(([address, loaded]) => [address.split('\0')[0], loaded])).toEqual([
+      ['', []],
+      ['cart', []],
+      ['render', ['test/reads.test.ts']],
+    ]);
+  });
+
+  it('names a region once, with every test file that loaded it in any build of its file', () => {
+    const cart = shaped.modules[0]!;
+    const builtFor = (sourceDigest: string, test: string) => ({ ...cart, sourceDigest, blocks: [{ ...cart.blocks[0]!, loadedBy: [test] }] });
+    const twice = view({
+      ...shaped,
+      modules: [builtFor('source:cart', 'test/reads.test.ts'), builtFor('source:cart:other', 'test/clicks.test.ts')],
+    });
+
+    expect([...loadersByRegion(twice, 'src/cart.ts').values()]).toEqual([['test/clicks.test.ts', 'test/reads.test.ts']]);
   });
 
   it('says whether each answering test is recorded whole', () => {

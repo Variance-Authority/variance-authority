@@ -10,6 +10,7 @@ use oxc_syntax::scope::ScopeFlags;
 
 use oxc_semantic::SemanticBuilder;
 
+use crate::field_visits::visits_of_fields;
 use crate::loads::{factories, globs, Requires};
 use crate::module_shape::{plain_class, pure, Lines};
 
@@ -300,33 +301,7 @@ impl<'a> Visit<'a> for Walker<'_> {
         self.inside(it.span.start, |walker| walk::walk_arrow_function_expression(walker, it));
     }
 
-    // An instance field's value runs when the class is constructed, which is a
-    // call like any other; a static one runs where the class is defined.
-    fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
-        self.visit_decorators(&it.decorators);
-        if it.computed {
-            self.visit_property_key(&it.key);
-        }
-        if let Some(value) = &it.value {
-            match it.r#static {
-                true => self.visit_expression(value),
-                false => self.inside(it.span.start, |walker| walker.visit_expression(value)),
-            }
-        }
-    }
-
-    fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
-        self.visit_decorators(&it.decorators);
-        if it.computed {
-            self.visit_property_key(&it.key);
-        }
-        if let Some(value) = &it.value {
-            match it.r#static {
-                true => self.visit_expression(value),
-                false => self.inside(it.span.start, |walker| walker.visit_expression(value)),
-            }
-        }
-    }
+    visits_of_fields!();
 
     fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
         self.reading.untraced = true;
