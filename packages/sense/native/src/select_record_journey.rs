@@ -7,12 +7,11 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use super::super::{patch, source, Read, Reading, Unread};
-use super::{install, local::LocalEntries, regions::Selected, render, resting, rowless, Request, Snapshot};
+use super::{install, local::LocalEntries, regions::Selected, render, resting, settled, Request, Snapshot};
 use super::unmeasured::{unindexed, unparsed, unsince, Answered};
 use crate::journey_columns::FileFrame;
 use crate::journey_query::JourneyChange;
 use crate::journey_select;
-use crate::module_verdict::classified;
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
 use crate::source_query::RuntimeTree;
@@ -173,19 +172,12 @@ fn read(root: &str, tree: &RuntimeTree, held: &Snapshot, files: Vec<patch::File<
             None => Read::Unread { unread: Unread::Source },
             Some(bytes) => {
                 let before = String::from_utf8_lossy(&bytes);
-                match file.applied(&before).map(|after| classified(name, &before, &after)) {
+                match file.applied(&before).map(|after| settled::verdict(root, tree, settled::spelled(&held.tsconfig), name, &before, &after)) {
                     None => Read::Unread { unread: Unread::Hunk },
                     Some(None) => Read::Unread { unread: Unread::Parse },
                     Some(Some(moved)) => {
-                        let effects = if moved.kind == "bodies" {
-                            rowless::effects(root, tree, rowless::spelled(&held.tsconfig), name, moved.imported)
-                        } else {
-                            Vec::new()
-                        };
-                        // A module that starts to run another's side effects is read as loaded anew.
-                        let (verdict, names) = if effects.is_empty() { (moved.kind, moved.names) } else { ("load".to_owned(), Vec::new()) };
-                        file.change.read = matches!(verdict.as_str(), "none" | "bodies").then(|| verdict.clone());
-                        Read::Compared { verdict, names, effects, unseen: None }
+                        file.change.read = matches!(moved.kind.as_str(), "none" | "bodies").then(|| moved.kind.clone());
+                        Read::Compared { verdict: moved.kind, names: moved.names, effects: moved.effects, unseen: None }
                     }
                 }
             }

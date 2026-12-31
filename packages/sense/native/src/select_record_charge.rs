@@ -3,14 +3,12 @@
 // compass: variance-authority.reach
 
 use std::collections::{HashMap, HashSet};
-use std::convert::Infallible;
 
 use super::super::{patch, Read, Reading, Unread};
 use super::{regions, rowless, Snapshot};
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
 use crate::record_coverage::{Coverage, Text};
-use crate::side_effects::moved_with;
 
 pub(super) struct Charged<'a, 'r> {
     pub(super) state: regions::Selection<'a, 'r>,
@@ -115,8 +113,8 @@ pub(super) fn charged<'a, 'r>(
 }
 
 /// The exports each file's change moved. A file whose two texts are not both
-/// at hand, that is no module, or that [`moved_with`] names no exports for is
-/// left out and carried whole.
+/// at hand, that is no module, or whose verdict names no exports is left out
+/// and carried whole.
 fn moved<'f>(known: &rowless::Held<'_>, files: &'f [patch::File<'_>]) -> HashMap<&'f str, Vec<String>> {
     let modules = files.iter().filter(|file| {
         file.part.is_none() && !file.ranges().is_empty() && language_of(&file.change.file) == Some(Language::Module)
@@ -125,8 +123,6 @@ fn moved<'f>(known: &rowless::Held<'_>, files: &'f [patch::File<'_>]) -> HashMap
         let name = file.change.file.as_str();
         let before = known.committed(name)?;
         let after = file.applied(&before)?;
-        let effects = |imported| Ok::<_, Infallible>(rowless::effects(known.root, known.tree, known.tsconfig.clone(), name, imported));
-        let Ok(moved) = moved_with(Some(known.root), name, &before, &after, known.tsconfig.clone(), effects);
-        Some((name, moved?))
+        Some((name, known.verdict(name, &before, &after)?.moved?))
     }).collect()
 }

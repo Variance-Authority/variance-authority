@@ -8,6 +8,7 @@ import {
   type Relations,
 } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
+import type { NativeModuleVerdict } from '../native-module-reads.js';
 import { onlyListed } from '../repo-path.js';
 import { declaredTsconfig } from '../typescript.js';
 
@@ -42,20 +43,18 @@ export function declaredEffects(
 }
 
 /**
- * The exports `file`'s importers see move between two texts, and `undefined`
- * when they may see anything. The addon decides (`movedForImporters` in
- * `native/src/side_effects.rs`); this hands it what the graph loads.
+ * The addon's verdict on `file`'s change, settled by what the graph says it
+ * loads: a declared file among them makes it `load`, with the files that did in
+ * `effects`. `null` when either text does not parse, `undefined` without the addon.
  */
-export function movedForImporters(
+export function settledVerdict(
   root: string | undefined,
   relations: Relations | undefined,
   file: string,
   before: string,
   after: string,
-): readonly string[] | undefined {
-  const tsconfig = root === undefined ? undefined : declaredTsconfig(root);
-  const effects = (imported: string[]) => [...declaredEffects(root, relations, file, imported)];
-  return native()?.movedForImporters?.(root, file, before, after, tsconfig, effects) ?? undefined;
+): NativeModuleVerdict | null | undefined {
+  return native()?.moduleVerdict?.(file, before, after, (imported) => [...declaredEffects(root, relations, file, imported)]);
 }
 
 /**

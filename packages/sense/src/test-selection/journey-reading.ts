@@ -14,9 +14,9 @@
  *   that region, and the line path charges it to every file that imports the
  *   module.
  *
- * `values` and `load` are charged by their lines, as they were. So is a `bodies`
- * verdict whose new import loads a module its package declares in
- * `sideEffects`, which is reported as `load`. Only a file the module reader
+ * `values` and `load` are charged by their lines, as they were. A new import that
+ * loads a module its package declares in `sideEffects` makes the verdict `load`.
+ * Only a file the module reader
  * claims is read (`MODULE_EXTENSIONS`); a lockfile or a stylesheet is answered
  * as it was, without a reading. A file with no old text, a hunk
  * that does not apply to it, or a side that does not parse is reported unread,
@@ -28,7 +28,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
 import { MODULE_EXTENSIONS } from '../read.js';
 import { changedLines } from './diff-lines.js';
-import { declaredEffects } from './effects.js';
+import { settledVerdict } from './effects.js';
 import type { JourneyRead } from './execution-select.js';
 import { applied, hunksOf } from './patch.js';
 import type { FileReading } from './reading.js';
@@ -76,19 +76,13 @@ export function readJourneyChange(
       readings.push({ file, unread: 'hunk' });
       continue;
     }
-    const verdict = scanner.moduleVerdict(file, text, patched);
-    if (verdict === null) {
+    const verdict = settledVerdict(options.root, options.relations, file, text, patched);
+    if (!verdict) {
       readings.push({ file, unread: 'parse' });
       continue;
     }
-    const effects = verdict.kind === 'bodies'
-      ? declaredEffects(options.root, options.relations, file, verdict.imported)
-      : [];
-    if (effects.length > 0) {
-      readings.push({ file, verdict: 'load', names: [], effects });
-      continue;
-    }
-    readings.push({ file, verdict: verdict.kind, names: verdict.names });
+    const { effects } = verdict;
+    readings.push({ file, verdict: verdict.kind, names: verdict.names, ...(effects.length > 0 && { effects }) });
     if (verdict.kind === 'none' || verdict.kind === 'bodies') read.set(file, verdict.kind);
   }
 

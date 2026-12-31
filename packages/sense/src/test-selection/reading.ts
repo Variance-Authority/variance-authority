@@ -56,7 +56,7 @@ import type { NativeModuleReaders } from '../native-module-reads.js';
 import { MODULE_EXTENSIONS } from '../read.js';
 import { blocksAround, blocksAroundAny, gapInside, heldRanges, moduleRegion, regionOf } from './blocks-around.js';
 import type { LineRange } from './diff-lines.js';
-import { declaredEffects } from './effects.js';
+import { settledVerdict } from './effects.js';
 import { arrivedFrame, commitFrame, frameOf, type Frame } from './frame.js';
 import type { TestCoverageView } from './format-view.js';
 import { walkImporters } from './importer-walk.js';
@@ -146,19 +146,19 @@ export function readChange(
   }
   const patched = applied(frame.text, context.hunks.get(file) ?? []);
   if (patched === undefined) return { reading: { file, unread: 'hunk' }, charged: false };
-  const verdict = scanner.moduleVerdict(frame.name, frame.text, patched);
-  if (verdict === null) return { reading: { file, unread: 'parse' }, charged: false };
+  const verdict = settledVerdict(context.options.root, context.options.relations, file, frame.text, patched);
+  if (!verdict) return { reading: { file, unread: 'parse' }, charged: false };
 
-  const reading = { file, verdict: verdict.kind, names: verdict.names };
-  if (verdict.kind === 'load') return { reading, charged: false };
-  if (verdict.kind === 'none') return { reading, charged: true };
-  const effects = declaredEffects(context.options.root, context.options.relations, file, verdict.imported);
+  const { effects } = verdict;
   if (effects.length > 0) {
     // The lines of a body edit map to the body alone; a declared load is every
     // test that loaded the file.
     chargeModule(context, file, rowsOf, (at, block) => regionOf(context.coverage, at, block));
-    return { reading: { file, verdict: 'load', names: [], effects }, charged: true };
+    return { reading: { file, verdict: verdict.kind, names: verdict.names, effects }, charged: true };
   }
+  const reading = { file, verdict: verdict.kind, names: verdict.names };
+  if (verdict.kind === 'load') return { reading, charged: false };
+  if (verdict.kind === 'none') return { reading, charged: true };
 
   // The regions the lines map to, as 0030 reads them, without the module's own:
   // the verdict proved that what the module does as it loads did not move.
@@ -217,14 +217,13 @@ export function readRowless(
   const frame = commitFrame(coverage, names, subject.name, sourceAt);
   const patched = applied(frame.text, context.hunks.get(file) ?? []);
   if (patched === undefined) return { reading: { file, unread: 'hunk' }, charged: false };
-  const verdict = scanner.moduleVerdict(frame.name, frame.text, patched);
+  const verdict = settledVerdict(context.options.root, context.options.relations, file, frame.text, patched);
   const now = scanner.moduleReaders(frame.name, patched, [], false);
-  if (verdict === null || now === null) return { reading: { file, unread: 'parse' }, charged: false };
-  const reading = { file, verdict: verdict.kind, names: verdict.names };
+  if (!verdict || now === null) return { reading: { file, unread: 'parse' }, charged: false };
+  const { effects } = verdict;
+  const reading = { file, verdict: verdict.kind, names: verdict.names, ...(effects.length > 0 && { effects }) };
   if (verdict.kind === 'load') return { reading, charged: false };
   if (verdict.kind === 'none') return { reading, charged: true };
-  const effects = declaredEffects(context.options.root, context.options.relations, file, verdict.imported);
-  if (effects.length > 0) return { reading: { file, verdict: 'load', names: [], effects }, charged: false };
 
   const exports = [...new Set([...now.interface, ...verdict.gone])];
   // Nothing named means no reader can be asked about it, not that nothing reads

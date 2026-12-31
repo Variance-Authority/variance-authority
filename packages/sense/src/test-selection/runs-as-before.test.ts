@@ -118,19 +118,15 @@ describe.runIf(nativeAvailable())('what each changed file moves for its importer
   });
 
   it.each([
-    ["export { paint } from './paint.js';\n", { moved: new Map() }],
-    ["import { paint } from './paint.js';\nexport const painted = () => paint;\n", { moved: new Map() }],
-    ["import { sep } from 'node:path';\nexport const painted = () => sep;\n", { moved: new Map([['src/index.ts', ['painted']]]) }],
-  ])('charges a file whole when the source it stops naming lands nowhere now, and a builtin is no such source: %s', (dropped, said) => {
-    const { root, commit } = checkout({
-      'package.json': '{ "sideEffects": ["./src/paint.ts"] }\n',
-      'src/index.ts': `${PRICE}${dropped}`,
-      'src/paint.ts': 'export const paint = 1;\n',
-    });
+    ['re-exports no more a module the change deletes', "export { paint } from './paint.js';\n", '', ['paint']],
+    ['imports a builtin no more', "import { sep } from 'node:path';\nexport const painted = () => sep;\n", '', ['painted']],
+    ['imports a module only a bundler provides', '', "import { theme } from 'virtual:theme';\nexport const painted = () => theme;\n", ['painted']],
+  ])('follows the exports that moved when no file answers for the source: %s', (_, was, is, exports) => {
+    const { root, commit } = checkout({ 'src/index.ts': `${PRICE}${was}`, 'src/paint.ts': 'export const paint = 1;\n' });
     try {
-      write(root, { 'src/index.ts': PRICE });
+      write(root, { 'src/index.ts': `${PRICE}${is}` });
       rmSync(join(root, 'src/paint.ts'));
-      expect(runsAsBefore(root, commit, ['src/index.ts'])).toEqual(said);
+      expect(runsAsBefore(root, commit, ['src/index.ts'])).toEqual({ moved: new Map([['src/index.ts', exports]]) });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

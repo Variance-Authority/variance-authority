@@ -7,16 +7,17 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::module_readers::{module_readers, ModuleReaders};
+use crate::module_verdict::ModuleVerdict;
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
 use crate::reading_lines::read_over;
 use crate::recorded_text::cut_from;
-use crate::side_effects::{declared_effects, resolve_sources};
 use crate::source_query::{Moved, RuntimeTree};
 
 use super::super::{patch, Read, Reading, Unread};
 use super::built::Built;
 use super::regions::{Reason, Selection};
+use super::settled;
 
 #[path = "select_record_declarers.rs"]
 mod declarers;
@@ -104,6 +105,11 @@ impl<'r> Held<'r> {
         Some(crate::digest::of_string(&self.text(file)?))
     }
 
+    /// The verdict on `file`'s change, settled by what this tree says it loads.
+    pub(super) fn verdict(&self, file: &str, before: &str, after: &str) -> Option<ModuleVerdict> {
+        settled::verdict(self.root, self.tree, self.tsconfig.clone(), file, before, after)
+    }
+
     /// Read one changed file without rows. The flag says its readers answered for it.
     pub(super) fn read(&self, file: &patch::File<'_>, state: &mut Selection<'_, 'r>, wholes: &mut Wholes<'r>) -> Option<Option<(Read, bool)>> {
         let name = file.change.file.as_str();
@@ -116,18 +122,14 @@ impl<'r> Held<'r> {
         }
         let before = self.texts.get(name).map_or("", String::as_str);
         let Some(after) = file.applied(before) else { return unread(Unread::Hunk) };
-        let verdict = crate::module_verdict::classified(name, before, &after);
+        let verdict = self.verdict(name, before, &after);
         let now = module_readers(name.to_owned(), after, Vec::new(), false);
         let (Some(verdict), Some(now)) = (verdict, now) else { return unread(Unread::Parse) };
-        let reading = Read::Compared { verdict: verdict.kind.clone(), names: verdict.names, effects: Vec::new(), unseen: None };
+        let reading = Read::Compared { verdict: verdict.kind.clone(), names: verdict.names, effects: verdict.effects, unseen: None };
         match verdict.kind.as_str() {
             "load" => return Some(Some((reading, false))),
             "none" => return Some(Some((reading, true))),
             _ => {}
-        }
-        let effects = effects(self.root, self.tree, self.tsconfig.clone(), name, verdict.imported);
-        if !effects.is_empty() {
-            return Some(Some((Read::Compared { verdict: "load".to_owned(), names: Vec::new(), effects, unseen: None }, false)));
         }
         let exports: Vec<_> = now.interface.iter().chain(&verdict.gone).cloned().collect();
         if exports.is_empty() && self.test(name).is_none() {
@@ -150,7 +152,7 @@ impl<'r> Held<'r> {
         let verdict = match file.applied(before) {
             _ if language_of(name) != Some(Language::Module) => Err(Unread::Language),
             None => Err(Unread::Hunk),
-            Some(after) => crate::module_verdict::classified(name, before, &after).ok_or(Unread::Parse),
+            Some(after) => self.verdict(name, before, &after).ok_or(Unread::Parse),
         };
         let verdict = match verdict {
             Ok(verdict) => verdict,
@@ -162,15 +164,14 @@ impl<'r> Held<'r> {
         };
         let read = |kind: &str, names, effects, unseen| Read::Compared { verdict: kind.to_owned(), names, effects, unseen };
         let names = verdict.names.clone();
+        if !verdict.effects.is_empty() {
+            state.charge_module(self.tree, rows, &|region| *region)?;
+            return Some(read("load", names, verdict.effects, None));
+        }
         if matches!(verdict.kind.as_str(), "none" | "load") {
             let read = read(&verdict.kind, names, Vec::new(), None);
             state.charge(self.tree, file, rows, &read)?;
             return Some(read);
-        }
-        let effects = effects(self.root, self.tree, self.tsconfig.clone(), name, verdict.imported.clone());
-        if !effects.is_empty() {
-            state.charge_module(self.tree, rows, &|region| *region)?;
-            return Some(read("load", Vec::new(), effects, None));
         }
         state.charge(self.tree, file, rows, &read("bodies", Vec::new(), Vec::new(), None))?;
         if verdict.kind != "values" {
@@ -467,31 +468,4 @@ fn put(moved: &mut Moved, name: String, origin: String) {
     if !moved.iter().any(|(held, _)| *held == name) {
         moved.push((name, origin));
     }
-}
-
-/// The setting as the resolver's JavaScript callers spell it.
-pub(super) fn spelled(tsconfig: &crate::resolve::Tsconfig) -> Option<napi::Either<String, bool>> {
-    use crate::resolve::Tsconfig;
-    match tsconfig {
-        Tsconfig::Auto => None,
-        Tsconfig::Named(path) => Some(napi::Either::A(path.to_string_lossy().into_owned())),
-        Tsconfig::Off => Some(napi::Either::B(false)),
-    }
-}
-
-/// The files whose declared side effects the change of `file` starts to run.
-pub(super) fn effects(root: &str, tree: &RuntimeTree, tsconfig: Option<napi::Either<String, bool>>, file: &str, imported: Vec<String>) -> Vec<String> {
-    let targets = if imported.is_empty() {
-        Vec::new()
-    } else {
-        resolve_sources(root.to_owned(), file.to_owned(), imported, None, tsconfig, None)
-    };
-    let targets: Vec<_> = targets.into_iter().filter(|target| !target.is_empty()).collect();
-    let kept = tree.runtime_targets(file).into_iter().filter(|one| !targets.iter().any(|target| target == one));
-    let already: HashSet<_> = tree.loaded_from(kept).into_iter().collect();
-    let mut loaded = tree.loaded_from(targets.iter().map(String::as_str));
-    loaded.retain(|one| one != file && !already.contains(one));
-    loaded.sort_unstable_by(|a, b| code_unit(a, b));
-    loaded.dedup();
-    declared_effects(root.to_owned(), std::iter::once(file.to_owned()).chain(loaded).collect())
 }

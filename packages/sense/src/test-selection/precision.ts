@@ -8,7 +8,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native } from '../addon.js';
 import { nearestOwning } from '../instrument/spliced.js';
 import { MODULE_EXTENSIONS } from '../read.js';
-import { movedForImporters } from './effects.js';
+import { settledVerdict } from './effects.js';
 import { kindId, NO_OWNER } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import type { ImporterReason } from './importers.js';
@@ -131,14 +131,14 @@ function movedBy(
   options: ExecutionNarrowingOptions,
 ): ReadonlyMap<string, readonly string[]> | undefined {
   const before = options.sourceAt ?? (options.root === undefined ? undefined : textAtRecording(options.root, changed));
-  if (native()?.movedForImporters === undefined || before === undefined) return undefined;
+  if (native()?.moduleVerdict === undefined || before === undefined) return undefined;
   const moved = new Map<string, readonly string[]>();
   for (const file of changed) {
     const its = hunks.get(file);
     if (its === undefined || its.length === 0 || !MODULE_EXTENSIONS.includes(extname(file))) continue;
     const old = before(file, commit);
     const patched = old === undefined ? undefined : applied(old, its);
-    const exports = patched === undefined ? undefined : movedForImporters(options.root, options.relations, file, old!, patched);
+    const exports = patched === undefined ? undefined : settledVerdict(options.root, options.relations, file, old!, patched)?.moved;
     if (exports !== undefined) moved.set(file, exports);
   }
   return moved;

@@ -19,6 +19,8 @@ export interface NativeModuleVerdict {
    * nothing hands a moved binding on.
    */
   readonly moved?: string[];
+  /** Files declared to do something as they load that the module starts or stops loading. */
+  readonly effects: string[];
 }
 
 export interface NativeModuleReaders {

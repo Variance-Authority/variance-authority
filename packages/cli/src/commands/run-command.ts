@@ -46,19 +46,12 @@ export async function runCommand(
   // A graph is read of this checkout, and a run that reads none leaves the index alone.
   let refused: Promise<string | undefined> | undefined;
   const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
-  const graphOver = async (dirs: readonly string[], changed: readonly string[]) => {
-    await upToCheckout();
-    return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed);
-  };
-  // What the narrowing read over `source.dirs`, kept for the run, which asks for the same graph.
-  let narrowed: Relations | undefined;
+  // Read once: the narrowing and the run ask for the same graph.
+  let graph: Promise<Relations> | undefined;
+  const graphOver = (dirs: readonly string[], changed: readonly string[]) =>
+    (graph ??= upToCheckout().then(() => relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed)));
   const scanRelations = async (dirs: readonly string[]) =>
-    narrowed ?? graphOver(dirs, [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])]);
-
-  const collector = await loadCollector(collectorPath(effective.subjects), {
-    config: withLiveIgnores(effective, new Date().toISOString()),
-    ...(plan !== undefined ? { plan } : {}),
-  });
+    graphOver(dirs, [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])]);
 
   // Resolved here, from the flags and the process environment, so that `run`
   // itself stays free of both — it is handed an identity or it is not, and a
@@ -81,7 +74,7 @@ export async function runCommand(
       ...(parsed.suite !== undefined ? { suite: parsed.suite } : {}),
     },
     effective.source?.dirs ?? [],
-    async (changed) => (narrowed = await graphOver(effective.source?.dirs ?? [], changed)),
+    (changed) => graphOver(effective.source?.dirs ?? [], changed),
   );
   // An older graph may lack the import a change arrives through, so nothing is ruled out or explained on it.
   const older = stale === undefined ? {} : { install: { whole: stale } };
@@ -96,6 +89,12 @@ export async function runCommand(
   const identity = identityOf(parsed, process.env);
 
   const ignore = await suiteIgnore(process.cwd(), parsed.suite);
+
+  // Loaded last: what fails above leaves no collector open.
+  const collector = await loadCollector(collectorPath(effective.subjects), {
+    config: withLiveIgnores(effective, new Date().toISOString()),
+    ...(plan !== undefined ? { plan } : {}),
+  });
 
   try {
     const report = await run({

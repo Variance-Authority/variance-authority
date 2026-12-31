@@ -23,7 +23,7 @@
  *
  * A file is named only when both sides were read and parsed and the verdict
  * could name its exports. A file added or deleted, one that does not parse, one
- * whose load moved or may have ({@link movedForImporters}), one in a language
+ * whose load moved or may have ({@link settledVerdict}), one in a language
  * the addon has no verdict for, and every file on a machine without the addon
  * are absent — changed whole, which is the answer the walk already gave them.
  */
@@ -33,7 +33,7 @@ import { extname, join, relative } from 'node:path';
 import type { Relations } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
 import { MODULE_EXTENSIONS } from '../read.js';
-import { movedForImporters } from './effects.js';
+import { settledVerdict } from './effects.js';
 import { textAtRecording } from './recorded-text.js';
 
 export type RunsAsBefore =
@@ -58,7 +58,7 @@ export type RunsAsBefore =
  * answers for itself and not for what it loads in turn.
  */
 export function runsAsBefore(root: string, commit: string, files: readonly string[], graph?: { readonly root: string; readonly relations: Relations }): RunsAsBefore {
-  if (native()?.movedForImporters === undefined) return { unread: 'addon' };
+  if (native()?.moduleVerdict === undefined) return { unread: 'addon' };
 
   const modules = files.filter((file) => MODULE_EXTENSIONS.includes(extname(file)));
   const before = textAtRecording(root, modules);
@@ -74,7 +74,7 @@ export function runsAsBefore(root: string, commit: string, files: readonly strin
       continue;
     }
     const at = graph?.root ?? root;
-    const exports = movedForImporters(at, graph?.relations, relative(at, join(root, file)), old, now);
+    const exports = settledVerdict(at, graph?.relations, relative(at, join(root, file)), old, now)?.moved;
     if (exports !== undefined) moved.set(file, exports);
   }
 
