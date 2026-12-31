@@ -60,7 +60,9 @@ beforeAll(async () => {
 
   dev = await createServer({
     ...shared,
-    server: { port: 0, host: '127.0.0.1', fs: { allow: [root, REPO] } },
+    // Unwatched: macOS can report the files written above seconds later, and Vite
+    // would reload the page under the capture.
+    server: { port: 0, host: '127.0.0.1', watch: null, fs: { allow: [root, REPO] } },
     cacheDir: join(root, '.vite-cache'),
   });
   await dev.listen();
