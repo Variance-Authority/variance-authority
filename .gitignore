@@ -91,3 +91,7 @@ packages/editors/variance-authority.jar
 
 # What Vite leaves beside a configuration it bundled
 *.timestamp-*.mjs
+
+# Bytecode Python writes beside `packages/sense/python/variance_pytest.py` when
+# the recorder loads it.
+__pycache__/
