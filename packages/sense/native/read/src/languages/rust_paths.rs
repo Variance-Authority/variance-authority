@@ -179,15 +179,15 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
 
 /// The paths among a macro's arguments, as names joined by `::`. One that
 /// starts with `::`, or after a type or a macro variable, is left out, as
-/// [`simple`] leaves it out of an expression. `str`, `default` and `union` are
-/// words of Rust's own that a module may take as its name.
+/// [`simple`] leaves it out of an expression. `str`, `default`, `union` and
+/// `gen` are words of Rust's own that a module may take as its name.
 fn tokens(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
     let mut path: Vec<Node> = Vec::new();
     let mut joined = false;
     let mut cursor = node.walk();
     for token in node.children(&mut cursor) {
         let kind = token.rust_kind();
-        let name = matches!(kind, "identifier" | "crate" | "self" | "super" | "default" | "union") || (joined && kind == "primitive_type");
+        let name = matches!(kind, "identifier" | "crate" | "self" | "super" | "default" | "union" | "gen") || (joined && kind == "primitive_type");
         if kind != "::" && !(name && joined) {
             spelled(&mut path, kind == "!", source, scope, found);
         }

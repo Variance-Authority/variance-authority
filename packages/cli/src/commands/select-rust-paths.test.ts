@@ -80,7 +80,7 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(await leftOutAfter(files, 'src/macros.rs')).toEqual(['tests/b.rs']);
   });
 
-  it.each(['str', 'default', 'union'])('keeps a test whose macro argument names the changed module `%s`, a word Rust also reads as its own', async (word) => {
+  it.each(['str', 'default', 'union', 'gen'])('keeps a test whose macro argument names the changed module `%s`, a word Rust also reads as its own', async (word) => {
     const left = await leftOutAfter({
       ...CRATE,
       'src/lib.rs': `pub mod ${word};\npub mod b;\n`,
