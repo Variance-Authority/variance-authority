@@ -1,6 +1,6 @@
 import type { ComponentBands } from '@variance-authority/core/attribute';
 
-/** One entry of `moved`, in the words every reader of the report prints. */
+/** One entry of `moved`, in the words the text answer and the HTML page print. */
 export interface MovedWords {
   readonly role: 'cause' | 'collateral';
   readonly component: string;
