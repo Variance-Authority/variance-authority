@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadersByRegion, testsReachingFromView } from './at-source.js';
+import { loadersByRegion, testFilesLoadingFromView, testsReachingFromView } from './at-source.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import type { TestCoverage } from './coverage.js';
@@ -162,6 +162,15 @@ describe('asking one place in the source who goes there', () => {
     const answer = testsReachingFromView(view(shaped), { file: 'src/cart.ts', function: 'render' });
     expect(answer.tests).toEqual([]);
     expect(answer.loaded).toEqual(['test/reads.test.ts']);
+  });
+
+  it('names the test files that loaded a module by its top level, not by a function in it', () => {
+    const [cart] = shaped.modules;
+    const [root, ...inside] = cart!.blocks;
+    const loaded = view({ ...shaped, modules: [{ ...cart!, blocks: [{ ...root!, loadedBy: ['test/clicks.test.ts'] }, ...inside] }] });
+
+    expect(testFilesLoadingFromView(loaded, 'src/cart.ts')).toEqual(['test/clicks.test.ts']);
+    expect(testFilesLoadingFromView(loaded, 'src/never.ts')).toEqual([]);
   });
 
   it('tells two functions of one line apart', () => {
