@@ -297,10 +297,10 @@ and when the record cannot be used; the first line names the reason.
 The run prints `declined:` and runs every file when the edit changed what
 `before` reaches: a file named in
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
-or under a directory named there, a file or an installed package it imports or
-names in `/// <depends>`, directly or through others, or a `package.json` that
-could change how one of them loads. A package counts as changed when the
-lockfile resolves it differently.
+or under a directory named there, a file or an installed package it imports
+(`import type` aside) or names in `/// <depends>`, directly or through others,
+or a `package.json` that could change how one of them loads. A package counts as
+changed when the lockfile resolves it differently.
 
 [What a skipped test promises](selection-safety.md) lists each doubt, and the
 changed files that keep no test. If a test reads a fixture with `fs`, name it in
