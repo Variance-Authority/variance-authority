@@ -38,7 +38,7 @@ Tell the person this before they make the check required.
 
 Start from the workflows on the linked page and keep every input they set: each
 one is part of how the reviewer accepts. An example repository shows a smaller
-setup, with no pictures in the comment: read it, and do not copy it.
+setup: read it, and do not copy it.
 
 | Choice | Take it from | What the person must do or grant |
 |---|---|---|
