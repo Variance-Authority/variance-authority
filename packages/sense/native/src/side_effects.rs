@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use napi::bindgen_prelude::Function;
 use napi_derive::napi;
 use serde_json::Value;
 
@@ -66,9 +67,45 @@ pub fn resolve_sources(
         .collect()
 }
 
-/// Whether one of these sources is a module nobody can ask about: it lands on no
-/// file, and is not one of Node's own.
-pub(crate) fn lands_nowhere(root: &str, file: &str, sources: &[String], tsconfig: Option<napi::Either<String, bool>>) -> bool {
+/// The exports `file`'s importers see move from `before` to `after`, or nothing
+/// when they may see anything: no export could be named, or what loading the
+/// file does may have changed, which every importer sees whichever name it binds.
+///
+/// Loading may have changed when `effects` names a declared file among this one
+/// and what the sources it starts or stops naming load. The graph that walks the
+/// importers answers that, since it holds what each file loads. It may have
+/// changed too when such a source lands nowhere, as one the change deleted does:
+/// this file is then the one known user of a module nobody can ask about.
+pub(crate) fn moved_with<E>(
+    root: Option<&str>,
+    file: &str,
+    before: &str,
+    after: &str,
+    tsconfig: Option<napi::Either<String, bool>>,
+    effects: impl FnOnce(Vec<String>) -> Result<Vec<String>, E>,
+) -> Result<Option<Vec<String>>, E> {
+    let Some(verdict) = crate::module_verdict::classified(file, before, after) else { return Ok(None) };
+    let (Some(moved), imported) = (verdict.moved, verdict.imported) else { return Ok(None) };
+    let Some(root) = root.filter(|_| verdict.kind != "none") else { return Ok(Some(moved)) };
+    let loads = lands_nowhere(root, file, &imported, tsconfig) || !effects(imported)?.is_empty();
+    Ok((!loads).then_some(moved))
+}
+
+/// [`moved_with`], for a caller whose graph is JavaScript's.
+#[napi(catch_unwind)]
+pub fn moved_for_importers(
+    root: Option<String>,
+    file: String,
+    before: String,
+    after: String,
+    tsconfig: Option<napi::Either<String, bool>>,
+    effects: Function<Vec<String>, Vec<String>>,
+) -> napi::Result<Option<Vec<String>>> {
+    moved_with(root.as_deref(), &file, &before, &after, tsconfig, |imported| effects.call(imported))
+}
+
+/// Whether one of these sources lands on no file, and is not one of Node's own.
+fn lands_nowhere(root: &str, file: &str, sources: &[String], tsconfig: Option<napi::Either<String, bool>>) -> bool {
     let own = |source: &str| source.starts_with("node:") || include_str!("node_builtins.txt").lines().any(|name| name == source);
     let asked: Vec<_> = sources.iter().filter(|source| !own(source)).cloned().collect();
     !asked.is_empty() && resolve_sources(root.to_owned(), file.to_owned(), asked, None, tsconfig, None).iter().any(String::is_empty)

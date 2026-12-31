@@ -178,7 +178,8 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
   });
 
   it.each([
-    ['moved to a new file', { 'src/moved.ts': 'export function forFar(n) {\n  return n + 1;\n}\n', 'src/shared.ts': "export { forFar } from './moved.js';\n\nexport function forNear(n) {\n  return n * 2;\n}\n" }, ['far', 'near']],
+    ['moved to a new file', { 'src/moved.ts': 'export function forFar(n) {\n  return n + 1;\n}\n', 'src/shared.ts': "export { forFar } from './moved.js';\n\nexport function forNear(n) {\n  return n * 2;\n}\n" }, ['far']],
+    ['under a new `export *`', { 'src/moved.ts': 'export const more = 1;\n', 'src/shared.ts': `export * from './moved.js';\n${shared('n + 1', 'n * 2')}` }, ['far', 'near']],
     ['removed', { 'src/shared.ts': 'export function forNear(n) {\n  return n * 2;\n}\n' }, ['far']],
     ['renamed', { 'src/shared.ts': shared('n + 1', 'n * 2').replace('forFar', 'forFarther') }, ['far']],
     ['under a changed module state', { 'src/shared.ts': `globalThis.seen = 1;\n${shared('n + 1', 'n * 2')}` }, ['far', 'near']],
@@ -190,8 +191,7 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
     await repo.ran(['far', 'near']);
     repo.edit(files);
 
-    expect(repo.runs()).toEqual(expect.arrayContaining(expected));
-    expect(repo.runs()).not.toContain('pad');
+    expect(repo.runs()).toEqual(expected);
   });
 
   it('runs an added test with a budget of nothing until it passed, and then no more, committed or not', async () => {

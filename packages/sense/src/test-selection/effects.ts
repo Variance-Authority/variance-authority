@@ -1,4 +1,3 @@
-import { isBuiltin } from 'node:module';
 import {
   EDGE_KINDS,
   RUNTIME_EDGES,
@@ -9,7 +8,6 @@ import {
   type Relations,
 } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
-import type { NativeModuleVerdict } from '../native-module-reads.js';
 import { onlyListed } from '../repo-path.js';
 import { declaredTsconfig } from '../typescript.js';
 
@@ -44,28 +42,20 @@ export function declaredEffects(
 }
 
 /**
- * The exports `file`'s importers see move, and `undefined` when they may see
- * anything: the verdict could not name them, or loading does something its
- * package declares ({@link declaredEffects}), which runs for every importer
- * whichever export it binds.
- *
- * A source that lands nowhere is unknown, not harmless: a change that drops an
- * import and deletes its file leaves nothing to ask. A walk over the graph has
- * only this file to reach the importers by, where a record still holds the
- * deleted file's rows.
+ * The exports `file`'s importers see move between two texts, and `undefined`
+ * when they may see anything. The addon decides (`movedForImporters` in
+ * `native/src/side_effects.rs`); this hands it what the graph loads.
  */
 export function movedForImporters(
   root: string | undefined,
   relations: Relations | undefined,
   file: string,
-  verdict: NativeModuleVerdict | null | undefined,
+  before: string,
+  after: string,
 ): readonly string[] | undefined {
-  if (verdict?.moved === undefined) return undefined;
-  const { kind, imported, moved } = verdict;
-  if (kind === 'none' || root === undefined) return moved;
-  const landed = resolvedImports(root, relations, file, imported) ?? [];
-  if (landed.some((target, at) => target === '' && !isBuiltin(imported[at]!))) return undefined;
-  return declaredEffects(root, relations, file, imported).length > 0 ? undefined : moved;
+  const tsconfig = root === undefined ? undefined : declaredTsconfig(root);
+  const effects = (imported: string[]) => [...declaredEffects(root, relations, file, imported)];
+  return native()?.movedForImporters?.(root, file, before, after, tsconfig, effects) ?? undefined;
 }
 
 /**

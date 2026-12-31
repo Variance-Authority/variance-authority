@@ -130,16 +130,15 @@ function movedBy(
   hunks: ReadonlyMap<string, readonly Hunk[]>,
   options: ExecutionNarrowingOptions,
 ): ReadonlyMap<string, readonly string[]> | undefined {
-  const verdict = native()?.moduleVerdict;
   const before = options.sourceAt ?? (options.root === undefined ? undefined : textAtRecording(options.root, changed));
-  if (verdict === undefined || before === undefined) return undefined;
+  if (native()?.movedForImporters === undefined || before === undefined) return undefined;
   const moved = new Map<string, readonly string[]>();
   for (const file of changed) {
     const its = hunks.get(file);
     if (its === undefined || its.length === 0 || !MODULE_EXTENSIONS.includes(extname(file))) continue;
     const old = before(file, commit);
     const patched = old === undefined ? undefined : applied(old, its);
-    const exports = patched === undefined ? undefined : movedForImporters(options.root, options.relations, file, verdict(file, old!, patched));
+    const exports = patched === undefined ? undefined : movedForImporters(options.root, options.relations, file, old!, patched);
     if (exports !== undefined) moved.set(file, exports);
   }
   return moved;

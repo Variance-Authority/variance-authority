@@ -266,6 +266,11 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    */
   moduleVerdict?(file: string, before: string, after: string): NativeModuleVerdict | null;
   /**
+   * The exports a file's importers see move between two texts, or `null` when they may see anything.
+   * `effects` answers from the caller's graph: the declared files among this one and what `imported` loads.
+   */
+  movedForImporters?(root: string | undefined, file: string, before: string, after: string, tsconfig: string | false | undefined, effects: (imported: string[]) => string[]): string[] | null;
+  /**
    * Where one file reads the given names: its own bindings, or when
    * `imported`, the exports of a module it imports. `null` when it does not parse.
    */

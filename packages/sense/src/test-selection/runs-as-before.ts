@@ -58,8 +58,7 @@ export type RunsAsBefore =
  * answers for itself and not for what it loads in turn.
  */
 export function runsAsBefore(root: string, commit: string, files: readonly string[], graph?: { readonly root: string; readonly relations: Relations }): RunsAsBefore {
-  const verdict = native()?.moduleVerdict;
-  if (verdict === undefined) return { unread: 'addon' };
+  if (native()?.movedForImporters === undefined) return { unread: 'addon' };
 
   const modules = files.filter((file) => MODULE_EXTENSIONS.includes(extname(file)));
   const before = textAtRecording(root, modules);
@@ -75,7 +74,7 @@ export function runsAsBefore(root: string, commit: string, files: readonly strin
       continue;
     }
     const at = graph?.root ?? root;
-    const exports = movedForImporters(at, graph?.relations, relative(at, join(root, file)), verdict(file, old, now));
+    const exports = movedForImporters(at, graph?.relations, relative(at, join(root, file)), old, now);
     if (exports !== undefined) moved.set(file, exports);
   }
 
