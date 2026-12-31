@@ -314,8 +314,9 @@ function regions(entry: ObservationRecord): string {
  * The half a comparison structurally cannot produce: a control that never had an
  * accessible name compares equal to itself forever, so approving the first
  * baseline approves the defect. `[]` is *inspected and clean* and absent is
- * *nothing looked* — so an empty array prints a marker rather than nothing at
- * all, which is the only way the two states are distinguishable on a page.
+ * *nothing looked* — so an empty array prints the method line rather than
+ * nothing at all, which is the only way the two states are distinguishable on a
+ * page. It is no green mark: a change on the same card still waits for a decision.
  *
  * The block used to be a bare `<ul>` under no heading of any kind, printing rule
  * slugs and clauses in a run: a reader had to work out both what sort of report
@@ -334,7 +335,7 @@ function regions(entry: ObservationRecord): string {
 function findings(entry: ObservationRecord): string {
   if (entry.findings === undefined) return '';
   if (entry.findings.length === 0) {
-    return '<p class="findings"><span class="mark ok" title="This render was inspected and no defect was found. Absent would mean nothing looked.">no defects found</span></p>';
+    return `<p class="findings">${text(methodLine(entry.findings))}</p>`;
   }
 
   const { arrived, rest, dated } = byArrival(entry.findings);
