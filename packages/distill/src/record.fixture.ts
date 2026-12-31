@@ -1,69 +1,17 @@
 // compass: variance-authority/runtime/attention
 /**
  * What the distillation tests read from: coverage rows and a case index
- * written as one record, and the source tree of a checkout that holds the edges
- * a fixture names.
+ * written as one record.
  */
-import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, posix } from 'node:path';
 import { encodeAsSetExecutionIndex, type ExecutionIndex } from '@variance-authority/sense/execution';
 import { encodeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { withCaseSections } from '@variance-authority/sense/cases';
-import { updateSourceIndex } from '@variance-authority/sense/published';
-import { sourceTreeOf, type SourceTree } from '@variance-authority/sense/source-index';
 import { distillFile, type FileDistillation, type FileDistillInput } from './file.js';
 import type { ScopeRecord } from './scope.js';
 
 /** The record a run writes: its coverage rows, layered over nothing, and its case index in the set spelling. */
 export function recordOf(coverage: TestCoverage, execution: ExecutionIndex): Uint8Array {
   return withCaseSections(encodeTestCoverage(coverage), { index: encodeAsSetExecutionIndex(execution) });
-}
-
-/**
- * The source tree of a checkout whose files hold the static imports `edges`
- * names, a file in `republishing` re-exporting every one it writes, and the
- * literal `import()`s `lazy` names, and nothing else.
- */
-export function treeOf(edges: Edges, republishing: readonly string[] = [], lazy: Edges = {}): Promise<SourceTree> {
-  const said = JSON.stringify([edges, republishing, lazy]);
-  const tree = trees.get(said) ?? drawTree(edges, republishing, lazy);
-  trees.set(said, tree);
-  return tree;
-}
-
-type Edges = Readonly<Record<string, readonly string[]>>;
-
-/** Each checkout is written and indexed once, however many cases ask for the same edges. */
-const trees = new Map<string, Promise<SourceTree>>();
-
-async function drawTree(edges: Edges, republishing: readonly string[], lazy: Edges): Promise<SourceTree> {
-  const text = new Map<string, string>();
-  const write = (given: Edges, statement: (from: string, said: string) => string): void => {
-    for (const [from, targets] of Object.entries(given)) {
-      for (const to of targets) {
-        const path = posix.relative(posix.dirname(from), to);
-        text.set(from, `${text.get(from) ?? ''}${statement(from, `'${path.startsWith('.') ? path : `./${path}`}'`)};\n`);
-        if (!text.has(to)) text.set(to, '');
-      }
-    }
-  };
-  write(edges, (from, said) => republishing.includes(from) ? `export * from ${said}` : `import ${said}`);
-  write(lazy, (_, said) => `import(${said})`);
-  const checkout = await mkdtemp(join(tmpdir(), 'variance-distill-tree-'));
-  try {
-    for (const [file, imports] of text) {
-      await mkdir(dirname(join(checkout, file)), { recursive: true });
-      await writeFile(join(checkout, file), imports);
-    }
-    for (const args of [['init', '--quiet'], ['add', '.']]) execFileSync('git', args, { cwd: checkout });
-    const index = join(checkout, 'source-index.bin');
-    await updateSourceIndex(checkout, { index });
-    return (await sourceTreeOf(checkout, index))!;
-  } finally {
-    await rm(checkout, { recursive: true, force: true });
-  }
 }
 
 /** `distillFile` over the record its coverage rows and case index write. */

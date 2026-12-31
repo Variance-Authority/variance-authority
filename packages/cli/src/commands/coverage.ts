@@ -276,6 +276,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(request.deferrableImports === true ? {
       deferrableImports: deferrableImports(request.root, {
         records: await Promise.all(records.map((file) => readFile(file))),
+        // Not `reading.tree`: that one is read before the index is brought up to the checkout, and is absent when the reading is missed.
         tree: await imports!.tree(), relations: imports!.relations, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
       }),
     } : {}),

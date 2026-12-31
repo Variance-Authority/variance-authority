@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import layout from '../../sense/record-layout.json' with { type: 'json' };
 import { distillScope, formatScopeDistillation, scopeRows } from './index.js';
-import { treeOf, scopeRecord as record } from './record.fixture.js';
+import { treeOf } from '../../sense/src/test-support/tree-of.js';
+import { scopeRecord as record } from './record.fixture.js';
 
 const A = 'packages/app/test/a.test.ts';
 const B = 'packages/app/test/b.test.ts';

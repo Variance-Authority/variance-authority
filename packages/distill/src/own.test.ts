@@ -2,7 +2,8 @@ import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
 import { distillFile, formatFileDistillation, type FileDistillation, type LoadCause } from './index.js';
-import { treeOf, recordOf } from './record.fixture.js';
+import { treeOf } from '../../sense/src/test-support/tree-of.js';
+import { recordOf } from './record.fixture.js';
 
 const FILE = 'test/dialog.test.ts';
 const OTHER = 'test/other.test.ts';

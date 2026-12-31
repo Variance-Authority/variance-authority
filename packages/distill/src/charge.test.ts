@@ -4,7 +4,8 @@ import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
 import { distillFile, formatFileDistillation, type FileDistillation, type ImportCharge } from './index.js';
 import { chargesOf, reachLine } from './charge.js';
-import { treeOf, recordOf } from './record.fixture.js';
+import { treeOf } from '../../sense/src/test-support/tree-of.js';
+import { recordOf } from './record.fixture.js';
 
 const FILE = 'test/report.test.ts';
 const OTHER = 'test/export.test.ts';

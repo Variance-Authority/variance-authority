@@ -1985,9 +1985,11 @@ An import is listed only when it adds code by itself. When two static imports lo
 the same module, making one of them lazy still loads it, so neither is charged for
 it, and an import with nothing else to bring in has no row. An import used only
 for a type counts as such a second import unless it is written `import type`. An
-`import()` does not count as one: a file that is loaded lazily in one place and
-imported statically in another is charged to the static import, which is what
-defeats the `import()`. The record does not say which files are setup files, so
+`import()` of the module elsewhere does not count as one when the test file
+reaches the static import through static imports alone: the static import is
+charged, and it is what defeats the `import()`. When the file that holds the
+static import is itself loaded by an `import()`, as a lazy route is, the module
+has two lazy ways in, and neither is charged. The record does not say which files are setup files, so
 what a setup file also loads is still charged to an import, and deferring that
 import saves less than its row says.
 Code reached in a way the source does not show, such as a computed `require`, is

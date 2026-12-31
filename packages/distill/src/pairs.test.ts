@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { distillScope, formatScopeDistillation } from './index.js';
 import type { SourceTree } from '@variance-authority/sense/source-index';
-import { treeOf, scopeRecord as record, type ScopeModule as Module } from './record.fixture.js';
+import { treeOf } from '../../sense/src/test-support/tree-of.js';
+import { scopeRecord as record, type ScopeModule as Module } from './record.fixture.js';
 
 const A = 'packages/app/test/a.test.ts';
 const B = 'packages/app/test/b.test.ts';

@@ -1,11 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, posix } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { relationsOf } from '@variance-authority/core/relate';
-import { updateSourceIndex } from '../published.js';
-import { sourceTreeOf, type SourceTree } from '../source-tree.js';
+import { treeOf } from '../test-support/tree-of.js';
 import { withCaseSections } from './case-record.js';
 import { deferrableImports, type DeferrableAsk } from './deferrable-imports.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -120,34 +118,14 @@ async function graphOf(given: typeof EDGES, lazy: typeof EDGES = {}): Promise<Pi
     Object.entries(from).flatMap(([file, targets]) => targets.map((to) => [file, to, kind] as const));
   const edges = [...under(given, 'imports'), ...under(lazy, 'dynamic')];
   const file = (name: string) => ({ kind: 'file', name }) as const;
-  return { tree: await treeOf(edges), relations: relationsOf({ relations: edges.map(([from, to, kind]) => ({ from: file(from), to: file(to), kind })) }) };
-}
-
-/** The tree of a checkout whose files hold these imports and nothing else. */
-async function treeOf(edges: readonly (readonly [from: string, to: string, kind: 'imports' | 'dynamic'])[]): Promise<SourceTree> {
-  const checkout = await mkdtemp(join(drawn, 'checkout-'));
-  const text = new Map(edges.flatMap(([from, to]) => [[from, ''], [to, '']] as const));
-  for (const [from, to, kind] of edges) {
-    const said = `'./${posix.relative(posix.dirname(from), to)}'`;
-    text.set(from, `${text.get(from)}${kind === 'dynamic' ? `import(${said})` : `import ${said}`};\n`);
-  }
-  for (const [file, imports] of text) {
-    await mkdir(dirname(join(checkout, file)), { recursive: true });
-    await writeFile(join(checkout, file), imports);
-  }
-  for (const args of [['init', '--quiet'], ['add', '.']]) execFileSync('git', args, { cwd: checkout });
-  const index = join(checkout, 'source-index.bin');
-  await updateSourceIndex(checkout, { index });
-  return (await sourceTreeOf(checkout, index))!;
+  return { tree: await treeOf(given, [], lazy), relations: relationsOf({ relations: edges.map(([from, to, kind]) => ({ from: file(from), to: file(to), kind })) }) };
 }
 
 let root: string;
-let drawn: string;
 let graph: Awaited<ReturnType<typeof graphOf>>;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'variance-deferrable-'));
-  drawn = await mkdtemp(join(tmpdir(), 'variance-deferrable-tree-'));
   graph = await graphOf(EDGES);
   for (const [file, text] of [...[...Object.keys(LOADED), ...Object.keys(CONTEXT), ...Object.keys(LISTS)].map((file) => [file, 'export const one = 1;\n'] as const), ...Object.entries(TEXT)]) {
     await mkdir(dirname(join(root, file)), { recursive: true });
@@ -155,7 +133,7 @@ beforeAll(async () => {
   }
 });
 
-afterAll(() => Promise.all([root, drawn].map((path) => rm(path, { recursive: true, force: true }))));
+afterAll(() => rm(root, { recursive: true, force: true }));
 
 const ask = (given: Partial<DeferrableAsk> = {}) =>
   deferrableImports(root, { records: [recordOf(LOADED)], ...graph, limit: 20, ...given });
@@ -213,6 +191,14 @@ describe('deferrableImports', () => {
     const chart = ask(await graphOf({ ...EDGES, [A]: beside, [B]: beside }, { 'src/other.tsx': ['src/chart.tsx'] })).imports[0];
 
     expect(chart).toMatchObject({ imported: 'src/chart.tsx', lines: 550, testFiles: 2 });
+  });
+
+  it('names no import of a lazily loaded file when an `import()` elsewhere loads the same module', async () => {
+    const { [A]: _a, [B]: _b, ...rest } = EDGES;
+    const lazy = ['src/routes.tsx', 'src/chart.tsx'];
+    const { imports } = ask(await graphOf(rest, { [A]: lazy, [B]: lazy }));
+
+    expect(imports.map(({ imported }) => imported)).toEqual(['src/editor.tsx', 'src/icon.tsx']);
   });
 
   it('names the imports of a file only an `import()` loads', async () => {
