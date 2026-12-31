@@ -20,6 +20,24 @@ If calls grow with *all* files on a small edit, trace one path twice: who enumer
 
 **A handoff looks expensive because its payload is large.** Measure from the start of sending until the receiver has a usable result, including decode and queueing. Compare it with the work the receiver would otherwise repeat. For a serial 80 ms handoff in a 20 s job, even a free transfer saves at most 0.4% at the same schedule. If it replaces a second multi-second walk, keep the transfer and verify that the second walk disappeared. Only investigate serialization throughput when its measured contribution can meet the objective.
 
+## Scaling
+
+One size gives a speed. Several sizes show which variable the cost follows. Vary one at a time:
+
+| Hold fixed | Double, three times or more | A passing result |
+| --- | --- | --- |
+| the change and the answer | the repository | counters flat, time nearly flat |
+| the repository | the change | cost follows the change, clustered and scattered |
+| the total number of edges | the largest single degree | no step multiplies the hub by its depth |
+| the input | workers | speedup until a named limit: cores, bandwidth or a lock |
+| the input | the memory limit | gradual slowdown above the stated budget |
+
+Between two sizes, the local exponent is `log(T2/T1) / log(N2/N1)`. Near 0 the cost is flat and near 1 it is linear; clearly above 1 it is a defect until explained. Subtract the fixed startup cost first, since it hides the exponent at small sizes. Look at every interval: a jump in one of them is a cache, memory or file-descriptor limit.
+
+Record work counters beside each time: files opened, bytes read, entries visited, blocks decoded, allocations. A counter shows growth before the timer can. Gate CI on the counter, because a ratio of two timed runs measures the runner.
+
+Use the same generator at every size and check its shape against a real input: degree distribution, duplication, path length and the largest hub. Two different repositories are two shapes, not two points on one curve. Never multiply a small project's rate up to a large one; mark an extrapolation as one.
+
 ## Benchmark design
 
 Use the workload's existing harness when available. Criterion or Divan can measure an isolated kernel and a process timer can measure the whole CLI. Use std::hint::black_box appropriately for inputs and consumed results; it is best-effort, not a correctness or constant-time guarantee. Generate deterministic representative fixtures outside timed sections unless generation is part of the workload. Measure allocation-inclusive and reused-buffer cases separately. Validate output before timing; consume it during timing. Separate setup, I/O, computation, startup and teardown only if reporting end-to-end measurements too.

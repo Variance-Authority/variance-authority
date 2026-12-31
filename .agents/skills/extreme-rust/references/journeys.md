@@ -1,0 +1,49 @@
+# Journeys
+
+A journey starts when a person or agent acts and ends when they can act on the answer. Measure that interval. A kernel, a stage or a server-side timer is attribution inside it.
+
+## Write the journey down first
+
+```text
+Actor and action:     developer saves one file, runs the affected tests
+Starts / ends:        command entered / first useful line, and process exit
+State before:         warm index at the parent commit, page cache warm, no daemon
+Input that changed:   1 file, 3 regions
+Repository:           paths, modules, records, bytes on disk
+Machine:              cores, RAM, cgroup limit, endpoint scanner, other load
+Budget:               first useful line, exit, peak memory
+```
+
+Take journeys from commands people already run. An operation nobody performs has no budget. Fast enough is a band: below about 100 ms candidates are equal to a person, so choose there on memory, bytes and simplicity. Around 1 s is noticed on every use, and 10 s loses the user's attention. A 300 ms answer is acceptable only when it stays near 300 ms at twice the repository.
+
+## The hostile set
+
+Run every row that applies, not the one that improved. A change that wins one row and loses another has to report both.
+
+| Journey | What it exposes |
+| --- | --- |
+| Nothing changed | the toll paid for existing: opening the index, listing the tree, starting the process |
+| One file edited | whether work follows the edit or the repository |
+| Edit, then the same command twice | whether the second run reuses the first or repeats it |
+| Branch switch, or a pull of several hundred commits | bulk invalidation, and timestamps that changed while the bytes did not |
+| Dependency install or lockfile edit | invalidation by facts outside the source tree |
+| A file added where a lookup used to miss | cached absences |
+| Edit to a hub everything imports | the longest postings, the deepest walk, the largest answer |
+| 500-file diff, clustered and then scattered | overlap between audiences; file count alone predicts neither |
+| First run on a fresh clone | build cost, and what CI pays when a cache is lost |
+| Cold page cache | bytes and pages read, hidden on a warm laptop |
+| Four copies at once, or beside a build | bandwidth, locks and memory shared with the neighbours |
+| Restricted machine | few cores, small memory limit, a scanner that taxes every file open |
+| Interrupted, then rerun | partial files, stale locks and recovery cost |
+
+Restore the starting state before every repetition: the second run of an incremental command measures the unchanged row.
+
+## Separate the toll from the work
+
+Subtract the unchanged run from the edited run. The difference is the work the edit caused; the remainder is a toll on every command. On a 125,804-path repository, an index scan took 2,117 ms with nothing changed and 2,575 ms with 500 files edited. Reparsing for free would save at most 458 ms, so the toll was the target. Opening the scan's own index was 1,275 ms of it.
+
+A toll that grows with the repository is the defect to attack first: every later journey pays it. [Scaling](measurement.md#scaling) shows how to prove which one you have.
+
+## Judge the shape, not the average
+
+Report each journey on its own line, with its worst input. Never average a cold build with a no-change run. Within a journey report p50, p90 and the slowest named input. A synthetic corpus must contain the hostile shape: one command took about 45 s on a corpus with no hub and about 13 min once a 300-module hub was added. The first corpus alone could not show that the walk needed fixing.
