@@ -133,7 +133,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   not hold stays in the run when it is changed or imports a changed file. An
   empty stdout skips nothing, and runs the whole suite. Every sentence about the
   reading goes to stderr, so `$(...)` gets only arguments for the runner.
-  `--format json` gives the counts, a changed `before` file as `widened`, the
+  `--format json` gives the counts, why the whole suite runs as `widened`, the
   answer by imports as `fell`, and which reading was made as `ground` (`read`, `no-journal`, `no-coverage`, `no-diff`, `no-install`, or `before`
   with the changed files under `rests`). When the record narrowed, `selected`
   lists each test file the change reached with the positions of its reasons in
@@ -149,7 +149,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   which select none. A package the lockfile moved counts its importers as changed.
 - **Each part of a change is answered by itself**: a lockfile that cannot be
   compared selects no test and is named, and the rest of the change selects as it
-  would without it. Only a changed `before` file runs the
+  would without it. Only a change to what `before` reaches runs the
   whole suite.
 - **To try selection before it skips anything**, write the review action's
   `test` as `npx --no-install variance trial run --suite <name> -- <test command>`: pull requests
@@ -159,8 +159,8 @@ variance reach --since origin/main              # files a diff reaches over impo
   ([what a trial says](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
   Without that action, ask `select` first in a job that still runs the whole suite,
   keep its `--format json`, and check each failed test file against `skip`: a
-  failure in `skip` is a miss, and `widened` set means a `before` file changed and
-  everything runs. The run records itself, so ask before it.
+  failure in `skip` is a miss, and `widened` set means
+  everything runs, for the reason it holds. The run records itself, so ask before it.
 - **`select` flags.** `--suite <name>` names the record, and is required when
   the root config declares more than one suite. `--since <ref>` is the base when
   the recording names no commit. `--execution <journey file>` reads that file
@@ -274,9 +274,12 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 ```
 
 - **Read the first stderr line.** `variance-authority: selected N of M` is the
-  run you asked for. `declined:` means a file the suite names in `before` changed
-  and every file ran; the reason follows it. `selected none of M, so none of them runs:
-  the change reached none of them` means no test is left to run for the edit: a
+  run you asked for. `declined:` means one of these changed and every
+  file ran: a file named in `before` or under a directory named there, a file or
+  an installed package it imports (`import type` aside) or names in
+  `/// <depends>`, directly or through others (a lockfile bump counts), or a `package.json` that could change
+  how one of them loads. The reason follows it. `selected none of M,
+  so none of them runs: the change reached none of them` means no test is left to run for the edit: a
   type or comment edit, a file no test ran, a branch no test enters, or an edit
   whose tests already passed over it. When no test entered an edit that changes
   what a function does, in a file the record holds, a line below
