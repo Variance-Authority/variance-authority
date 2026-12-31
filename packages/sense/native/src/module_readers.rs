@@ -10,8 +10,7 @@
 //!
 //! A read is what the parser calls one: an `IdentifierReference`. Shadowing is
 //! not resolved, so a parameter of the same name counts as a read; that selects
-//! more, never less. `module_references` answers a person who asks for the uses of
-//! an import, where an extra one is a wrong answer, so it does resolve it. A read the walk cannot place in a function is placed on the
+//! more, never less. A read the walk cannot place in a function is placed on the
 //! module:
 //!
 //! - a read at top level that the module evaluates when it loads — an argument,

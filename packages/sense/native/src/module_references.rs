@@ -8,8 +8,8 @@
 //! reference inside a function runs when the function is called; any other
 //! runs when the file loads.
 //!
-//! A name is followed by scope: a parameter named like an import is not a
-//! reference to it.
+//! A name is followed by scope, so a parameter named like an import is not a
+//! reference to it. Selection alone asks by name, `references_by_name`.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -109,6 +109,13 @@ pub fn module_references(file: String, text: String) -> Option<ModuleReferences>
     let allocator = oxc_allocator::Allocator::default();
     let program = crate::module_shape::parse(&allocator, &file, &text, true)?;
     Some(references_in(&reading_of(&program, &Lines::new(&text)), &bound_within(&program)))
+}
+
+/// The same with no scope read, for selection: a parameter named like an import counts, which selects more, never less.
+pub(crate) fn references_by_name(file: &str, text: &str) -> Option<ModuleReferences> {
+    let allocator = oxc_allocator::Allocator::default();
+    let program = crate::module_shape::parse(&allocator, file, text, true)?;
+    Some(references_in(&reading_of(&program, &Lines::new(text)), &HashSet::new()))
 }
 
 /// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use
