@@ -34,3 +34,9 @@ fn a_method_that_only_reads_a_collection_and_a_shadowed_constructor_are_not_name
     let source = "class Map { set() {} }\nconst own = new Map();\nconst list = [1];\nconst seen = new Set();\nexport function run() {\n  own.set();\n  list.map(String);\n  seen.has(1);\n  seen.add(1);\n  list?.push(2);\n}\n";
     assert_eq!(writes(source), ["9 add seen@4 in run", "10 push list@3 in run"]);
 }
+
+#[test]
+fn a_member_written_by_a_pattern_a_loop_or_through_a_cast_is_named() {
+    let source = "const state: any = {};\nexport function run(list: any[]) {\n  [state.a] = list;\n  ({ b: state.b, ...state.rest } = list[0]);\n  for (state.c of list) {}\n  (state.d as any) = 1;\n  (state.e as any)++;\n}\n";
+    assert_eq!(writes(source), ["3 member state@1 in run", "4 member state@1 in run", "4 member state@1 in run", "5 member state@1 in run", "6 member state@1 in run", "7 member state@1 in run"]);
+}

@@ -20,6 +20,7 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_semantic::{AstNodes, Scoping};
 use oxc_span::GetSpan;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
+use variance_sense_instrument::native::{method_of, symbol_of, MUTATING, REORDERING};
 
 use crate::block_owner::innermost_function;
 use crate::module_shape::Lines;
@@ -106,7 +107,7 @@ struct Writes<'s, 'a> {
 impl Writes<'_, '_> {
     /// The binding `it` names, when this module declares it at its top level: an import is another module's.
     fn module_level(&self, it: &IdentifierReference) -> Option<SymbolId> {
-        let symbol = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())?;
+        let symbol = symbol_of(self.scoping, it)?;
         (self.scoping.symbol_scope_id(symbol) == self.scoping.root_scope_id() && !self.scoping.symbol_flags(symbol).contains(SymbolFlags::Import)).then_some(symbol)
     }
 
@@ -127,26 +128,25 @@ impl Writes<'_, '_> {
         }
     }
 
-    /// The methods that change the collection `symbol` is initialised with; none when it is made of anything else.
-    fn changing(&self, symbol: SymbolId) -> &'static [&'static str] {
-        const ARRAY: &[&str] = &["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin"];
+    /// Whether `method` changes the collection `symbol` is initialised with; never when it is made of anything else.
+    fn changes(&self, symbol: SymbolId, method: &str) -> bool {
         const MAP: &[&str] = &["set", "delete", "clear", "getOrInsert", "getOrInsertComputed"];
         const SET: &[&str] = &["add", "delete", "clear"];
-        let AstKind::VariableDeclarator(declared) = self.nodes.kind(self.scoping.symbol_declaration(symbol)) else { return &[] };
+        let AstKind::VariableDeclarator(declared) = self.nodes.kind(self.scoping.symbol_declaration(symbol)) else { return false };
         // `const { size } = new Map()` binds a member, not the collection.
         if declared.id.get_binding_identifier().is_none() {
-            return &[];
+            return false;
         }
         let made = match declared.init.as_ref().map(Expression::get_inner_expression) {
-            Some(Expression::ArrayExpression(_)) => return ARRAY,
+            Some(Expression::ArrayExpression(_)) => Some("Array"),
             Some(Expression::NewExpression(it)) => global_of(self.scoping, &it.callee),
             _ => None,
         };
         match made {
-            Some("Array") => ARRAY,
-            Some("Map" | "WeakMap") => MAP,
-            Some("Set" | "WeakSet") => SET,
-            _ => &[],
+            Some("Array") => MUTATING.contains(&method) || REORDERING.contains(&method),
+            Some("Map" | "WeakMap") => MAP.contains(&method),
+            Some("Set" | "WeakSet") => SET.contains(&method),
+            _ => false,
         }
     }
 }
@@ -158,14 +158,11 @@ impl<'a> Visit<'a> for Writes<'_, '_> {
         }
     }
 
-    fn visit_assignment_expression(&mut self, it: &AssignmentExpression<'a>) {
-        self.member(it.left.as_member_expression(), it.span.start);
-        walk::walk_assignment_expression(self, it);
-    }
-
-    fn visit_update_expression(&mut self, it: &UpdateExpression<'a>) {
-        self.member(it.argument.as_member_expression(), it.span.start);
-        walk::walk_update_expression(self, it);
+    /// The target of an assignment or an update, and each one a pattern or the head of a loop holds.
+    fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
+        let member = it.as_member_expression().or_else(|| it.get_expression()?.get_inner_expression().as_member_expression());
+        self.member(member, it.span().start);
+        walk::walk_simple_assignment_target(self, it);
     }
 
     fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
@@ -176,11 +173,11 @@ impl<'a> Visit<'a> for Writes<'_, '_> {
     }
 
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
-        if let Some(member) = it.callee.get_inner_expression().as_member_expression() {
-            if let (Expression::Identifier(object), Some(method)) = (member.object().get_inner_expression(), member.static_property_name().and_then(|name| name.as_str())) {
-                if let Some(symbol) = self.module_level(object).filter(|symbol| self.changing(*symbol).contains(&method)) {
+        if let Some((object, method)) = method_of(&it.callee) {
+            if let Expression::Identifier(name) = object.get_inner_expression() {
+                if let Some(symbol) = self.module_level(name).filter(|symbol| self.changes(*symbol, method)) {
                     // A chain is written over lines, so the change is where its method is named.
-                    self.found.push(Written { at: member.object().span().end, symbol, change: Change::Method(method.to_owned()) });
+                    self.found.push(Written { at: object.span().end, symbol, change: Change::Method(method.to_owned()) });
                 }
             }
         }

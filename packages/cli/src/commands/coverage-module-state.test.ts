@@ -34,7 +34,7 @@ export function reset(): void {
 }
 `;
 
-const UNSEEN = 'a value changed through another name, or by a function it was handed to, is not seen';
+const UNSEEN = 'not seen: a value changed through another name or by a function it was handed to, and a method called on anything but a variable declared as an array, a Map, a Set, a WeakMap or a WeakSet';
 
 async function ask(argv: readonly string[]) {
   let out = '';

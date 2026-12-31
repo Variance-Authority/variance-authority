@@ -224,7 +224,9 @@ functions write, each write with its line and what it does: `assigned`,
 `member` or the method called. Read it when a test passes alone and fails after
 another, or before you share one module between tests. A binding that is not
 listed is not proved unwritten: a value changed through another name, or by a
-function it was handed to, is not seen. `--format json` lists every binding
+function it was handed to, is not seen, and neither is a method called on
+anything but a variable declared as an array, a `Map`, a `Set`, a `WeakMap` or a
+`WeakSet`, such as `state.items.push(1)`. `--format json` lists every binding
 under `moduleState`.
 
 `variance coverage --bridges` lists the files recorded calls fan into and out

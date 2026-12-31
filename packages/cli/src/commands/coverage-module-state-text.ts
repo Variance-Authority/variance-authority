@@ -9,6 +9,7 @@
 
 import type { ModuleState, StateBinding, StateWrite } from '@variance-authority/sense/coverage-count';
 import { grouped, table } from './coverage-summary.js';
+import { listed, many } from './prose-counts.js';
 
 /** How many bindings are named; the JSON has every one. */
 const NAMED_BINDINGS = 20;
@@ -17,7 +18,7 @@ const NAMED_WRITES = 5;
 
 const TITLE = 'module state that functions write';
 const NOTHING = 'no recorded function was seen to write a top-level binding of its module';
-const UNSEEN = 'a value changed through another name, or by a function it was handed to, is not seen';
+const UNSEEN = 'not seen: a value changed through another name or by a function it was handed to, and a method called on anything but a variable declared as an array, a Map, a Set, a WeakMap or a WeakSet';
 
 export function moduleStateLines(state: ModuleState | undefined): readonly string[] {
   if (state === undefined) return [];
@@ -60,7 +61,7 @@ function did({ kind, method }: StateWrite): string {
 
 function tally(bindings: readonly StateBinding[]): string {
   const files = new Set(bindings.map((one) => one.file)).size;
-  return `${grouped(bindings.length)} in ${grouped(files)} ${files === 1 ? 'file' : 'files'}`;
+  return `${grouped(bindings.length)} in ${many(files, 'file', grouped)}`;
 }
 
 function more(bindings: readonly StateBinding[]): string {
@@ -69,5 +70,5 @@ function more(bindings: readonly StateBinding[]): string {
 
 function unreadLines({ unread }: ModuleState): readonly string[] {
   if (unread.length === 0) return [];
-  return [`not read, so what they write is not known: ${unread.slice(0, 3).map(({ file, why }) => `${file} (${why})`).join(', ')}${unread.length > 3 ? ` and ${grouped(unread.length - 3)} more: \`--format json\`` : ''}`];
+  return [`not read, so what they write is not known: ${listed(unread.map(({ file, why }) => `${file} (${why})`))}${unread.length > 3 ? ': `--format json`' : ''}`];
 }

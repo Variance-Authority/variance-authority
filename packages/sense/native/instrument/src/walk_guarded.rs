@@ -101,9 +101,9 @@ pub trait Tests<'a> {
 }
 
 /// The methods that change the length of the array they are called on.
-const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
+pub const MUTATING: [&str; 5] = ["push", "pop", "shift", "unshift", "splice"];
 /// The methods that move or replace the elements of the array they are called on and keep its length.
-const REORDERING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
+pub const REORDERING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
 
 /// The walk that tells a [`Tests`] where each test is.
 pub struct Sites<'t, T> {

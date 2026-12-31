@@ -1951,7 +1951,7 @@ module state that functions write: 2 in 1 file
   at               name    writes
   src/cart.ts:3    total   assigned 7
   src/cart.ts:4    prices  set 8, clear 12
-  a value changed through another name, or by a function it was handed to, is not seen
+  not seen: a value changed through another name or by a function it was handed to, and a method called on anything but a variable declared as an array, a Map, a Set, a WeakMap or a WeakSet
 ```
 
 A write is an assignment, a change of a member, or a call of a method that

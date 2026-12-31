@@ -476,9 +476,6 @@ probe per function.
 construction and `extends` a module ran as it loaded, its file and line, and how
 many test files ran it before their first test. A use marked `maybe` stands in
 an expression that can pass it over, and the record does not say whether it ran.
-`variance coverage --module-state` lists the other half: each top-level variable
-that a function writes, which the next test in the file reads as the last one
-left it.
 
 **For one unit test that fails on some runs, compare its runs.** The coverage
 record keeps the runs of each test over the same code, and each attempt of a
