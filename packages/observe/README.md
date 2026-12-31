@@ -270,12 +270,16 @@ A `moved` entry also records how the component changed when both sides
 measured it. `grew` is the change in width and height that every instance of the
 component agrees on. `changed` lists each declared property whose values
 differ, with the values before and after: `padding-left` from `18px` to
-`24px`, or a custom property such as `--accent` under its own name.
+`24px`, or a custom property such as `--accent` under its own name. `elements`
+lists each element the component gained or lost, by its role and accessible
+name, or by its tag and text where it has no role. An element that only moved
+is not in it.
 
 `causes` and `moved` are absent whenever neither side supplies component
 hashes — a baseline written before they existed, a store that dropped them, or
 a run with no snapshot. Absent means *unknown*. It does not mean nothing caused
-the change.
+the change. `elements` also needs the snapshot the baseline keeps, and is absent
+without it.
 
 ## Print an observation
 

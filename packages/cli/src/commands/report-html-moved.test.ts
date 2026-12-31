@@ -47,6 +47,24 @@ describe('the components a changed subject lists', () => {
     expect(row(html, 'Badge')).toBe('cause Badge added');
   });
 
+  it('names an element that was removed, before the values that changed', () => {
+    const html = card({
+      moved: [
+        {
+          component: 'Profile',
+          bands: ['a11y'],
+          cause: true,
+          elements: [{ presence: 'removed', kind: 'heading', label: 'Your <profile>' }],
+          changed: [{ property: 'gap', from: ['8px'], to: ['4px'] }],
+        },
+      ],
+    });
+
+    expect(row(html, 'Profile')).toBe(
+      'cause Profile a11y heading &quot;Your &lt;profile&gt;&quot; removed\ngap 8px → 4px',
+    );
+  });
+
   it('adds nothing where the run compared no components, or found none that differ', () => {
     expect(card({ moved: [] })).toBe(card());
     expect(card()).not.toContain('>components<');

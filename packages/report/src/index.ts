@@ -33,7 +33,7 @@ export { originOf } from './origin.js';
 export type { SubjectOrigin } from './origin.js';
 export { regionRole } from './region-record.js';
 export type { RegionRecord } from './region-record.js';
-export { movedWords } from './moved.js';
+export { elementWord, movedWords } from './moved.js';
 export type { FindingRecord } from './finding-record.js';
 export type {
   PresentationEffectEvidence,

@@ -105,6 +105,31 @@ describe('the components a subject moved', () => {
     expect(text).toContain('cause      Badge — added');
   });
 
+  it('names the elements it gained and lost, before its values', () => {
+    const text = described({
+      ...CHANGED,
+      moved: [
+        {
+          component: 'Profile',
+          bands: ['a11y', 'geometry'],
+          cause: true,
+          elements: [
+            { presence: 'removed', kind: 'heading', label: 'Your profile' },
+            { presence: 'added', kind: 'separator' },
+          ],
+          changed: [{ property: 'gap', from: ['8px'], to: ['4px'] }],
+        },
+      ],
+    });
+
+    expect(text).toContain(
+      '  cause      Profile — a11y, geometry\n' +
+        '      heading "Your profile" removed\n' +
+        '      separator added\n' +
+        '      gap 8px → 4px\n',
+    );
+  });
+
   it('prints nothing when the baseline carried no hashes', () => {
     expect(described(CHANGED)).not.toContain('components:');
   });

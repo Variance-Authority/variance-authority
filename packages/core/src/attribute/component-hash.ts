@@ -1,3 +1,4 @@
+import type { ElementChange } from './elements.js';
 import { BANDS, type Band } from '../compare/band.js';
 import { declaredIn } from '../compare/cascade.js';
 import type { CanonicalValue } from '../format/canonical.js';
@@ -370,6 +371,8 @@ export interface ComponentBands {
    * would say there was none. Present is never empty.
    */
   readonly changed?: readonly ValueChange[];
+  /** What it gained or lost. Absent when nothing, or when either side has no snapshot. */
+  readonly elements?: readonly ElementChange[];
 }
 
 /** One property whose set of declared values differs between two revisions. */

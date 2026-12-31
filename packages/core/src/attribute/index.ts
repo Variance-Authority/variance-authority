@@ -56,6 +56,8 @@ export type { CallSiteResolver, CallSiteStats, FetchModule, LocatableSite } from
 export { hashComponents, causesBetween, movedBands, movedBandsBetween, bandsBetween } from './component-hash.js';
 export { UNATTRIBUTED } from './boundary.js';
 export type { BandDigests, ComponentBands, ValueChange } from './component-hash.js';
+export { withElements } from './elements.js';
+export type { ElementChange } from './elements.js';
 export type { ComponentHash } from '../format/snapshot.js';
 
 export { componentInstances, attributed } from './instances.js';

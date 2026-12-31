@@ -3,6 +3,7 @@ import { mergeDiagnostics, pictured, type Raster } from '@variance-authority/cor
 import { attributionOf } from './attribution.js';
 import type { BeforeSide } from './because.js';
 import { accessibilityBetween, decide } from './decide.js';
+import { unpackSnapshot } from './packed.js';
 import type { CompareInputs, Observation } from './observation.js';
 
 /**
@@ -65,7 +66,10 @@ function withoutPixels(
   options: CompareInputs,
 ): Observation {
   const missingFonts = [...new Set([...before.missingFonts, ...after.missingFonts])];
-  const attribution = attributionOf(before.components, after.components);
+  const attribution = attributionOf(before.components, after.components, {
+    before: options.snapshot === undefined ? undefined : unpackSnapshot(before.snapshot),
+    after: options.snapshot,
+  });
   const accessibility = accessibilityBetween(before, after);
   const diagnostics = mergeDiagnostics(options.snapshot?.diagnostics);
   const diagnosticsField = diagnostics.length === 0 ? {} : { diagnostics };

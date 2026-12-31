@@ -4,6 +4,7 @@ import {
   type RegionRecord,
   type UnstableSubject,
   byReason,
+  elementWord,
   isUnstable,
   promotionOf,
   unstableOf,
@@ -42,6 +43,8 @@ export interface CauseEntry {
   readonly named: boolean;
   readonly files: readonly string[];
   readonly wheres: readonly string[];
+  /** Each element these subjects gained or lost, under its component, the cause's own first. */
+  readonly elements: readonly string[];
   readonly subjects: readonly string[];
   /**
    * Subjects in which the semantic tier actually named this a cause.
@@ -165,9 +168,19 @@ interface CauseAccumulator {
   named: boolean;
   readonly files: Set<string>;
   readonly wheres: Set<string>;
+  readonly elements: Set<string>;
   readonly subjects: string[];
   namedIn: number;
   pixels: number;
+}
+
+/** The elements a subject gained or lost, those of the lead region's component first. */
+function elementsOf(observation: ObservationRecord, lead: RegionRecord): readonly string[] {
+  const moved = observation.moved ?? [];
+  return [
+    ...moved.filter((entry) => entry.component === lead.component),
+    ...moved.filter((entry) => entry.component !== lead.component),
+  ].flatMap(({ component, elements = [] }) => elements.map((change) => `${component}: ${elementWord(change)}`));
 }
 
 /**
@@ -246,6 +259,7 @@ export function docketOf(report: CliRunReport): Docket {
       ...labelOf(lead),
       files: new Set<string>(),
       wheres: new Set<string>(),
+      elements: new Set<string>(),
       subjects: [],
       namedIn: 0,
       pixels: 0,
@@ -256,6 +270,7 @@ export function docketOf(report: CliRunReport): Docket {
     if (lead.cause) entry.namedIn += 1;
     if (lead.file !== undefined) entry.files.add(lead.file);
     if (lead.where !== undefined) entry.wheres.add(lead.where);
+    for (const line of elementsOf(observation, lead)) entry.elements.add(line);
     causes.set(key, entry);
 
     for (const region of observation.regions) {
@@ -281,6 +296,7 @@ export function docketOf(report: CliRunReport): Docket {
       named: entry.named,
       files: [...entry.files],
       wheres: [...entry.wheres],
+      elements: [...entry.elements],
       subjects: entry.subjects,
       namedIn: entry.namedIn,
       pixels: entry.pixels,

@@ -92,7 +92,12 @@ components:
   pixels. A negative number shrank. It is printed only when every instance
   grew by the same amount; instances that disagree, or a count of instances
   that changed, leave it out.
-- **The indented lines are the declarations that changed**, as `property from →
+- **An indented `heading "Your profile" removed` or `link "Help" added`** is an
+  element only one run has: its role, or its tag where it has no role, and its
+  name or text. An element that only moved is not listed. With no such line on a
+  component, either it lost and gained no element that can be named, or the
+  baseline keeps no snapshot to compare with.
+- **The other indented lines are the declarations that changed**, as `property from →
   to`. Values are what the browser computed for a property some rule declared,
   so a `1.5rem` reads `24px`. A custom property is listed under its own name,
   `--accent`. `(not declared)` on one side means no rule set the property on
@@ -100,16 +105,16 @@ components:
   component has several instances with different values, only the values that
   changed are listed.
 
-A `token` cause with no indented lines moved, and this record does not hold
+A `token` cause with no `from → to` line moved, and this record does not hold
 which value did: the baseline was accepted before declared values were recorded,
 or instances traded values with each other so that every property still holds
 the same set. Read the source at the `file:line` under the component's region.
 
 `report.json` lists the same record per subject in `moved[]`: `component`,
 `bands`, `cause`, `presence` (`added` or `removed`, for a component on one side
-only), `grew` and `changed`. `moved` is absent when neither run supplied
-component hashes, and `presence`, `grew` and `changed` are each absent when the
-record does not hold them. Absent means unknown, not unchanged.
+only), `grew`, `changed` and `elements`. `moved` is absent when neither run
+supplied component hashes, and the last four are each absent when the record does
+not hold them. Absent means unknown, not unchanged.
 
 ## 4. Correct, and run again
 
