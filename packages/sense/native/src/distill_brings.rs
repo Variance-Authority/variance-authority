@@ -3,7 +3,8 @@
 //!
 //! An import owns what it dominates in the graph one test file loaded, whether
 //! or not a case entered it: `distill` asks what was loaded for nothing, and
-//! this asks what one import costs. A module two imports bring in is neither's.
+//! this asks what one import costs. A module two imports bring in is neither's,
+//! and one behind an `import()` is not the cost of an import above it: it waits already.
 
 use std::collections::{HashMap, HashSet};
 
@@ -119,10 +120,13 @@ fn owned_by(record: &Record, graph: &FileGraph, root: u32, scratch: &mut Scratch
     let mut sums: Vec<u64> = scratch.nodes.iter()
         .map(|file| record.row_of(*file).and_then(|row| row.lines).map_or(0, u64::from))
         .collect();
+    let tops = tops(scratch);
     // Postorder: a file is summed before the one that dominates it, and the root, node 0, comes last.
     for node in scratch.order.iter().map(|node| *node as usize).filter(|node| *node != 0) {
         let lines = sums[node];
-        sums[scratch.dominators.idom(node) as usize] += lines;
+        if tops[node] != node as u32 {
+            sums[scratch.dominators.idom(node) as usize] += lines;
+        }
         if lines == 0 {
             continue;
         }
@@ -132,4 +136,26 @@ fn owned_by(record: &Record, graph: &FileGraph, root: u32, scratch: &mut Scratch
             into.push((edge, lines));
         }
     }
+}
+
+/// For each node, the topmost file that dominates it and loads it through static imports alone; itself, when only an
+/// `import()` leads to it from there. A path that starts at a dominator passes every dominator below it, so a node with
+/// one above itself is loaded by its nearest too. Reverse postorder settles it in one pass but for a cycle.
+fn tops(scratch: &Scratch) -> Vec<u32> {
+    let mut tops: Vec<u32> = (0..scratch.nodes.len() as u32).collect();
+    let mut moved = true;
+    while moved {
+        moved = false;
+        for node in scratch.order.iter().rev().map(|node| *node as usize) {
+            let top = tops[node];
+            for next in scratch.imported(node).iter().map(|next| *next as usize) {
+                let higher = top != tops[next] && scratch.dominators.dominates(top as usize, tops[next] as usize);
+                if higher {
+                    tops[next] = top;
+                    moved = true;
+                }
+            }
+        }
+    }
+    tops
 }

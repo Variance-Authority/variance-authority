@@ -104,6 +104,8 @@ pub(crate) struct Scratch {
     /// Stamped with `epoch`: the files the root loads with no `import()` run, when the walk asked.
     eager: Vec<u32>,
     spans: Vec<(u32, u32)>,
+    /// Where each node's static successors end and its lazy ones begin.
+    statics: Vec<u32>,
     successors: Vec<u32>,
     pub(crate) order: Vec<u32>,
     number: Vec<u32>,
@@ -148,6 +150,7 @@ impl Scratch {
             nodes: Vec::new(),
             eager: vec![0; paths],
             spans: Vec::new(),
+            statics: Vec::new(),
             successors: Vec::new(),
             order: Vec::new(),
             number: Vec::new(),
@@ -193,18 +196,28 @@ impl Scratch {
             self.tick = 1;
         }
         let start = self.successors.len() as u32;
-        let lazily = graph.lazily(file).iter().filter(|next| self.eager[**next as usize] != self.epoch);
-        for next in graph.imports(file).iter().chain(lazily) {
-            if self.seen[*next as usize] == self.tick {
-                continue;
+        for (lazy, targets) in [(false, graph.imports(file)), (true, graph.lazily(file))] {
+            for next in targets {
+                let brought = lazy && self.eager[*next as usize] == self.epoch;
+                if brought || self.seen[*next as usize] == self.tick {
+                    continue;
+                }
+                self.seen[*next as usize] = self.tick;
+                if followed(record, *next, root) {
+                    self.successors.push(*next);
+                }
             }
-            self.seen[*next as usize] = self.tick;
-            if followed(record, *next, root) {
-                self.successors.push(*next);
+            if !lazy {
+                self.statics.push(self.successors.len() as u32);
             }
         }
         self.spans.push((start, self.successors.len() as u32));
         local
+    }
+
+    /// What `node` imports on load, once the walk is done.
+    pub(crate) fn imported(&self, node: usize) -> &[u32] {
+        &self.successors[self.spans[node].0 as usize..self.statics[node] as usize]
     }
 
     fn reset(&mut self) {
@@ -216,6 +229,7 @@ impl Scratch {
         }
         self.nodes.clear();
         self.spans.clear();
+        self.statics.clear();
         self.successors.clear();
         self.order.clear();
         self.stack.clear();

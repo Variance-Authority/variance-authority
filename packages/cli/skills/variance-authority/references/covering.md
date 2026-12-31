@@ -248,7 +248,7 @@ and the line of each use: `memo(Chart)`, a route table that names a page,
 import runs what it imports as the file loads, so moving the use into a function
 defers nothing by itself: make the import lazy too. Start from the top and stop
 where the lines get small. `lines` leaves out code that another static
-import loads too, installed packages, and what a test file imports itself; it
+import loads too, code that already waits behind an `import()`, installed packages, and what a test file imports itself; it
 counts code a setup file loads too, so read what the setup files import before you act on a row. Rows overlap: never add them up. An import
 has no row when a function uses it as well, or when another static import loads all it
 brings in: a file missing from the list is not proof that it loads little. Write

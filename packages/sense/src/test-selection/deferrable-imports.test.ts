@@ -201,6 +201,16 @@ describe('deferrableImports', () => {
     expect(imports.map(({ imported }) => imported)).toEqual(['src/editor.tsx', 'src/icon.tsx']);
   });
 
+  it('leaves out of an import what it loads through an `import()` of its own, and keeps what a cycle of static imports loads', async () => {
+    const { 'src/chart.tsx': _chart, ...rest } = EDGES;
+    const sized = async (chart: readonly string[], lazy: readonly string[]) =>
+      ask(await graphOf({ ...rest, 'src/chart.tsx': chart }, { 'src/chart.tsx': lazy })).imports.find(({ imported }) => imported === 'src/chart.tsx')?.lines;
+
+    // `canvas` and `scale` import each other: 450 lines the chart alone brings in, at load or later.
+    expect(await sized(['src/shared.tsx'], ['src/canvas.tsx'])).toBe(100);
+    expect(await sized(['src/scale.tsx'], ['src/canvas.tsx'])).toBe(550);
+  });
+
   it('names the imports of a file only an `import()` loads', async () => {
     const { [A]: _a, [B]: _b, ...rest } = EDGES;
     const chart = ask(await graphOf(rest, { [A]: ['src/routes.tsx'], [B]: ['src/routes.tsx'] })).imports[0];

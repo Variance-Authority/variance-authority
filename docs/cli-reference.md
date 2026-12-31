@@ -1983,7 +1983,7 @@ imports only the top level uses: 2 in 1 file
   src/routes.tsx -> src/chart.tsx     550    2           Chart 9
   src/routes.tsx -> src/editor.tsx    200    2           Editor 10
   a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function
-  not counted: code that another static import loads too, installed packages, and what a test file imports itself; code a setup file loads too is counted; an import that adds no code by itself has no row
+  not counted: code that another static import loads too or that waits behind an `import()`, installed packages, and what a test file imports itself; code a setup file loads too is counted; an import that adds no code by itself has no row
 ```
 
 `export const Wrapped = memo(Chart)`, a route table that names a page,
@@ -2007,8 +2007,8 @@ import saves less than its row says.
 Code reached in a way the source does not show, such as a computed `require`, is
 charged to the import that does show.
 
-`lines` is the length of every module that would not have loaded without the
-import, counted in the test file where that is the most. `test files` is how many test files it adds code to. A module that one row brings
+`lines` is the length of every module that loads as the import runs and would not
+have loaded without it, counted in the test file where that is the most. `test files` is how many test files it adds code to. A module that one row brings
 in can have a row of its own, so the rows do not add up. A test that uses the
 import still loads it, later. The lines under `used at` are those of the
 checkout as it is now. The twenty largest are named, and
