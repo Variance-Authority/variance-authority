@@ -1,5 +1,5 @@
-//! `barrels`: the modules that only hand on other modules' names and that no
-//! package entry publishes, each with every import through it and the module
+//! `barrels`: the modules that only hand on other modules' names, that no
+//! package entry publishes and no other package imports, each with every import through it and the module
 //! to name instead. One answer, for `variance ask barrels` and for the
 //! `docs_barrels` tool alike.
 //!
@@ -60,36 +60,47 @@ pub(crate) fn barrels(root: &str, owners: &Ownership, layers: &[Layer], asked: &
     let within = |file: &str| from.is_none_or(|from| file == from || file.strip_prefix(from).is_some_and(|rest| rest.starts_with('/')));
     if let Some(from) = from.filter(|from| files.contains(from)) {
         if published.contains(from) { return Err(format!("{from} is published by an entry of its package, so its imports may come from outside this checkout and it is not listed.")) }
+        if checkout.barrels.contains(from) && crossed(&checkout, from, &importers(layers, from)) { return Err(format!("{from} is imported by another package, which should not name a module inside this one, so it is not listed.")) }
         if !checkout.barrels.contains(from) { return Err(format!("{from} is no barrel: it declares something of its own, or exports nothing it takes from another module.")) }
     }
     if let Some(from) = from.filter(|_| !files.iter().any(|file| within(file))) {
         return Err(format!("The source index holds no JavaScript or TypeScript file at {from}."));
     }
 
-    let mut listed: Vec<(&str, Vec<(&str, At)>)> = checkout
+    let (across, mut listed): (Vec<_>, Vec<_>) = checkout
         .barrels
         .iter()
         .filter(|file| within(file) && !published.contains(*file))
         .map(|&file| (file, importers(layers, file)))
-        .collect();
+        .partition(|(file, by)| crossed(&checkout, file, by));
     listed.sort_unstable_by(|a, b| b.1.len().cmp(&a.1.len()).then_with(|| code_unit(a.0, b.0)));
 
-    let left = checkout.barrels.iter().filter(|file| within(file) && published.contains(*file)).count();
-    let left = (left > 0).then(|| format!("{} a package entry publishes {} left out: code outside this checkout may import {}.", counted(left, "barrel", "barrels"), if left == 1 { "is" } else { "are" }, if left == 1 { "it" } else { "them" }));
+    let published = checkout.barrels.iter().filter(|file| within(file) && published.contains(*file)).count();
+    let left = [(published, "a package entry publishes", "code outside this checkout may import"), (across.len(), "another package imports", "a rewrite would name a module inside")]
+        .into_iter()
+        .filter(|(count, ..)| *count > 0)
+        .map(|(count, which, why)| format!("{} {which} {} left out: {why} {}.", counted(count, "barrel", "barrels"), if count == 1 { "is" } else { "are" }, if count == 1 { "it" } else { "them" }))
+        .reduce(|one, other| format!("{one}\n{other}"));
     if listed.is_empty() {
-        return Ok(["Every barrel here is published by a package entry, or there is none.".to_owned()].into_iter().chain(left).collect::<Vec<_>>().join("\n\n"));
+        return Ok(["No barrel here is internal to its package.".to_owned()].into_iter().chain(left).collect::<Vec<_>>().join("\n\n"));
     }
 
     let total = listed.len();
     let shown = &listed[asked.page.rows(total)];
     let effects: HashSet<String> = crate::side_effects::declared_effects(root.to_owned(), shown.iter().map(|(file, _)| (*file).to_owned()).collect()).into_iter().collect();
     let offset = asked.surface.input("offset");
-    let mut said = vec![format!("{} no package entry publishes, most imported first. Each line is an import through the barrel, then the module that holds the name:", counted(total, "barrel", "barrels"))];
+    let mut said = vec![format!("{} internal to one package, most imported first. Each line is an import through the barrel, then the module that holds the name:", counted(total, "barrel", "barrels"))];
     said.extend(left);
     said.extend(asked.page.above(total, &offset));
     said.extend(shown.iter().map(|(file, by)| paragraph(&checkout, file, by, effects.contains(*file), asked)));
     said.extend(asked.page.below(total, &offset));
     Ok(said.join("\n\n"))
+}
+
+/// Whether a file of another package is among the importers of `barrel`: what other packages import is an entry, declared or not.
+fn crossed(checkout: &Checkout, barrel: &str, by: &[(&str, At)]) -> bool {
+    let home = checkout.owners.owner(barrel);
+    by.iter().any(|(file, _)| checkout.owners.owner(file) != home)
 }
 
 fn counted<'a>(count: usize, one: &'a str, many: &'a str) -> String {

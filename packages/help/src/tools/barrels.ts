@@ -1,5 +1,5 @@
 import type { Tool } from '@variance-authority/mcp/tools';
-import { pageOf, spellingOf, stringArg } from '@variance-authority/mcp/tools';
+import { OFFSET_SCHEMA, pageOf, spellingOf, stringArg } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import { answerBarrels } from '@variance-authority/sense/names';
 
@@ -11,20 +11,20 @@ const SHOWN = 20;
 /**
  * `docs_barrels` — the modules that only pass other modules' names on, and what each import through one would name instead.
  *
- * It lists and changes nothing. A barrel a package entry publishes is left out, since its importers may be outside the
- * checkout, and one whose package declares side effects says so, since removing it changes what loads.
+ * It lists and changes nothing. A barrel a package entry publishes or another package imports is left out, since it
+ * is its package's boundary, and one whose package declares side effects says so, since removing it changes what loads.
  */
 export const barrels: Tool<Help> = {
   name: 'docs_barrels',
   description:
-    'Barrels no package entry publishes, most imported first: each import through one, with the module ' +
-    'that holds the name, however many re-exports stand between. Says which barrels declare side effects.',
+    'Barrels internal to one package, most imported first: each import through one, with the module ' +
+    'that holds the name past every re-export, and which barrels declare side effects.',
   inputSchema: {
     type: 'object',
     properties: {
-      from: { type: 'string', description: 'A barrel or a folder to answer for alone, relative to the root.' },
+      from: { type: 'string', description: 'One barrel, or a folder of them.' },
       limit: { type: 'integer', description: `Barrels, and import lines of each, the rest counted; ${SHOWN} when not said.` },
-      offset: { type: 'integer', minimum: 0, description: 'Barrels to skip; 0 when not said.' },
+      offset: OFFSET_SCHEMA,
     },
     additionalProperties: false,
   },

@@ -150,8 +150,8 @@ names on and what each import through them would name instead:
 variance ask barrels --from src/pricing
 ```
 
-It lists rewrites and makes none. A barrel a package's `exports` publishes is
-left out and counted, since code outside the checkout may import it, and one
+It lists rewrites and makes none. A barrel a package entry publishes, or another
+package imports, is left out and counted: it is the package's boundary. One
 whose package declares side effects says so: removing it changes what loads.
 A barrel with importers is not a defect by itself.
 

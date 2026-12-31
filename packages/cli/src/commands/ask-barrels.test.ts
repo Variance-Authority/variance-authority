@@ -56,6 +56,20 @@ describe('barrels no entry publishes', () => {
     expect(out).toContain('1 barrel a package entry publishes is left out');
   });
 
+  it('leaves out a barrel another package imports, though no entry publishes it', async () => {
+    const more = {
+      'packages/bare/package.json': JSON.stringify({ name: '@acme/bare' }),
+      'packages/bare/src/index.ts': "export { bare } from './bare.js';\n",
+      'packages/bare/src/bare.ts': 'export const bare = 1;\n',
+      'packages/bare/src/own.ts': "import { bare } from './index.js';\nexport const own = bare;\n",
+      'apps/app/src/bare.ts': "import { bare } from '../../../packages/bare/src/index.js';\nexport const held = bare;\n",
+    };
+    const out = await barrels({ ...INTERNAL, ...more });
+    expect(out).not.toContain('packages/bare/src/index.ts');
+    expect(out).toContain('1 barrel another package imports is left out');
+    expect((await run(['ask', 'barrels', '--from', 'packages/bare/src/index.ts'])).err).toContain('packages/bare/src/index.ts is imported by another package');
+  });
+
   it('says a barrel declares side effects', async () => {
     const said = paragraph(await barrels(EFFECTS), /^packages\/setup\/src\/parts\/index\.ts/u);
     expect(said).toContain('declares side effects');
