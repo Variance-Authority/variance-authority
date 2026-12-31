@@ -89,13 +89,6 @@ describe('asking a scope that owns recorded functions', () => {
     expect(functionsUnder(module.blocks, 'record')).toEqual([]);
   });
 
-  it('answers a raw Rust function by either spelling of its name', () => {
-    const regions = [{ kind: 'function', name: 'r#gen/r#match' }, { kind: 'function', name: 'r#gen/r#match/closure' }, { kind: 'function', name: 'r#gen/matches' }];
-
-    for (const asked of ['gen/match', 'r#gen/r#match', 'r#gen/match']) expect(regionsUnder(regions, asked)).toEqual(regions.slice(0, 2));
-    expect(regionsUnder([{ kind: 'function', name: 'gen' }], 'r#gen')).toHaveLength(1);
-  });
-
   it('answers every region a scope owns, its branches with its functions, and never the module', () => {
     const regions = [
       { kind: 'module', name: '' }, { kind: 'function', name: 'fee' }, { kind: 'branch', name: 'fee' },

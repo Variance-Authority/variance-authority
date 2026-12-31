@@ -14,7 +14,7 @@ use tree_sitter::Node;
 use variance_sense_instrument::native::{argument, body as body_of, Block, Cut, Kind, Names};
 
 use crate::grammar::Grammar;
-use crate::languages::{cut_with, text_of};
+use crate::languages::{cut_with, name_of, text_of, unraw_type};
 
 /// The cut of one Rust file, or nothing when it does not parse.
 pub fn cut(source: &str) -> Option<Cut> {
@@ -93,7 +93,7 @@ impl Walk<'_> {
     }
 
     fn name(&self, node: Node) -> Option<String> {
-        node.child_by_field_name("name").map(|name| text_of(name, self.source).to_owned())
+        node.child_by_field_name("name").map(|name| name_of(name, self.source).to_owned())
     }
 
     fn push(&mut self, kind: Kind, owner: u32, name: String, path: String, node: Node) -> u32 {
@@ -139,7 +139,7 @@ fn closure_name(closure: Node, source: &str) -> Option<String> {
         "let_declaration" => parent
             .child_by_field_name("pattern")
             .filter(|pattern| pattern.kind() == "identifier")
-            .map(|pattern| text_of(pattern, source).to_owned()),
+            .map(|pattern| name_of(pattern, source).to_owned()),
         _ => None,
     }
 }
@@ -147,9 +147,9 @@ fn closure_name(closure: Node, source: &str) -> Option<String> {
 /// The last name a callee spells: `any` of `seen.iter().any`, `push` of `Vec::push`.
 fn callee_name(callee: Node, source: &str) -> Option<String> {
     match callee.kind() {
-        "identifier" => Some(text_of(callee, source).to_owned()),
-        "field_expression" => callee.child_by_field_name("field").map(|field| text_of(field, source).to_owned()),
-        "scoped_identifier" => callee.child_by_field_name("name").map(|name| text_of(name, source).to_owned()),
+        "identifier" => Some(name_of(callee, source).to_owned()),
+        "field_expression" => callee.child_by_field_name("field").map(|field| name_of(field, source).to_owned()),
+        "scoped_identifier" => callee.child_by_field_name("name").map(|name| name_of(name, source).to_owned()),
         "generic_function" => callee_name(callee.child_by_field_name("function")?, source),
         _ => None,
     }
@@ -168,7 +168,7 @@ fn is_const(function: Node, source: &str) -> bool {
 fn impl_name(node: Node, source: &str) -> Option<String> {
     let spelled = |field| {
         node.child_by_field_name(field)
-            .map(|it| text_of(it, source).split_whitespace().collect::<Vec<_>>().join(" "))
+            .map(|it| unraw_type(text_of(it, source)).split_whitespace().collect::<Vec<_>>().join(" "))
     };
     let ty = spelled("type")?;
     Some(match spelled("trait") {

@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::Serialize;
 
 use crate::journey_read::{Journey, Region};
-use crate::languages::unraw_path;
 use crate::line_runs::LineRuns;
 use crate::order::code_unit;
 use crate::range_reach::{Crossed, Reach};
@@ -356,11 +355,8 @@ impl<'a> View<'a> {
     }
 }
 
-/// Whether the region `name` is `function` or written inside it. A record keeps
-/// a raw Rust name as the source spells it, and either spelling asks for it.
 fn under(name: &str, function: &str) -> bool {
-    let mut parts = name.split('/').map(unraw_path);
-    function.split('/').map(unraw_path).all(|asked| parts.next() == Some(asked))
+    name == function || name.strip_prefix(function).is_some_and(|rest| rest.starts_with('/'))
 }
 
 fn width(spans: &[Span]) -> u64 {
@@ -375,19 +371,4 @@ fn include(spans: &mut Vec<Span>, start: u32, end: u32) {
         }
     }
     spans.push(Span::new(start, end));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::under;
-
-    #[test]
-    fn a_function_owns_its_regions_in_either_spelling_of_a_raw_name() {
-        for asked in ["gen/match", "r#gen/r#match"] {
-            assert!(under("r#gen/r#match", asked));
-            assert!(under("gen/match/closure", asked));
-            assert!(!under("r#gen/matches", asked));
-            assert!(!under("r#gen", asked));
-        }
-    }
 }

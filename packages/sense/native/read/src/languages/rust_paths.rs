@@ -21,7 +21,7 @@ use super::{line_of, named_children, preorder, text_of, RustKind};
 /// The name a node spells. `r#` before it says that a word of the language is
 /// a name here, and is no part of the name: `r#gen` and `gen` are one module,
 /// and rustc reads `src/gen.rs` for both.
-pub(super) fn name_of<'s>(node: Node, source: &'s str) -> &'s str {
+pub fn name_of<'s>(node: Node, source: &'s str) -> &'s str {
     unraw(text_of(node, source))
 }
 
@@ -36,6 +36,11 @@ pub fn unraw_path(path: &str) -> Cow<'_, str> {
         return Cow::Borrowed(path);
     }
     Cow::Owned(path.split("::").map(unraw).collect::<Vec<_>>().join("::"))
+}
+
+/// A type as its source spells it, with every name in it plain: `r#gen::Held<r#Type>` is `gen::Held<Type>`.
+pub fn unraw_type(spelled: &str) -> String {
+    spelled.replace("r#", "")
 }
 
 /// What a block of items can start a path with: the inline modules it sits
