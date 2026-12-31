@@ -16,11 +16,11 @@
  * cache exists for ([`cache.ts`](./cache.ts)).
  */
 
-import { basename, extname } from 'node:path';
+import { basename } from 'node:path';
 import type { Digest } from '@variance-authority/core/format';
 import type { ParseKey } from './cache.js';
 import { isDeclaration } from './case-insensitive-match.js';
-import { languageOf, READABLE, type LanguageId } from './language.js';
+import { languageOf, type LanguageId } from './language.js';
 import { nativePaths } from './package-owner.js';
 
 /** Every readable path of `paths`, which Git lists, below the configured roots: the addon's `seed.rs` decides. */
