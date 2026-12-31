@@ -166,7 +166,7 @@
     21
   ],
   "docs/framework.md lead": [
-    19
+    16
   ],
   "docs/history.md lead": [
     20
@@ -1712,7 +1712,7 @@
     55
   ],
   "packages/playwright/src/declarations.ts docblock": [
-    26
+    22
   ],
   "packages/playwright/src/engines.chromium.test.ts block": [
     8

@@ -10,12 +10,12 @@
 
 // compass: variance-authority.reach.source-scan
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rayon::prelude::*;
 
-use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes, Reached};
-use crate::rust_modules::{walk, Index, Place, Walk};
+use crate::resolve_export::{resolve_asking, Bound, Exports, Modules, Passes, Reached};
+use crate::rust_modules::{parent_of, walk, Index, Place, Trail, Walk};
 use crate::world::World;
 
 /// One file's `pub use` lines, each path walked.
@@ -46,7 +46,7 @@ impl Reexports {
         let passed = passing.map(|(file, items)| {
             let mut passed = Passed::default();
             for (exported, from) in &items.passed {
-                let walked = walk(world, &modules, file, from);
+                let walked = walk(world, &modules, file, from, &mut Trail::default());
                 match exported {
                     None => match walked {
                         Some(Walk { place, left: 0, .. }) => passed.stars.push(place),
@@ -63,9 +63,20 @@ impl Reexports {
     }
 
     /// Whether the module at `at`, which has a module `name`, is shown to have an
-    /// item of that name beside it.
-    pub(crate) fn gives_item(&self, at: &Place, name: &str) -> bool {
-        resolve_export(self, at, name) == Reached::Declaration(())
+    /// item of that name beside it. Every file asked goes in `trail`.
+    pub(crate) fn gives_item(&self, at: &Place, name: &str, trail: &mut Trail) -> bool {
+        let (reached, asked) = resolve_asking(self, at, name);
+        trail.files.extend(asked.into_iter().map(|(at, _)| at.file));
+        reached == Reached::Declaration(())
+    }
+
+    /// Everything a path that goes through `file` is answered from there, as a text two readings of the same lines share.
+    pub(crate) fn declares(&self, world: &World, file: &str) -> String {
+        let modules = &self.modules;
+        let children = modules.children.get(file).map(|children| children.iter().collect::<BTreeMap<_, _>>());
+        let sorted = |names: &HashSet<String>| names.iter().cloned().collect::<BTreeSet<_>>();
+        let items = modules.items.get(file).map(|items| (sorted(&items.declared), sorted(&items.inline)));
+        format!("{:?}", (children, items, parent_of(file, world, modules), modules.spelled.contains(file), self.passed.get(file)))
     }
 
     /// Whether the module at `at` declares an item `name` itself.

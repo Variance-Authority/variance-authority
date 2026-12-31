@@ -1,4 +1,4 @@
-import { arrivalRefusal } from '@variance-authority/core/format';
+import { arrivalRefusal, awaitArrival, suspenseReason, type ArrivalReading } from '@variance-authority/core/format';
 import { boundariesUnder, type SuspenseBoundary } from './suspense.js';
 
 /**
@@ -9,8 +9,8 @@ import { boundariesUnder, type SuspenseBoundary } from './suspense.js';
  * The reading works anywhere a fiber does. The decision needs to know something
  * no fiber says — whether an operator declared this subject's fallback to be
  * the subject. `suspenseRefusal` is told it by a direct caller. A page agent
- * takes only the wording from here, through `reactAdapter`, and `frameworks` in
- * `@variance-authority/dom` is told it for every framework. Both ask
+ * takes one look and its wording from here, through `reactAdapter`, and
+ * `frameworks` in `@variance-authority/dom` waits and is told it. Both ask
  * `arrivalRefusal` in `@variance-authority/core` for the verdict.
  *
  * The policy itself is ADR-0037: a subject still waiting is **refused, not
@@ -66,11 +66,6 @@ export interface SuspenseWaitOptions {
   readonly confirmations?: number;
 }
 
-/** Long enough for a real request, short enough to fail a build the same day. */
-const DEFAULT_SUSPENSE_TIMEOUT_MS = 5_000;
-const DEFAULT_POLL_MS = 16;
-const DEFAULT_CONFIRMATIONS = 2;
-
 /**
  * Wait until nothing under `node` is suspended, and say what was if it never is.
  *
@@ -93,46 +88,37 @@ export async function awaitSuspense(
   node: Node,
   options: SuspenseWaitOptions = {},
 ): Promise<SuspenseSettlement> {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_SUSPENSE_TIMEOUT_MS;
-  const pollMs = Math.max(1, options.pollMs ?? DEFAULT_POLL_MS);
-  const confirmations = Math.max(1, options.confirmations ?? DEFAULT_CONFIRMATIONS);
+  const { waitedMs, ...look } = await awaitArrival(() => lookForSuspense(node), { ...options, now, sleep });
+  return settlementOf(look, waitedMs);
+}
 
-  const started = now();
-  let clean = 0;
+/** The boundaries under a node, as one look finds them. */
+export interface SuspenseLook extends ArrivalReading {
+  /** `null` when no fiber was found to read. */
+  readonly found: readonly SuspenseBoundary[] | null;
+}
 
-  for (;;) {
-    const boundaries = boundariesUnder(node);
+/** One look, for a caller that does the waiting: `awaitSuspense`, or `frameworks` for a whole page. */
+export function lookForSuspense(node: Node): SuspenseLook {
+  const found = boundariesUnder(node);
+  // A subtree holding no boundary at all has no waterfall to guard against
+  // and is the overwhelmingly common case, so it pays nothing. Only a page
+  // that actually uses Suspense pays for the confirmation read.
+  return { found, pending: found?.some(isWaiting) ?? false, final: found === null || found.length === 0 };
+}
 
-    if (boundaries === null) {
-      return { outcome: 'unobserved', waitedMs: now() - started, boundaries: 0, pending: [] };
-    }
+/** What a look amounts to once the wait it ended is over. */
+export function settlementOf({ found, pending }: SuspenseLook, waitedMs: number): SuspenseSettlement {
+  return {
+    outcome: found === null ? 'unobserved' : pending ? 'pending' : 'settled',
+    waitedMs,
+    boundaries: found?.length ?? 0,
+    pending: found?.filter(isWaiting) ?? [],
+  };
+}
 
-    const waiting = boundaries.filter((boundary) => boundary.state !== 'resolved');
-    const waitedMs = now() - started;
-
-    if (waiting.length === 0) {
-      clean += 1;
-      // A subtree holding no boundary at all has no waterfall to guard against
-      // and is the overwhelmingly common case, so it pays nothing. Only a page
-      // that actually uses Suspense pays for the confirmation read.
-      if (boundaries.length === 0 || clean >= confirmations) {
-        return { outcome: 'settled', waitedMs, boundaries: boundaries.length, pending: [] };
-      }
-    } else {
-      clean = 0;
-    }
-
-    if (waitedMs >= timeoutMs) {
-      return {
-        outcome: waiting.length === 0 ? 'settled' : 'pending',
-        waitedMs,
-        boundaries: boundaries.length,
-        pending: waiting,
-      };
-    }
-
-    await sleep(pollMs);
-  }
+function isWaiting(boundary: SuspenseBoundary): boolean {
+  return boundary.state !== 'resolved';
 }
 
 export interface LoadingDeclaration {
@@ -189,63 +175,24 @@ export function suspenseRefusal(
  * when something is pending, loading when nothing is. It rules on nothing.
  */
 export function arrivalSentence(settlement: SuspenseSettlement, subjectId?: string): string {
-  const named = subjectId === undefined ? 'this subject' : `\`${subjectId}\``;
-
-  if (settlement.outcome !== 'pending') {
-    const found =
-      settlement.outcome === 'unobserved'
-        ? 'no React tree was found under its root at all'
-        : settlement.boundaries === 0
-          ? 'it holds no Suspense boundary at all'
-          : `all ${settlement.boundaries} of its Suspense boundaries had resolved ` +
-            `after ${Math.round(settlement.waitedMs)}ms`;
-
-    return (
-      `${named} is declared as a loading-state capture, and ${found}. ` +
-      'A declaration that no longer describes its subject is the same flake from ' +
-      'the other side: what gets recorded now depends on how fast the machine is. ' +
-      'Remove the declaration, or point it at the subject that still waits.'
-    );
-  }
-
-  const shown = settlement.pending.slice(0, 5).map(describeBoundary);
-  const rest = settlement.pending.length - shown.length;
-
-  return (
-    `${named} was still waiting when it was read: ` +
-    `${settlement.pending.length} Suspense boundary(s) had not resolved after ` +
-    `${Math.round(settlement.waitedMs)}ms — ${shown.join('; ')}` +
-    (rest > 0 ? `; and ${rest} more` : '') +
-    '. This is a flake source: the same subject records a fallback on a slow run ' +
-    'and its content on a fast one, and nobody wrote that difference. Fix what the ' +
-    'boundary is waiting for, or declare this subject as a loading-state capture ' +
-    'to record the fallback deliberately.'
-  );
+  return suspenseReason({
+    ...(subjectId === undefined ? {} : { subjectId }),
+    waitedMs: settlement.waitedMs,
+    waiting: settlement.pending.map((boundary) => ({ ...boundary, details: detailsOf(boundary) })),
+    held: settlement.outcome === 'unobserved' ? null : settlement.boundaries,
+    tree: 'React tree',
+  });
 }
 
-/**
- * One boundary, as much of it as React knew.
- *
- * Every clause is conditional because every source of it is: `createdBy` is
- * development-only, a key exists only if somebody wrote one, and a boundary at
- * the top of the subject has no owners. A sentence that printed `written by
- * undefined` would be this project reporting a field it does not have.
- */
-function describeBoundary(boundary: SuspenseBoundary): string {
-  const parts: string[] = [
-    boundary.owners.length > 0
-      ? `<Suspense> inside ${boundary.owners.join(' ← ')}`
-      : '<Suspense> at the root of the subject',
+/** What React alone knows of a boundary. A key exists only if somebody wrote one. */
+function detailsOf({ key, depth, state }: SuspenseBoundary): string[] {
+  return [
+    ...(key === undefined ? [] : [`key ${key}`]),
+    ...(depth > 0 ? [`nested ${depth} deep`] : []),
+    // A different problem with a different fix, and folding it into the same
+    // sentence would send somebody to look for a request that was never made.
+    ...(state === 'dehydrated' ? ['awaiting hydration, not data'] : []),
   ];
-
-  if (boundary.createdBy !== undefined) parts.push(`written by ${boundary.createdBy}`);
-  if (boundary.key !== undefined) parts.push(`key ${boundary.key}`);
-  if (boundary.depth > 0) parts.push(`nested ${boundary.depth} deep`);
-  // A different problem with a different fix, and folding it into the same
-  // sentence would send somebody to look for a request that was never made.
-  if (boundary.state === 'dehydrated') parts.push('awaiting hydration, not data');
-
-  return parts.join(', ');
 }
 
 function now(): number {

@@ -43,11 +43,9 @@ describe('a page React rendered', () => {
     const react = reactAdapter();
 
     expect(await react.mounted(container, { subjectId: 'cart' })).toEqual({ present: true, diagnostics: [] });
-    expect(await react.settled(container, { subjectId: 'cart' })).toEqual({
-      present: true,
-      pending: false,
-      refusal: expect.stringContaining('`cart` is declared as a loading-state capture'),
-    });
+    const look = react.settled(container, { subjectId: 'cart' });
+    expect(look).toMatchObject({ present: true, pending: false, final: true });
+    expect(look.refusal(0)).toContain('`cart` is declared as a loading-state capture');
     const readers = react.readers({});
     expect(readers.provenanceOf(container.querySelector('b')!)?.createdBy).toBe('Price');
   });
@@ -57,11 +55,9 @@ describe('a page React rendered', () => {
     await render(h(Suspense, { fallback: h('i', null, 'loading') }, h(Stuck, { promise })));
     const react = reactAdapter();
 
-    expect(await react.settled(container, { subjectId: 'cart', timeoutMs: 40 })).toEqual({
-      present: true,
-      pending: true,
-      refusal: expect.stringMatching(/`cart`.*still waiting/s),
-    });
+    const look = react.settled(container, { subjectId: 'cart' });
+    expect(look).toMatchObject({ present: true, pending: true, final: false });
+    expect(look.refusal(40)).toMatch(/`cart`.*still waiting.*after 40ms/s);
   });
 });
 
@@ -72,7 +68,7 @@ describe('a node inside HTML a React component set', () => {
     const react = reactAdapter();
 
     expect((await react.mounted(raw, { subjectId: 'cart' })).present).toBe(true);
-    expect((await react.settled(raw, { subjectId: 'cart' })).present).toBe(true);
+    expect(react.settled(raw, { subjectId: 'cart' }).present).toBe(true);
   });
 });
 

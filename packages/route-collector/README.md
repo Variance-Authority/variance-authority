@@ -41,19 +41,21 @@ finished its job by the time this runs.
   must resolve from the machine that runs the comparison, not only from your
   laptop.
 
-React is optional. The package declares no React dependency and imports nothing
-from React: it reads the `__reactFiber$…` expando `react-dom` writes onto host
-nodes.
+Any page can be compared. On a page React or Vue rendered, the review also
+names the components behind a difference. The package imports neither framework:
+it reads what each one leaves on the page.
 
-| React | Status |
+| Framework | Status |
 | --- | --- |
-| 19, 18.3 | Exercised by this package's own suite |
-| 17 | Read by the same path — same expando, same work tags — and not exercised |
-| 16 | Read through the older `__reactInternalInstance$` expando, and not exercised |
+| React 19, 18.3 | Exercised by this package's own suite |
+| React 17 | Read by the same path — same expando, same work tags — and not exercised |
+| React 16 | Read through the older `__reactInternalInstance$` expando, and not exercised |
+| Vue 3.5 | Exercised by this package's own suite, in development and production builds |
+| Vue 3.0–3.4 | Not exercised |
 
-On a page React never rendered, the Suspense wait below reports the root as
-unobserved and collection continues; set `wiring: false` to drop the React
-reading entirely.
+[`@variance-authority/vue`](https://variance-authority.dev/reference/packages/vue) lists
+what each Vue build gives you. On a page neither framework rendered, collection
+continues with no component names; set `wiring: false` to skip the wait for one.
 
 ## Put one route through review
 
@@ -352,7 +354,7 @@ loudest first: `a11y`, `geometry`, `token`, `content`, `texture`.
 | `network` | Asset bytes at stable URLs must affect render identity. | `true`. |
 | `portable` | The pixels will be made on a machine with no route to your asset origin. | `false`. Requires `network`; a resource that cannot be closed fails its route and names itself. |
 | `hashAssets` | Your asset URLs already include their own content hash. | `true`. Read only while `network` is on; GIF freezing, blanking and `portable` retention stay. |
-| `wiring` | This route is not React, so the fiber walk buys nothing. | `true`. A band of its own; turning it off changes no stored digest. |
+| `wiring` | This route is not React. Props, hooks and context are read from React only; a Vue route still names its components. | `true`. A band of its own; turning it off changes no stored digest. |
 | `holdings` | Application values behind the nodes are evidence you want recorded. | `false`. Changes the structure digest — an inert wrapper survives the collapse — so both sides of a comparison must be read the same way. |
 | `stabilize` | The application has its own determinism strategy, or a route should be read hovered, focused, animated or at the real time. | The standard collection recipe, which also takes the pointer off the page, releases focus, asks for reduced motion and fixes `Date`; `[]` records an untouched page. A list replaces the recipe: start from the exported `DEFAULT_STABILIZE` and filter out what you want read, as in `DEFAULT_STABILIZE.filter((id) => id !== 'freeze-clock')`. |
 | `now` | Your pages print a date and you want one other than the default. | `2024-06-15T12:00:00.000Z`. An ISO 8601 instant with its zone; anything else is refused when the collector is created. |
@@ -379,10 +381,15 @@ names no component for that reason; on a route React never loaded on, the
 warning says so. A route whose markup changed after its hydration commit
 carries a `hydration-changed-markup` warning that quotes the markup at that
 commit and the client's, and names the components that committed after
-hydrating. With `wiring: false` the collector reads no components, waits for
-nothing, and says nothing.
+hydrating. With `wiring: false` the collector does not wait for this, and says
+nothing.
 
-Then it waits for every React Suspense boundary
+A route Vue renders is waited for while a script is still arriving, until Vue
+has mounted it, and carries no `react-root-absent` warning. Once either
+framework has mounted the route, a script that could bring the other is not
+waited for.
+
+Then it waits for every React Suspense boundary and every Vue `<Suspense>`
 under the selected roots to resolve real content rather than still be showing a
 fallback. This runs before stabilization, because content that arrives late
 brings its own images and fonts.
@@ -552,6 +559,8 @@ console.log(routesFrom(xml));
 - **Component names have no source lines:** configure `source.dirs` and preserve
   component names in the production bundle. That resolves a name to where the
   component is *declared* — one line however many times the component renders.
+  `source.dirs` does not read `.vue` files: a development build of Vue names the
+  file itself, and a production build names none.
 - **Elements report their component's declaration rather than their own line:**
   a route served by `vite dev`, `next dev`, or any other development server
   reports exact lines with no build change. A production build, or React 18

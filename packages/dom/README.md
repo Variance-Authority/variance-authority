@@ -214,12 +214,15 @@ and call this underneath.
 ## Component names are optional
 
 A collector that opens pages also has to wait for the framework to mount and for
-its content to arrive. A `FrameworkAdapter` holds those two waits and the readers
-together, and `frameworks()` joins several: the first adapter that answers for a
-node names it. A page no adapter recognises is still read in full, without
+its content to arrive. A `FrameworkAdapter` holds the first wait, one look at
+what is still loading, and the readers. `frameworks()` joins several: the first
+adapter that answers for a node names it, and the page is finished when none of
+them is loading. A page no adapter recognises is still read in full, without
 component names. `reactAdapter` in
 [`@variance-authority/react`](https://variance-authority.dev/reference/packages/react)
-is the adapter for React.
+is the adapter for React, and `vueAdapter` in
+[`@variance-authority/vue`](https://variance-authority.dev/reference/packages/vue)
+is the adapter for Vue.
 
 When you call `collect` yourself, pass the readers alone.
 
