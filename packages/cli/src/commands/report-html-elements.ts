@@ -167,7 +167,7 @@ export function markers(entry: CliObservationRecord): string {
   }
   if (entry.diagnostics !== undefined && entry.diagnostics.length > 0) {
     out.push(
-      `<span class="mark warn" title="${text(entry.diagnostics.join('\n'))}">${entry.diagnostics.length} diag</span>`,
+      `<span class="mark warn" title="${text(entry.diagnostics.map(({ message }) => message).join('\n'))}">${entry.diagnostics.length} diag</span>`,
     );
   }
   return out.join('');
