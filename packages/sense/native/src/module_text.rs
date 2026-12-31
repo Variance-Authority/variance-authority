@@ -4,13 +4,13 @@
 
 // compass: variance-authority.reach
 
-use std::collections::HashMap;
-
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_parser::Parser;
 use oxc_semantic::{Scoping, Semantic, SemanticBuilder};
+use rustc_hash::FxHashMap;
 use variance_sense_instrument::native::{cut, dialect, symbol_of, Block, Utf16};
+use crate::journey::case_layer_landing::region_address;
 
 /// A module's text as each reader of its functions takes it: its regions, its program, its semantic, and the UTF-16
 /// offset of a byte offset, since block offsets are UTF-16 code units and the parse's are bytes. None for a file in
@@ -32,13 +32,12 @@ pub(crate) fn parsed<T>(source: &str, file: &str, read: impl for<'a> FnOnce(&[Bl
 
 /// Each block's address, `name\0path\0n`, by ordinal: the one the case index carries its region by.
 pub(crate) fn addresses(blocks: &[Block]) -> Vec<String> {
-    let mut nth: HashMap<(&str, &str), u32> = HashMap::new();
+    let mut seen = FxHashMap::default();
     blocks
         .iter()
         .map(|block| {
-            let nth = nth.entry((&block.name, &block.path)).or_insert(0);
-            *nth += 1;
-            format!("{}\0{}\0{}", block.name, block.path, nth)
+            let ((name, path), nth) = region_address(&block.name, &block.path, &mut seen);
+            format!("{name}\0{path}\0{nth}")
         })
         .collect()
 }
