@@ -8,7 +8,7 @@
 use crate::compact::Layer;
 use crate::help_declared::DeclaredName;
 use crate::help_origin::Parsed;
-use crate::help_unpublished::Unpublished;
+use crate::help_unpublished::{Unpublished, UNCOUNTED};
 
 /// The exports to JavaScript of what one name declares, each `through` what
 /// and under which name: one per declaration, and two where a `cfg` writes the
@@ -83,6 +83,11 @@ fn exported<'a>(layers: &'a [Layer<'a>], at: &str, named: &str, line: u32) -> Op
 /// Who imports an item nothing read here imports: no Rust file, for one JavaScript may call.
 pub(crate) fn no_importer(to_javascript: Option<&ToJavaScript<'_>>) -> &'static str {
     if to_javascript.is_some() { "no Rust file in this workspace imports it" } else { "nothing in this workspace imports it" }
+}
+
+/// The line of an item no import read here reaches, `nobody` saying whose imports were read.
+pub(crate) fn unimported(nobody: &str) -> String {
+    format!("{}; {UNCOUNTED}.", opening(nobody))
 }
 
 /// Words that follow a name, opening a line of their own.

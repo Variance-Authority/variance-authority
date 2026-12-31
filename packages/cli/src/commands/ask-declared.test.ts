@@ -278,7 +278,7 @@ describe('variance ask about a name declared and not exported', () => {
 
     for (const [name, line] of [['plain', 2], ['inner::plain', 2], ['Held', 4], ['inner::Held', 4]] as const) {
       const block = paragraph(await ask('symbol', name), /^inner::(plain \[function\]|Held \[struct\])\n/);
-      expect(block).toContain(`exported, without being published, at packages/kit/src/lib.rs:${line}`);
+      expect(block).toContain(`exported on its module path, at packages/kit/src/lib.rs:${line}`);
       expect(block).toContain('Another file can import it on that path: it and every module around it here can be named outside this file.');
     }
     for (const name of ['hidden', 'shy']) expect(await ask('symbol', name)).not.toContain('Another file can import it');

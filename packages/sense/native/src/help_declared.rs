@@ -247,15 +247,19 @@ pub struct DeclarationLocation {
 /// Exact declarations only, including exported locals and nested names, with
 /// the same candidate and matching rules as the full declaration answer.
 pub(crate) fn declaration_locations(layers: &[Layer], query: &str) -> Vec<DeclarationLocation> {
-    let (hits, _, _) = matched(layers, query, Matching::Exact, None, |_| true);
-    hits.into_iter().filter_map(|(layer, at, row, _)| {
+    located(layers, query, None, |name, kind, _| name == query && !is_bound(kind))
+}
+
+/// The exact matches of `query` that `keeps` takes, by name, kind and whether a function holds it.
+pub(crate) fn located(layers: &[Layer], query: &str, files: Option<&[String]>, keeps: impl Fn(&str, &str, bool) -> bool) -> Vec<DeclarationLocation> {
+    matched(layers, query, Matching::Exact, files, |_| true).0.into_iter().filter_map(|(layer, at, row, _)| {
         let (text, parses) = (&layers[layer].stored, &layers[layer].parses);
         let (name, line, kind) = match row {
             Row::Symbol(row) => (text.text(parses.symbol_name.at(row)), parses.symbol_line.at(row), text.text(parses.symbol_kind.at(row))),
             Row::Nested(row) => (text.text(parses.nested_name.at(row)), parses.nested_line.at(row), text.text(parses.nested_kind.at(row))),
             Row::Member(_) => return None,
         };
-        (name == query && !is_bound(kind)).then(|| DeclarationLocation { name: name.to_owned(), at: at.to_owned(), line })
+        keeps(name, kind, matches!(row, Row::Nested(_))).then(|| DeclarationLocation { name: name.to_owned(), at: at.to_owned(), line })
     }).collect()
 }
 

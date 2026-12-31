@@ -230,11 +230,14 @@ fn exact_symbol(asking: &Asking<'_>, rows: &Rows, name: &str, binds: Vec<Alias>,
     Ok(SymbolAnswer { text, found, declared, rests_on })
 }
 
+/// An item its module exports, and its file's export list names only the module around.
+pub(crate) const EXPORTED_ON_PATH: &str = "exported on its module path";
+
 /// What a file does with a name its export list does not hold, as every answer about the name says it.
 pub(crate) fn kept_as(held: &DeclaredName) -> &'static str {
     match held.reach.as_deref() {
         _ if is_bound(&held.kind) => "bound, not declared",
-        reach if is_exported(reach) => "exported, without being published",
+        reach if is_exported(reach) => EXPORTED_ON_PATH,
         _ => "declared, not exported",
     }
 }

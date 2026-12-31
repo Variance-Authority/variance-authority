@@ -651,13 +651,14 @@ The kind tells apart two declarations that share a spelling: a Rust `mod walk;`
 is answered as a `[module]`, and the imports listed above it belong to the
 `fn walk` the module exports.
 It lists the imports the source index resolved to the declaring file: for a
-Rust item the modules inside its own that name it, by a `use` or by a path
+Rust item the modules inside its own that name it, and any other file that can
+import one exported on its module path, by a `use` or by a path
 written in a type or an expression, such as `super::flag()`, and for a Python
 name the modules that import it, with the `ask grep` that finds the ones
 spelling it some other way. Each answer names the files whose
 declarations were not read, such as one over the size a read opens, since the
 name may be declared there. `docs_search` lists the name after the exported ones, under a heading that
-says it is not exported, when the name or its documentation holds the query, and
+says it is outside the file's exports, when the name or its documentation holds the query, and
 only when its file is in the area `from` or `to` names.
 
 The file that declares a name uses it without importing it, so `docs_uses` lists
@@ -668,7 +669,8 @@ a call, a read, a type, a Rust `self::name` path or a test module's
 `use super::*`, in a TypeScript, JavaScript or Rust file, for a name it exports
 and for one it keeps. The lines follow the language's scope, so a parameter, a
 local or an inner item of the same name is another name and is not listed, and
-neither is the declaration. A Python, Swift, Java or Kotlin file is answered by
+neither is the declaration. For a Rust item inside `mod … { }` that its module
+exports, the answer says instead that its uses in that file are not read. A Python, Swift, Java or Kotlin file is answered by
 its imports alone.
 
 Each file that declares a name declares another thing, so `docs_uses` answers

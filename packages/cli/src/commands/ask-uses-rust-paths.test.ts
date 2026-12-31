@@ -194,15 +194,16 @@ describe('variance ask uses over the paths a Rust file names an item by', () => 
     expect((await run(['ask', 'uses', '--name', 'inner::parent', '--consumer', 'packages/kit/src/user.rs'])).out).toMatch(/^  4: parent\(\);/m);
   });
 
-  it('says what is not counted when nothing imports an item its module exports', async () => {
+  it('says that no other file imports an item its module exports, and that the uses in its own file are not read', async () => {
     checkout({
       'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
-      'packages/kit/src/lib.rs': 'pub mod inner {\n    pub fn plain() {}\n}\n',
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    pub fn plain() {}\n}\n\nuse inner::plain;\n\nfn run() {\n    plain();\n}\n',
     });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
     const { out } = await run(['ask', 'uses', '--name', 'inner::plain']);
-    expect(out).toContain('Nothing in this workspace imports it; ');
+    expect(out).toContain('No other file in this workspace imports it; ');
+    expect(out).toContain('Uses of `inner::plain` in packages/kit/src/lib.rs itself are not read.');
   });
 
   it.each([
