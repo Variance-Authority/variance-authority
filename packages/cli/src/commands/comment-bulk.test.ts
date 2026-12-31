@@ -96,7 +96,7 @@ describe('bulkBlocks', () => {
     const beside = comment([...refused, kept, changed('story:also-kept', SHAPE)]);
     expect(beside).toContain('Settles 2 subject(s)');
     expect(beside).toContain(`variance accept --shape ${SHAPE}`);
-    expect(beside).toContain('It also appears in 2 subject(s) where `accept` would refuse the change.');
+    expect(beside).toContain('It also appears in 2 subject(s) where accept would refuse the change.');
   });
 
   it('says why each subject it does not settle stays for review', () => {

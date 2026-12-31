@@ -175,7 +175,7 @@ export function selectByShape<T extends ObservationRecord>(
 export const NOT_WHOLE = {
   mixed: 'something else also moved',
   cut: 'the run did not record every region',
-  refused: '`accept` would refuse the change',
+  refused: 'accept would refuse the change',
 } as const;
 
 /**

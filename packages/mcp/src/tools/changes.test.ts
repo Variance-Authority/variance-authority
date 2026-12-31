@@ -143,7 +143,7 @@ describe('sizing the review before starting it', () => {
     const alone = changes.run({ ...REPORT, observations: refused }, {});
     expect(alone).toContain('0 of which can be decided in one action');
     expect(alone).toContain('reaches 2 subject(s); one action settles 0');
-    expect(alone).toContain('in the other 2, `accept` would refuse the change');
+    expect(alone).toContain('in the other 2, accept would refuse the change');
     expect(alone).not.toContain('accept --shape');
 
     const beside = changes.run({ ...REPORT, observations: [...refused, OBSERVATIONS[2]!] }, {});

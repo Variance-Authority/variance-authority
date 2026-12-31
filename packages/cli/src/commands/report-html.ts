@@ -467,15 +467,14 @@ function whyNot(change: Change, subject: string): keyof typeof NOT_WHOLE {
 
 /** What to do about a shape that settles none of its subjects, and why it settles none. */
 function settlesNone(change: Change): string {
-  const refuses = '<code>accept</code> would refuse the change';
   const refused = change.refused.length;
-  if (refused === change.subjects.length) return `No subject here can be accepted: ${refuses} in each.`;
+  if (refused === change.subjects.length) return `No subject here can be accepted: ${NOT_WHOLE.refused} in each.`;
 
   const why = (['mixed', 'cut'] as const)
     .filter((reason) => change[reason].length > 0)
     .map((reason) => NOT_WHOLE[reason])
     .join(', or ');
-  return `Accept each subject here by name${refused === 0 ? '' : `, except ${refused} where ${refuses}`}: ${why}.`;
+  return `Accept each subject here by name${refused === 0 ? '' : `, except ${refused} where ${NOT_WHOLE.refused}`}: ${why}.`;
 }
 
 /** The rule as it would be pasted, from `docs/ignores.md`. Never invented here. */

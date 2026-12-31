@@ -39,7 +39,7 @@ describe.each([
     expect(html).toContain('<span class="settles none"');
     expect(html).not.toContain('variance accept');
     expect(html).not.toContain('by name');
-    expect(html).toContain('No subject here can be accepted: <code>accept</code> would refuse the change in each.');
+    expect(html).toContain('No subject here can be accepted: accept would refuse the change in each.');
   });
 
   it('offers the shape for the subject `accept` keeps, and counts only that one', () => {
@@ -49,14 +49,14 @@ describe.each([
     expect(html).toContain(`variance accept --shape ${CHANGED.regions[0]!.fingerprint}`);
     expect(html).toContain('variance accept story:toggle');
     expect(html).not.toContain('variance accept story:refused');
-    expect(html).toContain('title="--shape will not settle it: `accept` would refuse the change."');
+    expect(html).toContain('title="--shape will not settle it: accept would refuse the change."');
   });
 
   it('says to accept by name only the subjects `accept` would take', () => {
     const html = reportHtml(reportOf({ observations: [MIXED, REFUSED] }));
 
     expect(html).toContain(
-      'Accept each subject here by name, except 1 where <code>accept</code> would refuse the change: something else also moved.',
+      'Accept each subject here by name, except 1 where accept would refuse the change: something else also moved.',
     );
   });
 
