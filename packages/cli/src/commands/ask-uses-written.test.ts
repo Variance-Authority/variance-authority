@@ -146,6 +146,25 @@ describe('variance ask uses over what callers write', () => {
     expect(await written('leave')).toEqual(['How the 2 source files that import it and call or render it write it:', '  1st argument 2', '']);
   });
 
+  it('counts every way one line reaches the name, and no other module asked for on the same line', async () => {
+    checkout({
+      'packages/lib/src/index.ts': "export * as first from './greet.js';\nexport * as second from './greet.js';\nexport { greet } from './greet.js';\n",
+      'packages/lib/src/greet.ts': 'export function greet(...all: unknown[]): void {}\n',
+      'apps/app/src/other.ts': 'export function greet(...all: unknown[]): void {}\n',
+      'apps/app/src/inside.ts': "import * as lib from '@acme/lib';\nlib.first.greet(1); lib.second.greet(1, 2);\n",
+      'apps/app/src/twice.ts': "import * as a from '@acme/lib';\nimport * as b from '@acme/lib';\na.greet(1); b.greet(1, 2);\n",
+      'apps/app/src/beside.ts': "import * as a from '@acme/lib'; import * as o from './other.js';\na.greet(1); o.greet(1, 2, 3);\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(await written('greet', 'packages/lib/src/greet.ts')).toEqual([
+      'How the 4 source files that import it and call or render it write it:',
+      '  1st argument 4: 1 3',
+      '  2nd argument 2: 2 2',
+      '',
+    ]);
+  });
+
   it('tells a name read off the module from the same name read off a namespace inside it', async () => {
     checkout({
       'packages/lib/src/index.ts': "export { leave } from './new.js';\nexport * as old from './old.js';\n",

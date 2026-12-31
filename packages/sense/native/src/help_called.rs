@@ -50,15 +50,15 @@ pub(crate) struct Reached<'a> {
     pub members: BTreeSet<Read<'a>>,
 }
 
-/// A member the index says a file reads: the names read off the module to reach it, its line, and the line the module is asked for on.
+/// A member the index says a file reads: the names read off the module to reach it, its line, and the specifier the module is asked for by, with its line.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Read<'a> { pub path: &'a [String], pub line: u32, pub through: u32 }
+pub(crate) struct Read<'a> { pub path: &'a [String], pub line: u32, pub specifier: &'a str, pub through: u32 }
 
 /// What `source` writes where it calls or renders what `reached` names; `None` when it does not parse.
 pub(crate) fn calls(file: &str, source: &str, reached: &Reached<'_>) -> Option<Calls> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
-    if parsed.fatal_error { return None }
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() { return None }
     let semantic = SemanticBuilder::new().with_build_nodes(!reached.members.is_empty()).build(&parsed.program).semantic;
     let lines = Lines::new(source);
     let requests = import_requests(&parsed.module_record, &lines, |_| false);
@@ -73,7 +73,7 @@ pub(crate) fn calls(file: &str, source: &str, reached: &Reached<'_>) -> Option<C
 /// Where each of `members` is written.
 fn member_offsets(program: &Program<'_>, semantic: &Semantic<'_>, lines: &Lines, requests: &[Request], members: &BTreeSet<Read<'_>>) -> HashSet<u32> {
     let read = read_off(program, semantic.scoping(), lines, requests);
-    read.iter().filter(|it| members.contains(&Read { path: &it.path, line: it.line, through: it.through_line })).map(|it| it.at).collect()
+    read.iter().filter(|it| members.contains(&Read { path: &it.path, line: it.line, specifier: &it.specifier, through: it.through_line })).map(|it| it.at).collect()
 }
 
 /// What the patterns that destructure one of `members` bind it to.

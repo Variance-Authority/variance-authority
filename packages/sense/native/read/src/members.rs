@@ -116,7 +116,9 @@ pub struct ReadOff {
     /// The names read off the module to reach it, nearest first, the last the name itself.
     pub path: Vec<String>,
     pub line: u32,
-    /// The line of the request the module is held through.
+    /// What the request the module is held through asks for, as written.
+    pub specifier: String,
+    /// The line of that request.
     pub through_line: u32,
     /// Where the name starts; for one a pattern destructures, where its property does.
     pub at: u32,
@@ -147,7 +149,7 @@ pub fn members_and_loads_in<'l>(program: &Program, scoping: &Scoping, lines: &'l
 /// Every name the module reads off what it holds, where it is written. `requests` are as [`members_and_loads_in`] takes them.
 pub fn read_off(program: &Program, scoping: &Scoping, lines: &Lines, requests: &[Request]) -> Vec<ReadOff> {
     let (found, loads) = walked(program, scoping, lines, requests);
-    let asked: Vec<u32> = requests.iter().chain(&loads.dynamic).chain(&loads.required).chain(&loads.typed).map(|request| request.line).collect();
+    let asked: Vec<&Request> = requests.iter().chain(&loads.dynamic).chain(&loads.required).chain(&loads.typed).collect();
     found.into_iter().map(|it| {
         let mut path = match it.inside {
             Some(Chain { export, within }) => std::iter::once(export).chain(within).collect(),
@@ -155,7 +157,8 @@ pub fn read_off(program: &Program, scoping: &Scoping, lines: &Lines, requests: &
             None => Vec::new(),
         };
         path.push(it.name);
-        ReadOff { path, line: lines.at(it.at), through_line: asked[it.request as usize], at: it.at }
+        let request = asked[it.request as usize];
+        ReadOff { path, line: lines.at(it.at), specifier: request.value.clone(), through_line: request.line, at: it.at }
     }).collect()
 }
 

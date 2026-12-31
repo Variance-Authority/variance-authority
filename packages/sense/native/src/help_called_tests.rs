@@ -6,9 +6,9 @@ use super::{calls, Calls, Reached, Read, Slot};
 
 /// What `line` writes, after an import of `greet`.
 fn read(line: &str) -> Calls {
-    let source = format!("import {{ greet }} from 'lib'; import * as lib from 'lib';\n{line}\n");
+    let source = format!("import {{ greet }} from 'lib'; import * as lib from 'lib'; import * as beside from 'other';\n{line}\n");
     let path = ["greet".to_owned()];
-    let reached = Reached { locals: BTreeSet::from(["greet"]), members: BTreeSet::from([Read { path: &path, line: 2, through: 1 }]) };
+    let reached = Reached { locals: BTreeSet::from(["greet"]), members: BTreeSet::from([Read { path: &path, line: 2, specifier: "lib", through: 1 }]) };
     calls("a.tsx", &source, &reached).expect("the source parses")
 }
 
@@ -40,6 +40,7 @@ fn a_call_and_a_tag_are_read_however_they_are_written() {
         ("lib.greet(other.greet(1, 2));", "1"),
         ("lib.greet(1); lib.old.greet(2, 3);", "1 1"),
         ("{ const lib = other; lib.greet(1, 2); } lib.greet(3);", "1 3"),
+        ("lib.greet(1); beside.greet(1, 2);", "1 1"),
         ("greet(greet('inner'));", "1 \"inner\""),
     ] {
         assert_eq!(slots(line), said, "{line}");
@@ -73,5 +74,7 @@ fn a_spread_into_the_call_leaves_it_open() {
 
 #[test]
 fn a_file_that_does_not_parse_is_not_read() {
-    assert_eq!(calls("a.ts", "import {", &Reached::default()), None);
+    for source in ["import {", "greet(1);\nconst a;"] {
+        assert_eq!(calls("a.ts", source, &Reached::default()), None, "{source}");
+    }
 }

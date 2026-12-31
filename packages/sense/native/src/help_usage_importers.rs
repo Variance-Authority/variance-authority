@@ -61,14 +61,12 @@ pub(crate) enum HeldBy {
 }
 
 impl Holding {
-    fn of(one: &Taken) -> Option<Self> {
-        let Taken { taken: used, local, path, .. } = one;
-        if used.kind != "source" || used.r#type || used.whole || used.through_default { return None }
-        let by = match used.through {
-            Some(_) => HeldBy::Member { path: path.clone(), line: used.line, through: used.through_line },
-            None => HeldBy::Local(local.clone()),
-        };
-        Some(Self { at: used.at.clone(), key: used.key.clone(), by })
+    fn of(one: &Taken) -> Vec<Self> {
+        let Taken { taken: used, local, ways, .. } = one;
+        if used.kind != "source" || used.r#type || used.whole || used.through_default { return Vec::new() }
+        let held = |by| Self { at: used.at.clone(), key: used.key.clone(), by };
+        if used.through.is_none() { return vec![held(HeldBy::Local(local.clone()))] }
+        ways.iter().map(|(path, through)| held(HeldBy::Member { path: path.clone(), line: used.line, through: *through })).collect()
     }
 }
 

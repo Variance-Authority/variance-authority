@@ -61,10 +61,10 @@ pub(super) fn list_written(lines: &mut Vec<String>, asking: &Asking<'_>, held: &
 /// What each script file of `held` writes; none for one that is not the text the index read, or does not parse.
 fn read_calls(asking: &Asking<'_>, held: &[Holding]) -> Vec<Option<Calls>> {
     let mut files: BTreeMap<&str, Reached<'_>> = BTreeMap::new();
-    for Holding { at, by, .. } in held.iter().filter(|held| language_of(&held.at) == Some(Language::Module)) {
+    for Holding { at, key, by } in held.iter().filter(|held| language_of(&held.at) == Some(Language::Module)) {
         let reached = files.entry(at).or_default();
         match by {
-            HeldBy::Member { path, line, through } => _ = reached.members.insert(Read { path, line: *line, through: *through }),
+            HeldBy::Member { path, line, through } => _ = reached.members.insert(Read { path, line: *line, specifier: key, through: *through }),
             HeldBy::Local(name) => _ = reached.locals.insert(name),
         }
     }
