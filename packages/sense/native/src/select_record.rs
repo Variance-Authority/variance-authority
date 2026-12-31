@@ -128,7 +128,11 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let coverage = match record_coverage::from_file(&mut opened) {
         Ok(Some(coverage)) => coverage,
-        Ok(None) => return unmeasured(root, &request, &held, at, Missing::coverage(at)),
+        Ok(None) => {
+            let cases = crate::record_layout::LAYOUT.coverage.part("index");
+            let committed = opened.columns.iter().any(|column| column.name == cases);
+            return unmeasured(root, &request, &held, at, Missing::coverage(at, committed));
+        }
         Err(why) => return torn(why),
     };
     if request.one_record && request.suite.is_some() && request.execution.is_some() {
