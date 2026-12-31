@@ -1,33 +1,36 @@
 //! What a file writes where it calls or renders a name it imports: the
 //! attributes of a tag, the arguments of a call by position, and under each the
-//! literal values and the keys of an object written there.
+//! literal value or the keys of an object written there.
 //!
 //! A value reached through a variable is not followed: the place writes the
 //! attribute, and no value of it is known.
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
+use oxc_ast::AstKind;
 use oxc_ast_visit::{walk, Visit};
 use oxc_parser::Parser;
-use oxc_semantic::{Scoping, SemanticBuilder};
+use oxc_semantic::{Scoping, Semantic, SemanticBuilder};
+use oxc_span::GetSpan;
 use oxc_syntax::symbol::SymbolId;
+use variance_sense_instrument::native::{bare, spelled_literal, symbol_of};
 
-use crate::help_member_uses::spelled_string;
-use crate::read::{dialect, Lines};
+use crate::members::read_off;
+use crate::read::{dialect, import_requests, Lines, Request};
 
 /// Where in a call something is written: an argument by its position from 1, or an attribute of a tag.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Slot { Argument(usize), Attribute(String) }
 
-/// What one file writes in one slot, over all its calls: the literals, and the keys of an object with the literals under each.
+/// What one file writes in one slot, over all its calls: the literals, and the keys of an object.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Written {
     pub literals: BTreeSet<String>,
-    pub keys: BTreeMap<String, BTreeSet<String>>,
+    pub keys: BTreeSet<String>,
 }
 
 /// Every call and tag of one name in one file, taken together.
@@ -36,53 +39,85 @@ pub(crate) struct Calls {
     /// Whether the file calls or renders the name at all.
     pub any: bool,
     pub slots: BTreeMap<Slot, Written>,
-    /// Whether one spreads a value or computes a key, so that more may be set than is written.
+    /// Whether one spreads a value into its own arguments or attributes, so that more may be set than is written.
     pub open: bool,
 }
 
-/// How a file reaches the name: under the names its imports bind, and as each member the index says it reads off a namespace, by line.
+/// How a file reaches the name: under the names its imports bind, and as a member it reads off a module it holds.
 #[derive(Default)]
 pub(crate) struct Reached<'a> {
     pub locals: BTreeSet<&'a str>,
-    pub members: BTreeSet<(u32, &'a str)>,
+    pub members: BTreeSet<Read<'a>>,
 }
+
+/// A member the index says a file reads: its name, its line, and the line the module is asked for on.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Read<'a> { pub name: &'a str, pub line: u32, pub through: u32 }
 
 /// What `source` writes where it calls or renders what `reached` names; `None` when it does not parse.
 pub(crate) fn calls(file: &str, source: &str, reached: &Reached<'_>) -> Option<Calls> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
     if parsed.fatal_error { return None }
-    let semantic = SemanticBuilder::new().build(&parsed.program).semantic;
-    let scoping = semantic.scoping();
-    let root = scoping.get_bindings(scoping.root_scope_id());
-    let bound = root.iter().filter(|(name, _)| reached.locals.contains(name.as_str())).map(|(_, symbol)| *symbol).collect();
-    let mut calling = Calling { scoping, bound, reached, lines: Lines::new(source), found: Calls::default() };
+    let semantic = SemanticBuilder::new().with_build_nodes(!reached.members.is_empty()).build(&parsed.program).semantic;
+    let lines = Lines::new(source);
+    let requests = import_requests(&parsed.module_record, &lines, |_| false);
+    let mut bound = imported(semantic.scoping(), &requests, &reached.locals);
+    let members = if reached.members.is_empty() { HashSet::new() } else { member_offsets(&parsed.program, &semantic, &lines, &requests, &reached.members) };
+    bound.extend(destructured(&semantic, &members));
+    let mut calling = Calling { scoping: semantic.scoping(), bound, members, found: Calls::default() };
     calling.visit_program(&parsed.program);
     Some(calling.found)
 }
 
+/// What the imports of the names `locals` bind, with every other alias the same statement gives one of those names.
+fn imported(scoping: &Scoping, requests: &[Request], locals: &BTreeSet<&str>) -> HashSet<SymbolId> {
+    requests.iter().filter(|request| !request.republishes).flat_map(|request| {
+        let taken: BTreeSet<&str> = request.bindings.iter().filter(|it| locals.contains(it.local.as_str())).map(|it| it.imported.as_str()).collect();
+        request.bindings.iter().filter(move |it| taken.contains(it.imported.as_str()))
+    }).filter_map(|binding| scoping.get_root_binding(binding.local.as_str().into())).collect()
+}
+
+/// Where each of `members` is written. One line may read a name off a module and off a value inside it: the module's own is meant.
+fn member_offsets(program: &Program<'_>, semantic: &Semantic<'_>, lines: &Lines, requests: &[Request], members: &BTreeSet<Read<'_>>) -> HashSet<u32> {
+    let read = read_off(program, semantic.scoping(), lines, requests);
+    let of = |member: &Read<'_>, inside: bool| -> Vec<u32> {
+        read.iter().filter(|it| it.inside == inside && it.name == member.name && it.line == member.line && it.through_line == member.through).map(|it| it.at).collect()
+    };
+    members.iter().flat_map(|member| {
+        let own = of(member, false);
+        if own.is_empty() { of(member, true) } else { own }
+    }).collect()
+}
+
+/// What the patterns that destructure one of `members` bind it to.
+fn destructured(semantic: &Semantic<'_>, members: &HashSet<u32>) -> Vec<SymbolId> {
+    if members.is_empty() { return Vec::new() }
+    semantic.nodes().iter().filter_map(|node| match node.kind() {
+        AstKind::BindingProperty(it) if members.contains(&it.span.start) => it.value.get_binding_identifier()?.symbol_id.get(),
+        _ => None,
+    }).collect()
+}
+
 struct Calling<'s> {
     scoping: &'s Scoping,
-    bound: Vec<SymbolId>,
-    reached: &'s Reached<'s>,
-    lines: Lines,
+    /// The bindings that hold the name.
+    bound: HashSet<SymbolId>,
+    /// Where a member that is the name starts.
+    members: HashSet<u32>,
     found: Calls,
 }
 
 impl Calling<'_> {
     fn names(&self, it: &IdentifierReference<'_>) -> bool {
-        let symbol = it.reference_id.get().and_then(|at| self.scoping.get_reference(at).symbol_id());
-        symbol.is_some_and(|symbol| self.bound.contains(&symbol))
-    }
-
-    fn reads(&self, member: &str, at: u32) -> bool {
-        self.reached.members.contains(&(self.lines.at(at), member))
+        symbol_of(self.scoping, it).is_some_and(|symbol| self.bound.contains(&symbol))
     }
 
     fn calls(&self, callee: &Expression<'_>) -> bool {
-        match callee.get_inner_expression() {
+        match bare(callee) {
             Expression::Identifier(it) => self.names(it),
-            Expression::StaticMemberExpression(it) => it.object.is_identifier_reference() && self.reads(&it.property.name, it.property.span.start),
+            Expression::StaticMemberExpression(it) => self.members.contains(&it.property.span.start),
+            Expression::ComputedMemberExpression(it) => self.members.contains(&it.expression.span().start),
             _ => false,
         }
     }
@@ -90,7 +125,7 @@ impl Calling<'_> {
     fn renders(&self, tag: &JSXElementName<'_>) -> bool {
         match tag {
             JSXElementName::IdentifierReference(it) => self.names(it),
-            JSXElementName::MemberExpression(it) => matches!(it.object, JSXMemberExpressionObject::IdentifierReference(_)) && self.reads(&it.property.name, it.property.span.start),
+            JSXElementName::MemberExpression(it) => self.members.contains(&it.property.span.start),
             _ => false,
         }
     }
@@ -109,39 +144,14 @@ impl Calling<'_> {
 
     fn write(&mut self, slot: Slot, value: Option<&Expression<'_>>) {
         let written = self.found.slots.entry(slot).or_default();
-        let Some(value) = value.map(Expression::get_inner_expression) else { return };
-        written.literals.extend(literal(value));
+        let Some(value) = value.map(bare) else { return };
+        written.literals.extend(spelled_literal(self.scoping, value));
         let Expression::ObjectExpression(object) = value else { return };
-        for property in &object.properties {
-            let named = match property {
-                ObjectPropertyKind::ObjectProperty(it) => it.key.static_name().and_then(|key| key.into_cow_str()).map(|key| (key, &it.value)),
-                ObjectPropertyKind::SpreadProperty(_) => None,
-            };
-            match named {
-                Some((key, value)) => written.keys.entry(key.into_owned()).or_default().extend(literal(value.get_inner_expression())),
-                None => self.found.open = true,
-            }
-        }
+        written.keys.extend(object.properties.iter().filter_map(|property| match property {
+            ObjectPropertyKind::ObjectProperty(it) => it.key.static_name()?.into_cow_str().map(|key| key.into_owned()),
+            ObjectPropertyKind::SpreadProperty(_) => None,
+        }));
     }
-}
-
-/// `value` as it is written, where it is a literal.
-fn literal(value: &Expression<'_>) -> Option<String> {
-    match value {
-        Expression::NumericLiteral(it) => Some(it.value.to_string()),
-        Expression::BooleanLiteral(it) => Some(it.value.to_string()),
-        Expression::NullLiteral(_) => Some("null".into()),
-        Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match &it.argument {
-            Expression::NumericLiteral(number) => Some(format!("-{}", number.value)),
-            _ => None,
-        },
-        _ => spelled_string(value).map(quoted),
-    }
-}
-
-/// `text` between quotes on one line.
-fn quoted(text: &str) -> String {
-    serde_json::Value::from(text).to_string()
 }
 
 impl<'a> Visit<'a> for Calling<'_> {
@@ -170,7 +180,7 @@ impl<'a> Visit<'a> for Calling<'_> {
                 match &attribute.value {
                     // An attribute with no value is `true`.
                     None => { self.found.slots.entry(slot).or_default().literals.insert("true".into()); }
-                    Some(JSXAttributeValue::StringLiteral(text)) => { self.found.slots.entry(slot).or_default().literals.extend(text.value.as_str().map(quoted)); }
+                    Some(JSXAttributeValue::StringLiteral(text)) => { self.found.slots.entry(slot).or_default().literals.extend(text.value.as_str().map(|text| serde_json::Value::from(text).to_string())); }
                     Some(JSXAttributeValue::ExpressionContainer(held)) => self.write(slot, held.expression.as_expression()),
                     Some(_) => self.write(slot, None),
                 }

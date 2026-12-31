@@ -61,7 +61,7 @@ describe('variance ask uses over what callers write', () => {
       '  title 3',
       '  back 2: .href 2',
       '  sticky 1',
-      '  1 spreads into it or computes a key, so more may be set there.',
+      '  1 spreads into it, so more may be set there.',
       '',
     ]);
   });
@@ -78,7 +78,7 @@ describe('variance ask uses over what callers write', () => {
     expect(await written('leave')).toEqual([
       'How the 3 source files that import it and call or render it write it:',
       '  1st argument 3: "/home" 2',
-      '  2nd argument 2: .replace 2 (true 2)',
+      '  2nd argument 2: .replace 2',
       '',
     ]);
   });
@@ -105,6 +105,57 @@ describe('variance ask uses over what callers write', () => {
     expect(await uses('SIZE')).toContain('apps/app/src/size.ts:1');
     expect(await written('SIZE')).toEqual([]);
     expect(await written('Props')).toEqual([]);
+  });
+
+  it('counts the callers of a component its entry publishes under another name', async () => {
+    checkout({
+      'packages/lib/src/index.ts': "export { Header, Header as Banner } from './header.js';\n",
+      'packages/lib/src/header.tsx': 'export function Header(props: { title: string }) {\n  return null;\n}\n',
+      'apps/app/src/one.tsx': "import { Banner } from '@acme/lib';\nexport const one = () => <Banner title=\"T\" />;\n",
+      'apps/app/src/two.tsx': "import { Banner as Top } from '@acme/lib';\nexport const two = () => <Top title=\"T\" />;\n",
+      'apps/app/src/three.tsx': "import * as lib from '@acme/lib';\nexport const three = () => <lib.Banner title=\"T\" />;\n",
+      'apps/app/src/four.tsx': "import { Header } from '@acme/lib';\nexport const four = () => <Header title=\"T\" />;\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(await written('Header')).toEqual(['How the 4 source files that import it and call or render it write it:', '  title 4: "T" 4', '']);
+  });
+
+  it('counts a call through a namespace, a loaded module, a computed name and a second alias', async () => {
+    checkout({
+      ...LIBRARY,
+      'apps/app/src/computed.ts': "import * as lib from '@acme/lib';\nlib['leave']('/home');\n",
+      'apps/app/src/loaded.ts': "export const go = async () => {\n  const { leave: out } = await import('@acme/lib');\n  out('/home');\n};\n",
+      'apps/app/src/required.ts': "const { leave } = require('@acme/lib');\nleave('/home');\n",
+      'apps/app/src/then.ts': "export const go = () => import('@acme/lib').then((lib) => lib.leave('/home'));\n",
+      'apps/app/src/twice.ts': "import { leave, leave as out } from '@acme/lib';\nexport const kept = leave;\nout('/home');\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(await written('leave')).toEqual(['How the 5 source files that import it and call or render it write it:', '  1st argument 5: "/home" 5', '']);
+  });
+
+  it('counts no member another object holds by the same name on the same line', async () => {
+    checkout({
+      ...LIBRARY,
+      'apps/app/src/nested.ts': "import * as lib from '@acme/lib';\nexport const go = (rows: any) => lib.leave(rows.leave('own', 'two', 'three'));\n",
+      'apps/app/src/shadowed.ts': "import * as L from '@acme/lib';\nL.leave('/a'); { const L = { leave: (...all: string[]) => all }; L.leave('b', 'c'); }\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(await written('leave')).toEqual(['How the 2 source files that import it and call or render it write it:', '  1st argument 2', '']);
+  });
+
+  it('counts the values it leaves out of a long list', async () => {
+    const values = Array.from({ length: 14 }, (_, at) => `leave('/${String(at).padStart(2, '0')}');\n`).join('');
+    checkout({
+      ...LIBRARY,
+      'apps/app/src/one.ts': `import { leave } from '@acme/lib';\n${values}`,
+      'apps/app/src/two.ts': `import { leave } from '@acme/lib';\n${values}`,
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect((await written('leave'))[1]).toMatch(/^ {2}1st argument 2: "\/00" 2, .*"\/11" 2, \+2 more$/u);
   });
 
   it('says which source files it could not read as indexed, rather than count without them', async () => {

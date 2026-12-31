@@ -18,20 +18,22 @@ How the 3 source files that import it and call or render it write it:
   title 3
   back 2: .href 2
   sticky 1
-  1 spreads into it or computes a key, so more may be set there.
+  1 spreads into it, so more may be set there.
 ```
 
 A number is how many files write the prop, and a file counts once however often
 it writes it. After the colon are the literal values, and the keys of an object
 written in place, that two or more files share. A function's arguments are
-counted by position: `2nd argument 2: .replace 2 (true 2)`. The counts say what
-is common here, not what is required: the signature says that.
+counted by position: `2nd argument 2: .replace 2`. The counts say what is common
+here, not what is required: the signature says that.
 
 Not counted: a call in a story, in a test or in the file that declares the name;
-a call through a variable the name was copied to; and a value that is not
-written in place, as `title={text}` counts `title` and no value. A file that
-changed since the index, or that does not parse, is counted apart and named as
-not read. A name no source file calls or renders has no such lines.
+a call through a variable the name was copied to, or through a function it is
+handed to, as `createElement(Header, …)` is; a tagged template; a second name one
+import gives it by another export, as in `import Header, { Header as Top }`; a
+key an object in place computes or spreads; and a value that is not written in
+place, as `title={text}` counts `title` and no value. A file that changed since
+the index, or that does not parse, is counted apart and named as not read. A name no source file calls or renders has no such lines.
 
 A published name that nothing imports is a different answer, not an empty list:
 

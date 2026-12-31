@@ -109,6 +109,20 @@ pub struct BindingMember {
     pub line: u32,
 }
 
+/// Where a name is read off a module a file holds, or off a value inside one:
+/// what [`Member`] and [`BindingMember`] say of the name, and its offset.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ReadOff {
+    pub name: String,
+    pub line: u32,
+    /// The line of the request the module is held through.
+    pub through_line: u32,
+    /// Where the name starts; for one a pattern destructures, where its property does.
+    pub at: u32,
+    /// Whether it is read off a value inside the module, as a [`BindingMember`] is.
+    pub inside: bool,
+}
+
 /// The loads a module calls for, and the names it reads off what it holds.
 ///
 /// `requests` are the ones the module record states; a member read through an
@@ -118,6 +132,37 @@ pub struct BindingMember {
 /// Last come the bindings a pattern destructures off a holder, by name and
 /// line: the module's values under a local name, as an import binds them.
 pub fn members_and_loads_in<'l>(program: &Program, scoping: &Scoping, lines: &'l Lines, requests: &[Request]) -> (Vec<Member>, Vec<BindingMember>, Loads<'l>) {
+    let (found, loads) = walked(program, scoping, lines, requests);
+    let mut members = BTreeSet::new();
+    let mut binding_members = BTreeSet::new();
+    for Found { request, off, inside, name, at } in found {
+        let line = lines.at(at);
+        match inside {
+            None => _ = members.insert(Member { request, name, line, through_default: off }),
+            Some(Chain { export, within }) => _ = binding_members.insert(BindingMember { request, binding: export, within, name, line }),
+        }
+    }
+    (members.into_iter().collect(), binding_members.into_iter().collect(), loads)
+}
+
+/// Every name the module reads off what it holds, where it is written. `requests` are as [`members_and_loads_in`] takes them.
+pub fn read_off(program: &Program, scoping: &Scoping, lines: &Lines, requests: &[Request]) -> Vec<ReadOff> {
+    let (found, loads) = walked(program, scoping, lines, requests);
+    let asked: Vec<u32> = requests.iter().chain(&loads.dynamic).chain(&loads.required).chain(&loads.typed).map(|request| request.line).collect();
+    found.into_iter().map(|it| ReadOff { name: it.name, line: lines.at(it.at), through_line: asked[it.request as usize], at: it.at, inside: it.inside.is_some() }).collect()
+}
+
+/// A name read off what the request at `request` holds: off its `default` where `off`, or off a value `inside` it.
+struct Found {
+    request: u32,
+    off: bool,
+    inside: Option<Chain>,
+    name: String,
+    at: u32,
+}
+
+/// One walk of the module: each name it reads off a module, and the loads it calls for.
+fn walked<'l>(program: &Program, scoping: &Scoping, lines: &'l Lines, requests: &[Request]) -> (Vec<Found>, Loads<'l>) {
     let mut holders = HashMap::new();
     let mut chains = Chains::default();
     for (index, request) in requests.iter().enumerate() {
@@ -138,7 +183,6 @@ pub fn members_and_loads_in<'l>(program: &Program, scoping: &Scoping, lines: &'l
     let passing = Passing::of(program, scoping);
     holders.extend(passing.stand_ins());
     let mut walker = Walker {
-        lines,
         scoping,
         followed: held::passed_on(program, scoping, &holders),
         holders,
@@ -158,31 +202,23 @@ pub fn members_and_loads_in<'l>(program: &Program, scoping: &Scoping, lines: &'l
     let typed = required + walker.loads.required.len() as u32;
     let typed_at = &walker.typed_at;
     let passed = walker.passing.resolve();
-    let mut members = BTreeSet::new();
-    let mut binding_members = BTreeSet::new();
     // A read through a parameter is a read through each request handed to it.
-    let found = walker.found.into_iter().flat_map(|(held, name, line)| {
+    let found = walker.found.into_iter().flat_map(|(held, name, at)| {
         let vias: Vec<Via> = match held.via {
             Via::Param(parameter) => passed.get(&parameter).into_iter().flatten().copied().collect(),
             via => vec![via],
         };
-        vias.into_iter().map(move |via| (Held { via, ..held }, name.clone(), line))
+        vias.into_iter().map(move |via| (Held { via, ..held }, name.clone(), at))
     });
-    for (held, name, line) in found {
-        let Some(request) = held.via.index(required, typed, typed_at) else { continue };
-        match held.named {
-            None => _ = members.insert(Member { request, name, line, through_default: held.off }),
-            Some(at) => {
-                let Chain { export, within } = walker.chains.get(at).clone();
-                binding_members.insert(BindingMember { request, binding: export, within, name, line });
-            }
-        }
-    }
-    (members.into_iter().collect(), binding_members.into_iter().collect(), walker.loads)
+    let chains = &walker.chains;
+    let found = found.filter_map(|(held, name, at)| {
+        let request = held.via.index(required, typed, typed_at)?;
+        Some(Found { request, off: held.off, inside: held.named.map(|index| chains.get(index).clone()), name, at })
+    }).collect();
+    (found, walker.loads)
 }
 
 struct Walker<'l, 's> {
-    lines: &'l Lines,
     scoping: &'s Scoping,
     /// A binding the file never writes again to the one value it holds.
     holders: HashMap<SymbolId, Held>,
@@ -222,6 +258,6 @@ impl Walker<'_, '_> {
         if named || held.off && (name == WHOLE || name == "default") {
             return;
         }
-        self.found.insert((held, name.to_owned(), self.lines.at(at)));
+        self.found.insert((held, name.to_owned(), at));
     }
 }

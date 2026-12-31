@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use rayon::prelude::*;
 
 use crate::chain_lookup;
-use crate::help_called::{calls, Calls, Reached, Slot};
+use crate::help_called::{calls, Calls, Reached, Read, Slot};
+use crate::help_grep_collapse::plural;
 use crate::help_symbol_rows::Site;
 use crate::order::code_unit;
 use crate::parse_origin::checked_source;
@@ -25,80 +26,75 @@ use super::{more_line, Asking};
 struct Tally<'c> {
     files: usize,
     literals: BTreeMap<&'c str, usize>,
-    keys: BTreeMap<&'c str, (usize, BTreeMap<&'c str, usize>)>,
+    keys: BTreeMap<&'c str, usize>,
 }
 
 /// The lines saying how the source files among `sites` write the name.
-/// None when every file was read and no one calls or renders it.
+/// None when no file read calls or renders it.
 pub(super) fn list_written(lines: &mut Vec<String>, asking: &Asking<'_>, sites: &[Site<'_>]) {
+    let read = read_calls(asking, sites);
+    let called: Vec<&Calls> = read.iter().flatten().filter(|calls| calls.any).collect();
+    if called.is_empty() { return }
+    lines.push(match called.len() {
+        1 => "How the 1 source file that imports it and calls or renders it writes it:".into(),
+        count => format!("How the {count} source files that import it and call or render it write it:"),
+    });
+    let shown = asking.shown();
+    let rows = tallied(&called);
+    lines.extend(rows.iter().take(shown).map(|(slot, tally)| row(slot, tally, shown)));
+    if rows.len() > shown { lines.push(format!("  {}", more_line(asking, rows.len() - shown))); }
+    let nothing = called.iter().filter(|calls| calls.slots.is_empty() && !calls.open).count();
+    if nothing > 0 { lines.push(format!("  {nothing} {} nothing to it.", plural(nothing, "passes", "pass"))); }
+    let open = called.iter().filter(|calls| calls.open).count();
+    if open > 0 { lines.push(format!("  {open} {} into it, so more may be set there.", plural(open, "spreads", "spread"))); }
+    let unread = read.iter().filter(|read| read.is_none()).count();
+    if unread > 0 { lines.push(format!("  {unread} more changed since the index or did not parse, and {} not counted here.", plural(unread, "is", "are"))); }
+    lines.push(String::new());
+}
+
+/// What each source file among `sites` writes; none for one that is not the text the index read, or does not parse.
+fn read_calls(asking: &Asking<'_>, sites: &[Site<'_>]) -> Vec<Option<Calls>> {
     let mut files: BTreeMap<&str, Reached<'_>> = BTreeMap::new();
     for site in sites.iter().filter(|site| site.kind == "source" && site.certain() && !site.type_only && language_of(site.at) == Some(Language::Module)) {
         let reached = files.entry(site.at).or_default();
-        let named = site.local.unwrap_or(asking.name);
-        if site.through.is_some() { reached.members.insert((site.line, named)); } else { reached.locals.insert(named); }
+        let name = site.local.unwrap_or(asking.name);
+        match site.through {
+            Some((_, through)) => _ = reached.members.insert(Read { name, line: site.line, through }),
+            None => _ = reached.locals.insert(name),
+        }
     }
     let root = asking.root;
     let files: Vec<_> = files.into_iter().map(|(at, reached)| (at, reached, chain_lookup::digest(asking.layers, at))).collect();
-    let read: Vec<Option<Calls>> = files.par_iter().map(|(at, reached, digest)| calls(at, &checked_source(root, at, *digest).ok()?, reached)).collect();
-    let unread = read.iter().filter(|read| read.is_none()).count();
-    let called: Vec<&Calls> = read.iter().flatten().filter(|calls| calls.any).collect();
-    if called.is_empty() {
-        if unread > 0 {
-            lines.push(format!("{unread} source {} changed since the index or did not parse, so how the name is written there is not counted.", if unread == 1 { "file that imports it" } else { "files that import it" }));
-            lines.push(String::new());
-        }
-        return;
-    }
+    files.par_iter().map(|(at, reached, digest)| calls(at, &checked_source(root, at, *digest).ok()?, reached)).collect()
+}
 
+/// How many of the files `called` write each slot, the most written first.
+fn tallied<'c>(called: &[&'c Calls]) -> Vec<(&'c Slot, Tally<'c>)> {
     let mut tallies: BTreeMap<&Slot, Tally<'_>> = BTreeMap::new();
     for (slot, written) in called.iter().flat_map(|calls| &calls.slots) {
         let tally = tallies.entry(slot).or_default();
         tally.files += 1;
         for literal in &written.literals { *tally.literals.entry(literal).or_default() += 1; }
-        for (key, literals) in &written.keys {
-            let (files, under) = tally.keys.entry(key).or_default();
-            *files += 1;
-            for literal in literals { *under.entry(literal).or_default() += 1; }
-        }
+        for key in &written.keys { *tally.keys.entry(key).or_default() += 1; }
     }
     let mut rows: Vec<_> = tallies.into_iter().collect();
     rows.sort_by_key(|(_, tally)| Reverse(tally.files));
-
-    let shown = asking.shown();
-    lines.push(match called.len() {
-        1 => "How the 1 source file that imports it and calls or renders it writes it:".into(),
-        count => format!("How the {count} source files that import it and call or render it write it:"),
-    });
-    for (slot, tally) in rows.iter().take(shown) {
-        let literals = shared(tally.literals.iter().map(|(literal, files)| (*literal, *files)), shown);
-        let keys = shared(tally.keys.iter().map(|(key, (files, _))| (*key, *files)), shown).into_iter().map(|(key, files)| {
-            let under = shared(tally.keys[key].1.iter().map(|(literal, files)| (*literal, *files)), shown);
-            let under = if under.is_empty() { String::new() } else { format!(" ({})", said(under)) };
-            format!(".{key} {files}{under}")
-        });
-        let both: Vec<String> = literals.into_iter().map(|(literal, files)| format!("{literal} {files}")).chain(keys).collect();
-        let both = if both.is_empty() { String::new() } else { format!(": {}", both.join(", ")) };
-        lines.push(format!("  {} {}{both}", spelled(slot), tally.files));
-    }
-    if rows.len() > shown { lines.push(format!("  {}", more_line(asking, rows.len() - shown))); }
-    let bare = called.iter().filter(|calls| calls.slots.is_empty() && !calls.open).count();
-    if bare > 0 { lines.push(format!("  {bare} {} nothing to it.", if bare == 1 { "passes" } else { "pass" })); }
-    let open = called.iter().filter(|calls| calls.open).count();
-    if open > 0 { lines.push(format!("  {open} {} there.", if open == 1 { "spreads into it or computes a key, so more may be set" } else { "spread into it or compute a key, so more may be set" })); }
-    if unread > 0 { lines.push(format!("  {unread} more changed since the index or did not parse, and {} not counted here.", if unread == 1 { "is" } else { "are" })); }
-    lines.push(String::new());
+    rows
 }
 
-/// What two files or more write, the most written first, at most `shown` of them.
-fn shared<T: AsRef<str>>(written: impl Iterator<Item = (T, usize)>, shown: usize) -> Vec<(T, usize)> {
-    let mut held: Vec<_> = written.filter(|(_, files)| *files > 1).collect();
-    held.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| code_unit(a.0.as_ref(), b.0.as_ref())));
-    held.truncate(shown);
-    held
+fn row(slot: &Slot, tally: &Tally<'_>, shown: usize) -> String {
+    let both: Vec<String> = shared(&tally.literals, "", shown).into_iter().chain(shared(&tally.keys, ".", shown)).collect();
+    let both = if both.is_empty() { String::new() } else { format!(": {}", both.join(", ")) };
+    format!("  {} {}{both}", spelled(slot), tally.files)
 }
 
-fn said(held: Vec<(&str, usize)>) -> String {
-    held.into_iter().map(|(literal, files)| format!("{literal} {files}")).collect::<Vec<_>>().join(", ")
+/// What two files or more write, the most written first: at most `shown` of them, then how many more.
+fn shared(written: &BTreeMap<&str, usize>, mark: &str, shown: usize) -> Vec<String> {
+    let mut held: Vec<_> = written.iter().filter(|(_, files)| **files > 1).collect();
+    held.sort_by(|a, b| b.1.cmp(a.1).then_with(|| code_unit(a.0, b.0)));
+    let more = held.len().saturating_sub(shown);
+    let said = held.into_iter().take(shown).map(|(text, files)| format!("{mark}{text} {files}"));
+    said.chain((more > 0).then(|| format!("+{more} more"))).collect()
 }
 
 fn spelled(slot: &Slot) -> String {

@@ -128,7 +128,7 @@ fn by_door(a: &Entry<'_>, b: &Entry<'_>) -> Ordering {
 pub(crate) fn joined_sites<'a>(entries: &'a [Entry<'_>], paths: impl IntoIterator<Item = Site<'a>>, uses: &'a [NameUse], through: &[String]) -> Vec<Site<'a>> {
     let through: HashSet<&str> = through.iter().map(String::as_str).collect();
     let indexed: HashMap<_, _> = uses.iter().map(|site| ((site.at.as_str(), site.line), site.lines.as_deref())).collect();
-    let held = entries.iter().flat_map(|entry| entry.sites.iter().copied())
+    let held = entries.iter().flat_map(|entry| entry.sites.iter().map(|site| Site { local: site.local.or(Some(entry.name)), ..*site }))
         .chain(paths)
         .filter_map(|mut site| {
             let lines = indexed.get(&(site.at, site.line));
