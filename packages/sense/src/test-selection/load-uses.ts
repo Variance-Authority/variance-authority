@@ -14,6 +14,7 @@
 import { isBuiltin } from 'node:module';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Relations } from '@variance-authority/core/relate';
+import { addressKey } from './carried-rows.js';
 import { askCoverageFile } from './coverage-file.js';
 import type { TestCoverageView } from './format-view.js';
 import { hopsFromTest } from './from-test.js';
@@ -82,11 +83,9 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
       for (const site of sites) {
         if (site.from !== undefined && isBuiltin(site.from)) continue;
         const named = [file, site.address, site.kind, site.name].join('\0');
-        const at = (nth.get(named) ?? 0) + 1;
-        nth.set(named, at);
+        const key = addressKey(named, nth);
         const ran = loaders.get(file)!.get(site.address);
         if (ran === undefined) continue;
-        const key = `${named}\0${at}`;
         let row = rows.get(key);
         if (row === undefined) {
           const { line, name, kind, from } = site;
@@ -118,13 +117,11 @@ function loadersOf(coverage: TestCoverageView): { readonly loaders: Loaders; rea
     const seen = new Map<string, number>();
     const end = coverage.moduleBlocks.at(row + 1);
     for (let block = coverage.moduleBlocks.at(row); block < end; block += 1) {
-      const base = `${coverage.string(coverage.blockName.at(block))}\0${coverage.string(coverage.blockPath.at(block))}`;
-      const nth = (seen.get(base) ?? 0) + 1;
-      seen.set(base, nth);
+      const address = addressKey(`${coverage.string(coverage.blockName.at(block))}\0${coverage.string(coverage.blockPath.at(block))}`, seen);
       const set = coverage.blockLoadedSet.at(block);
       let ran = pooled.get(set);
       if (ran === undefined) pooled.set(set, (ran = [...coverage.crossings.members(set)].map((test) => tests[test]!)));
-      if (ran.length > 0) regions.set(`${base}\0${nth}`, ran);
+      if (ran.length > 0) regions.set(address, ran);
     }
     if (regions.size === 0) continue;
     const file = coverage.string(coverage.modulePath.at(row));
