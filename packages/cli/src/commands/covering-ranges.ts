@@ -38,8 +38,8 @@ export function placedRanges(
     return { ranges: recorded.map(stated) };
   }
 
-  const { regions, unsure, why, within, reading } = placedRecord(module, placement);
-  const folded = coveringTestsInFile(within(index), file, reading(options));
+  const { regions, unsure, why, within } = placedRecord(module, placement);
+  const folded = coveringTestsInFile(within(index), file, options);
 
   const edited = new Set(placement.unplacedLines?.());
   const hidden = new Set(unsure());
