@@ -1,5 +1,5 @@
 import type { ObservationRecord } from './format.js';
-import { isWhole, regionsCut } from './promotion.js';
+import { isWhole, promotionOf, regionsCut } from './promotion.js';
 import type { RegionRecord } from './region-record.js';
 
 /**
@@ -73,15 +73,24 @@ export interface Change {
   readonly subjects: readonly string[];
 
   /**
-   * Subjects where this shape is the **whole** change.
+   * Subjects where this shape is the **whole** change and `accept` would take it.
    *
-   * The set a single decision can settle, by the rule `accept --shape` takes a
-   * subject by. Everywhere else, accepting the shape could promote an unreviewed
+   * The set a single decision can settle: `accept --shape` promotes these and
+   * nothing else. In the rest, `accept` would refuse the change however it is
+   * selected (`refused`), or accepting the shape could promote an unreviewed
    * difference alongside a reviewed one: something the shape does not name also
    * moved (`mixed`), or the run cut its region list short (`cut`). Every subject
-   * is in exactly one of the three.
+   * is in exactly one of the four.
    */
   readonly settles: readonly string[];
+
+  /**
+   * Subjects with this shape that `promotionOf` does not call promotable.
+   *
+   * Asked before `mixed` and `cut`, so a subject in either of those can still be
+   * accepted by name.
+   */
+  readonly refused: readonly string[];
 
   /** Subjects with this shape, all regions recorded, where something else moved too. */
   readonly mixed: readonly string[];
@@ -153,13 +162,16 @@ export function clusterChanges(observations: readonly ObservationRecord[]): Clus
       continue;
     }
 
+    const promotable = promotionOf(observation).kind === 'promotable';
+
     for (const fingerprint of fingerprints) {
       const regions = observation.regions.filter((region) => region.fingerprint === fingerprint);
       const entry = byFingerprint.get(fingerprint) ?? blank(fingerprint);
       name(entry, regions);
 
       entry.subjects.push(observation.subject);
-      if (isWhole(observation, new Set([fingerprint]))) entry.settles.push(observation.subject);
+      if (!promotable) entry.refused.push(observation.subject);
+      else if (isWhole(observation, new Set([fingerprint]))) entry.settles.push(observation.subject);
       else if (regionsCut(observation)) entry.cut.push(observation.subject);
       else entry.mixed.push(observation.subject);
       entry.pixels += regions.reduce((total, region) => total + region.pixels, 0);
@@ -177,6 +189,7 @@ export function clusterChanges(observations: readonly ObservationRecord[]): Clus
         ...(entry.file !== undefined ? { file: entry.file } : {}),
         subjects: entry.subjects,
         settles: entry.settles,
+        refused: entry.refused,
         mixed: entry.mixed,
         cut: entry.cut,
         pixels: entry.pixels,
@@ -200,6 +213,7 @@ interface Mutable {
   file?: string;
   readonly subjects: string[];
   readonly settles: string[];
+  readonly refused: string[];
   readonly mixed: string[];
   readonly cut: string[];
   pixels: number;
@@ -207,7 +221,16 @@ interface Mutable {
 }
 
 function blank(fingerprint: string): Mutable {
-  return { fingerprint, subjects: [], settles: [], mixed: [], cut: [], pixels: 0, cause: false };
+  return {
+    fingerprint,
+    subjects: [],
+    settles: [],
+    refused: [],
+    mixed: [],
+    cut: [],
+    pixels: 0,
+    cause: false,
+  };
 }
 
 /**

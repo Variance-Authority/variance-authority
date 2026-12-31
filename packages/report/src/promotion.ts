@@ -171,10 +171,11 @@ export function selectByShape<T extends ObservationRecord>(
   return { whole, partial };
 }
 
-/** The two reasons a shape does not settle a subject, in the words every reader is given. */
+/** Why a shape does not settle a subject it is in, in the words every reader is given. */
 export const NOT_WHOLE = {
   mixed: 'something else also moved',
   cut: 'the run did not record every region',
+  refused: 'accept would refuse the change',
 } as const;
 
 /**

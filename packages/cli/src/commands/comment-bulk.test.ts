@@ -23,6 +23,7 @@ function changed(subject: string, fingerprint?: string): ObservationRecord {
         ...(fingerprint !== undefined ? { component: 'Button', fingerprint } : {}),
       },
     ],
+    images: { after: 'images/after.png' },
   };
 }
 
@@ -76,6 +77,26 @@ describe('bulkBlocks', () => {
 
     const linked = renderComment({ report, project: 'shop', runUrl: 'https://example.invalid/page' });
     expect(linked).toContain(`variance accept --shape ${SHAPE}`);
+  });
+
+  it.each([
+    ['did not reproduce by itself', { alone: { reproduced: false, because: 'it follows another subject' } }],
+    ['read two ways', { unstable: { because: 'two readings disagreed', components: [], bands: [] } }],
+  ])('does not offer a shape in two subjects when each %s', (_, over) => {
+    const refused = ['story:primary', 'story:secondary'].map((subject) => ({ ...changed(subject, SHAPE), ...over }));
+    const kept = { ...changed('story:kept', SHAPE) };
+    const comment = (observations: readonly ObservationRecord[]): string =>
+      renderComment({ report: reportOf(observations), project: 'shop', runUrl: 'https://example.invalid/page' });
+
+    for (const observations of [refused, [...refused, kept]]) {
+      expect(comment(observations)).not.toContain('Settles');
+      expect(comment(observations)).not.toContain('accept --shape');
+    }
+
+    const beside = comment([...refused, kept, changed('story:also-kept', SHAPE)]);
+    expect(beside).toContain('Settles 2 subject(s)');
+    expect(beside).toContain(`variance accept --shape ${SHAPE}`);
+    expect(beside).toContain('It also appears in 2 subject(s) where accept would refuse the change.');
   });
 
   it('says why each subject it does not settle stays for review', () => {

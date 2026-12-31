@@ -77,6 +77,14 @@ its place when a question needs it. Recording every call earns its place when
 we need to understand that execution. We can keep the broad view affordable
 and obtain finer detail around the thing we have found.
 
+## Small projects and large ones
+
+We build for both, because both ask for the same two things: an overview, and a
+way to focus. Nobody can read a large codebase whole, and one test in a small
+project can still call hundreds of functions. So an answer should show the
+whole at a size someone can take in, say what it left out, and let the person or
+agent asking choose which part to open.
+
 ## Build tools we can assemble again
 
 A question rarely arrives in the shape of a feature we planned. Variance is a

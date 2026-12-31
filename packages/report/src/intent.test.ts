@@ -24,7 +24,14 @@ function region(overrides: Partial<RegionRecord> = {}): RegionRecord {
 }
 
 function changed(subject: string, regions: readonly RegionRecord[]): ObservationRecord {
-  return { subject, verdict: 'changed', because: 'moved', changedPixels: 100, regions };
+  return {
+    subject,
+    verdict: 'changed',
+    because: 'moved',
+    changedPixels: 100,
+    regions,
+    images: { after: 'images/after.png' },
+  };
 }
 
 function component(name: string, subjects: readonly string[]): ComponentRecord {
@@ -179,6 +186,17 @@ describe('what the run did that nobody claimed', () => {
     ]);
     expect(greedy.unclaimed).toEqual([]);
     expect(greedy.verdict).toBe('unmet');
+  });
+
+  it('offers no command for an unclaimed shape in subjects `accept` would refuse', () => {
+    const leaked = ['story:a', 'story:b'].map((subject) => ({
+      ...changed(subject, [region({ fingerprint: BRAND, component: 'Button' })]),
+      alone: { reproduced: false, because: 'it follows another subject' },
+    }));
+    const said = describeAdjudication(adjudicateRun(report(leaked), []));
+
+    expect(said).toContain('2 subject(s), 200 pixel(s), nothing it can settle on its own');
+    expect(said).not.toContain('accept --shape');
   });
 
   it('names an unattributed change by what is missing, not by how it was grouped', () => {

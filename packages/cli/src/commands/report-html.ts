@@ -399,9 +399,10 @@ function quiet(subject: string, verdict: string, anchor: string): string {
  * A token edit across forty stories is one decision, and the fingerprint is what
  * makes that a fact rather than an impression: same shape, position removed. The
  * number that matters is `settles` — how much of the review one command would
- * finish — and it is separate from `subjects` because everywhere else accepting
- * could promote an unreviewed difference alongside a reviewed one: something the
- * shape does not name also moved, or the run did not record every region.
+ * finish — and it is separate from `subjects` because everywhere else `accept`
+ * would refuse the change, or accepting could promote an unreviewed difference
+ * alongside a reviewed one: something the shape does not name also moved, or the
+ * run did not record every region.
  */
 function clusters(changes: readonly Change[], ungrouped: readonly string[]): string {
   if (changes.length === 0 && ungrouped.length === 0) return '';
@@ -418,12 +419,10 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
           : `<code class="comp">${text(change.component)}</code>`) +
         (change.file === undefined ? '' : `<span class="file">${text(change.file)}</span>`) +
         `<span class="grow"></span>` +
-        `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects where this shape is the whole change, and a single decision settles them.">${settles}<em>/${touches}</em></span>` +
+        `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects a single decision settles: this shape is their whole change, and it can be accepted.">${settles}<em>/${touches}</em></span>` +
         '</div>' +
         `<div class="fp">${copy(change.fingerprint)}</div>` +
-        (settles === 0
-          ? `<p class="note">Accept each subject here by name: ${whyNone(change)}.</p>`
-          : '') +
+        (settles === 0 ? `<p class="note">${settlesNone(change)}</p>` : '') +
         '<div class="cmds">' +
         (settles === 0 ? '' : cmd(`variance accept --shape ${change.fingerprint}`)) +
         cmd(ignoreSnippet(change), 'ignore rule') +
@@ -435,7 +434,7 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
                 change.settles.includes(subject)
                   ? ''
                   : ` class="partial" title="--shape will not settle it: ${
-                      NOT_WHOLE[change.cut.includes(subject) ? 'cut' : 'mixed']
+                      NOT_WHOLE[whyNot(change, subject)]
                     }."`
               }><code>${text(subject)}</code></a>`,
           )
@@ -460,12 +459,22 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
   );
 }
 
-/** Why a shape settles none of its subjects. */
-function whyNone(change: Change): string {
-  return (['mixed', 'cut'] as const)
-    .filter((why) => change[why].length > 0)
-    .map((why) => NOT_WHOLE[why])
+/** Why a shape does not settle one subject it is in. */
+function whyNot(change: Change, subject: string): keyof typeof NOT_WHOLE {
+  if (change.refused.includes(subject)) return 'refused';
+  return change.cut.includes(subject) ? 'cut' : 'mixed';
+}
+
+/** What to do about a shape that settles none of its subjects, and why it settles none. */
+function settlesNone(change: Change): string {
+  const refused = change.refused.length;
+  if (refused === change.subjects.length) return `No subject here can be accepted: ${NOT_WHOLE.refused} in each.`;
+
+  const why = (['mixed', 'cut'] as const)
+    .filter((reason) => change[reason].length > 0)
+    .map((reason) => NOT_WHOLE[reason])
     .join(', or ');
+  return `Accept each subject here by name${refused === 0 ? '' : `, except ${refused} where ${NOT_WHOLE.refused}`}: ${why}.`;
 }
 
 /** The rule as it would be pasted, from `docs/ignores.md`. Never invented here. */

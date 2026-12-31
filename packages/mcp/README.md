@@ -105,14 +105,14 @@ stories:
 
 Button
   src/Button.tsx
-  reaches 32 subject(s); it is the whole change in 31
+  reaches 32 subject(s); one action settles 31
   in the other 1, something else also moved, so accepting this shape there would promote a difference nobody reviewed
   3840 pixel(s): story:button-0, story:button-1, story:button-2, story:button-3, and 28 more
   variance accept --shape v1:11111111111111111111111111111111
 
 Card
   src/Card.tsx
-  reaches 4 subject(s); it is the whole change in 3
+  reaches 4 subject(s); one action settles 3
   in the other 1, something else also moved, so accepting this shape there would promote a difference nobody reviewed
   240 pixel(s): story:card-0, story:card-1, story:card-2, story:both
   variance accept --shape v1:22222222222222222222222222222222
