@@ -6,7 +6,6 @@
 use std::convert::Infallible;
 
 use crate::module_settled::{settled, Graph, ModuleVerdict};
-use crate::side_effects::resolve_sources;
 use crate::source_query::RuntimeTree;
 
 /// The setting as the resolver's JavaScript callers spell it.
@@ -28,7 +27,7 @@ struct Held<'a> {
 impl Graph for Held<'_> {
     type Error = Infallible;
     fn lands(&self, file: &str, sources: Vec<String>) -> Result<Vec<String>, Infallible> {
-        Ok(resolve_sources(self.root.to_owned(), file.to_owned(), sources, None, self.tsconfig.clone(), None))
+        Ok(self.tree.lands(self.root, file, sources, self.tsconfig.clone()))
     }
     fn imports(&self, file: &str) -> Result<Vec<String>, Infallible> {
         Ok(self.tree.runtime_targets(file).into_iter().map(str::to_owned).collect())
@@ -50,3 +49,7 @@ pub(super) fn verdict(
     let Ok(verdict) = settled(Some(root), Some(&Held { root, tree, tsconfig }), file, before, after);
     verdict
 }
+
+#[cfg(test)]
+#[path = "select_record_settled_tests.rs"]
+mod tests;
