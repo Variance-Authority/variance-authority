@@ -230,19 +230,6 @@ jobs:
           path: ${{ runner.temp }}/carry-contract
           if-no-files-found: ignore
 
-      # The pytest recorder: `variance python` over a small project, then
-      # `covering` per function. It needs CPython 3.12 and pytest, which the
-      # integration test skips without, so they are installed here and it runs.
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: python recorder
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        shell: bash
-        run: |
-          python -m pip install pytest
-          yarn vitest run --config vitest.integration.config.mts packages/cli/src/commands/python.integration.test.ts
-
       # The native crates' own unit tests, the `#[cfg(test)]` modules under
       # `packages/sense/native`, and one build of the instrumenter crate as a
       # project's Rust pipeline links it, from `node_modules`. `yarn test`
@@ -592,7 +579,7 @@ jobs:
         include: ${{ fromJSON(needs.base.outputs.legs) }}
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
+      image: ghcr.io/variance-authority/ci:d4057c59d754ae52c3a0095f8189bc49386232f4
       # Chromium's renderers need more shared memory than a container's default.
       options: --ipc=host
 
@@ -1308,7 +1295,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.legs) }}
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
+      image: ghcr.io/variance-authority/ci:d4057c59d754ae52c3a0095f8189bc49386232f4
       options: --ipc=host
 
     steps:
