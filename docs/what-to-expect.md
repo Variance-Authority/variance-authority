@@ -42,17 +42,15 @@ main branch as the backstop.
 Ask where something is, what uses it and what a change can affect. You get the
 answer in the terminal, and your coding agent can ask the same questions there
 or [through MCP](agent-workflows.md). This works before you record a single test.
-In a small project or a large one, you can start with an overview and then
-open the part you need.
 
-- [`variance view`](view.md#the-map) draws a map that starts at the level your
-  project needs: areas of packages in a very large repository, packages in a
-  smaller one, folders when there is one package. You open a box to see what is
-  inside it.
-- In the terminal, `variance ask orient` gives
-  [the same kind of start](orientation.md#start-from-the-map) when there are
-  several packages. For one package, name a folder with `--roles`, and it
-  [counts the files that are production code, tests or support code](agent-questions.md#route-from-the-evidence).
+- You can start with an overview, in a small project or a large one, and then
+  open the part you need. [`variance view`](view.md#the-map) draws a map of
+  folders when there is one package, of packages when there are more, and of
+  areas when there are more than 120.
+- The map needs packages declared in a `package.json` or a Maven `pom.xml`.
+  Without one, you can still search and ask what uses a name. When there are
+  several packages, `variance ask orient` gives
+  [an overview in the terminal](orientation.md#start-from-the-map) too.
 - Many answers show a fixed amount, whatever the size of the project, and say
   what they left out. You narrow the question or, where the command has a limit
   you can set, raise it.
