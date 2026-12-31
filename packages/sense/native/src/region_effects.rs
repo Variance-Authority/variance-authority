@@ -35,12 +35,11 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast::AstKind;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::Parser;
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
-use variance_sense_instrument::native::{cut, dialect, symbol_of, Block, Kind, LeftOut, Utf16};
+use variance_sense_instrument::native::{cut, parser, symbol_of, Block, Kind, LeftOut, Utf16};
 
 use crate::block_owner::innermost_function;
 
@@ -91,10 +90,10 @@ pub(crate) fn effects_of(source: &str, file: &str, own: &[String]) -> Option<Vec
 /// no dialect the instrument reads, since another language's regions are another cut's, or one that does not parse.
 /// Each reader walks the program for its own question; this is what they share before it.
 pub(crate) fn parsed<T>(source: &str, file: &str, read: impl for<'a> FnOnce(&[Block], &Program<'a>, &Semantic<'a>, &dyn Fn(u32) -> u32) -> T) -> Option<T> {
-    let source_type = dialect(file)?;
-    let blocks = cut(source, file, false)?.blocks;
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, source_type).parse();
+    let parser = parser(&allocator, file, source)?;
+    let blocks = cut(source, file, false)?.blocks;
+    let parsed = parser.parse();
     if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return None;
     }

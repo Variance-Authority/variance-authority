@@ -8,10 +8,9 @@ use std::cell::RefCell;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
-use oxc_parser::Parser;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, SourceType};
 
-use crate::dialect::dialect;
+use crate::dialect::parser_or;
 use sha2::{Digest, Sha256};
 
 use crate::digest;
@@ -61,13 +60,12 @@ pub fn cut(source: &str, file: &str, entries: bool) -> Option<Cut> {
 
 fn cut_in(allocator: &Allocator, source: &str, file: &str, entries: bool) -> Option<Cut> {
     // The JavaScript parser falls back the same way for an extension it does not know.
-    let source_type = dialect(file).unwrap_or_default();
-    let parsed = Parser::new(allocator, source, source_type).parse();
+    let parsed = parser_or(allocator, file, source, SourceType::default()).parse();
     if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return None;
     }
     let program = &parsed.program;
-    let mut walker = walk(program, source_type.is_typescript(), entries);
+    let mut walker = walk(program, program.source_type.is_typescript(), entries);
     let digests = own_digests(source, &walker.blocks);
     let sites = std::mem::take(&mut walker.sites);
     let mut left = std::mem::take(&mut walker.unprobed.left);

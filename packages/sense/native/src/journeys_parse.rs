@@ -14,12 +14,11 @@ use std::collections::HashMap;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
-use oxc_parser::Parser;
 use oxc_span::{SourceType, Span};
 use oxc_syntax::module_record::{ExportExportName, ExportImportName, ImportImportName};
 
 use crate::module_shape::Lines;
-use crate::read::dialect;
+use crate::read::parser_or;
 
 /// What a call names: `f()`, `ns.f()`, or `something.f()`.
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -324,9 +323,8 @@ mod visit;
 /// One module's imports, exports and call sites; `None` when it cannot be read
 /// as JavaScript or TypeScript at all.
 pub(crate) fn parse(file: &str, text: &str) -> Option<Parsed> {
-    let source_type = dialect(file).unwrap_or_else(SourceType::tsx);
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, text, source_type).parse();
+    let parsed = parser_or(&allocator, file, text, SourceType::tsx()).parse();
     if parsed.fatal_error {
         return None;
     }
