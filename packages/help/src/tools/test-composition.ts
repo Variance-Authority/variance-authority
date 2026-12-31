@@ -29,7 +29,7 @@ export const testCompositionTool: Tool<unknown> = {
   inputSchema: {
     ...ASKED_TEST_INPUT,
     properties: {
-      file: { type: 'string', description: 'The test file, or a folder of them, from the root of the checkout or of the file system.' },
+      file: { type: 'string', description: 'The test file, or a folder of them, from the root or absolute.' },
       name: { type: 'string', description: 'The test\'s name or a word of it; without it, a file of several tests is grouped.' },
     },
   },

@@ -48,7 +48,7 @@ export const grep: Tool<unknown> = {
       to: START_POINT_SCHEMA.to,
       test: {
         type: 'string',
-        description: 'Optional. A recorded test file, in place of `from` and `to`.',
+        description: 'A recorded test file, in place of `from` and `to`.',
       },
       name: {
         type: 'string',
@@ -56,7 +56,7 @@ export const grep: Tool<unknown> = {
       },
       limit: {
         type: 'integer',
-        description: 'Optional. Matching lines to show, the rest counted; given, the lines are shown however many.',
+        description: 'Matching lines to show, the rest counted; given, the lines are shown however many.',
       },
       offset: OFFSET_SCHEMA,
     },

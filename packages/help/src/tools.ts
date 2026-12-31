@@ -91,62 +91,10 @@ const ALONE: readonly Tool<Help>[] =
 const intersection = intersectionOf<Help>(ALONE);
 
 /**
- * The questions shell dispatch and the server share, in the order they are meant to be asked in.
+ * The questions shell dispatch and the server share, in the order they are meant to be asked in: from the ones that need
+ * nothing but a guess, through the ones that take a name or a path the earlier answers printed, to the widest.
  *
- * `docs_packages` needs nothing and counts, one row per package or specifier,
- * each row the argument `docs_entrypoint` takes; `docs_entrypoint` and
- * `docs_search` narrow to a name; `docs_symbol` spends the length. That shape is
- * the whole design: a model that has to guess a package name to ask its first
- * question will guess, and a wrong guess costs a turn and reads exactly like a
- * workspace that does not publish the thing.
- *
- * `docs_uses` follows `docs_symbol` because it is the other half of one
- * question. A signature says what a name is *supposed* to be; where the
- * repository already writes it says what using it actually looks like here, and
- * the two are separate tools rather than one long answer because a reader who
- * knows the API and wants the local convention should not have to buy the
- * signature again to get it.
- *
- * `docs_grep` is the one that is not about names. Text belongs to ripgrep, and
- * the only thing added is the fact ripgrep cannot hold: which files a start
- * point reaches. It comes after `docs_search` because a name is the cheaper
- * answer, and a pattern is what is left when nothing is named.
- *
- * `docs_discover` crosses what the questions above answer one at a time:
- * the files a path reaches, that import a name, that declare one, whose path
- * or text matches — each read whole, and only the files in every one of them
- * answered. It comes after `docs_grep` because each of its sets is a question
- * that could be asked alone, and is worth asking alone first.
- *
- * `docs_intersection` crosses whole questions rather than the sets one question
- * names: each operand is any question above whose answer is a set of files,
- * asked with its own input and read uncapped, and the answer is the files all
- * of them answer. It follows `docs_discover` because a crossing `discover` can
- * name in one call is cheaper asked there.
- *
- * `docs_orient` is the widest, and comes after both for the same reason: it
- * starts from files the tools above found and answers with everything around
- * them — packages, the names crossing their edges, the recorded cases that ran
- * them — which is the most to read when a name would have done. It finds
- * nothing itself. Its answer ends in the narrower questions above, spelled with
- * the names it printed.
- *
- * `docs_slowest_tests` is about the suite rather than the source: which test
- * files the latest recorded run says took longest, as the runner timed them.
- * It sits here because it reads the recording `docs_orient` reads.
- * `docs_journey_map` reads it around one file, nearest first;
- * `docs_test_composition` around one test: its pieces, its wholes, and what no
- * piece entered, or a file's tests grouped by the code they ran; `docs_test_claims` sets that test's name and recorded steps
- * beside what it ran, adds and passed by. `docs_containment` reads git.
- *
- * `docs_stack` answers what a location may import that nobody wrote: the
- * third-party packages its owning manifest declares, read from the published
- * dependency lexicon rather than from the source.
- *
- * `docs_gaps` is the one that is not for using the library. It is for the person
- * maintaining it, and it lives here rather than in a lint rule because the
- * reading that ranks it is the same reading, and an agent that has just been
- * told a name is undocumented is the agent best placed to write the paragraph.
+ * What each one answers, and which neighbour is cheaper, is said on the tool itself.
  */
 export const HELP_TOOLS: readonly Tool<Help>[] =
   [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, landed, stack, gaps];

@@ -36,22 +36,22 @@ export const symbol: Tool<Help> = {
         items: { type: 'string' },
         description: 'A name or an array of them, each matched exactly; `Container.member` for a member. Answered in the order given.',
       },
-      package: { type: 'string', description: 'Optional. Answer only from this package, by name or specifier.' },
+      package: { type: 'string', description: 'Answer only from this package, by name or specifier.' },
       from: {
         ...START_POINT_SCHEMA.from,
         description:
-          'Optional. A source path: an installed third-party name is answered as the manifest owning it ' +
+          'A source path: an installed third-party name is answered as the manifest owning it ' +
           'resolves it, with its version and whether the code already imports it.',
       },
       line: {
         type: 'string',
         description:
-          'Optional. `<file>:<line>` of a line using the name: declarations are ordered by how closely the tests ' +
+          '`<file>:<line>` of a line using the name: declarations are ordered by how closely the tests ' +
           'that ran each match the tests that ran the line.',
       },
       limit: {
         type: 'integer',
-        description: `Optional. Rows per list, the rest counted; ${DECLARED_CAP} declarations of each kind and ${INSTALLED_CAP} installed when not said.`,
+        description: `Rows per list, the rest counted; ${DECLARED_CAP} declarations of each kind and ${INSTALLED_CAP} installed when not said.`,
       },
     },
     required: ['name'],

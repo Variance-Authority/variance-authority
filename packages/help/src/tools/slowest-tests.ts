@@ -74,16 +74,16 @@ export const slowestTests: Tool<unknown> = {
       from: {
         ...PATHS,
         description:
-          'Optional. Repo-relative paths; only tests declared in a file at or under one, a folder matched on a `/` boundary.',
+          'Repo-relative paths; only tests declared in a file at or under one, a folder matched on a `/` boundary.',
       },
       to: {
         ...PATHS,
         description:
-          'Optional. As `from`, for tests the recording says ran code there. With `from`, a test must meet both.',
+          'As `from`, for tests the recording says ran code there. With `from`, a test must meet both.',
       },
       over: {
         type: 'string',
-        description: 'Optional. A time such as `3s`; only the cases that ran at least that long, and no files.',
+        description: 'A time such as `3s`; only the cases that ran at least that long, and no files.',
       },
       limit: {
         type: 'integer',
