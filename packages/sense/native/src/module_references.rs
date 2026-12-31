@@ -11,7 +11,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use napi_derive::napi;
-use oxc_ast::ast::{Expression, JSXMemberExpressionObject, Program, PropertyKey};
+use oxc_ast::ast::{Expression, JSXMemberExpressionObject, Program};
 use oxc_ast::AstKind;
 use oxc_semantic::{NodeId, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
@@ -22,7 +22,10 @@ use super::{reading_of, Import, Reexport};
 
 #[path = "module_handed.rs"]
 mod handed;
+#[path = "module_members.rs"]
+mod members;
 use handed::{handed, parameter_of};
+use members::{declares, of_key, reads, Member};
 
 /// One reference to an imported binding.
 #[napi(object)]
@@ -114,25 +117,17 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
     // it or whose own name the code does not spell, `[key]() {}` and `...rest`. Where the read names nothing, as in
     // `held[key]` or `this` handed on, it means all of them. `this` also means what its class inherits, where that
     // class does not declare the name.
-    let declared: Vec<(Option<&PropertyKey>, Span)> = nodes.iter().filter_map(|node| match node.kind() {
-        AstKind::MethodDefinition(it) => Some((Some(&it.key), it.span)),
-        AstKind::PropertyDefinition(it) => Some((Some(&it.key), it.span)),
-        AstKind::AccessorProperty(it) => Some((Some(&it.key), it.span)),
-        AstKind::ObjectProperty(it) => Some((Some(&it.key), it.span)),
-        AstKind::SpreadElement(it) if matches!(nodes.parent_node(node.id()).kind(), AstKind::ObjectExpression(_)) => Some((None, it.span)),
-        _ => None,
+    let declared: Vec<(Member, Span)> = nodes.iter().filter_map(|node| match node.kind() {
+        AstKind::SpreadElement(it) if matches!(nodes.parent_node(node.id()).kind(), AstKind::ObjectExpression(_)) => Some((Member::Any, it.span)),
+        kind => declares(kind).map(|member| (member, kind.span())),
     }).collect();
-    let is = |key: Option<&PropertyKey>, name: Option<&str>, private: bool| key.is_some_and(|key| {
-        key.is_private_identifier() == private && key.name().is_some_and(|key| name.is_some_and(|name| key == name))
-    });
-    let read = |name: Option<&str>| -> Vec<Span> {
-        let may = |key: Option<&PropertyKey>| name.is_none() || key.is_none_or(|key| key.name().is_none()) || is(key, name, false);
-        declared.iter().filter(|(key, _)| may(*key)).map(|(_, span)| *span).collect()
-    };
-    let this = |at: NodeId, name: Option<&str>| -> Vec<Span> {
+    let taken_from: Vec<(NodeId, Member)> = nodes.iter().filter_map(|node| reads(node.kind()).map(|member| (node.id(), member))).collect();
+    let read = |member: &Member| -> Vec<Span> { declared.iter().filter(|(one, _)| member.may_be(one)).map(|(_, span)| *span).collect() };
+    let this = |at: NodeId, member: &Member| -> Vec<Span> {
         let class = nodes.ancestors(at).find_map(|node| match node.kind() { AstKind::Class(class) => Some(class), _ => None });
-        let from = class.filter(|class| !class.body.body.iter().any(|one| is(one.property_key(), name, false))).and_then(|class| class.heritage.as_ref());
-        read(name).into_iter().chain(from.map(|from| from.expression.span())).collect()
+        let declares = |class: &&oxc_ast::ast::Class| class.body.body.iter().any(|one| one.property_key().is_some_and(|key| *member != Member::Any && of_key(key) == *member));
+        let from = class.filter(|class| !declares(class)).and_then(|class| class.heritage.as_ref());
+        read(member).into_iter().chain(from.map(|from| from.expression.span())).collect()
     };
     let span_lines = |span: Span| [lines.at(span.start), lines.at(span.end.saturating_sub(1))];
     let mut uses: Vec<([u32; 2], Vec<Span>, Option<NodeId>)> = Vec::new();
@@ -140,29 +135,29 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
         let mut called = None;
         let held = match node.kind() {
             AstKind::IdentifierReference(it) => {
-                let Some(symbol) = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()) else { continue };
+                let Some(symbol) = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()) else {
+                    // `arguments` is every parameter of the function it is read in.
+                    let Some(function) = nodes.ancestors(node.id()).find(|one| it.name == "arguments" && matches!(one.kind(), AstKind::Function(_))) else { continue };
+                    uses.push((span_lines(it.span), Vec::new(), Some(function.id())));
+                    continue;
+                };
                 called = parameter_of(&semantic, symbol);
                 let given = scoping.get_resolved_references(symbol).filter(|one| one.is_write()).map(|one| nodes.parent_node(one.node_id()).span());
                 std::iter::once(nodes.get_node(scoping.symbol_declaration(symbol)).span()).chain(given).collect()
             }
-            AstKind::StaticMemberExpression(it) => match it.object {
-                Expression::ThisExpression(_) | Expression::Super(_) => this(node.id(), Some(&it.property.name)),
-                _ => read(Some(&it.property.name)),
-            },
-            AstKind::JSXMemberExpression(it) => match it.object {
-                JSXMemberExpressionObject::ThisExpression(_) => this(node.id(), Some(&it.property.name)),
-                _ => read(Some(&it.property.name)),
-            },
-            AstKind::ComputedMemberExpression(it) => read(it.static_property_name().as_ref().and_then(|name| name.as_str())),
-            AstKind::BindingProperty(it) => read(it.key.name().as_ref().and_then(|name| name.as_str())),
-            AstKind::AssignmentTargetPropertyIdentifier(it) => read(Some(&it.binding.name)),
-            AstKind::AssignmentTargetPropertyProperty(it) => read(it.name.name().as_ref().and_then(|name| name.as_str())),
-            AstKind::PrivateFieldExpression(it) => declared.iter().filter(|(key, _)| is(*key, Some(&it.field.name), true)).map(|(_, span)| *span).collect(),
             AstKind::ThisExpression(_) | AstKind::Super(_) => match nodes.parent_node(node.id()).kind() {
                 AstKind::PrivateFieldExpression(_) | AstKind::StaticMemberExpression(_) | AstKind::JSXMemberExpression(_) => continue,
-                _ => this(node.id(), None),
+                _ => this(node.id(), &Member::Any),
             },
-            _ => continue,
+            kind => {
+                let Some(member) = reads(kind) else { continue };
+                let own = match kind {
+                    AstKind::StaticMemberExpression(it) => matches!(it.object, Expression::ThisExpression(_) | Expression::Super(_)),
+                    AstKind::JSXMemberExpression(it) => matches!(it.object, JSXMemberExpressionObject::ThisExpression(_)),
+                    _ => false,
+                };
+                if own { this(node.id(), &member) } else { read(&member) }
+            }
         };
         // A read is written on each line from the object to the name, and what is destructured names its object last.
         let destructured = matches!(node.kind(), AstKind::BindingProperty(_) | AstKind::AssignmentTargetPropertyIdentifier(_) | AstKind::AssignmentTargetPropertyProperty(_));
@@ -174,7 +169,7 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
     let mut asked = HashSet::new();
     let mut found: Vec<[u32; 2]> = Vec::new();
     let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span], called: Option<NodeId>| {
-        let given = called.filter(|one| asked.insert(*one)).map(|one| handed(&semantic, one)).unwrap_or_default();
+        let given = called.filter(|one| asked.insert(*one)).map(|one| handed(&semantic, &taken_from, one)).unwrap_or_default();
         found.extend(spans.iter().chain(&given).filter(|span| taken.insert(**span)).map(|span| span_lines(*span)));
     };
     uses.iter().filter(|([from, to], ..)| (*from..=*to).any(&wrote)).for_each(|(_, spans, called)| take(&mut found, spans, *called));

@@ -43,6 +43,16 @@ fn follows_a_parameter_to_what_its_function_is_handed() {
         ("const Run = ({ cb }) => {\n  return cb();\n};", "<Run cb={mine} />"),
         ("class Run { constructor(cb) {\n  cb();\n} }", "new Run(mine)"),
         ("const all = { run(cb) {\n  return cb();\n} };", "all.run(mine)"),
+        ("class Held { run(cb) {\n  return cb();\n} }", "held[name](mine)"),
+        ("class Held { accessor run = (cb) => {\n  return cb();\n} }", "held.run(mine)"),
+        ("const held = { [name]: (cb) => {\n  return cb();\n} };", "held.run(mine)"),
+        ("const held = { run: (cb) => {\n  return cb();\n} };", "{ let r; ({ run: r } = held); r(mine); }"),
+        ("const held = { run: (cb) => {\n  return cb();\n} };", "{ let run; ({ run } = held); run(mine); }"),
+        ("const held = { run: (cb) => {\n  return cb();\n} };", "{ const { [name]: r } = held; r(mine); }"),
+        ("const run = (cb) => {\n  return cb();\n};", "{ for (const r of [run]) r(mine); }"),
+        ("const run = (cb) => {\n  return cb();\n};", "{ const all = new Map(); all.set('a', run); all.get('a')(mine); }"),
+        ("const run = (cb) => {\n  return cb();\n};", "{ const held = useRef(null); held.current = run; held.current(mine); }"),
+        ("const run = (cb) => {\n  return cb();\n};", "((r = run) => r(mine))()"),
     ] {
         let text = format!("{declared}\nexport const same = () => {handed};\nconst apart = 2;\n");
         let mut found = used_within("a.tsx", &text, |line| line == 2).unwrap();
