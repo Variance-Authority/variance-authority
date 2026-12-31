@@ -60,7 +60,9 @@ reading and pays nothing, which is the overwhelmingly common case.
 `string | undefined` — the shape `unresizable` already uses, so a collector's use
 of it is one `if` and cannot decay into a warning nobody reads. The sentence names
 the subject, the boundaries, the components above each one, and says what it is:
-a flake source, with the two things a person can do about it.
+a flake source, with the two things a person can do about it. Where it runs is
+[amended below](#amended-2026-12-31--the-frameworks-adapter-decides-in-the-page):
+in the page, not on the driver.
 
 **The one escape hatch is a declaration.** `loading: ['some-subject']` says this
 subject's *loading state* is what the baseline is over. A declared subject waits
@@ -88,7 +90,8 @@ failed assertion is what actually reaches the person who can decide which of the
 two states the test is about.
 
 **Two collectors and a fixture pay for the wait; none of them decides.** The page
-reports, the driver rules. The policy is one function with unit tests in Node, so
+reports, the driver rules, until the
+[amendment below](#amended-2026-12-31--the-frameworks-adapter-decides-in-the-page). The policy is one function with unit tests in Node, so
 all three surfaces refuse identically and the sentence a person reads is written
 in one place.
 
@@ -135,3 +138,18 @@ exists for.
 and cannot know whether an operator declared this subject a loading capture; a
 page-side policy would need the declaration shipped into the browser, and three
 page agents would each hold a copy of the rule.
+
+## Amended 2026-12-31 — the framework's adapter decides, in the page
+
+The rule stands: a subject still loading is refused, and a declaration is checked
+in both directions. Where it is decided moved, from the driver to the page, which
+is the last alternative above. Its two reasons no longer hold. The declaration is
+one field of the request the page agent already receives, and no agent holds a
+copy of the rule: the framework's adapter (`reactAdapter`) says whether content is
+still pending, and `frameworks()` holds that against the declaration, once for
+every framework. The comparison itself is `arrivalRefusal` in `core`, which
+`suspenseRefusal` asks too, for a caller that has no agent.
+
+Two of the five surfaces, Vitest browser mode and presentation, have no driver
+that could rule, so deciding in the page leaves one call for all five. A driver
+still turns the sentence the page returns into the verdict.

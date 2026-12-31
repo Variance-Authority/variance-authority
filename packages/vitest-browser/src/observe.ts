@@ -1,13 +1,6 @@
 import type { SubjectRef } from '@variance-authority/core/format';
-import { stabilizeForObservation, viewportOf } from '@variance-authority/dom';
-import {
-  awaitSuspense,
-  digestPass,
-  holdingOf,
-  provenanceOf,
-  suspenseRefusal,
-  wiringOf,
-} from '@variance-authority/react';
+import { frameworks, stabilizeForObservation, viewportOf } from '@variance-authority/dom';
+import { reactAdapter } from '@variance-authority/react';
 import { capture } from '@variance-authority/unit-test/capture';
 import { expect, TestRunner } from 'vitest';
 import { OBSERVE_COMMAND, type Observed, type ObserveRequest, type Sensitivity } from './protocol.js';
@@ -24,6 +17,9 @@ import { OBSERVE_COMMAND, type Observed, type ObserveRequest, type Sensitivity }
  * no baseline to compare against and no browser to paint a document with, which
  * is the whole reason `./node` exists.
  */
+
+/** The frameworks this surface reads. Another one is another argument. */
+const framework = frameworks(reactAdapter());
 
 /**
  * A mounted subject: a DOM element, or anything that resolves to one.
@@ -141,28 +137,20 @@ export async function observeSubject(
   // First of everything, because it decides what the rest of this is looking
   // at. Content that arrives late brings its own images and fonts, and a
   // stabilization that ran before it held the fallback still.
-  const settlement = await awaitSuspense(
-    root,
-    options.loading === true
-      ? { timeoutMs: 0 }
+  const settled = await framework.settled(root, {
+    subjectId: subject.id,
+    ...(options.loading === true
+      ? { timeoutMs: 0, loading: true }
       : options.suspenseTimeoutMs === undefined
         ? {}
-        : { timeoutMs: options.suspenseTimeoutMs },
-  );
-  const unsettled = suspenseRefusal(settlement, {
-    subjectId: subject.id,
-    declaredLoading: options.loading === true,
+        : { timeoutMs: options.suspenseTimeoutMs }),
   });
-  if (unsettled !== undefined) throw new Error(unsettled);
+  if (settled.refusal !== undefined) throw new Error(settled.refusal);
 
   // On by default. An animation in flight moves `transform` and `opacity`, both
   // of which the semantic representation carries, so an unstabilized reading
   // reports a fade as a regression with a component and a file attached.
   const held = await stabilizeForObservation(root.ownerDocument);
-
-  // One memo for this reading: `provenanceOf` walks the owner chain of every
-  // node, so without it each boundary's props are digested once per descendant.
-  const pass = digestPass();
 
   // FIXME: no timezone or locale reaches the capture, so the environment key
   // is the same for a tab opened in Tokyo and one opened in UTC (see the FIXME
@@ -174,9 +162,7 @@ export async function observeSubject(
     ...(options.features === undefined ? {} : { features: options.features }),
     ...(options.sourceRoot === undefined ? {} : { sourceRoot: options.sourceRoot }),
     resolveResource: fetchResource,
-    provenanceOf: (element) => provenanceOf(element, undefined, pass),
-    ...(options.wiring === false ? {} : { wiringOf }),
-    ...(options.holdings === true ? { holdingOf } : {}),
+    ...framework.readers(options),
     ...(held.digest === undefined ? {} : { stabilization: held.digest }),
   });
 
@@ -184,8 +170,8 @@ export async function observeSubject(
   // observed is still the one it types into after.
   held.refocus();
 
-  // TODO: portalled content is not read here. `portalContentOf` finds the
-  // subtrees React rendered outside this element — a dialog, a tooltip, a
+  // TODO: portalled content is not read here. `portalsOf` finds the
+  // subtrees a framework rendered outside this element — a dialog, a tooltip, a
   // toast — and `capture` has no seam to take them through, so a subject whose
   // interesting half is in a portal is captured without it.
 

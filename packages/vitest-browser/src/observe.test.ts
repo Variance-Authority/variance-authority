@@ -95,6 +95,15 @@ describe('observing a mounted subject', () => {
     expect(asked.requests[1]!.sensitivity?.rule).toBe('chart');
   });
 
+  it('refuses a subject that is not the loading state it was declared to be, and delivers nothing', async () => {
+    const asked = recorder();
+
+    await expect(
+      observeSubject(mount('<div>x</div>'), { subjectId: 'cart', loading: true }, asked.deliver),
+    ).rejects.toThrow('`cart` is declared as a loading-state capture');
+    expect(asked.requests).toEqual([]);
+  });
+
   it('refuses a subject with no id rather than inventing one', async () => {
     // Outside a test body there is no name to derive from, and a counter would
     // address the same subject differently on every run.

@@ -192,6 +192,11 @@ needs a DevTools extension.
 
 ### Waiting for a subject to arrive
 
+`reactAdapter()` holds the hydration wait, the Suspense wait and the readers as
+one `FrameworkAdapter` for
+[`@variance-authority/dom`](https://variance-authority.dev/reference/packages/dom),
+which is how every collector here reads React. The functions below are its parts.
+
 `awaitSuspense` returns `settled`, `pending` or `unobserved` — three states, so a
 page with no React under it is never reported as arrived — alongside how long
 it waited, how many boundaries it found, and which were still pending. It
@@ -202,8 +207,8 @@ landing in the gap between one fallback leaving and the next arriving.
 `suspenseRefusal` turns that reading into a verdict: a `string` telling the
 caller to fail the run rather than capture a subject mid-arrival, or `undefined`
 when the wait succeeded. A string is harder to downgrade to a warning than a
-boolean. The route and Storybook collectors call the pair on every page they
-read.
+boolean. The collectors do not call it: `reactAdapter()` hands them the same
+sentence, and `frameworks()` in `@variance-authority/dom` rules on it.
 
 ### Component-level quiet
 
@@ -230,6 +235,7 @@ The options are caller policy rather than hidden defaults:
 | `tapCommits` | `scope` supplies an isolated hook object, `nameLimit` bounds rendered-component traversal, `updaterLimit` bounds update initiators, `keep` bounds retained commits, `onCommit` streams the same record with the `FiberRoot` that committed it, `refuseIfLoaded` keeps a late tap from claiming coverage, and `createHook` set to `false` skips writing a hook nobody will read |
 | `awaitQuiet` | `quietFor` is the required silence, `timeout` bounds the wait, `interval` controls polling; a timeout returns `settled: false` with the restless component names |
 | `awaitSuspense` | `timeoutMs`, `pollMs` and `confirmations`, as above |
+| `reactAdapter` | `tap` is the commit tap installed before the page's scripts ran, `declared` is the registry that keeps the functions behind the names |
 | `walkFiberSubtree` | `limit` caps the fibers one read-only walk visits, 500,000 by default; at the limit the walk returns `truncated: true` rather than a short answer that looks complete |
 
 ## Name React objects in a test story

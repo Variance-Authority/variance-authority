@@ -208,9 +208,20 @@ and call this underneath.
 | `profile` | whether this DOM has a layout engine, probed rather than declared, and therefore whether geometry and computed styles are in the capture |
 | `assets` | the external URLs a document refers to, so hashes fetched over the wire have somewhere to land |
 | `stabilize` | the interventions applied to a live page, and which ones reported applying |
+| `framework` | the waits, refusals and readers of the framework that rendered the page, as one `FrameworkAdapter`, and `frameworks()`, which reads several as one |
 | `attributed` | component names, creators, and props read off the nodes they are written on, from values you declare rather than guesses from a tag name |
 
 ## Component names are optional
+
+A collector that opens pages also has to wait for the framework to mount and for
+its content to arrive. A `FrameworkAdapter` holds those two waits and the readers
+together, and `frameworks()` joins several: the first adapter that answers for a
+node names it. A page no adapter recognises is still read in full, without
+component names. `reactAdapter` in
+[`@variance-authority/react`](https://variance-authority.dev/reference/packages/react)
+is the adapter for React.
+
+When you call `collect` yourself, pass the readers alone.
 
 `provenanceOf`, `wiringOf` and `holdingOf` are parameters, not imports. This
 package has no code for React. For React, pass the providers from

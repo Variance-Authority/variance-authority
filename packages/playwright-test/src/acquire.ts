@@ -48,6 +48,9 @@ export async function acquireFrom(
   captured?.();
 
   try {
+    // Thrown here, so no caller reads an acquisition past a refusal, and never
+    // retried by one: what the subject was declared to be is the test's decision.
+    if (acquired.settled.refusal !== undefined) throw new Error(acquired.settled.refusal);
     const roots = [await locator.ariaSnapshot()];
     for (const portal of acquired.accessibilityPortals) {
       roots.push(

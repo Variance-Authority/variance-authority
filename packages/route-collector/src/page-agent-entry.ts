@@ -1,5 +1,6 @@
 import { AGENT_GLOBAL, type CaptureRequest } from '@variance-authority/playwright/agent';
-import { tapCommits, type CommitTap } from '@variance-authority/react';
+import { frameworks } from '@variance-authority/dom';
+import { reactAdapter, tapCommits, type CommitTap } from '@variance-authority/react';
 import { AGENT_VERSION, acquire, declared, type Acquired, type AcquireRequest, type Rootless } from './page-agent.js';
 
 /**
@@ -42,8 +43,11 @@ const TAP_GLOBAL = '__variance_authority_route_commits__';
 const scope = globalThis as unknown as Record<string, unknown>;
 const tap = (scope[TAP_GLOBAL] ??= tapCommits({ keep: 64 })) as CommitTap;
 
+/** The frameworks this agent reads. Another one is another argument. */
+const framework = frameworks(reactAdapter({ tap, declared }));
+
 async function acquireFor(request: CaptureRequest): Promise<string> {
-  return await acquire(tap, {
+  return await acquire(framework, {
     subjectId: request.subjectId,
     viewport: request.viewport,
     engine: request.engine,
@@ -57,7 +61,7 @@ async function acquireFor(request: CaptureRequest): Promise<string> {
 (globalThis as unknown as Record<string, unknown>)[AGENT_GLOBAL] = {
   version: AGENT_VERSION,
   declared,
-  acquire: (request: AcquireRequest) => acquire(tap, request),
+  acquire: (request: AcquireRequest) => acquire(framework, request),
   capture: async (request: CaptureRequest) => {
     const answer = JSON.parse(await acquireFor(request)) as Acquired | Rootless;
     if ('rootless' in answer) throw new Error('the document has no `body` to capture');

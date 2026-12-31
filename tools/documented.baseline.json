@@ -3,7 +3,7 @@
     "name": "Viewport",
     "kind": "interface",
     "at": "packages/core/src/format/environment.ts",
-    "packages": 17
+    "packages": 16
   },
   {
     "name": "collect",
@@ -36,6 +36,12 @@
     "packages": 9
   },
   {
+    "name": "Diagnostic",
+    "kind": "interface",
+    "at": "packages/core/src/format/capture.ts",
+    "packages": 8
+  },
+  {
     "name": "buildDocket",
     "kind": "function",
     "at": "packages/core/src/judge/docket.ts",
@@ -46,12 +52,6 @@
     "kind": "function",
     "at": "packages/png/src/compare.ts",
     "packages": 8
-  },
-  {
-    "name": "Diagnostic",
-    "kind": "interface",
-    "at": "packages/core/src/format/capture.ts",
-    "packages": 7
   },
   {
     "name": "Harness",
@@ -231,12 +231,6 @@
     "name": "SourceRef",
     "kind": "interface",
     "at": "packages/core/src/attribute/source.ts",
-    "packages": 3
-  },
-  {
-    "name": "SuspenseSettlement",
-    "kind": "interface",
-    "at": "packages/react/src/arrival.ts",
     "packages": 3
   },
   {

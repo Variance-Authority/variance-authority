@@ -333,7 +333,7 @@ function at(root: Element, path: readonly number[]): Element | undefined {
 }
 
 /** Every `FiberRoot` reaching the subject, once each. */
-function rootsReaching(node: Node): Set<object> {
+export function rootsReaching(node: Node): Set<object> {
   const found = new Set<object>();
   const add = (root: unknown): void => {
     if (typeof root === 'object' && root !== null) found.add(root);
