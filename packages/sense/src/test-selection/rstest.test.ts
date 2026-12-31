@@ -207,24 +207,27 @@ describe('a watching Rstest', () => {
     await expect(shims()).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('records every cycle of a shard as part of the suite, which Rstest said before the first cycle started and never says again', async () => {
-    const directory = await root();
-    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: directory });
-    await writeFile(resolve(directory, 'a.test.ts'), '// a\n', 'utf8');
-    git('init', '--quiet');
-    git('add', 'a.test.ts');
-    git('commit', '--quiet', '-m', 'first');
-    const coverageFile = resolve(directory, 'coverage.bin');
-    vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'rstest', '--shard=1/2']);
-    const reporter = (withTestSelection({ root: directory }, { coverageFile }).reporters as ReadonlyArray<Watching>)[1]!;
+  it.each([['a configuration of its own', {}], ['one that names projects', { projects: ['./packages/*'] }]])(
+    'records every cycle of a shard as part of the suite under %s, which Rstest said before the first cycle started and never says again',
+    async (_layout, layout) => {
+      const directory = await root();
+      const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: directory });
+      await writeFile(resolve(directory, 'a.test.ts'), '// a\n', 'utf8');
+      git('init', '--quiet');
+      git('add', 'a.test.ts');
+      git('commit', '--quiet', '-m', 'first');
+      const coverageFile = resolve(directory, 'coverage.bin');
+      vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'rstest', '--shard=1/2']);
+      const reporter = (withTestSelection({ root: directory, ...layout }, { coverageFile }).reporters as ReadonlyArray<Watching>)[1]!;
 
-    for (const cycle of ['first', 'second']) {
-      await reporter.onTestRunStart();
-      await reporter.onTestRunEnd({ results: [{ testPath: resolve(directory, 'a.test.ts'), status: 'pass', results: [{ status: 'pass' }] }] });
-      expect((await readCommitRuns(coverageFile))?.part, cycle).toBe(true);
-    }
-    await reporter.onExit();
-  });
+      for (const cycle of ['first', 'second']) {
+        await reporter.onTestRunStart();
+        await reporter.onTestRunEnd({ results: [{ testPath: resolve(directory, 'a.test.ts'), status: 'pass', results: [{ status: 'pass' }] }] });
+        expect((await readCommitRuns(coverageFile))?.part, cycle).toBe(true);
+      }
+      await reporter.onExit();
+    },
+  );
 });
 
 interface Watching {

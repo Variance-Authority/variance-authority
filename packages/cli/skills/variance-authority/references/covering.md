@@ -18,7 +18,7 @@ names and asks the share nothing.
 
 When the checkout's own record holds part of a suite (its first run, and every
 run since, left test files out and said so, as a shard, a `--subjects` cut, a
-selection that skipped files, or a file filter under Vitest or Jest does), a file
+selection that skipped files, or a file filter under Vitest does), a file
 none of those runs loaded is answered from the
 mainline's record this machine holds, and the `record of` line says so. The test
 files the checkout ran, and those no longer on disk, are left out of that answer.

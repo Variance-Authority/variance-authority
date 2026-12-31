@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { digestString } from '@variance-authority/core/format';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
 import { landRun } from '@variance-authority/sense/landing';
 import { seedTestCoverage } from '@variance-authority/sense/mainline';
@@ -43,11 +44,14 @@ const ALONE = { id: 'test/other.test.ts > stands alone', file: 'test/other.test.
 
 /**
  * One run of `test/other.test.ts` alone, under `instrumentation`, entering `src/probed.ts` and nothing else: a
- * run that left `test/total.test.ts` out, and says so, unless `whole` says it was the whole suite.
+ * run that left `test/total.test.ts` out, and says so, unless `whole` says it was the whole suite. Its test file declares it reads `declares`.
  */
-async function ranOther(own: string, worktree: string, commit: string, instrumentation: string, whole?: 'whole') {
+async function ranOther(own: string, worktree: string, commit: string, instrumentation: string, whole?: 'whole', declares: readonly string[] = []) {
   const crossings = [{ test: 0, distance: 0 }];
-  await landRun(own, { ...ranAlone(commit, ALONE.file), instrumentation, ...(whole === undefined ? { part: true } : {}) }, worktree, {
+  const ran = ranAlone(commit, ALONE.file);
+  const preconditions = await Promise.all(declares.map(async (name) => ({ name, digest: digestString(await readFile(join(worktree, name), 'utf8')) })));
+  const tests = ran.tests.map((test) => ({ ...test, preconditions }));
+  await landRun(own, { ...ran, tests, instrumentation, ...(whole === undefined ? { part: true } : {}) }, worktree, {
     fresh: encodeAsSetExecutionIndex({
       tests: [ALONE],
       modules: [{ file: 'src/probed.ts', blocks: [{ kind: 'module', name: '', path: '', startLine: 1, endLine: 1, source: true, crossings }] }],
@@ -172,4 +176,15 @@ it('a file the first run did not load, edited here since the mainline ran it, is
   answered(answer, ['test/total.test.ts'], { mainline: first });
   // The mainline's snapshot maps the edited text onto the one it ran; the own record holds no text of the file to map it by.
   expect(answer).toMatchObject({ frame: 'mapped' });
+});
+
+it('a file the first run\'s test only declares it reads, which no run here loaded as a module, is the own record\'s to answer', async () => {
+  const { origin, first } = await gitPublished(home);
+  const { worktree, own } = await worktreeOf(origin);
+  expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
+  expect(await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'next-probes'))).toMatchObject({ value: { from: 'nothing' } });
+  await ranOther(own, worktree, first, 'next-probes', undefined, ['src/total.ts']);
+
+  const answer = await asked(worktree);
+  expect(answer).toMatchObject({ preconditionOf: [ALONE.file], source: { from: 'checkout' } });
 });

@@ -28,7 +28,7 @@ interface SelectingContext {
   readonly argv?: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
   readonly say?: (line: string) => void;
-  /** Told when the selection leaves a file of the suite out of the run, so the record says it holds part of it. */
+  /** Told when a shard or the selection leaves files of the suite out of the run, so the record says it holds part of it. */
   readonly leftFilesOut?: () => void;
 }
 
@@ -50,6 +50,8 @@ export function selectionPlugins(
 ) {
   const { argv = process.argv, env = process.env, say = (line: string) => process.stderr.write(`${line}\n`), leftFilesOut } = context;
   const sharded = shardArgument(argv) !== undefined;
+  // Before any return below: a shard with no selection leaves the other shards' files out too.
+  if (sharded) leftFilesOut?.();
   const request = { root, from: configRoot, sharded: () => sharded, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   // Rstest shares one selection across project planning hooks, so no hook supplies the run’s full collection.
   const asked = askedSelection(options.selection, () => coverageFile, request, env);
