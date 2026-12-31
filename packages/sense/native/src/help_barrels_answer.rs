@@ -207,30 +207,14 @@ fn through(checkout: &Checkout, file: &str, barrel: &str) -> Vec<String> {
     lines
 }
 
-/// What an `export *` of `barrel` passes on, each name beside what holds it. The barrels of its package it stars are
-/// read through for the names alone: `barrel` resolves each, so its own export wins and a name two stars disagree on
-/// is not passed. A star of any other module stays one.
+/// The barrel's own export lines, which stand for an `export *` of it: each name beside what holds it, and each star
+/// with the module it names. No star is opened, so one that names another barrel says that barrel.
 fn starred<'a>(checkout: &'a Checkout, barrel: &'a str, importer: &str) -> Vec<(&'a str, String)> {
-    let home = checkout.owners.owner(barrel);
-    let (mut names, mut stars) = (Vec::new(), Vec::new());
-    let (mut named, mut outside) = (HashSet::new(), HashSet::new());
-    let (mut seen, mut left) = (HashSet::from([barrel]), vec![barrel]);
-    while let Some(file) = left.pop() {
-        let Some(parsed) = Parsed::of(checkout.layers, file) else { continue };
-        for one in parsed.handed_on() {
-            match (one.exported, one.target) {
-                (Some("default"), _) => {}
-                (Some(name), _) => if named.insert(name) { names.extend(held(checkout, barrel, name, importer).map(|target| (name, target))) },
-                (None, Some(to)) if checkout.barrels.contains(to) && checkout.owners.owner(to) == home => if seen.insert(to) { left.push(to) },
-                (None, _) => {
-                    let target = module(checkout, barrel, file, &one);
-                    if outside.insert(target.clone()) { stars.push(("*", target)) }
-                }
-            }
-        }
-    }
-    names.extend(stars);
-    names
+    let Some(parsed) = Parsed::of(checkout.layers, barrel) else { return Vec::new() };
+    parsed.handed_on().iter().filter_map(|one| match one.exported {
+        Some(name) => held(checkout, barrel, name, importer).map(|target| (name, target)),
+        None => Some(("*", module(checkout, barrel, barrel, one))),
+    }).collect()
 }
 
 const UNKNOWN: &str = "cannot be told from the source";

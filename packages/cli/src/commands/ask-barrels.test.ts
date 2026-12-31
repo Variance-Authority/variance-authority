@@ -100,7 +100,7 @@ describe('barrels no entry publishes', () => {
     ]);
   });
 
-  it('names what an `export *` passes on as the barrel it names resolves it: its own export before a star, and no name two stars disagree on', async () => {
+  it('answers an `export *` of a barrel with that barrel\'s own lines, a star it writes of another barrel among them', async () => {
     const said = await barrels({
       'packages/lib/src/one.ts': 'export const x = 1;\nexport const both = 1;\n',
       'packages/lib/src/two.ts': 'export const x = 2;\nexport const both = 2;\n',
@@ -110,6 +110,8 @@ describe('barrels no entry publishes', () => {
       'packages/lib/src/pass.ts': "export * from './outer/index.js';\nexport const own = 1;\n",
     }, '--from', 'packages/lib/src/outer');
     expect(said.split('\n').filter((line) => line.includes('pass.ts'))).toEqual([
+      '  packages/lib/src/pass.ts:1  * → packages/lib/src/first/index.ts, passed on by `export *`',
+      '  packages/lib/src/pass.ts:1  * → packages/lib/src/second/index.ts, passed on by `export *`',
       '  packages/lib/src/pass.ts:1  x → packages/lib/src/two.ts, passed on by `export *`',
     ]);
   });
