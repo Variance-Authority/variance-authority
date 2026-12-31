@@ -5,6 +5,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { relationsOfFiles } from '@variance-authority/core/relate';
 import { scanRelations } from '../test-support/scan.js';
 import { loadUses, type LoadUse, type LoadUses } from './load-uses.js';
 
@@ -27,7 +28,7 @@ describe('what a recorded run used as its modules loaded', () => {
       [resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(fixture, 'vitest.config.ts')],
       { cwd: fixture, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: snapshot, VARIANCE_AUTHORITY_CACHE: directory } },
     );
-    const relations = await scanRelations({ root: repository, dirs: [relative(repository, fixture)] });
+    const relations = relationsOfFiles(await scanRelations({ root: repository, dirs: [relative(repository, fixture)] }));
     ask = (scope) => loadUses(repository, { records: [{ snapshot }], harness: [at('src/setup.ts')], relations, ...(scope === undefined ? {} : { scope }) });
     loads = ask();
   });
