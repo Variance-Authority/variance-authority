@@ -236,8 +236,7 @@ export interface Collector {
   /**
    * `costs` is what the run timed for each story, first collection to
    * decision, by subject id; the execution record carries it as each story's
-   * duration. `run.part` says the run left subjects of the suite out, and the
-   * record says it holds part of the suite.
+   * duration.
    */
-  close(costs?: ReadonlyMap<string, number>, run?: { readonly part?: true }): Promise<void>;
+  close(costs?: ReadonlyMap<string, number>): Promise<void>;
 }

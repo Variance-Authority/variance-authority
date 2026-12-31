@@ -39,8 +39,6 @@ interface World {
   closed: boolean;
   /** What the run handed `close`: its time for each subject. */
   costs?: ReadonlyMap<string, number>;
-  /** What the run handed `close` of itself. */
-  ran?: { readonly part?: true };
 }
 
 /** A collector whose `openWorker` opens a world that records what it collected. */
@@ -63,10 +61,9 @@ function workingCollector(plan: Plan, options: { readonly lanes?: boolean } = {}
         inFlight -= 1;
         return { ok: true, document: documentFor(subject.subject.id) };
       },
-      async close(costs, ran) {
+      async close(costs) {
         world.closed = true;
         if (costs !== undefined) world.costs = costs;
-        if (ran !== undefined) world.ran = ran;
       },
       ...(options.lanes === false
         ? {}
@@ -423,17 +420,6 @@ describe('--shard', () => {
     const ids = (list: readonly string[]) => [...list].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     expect(ids(merged.observations.map((o) => o.subject))).toEqual(ids(plan.subjects.map((s) => s.subject.id)));
     expect(merged.notObserved).toEqual([]);
-  });
-
-  it.each<[string, { shard?: { index: number; total: number }; subjects?: string }, { part?: true }]>([
-    ['a shard', { shard: { index: 2, total: 2 } }, { part: true }],
-    ['a `--subjects` cut', { subjects: 'fixture:f0-*' }, { part: true }],
-    ['the whole suite', {}, {}],
-  ])('tells the collector it closes whether the run left subjects out, under %s', async (_, options, ran) => {
-    const { collector, worlds } = workingCollector(planOf(4, 1), { lanes: false });
-    await runWith(configOf(), collector, storeAnswering(null), options);
-
-    expect(worlds[0]!.ran).toEqual(ran);
   });
 
   it('writes its part of the suite index for the merge, and an unsharded run writes none', async () => {

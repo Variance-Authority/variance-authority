@@ -105,7 +105,7 @@ export function contextFor(context: ObserveContext, lane: Lane): ObserveContext 
     collect: async (planned) => worker.collect(planned),
     ...(worker.callSites !== undefined ? { callSites: worker.callSites } : {}),
     ...(isolated.collectAlone !== undefined ? { collectAlone: isolated.collectAlone.bind(isolated) } : {}),
-    close: async (costs, run) => worker.close(costs, run),
+    close: async (costs) => worker.close(costs),
   };
   return { ...context, deps: { ...context.deps, collector } };
 }

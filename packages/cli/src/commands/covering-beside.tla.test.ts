@@ -92,6 +92,8 @@ async function ranHere(origin: string, first: string, question: Question): Promi
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
   const worktree = join(home, 'feature');
   await git(primary, 'worktree', 'add', '--quiet', '--detach', worktree);
+  await git(worktree, 'config', 'user.email', 'fixture@example.test');
+  await git(worktree, 'config', 'user.name', 'Fixture');
   await git(worktree, 'rm', '--quiet', FILES.deleted);
   await git(worktree, 'commit', '--quiet', '-m', 'drop a test');
   const head = (await git(worktree, 'rev-parse', 'HEAD')).trim();

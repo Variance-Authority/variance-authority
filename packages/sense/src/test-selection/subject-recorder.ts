@@ -103,10 +103,9 @@ export interface SubjectRecorder {
    *
    * `costs` is the run's own time for each subject, by subject id. It is
    * recorded as the subject's duration, on its row and on its case, rather
-   * than timed a second time here. `run.part` says the run left subjects of
-   * the suite out, and the record says it holds part of the suite.
+   * than timed a second time here.
    */
-  readonly close: (costs?: ReadonlyMap<string, number>, run?: { readonly part?: true }) => Promise<void>;
+  readonly close: (costs?: ReadonlyMap<string, number>) => Promise<void>;
 }
 
 /** How the surface names itself in what it says on stderr. */
@@ -197,19 +196,19 @@ export function createSubjectRecorder(
       }
     },
 
-    close: async (costs, run) => {
+    close: async (costs) => {
       if (stories !== undefined) for (const { subject, stopped } of told.values()) (await stories).write(subject, stopped);
       told.clear();
       try {
         await journeys?.settled();
-        await contribute(costs, run?.part);
+        await contribute(costs);
       } finally {
         await journeys?.close();
       }
     },
   };
 
-  async function contribute(costs: ReadonlyMap<string, number> | undefined, part: true | undefined): Promise<void> {
+  async function contribute(costs: ReadonlyMap<string, number> | undefined): Promise<void> {
     // With every subject refused, silence says nothing about the build: the
     // application may never have been reached, and each refusal is reported.
     if (!seen && !finished && (journeys?.reports.length ?? 0) === 0) return;
@@ -258,7 +257,6 @@ export function createSubjectRecorder(
         ...(options.mode === undefined ? {} : { mode: options.mode }),
         ...(options.preconditions === undefined ? {} : { preconditions: options.preconditions }),
         ...(options.commit === undefined ? {} : { commit: options.commit }),
-        ...(part === undefined ? {} : { part }),
         // A subject is rendered in a page; the server behind it starts what it starts out of sight.
         started: new Map(subjects.map((subject) => [subject.owner, 'unwatchable' as const])),
         ...(cases.length === 0

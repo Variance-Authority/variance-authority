@@ -100,6 +100,8 @@ export interface RecordExecutionOptions {
   /**
    * The run left test files of the suite out, as the runner knew it: a shard or
    * a selection that skipped files. A name filter leaves no file out. Absent where the runner does not know (`CommitRuns.part`).
+   * A story or page run never says it: its rows name subjects and its cases the
+   * files that declare them, so `covering` could not tell which the run answered.
    */
   readonly part?: true;
   /**

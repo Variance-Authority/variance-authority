@@ -67,7 +67,7 @@ export interface StoryRecorder {
    * on its case, rather than timed a second time here. A story the run did not
    * time is recorded without one.
    */
-  readonly close: (costs?: ReadonlyMap<string, number>, run?: { readonly part?: true }) => Promise<void>;
+  readonly close: (costs?: ReadonlyMap<string, number>) => Promise<void>;
 }
 
 export async function createStoryRecorder(

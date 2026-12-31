@@ -329,16 +329,7 @@ export interface Collector {
    * that same time rather than timing the subject again. A subject the run did
    * not time is not in it.
    */
-  close(costs?: ReadonlyMap<string, number>, run?: ClosedRun): Promise<void>;
-}
-
-/** What the run tells a collector as it closes it. */
-export interface ClosedRun {
-  /**
-   * The run left subjects of the suite out — a shard, a `--subjects` cut, a
-   * `--since` skip — so an execution record says it holds part of the suite.
-   */
-  readonly part?: true;
+  close(costs?: ReadonlyMap<string, number>): Promise<void>;
 }
 
 /**
@@ -351,7 +342,7 @@ export interface ClosedRun {
  */
 export function closingOnce(collector: Collector): Collector {
   let closing: Promise<void> | undefined;
-  return { ...collector, close: (costs, run) => (closing ??= collector.close(costs, run)) };
+  return { ...collector, close: (costs) => (closing ??= collector.close(costs)) };
 }
 
 /** What the collector module's default export is called with. */
