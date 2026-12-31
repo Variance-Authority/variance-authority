@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { daemonCaughtUp, daemonPlaces, daemonRuns, inIndexTurn, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { takenTree } from './daemon-tree.fixture.js';
+import { deleteFolder } from './deleted-folder.fixture.js';
 
 const manifest = new URL('../../package.json', import.meta.url);
 const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance: string } };
@@ -197,7 +198,7 @@ it('a question sees an edit in a folder replaced by another of its name', () => 
 
 it('keeps on after its cache is deleted, and answers from the index somebody makes next', async () => {
   const index = sourceIndexPath(root);
-  rmSync(dirname(index), { recursive: true, force: true });
+  await deleteFolder(dirname(index));
   write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
   // The daemon makes no folder that somebody deleted, and keeps the one an index makes.
   expect(variance(native, ['index']).status).toBe(0);
