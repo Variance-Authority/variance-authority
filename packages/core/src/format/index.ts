@@ -31,7 +31,8 @@ export { JSDOM_PROFILE, CHROMIUM_PROFILE, profileById, tierOfProfile } from './p
 
 export { assetUrl, pageOrigin, withoutOrigin } from './origin.js';
 
-export { arrivalRefusal } from './arrival.js';
+export type { ArrivalFinding, ArrivalReading, ArrivalWait } from './arrival.js';
+export { arrivalReason, arrivalRefusal, awaitArrival, DEFAULT_ARRIVAL_TIMEOUT_MS } from './arrival.js';
 
 export { navigationNote } from './navigation.js';
 
