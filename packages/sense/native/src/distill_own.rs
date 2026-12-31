@@ -28,6 +28,7 @@ use crate::distill_read::{Paths, Record};
 use crate::graph_dominators::Dominators;
 use crate::journey_graph::JourneyGraph;
 use crate::package_owners::NO_OWNER;
+use crate::source_query::SourceTree;
 
 const FILE: u8 = 0;
 const NONE: u32 = u32::MAX;
@@ -44,6 +45,14 @@ pub struct DistillGraph {
     pub lazy: Vec<u32>,
     /// The re-export edge, which decides a barrel.
     pub reexports: u32,
+}
+
+/// How an edge loads what it lands on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Load {
+    Import,
+    Reexport,
+    Lazy,
 }
 
 /// The file graph by path id: what each file imports on load and lazily, and whether it is a barrel.
@@ -75,34 +84,53 @@ impl FileGraph {
                 ids[node] = paths.intern(&names[node]);
             }
         }
-        let size = paths.len();
-        let mut imports = vec![(0, 0); size];
-        let mut lazy = vec![(0, 0); size];
-        let mut republishes = vec![false; size];
-        let mut targets = Vec::new();
+        let load = |kind: u32| match kind {
+            _ if input.loading.contains(&kind) => Some(if kind == input.reexports { Load::Reexport } else { Load::Import }),
+            _ if input.lazy.contains(&kind) => Some(Load::Lazy),
+            _ => None,
+        };
+        Ok(FileGraph::over(&ids, paths.len(), |node| {
+            (offset[node] as usize..offset[node + 1] as usize).filter_map(move |at| Some((target[at] as usize, load(kind[at] as u32)?)))
+        }))
+    }
+
+    /// The graph a source tree the addon holds draws, so none crosses to ask it.
+    pub fn of_tree(tree: &SourceTree, paths: &mut Paths) -> FileGraph {
+        let ids: Vec<u32> = tree.files().map(|file| paths.intern(file)).collect();
+        FileGraph::over(&ids, paths.len(), |node| {
+            tree.targets(node).filter_map(|(to, kind)| {
+                Some((to, match kind {
+                    "imports" | "asset" => Load::Import,
+                    "reexports" => Load::Reexport,
+                    "dynamic" => Load::Lazy,
+                    _ => return None,
+                }))
+            })
+        })
+    }
+
+    /// `ids` is each node's path id, `NONE` for one that is no file; `edges` is what a node loads.
+    fn over<E: Iterator<Item = (usize, Load)>>(ids: &[u32], size: usize, edges: impl Fn(usize) -> E) -> FileGraph {
+        let mut graph = FileGraph { imports: vec![(0, 0); size], lazy: vec![(0, 0); size], targets: Vec::new(), republishes: vec![false; size] };
         let mut held = Vec::new();
-        for node in 0..nodes {
-            let id = ids[node];
-            if id == NONE {
-                continue;
-            }
-            let edges = offset[node] as usize..offset[node + 1] as usize;
-            let files = || edges.clone().filter(|at| kinds[target[*at] as usize] == FILE);
-            let start = targets.len() as u32;
+        for (node, id) in ids.iter().enumerate().filter(|(_, id)| **id != NONE) {
+            let start = graph.targets.len() as u32;
             let mut barrel = None;
-            for at in files().filter(|at| input.loading.contains(&(kind[*at] as u32))) {
-                targets.push(ids[target[at] as usize]);
-                barrel = Some(barrel.unwrap_or(true) && kind[at] as u32 == input.reexports);
+            for (to, load) in edges(node).filter(|(to, _)| ids[*to] != NONE).map(|(to, load)| (ids[to], load)) {
+                if load == Load::Lazy {
+                    held.push(to);
+                } else {
+                    graph.targets.push(to);
+                    barrel = Some(barrel.unwrap_or(true) && load == Load::Reexport);
+                }
             }
-            imports[id as usize] = (start, targets.len() as u32);
-            republishes[id as usize] = barrel == Some(true);
-            held.clear();
-            held.extend(files().filter(|at| input.lazy.contains(&(kind[*at] as u32))).map(|at| ids[target[at] as usize]));
-            let start = targets.len() as u32;
-            targets.extend_from_slice(&held);
-            lazy[id as usize] = (start, targets.len() as u32);
+            let loaded = graph.targets.len() as u32;
+            graph.targets.append(&mut held);
+            graph.imports[*id as usize] = (start, loaded);
+            graph.lazy[*id as usize] = (loaded, graph.targets.len() as u32);
+            graph.republishes[*id as usize] = barrel == Some(true);
         }
-        Ok(FileGraph { imports, lazy, targets, republishes })
+        graph
     }
 
     fn span(&self, spans: &[(u32, u32)], file: u32) -> &[u32] {

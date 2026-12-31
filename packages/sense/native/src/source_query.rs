@@ -37,6 +37,8 @@ mod scope;
 mod packages;
 #[path = "source_query_index.rs"]
 mod index;
+#[path = "source_query_loads.rs"]
+mod loads;
 
 #[path = "source_query_scopes.rs"]
 mod scopes;

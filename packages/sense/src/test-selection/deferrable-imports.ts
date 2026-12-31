@@ -12,6 +12,7 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
+import type { SourceTree } from '../source-tree.js';
 import { readDistillRecords } from './distill-native.js';
 import { importReferences, type FileReferences } from './references.js';
 import { unreadFiles } from './region-effects.js';
@@ -44,7 +45,9 @@ export interface DeferrableImports {
 export interface DeferrableAsk {
   /** Coverage records, each with its case index. */
   readonly records: readonly Uint8Array[];
-  /** The import graph of the checkout. */
+  /** The checkout's source tree, which sizes the imports. */
+  readonly tree: SourceTree;
+  /** The import graph of the checkout, which says what file each name in a text is taken from. */
   readonly relations: Relations;
   /** Only the imports of these files are named. Absent: every file's that is not a test file. */
   readonly scope?: ReadonlySet<string>;
@@ -56,8 +59,8 @@ export interface DeferrableAsk {
 const PAGE = 64;
 
 /** The largest imports of the records' modules that only the top level of their file uses. */
-export function deferrableImports(root: string, { records, relations, scope, limit }: DeferrableAsk): DeferrableImports {
-  const brings = readDistillRecords(records).brings(relations);
+export function deferrableImports(root: string, { records, tree, relations, scope, limit }: DeferrableAsk): DeferrableImports {
+  const brings = readDistillRecords(records).brings(tree);
   const imports: DeferrableImport[] = [];
   const unread = new Map<string, string>();
   const read = new Map<string, FileReferences | undefined>();
