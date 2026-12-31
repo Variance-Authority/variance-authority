@@ -40,9 +40,6 @@ next, so the design can be read apart from what the diff made of it:
    path or cache key a line spells in place that a second place must spell the
    same way, and ask which function already builds it: an expression with no name
    is not on the list above. List each
-   set of kinds the diff spells, as a constant, an option or the arms of a match,
-   and each column of a record it decodes, and ask who else sorts those kinds the
-   same way or decodes that column, in the other language too. List each
    message the diff words as well, and ask which other front end prints it, the
    native binary or the TypeScript command: words both of them build from one
    record are a second implementation, and the side that knows the fact returns

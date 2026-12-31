@@ -75,7 +75,7 @@ export async function selectJourneyFile(
 }
 
 /** The file graph as the addon's walks read it. */
-export function flatten(relations: Relations): NativeJourneyGraph {
+function flatten(relations: Relations): NativeJourneyGraph {
   return {
     names: relations.names,
     kinds: relations.kinds,

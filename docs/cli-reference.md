@@ -1971,7 +1971,7 @@ imports only the top level uses: 2 in 1 file
   src/routes.tsx -> src/chart.tsx     550    2           Chart 9
   src/routes.tsx -> src/editor.tsx    200    2           Editor 10
   a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function
-  not counted: code that another static import loads too, and installed packages; code a setup file loads too is counted; an import that adds no code by itself has no row
+  not counted: code that another static import loads too, installed packages, and what a test file imports itself; code a setup file loads too is counted; an import that adds no code by itself has no row
 ```
 
 `export const Wrapped = memo(Chart)`, a route table that names a page,
@@ -1979,7 +1979,7 @@ imports only the top level uses: 2 in 1 file
 uses at the top level. `<Chart />` inside a component is not, and an import that
 any function uses too is not listed, a function the file calls at once included.
 An import that a file exports again is not listed, and neither is
-`import './setup'`.
+`import './setup'` or an import that a test file writes.
 
 An import is listed only when it adds code by itself. When two static imports load
 the same module, making one of them lazy still loads it, so neither is charged for
