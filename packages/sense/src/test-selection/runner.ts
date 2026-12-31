@@ -43,19 +43,13 @@ import realm from './collector-realm.cjs';
 import collectors from './collectors.cjs';
 import { evaluatedCut } from './cut-map.js';
 import journalFormat from './journal-format.cjs';
-import { recordFileFor } from './record-location.js';
 import { defaultInclude, insideRoot, mayTake } from './instrumented-modules.js';
-import { repositoryRoot } from './repository-root.js';
-import { reportedDuration } from './reported-time.js';
-import { finishedCase } from './case-durations.js';
-import { foldRun } from './selection-fold.js';
 import startedCommand from './started-command.cjs';
 import startedWatch from './started-watch.cjs';
 import storyRuns from './story-run.cjs';
-import { newRun, prepareStoryRun } from './selection-run.js';
+import { openRecording, RECORDING_VARIABLE, type Carried } from './recording-open.js';
 
-/** The environment variable that names the open recording to every process of the run. */
-export const RECORDING_VARIABLE = 'VARIANCE_AUTHORITY_RECORDING';
+export { RECORDING_VARIABLE } from './recording-open.js';
 
 export interface RecordingOptions {
   /** Any directory inside the checkout being recorded; the current directory when absent. */
@@ -128,17 +122,6 @@ export interface Recording {
   finish(files: readonly FinishedTestFile[]): Promise<void>;
 }
 
-/** What every process of the run reads from {@link RECORDING_VARIABLE}. */
-interface Carried {
-  readonly root: string;
-  readonly runDirectory: string;
-  readonly caseDirectory: string;
-  readonly mode: InstrumentMode;
-  readonly continuations: boolean;
-  readonly cadence: boolean;
-  /** Where each case's story goes, when the run asked for stories. */
-  readonly story?: string;
-}
 
 /**
  * Open a recording, in the process that starts the run and before it starts
@@ -148,57 +131,7 @@ interface Carried {
  * call records into it, and clears it again in `finish`.
  */
 export function startRecording(options: RecordingOptions = {}): Recording {
-  const root = repositoryRoot(resolve(options.root ?? '.'));
-  const coverageFile = recordFileFor(root, process.cwd(), options);
-  const mode = options.mode ?? 'presence';
-  const run = newRun(coverageFile, root, mode);
-  prepareStoryRun(run);
-  const { story } = run;
-  for (const file of options.preconditions ?? []) run.preconditions.add(resolve(file));
-  const carried: Carried = {
-    root,
-    runDirectory: run.runDirectory,
-    caseDirectory: run.caseDirectory,
-    mode,
-    continuations: options.continuations === true,
-    // Under `loads` no region is probed for a line of a test to have reached first.
-    cadence: options.cadence !== false && probesRegions(mode),
-    ...(story === undefined ? {} : { story }),
-  };
-  const value = JSON.stringify(carried);
-  process.env[RECORDING_VARIABLE] = value;
-
-  const fold = foldRun(run, {
-    coverageFile,
-    shims: [],
-    derive: true,
-    unreached:
-      'No module reported to this run: check that registerRecording() or ' +
-      'instrumentModule() runs in every process that loads product source, and that those ' +
-      `processes inherit ${RECORDING_VARIABLE}.`,
-  });
-  return {
-    env: { [RECORDING_VARIABLE]: value },
-    async finish(files) {
-      try {
-        await fold(files.map((file) => ({
-          filepath: resolve(file.file),
-          complete: file.complete,
-          ...reportedDuration(file.duration),
-          ...(file.cases === undefined ? {} : {
-            cases: file.cases.map((test) => finishedCase(
-              typeof test.name === 'string' ? test.name : test.name.join(' > '),
-              undefined,
-              test.duration,
-              test.limit,
-            )),
-          }),
-        })));
-      } finally {
-        if (process.env[RECORDING_VARIABLE] === value) delete process.env[RECORDING_VARIABLE];
-      }
-    },
-  };
+  return openRecording(options, false);
 }
 
 /** The recording this process takes part in, when one is open. */

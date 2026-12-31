@@ -44,6 +44,12 @@ export function selectionReporter(
   // A rerun starts as `onWatcherRerun` in every major and as `onTestRunStart`
   // from Vitest 3, both after the last run's end was awaited: the fold reopens
   // there, and the rerun's end folds the files the rerun ran.
+  const reopen = (startedAt: number): void => {
+    reopenRun(run, startedAt);
+    // Vitest makes a sequencer after this, which says again whether the cycle leaves files out: one cycle's filter is
+    // not the next one's. Rstest says it once, before its first cycle, so clearing it is this seam's and not `reopenRun`'s.
+    run.part = false;
+  };
   return {
     onInit: (context: RunnerContext) => {
       runner = context;
@@ -53,8 +59,8 @@ export function selectionReporter(
     },
     // Both fire before a worker reads a file of the cycle; the first cycle
     // keeps the start the run was made at, before the configuration loaded.
-    onWatcherRerun: () => reopenRun(run, Date.now()),
-    onTestRunStart: () => reopenRun(run, run.settled ? Date.now() : run.startedAt),
+    onWatcherRerun: () => reopen(Date.now()),
+    onTestRunStart: () => reopen(run.settled ? Date.now() : run.startedAt),
     onFinished: async (files: readonly RunnerTask[]) => {
       // The end is announced through both hooks; the first to arrive writes.
       if (!run.settled) await writeCarriedStories(story, files.flatMap((file) => namedTasks(file).map(({ task, name }) => ({

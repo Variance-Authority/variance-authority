@@ -42,12 +42,16 @@ export interface SequencerContext {
     readonly root?: string;
     readonly watch?: boolean;
     readonly shard?: unknown;
+    readonly related?: readonly string[] | string;
+    readonly changed?: boolean | string;
     readonly sequence?: { readonly shuffle?: unknown; seed?: number };
     /** Read by Vitest 3 and 4 when the run ends; set here when the selection leaves the run nothing. */
     passWithNoTests?: boolean;
   };
   readonly cache?: ResultCache;
   readonly state?: { readonly getPaths?: () => readonly string[] };
+  /** The file filters the command line named, as Vitest keeps them. */
+  readonly filenamePattern?: readonly string[];
   /** Vitest's logger, which {@link seedInBanner} marks once its banner names the seed. */
   readonly logger?: object;
   /** The command line as Vitest 3 and 4 parsed it, before it was merged over the configuration file. */
@@ -105,6 +109,12 @@ export interface SelectingOptions {
    */
   readonly sharded?: (asked: boolean) => void;
   /**
+   * Told when the run leaves test files of the suite out other than by
+   * `--shard`: file filters on the command line, `--related` or `--changed`,
+   * or a selection that dropped a file it was handed.
+   */
+  readonly leftFilesOut?: () => void;
+  /**
    * Handed the cases the selection skips in the files it kept, keyed by the
    * absolute path the run knows each by, when it skips any. It may be handed
    * them more than once in a run — `shard` and `sort` each keep files — so it
@@ -146,6 +156,12 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
     /** Has the selection dropped any file handed to this sequencer, through `shard` or `sort`. */
     #dropped = false;
 
+    /** The selection dropped a file handed to it, which leaves test files of the suite out. */
+    #drop(): void {
+      this.#dropped = true;
+      options.leftFilesOut?.();
+    }
+
     /**
      * What Vitest does for its own `RandomSequencer` only: a seed when none was
      * given, on the config its workers are handed. Asked by the banner, which
@@ -172,6 +188,7 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
     constructor(ctx: SequencerContext) {
       this.#ctx = ctx;
       options.sharded?.(shardAsked(ctx.config.shard) !== undefined);
+      if (filtersFiles(ctx)) options.leftFilesOut?.();
       const seed = Selecting[SEED](ctx);
       const banner = (ctx.logger as { [BANNER]?: true } | undefined)?.[BANNER] === true;
       if (seed === undefined || banner || seeded) return;
@@ -192,7 +209,7 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
       told = true;
       const keeping = new Set(kept);
       const mine = part.take.map((at) => across[at]!).filter((file) => keeping.has(file));
-      if (mine.length === 0 && kept.length > 0) this.#dropped = true;
+      if (mine.length === 0 && kept.length > 0) this.#drop();
       return mine;
     }
 
@@ -256,13 +273,22 @@ export function selectingSequencer(own: SequencerClass | undefined, options: Sel
       }
       const selection = await asked;
       const runs = [...kept(selection, files, (file) => name(moduleOf(file)))];
-      if (runs.length < files.length) this.#dropped = true;
+      if (runs.length < files.length) this.#drop();
       const cut = cutOf(selection, runs.map(moduleOf), options.root);
       if (cut.size > 0) options.cut?.(cut);
       return runs;
     }
   }
   return Selecting;
+}
+
+/**
+ * Whether the run's command line narrowed its test files: file filters, which
+ * Vitest keeps as `filenamePattern`, and `--related` or `--changed`.
+ */
+function filtersFiles(ctx: SequencerContext): boolean {
+  const { related, changed } = ctx.config;
+  return (ctx.filenamePattern?.length ?? 0) > 0 || (related?.length ?? 0) > 0 || (changed !== undefined && changed !== false);
 }
 
 /**

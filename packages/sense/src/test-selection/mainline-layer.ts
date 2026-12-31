@@ -23,7 +23,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { native } from '../addon.js';
 import { cacheRootFor, listWorktrees, primaryCacheRoot, primaryCheckout } from './cache-layers.js';
-import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
+import { commitRunsIn, seedRunsText } from './commit-runs-text.js';
 import { commitRunsFile } from './commit-runs-read.js';
 import type { CommitRuns } from './commit-runs.js';
 import { caseSectionsOf } from './case-record.js';
@@ -351,9 +351,9 @@ export function opensFetched(
   return commit !== undefined && held.commit === commit ? held : undefined;
 }
 
-/** `held` as the seed of a checkout that has not run: its runs are none of this checkout's, and landed when they landed. */
+/** `held` as the seed of a checkout that has not run ({@link seedRunsText}): its runs landed when they landed. */
 function seeded(held: CommitRuns): Uint8Array {
-  return Buffer.from(commitRunsText({ ...held, runs: 0 }));
+  return Buffer.from(seedRunsText(held));
 }
 
 /** `bytes` at `file`, replaced whole so no reader meets a half-written one, or `file` gone when there are none. */

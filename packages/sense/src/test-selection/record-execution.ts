@@ -98,6 +98,13 @@ export interface RecordExecutionOptions {
   /** The projects the run left out of a file, by the file; its row lands incomplete while the record may hold it in one (`left-out.ts`). */
   readonly leftOut?: ReadonlyMap<string, readonly string[]>;
   /**
+   * The run left test files of the suite out, as the runner knew it: a shard or
+   * a selection that skipped files. A name filter leaves no file out. Absent where the runner does not know (`CommitRuns.part`).
+   * A story or page run never says it: its rows name subjects and its cases the
+   * files that declare them, so `covering` could not tell which the run answered.
+   */
+  readonly part?: true;
+  /**
    * Which declared checks the run's cases entered, and the scope it ran in
    * (`checks-record.ts`). It replaces the record's whole; absent, the record
    * keeps none, because a run that declared no check names none missing.
@@ -278,6 +285,7 @@ export async function recordExecution(
     version: 3,
     instrumentation,
     ...(commit === undefined ? {} : { commit }),
+    ...(options.part === undefined ? {} : { part: options.part }),
     tests,
     modules: rows
       .map(([id, module]) =>
