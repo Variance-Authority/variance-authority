@@ -1925,10 +1925,12 @@ an `if` is marked too. The test files are then those that ran the code around it
 
 Not listed:
 
+- what a recorded test file does at its own top level;
 - calls to globals and to Node's own modules;
 - a function passed by name to another call;
 - `new this()` and `this.make()` in a static part of a class;
-- a call through a name that is reassigned, chosen by a condition or bound by a loop.
+- a call through a name that is reassigned, chosen by a condition or bound by a loop;
+- what a module loads with a `createRequire` made for another file.
 
 What only a setup file loaded is a second list, told apart by the source index
 `variance index` writes; when no index holds a setup file there is one list, and

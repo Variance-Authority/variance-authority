@@ -241,7 +241,8 @@ these.
   `yarn test:loop` ends with is the lead while it is written, and the
   Alignment reviewer looks for that. Both checks read TypeScript only, so before
   Rust hashes, formats or compares something, or asks what a piece of syntax
-  is, `ask search` for who already does.
+  or a block of a cut is, `ask search` the question, not a helper's name, for
+  who already answers it.
 - **One decision.** Where two consumers act on one piece of evidence, ask who
   decides what it changes. Sharing the predicate is not enough: two callers
   that each choose what to drop on it are two implementations of the rule.

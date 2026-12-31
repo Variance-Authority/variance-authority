@@ -95,9 +95,8 @@ export function regionEffects(root: string, asked: ReadonlyMap<string, RecordOfR
 export function regionGuards(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly FunctionGuards[] | { readonly unread: string }> {
   const read = native()?.regionGuards;
   if (read === undefined) throw new Error(`reading a function's guards requires the Sense native addon: ${whyAbsent('regionGuards')}`);
-  const answers = new Map(readEach(root, asked, read));
-  for (const [file] of asked) if (MODULE_EXTENSIONS.includes(extname(file)) && !answers.has(file)) answers.set(file, { unread: UNHELD });
-  return answers;
+  const modules = new Map([...asked].filter(([file]) => MODULE_EXTENSIONS.includes(extname(file))));
+  return everyFile(modules, readEach(root, modules, read));
 }
 
 /** What the comments of `text` leave out, or undefined when no comment of it asks for that. */

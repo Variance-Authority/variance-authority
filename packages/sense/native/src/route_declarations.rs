@@ -254,6 +254,11 @@ pub(crate) fn declared_at<'e, 'a>(semantic: &'e Semantic<'a>, symbol: SymbolId) 
         },
         AstKind::ImportDefaultSpecifier(_) => "default",
         AstKind::ImportNamespaceSpecifier(_) => "*",
+        // `import x = require('y')` binds the whole module, as `* as x` does.
+        AstKind::TSImportEqualsDeclaration(it) => {
+            let TSModuleReference::ExternalModuleReference(module) = &it.module_reference else { return None };
+            return Some(Bound::Import { specifier: module.expression.value.as_str()?, name: "*" });
+        }
         AstKind::VariableDeclarator(_) => return Some(constant_of(semantic, symbol).map_or(Bound::Variable, Bound::Constant)),
         kind @ (AstKind::Function(_) | AstKind::Class(_)) => return Some(Bound::Declared(kind)),
         _ => return None,

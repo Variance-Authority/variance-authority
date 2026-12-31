@@ -139,3 +139,17 @@ fn what_a_loop_may_end_before_it_reaches_says_it_may_not_have_run() {
         ["2 call a.init", "2 call a.test", "2 call? a.update", "3 call? b.test", "4 call a.first", "5 call? a.left", "5 call b.right", "6 call? a.left", "6 call b.right"]
     );
 }
+
+#[test]
+fn a_require_made_for_another_file_names_no_module_of_this_one() {
+    let source = "import { createRequire } from 'node:module';\nconst load = createRequire('/other/file.js');\nconst { a } = load('./a.js');\na();\nload('./b.js').go();\n";
+    assert_eq!(sites(source), ["2 call createRequire <node:module>"]);
+}
+
+#[test]
+fn a_use_after_an_early_return_is_answered_under_the_code_after_it() {
+    let source = "import { on, go } from './w.js';\n(() => { if (on) return; go(); })();\n";
+    let found = sites_of(source, "f.ts").expect("it parses");
+    let go = found.iter().find(|it| it.name == "go").expect("the call is written");
+    assert_eq!((go.regions.len(), go.conditional), (2, false), "{go:?}");
+}

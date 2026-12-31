@@ -29,9 +29,10 @@ use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::SymbolId;
-use variance_sense_instrument::native::{in_chain, symbol_of, Block, Kind, LeftOut};
+use variance_sense_instrument::native::{in_chain, symbol_of, LeftOut};
 
-use crate::block_owner::innermost_block;
+use crate::block_owner::{around, innermost_block};
+use crate::field_visits::visits_of_fields;
 use crate::loads::{constant, Requires};
 use crate::module_shape::Lines;
 use crate::passed_over::visits_of_what_may_be_passed_over;
@@ -86,14 +87,6 @@ pub(crate) fn sites_of(source: &str, file: &str) -> Option<Vec<LoadSite>> {
     })
 }
 
-/// `region` and each region around it, up to its function or the module.
-fn around(blocks: &[Block], region: u32) -> impl Iterator<Item = u32> + '_ {
-    std::iter::successors(Some(region), |&at| match blocks[at as usize].kind {
-        Kind::Function => None,
-        _ => blocks[at as usize].owner,
-    })
-}
-
 struct Found {
     at: u32,
     name: String,
@@ -123,12 +116,6 @@ struct Loading<'s, 'a> {
 }
 
 impl Loading<'_, '_> {
-    /// The specifier of the module `call` loads.
-    fn required<'e>(&self, call: &'e CallExpression) -> Option<&'e str> {
-        self.requires.load(&call.callee)?;
-        constant(call.arguments.first()?.as_expression()?)
-    }
-
     /// The name `expression` writes, as far as it is one: `a.b.c`, and `a` of `a[key]`.
     fn written(&self, expression: &Expression) -> Option<String> {
         match expression.get_inner_expression() {
@@ -139,7 +126,7 @@ impl Loading<'_, '_> {
             },
             Expression::ComputedMemberExpression(it) => self.written(&it.object),
             Expression::PrivateFieldExpression(it) => self.written(&it.object),
-            Expression::CallExpression(it) => self.required(it).map(|specifier| format!("require('{specifier}')")),
+            Expression::CallExpression(it) => self.requires.specifier(it).map(|specifier| format!("require('{specifier}')")),
             Expression::AwaitExpression(it) => self.written(&it.argument),
             Expression::ImportExpression(it) => constant(&it.source).map(|specifier| format!("import('{specifier}')")),
             _ => None,
@@ -158,10 +145,8 @@ impl Loading<'_, '_> {
     fn origin(&self, expression: &Expression, seen: &mut Vec<SymbolId>) -> Option<Origin> {
         match expression.get_inner_expression() {
             Expression::Identifier(it) => self.bound(symbol_of(self.semantic.scoping(), it)?, seen),
-            Expression::CallExpression(it) => match self.required(it) {
-                Some(from) => Some(Origin::Imported(from.to_owned())),
-                None => self.origin(&it.callee, seen),
-            },
+            Expression::CallExpression(it) if self.requires.load(&it.callee).is_some() => self.requires.specifier(it).map(|from| Origin::Imported(from.to_owned())),
+            Expression::CallExpression(it) => self.origin(&it.callee, seen),
             Expression::ImportExpression(it) => constant(&it.source).map(|from| Origin::Imported(from.to_owned())),
             Expression::NewExpression(it) => self.origin(&it.callee, seen),
             Expression::AwaitExpression(it) => self.origin(&it.argument, seen),
@@ -185,13 +170,7 @@ impl Loading<'_, '_> {
                 AstKind::VariableDeclarator(it) if !self.semantic.scoping().symbol_is_mutated(symbol) => self.origin(it.init.as_ref()?, seen),
                 _ => None,
             },
-            None => match self.semantic.symbol_declaration(symbol).kind() {
-                AstKind::TSImportEqualsDeclaration(it) => match &it.module_reference {
-                    TSModuleReference::ExternalModuleReference(it) => it.expression.value.as_str().map(|from| Origin::Imported(from.to_owned())),
-                    _ => None,
-                },
-                _ => None,
-            },
+            None => None,
         }
     }
 
@@ -236,8 +215,8 @@ impl Loading<'_, '_> {
         self.handing = handing;
     }
 
-    /// A function's own code: it waits for a call unless one is at hand.
-    fn body(&mut self, walk: impl FnOnce(&mut Self)) {
+    /// What runs when it is called: it waits unless a call is at hand.
+    fn inside(&mut self, _start: u32, walk: impl FnOnce(&mut Self)) {
         let (deferred, handing, conditional) = (self.deferred, self.handing, self.conditional);
         self.deferred = deferred || !handing;
         // Its own region says whether it was called.
@@ -249,11 +228,11 @@ impl Loading<'_, '_> {
 
 impl<'a> Visit<'a> for Loading<'_, 'a> {
     fn visit_function(&mut self, it: &Function<'a>, flags: ScopeFlags) {
-        self.body(|this| walk::walk_function(this, it, flags));
+        self.inside(it.span.start, |this| walk::walk_function(this, it, flags));
     }
 
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
-        self.body(|this| walk::walk_arrow_function_expression(this, it));
+        self.inside(it.span.start, |this| walk::walk_arrow_function_expression(this, it));
     }
 
     fn visit_class(&mut self, it: &Class<'a>) {
@@ -275,17 +254,7 @@ impl<'a> Visit<'a> for Loading<'_, 'a> {
         walk::walk_decorator(self, it);
     }
 
-    fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
-        self.visit_decorators(&it.decorators);
-        self.visit_property_key(&it.key);
-        self.field(it.r#static, it.value.as_ref());
-    }
-
-    fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
-        self.visit_decorators(&it.decorators);
-        self.visit_property_key(&it.key);
-        self.field(it.r#static, it.value.as_ref());
-    }
+    visits_of_fields!();
 
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
         let conditional = self.conditional;
@@ -394,17 +363,6 @@ impl<'a> Visit<'a> for Loading<'_, 'a> {
         let handing = std::mem::replace(&mut self.handing, true);
         self.visit_template_literal(&it.quasi);
         self.handing = handing;
-    }
-}
-
-impl<'a> Loading<'_, 'a> {
-    /// A field's value: a static one is made with the class, an instance's with each instance.
-    fn field(&mut self, made_with_class: bool, value: Option<&Expression<'a>>) {
-        let Some(value) = value else { return };
-        let deferred = self.deferred;
-        self.deferred = deferred || !made_with_class;
-        self.visit_expression(value);
-        self.deferred = deferred;
     }
 }
 
