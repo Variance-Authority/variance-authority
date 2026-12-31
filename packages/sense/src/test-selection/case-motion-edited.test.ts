@@ -54,6 +54,20 @@ describe('whether the change edited the function a moved region sits in', () => 
     expect(edits(nested([0]), nested([]), one(8))).toEqual([['function', 'total', true], ['function', 'total/sum', false]]);
   });
 
+  it.each<[string, number, number, number, readonly (boolean | undefined)[]]>([
+    ['the first line of a callback', 3, 5, 3, [undefined, true]],
+    ['the last line of a callback', 3, 5, 5, [undefined, true]],
+    ['a callback of one line', 3, 3, 3, [undefined, true]],
+    ['a line inside a callback', 3, 5, 4, [false, true]],
+  ])('does not say whether the function around it was edited, when the only changed line is %s', (_edit, start, end, line, expected) => {
+    const nested = (tests: readonly number[]) =>
+      index([{ ...block('total', 1, tests), endLine: 9 }, { ...block('total/map.arg0', start, tests), endLine: end }]);
+    const { regions } = caseMotion(nested([0]), nested([]), { diff: new Map([['src/total.ts', [{ oldStart: line, oldCount: 1, newStart: line, newCount: 1 }]]]) });
+
+    expect(regions.map((region) => region.edited)).toEqual(expected);
+    expect(regions.map((region) => 'edited' in region)).toEqual(expected.map((edited) => edited !== undefined));
+  });
+
   it('marks a branch by its whole function, and the top level by the lines no function holds', () => {
     const around = (tests: readonly number[]) => [
       { ...block('', 1, tests, 'module'), endLine: 20 },

@@ -1170,6 +1170,13 @@ Against base/coverage.bin at 3f9e21c07a44: 1 lost, 1 hidden, 2 gained.
 src/checkout/total.test.ts now enters formatTotal in src/checkout/format.ts (2 regions), and no longer enters applyDiscount in src/checkout/total.ts (1 region).
 ```
 
+With `--format json`, each region that moved carries `edited`: whether the diff
+touches the function it sits in. A region that lost its cases with
+`edited: false` lost them to a change elsewhere, such as a caller that stopped
+calling it. A changed line that opens or closes a nested function, such as
+`xs.map((x) => {`, counts as an edit of the nested one. The function around it
+then carries no `edited`, because the line may be its edit too.
+
 A region is matched across the two through git's diff from the base's commit to
 your working tree: the diff carries each region at the base to the lines it
 stands on now, so a function your change moved down the file is still the same

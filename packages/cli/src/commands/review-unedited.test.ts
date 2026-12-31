@@ -73,7 +73,7 @@ describe('regions that lost cases, said as edited by the change or not', () => {
     ['an untouched function of an edited file', { tree: `${BEFORE}\nexport function round(price: number): number {\n  return Math.round(price);\n}\n` }, 'did not edit'],
     ['a function whose last line is removed', { base: { text: ARROW, last: 4 }, tree: CUT, lines }, 'edited'],
     ['a function whose last line is removed beside an edited line', { base: { text: ARROW, last: 4 }, tree: CUT.replace('other = 1', 'other = 2'), lines }, 'edited'],
-    ['only a comment inside a function', { base: { text: NOTED, last: 4 }, tree: NOTED.replace('Ten', 'A tenth'), lines: { applyDiscount: [1, 4], round: [5, 5] } }, 'did not edit'],
+    ['only a comment inside a function', { base: { text: NOTED, last: 4 }, tree: NOTED.replace('Ten', 'A tenth'), lines: { applyDiscount: [1, 4], round: [5, 5] } }, 'edited'],
   ])('reads from the diff and the record whether the change edited %s', async (_name, options, sort) => {
     const { root, first, against } = await changed({ ...options, stopped: true });
     const review = async (format: string): Promise<string> => {

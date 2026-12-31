@@ -30,7 +30,6 @@ import { OperatorError } from '../exit.js';
 import { ownRecord, recordedSuite } from './suite-record.js';
 import type { ParsedReview } from '../review-args.js';
 import { motionAgainst, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
-import { codeEdits } from './review-edited.js';
 import { recordedExecutionFile } from './execution-input.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
 import { askedOnce, installDiff, type DiffPoint, type InstallDiff } from './installed.js';
@@ -402,7 +401,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
     }),
     ...(beyond === undefined ? {} : { beyond }),
     ...(packages === undefined ? {} : { packages }),
-    ...(motion === undefined ? {} : { motion: codeEdits(motion, readings) }),
+    ...(motion === undefined ? {} : { motion }),
     ...(gap === undefined ? {} : { probes: probesNote(gap) }),
     ...(unread === undefined ? {} : { runsUnread: runsUnreadNote(unread, against !== undefined) }),
     ...(notUpdated === undefined ? {} : { notUpdated: notUpdatedNote(notUpdated) }),
