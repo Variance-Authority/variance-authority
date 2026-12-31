@@ -219,12 +219,13 @@ which then says which question would have seen the test.
    though a baseline records debt. The old way is now deleted. The author asks
    it of each second constructor of one structure, and the `alignment` agent of
    each baseline entry a body cites. #3389.
-36. **When a change narrows a shared reader for one caller, what does every other
-   caller do with a missing row?** `importReferences` was made to follow a name
-   by scope in the native function it reads, and the callers were listed from
-   the TypeScript side alone. Test selection calls the same function from Rust,
-   and there an extra use costs a test run while a missing one can cost a
-   failure, which is why ADR 0072 keeps it on names. Selection now asks by name,
-   as before. The author asks it of each filter added below a published function,
-   with its Rust callers listed too, and the `alignment` agent of each body that
-   says who a change does not reach. #3389.
+36. **When a shared reader is corrected for one caller, was every other caller
+   run on the corrected answer before one was left on the old one?**
+   `importReferences` was made to follow a name by scope in the native function
+   it reads, and the callers were listed from the TypeScript side alone. Test
+   selection calls the same function from Rust. Told so, the author gave
+   selection the old reading beside the new, with a reason and no run. Joined,
+   no selection test failed: the old reading only ran tests that a parameter's
+   name had picked. The author lists the Rust callers of each native function a
+   change alters and runs their tests on it, and the `alignment` agent asks for
+   the failing case behind each caller kept apart. #3389.

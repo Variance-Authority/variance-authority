@@ -1,4 +1,4 @@
-use super::{module_references, references_by_name, used_within};
+use super::{module_references, used_within};
 
 fn within(text: &str, wrote: u32) -> Vec<[u32; 2]> {
     let mut found = used_within("a.ts", text, |line| line == wrote).unwrap();
@@ -26,14 +26,6 @@ fn takes_no_import_where_the_scope_binds_its_name() {
     let found = module_references("a.ts".to_string(), text.to_string()).unwrap().references;
     let found: Vec<(u32, &str, bool)> = found.iter().map(|it| (it.line, it.name.as_str(), it.load)).collect();
     assert_eq!(found, [(3, "two", true), (3, "one", true), (6, "one", false)]);
-}
-
-#[test]
-fn takes_an_import_by_its_name_alone_for_selection() {
-    let text = "import { one } from './one';\nexport const a = ({ one }) => one;\n";
-    let lines = |found: Option<super::ModuleReferences>| found.unwrap().references.iter().map(|it| it.line).collect::<Vec<_>>();
-    assert_eq!(lines(references_by_name("a.ts", text)), [2]);
-    assert!(lines(module_references("a.ts".to_string(), text.to_string())).is_empty());
 }
 
 #[test]

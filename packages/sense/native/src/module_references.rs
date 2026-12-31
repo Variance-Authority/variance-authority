@@ -9,7 +9,7 @@
 //! runs when the file loads.
 //!
 //! A name is followed by scope, so a parameter named like an import is not a
-//! reference to it. Selection alone asks by name, `references_by_name`.
+//! reference to it.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -21,7 +21,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::module_shape::Lines;
 
-use super::{reading_of, Import, Reading, Reexport};
+use super::{reading_of, Import, Reexport};
 
 /// One reference to an imported binding.
 #[napi(object)]
@@ -72,8 +72,9 @@ fn bound_within(program: &Program) -> HashSet<u32> {
     }).collect()
 }
 
-/// `bound` holds the places whose name is not the module's own.
-fn references_in(reading: &Reading, bound: &HashSet<u32>) -> ModuleReferences {
+fn references_in(program: &Program, text: &str) -> ModuleReferences {
+    let reading = reading_of(program, &Lines::new(text));
+    let bound = bound_within(program);
     let value = |local: &str| reading.imports.iter().find(|it| it.local == local);
     let mut references = BTreeSet::new();
     for read in reading.reads.iter().filter(|read| !bound.contains(&read.start)) {
@@ -108,14 +109,7 @@ fn references_in(reading: &Reading, bound: &HashSet<u32>) -> ModuleReferences {
 pub fn module_references(file: String, text: String) -> Option<ModuleReferences> {
     let allocator = oxc_allocator::Allocator::default();
     let program = crate::module_shape::parse(&allocator, &file, &text, true)?;
-    Some(references_in(&reading_of(&program, &Lines::new(&text)), &bound_within(&program)))
-}
-
-/// The same with no scope read, for selection: a parameter named like an import counts, which selects more, never less.
-pub(crate) fn references_by_name(file: &str, text: &str) -> Option<ModuleReferences> {
-    let allocator = oxc_allocator::Allocator::default();
-    let program = crate::module_shape::parse(&allocator, file, text, true)?;
-    Some(references_in(&reading_of(&program, &Lines::new(text)), &HashSet::new()))
+    Some(references_in(&program, &text))
 }
 
 /// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use
