@@ -7,7 +7,8 @@
 \* If wrong: a pull request that moves a package leaves out a check that reads the package, and
 \*   the check fails on `main`.
 \* Leaves out: a file outside the repository; an install changed by hand, or by a patch or a
-\*   setting that the lockfile does not hold; and a base that never ran the command.
+\*   setting that the lockfile does not hold; an install outside the repository, such as Yarn
+\*   Plug'n'Play's; a nearer lockfile that the change adds; and a base that never ran the command.
 \* Held by: `landJob` in `packages/sense/src/test-selection/job-record.ts` and `selectSuite` in
 \*   `packages/cli/src/commands/select-command.ts`, through `job-inputs.tla.integration.test.ts` beside it.
 EXTENDS Sequences, TLC, Json
@@ -17,6 +18,7 @@ EXTENDS Sequences, TLC, Json
 \*   `root-lockfile`: every install is answered for by the lockfile at the root.
 \*   `beside-only`: an install is answered for only by a lockfile beside it, so one that the
 \*     root's lockfile wrote into a workspace is dropped.
+\*   `first-lockfile`: of two lockfiles in one folder, only the first by name answers.
 \*   `every-lockfile`: every lockfile in the repository answers for every install.
 \*   `run-unlocked`: where Git tracks no lockfile, the command runs whatever changed.
 CONSTANT Policy
@@ -25,11 +27,14 @@ VARIABLE state
 \* `installed` is which install the command read a file of. "root" is `node_modules` at the root.
 \* "workspace" is `app/node_modules` where only the root has a lockfile, "own" is the same where
 \* `app` has one too, and "two" is the root's and that one. "by the command" is the root's, made
-\* by the command itself before it read it. "unlocked" is the root's where Git tracks no lockfile.
+\* by the command itself before it read it. "two managers" is the root's with a second lockfile
+\* beside the first: which one wrote it is not known. "unlocked" is the root's where Git tracks no lockfile.
 \* `changed` is the one file that differs from the commit of the record.
 Worlds == {world \in [installed : {"none", "root", "workspace", "own", "two", "by the command",
-                                   "unlocked"},
-                      changed : {"nothing it read", "source", "root lockfile", "app lockfile"}] :
+                                   "two managers", "unlocked"},
+                      changed : {"nothing it read", "source", "root lockfile",
+                                 "second root lockfile", "app lockfile"}] :
+             /\ world.changed = "second root lockfile" => world.installed = "two managers"
              /\ world.installed = "workspace" => world.changed # "app lockfile"
              /\ world.installed = "unlocked" => world.changed \in {"nothing it read", "source"}}
 
@@ -41,6 +46,7 @@ Ask == /\ state.phase = "new"
 \* opens the lockfile itself, so no policy loses that one.
 Beside(installed) ==
   CASE installed \in {"root", "by the command"} -> {"root lockfile"}
+    [] installed = "two managers" -> {"root lockfile", "second root lockfile"}
     [] installed = "own" -> {"app lockfile"}
     [] installed = "two" -> {"root lockfile", "app lockfile"}
     [] OTHER -> {}
@@ -50,7 +56,8 @@ Held(installed) ==
     [] Policy = "untracked-is-no-input" -> {}
     [] Policy = "root-lockfile" -> {"root lockfile"}
     [] Policy = "beside-only" -> Beside(installed)
-    [] Policy = "every-lockfile" -> {"root lockfile", "app lockfile"}
+    [] Policy = "first-lockfile" /\ installed = "two managers" -> {"root lockfile"}
+    [] Policy = "every-lockfile" -> {"root lockfile", "second root lockfile", "app lockfile"}
     [] installed = "workspace" -> {"root lockfile"}
     [] OTHER -> Beside(installed)
 
@@ -69,7 +76,8 @@ Untouched(world) ==
   CASE world.changed = "nothing it read" -> TRUE
     [] world.changed = "source" -> FALSE
     [] world.changed = "root lockfile" -> world.installed \in {"none", "own"}
-    [] world.changed = "app lockfile" -> world.installed \in {"none", "root", "by the command"}
+    [] world.changed = "second root lockfile" -> FALSE
+    [] world.changed = "app lockfile" -> world.installed \in {"none", "root", "two managers", "by the command"}
 Stands == [subject |-> "command", scope |-> "this tree", question |-> "answered by",
            outcome |-> "the record"]
 Unanswered == <<"command", "this tree", "answered by">>

@@ -38,11 +38,14 @@ Linux, where `strace` runs; on a Mac, record in a Linux container.
 `variance select` selects the job when a file it read changed. A file it only
 wrote is its output, and a change to it says nothing about its inputs.
 
-An installed package is not in git, so its lockfile stands for it. A job that
-read a file under `node_modules` runs when the nearest lockfile changes, from
-the folder that holds that `node_modules` up, even if the job never opened the
-lockfile. Where git tracks no lockfile, a new version of a package does not run
-the job.
+A package installed in `node_modules` is not in git, so its lockfile stands for
+it. A job that read a file under `node_modules` runs when the nearest lockfile
+changes, from the folder that holds that `node_modules` up, even if the job never
+opened the lockfile. Two lockfiles in that folder both count. Where git tracks no
+lockfile, a new version of a package does not run the job. An install kept outside
+the repository, such as Yarn Plug'n'Play's or a store that `node_modules` links to,
+has no such rule: name its lockfile under the suite's
+[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared).
 
 ## Access errs towards running
 
@@ -129,7 +132,8 @@ variance view --suite e2e-server
 ```
 
 [`variance view`](view.md) prints the path of a page. Open it, and **Record**,
-then **Preconditions**, lists every tracked file the command read. No command
+then **Preconditions**, lists every tracked file the command read, and the lockfile
+of each install it read from. No command
 prints that list in the terminal, so in a CI log or for an agent, print it with a
 script, here `scripts/job-reads.mjs`. If it cannot
 import `@variance-authority/sense`, add that package as a dev dependency:

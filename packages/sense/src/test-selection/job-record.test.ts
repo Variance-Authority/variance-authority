@@ -73,6 +73,16 @@ describe('landing a job', () => {
       expect(await inputs('lib/node_modules/vue/index.js')).toContain('yarn.lock');
     });
 
+    it.each(['bun.lock', 'bun.lockb'])('states %s, which nothing here parses', async (lockfile) => {
+      const beside = new Map([['yarn.lock', 'blob-root'], [`app/${lockfile}`, 'blob-bun']]);
+      expect(await inputs('app/node_modules/vue/index.js', { tracked: beside })).toEqual([`app/${lockfile}`]);
+    });
+
+    it('states every lockfile in the nearest folder that has one, and none above it', async () => {
+      const beside = new Map([['yarn.lock', 'blob-root'], ['app/package-lock.json', 'blob-lock'], ['app/npm-shrinkwrap.json', 'blob-wrap']]);
+      expect(await inputs('app/web/node_modules/vue/index.js', { tracked: beside })).toEqual(['app/npm-shrinkwrap.json', 'app/package-lock.json']);
+    });
+
     it('asks by the install, where a package holds packages of its own', async () => {
       expect(await inputs('node_modules/vue/node_modules/dep/index.js')).toEqual(['yarn.lock']);
     });

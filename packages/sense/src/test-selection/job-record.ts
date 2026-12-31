@@ -22,7 +22,7 @@
  */
 
 import { access, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { INSTRUMENTATION_ID } from '../instrument/identity.js';
 import { commitRunsAfter, recordedSnapshot, writeCommitRuns } from './commit-runs.js';
@@ -31,7 +31,7 @@ import { decodeTestCoverage } from './format.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
 import { insideRoot, projectPath } from './instrumented-modules.js';
 import type { JobTrace } from './job-trace.js';
-import { LOCKFILES } from '../lock/read.js';
+import { LOCKFILE_NAMES, lockfilesNear } from '../lock/read.js';
 import { testCoverageFile } from './record-location.js';
 import { writeCoverageBytes } from './record-bytes.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
@@ -64,19 +64,22 @@ function withinRepository(path: string, root: string): string | undefined {
 }
 
 /**
- * The lockfile that decides what `name` holds, when `name` is an installed file:
- * the nearest tracked one, from the folder of the install up. A package's own
- * `node_modules` belongs to the install around it, so the outermost one is asked.
+ * The lockfiles that decide what `name` holds, when `name` is an installed file:
+ * the tracked ones of the nearest folder that has any, from the folder of the
+ * install up. Two in one folder both stand, since nothing says which manager
+ * installed. A package's own `node_modules` belongs to the install around it, so
+ * the outermost one is asked.
  */
-function lockfileOf(name: string, tracked: ReadonlyMap<string, string>): string | undefined {
+function lockfilesOf(name: string, tracked: ReadonlyMap<string, string>): readonly string[] {
   const folders = name.split('/');
   const install = folders.indexOf('node_modules');
-  for (let depth = install; depth >= 0; depth -= 1) {
-    const above = folders.slice(0, depth);
-    const found = LOCKFILES.map((lockfile) => [...above, lockfile].join('/')).find((path) => tracked.has(path));
-    if (found !== undefined) return found;
+  const found: string[] = [];
+  if (install === -1) return found;
+  for (const lockfile of lockfilesNear(folders.slice(0, install).join('/') || '.', LOCKFILE_NAMES)) {
+    if (found.length > 0 && dirname(lockfile) !== dirname(found[0]!)) break;
+    if (tracked.has(lockfile)) found.push(lockfile);
   }
-  return undefined;
+  return found;
 }
 
 /** Where the writes of the job recorded at `coverageFile` are kept. */
@@ -130,11 +133,12 @@ async function land(file: string, step: JobStep): Promise<void> {
   for (const path of trace.reads) {
     const read = withinRepository(path, root);
     if (read === undefined || made.has(read)) continue;
-    const name = tracked.has(read) ? read : lockfileOf(read, tracked);
-    const blob = name === undefined ? undefined : tracked.get(name);
-    if (name === undefined || blob === undefined || made.has(name)) continue;
-    inputs.set(name, blob);
-    if (edited.has(name)) whole = false;
+    for (const name of tracked.has(read) ? [read] : lockfilesOf(read, tracked)) {
+      const blob = tracked.get(name);
+      if (blob === undefined || made.has(name)) continue;
+      inputs.set(name, blob);
+      if (edited.has(name)) whole = false;
+    }
   }
   for (const name of await writesOf(step)) made.add(name);
 

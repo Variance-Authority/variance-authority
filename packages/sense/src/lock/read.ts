@@ -8,6 +8,7 @@
  * a broken file.
  */
 
+import { dirname, join } from 'node:path';
 import { native, nativeRefusal } from '../addon.js';
 import type { Lockfile } from './lockfile.js';
 
@@ -19,6 +20,21 @@ import type { Lockfile } from './lockfile.js';
  * it — the one whose own manager would refuse to ignore it.
  */
 export const LOCKFILES = ['pnpm-lock.yaml', 'yarn.lock', 'package-lock.json', 'npm-shrinkwrap.json'] as const;
+
+/** {@link LOCKFILES} and those no reader here parses: enough to say an install may have moved, not which package did. */
+export const LOCKFILE_NAMES: readonly string[] = [...LOCKFILES, 'bun.lock', 'bun.lockb'];
+
+/**
+ * Every path a lockfile could have at or above `folder`, in the order to look:
+ * the folder nearest `folder` first, and the order of `names` inside one.
+ * The caller takes the first that exists where it looks, on disk or in git.
+ */
+export function* lockfilesNear(folder: string, names: readonly string[] = LOCKFILES): Generator<string, void> {
+  for (let at = folder; ; at = dirname(at)) {
+    for (const name of names) yield join(at, name);
+    if (dirname(at) === at) return;
+  }
+}
 
 /**
  * Read one lockfile's text. Throws {@link Unreadable} with a sentence naming

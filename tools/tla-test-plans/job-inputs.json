@@ -17,7 +17,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/job-inputs.cases.json",
-        "count": 25
+        "count": 30
       }
     },
     {
@@ -38,6 +38,13 @@
       "name": "beside-only",
       "config": [
         "CONSTANT Policy = \"beside-only\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "first-lockfile",
+      "config": [
+        "CONSTANT Policy = \"first-lockfile\""
       ],
       "violates": "Grounded"
     },

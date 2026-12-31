@@ -38,6 +38,15 @@
   {
     "question": {
       "changed": "app lockfile",
+      "installed": "two managers"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "app lockfile",
       "installed": "two"
     },
     "answers": {
@@ -75,6 +84,15 @@
     "question": {
       "changed": "nothing it read",
       "installed": "root"
+    },
+    "answers": {
+      "run": false
+    }
+  },
+  {
+    "question": {
+      "changed": "nothing it read",
+      "installed": "two managers"
     },
     "answers": {
       "run": false
@@ -146,6 +164,15 @@
   {
     "question": {
       "changed": "root lockfile",
+      "installed": "two managers"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "root lockfile",
       "installed": "two"
     },
     "answers": {
@@ -156,6 +183,15 @@
     "question": {
       "changed": "root lockfile",
       "installed": "workspace"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "second root lockfile",
+      "installed": "two managers"
     },
     "answers": {
       "run": true
@@ -192,6 +228,15 @@
     "question": {
       "changed": "source",
       "installed": "root"
+    },
+    "answers": {
+      "run": true
+    }
+  },
+  {
+    "question": {
+      "changed": "source",
+      "installed": "two managers"
     },
     "answers": {
       "run": true

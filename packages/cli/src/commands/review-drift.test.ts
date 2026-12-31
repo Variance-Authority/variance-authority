@@ -93,6 +93,8 @@ describe('the drift a review reports', () => {
     const drift = reviewDrift(input({ relations, changed: ['tsconfig.json'], baseline: record('base', ['src/old/service.ts']), head: record('head', ['src/new/service.ts']) }));
     expect(drift).toEqual({ unchecked: expect.stringContaining('`tsconfig.json`') });
     expect(reviewDrift(input({ changed: ['yarn.lock', 'src/a.ts'] }))).toMatchObject({ compared: 1 });
+    // The install diff reads no Bun lockfile, so nothing else names what this one moved.
+    expect(reviewDrift(input({ changed: ['app/bun.lock', 'src/a.ts'] }))).toEqual({ unchecked: expect.stringContaining('`app/bun.lock`') });
   });
 
   it('is not checked when the checkout moved a file the walk reads after its runs, and compared when the runs ran it as it stands', () => {
