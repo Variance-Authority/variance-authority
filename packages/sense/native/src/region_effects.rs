@@ -40,9 +40,11 @@ use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
+use rustc_hash::FxHashMap;
 use variance_sense_instrument::native::{cut, dialect, symbol_of, Block, Kind, LeftOut, Utf16};
 use variance_sense_read::is_function;
 use crate::block_owner::innermost_function;
+use crate::journey::case_layer_landing::region_address;
 
 /// One function region of a module: whether it returns a value, and whether it
 /// writes module state or reads the clock, a random source or `fetch` directly.
@@ -152,13 +154,12 @@ fn effects(blocks: &[Block], program: &Program, semantic: &Semantic, at16: &dyn 
 
 /// Each block's address, `name\0path\0n`, by ordinal: the one the case index carries its region by.
 pub(crate) fn addresses(blocks: &[Block]) -> Vec<String> {
-    let mut nth: HashMap<(&str, &str), u32> = HashMap::new();
+    let mut seen = FxHashMap::default();
     blocks
         .iter()
         .map(|block| {
-            let nth = nth.entry((&block.name, &block.path)).or_insert(0);
-            *nth += 1;
-            format!("{}\0{}\0{}", block.name, block.path, nth)
+            let ((name, path), nth) = region_address(&block.name, &block.path, &mut seen);
+            format!("{name}\0{path}\0{nth}")
         })
         .collect()
 }

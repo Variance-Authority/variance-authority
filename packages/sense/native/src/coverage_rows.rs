@@ -20,7 +20,7 @@ use std::ops::Range;
 
 use rustc_hash::FxHashMap;
 
-use crate::journey::case_layer_landing::address_key;
+use crate::journey::case_layer_landing::{region_address, Address};
 use crate::journey_columns::{self, Decoded};
 use crate::case_shard::strings;
 use crate::crossing_sets::decode_set;
@@ -53,9 +53,6 @@ const COLUMNS: [&str; 16] = [
     "sets.blob",
     "sets.off",
 ];
-
-/// A region's name and structural path, and which of its module's regions of both it is, as [`address_key`] counts.
-pub(crate) type Address = ((String, String), u32);
 
 /// A record's coverage rows, decoded and checked against each other.
 pub(crate) struct CoverageRows {
@@ -239,7 +236,7 @@ impl CoverageRows {
         for module in rows {
             let mut seen = FxHashMap::default();
             for block in self.blocks(module)? {
-                let address = address_key((self.text(self.name[block])?.to_owned(), self.text(self.path[block])?.to_owned()), &mut seen);
+                let address = region_address(self.text(self.name[block])?, self.text(self.path[block])?, &mut seen);
                 let loaded = self.loaded_by(block)?;
                 if !loaded.is_empty() {
                     by.entry(address).or_default().extend(loaded);

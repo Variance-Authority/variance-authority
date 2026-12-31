@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rustc_hash::FxHashMap;
 
-use crate::journey::case_layer_landing::address_key;
-use crate::coverage_rows::{Address, CoverageRows};
+use crate::journey::case_layer_landing::{region_address, Address};
+use crate::coverage_rows::CoverageRows;
 use crate::covering_view::{Body, Case, Target, View};
 use crate::journey_journal::{FINISHED, STOPPED};
 use crate::journey_read::{laid, Journey, Region};
@@ -98,7 +98,7 @@ impl<'a> Cases<'a> {
         // A region's own loaded set names its loaders, `loadedIn` in `reverse.ts`; the module's stands in where it holds none.
         let mut seen = FxHashMap::default();
         for region in view.regions {
-            let address = address_key((view.journey.text(region.name)?.to_owned(), view.journey.text(region.path)?.to_owned()), &mut seen);
+            let address = region_address(view.journey.text(region.name)?, view.journey.text(region.path)?, &mut seen);
             if let Some(files) = recorded.regions.get(&address).filter(|_| region.loaded) {
                 if !files.is_empty() {
                     view.region_loaders.insert(region.at, self.rows_where(|file| files.contains(file)));
