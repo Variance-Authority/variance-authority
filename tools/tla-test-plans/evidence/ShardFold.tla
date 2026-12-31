@@ -112,5 +112,4 @@ Export ==
     question |-> [scenario |-> state.profile, inputs |-> Inputs(state.profile)],
     answers |-> [status |-> state.status, files |-> state.files, unchecked |-> state.unchecked, read |-> state.read]
   ]))
-\* Comment only: shows in CI which plans a change to this model runs.
 ====
