@@ -137,4 +137,118 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(imported).not.toContain('tests/a.rs');
     expect(named).toEqual(imported);
   });
+
+  /** Three tests that take `add` from the crate's root: by a `use`, a call and a macro argument. */
+  const ADDS = {
+    'tests/imported.rs': testing('let got = add(1);\n    assert_eq!(got, 2);', 'use tiny::add;\n\n'),
+    'tests/called.rs': testing('let got = tiny::add(1);\n    assert_eq!(got, 2);'),
+    'tests/argument.rs': testing('assert_eq!(tiny::add(1), 2);'),
+  };
+
+  it.each(['add::add', 'add::plus as add', 'add::*'])('keeps the tests that take `add` from a crate root with `mod add` and `pub use %s`', async (taken) => {
+    const files = {
+      ...CRATE,
+      ...ADDS,
+      'src/lib.rs': `mod add;\npub mod b;\npub use ${taken};\n`,
+      'src/add.rs': `pub fn ${taken.includes('plus') ? 'plus' : 'add'}(x: i32) -> i32 {\n    x + 1\n}\n`,
+    };
+
+    expect(await leftOutAfter(files, 'src/add.rs')).toEqual(['tests/b.rs']);
+    // The root's own line says what the name means, so an edit there reaches them too.
+    expect(await leftOutAfter(files, 'src/lib.rs')).toEqual(['tests/b.rs']);
+  });
+
+  it('keeps the tests that take a name from a crate root which re-exports it from another module than its namesake', async () => {
+    const files = {
+      ...CRATE,
+      ...ADDS,
+      'src/lib.rs': 'mod add;\npub mod b;\nmod front;\nmod sum;\npub use front::add;\n',
+      'src/add.rs': 'pub fn helper() {}\n',
+      'src/front.rs': 'pub use crate::sum::add;\n',
+      'src/sum.rs': 'pub fn add(x: i32) -> i32 {\n    x + 1\n}\n',
+    };
+
+    expect(await leftOutAfter(files, 'src/sum.rs')).toEqual(['tests/b.rs']);
+  });
+
+  const SUM = 'pub fn add(x: i32) -> i32 {\n    x + 1\n}\n';
+  const HELPER = 'pub fn helper() {}\n';
+
+  it.each([['super::*'], ['crate::*']])('keeps the tests that take a name from a module with `mod add` and `pub use %s`, whose parent has it from another file', async (star) => {
+    const left = await leftOutAfter({
+      ...CRATE,
+      'src/lib.rs': 'pub mod api;\npub mod b;\nmod sum;\npub use sum::add;\n',
+      'src/api.rs': `mod add;\npub use ${star};\n`,
+      'src/api/add.rs': HELPER,
+      'src/sum.rs': SUM,
+      'tests/called.rs': testing('let got = tiny::api::add(1);\n    assert_eq!(got, 2);'),
+      'tests/imported.rs': testing('let got = add(1);\n    assert_eq!(got, 2);', 'use tiny::api::add;\n\n'),
+    }, 'src/sum.rs');
+
+    expect(left).toEqual(['tests/b.rs']);
+  });
+
+  it('keeps the test that takes a name a crate re-exports whole from another crate of the workspace, beside a module of that name', async () => {
+    const left = await leftOutAfter({
+      'variance.config.json': CRATE['variance.config.json'],
+      'Cargo.toml': '[workspace]\nmembers = ["app", "kit"]\nresolver = "2"\n',
+      'kit/Cargo.toml': '[package]\nname = "kit"\nversion = "0.1.0"\nedition = "2021"\n',
+      'kit/src/lib.rs': SUM,
+      'app/Cargo.toml': '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nkit = { path = "../kit" }\n',
+      'app/src/lib.rs': 'mod add;\npub mod b;\npub use kit::*;\n',
+      'app/src/add.rs': HELPER,
+      'app/src/b.rs': CRATE['src/b.rs'],
+      'app/tests/add.rs': testing('let got = app::add(1);\n    assert_eq!(got, 2);'),
+      'app/tests/b.rs': testing('let got = app::b::b(1);\n    assert_eq!(got, 3);'),
+    }, 'kit/src/lib.rs');
+
+    expect(left).toEqual(['app/tests/b.rs']);
+  });
+
+  it('keeps the tests that take a function the crate root declares beside a module of its name', async () => {
+    const files = {
+      ...CRATE,
+      ...ADDS,
+      'src/lib.rs': `pub mod add;\npub mod b;\n${SUM}`,
+      'src/add.rs': HELPER,
+    };
+
+    expect(await leftOutAfter(files, 'src/lib.rs')).toEqual(['tests/b.rs']);
+    expect(await leftOutAfter(files, 'src/add.rs')).not.toContain('tests/imported.rs');
+  });
+
+  it.each([
+    ['tiny::api::b::b(1)', { 'src/lib.rs': 'pub mod api {\n    pub mod add;\n    pub mod b;\n}\n', 'src/api/add.rs': SUM, 'src/api/b.rs': CRATE['src/b.rs'] }, 'src/api/add.rs'],
+    ['tiny::add::helper()', { 'src/lib.rs': 'pub mod add;\npub mod b;\npub use add::add;\n', 'src/add.rs': `${SUM}${HELPER}` }, 'src/b.rs'],
+  ])('leaves out a test that only passes through a module, calling `%s`, when another module changes', async (call, files, edited) => {
+    const left = await leftOutAfter({ ...CRATE, ...files, 'tests/passing.rs': testing(`let _ = ${call};`) }, edited);
+
+    expect(left).toContain('tests/passing.rs');
+  });
+
+  it('keeps the tests that take a function a macro call makes, which a `pub use` names beside a module of its name', async () => {
+    const files = {
+      ...CRATE,
+      ...ADDS,
+      'src/lib.rs': 'mod add;\npub mod b;\nmod sum;\npub use sum::add;\n',
+      'src/add.rs': HELPER,
+      'src/sum.rs': `macro_rules! made {\n    ($name:ident) => {\n        ${SUM.replace('add', '$name').trimEnd()}\n    };\n}\nmade!(add);\n`,
+    };
+
+    expect(await leftOutAfter(files, 'src/sum.rs')).toEqual(['tests/b.rs']);
+  });
+
+  it.each([
+    ['tiny::b', 'mod a;\npub mod b;\npub use std::cmp::*;\n', 'src/b.rs'],
+    ['tiny::api::b', 'mod a;\npub mod b;\npub mod api {\n    pub mod b;\n}\n', 'src/api/b.rs'],
+  ])('leaves out a test that imports the module `%s` when another module of a root that shows no item of its name changes', async (path, lib, file) => {
+    const left = await leftOutAfter({
+      ...CRATE,
+      'src/lib.rs': lib,
+      [file]: CRATE['src/b.rs'],
+      'tests/module.rs': testing('let got = b::b(1);\n    assert_eq!(got, 3);', `use ${path};\n\n`),
+    }, 'src/a.rs');
+
+    expect(left).toEqual(['tests/b.rs', 'tests/module.rs']);
+  });
 });

@@ -190,13 +190,13 @@ impl<'a> World<'a> {
     /// Where `request`, written in a `language` file at `file`, lands.
     /// Every file it reaches, the first of them the request's target. A resolver
     /// that knows where it looked puts those paths in `tried`.
-    pub(crate) fn resolve(&self, language: Language, file: &str, written: &str, item: bool, tried: &mut Vec<String>) -> Vec<String> {
+    pub(crate) fn resolve(&self, language: Language, file: &str, written: &str, item: bool, prefix: bool, tried: &mut Vec<String>) -> Vec<String> {
         let (Some(request), Some(from)) = (crate::specifier::request_of(written), self.importer(file)) else {
             return Vec::new();
         };
         match language {
             Language::Python => crate::resolve_python::resolve(self, from, request),
-            Language::Rust => crate::resolve_rust::resolve(self, from, request, item),
+            Language::Rust => crate::resolve_rust::resolve(self, from, request, item, prefix),
             Language::Swift => crate::resolve_swift::resolve(self, from, request),
             Language::Java | Language::Kotlin => crate::resolve_jvm::resolve(self, from, request, item, tried),
             _ => Vec::new(),

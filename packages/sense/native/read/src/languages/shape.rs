@@ -69,6 +69,11 @@ pub struct Request {
     /// in `read.ts`.
     #[serde(skip_serializing_if = "is_false")]
     pub binds: bool,
+    /// An item that names what a longer path passes through, as `crate::map`
+    /// in `crate::map::reach()` does: a name before `::` is a module or a type,
+    /// never a function. `Request.prefix` in `read.ts`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub prefix: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -187,6 +192,7 @@ impl Requests {
             guessed,
             item: false,
             binds: false,
+            prefix: false,
         });
     }
 

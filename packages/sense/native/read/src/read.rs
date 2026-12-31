@@ -385,7 +385,7 @@ pub fn import_requests(record: &ModuleRecord, lines: &Lines, erased: impl Fn(u32
 }
 
 fn static_request(value: String, kind: Kind, bindings: Vec<Binding>, line: u32, republishes: bool) -> Request {
-    Request { value, kind, bindings, line, republishes, guessed: false, item: false, binds: false, glob: false }
+    Request { value, kind, bindings, line, republishes, guessed: false, item: false, binds: false, prefix: false, glob: false }
 }
 
 /// Whether a statement names its module by a specifier no text holds, which

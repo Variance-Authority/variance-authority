@@ -277,6 +277,7 @@ fn want(held: &mut Gathering, value: &str, local: &str, line: u32, item: bool, b
         guessed: true,
         item,
         binds,
+        prefix: false,
     });
 }
 

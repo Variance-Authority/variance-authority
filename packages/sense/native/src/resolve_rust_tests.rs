@@ -40,7 +40,7 @@ fn read(file: &str, source: &str) -> crate::read::Read {
 const LAID_OUT: [&str; 6] = ["Cargo.toml", "src/lib.rs", "src/read.rs", "src/order/mod.rs", "src/order/sort.rs", "other/place.rs"];
 
 fn landed(from: &str, request: &str) -> Vec<String> {
-    layout(&LAID_OUT, |world| resolve(world, from, request, false))
+    layout(&LAID_OUT, |world| resolve(world, from, request, false, false))
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn never_lands_on_the_file_that_asks() {
 fn lands_an_inline_modules_super_on_the_file_that_holds_the_module() {
     let read = read("src/foo.rs", "mod tests {\n    use super::*;\n    use super::helper;\n    use super::super::bar::Bar;\n}\n");
     let reached: Vec<String> = layout(&["Cargo.toml", "src/lib.rs", "src/foo.rs", "src/bar.rs"], |world| {
-        read.requests.iter().flat_map(|request| resolve(world, "src/foo.rs", &request.value, false)).collect()
+        read.requests.iter().flat_map(|request| resolve(world, "src/foo.rs", &request.value, false, false)).collect()
     });
     assert_eq!(reached, ["src/bar.rs"]);
 }
@@ -83,13 +83,13 @@ fn lands_a_path_attribute_inside_an_inline_module_under_that_modules_directory()
     let tree = ["Cargo.toml", "src/lib.rs", "src/a.rs", "src/a/b.rs", "src/a/b/inline/other.rs", "src/a/elsewhere.rs"];
     let requests = read("src/a/b.rs", source).requests;
     let reached: Vec<String> =
-        layout(&tree, |world| requests.iter().flat_map(|request| resolve(world, "src/a/b.rs", &request.value, false)).collect());
+        layout(&tree, |world| requests.iter().flat_map(|request| resolve(world, "src/a/b.rs", &request.value, false, false)).collect());
     assert_eq!(reached, ["src/a/elsewhere.rs", "src/a/b/inline/other.rs"]);
     // A `mod.rs` owns the directory it is in, so its inline modules sit there.
     let owned = ["Cargo.toml", "src/lib.rs", "src/a/mod.rs", "src/a/inline/other.rs", "src/a/elsewhere.rs"];
     let requests = read("src/a/mod.rs", source).requests;
     let reached: Vec<String> =
-        layout(&owned, |world| requests.iter().flat_map(|request| resolve(world, "src/a/mod.rs", &request.value, false)).collect());
+        layout(&owned, |world| requests.iter().flat_map(|request| resolve(world, "src/a/mod.rs", &request.value, false, false)).collect());
     assert_eq!(reached, ["src/a/elsewhere.rs", "src/a/inline/other.rs"]);
 }
 
@@ -97,7 +97,7 @@ fn lands_a_path_attribute_inside_an_inline_module_under_that_modules_directory()
 #[test]
 fn takes_as_a_files_top_level_items_none_its_inline_modules_declare() {
     let read = read("src/shapes.rs", "fn top() {}\nmod tests {\n    fn fixture() {}\n    mod deep {}\n}\n");
-    let items = super::top_level_items(&read.symbols, &std::collections::HashSet::new(), false);
+    let items = super::top_level_items(&read.symbols, &std::collections::HashSet::new(), Vec::new());
     assert_eq!(items.declared, ["top".to_owned()].into());
     assert_eq!(items.inline, ["tests".to_owned()].into());
 }
@@ -109,8 +109,9 @@ fn takes_a_spelled_path_as_a_path_relative_to_the_declaring_file() {
 
 #[test]
 fn lands_a_path_asked_for_as_an_item_only_where_one_segment_is_left_past_its_modules() {
-    let asked = |request: &str| layout(&LAID_OUT, |world| resolve(world, "src/lib.rs", request, true));
+    let asked = |request: &str| layout(&LAID_OUT, |world| resolve(world, "src/lib.rs", request, true, false));
     assert_eq!(asked("crate::order::sort::Sort"), ["src/order/sort.rs"]);
+    // `src/order/mod.rs` was not read, so nothing shows a `sort` beside the module.
     assert!(asked("crate::order::sort").is_empty());
     assert!(asked("crate::order::sort::Sort::new").is_empty());
 }
@@ -154,7 +155,7 @@ fn declared(from: &str, request: &str, item: bool) -> Vec<String> {
 fn declared_by(reader: fn(&str, &str) -> crate::read::Read, from: &str, request: &str, item: bool) -> Vec<String> {
     let mut files = DECLARED.to_vec();
     files.sort_by(|left, right| crate::order::code_unit(left.0, right.0));
-    written_by(reader, &files, |world| resolve(world, from, request, item))
+    written_by(reader, &files, |world| resolve(world, from, request, item, false))
 }
 
 #[cfg(feature = "grammars")]
@@ -177,12 +178,12 @@ fn climbs_out_of_an_inline_module_to_the_file_it_is_written_in() {
 
 #[cfg(feature = "grammars")]
 #[test]
-fn lands_an_item_of_an_inline_module_on_its_file_and_the_module_itself_on_nothing() {
+fn lands_an_item_of_an_inline_module_on_its_file_and_the_module_itself_where_its_file_has_an_item_of_that_name() {
     let asked = |request: &str| declared("src/lib.rs", request, true);
     assert_eq!(asked("crate::compact::inner::Thing"), ["src/compact.rs"]);
     assert!(asked("crate::compact::inner").is_empty());
     assert_eq!(asked("crate::shapes::inner::Thing"), ["src/shapes.rs"]);
-    assert!(asked("crate::shapes::inner").is_empty());
+    assert_eq!(asked("crate::shapes::inner"), ["src/shapes.rs"]);
     assert!(asked("crate::shapes::Missing").is_empty());
 }
 
@@ -235,7 +236,7 @@ fn lands_an_item_named_from_a_crate_of_the_tree_where_a_use_of_it_lands() {
 
 #[cfg(feature = "grammars")]
 fn lands_from_a_test(files: &[(&str, &str)], reader: fn(&str, &str) -> crate::read::Read) {
-    let asked = |request: &str, item: bool| written_by(reader, files, |world| resolve(world, "tests/run.rs", request, item));
+    let asked = |request: &str, item: bool| written_by(reader, files, |world| resolve(world, "tests/run.rs", request, item, false));
     assert_eq!(asked("tiny::a::a", true), ["src/a.rs"]);
     assert!(asked("tiny::a", true).is_empty());
     assert!(asked("tiny::a::missing", true).is_empty());
@@ -245,6 +246,84 @@ fn lands_from_a_test(files: &[(&str, &str)], reader: fn(&str, &str) -> crate::re
     }
     for outside in ["std::mem", "std::mem::take", "Vec::new"] {
         assert!(asked(outside, true).is_empty(), "{outside}");
+    }
+}
+
+/// A module and an item may share a name, so a path whose every segment is a
+/// module lands on the file holding the last one too, where that file has the item.
+#[cfg(feature = "grammars")]
+#[test]
+fn lands_a_path_whose_every_segment_is_a_module_on_the_file_that_has_an_item_of_its_last_name() {
+    let body = "pub fn add() {}\npub fn plus() {}\n";
+    let root = |line: &str| format!("mod add;\nmod lap;\nmod made;\nmod other;\nmod ring;\nmod round;\npub mod inline {{\n    pub mod add;\n    pub mod plus;\n    pub fn plus() {{}}\n    pub use add::add;\n}}\n{line}\n");
+    let cases = [
+        ("", false),
+        ("pub fn add() {}", true),
+        ("pub use other::plus;", false),
+        ("pub use other::*;", false),
+        ("pub use add::add;", true),
+        ("pub use add::*;", true),
+        ("pub use other::plus as add;", true),
+        ("pub use round::*;", false),
+        ("pub use ring::*;", true),
+        ("pub use elsewhere::add;", true),
+        // What a line names, it brings, whether or not its declaration is read;
+        // a star brings the name only when the reading finds it there.
+        ("pub use made::add;", true),
+        ("pub use made::*;", false),
+        ("pub use made::*;\npub use elsewhere::*;\npub use add::*;", true),
+        ("pub use elsewhere::*;", false),
+        ("pub use add;\npub use other::*;", true),
+    ];
+    for (line, has) in cases {
+        let root = root(line);
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"tiny\"\n"),
+            ("src/add.rs", body),
+            ("src/inline/add.rs", body),
+            ("src/inline/plus.rs", body),
+            // `lap` and `round` take each other whole, and neither has the name.
+            ("src/lap.rs", "pub use crate::round::*;\n"),
+            ("src/lib.rs", root.as_str()),
+            ("src/made.rs", "make!(add);\n"),
+            ("src/other.rs", "pub fn plus() {}\n"),
+            ("src/ring.rs", "pub use crate::lap::*;\npub use crate::add::*;\n"),
+            ("src/round.rs", "pub use crate::lap::*;\n"),
+            ("tests/run.rs", ""),
+        ];
+        for reader in [read, kept] {
+            let asked = |request: &str, item: bool, prefix: bool| written_by(reader, &files, |world| resolve(world, "tests/run.rs", request, item, prefix));
+            let holder: &[&str] = if has { &["src/lib.rs"] } else { &[] };
+            assert_eq!(asked("tiny::add", true, false), holder, "{line}");
+            // The first is the file a question about the name is answered from:
+            // the root only where it declares the item itself.
+            let mut both = [&["src/add.rs"], holder].concat();
+            if line == "pub fn add() {}" {
+                both.reverse();
+            }
+            assert_eq!(asked("tiny::add", false, false), both, "a use, {line}");
+            // `tiny::add` in `tiny::add::plus()` is the module, whatever the root has.
+            assert!(asked("tiny::add", true, true).is_empty(), "{line}");
+            // What an inline module has beside its modules is not read.
+            assert!(asked("tiny::inline::plus", true, false).is_empty(), "{line}");
+            assert!(asked("tiny::inline::add", true, false).is_empty(), "{line}");
+        }
+    }
+}
+
+/// A child reads what its parent's private `use` brings, and no export row says so.
+#[cfg(feature = "grammars")]
+#[test]
+fn lands_an_item_a_file_does_not_declare_on_it_only_where_the_file_re_exports_names() {
+    for (line, landed) in [("pub use sum::add;", vec!["src/lib.rs"]), ("", vec![])] {
+        let root = format!("mod child;\nmod sum;\nuse sum::plus;\n{line}\n");
+        let files = [
+            ("Cargo.toml", "[package]\nname = \"tiny\"\n"),
+            ("src/child.rs", ""),
+            ("src/lib.rs", root.as_str()),
+            ("src/sum.rs", "pub fn add() {}\npub fn plus() {}\n"),
+        ];
+        assert_eq!(written(&files, |world| resolve(world, "src/child.rs", "crate::plus", true, false)), landed, "{line}");
     }
 }
 

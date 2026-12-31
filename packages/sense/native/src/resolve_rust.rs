@@ -24,16 +24,14 @@
 //! A path in a type or an expression, `crate::graph::Limits` or
 //! `super::reach()`, is read the same way with one more doubt:
 //! `crate::map::JourneyMap::new()` may be a function of the type as well as of
-//! a module. So every prefix is asked as an item, and only the one leaving a
-//! single segment past the modules lands, and only where the file the walk
-//! stands in declares that segment: `crate::shapes::inner::Thing` passes
-//! through the inline `mod inner` of `shapes.rs`, and its prefix
-//! `crate::shapes::inner` names no item there. A file that republishes with a
-//! `pub use` may hold a name it does not declare, so the walk's answer stands
-//! there, as it does for a `use`; and `tiny::twice!(2)` is asked as a `use`,
-//! since `#[macro_export]` names a macro from a root that does not declare it.
-//! A single name is not asked: which item it means is scope, and the `use` that
-//! brought it in is counted.
+//! a module. So every prefix is asked as an item, and one leaving a single
+//! segment past the modules lands where the file the walk stands in has that
+//! item (`rust_reexports.rs`), or re-exports any. A whole path that is modules
+//! to its end, `crate::shapes::inner`, may name an item too, and lands on the
+//! file holding the last one where that file has it; its own imports lead on.
+//! `tiny::twice!(2)` is asked as a `use`, since `#[macro_export]` names a macro
+//! its root does not declare. A single name is not asked: which item it means
+//! is scope, and the `use` that brought it in is counted.
 //!
 //! `tiny::a::a(1)` starts at the crate `tiny`, and lands when a manifest of the
 //! tree names it. `std::mem::take(x)` and `Vec::new()` are asked the same way,
@@ -69,6 +67,7 @@ use rayon::prelude::*;
 
 use crate::harvest::SourceSymbol;
 use crate::rust_crates::crates;
+use crate::rust_reexports::{declares_item, gives_item, has_item, Reexports};
 use crate::world::World;
 
 /// What a crate's source sits under, by universal convention and by Cargo.
@@ -84,10 +83,10 @@ const ROOTS: [&str; 2] = ["lib.rs", "main.rs"];
 const NAMESPACE_NAME: &str = "*";
 
 /// A module: the file it is written in, and the inline modules it sits inside there.
-#[derive(Clone, Debug)]
-struct Place {
-    file: String,
-    inline: Vec<String>,
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Place {
+    pub(crate) file: String,
+    pub(crate) inline: Vec<String>,
 }
 
 impl Place {
@@ -97,25 +96,26 @@ impl Place {
 }
 
 /// A file's top-level names: those it declares as an item, those it declares
-/// as an inline `mod`, and whether a `pub use` gives it others.
+/// as an inline `mod`, and each a `pub use` gives it, none for a `*`, with the path it is taken from.
 #[derive(Debug)]
 pub(crate) struct Items {
     pub(crate) declared: HashSet<String>,
     pub(crate) inline: HashSet<String>,
-    pub(crate) republishes: bool,
+    pub(crate) passed: Vec<(Option<String>, String)>,
 }
 
 /// `ModuleTree` and `Crates` in `rust.ts`: which module declares each file,
 /// the files each declares keyed by the path from it, the files a `#[path]`
-/// loads, each read file's top-level items, and each crate's directory by the
-/// name a `use` spells it.
+/// loads, each read file's top-level items, each crate's directory by the
+/// name a `use` spells it, and what each file re-exports.
 #[derive(Debug, Default)]
 pub(crate) struct Index {
     parent: HashMap<String, Place>,
     children: HashMap<String, HashMap<String, String>>,
     spelled: HashSet<String>,
-    items: HashMap<String, Items>,
+    pub(crate) items: HashMap<String, Items>,
     crates: HashMap<String, String>,
+    pub(crate) reexports: Reexports,
 }
 
 impl Index {
@@ -126,6 +126,7 @@ impl Index {
     pub(crate) fn of(world: &World) -> Self {
         let (mut index, crates) = rayon::join(|| Self::tree(world), || crates(world));
         index.crates = crates;
+        index.reexports = Reexports::of(world, &index);
         index
     }
 
@@ -188,7 +189,7 @@ struct Own {
 }
 
 fn own(read: crate::read::Read) -> Own {
-    let republishes = read.exports.iter().any(|export| export.from.is_some());
+    let passed = read.exports.into_iter().filter_map(|export| Some((export.exported, export.from?))).collect();
     let mut files = HashSet::new();
     let mut declared = Vec::new();
     for request in read.requests {
@@ -203,23 +204,58 @@ fn own(read: crate::read::Read) -> Own {
         }
         declared.push((request.value, local));
     }
-    let items = read.harvested.then(|| top_level_items(&read.symbols, &files, republishes));
+    let items = read.harvested.then(|| top_level_items(&read.symbols, &files, passed));
     Own { declared, items }
 }
 
-/// Where `request`, asked from `from`, lands: at most one file, never `from`.
-/// With `item`, the whole path is the item, so it lands only with one segment
-/// left past the modules, and only where that file declares it.
-pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool) -> Vec<String> {
+/// Where `request`, asked from `from`, lands: never `from`, and one file unless
+/// its last segment names both a module and an item beside it. With `item`, the
+/// whole path is the item, so it lands only on a module that has it. A `prefix`
+/// is what a longer path passes through: a module or a type, never that item.
+pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, prefix: bool) -> Vec<String> {
     let modules = world.rust_index();
     if spelled_path(request) {
         let at = spelled_file(from, request, &modules.spelled);
         return at.filter(|at| at != from && world.has(at)).into_iter().collect();
     }
-    let written: Vec<&str> = request.split("::").filter(|segment| !segment.is_empty()).collect();
-    let Some(first) = written.first() else { return Vec::new() };
+    let Some(Walk { place, holder, left, last }) = walk(world, modules, from, request) else { return Vec::new() };
+    let (mut beside, mut first) = (None, false);
+    if left == 0 && !prefix {
+        beside = holder.filter(|holder| gives_item(modules, holder, last));
+        first = beside.as_ref().is_some_and(|holder| declares_item(modules, holder, last));
+    }
+    let mut landed = Vec::new();
+    // One segment past the modules is an item of the last of them, but one a
+    // private `use` or a macro brings is not read.
+    if !item || (left == 1 && has_item(modules, &place, last)) {
+        landed.push(place.file);
+    }
+    // A question about the name is answered from the first file, so the holder
+    // comes first only where the item is written in it.
+    if let Some(holder) = beside {
+        landed.insert(if first { 0 } else { landed.len() }, holder.file);
+    }
+    landed.retain(|file| file != from);
+    landed.dedup();
+    landed
+}
 
-    let (mut at, rest) = match *first {
+/// Where the modules of a path end: the module the walk stands in, the one it
+/// stepped out of to get there, the segments left past it, and the path's last.
+pub(crate) struct Walk<'a> {
+    pub(crate) place: Place,
+    pub(crate) holder: Option<Place>,
+    pub(crate) left: usize,
+    pub(crate) last: &'a str,
+}
+
+/// `request`, a module path written in `from`, followed down the tree while a
+/// segment is a module; nothing for a path that starts outside the tree.
+pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a str) -> Option<Walk<'a>> {
+    let written: Vec<&str> = request.split("::").filter(|segment| !segment.is_empty()).collect();
+    let first = written.first()?;
+
+    let (at, rest) = match *first {
         "crate" => (Some(Place::file(&root_of(from, world, modules))), &written[1..]),
         "self" => (Some(Place::file(from)), &written[1..]),
         "super" => {
@@ -246,31 +282,32 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool) -> V
             (root.map(|root| Place::file(&root)), &written[1..])
         }
     };
-    let Some(mut place) = at.take() else { return Vec::new() };
+    let mut place = at?;
+    let mut holder = None;
 
     // Down the tree while a segment is a module: a file one declares, or an
     // inline module a file is declared in. The first that is neither is the
     // item, and the file the walk stands in declares it.
     let mut walked = 0;
     for segment in rest {
-        if let Some(child) = child_of(&place, segment, world, modules) {
-            place = Place::file(&child);
+        let next = if let Some(child) = child_of(&place, segment, world, modules) {
+            Place::file(&child)
         } else if holds_inline(&place, segment, world, modules) {
-            place.inline.push((*segment).to_owned());
+            let mut inside = place.clone();
+            inside.inline.push((*segment).to_owned());
+            inside
         } else {
             break;
-        }
+        };
+        holder = Some(std::mem::replace(&mut place, next));
         walked += 1;
     }
-    if item && (rest.len() - walked != 1 || !declares_item(&place, rest[walked], modules)) {
-        return Vec::new();
-    }
-    if place.file == from { Vec::new() } else { vec![place.file] }
+    Some(Walk { place, holder, left: rest.len() - walked, last: written.last()? })
 }
 
 /// What a file declares at its top level; `files` are the names its `mod name;`
-/// lines take, and `republishes` whether it has a `pub use`.
-pub(crate) fn top_level_items(symbols: &[SourceSymbol], files: &HashSet<String>, republishes: bool) -> Items {
+/// lines take, and `passed` the names its `pub use` lines give it.
+pub(crate) fn top_level_items(symbols: &[SourceSymbol], files: &HashSet<String>, passed: Vec<(Option<String>, String)>) -> Items {
     // An item inside an inline module is named on its path, `tests::fixture`,
     // and is the module's, not the file's.
     let top = || symbols.iter().filter(|symbol| !symbol.name.contains("::"));
@@ -278,7 +315,7 @@ pub(crate) fn top_level_items(symbols: &[SourceSymbol], files: &HashSet<String>,
         declared: top().filter(|symbol| symbol.kind != "module").map(|symbol| symbol.name.clone()).collect(),
         // A `mod` that is no `mod name;` line is written inline.
         inline: top().filter(|symbol| symbol.kind == "module" && !files.contains(&symbol.name)).map(|symbol| symbol.name.clone()).collect(),
-        republishes,
+        passed,
     }
 }
 
@@ -354,13 +391,6 @@ fn holds_inline(at: &Place, segment: &str, world: &World, modules: &Index) -> bo
     child_directories(&at.file, &modules.spelled)
         .iter()
         .any(|directory| !world.below(&joined(&[directory.clone()], &[&joined(&at.inline, &[segment], "/")], "/")).is_empty())
-}
-
-/// Whether the module at `at` has `name` as an item; inside an inline module,
-/// or for a file that republishes names or whose declarations were not read,
-/// the walk's answer stands.
-fn declares_item(at: &Place, name: &str, modules: &Index) -> bool {
-    !at.inline.is_empty() || modules.items.get(&at.file).is_none_or(|items| items.republishes || items.declared.contains(name))
 }
 
 /// The module that declares a file: the one its `mod` line is in, or the parent Cargo's layout puts it under.
