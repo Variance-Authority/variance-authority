@@ -150,6 +150,6 @@ still pending, and `frameworks()` holds that against the declaration, once for
 every framework. The comparison itself is `arrivalRefusal` in `core`, which
 `suspenseRefusal` asks too, for a caller that has no agent.
 
-The driver cannot keep the rule once React is not the only framework: it would
-have to know each framework's boundaries to word the refusal. It still turns the
-sentence the page returns into the verdict.
+Two of the five surfaces, Vitest browser mode and presentation, have no driver
+that could rule, so deciding in the page leaves one call for all five. A driver
+still turns the sentence the page returns into the verdict.

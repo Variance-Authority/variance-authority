@@ -65,6 +65,17 @@ describe('a page React rendered', () => {
   });
 });
 
+describe('a node inside HTML a React component set', () => {
+  it('is present to both waits', async () => {
+    await render(h('section', { dangerouslySetInnerHTML: { __html: '<p>raw</p>' } }));
+    const raw = container.querySelector('p')!;
+    const react = reactAdapter();
+
+    expect((await react.mounted(raw, { subjectId: 'cart' })).present).toBe(true);
+    expect((await react.settled(raw, { subjectId: 'cart' })).present).toBe(true);
+  });
+});
+
 describe('a page React did not render', () => {
   it('is not present, is not refused, and says why it names no component', async () => {
     const plain = document.createElement('main');

@@ -3,7 +3,7 @@ import { arrivalSentence, awaitSuspense } from './arrival.js';
 import type { CommitTap } from './commits.js';
 import type { DeclarationSink } from './declared.js';
 import { holdingOf } from './holding.js';
-import { awaitHydration } from './hydration.js';
+import { awaitHydration, rootsReaching } from './hydration.js';
 import type { AwaitedArrival, HydrationSettlement } from './hydration.js';
 import { portalContentOf } from './portal.js';
 import { digestPass } from './props.js';
@@ -55,7 +55,8 @@ export function reactAdapter({ tap, declared }: ReactAdapterOptions = {}) {
         request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs },
       );
       return {
-        present: settlement.outcome !== 'unobserved',
+        // As `mounted` answers it: `unobserved` says only that no boundary could be read.
+        present: rootsReaching(root).size > 0,
         pending: settlement.outcome === 'pending',
         refusal: arrivalSentence(settlement, request.subjectId),
       };
