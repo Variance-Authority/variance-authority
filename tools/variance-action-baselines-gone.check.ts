@@ -68,8 +68,11 @@ interface Asked {
   readonly jobSettings?: boolean;
 }
 
-/** What the step prints to `$GITHUB_OUTPUT` as `baselines`, on a shallow clone of the pull request. */
-async function asked({ base, sha, empty = [true], mainline = 'main', refused = false, jobSettings = false }: Asked): Promise<string | undefined> {
+/** What the step prints to `$GITHUB_OUTPUT` as `baselines`. */
+const asked = async (about: Asked): Promise<string | undefined> => (await answered(about))['baselines'];
+
+/** Everything the step prints to `$GITHUB_OUTPUT`, on a shallow clone of the pull request. */
+async function answered({ base, sha, empty = [true], mainline = 'main', refused = false, jobSettings = false }: Asked): Promise<Record<string, string>> {
   const at = await mkdtemp(join(tmpdir(), 'variance-baselines-gone-'));
   made.push(at);
   const origin = join(at, 'origin');
@@ -133,14 +136,14 @@ async function asked({ base, sha, empty = [true], mainline = 'main', refused = f
   });
   expect(await readFile(settings, 'utf8')).toBe(trusted);
   expect(git(clone, 'status', '--porcelain')).toBe('');
-  return outputsOf(await readFile(output, 'utf8'))['baselines'];
+  return outputsOf(await readFile(output, 'utf8'));
 }
 
 /** What the verdict step exits with and prints, for a run that exited `code`. */
-async function verdict(baselines: string, exitZeroOnChanges = 'false', code = '0'): Promise<{ status: number; out: string }> {
+async function verdict(baselines: string, exitZeroOnChanges = 'false', code = '0', lost = 'variance lost the baselines'): Promise<{ status: number; out: string }> {
   try {
     const out = execFileSync('/bin/bash', ['-c', runBlock('verdict')], {
-      env: { ...process.env, CODE: code, KEPT: 'false', EXIT_ZERO_ON_CHANGES: exitZeroOnChanges, BASELINES: baselines, BASE_REF: 'main' },
+      env: { ...process.env, CODE: code, KEPT: 'false', EXIT_ZERO_ON_CHANGES: exitZeroOnChanges, BASELINES: baselines, LOST: lost },
       encoding: 'utf8',
       stdio: 'pipe',
     });
@@ -218,7 +221,8 @@ describe('baselines the base branch had and the cache no longer holds', () => {
 
 describe('the verdict over a run that compared nothing', () => {
   it('fails, and names the branch and the way back', async () => {
-    const { status, out } = await verdict('gone');
+    const { baselines = '', lost } = await answered({ base: configOf('shop', CARRIED) });
+    const { status, out } = await verdict(baselines, 'false', '0', lost);
 
     expect(status).toBe(1);
     expect(out).toContain('::error::variance had nothing to compare with');

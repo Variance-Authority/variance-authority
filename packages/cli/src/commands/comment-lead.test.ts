@@ -60,6 +60,35 @@ describe('the heading over NEW subjects', () => {
   });
 });
 
+describe('the reason over NEW subjects', () => {
+  const FIRST_RUN = 'no baseline under this renderer; nothing to compare against';
+  const unseen = reportOf(
+    ['story:a', 'story:b'].map((subject) => ({ ...observed(subject, 'new'), because: FIRST_RUN, images: { after: 'after.png' } })),
+  );
+
+  it('is what the run found on a first run, and says how to accept', () => {
+    const body = renderComment({ project: 'shop', report: unseen, toAccept: 'tick the box' });
+
+    expect(body.split(`**new** — 2 subject(s): ${FIRST_RUN}`)).toHaveLength(3);
+    expect(body).toContain('To accept: tick the box');
+  });
+
+  it('is what the caller says when the baselines are lost, on the first screen and in the fold', () => {
+    const lost = 'the cache returned no baselines; run the workflow on main with accept';
+    const body = renderComment({ project: 'shop', report: unseen, lostBaselines: lost });
+
+    expect(body.split(`**new** — 2 subject(s): ${lost}`)).toHaveLength(3);
+    expect(body).not.toContain(FIRST_RUN);
+    expect(body).toContain('## Visual variance in project `shop` — 2 subject(s) NEW, nothing was compared\n');
+  });
+
+  it('leaves the reason of every other verdict alone when baselines are lost', () => {
+    const report = reportOf([observed('story:a', 'changed'), observed('story:b', 'new')]);
+
+    expect(renderComment({ project: 'shop', report, lostBaselines: 'gone' })).toContain('**changed** — 1 subject: stated');
+  });
+});
+
 describe('a subject that logged an error, which holds the check red whatever its verdict', () => {
   const sheet = 'stylesheet "https://cdn.example/tokens.css" is cross-origin; its rules were not collected';
   const logging = (subject: string, severity: 'error' | 'warn', ...messages: readonly string[]): ObservationRecord => ({

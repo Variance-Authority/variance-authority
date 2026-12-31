@@ -79,7 +79,7 @@ part of the comment is missing, fix the setup before you report it done:
 | You see | Cause |
 |---|---|
 | red, and no comment | exit `2`: the run did not happen, and the job's log says why. Or `github-token` is not passed, the job has no `pull-requests: write`, or the pull request is from a fork |
-| a comment with no box | `tick-to-accept` is off |
+| a comment with no box | `tick-to-accept` is off. Or the base branch's baselines are gone from the cache: the comment says so, and names the run that records them again |
 | a tick that does nothing | the tick workflow is not on the default branch, the person has no write access, a push came after the comment, or `github-token` is a person's token, not a bot's |
 | a comment with no pictures | `image-ref-prefix` is unset, or the job has no `contents: write` |
 | images committed, and no new check | `VARIANCE_PUSH_TOKEN` is unset, and GitHub holds the run for a commit pushed with `GITHUB_TOKEN`: somebody with write access presses **Approve workflows to run** on the pull request, or the secret is set |
