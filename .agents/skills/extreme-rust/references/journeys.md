@@ -40,7 +40,7 @@ Restore the starting state before every repetition, as [measurement](measurement
 
 ## Separate the toll from the work
 
-Subtract the unchanged run from the edited run. The difference is the work the edit caused; the remainder is a toll on every command. When the unchanged run takes most of the time, a faster kernel for the edit cannot meet the target; the toll is the target. The spread between repeated runs has to be smaller than the difference you subtract. `docs/scale.md` has a measured case, where opening the index was more than half of an unchanged scan.
+Subtract the unchanged run from the edited run. The difference estimates the work the edit caused; the remainder is a toll on every command. It is only an estimate, because an edit can also change what is cached, what runs in parallel and which stages run: confirm it with stage timings and work counters before choosing a target. When the unchanged run takes most of the time, a faster kernel for the edit cannot meet the target; the toll is the target. The spread between repeated runs has to be smaller than the difference you subtract. `docs/scale.md` has a measured case, where opening the index was more than half of an unchanged scan.
 
 Every journey pays the toll, so look there first when it grows with the repository. It can stay linear when its constant is small enough to hold the budget at the largest supported size; say what that size is. [Scaling](measurement.md#scaling) shows how to prove which one you have.
 

@@ -24,7 +24,7 @@ The largest term is the workflow's complexity. Name any stage that stays linear,
 
 **Record what each answer read.** Store the dependencies of a derived fact beside it: files, configuration, and the *absent* paths it probed. A later change invalidates exactly the entries whose read set it touches. Without absences, a new file that should shadow an old one is missed. The set costs space and slows the cold build, so report both beside the saving; Variance-Authority/variance-authority#3241 measured each.
 
-**Cut off early.** When a recomputed value equals its predecessor, stop: its dependents are still valid. Compare a digest of the *output*, such as a module's exported names, not of the input text. Order the work so that dependents wait for that comparison.
+**Cut off early.** When a recomputed value equals its predecessor, stop: its dependents are still valid. Compare a digest of the *output*, not of the input text, and cover every fact a dependent reads: a module's exported names are enough only for a dependent that reads nothing but the names. A dependent that reads types, values or bodies needs those in the digest, or its own finer dependency. Order the work so that dependents wait for that comparison.
 
 **Carry, do not rebuild.** Copy unaffected blocks forward as bytes without decoding them. That saves decoding and deriving, while the write still follows `R`; only immutable segments with a small manifest make the write follow `Δ`. This needs identities that survive an unrelated edit; an ID assigned by position in a sorted list shifts everything after an insertion.
 
