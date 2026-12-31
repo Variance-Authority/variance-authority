@@ -172,7 +172,7 @@ fn read(root: &str, tree: &RuntimeTree, held: &Snapshot, files: Vec<patch::File<
             None => Read::Unread { unread: Unread::Source },
             Some(bytes) => {
                 let before = String::from_utf8_lossy(&bytes);
-                match file.applied(&before).map(|after| settled::verdict(root, tree, settled::spelled(&held.tsconfig), name, &before, &after)) {
+                match file.applied(&before).map(|after| settled::verdict(root, tree, &held.tsconfig, name, &before, &after)) {
                     None => Read::Unread { unread: Unread::Hunk },
                     Some(None) => Read::Unread { unread: Unread::Parse },
                     Some(Some(moved)) => {

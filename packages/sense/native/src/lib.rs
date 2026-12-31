@@ -211,6 +211,7 @@ mod parse_store;
 mod passed_over;
 mod field_visits;
 mod path;
+mod repo_path;
 mod rarity;
 mod source_trees;
 mod promisor;

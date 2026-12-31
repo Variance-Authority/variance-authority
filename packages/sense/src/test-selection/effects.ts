@@ -3,13 +3,11 @@ import {
   RUNTIME_EDGES,
   idOf,
   nodeAt,
-  nodesOfKind,
   type NodeId,
   type Relations,
 } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
 import type { NativeModuleVerdict } from '../native-module-reads.js';
-import { onlyListed } from '../repo-path.js';
 import { declaredTsconfig } from '../typescript.js';
 
 /**
@@ -19,9 +17,9 @@ import { declaredTsconfig } from '../typescript.js';
  * addon's (`module_settled.rs`); this hands it the graph. `null` when either
  * text does not parse, `undefined` without the addon.
  *
- * Without `relations`, what a source loads in turn is not known, so starting or
- * stopping to load any is a load. No package is asked without a `root`, which leaves the assumption that
- * loading a module only declares what it exports.
+ * Without `relations` only `file`'s own package is asked, and without a `root`
+ * none is, which leaves the assumption that loading a module only declares what
+ * it exports.
  */
 export function settledVerdict(
   root: string | undefined,
@@ -30,8 +28,8 @@ export function settledVerdict(
   before: string,
   after: string,
 ): NativeModuleVerdict | null | undefined {
-  const graph = relations && {
-    lands: (from: string, sources: string[]) => [...(resolvedImports(root!, relations, from, sources) ?? [])],
+  const graph = root === undefined || relations === undefined ? undefined : {
+    lands: (from: string, sources: string[]) => [...(resolvedImports(root, relations, from, sources) ?? [])],
     imports: (from: string) => importsOf(relations, from),
     loads: (files: string[]) => loadedFrom(relations, files),
   };
@@ -41,31 +39,14 @@ export function settledVerdict(
 /**
  * Where each of `specifiers`, written in `file`, lands at the checkout, in
  * order: a root-relative file, an absolute path outside the checkout, or `''`
- * where it lands nowhere. `undefined` without the addon.
+ * where it lands nowhere. `undefined` without the addon. The graph's files are
+ * the listing a landing under a tracked `build/` needs, because a scan records
+ * a file there only where Git lists it.
  */
 export function resolvedImports(root: string, relations: Relations | undefined, file: string, specifiers: readonly string[]): readonly string[] | undefined {
   const scanner = native();
   if (scanner?.resolveSources === undefined) return undefined;
-  return specifiers.length === 0 ? [] : scanner.resolveSources(root, file, [...specifiers], listedIn(relations), declaredTsconfig(root));
-}
-
-const LISTED = new WeakMap<Relations, string[]>();
-
-/**
- * The files the graph holds under a tracked `build/`, which a landing there
- * needs the listing's word for ([`repo-path.ts`](../repo-path.ts)). A scan
- * records a file under `build/` only where Git lists it, so the graph carries
- * that word, and passing it lands an added import on the name the graph walks
- * from. Once per graph, because every changed file asks about the same one.
- */
-export function listedIn(relations: Relations | undefined): string[] | undefined {
-  if (relations === undefined) return undefined;
-  let listed = LISTED.get(relations);
-  if (listed === undefined) {
-    listed = nodesOfKind(relations, 'file').map((id) => relations.names[id]!).filter(onlyListed);
-    LISTED.set(relations, listed);
-  }
-  return listed;
+  return specifiers.length === 0 ? [] : scanner.resolveSources(root, file, [...specifiers], relations && ((path) => idOf(relations, 'file', path) !== undefined), declaredTsconfig(root));
 }
 
 /** What `file` imports at runtime, as the graph holds it. */

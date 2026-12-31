@@ -23,10 +23,12 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use napi::bindgen_prelude::Function;
 use napi_derive::napi;
 use serde_json::Value;
 
 use crate::emitted::{Emitted, EMITTED};
+use crate::repo_path::{Asked, Listing};
 use crate::resolve::{Resolvers, Tsconfig};
 
 /// Where each source a file imports from lands: the repository path, the
@@ -34,10 +36,9 @@ use crate::resolve::{Resolvers, Tsconfig};
 /// nothing resolves. The sources a diff added or removed are the ones the
 /// graph cannot name, because it holds edges and not the words that wrote them.
 ///
-/// `listed` is the listing's word on the paths the disk alone declines: the
-/// files the caller's graph holds under a tracked `build/`. A scan records a
-/// file there only where Git lists it, so the graph carries that word, and a
-/// landing there answers with the repository path the graph names it by.
+/// `listed` says whether the caller's graph holds a file. A scan records a file
+/// under a tracked `build/` only where Git lists it, so the graph carries that
+/// word, and a landing there answers with the path the graph names it by.
 ///
 /// `tsconfig` is the repository's word on which config governs resolution,
 /// the one the scan that built the graph read, so a source lands where that
@@ -47,25 +48,26 @@ pub fn resolve_sources(
     root: String,
     file: String,
     sources: Vec<String>,
-    listed: Option<Vec<String>>,
+    listed: Option<Function<'_, String, bool>>,
     tsconfig: Option<napi::Either<String, bool>>,
     condition_names: Option<Vec<String>>,
-) -> Vec<String> {
-    let listed: Option<HashMap<String, u32>> = listed.map(|paths| paths.into_iter().zip(0..).collect());
-    landings(&root, &file, &sources, listed.as_ref(), tsconfig, condition_names)
+) -> napi::Result<Vec<String>> {
+    let listed = listed.map(Asked::new);
+    let known = listed.as_ref().map(|asked| asked as &dyn Listing);
+    let landed = landings(&root, &file, &sources, known, Tsconfig::from_js(tsconfig), condition_names);
+    Asked::answered(listed, landed)
 }
 
-/// [`resolve_sources`] for a caller that holds the files itself: `known` may be
-/// all of them, since the resolver decides which need the listing's word.
+/// [`resolve_sources`] for a caller that holds the listing itself.
 pub(crate) fn landings(
     root: &str,
     file: &str,
     sources: &[String],
-    known: Option<&HashMap<String, u32>>,
-    tsconfig: Option<napi::Either<String, bool>>,
+    known: Option<&dyn Listing>,
+    tsconfig: Tsconfig,
     condition_names: Option<Vec<String>>,
 ) -> Vec<String> {
-    let resolvers = Resolvers::new(Tsconfig::from_js(tsconfig), condition_names);
+    let resolvers = Resolvers::new(tsconfig, condition_names);
     let root = crate::resolve::checkout_root(Path::new(root));
     let from = root.join(file);
     sources

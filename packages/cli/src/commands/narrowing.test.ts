@@ -45,7 +45,7 @@ afterEach(() => process.chdir(cwd));
 
 describe('the refs a run narrows by', () => {
   it('reads the files and the hunks `--since` names from where that ref parts', async () => {
-    const narrowing = await narrowingFor({ since: 'main', relations: false }, []);
+    const narrowing = await narrowingFor({ since: 'main' }, []);
 
     expect(narrowing.since?.ref).toBe('main');
     expect(narrowing.since?.changed).toEqual(['src/a.ts']);
@@ -54,7 +54,7 @@ describe('the refs a run narrows by', () => {
   });
 
   it('reads `--against` from its own ref when it names another one than `--since`', async () => {
-    const narrowing = await narrowingFor({ since: 'main', against: 'older', relations: false }, []);
+    const narrowing = await narrowingFor({ since: 'main', against: 'older' }, []);
 
     expect(narrowing.since?.changed).toEqual(['src/a.ts']);
     expect(narrowing.against?.ref).toBe('older');
@@ -82,7 +82,7 @@ describe('the refs a run narrows by', () => {
       ]);
     };
 
-    const narrowing = await narrowingFor({ since: 'main', against: 'main~1', relations: true }, [], graph);
+    const narrowing = await narrowingFor({ since: 'main', against: 'main~1' }, [], graph);
 
     expect(asked).toHaveLength(1);
     expect(narrowing.since?.movedExports).toEqual(new Map([['src/b.ts', ['plain']]]));

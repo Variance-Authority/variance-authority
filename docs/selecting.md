@@ -398,9 +398,7 @@ there.
 
 A change travels by use. A new module selects nothing until something calls it,
 and an import you add to a file charges the functions in that file that use the
-imported names, not every subject that loads the file. A run that reads no file graph, one with
-`--since` and without `source: { relations: true }`, cannot follow the import,
-and selects every subject that loaded the file. A name you re-export,
+imported names, not every subject that loads the file. A name you re-export,
 with `export { Button } from './button'` or `export * as icons from './icons'`,
 is charged to the code that reads that name through the file. `export * from`
 lists no names, so adding or removing one selects every subject that loaded the

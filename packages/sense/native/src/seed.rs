@@ -9,6 +9,12 @@ use rayon::ThreadPoolBuilder;
 
 const READERS: usize = 6;
 
+/// Every readable path of `paths`, which Git lists, below the configured roots.
+#[napi(js_name = "seedPaths", catch_unwind)]
+pub fn seed_listed(root: String, dirs: Vec<String>, paths: Vec<String>) -> Vec<String> {
+    seed_paths(&root, &dirs, &paths)
+}
+
 /// Select readable paths from the snapshot that supplies their content identity.
 pub(crate) fn seed_paths(root: &str, dirs: &[String], paths: &[String]) -> Vec<String> {
     let root = PathBuf::from(root);

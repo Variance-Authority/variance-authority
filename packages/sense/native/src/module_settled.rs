@@ -95,16 +95,14 @@ pub fn module_verdict(
 
 /// The verdict on `file`'s change. A file declared to do something as it loads
 /// that the change starts or stops loading makes it a load, which every
-/// importer sees. Without a `graph`, what a source loads in turn is not known, so
-/// starting or stopping to load any is a load too, with no file to name for it.
-/// Without a `root` no package is asked, which leaves the assumption that loading
-/// a module only declares what it exports.
+/// importer sees. Without a `graph` only `file`'s own package is asked, and without
+/// a `root` none is: what nobody was asked about is assumed to declare what it
+/// exports and do nothing else as it loads.
 pub(crate) fn settled<G: Graph>(root: Option<&str>, graph: Option<&G>, file: &str, before: &str, after: &str) -> Result<Option<ModuleVerdict>, G::Error> {
     let Some(verdict) = classified(file, before, after) else { return Ok(None) };
     let (Some(root), "values" | "bodies") = (root, verdict.kind.as_str()) else { return Ok(Some(verdict)) };
     let effects = effects(root, graph, file, &verdict.imported)?;
-    let unknown = graph.is_none() && !verdict.imported.is_empty();
-    Ok(Some(if effects.is_empty() && !unknown { verdict } else { ModuleVerdict { effects, ..ModuleVerdict::load() } }))
+    Ok(Some(if effects.is_empty() { verdict } else { ModuleVerdict { effects, ..ModuleVerdict::load() } }))
 }
 
 /// Of `file` and what the sources in `imported` load, the files whose package

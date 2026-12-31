@@ -55,7 +55,7 @@ function stored(components: readonly string[]) {
 
 describe('narrowing a run to what a diff could have changed', () => {
   it('resolves an unnarrowed request without inventing either ref', async () => {
-    const narrowing = await narrowingFor({ relations: false }, []);
+    const narrowing = await narrowingFor({}, []);
 
     expect(narrowing.since).toBeUndefined();
     expect(narrowing.against).toBeUndefined();

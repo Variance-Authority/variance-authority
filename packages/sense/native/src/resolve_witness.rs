@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 /// A repository-relative path git could list: a tracked `build/` file is
 /// source, so a missing candidate there can appear as one.
 fn listable(root: &Path, absolute: &Path) -> Option<String> {
-    super::repo_path(root, absolute).map(|(file, _)| file)
+    crate::repo_path::repo_path(root, absolute).map(|(file, _)| file)
 }
 
 /// What keeps the paths a resolution probed.

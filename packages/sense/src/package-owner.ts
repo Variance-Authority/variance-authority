@@ -31,6 +31,13 @@ export interface PathKinds {
 }
 
 export interface NativePaths {
+  /** Of `paths`, which Git lists, the readable ones below `dirs`: `seed.rs`. */
+  seedPaths(root: string, dirs: string[], paths: string[]): string[];
+  /**
+   * Where `absolute` sits in the repository, or `null` outside it and under a directory a scan declines: `repo_path.rs`.
+   * A file under a `build/` needs `listed`, the caller's listing, to hold it.
+   */
+  repositoryPath(root: string, absolute: string, listed?: (file: string) => boolean): string | null;
   pathKinds(packages: string[], extensions: string[]): PathKinds;
   testPathPatterns(): { readonly named: string; readonly withTheTests: string };
   /** The regular expression an `entrypoints` pattern spells, anchored at both ends. */

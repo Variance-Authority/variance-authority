@@ -3,8 +3,7 @@
 use super::{breadth_first, SourceTree, EDGE_KINDS};
 use crate::journey_graph::without_shadows;
 use crate::journey_select::Importers;
-use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
+use std::collections::HashSet;
 
 #[path = "source_runtime_carried.rs"]
 mod carried;
@@ -24,8 +23,6 @@ pub(crate) struct RuntimeTree {
     cuts: Vec<(u32, Vec<u32>)>,
     /// The index the tree was read from, where a walk asks what an importer uses.
     chain: Option<crate::index_chain::OpenedChain>,
-    /// Every file the graph holds, as the resolver asks for them, read when a source is first resolved.
-    known: OnceLock<HashMap<String, u32>>,
 }
 
 pub(crate) struct RuntimeReach<'a> {
@@ -53,7 +50,7 @@ impl RuntimeTree {
                 Some((tree.graph.id(file)?, targets.iter().filter_map(|target| tree.graph.id(target)).collect()))
             })
             .collect();
-        Self { tree, cuts, chain: None, known: OnceLock::new() }
+        Self { tree, cuts, chain: None }
     }
 
     pub(crate) fn importers(&self, file: &str) -> Option<RuntimeReach<'_>> {

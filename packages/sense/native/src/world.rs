@@ -122,8 +122,8 @@ impl<'a> World<'a> {
         self.below(directory).iter().copied().filter(move |path| path.split('/').count() == depth + 1)
     }
 
-    /// The importing file as the tree spells it: `toRepoPath` in
-    /// `repo-path.ts`, for a path already relative to the root.
+    /// The importing file as the tree spells it: `to_repo_path` in
+    /// `repo_path.rs`, for a path already relative to the root.
     pub(crate) fn importer<'f>(&self, file: &'f str) -> Option<&'f str> {
         if file.is_empty() {
             return None;

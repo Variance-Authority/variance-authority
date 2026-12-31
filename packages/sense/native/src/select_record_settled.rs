@@ -6,22 +6,13 @@
 use std::convert::Infallible;
 
 use crate::module_settled::{settled, Graph, ModuleVerdict};
+use crate::resolve::Tsconfig;
 use crate::source_query::RuntimeTree;
-
-/// The setting as the resolver's JavaScript callers spell it.
-pub(super) fn spelled(tsconfig: &crate::resolve::Tsconfig) -> Option<napi::Either<String, bool>> {
-    use crate::resolve::Tsconfig;
-    match tsconfig {
-        Tsconfig::Auto => None,
-        Tsconfig::Named(path) => Some(napi::Either::A(path.to_string_lossy().into_owned())),
-        Tsconfig::Off => Some(napi::Either::B(false)),
-    }
-}
 
 struct Held<'a> {
     root: &'a str,
     tree: &'a RuntimeTree,
-    tsconfig: Option<napi::Either<String, bool>>,
+    tsconfig: &'a Tsconfig,
 }
 
 impl Graph for Held<'_> {
@@ -41,7 +32,7 @@ impl Graph for Held<'_> {
 pub(super) fn verdict(
     root: &str,
     tree: &RuntimeTree,
-    tsconfig: Option<napi::Either<String, bool>>,
+    tsconfig: &Tsconfig,
     file: &str,
     before: &str,
     after: &str,

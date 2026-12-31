@@ -263,7 +263,7 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * What one change to a module does when the module loads, read from both
    * texts: `none`, `bodies`, `values` with the bindings whose values moved, or
    * `load`. `null` when either text does not parse. A file declared to do
-   * something as it loads that the change starts or stops loading, as `graph` has it, makes it `load`; without `graph`, starting or stopping to load any does; without `root` no package is asked.
+   * something as it loads that the change starts or stops loading, as `graph` has it, makes it `load`; without `graph` only `file`'s own package is asked, and without `root` none.
    */
   moduleVerdict?(file: string, before: string, after: string, root: string | undefined, graph: NativeModuleGraph | undefined): NativeModuleVerdict | null;
   /**
@@ -278,9 +278,9 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   moduleReferences?(file: string, text: string): NativeModuleReferences | null;
   /**
    * Where each source `file` imports from lands: a repository path, an absolute path outside it, or `''`.
-   * `listed` names the files the caller's graph holds under a tracked `build/` ([`repo-path.ts`](./repo-path.ts)); `tsconfig`, the one the scan that built it resolved under ([`typescript.ts`](./typescript.ts)).
+   * `listed` says whether the caller's graph holds a file, which a landing under a tracked `build/` needs; `tsconfig`, the one the scan that built it resolved under ([`typescript.ts`](./typescript.ts)).
    */
-  resolveSources?(root: string, file: string, sources: string[], listed?: string[], tsconfig?: string | false, conditionNames?: string[]): string[];
+  resolveSources?(root: string, file: string, sources: string[], listed?: (file: string) => boolean, tsconfig?: string | false, conditionNames?: string[]): string[];
   /** Of these files, those whose nearest `package.json` declares that loading them does something. */
   declaredEffects?(root: string, files: string[]): string[];
   /** Every module id a run's cases and parts name, for the caller to cut again with `deriveModules`. */

@@ -70,11 +70,10 @@ export async function runCommand(
     {
       ...(parsed.since !== undefined ? { since: parsed.since } : {}),
       ...(parsed.against !== undefined ? { against: parsed.against } : {}),
-      relations,
       ...(parsed.suite !== undefined ? { suite: parsed.suite } : {}),
     },
     effective.source?.dirs ?? [],
-    (changed) => graphOver(effective.source?.dirs ?? [], changed),
+    relations ? (changed) => graphOver(effective.source?.dirs ?? [], changed) : undefined,
   );
   // An older graph may lack the import a change arrives through, so nothing is ruled out or explained on it.
   const older = stale === undefined ? {} : { install: { whole: stale } };

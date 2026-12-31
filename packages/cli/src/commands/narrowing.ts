@@ -18,8 +18,6 @@ export interface NarrowingRequest {
   readonly since?: string;
   /** `--against <ref>`. */
   readonly against?: string;
-  /** Whether the run reads the file graph, which is what makes `--since` imply `--against`. */
-  readonly relations: boolean;
   /** `--suite <name>`: whose record's commit the diff is measured from. */
   readonly suite?: string;
 }
@@ -29,8 +27,8 @@ export interface NarrowingRequest {
  *
  * `index` is read whether or not the run narrows: its commit is what the
  * journal's line ranges are measured from, and a report can say what `--since`
- * would have cost. `graph` reads the file graph for the changed files, once,
- * and only for a run that reads one.
+ * would have cost. `graph` reads the file graph for the changed files, once. A
+ * run that reads none passes none, and then `--since` does not imply `--against`.
  */
 export async function narrowingFor(
   request: NarrowingRequest,
@@ -63,11 +61,11 @@ export async function narrowingFor(
   const point = request.since === undefined ? undefined : await diffPoint(request.since, dirs);
   const installed = changed === undefined ? undefined : await installDiff(point, changed);
   // A run that reads the graph and named one ref is explained by the diff that narrowed it.
-  const againstRef = request.against ?? (request.relations ? request.since : undefined);
+  const againstRef = request.against ?? (graph !== undefined ? request.since : undefined);
   const changedAgainst =
     againstRef === undefined || againstRef === request.since ? undefined : await changedSince(againstRef, dirs);
   const all = [...(changed ?? []), ...(changedAgainst ?? [])];
-  const relations = request.relations && all.length > 0 ? await graph?.(all) : undefined;
+  const relations = all.length > 0 ? await graph?.(all) : undefined;
   const movedExports = changed === undefined ? undefined : await movedSince(point, changed, relations);
   const since =
     request.since === undefined || changed === undefined

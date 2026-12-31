@@ -1080,9 +1080,7 @@ below is one stage of that call.
    every file an added or removed import or re-export loads at any depth that
    the file did not already load, is read for its `sideEffects`: a declared
    file, or an importer that starts or stops loading one, is `load`, and its
-   reading lists the declared files in `effects`. With `root` and no
-   `relations`, what a source loads is not known, so adding or removing an
-   import or a named re-export is `load`. A test that crossed the
+   reading lists the declared files in `effects`. A test that crossed the
    changed module through no importer the graph holds is listed in `unseen` and
    charged nothing. An importer with no row is read from the text the change
    leaves it, which for a file the diff adds is its hunks alone. An importer

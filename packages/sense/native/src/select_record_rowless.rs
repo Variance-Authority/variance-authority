@@ -39,7 +39,7 @@ pub(super) struct Held<'r> {
     /// The committed text of each changed file, none for one the change adds.
     pub(super) texts: HashMap<String, String>,
     pub(super) files: &'r [patch::File<'r>],
-    pub(super) tsconfig: Option<napi::Either<String, bool>>,
+    pub(super) tsconfig: &'r crate::resolve::Tsconfig,
     /// The suite asks the file graph for nothing.
     pub(super) declines: bool,
 }
@@ -107,7 +107,7 @@ impl<'r> Held<'r> {
 
     /// The verdict on `file`'s change, settled by what this tree says it loads.
     pub(super) fn verdict(&self, file: &str, before: &str, after: &str) -> Option<ModuleVerdict> {
-        settled::verdict(self.root, self.tree, self.tsconfig.clone(), file, before, after)
+        settled::verdict(self.root, self.tree, self.tsconfig, file, before, after)
     }
 
     /// Read one changed file without rows. The flag says its readers answered for it.
