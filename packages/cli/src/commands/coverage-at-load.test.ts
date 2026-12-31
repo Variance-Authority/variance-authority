@@ -196,5 +196,8 @@ describe('the at-load lists', () => {
 
     expect(atLoadLines(loads)).toEqual([nothing]);
     expect(atLoadMarkdown(loads)).toContain(nothing);
+    expect(atLoadMarkdown({ ...loads, unread: [{ file: 'src/b.ts', why: 'it does not parse' }] })).toEqual([
+      '', nothing, '', 'not read, so what they run as they load is not known: src/b.ts (it does not parse)',
+    ]);
   });
 });
