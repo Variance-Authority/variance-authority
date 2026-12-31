@@ -40,7 +40,7 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::{Node, Tree, TreeCursor};
 
 use super::rust::{call_of, spliced, written_among, ITEMS};
-use super::rust_paths::{binding, name_of, used};
+use super::rust_paths::{binding, name_of, used, Written};
 use super::{line_of, Children, RustKind};
 use crate::help_own_uses::OwnUse;
 use crate::order::code_unit;
@@ -99,7 +99,7 @@ pub fn own_uses(tree: &Tree, source: &str) -> Vec<OwnUse> {
     for child in spliced(&top, &written) {
         if child.rust_kind() == "use_declaration" {
             let Some(argument) = child.child_by_field_name("argument") else { continue };
-            imports.extend(used(argument, source, &[]).into_iter().filter_map(|(path, local, glob)| binding(&path, local, glob)));
+            imports.extend(used(argument, source, &Written::default()).into_iter().filter_map(|(path, local, glob)| binding(&path.segments, local, glob)));
             continue;
         }
         for (space, name) in item_names(child, source) {
@@ -236,7 +236,8 @@ impl<'a> Walker<'a> {
     /// recorded under that name.
     fn imports(&mut self, node: Node, depth: usize) {
         let Some(argument) = node.child_by_field_name("argument") else { return };
-        for (path, local, glob) in used(argument, self.source, &[]) {
+        for (path, local, glob) in used(argument, self.source, &Written::default()) {
+            let path = path.segments;
             // The segments that reach the file's own scope from this module:
             // `self` at the top, one `super` per inline module below it.
             let reach = if depth == 0 {

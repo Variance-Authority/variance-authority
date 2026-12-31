@@ -104,6 +104,101 @@ fn a_macro_call_that_writes_only_a_use_asks_for_its_path() {
     assert_eq!(requests("cfg_x! { pub use crate::a::B; }\n"), vec![("crate::a::B".to_owned(), 1)]);
 }
 
+/// A leading `::` starts at a crate, though the file has a module of its name.
+#[test]
+fn a_path_with_a_leading_colon_pair_starts_at_a_crate() {
+    let found = requests(concat!(
+        "mod kit;\n",
+        "use ::kit::a::one;\n",
+        "use ::{kit::b, tool};\n",
+        "fn call(x: Option<::kit::c::T>) { ::kit::d::f(1); one(2); }\n",
+        "fn told() { check!(::kit::e::f(1), 2); check!(Vec<u8> ::kit::g); }\n",
+        "fn own() { kit::f(1); check!(kit::g(1)); }\n",
+        "use ::log::log;\n",
+    ));
+    for (value, line) in [("kit::a::one", 2), ("kit::b", 3), ("tool", 3), ("kit::c::T", 4), ("kit::d::f", 4), ("kit::e::f", 5), ("log::log", 7)] {
+        assert!(found.contains(&(value.to_owned(), line)), "{value} in {found:?}");
+    }
+    assert!(!found.iter().any(|(value, line)| *line < 6 && *line > 1 && value.starts_with("self::")), "{found:?}");
+    for value in ["self::kit::f", "self::kit::g"] {
+        assert!(found.contains(&(value.to_owned(), 6)), "{value} in {found:?}");
+    }
+}
+
+/// `extern crate … as` names a crate, so its name holds after a leading `::`,
+/// where a name a `use` binds does not.
+#[test]
+fn a_renamed_crate_is_spelled_out_after_a_leading_colon_pair() {
+    let found = requests(concat!(
+        "extern crate kit as small;\n",
+        "extern crate self as me;\n",
+        "use tool::deep as log;\n",
+        "use ::small::a::one;\n",
+        "use ::small::{b::two};\n",
+        "use ::me::c::three;\n",
+        "fn call() { ::small::d::f(1); check!(::small::e::f(1)); }\n",
+        "fn other() { ::log::g::f(1); }\n",
+    ));
+    for (value, line) in [
+        ("kit::a::one", 4), ("kit::b::two", 5), ("crate::c::three", 6), ("kit::d::f", 7), ("kit::e::f", 7), ("log::g::f", 8),
+    ] {
+        assert!(found.contains(&(value.to_owned(), line)), "{value} in {found:?}");
+    }
+}
+
+/// The new name holds in the whole crate, where a module's own name wins
+/// unless a leading `::` passes over it.
+#[test]
+fn a_renamed_crate_is_known_inside_an_inline_module() {
+    let found = requests(concat!(
+        "extern crate kit as small;\n",
+        "mod inner {\n",
+        "    use ::small::a::one;\n",
+        "    fn call() { small::b::f(1); check!(::small::c::f(1)); }\n",
+        "}\n",
+        "mod other {\n",
+        "    mod small {}\n",
+        "    fn call() { small::d::f(1); ::small::e::f(1); }\n",
+        "}\n",
+    ));
+    for (value, line) in [
+        ("kit::a::one", 3), ("kit::b::f", 4), ("kit::c::f", 4), ("self::other::small::d::f", 8), ("kit::e::f", 8),
+    ] {
+        assert!(found.contains(&(value.to_owned(), line)), "{value} in {found:?}");
+    }
+}
+
+/// `in`, `dyn`, a lifetime and a label stand before a path, and are no name it hangs off.
+#[test]
+fn a_leading_colon_pair_after_a_keyword_or_a_lifetime_in_a_macro_starts_a_path() {
+    let found = requests(concat!(
+        "fn call() { check!(for x in ::kit::a::f(1)..3 {}); check!(x as &dyn ::kit::b::T); ",
+        "check!(x: &'a ::kit::c::T); check!(break 'out ::kit::d::f(1)); }\n",
+    ));
+    for value in ["kit::a::f", "kit::b::T", "kit::c::T", "kit::d::f"] {
+        assert!(found.contains(&(value.to_owned(), 1)), "{value} in {found:?}");
+    }
+}
+
+/// The body is read as arguments are: a macro's variable ends a path, and the
+/// pattern side names nothing.
+#[test]
+fn the_paths_in_the_body_of_a_macro_are_asked_for() {
+    let found = requests(concat!(
+        "use crate::store;\n",
+        "macro_rules! check {\n",
+        "    (pat::tern $x:expr, $name:ident) => {\n",
+        "        kit::add::a($x); ::kit::sub::b($x); store::Bytes::new();\n",
+        "        $crate::hidden::c(); $name::hidden::d();\n",
+        "    };\n",
+        "}\n",
+    ));
+    let values: Vec<&str> = found.iter().filter(|(_, line)| *line > 1).map(|(value, _)| value.as_str()).collect();
+    assert_eq!(values, vec![
+        "kit::add", "kit::add::a", "kit::sub", "kit::sub::b", "crate::store::Bytes", "crate::store::Bytes::new",
+    ]);
+}
+
 /// Each place a name is read, once with `r#` before it and once without.
 #[test]
 fn a_name_is_the_same_with_and_without_its_raw_prefix() {
