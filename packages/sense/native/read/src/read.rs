@@ -13,6 +13,7 @@ use variance_sense_instrument::native;
 
 use crate::declarations::declarations;
 use crate::declared_role::DeclaredRoles;
+use crate::language::{language_of, Language};
 use crate::harvest::{Harvest, SourceSymbol, TextSpan};
 use crate::help_member_uses::{member_uses_in, MemberUse};
 use crate::help_own_uses::{own_uses_in, OwnUse};
@@ -112,9 +113,11 @@ pub(crate) fn read_parsed<'a>(file: &str, source: &str, parser: Parser<'a>, symb
     let mut harvest = Harvest::new(&parsed.program, source, &lines, symbols);
     // A module's own top level is its alone; a script's is global, or handed
     // out through `module.exports`, and `export =` hands out what it names,
-    // neither of which the record holds.
+    // neither of which the record holds. A component's script is a module
+    // whatever it holds.
     let assigned = parsed.program.body.iter().any(|statement| crate::assigned_object::handed_out(statement).is_some());
-    if record.has_module_syntax && !assigned {
+    let module = record.has_module_syntax || language_of(file) == Some(Language::Component);
+    if module && !assigned {
         for symbol in &mut harvest.symbols {
             symbol.reach = Some("file");
         }

@@ -117,6 +117,9 @@ fn a_tag_a_svelte_expression_writes_opens_no_block() {
         "{@html `<style>${{ css }.css}<\\/style>`}",
         "{@html \"<script>\" /* it's } */}",
         "{#if a // it's }\n}",
+        "{#if a}{:else if b}x{/if}",
+        "{#await a then { b }}{@const c = '<style>'}{/await}",
+        "{#snippet row(a = '}<style>')}{/snippet}",
         "<p title={wide ? '<style>' : `}`}>x</p>",
         "<p {...{ title: '<style>' }}>x</p>",
     ] {
@@ -124,6 +127,27 @@ fn a_tag_a_svelte_expression_writes_opens_no_block() {
         let line = 1 + before.matches('\n').count() as u32;
         assert_eq!(asked("A.svelte", &source), [named("./a", line, false), named("./b.css", line, true)], "{before}");
     }
+}
+
+/// What opens in one expression and closes in another hides nothing between them.
+#[test]
+fn a_regular_expression_hides_no_block() {
+    let blocks = "<script>import './a';</script><style>@import './b.css';</style>";
+    for (before, after) in [
+        ("{a.replace(/{/g, '(')}", "{b.replace(/}/g, ')')}"),
+        ("{a.split(/`/)}", "{b.split(/`/)}"),
+        ("<p title={a.replace(/{/g, '(')}>x</p>", "<p title={b.replace(/}/g, ')')}>x</p>"),
+        ("{#each a.split(/`/) as { id }, at (id)}", "{/each}{#each b.split(/`/) as c (c.id)}{:else}{/each}"),
+    ] {
+        assert_eq!(asked("A.svelte", &format!("{before}{blocks}{after}")), [named("./a", 1, false), named("./b.css", 1, true)], "{before}");
+    }
+}
+
+/// A compiler reads a component's script as a module, whatever it holds.
+#[test]
+fn a_component_script_with_no_import_keeps_its_names_to_the_file() {
+    let read = read("A.vue", "<script setup>const total = 1;</script>");
+    assert_eq!(read.symbols.iter().map(|symbol| symbol.reach).collect::<Vec<_>>(), [Some("file")]);
 }
 
 /// A brace that never closes, or one a regular expression holds, hides nothing.

@@ -17,7 +17,6 @@ use std::ops::Range;
 use oxc_allocator::Allocator;
 use oxc_parser::Parser;
 use oxc_span::SourceType;
-use variance_sense_instrument::native;
 
 use crate::language::{language_of, Language};
 use crate::read::{read_parsed, static_request, Kind, Lines, Read};
@@ -26,16 +25,16 @@ use crate::style::{is_external, read_style};
 /// The parser of a component's scripts, or nothing for a file that is not one.
 /// Offsets in the tree are offsets in `source`.
 pub fn parser<'a>(allocator: &'a Allocator, file: &str, source: &str) -> Option<Parser<'a>> {
-    (language_of(file) == Some(Language::Component)).then(|| Component::of(source, file.ends_with(".vue")).parser(allocator, source))
+    (language_of(file) == Some(Language::Component)).then(|| Component::of(file, source).parser(allocator, source))
 }
 
 /// What a component's scripts and its style blocks ask for and declare. A
 /// request of a style block is a [`Kind::Asset`], which nothing in a script is.
 pub fn read_component(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
-    let component = Component::of(source, file.ends_with(".vue"));
+    let component = Component::of(file, source);
     let lines = Lines::new(source);
     let mut read = read_parsed(file, source, component.parser(allocator, source), symbols).0;
-    if file.ends_with(".svelte") {
+    if !component.vue {
         // An instance script's `export let` is a prop, which no importer can name.
         let exporting: Vec<(u32, u32)> = component.scripts.iter().filter(|script| script.module)
             .map(|script| (lines.at(script.text.start as u32), lines.at(script.text.end as u32))).collect();
@@ -55,6 +54,8 @@ pub fn read_component(file: &str, source: &str, allocator: &Allocator, symbols: 
 /// Where a component's blocks are, as byte ranges of its text.
 #[derive(Debug, Default, PartialEq)]
 struct Component<'s> {
+    /// A `.vue` file, and not a `.svelte` one.
+    vue: bool,
     scripts: Vec<Script>,
     styles: Vec<Range<usize>>,
     /// Each file a block of a `.vue` file names by `src` in place of holding its
@@ -73,8 +74,9 @@ struct Script {
 }
 
 impl<'s> Component<'s> {
-    fn of(source: &'s str, vue: bool) -> Self {
-        let mut found = Self::default();
+    fn of(file: &str, source: &'s str) -> Self {
+        let vue = file.ends_with(".vue");
+        let mut found = Self { vue, ..Self::default() };
         let mut at = 0;
         while let Some((name, tag, open, start)) = next_tag(source, at, !vue) {
             at = start;
@@ -112,12 +114,11 @@ impl<'s> Component<'s> {
         }
     }
 
-    /// The dialect the scripts are written in, as the extension their `lang`
-    /// stands for has it. Two scripts of one component share a scope, so they
+    /// The dialect the scripts are written in, by their `lang`. One that names
+    /// none may hold JSX, as a `.js` file may. Two scripts of one component share a scope, so they
     /// share a dialect too, the wider of the two.
     fn dialect(&self) -> SourceType {
-        let named = if self.jsx { "a.tsx" } else if self.typescript { "a.ts" } else { "a.js" };
-        native::dialect(named).unwrap_or_default().with_module(true)
+        if self.jsx { SourceType::tsx() } else if self.typescript { SourceType::ts() } else { SourceType::jsx() }
     }
 
     /// `source` with a space for each byte outside its scripts, so each token
@@ -148,7 +149,7 @@ fn next_tag(source: &str, mut at: usize, expressions: bool) -> Option<(&str, Tag
         let open = at + memchr::memchr2(b'<', brace, &bytes[at..])?;
         at = open + 1;
         if bytes[open] == b'{' {
-            at = expression_end(bytes, open).unwrap_or(at);
+            at = expression_end(source, open).unwrap_or(at);
             continue;
         }
         if source[open..].starts_with("<!--") {
@@ -168,41 +169,26 @@ fn next_tag(source: &str, mut at: usize, expressions: bool) -> Option<(&str, Tag
     }
 }
 
-/// Where the expression whose `{` is at `open` ends, past the braces, strings,
-/// template literals and comments it holds, or nothing for one that never closes.
-fn expression_end(bytes: &[u8], open: usize) -> Option<usize> {
-    // What is open, innermost last: a brace, or the text of a template literal.
-    let mut within = vec![b'{'];
+/// Where the markup's expression whose `{` is at `open` ends, or nothing for one
+/// that never closes. The parser fails at the first token its expression does
+/// not take: the closing brace, or a word of the markup such as `then`, past
+/// which it reads on. The word a block starts or ends with, as in `{#if` and
+/// `{/if}`, is not its to read, and a `/` there would start a regular expression.
+fn expression_end(source: &str, open: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
     let mut at = open + 1;
-    while let Some(&inner) = within.last() {
-        let byte = *bytes.get(at)?;
-        let next = bytes.get(at + 1);
-        at += 1;
-        match (inner, byte) {
-            (b'`', b'\\') => at += 1,
-            (b'`', b'`') | (b'{', b'}') => { within.pop(); }
-            (b'`', b'$') if next == Some(&b'{') => { within.push(b'{'); at += 1; }
-            (b'`', _) => {}
-            (_, b'{' | b'`') => within.push(byte),
-            (_, b'"' | b'\'') => at = string_end(bytes, at, byte).unwrap_or(at),
-            (_, b'/') if next == Some(&b'/') => at += memchr::memchr(b'\n', &bytes[at..])?,
-            (_, b'/') if next == Some(&b'*') => at += 1 + memchr::memmem::find(&bytes[at + 1..], b"*/")? + 2,
-            _ => {}
-        }
+    if matches!(bytes.get(at), Some(b'#' | b'@' | b':' | b'/')) && bytes.get(at + 1).is_some_and(u8::is_ascii_alphabetic) {
+        at += 1 + bytes[at + 1..].iter().take_while(|byte| byte.is_ascii_alphabetic()).count();
     }
-    Some(at)
-}
-
-/// Where the string whose text starts at `at` ends, or nothing for a quote its
-/// line does not close, as one in a regular expression.
-fn string_end(bytes: &[u8], mut at: usize, quote: u8) -> Option<usize> {
     loop {
-        match *bytes.get(at)? {
-            b'\\' => at += 2,
-            b'\n' => return None,
-            byte if byte == quote => return Some(at + 1),
-            _ => at += 1,
+        let allocator = Allocator::default();
+        let stopped = Parser::new(&allocator, source.get(at..)?, SourceType::ts()).parse_expression().err()?;
+        let label = stopped.first()?.labels.first()?;
+        let start = at + label.offset() as usize;
+        if bytes.get(start) == Some(&b'}') {
+            return Some(start + 1);
         }
+        at = start + label.len().max(1) as usize;
     }
 }
 
@@ -288,7 +274,7 @@ impl<'s> Tag<'s> {
                 continue;
             }
             tag.closed = false;
-            if let Some(end) = (next == b'{').then(|| expression_end(bytes, at)).flatten() {
+            if let Some(end) = (next == b'{').then(|| expression_end(source, at)).flatten() {
                 at = end;
                 continue;
             }
@@ -305,7 +291,7 @@ impl<'s> Tag<'s> {
                     let end = at + 1 + memchr::memchr(quote, &bytes[at + 1..])?;
                     value = &source[at + 1..end];
                     at = end + 1;
-                } else if let Some(end) = (quote == b'{').then(|| expression_end(bytes, at)).flatten() {
+                } else if let Some(end) = (quote == b'{').then(|| expression_end(source, at)).flatten() {
                     value = &source[at..end];
                     at = end;
                 } else {

@@ -21,6 +21,7 @@ use crate::read::Read;
 use crate::batch::Reached;
 use crate::read_any::{language_of, Language};
 use crate::specifier::{is_relative_in, kind_for, package_of, request_of};
+use crate::style::style_name;
 use crate::witness::witnesses_of;
 
 /// `FileEdge` and `PackageEdge` in `core/relate`: one target and how it is reached.
@@ -179,9 +180,8 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
                 continue;
             }
             unresolved.push(request.value.as_str());
-            // A stylesheet's `~` says "a package", and is no part of its name.
             let named = match language.asking(request.kind) {
-                Language::Style => bare.strip_prefix('~').unwrap_or(bare),
+                Language::Style => style_name(bare),
                 _ => bare,
             };
             if let Some(named) = package_of(named, settling.builtins) {
