@@ -129,9 +129,10 @@ describe('variance ask uses over a name several files declare', () => {
     checkout({});
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
-    const [headline, next] = (await uses()).split('\n');
+    const [headline, ...rest] = (await uses()).split('\n');
     expect(headline).toMatch(/^`greet` \[function\] is imported in 1 place, from another package\.$/);
-    expect(next).toMatch(/^Path order; /);
+    expect(rest[0]).toMatch(/^How the 1 source file /);
+    expect(rest[rest.indexOf('') + 1]).toMatch(/^Path order; /);
   });
 
   it('counts the imports of an exported namesake on its line, and lists them only under `--file`', async () => {

@@ -48,9 +48,8 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     if let Some(file) = binds { declarations.retain(|(at, _)| *at == file) }
     let exports: Vec<&Export<'_>> = declarations.iter().flat_map(|(_, held)| held.iter().map(|one| &one.export)).collect();
     let asked: Vec<_> = declarations.iter().map(|(_, held)| asked_of(held)).collect();
-    let mut read = importers_of_every(owners, layers, &asked);
+    let (mut read, mut holdings) = importers_of_every(owners, layers, &asked, package);
     if read.groups.len() != declarations.len() { return Err(format!("the importers read of `{name}` are not one group per declaration of it")) }
-    for group in &mut read.groups { group.uses.retain(|site| package.through(&site.key)); }
     let landed = landed(asking, paths, &exports);
     if let Some(consumer) = asking.consumer {
         let sites = declarations.iter().zip(&read.groups).map(|((_, held), group)| {
@@ -69,6 +68,7 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
         declarations.insert(0, lead);
         let lead = read.groups.remove(most);
         read.groups.insert(0, lead);
+        holdings.swap(0, most);
     }
     // The headline is the declaration answered first's, so only the namespaces it is passed on inside are named.
     let inside = published_inside(rows, &read.groups.first().said(STORE)?.namespaces).said(STORE)?;
@@ -108,7 +108,7 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
         exported_line(asking, held, folded.then(|| namesake_sites(held, paths, &landed, &read.groups[at + 1])))
     }).collect();
     lines.extend(others_lines(name, namesakes, &beside.kept, &beside.members, !folded || others.is_empty(), layers));
-    primary_sites(&mut lines, asking, home, (&in_file_of(&read.in_file, &own), &primary[0].key.spellings), sites, strays, &read.in_file);
+    primary_sites(&mut lines, asking, home, (&in_file_of(&read.in_file, &own), &primary[0].key.spellings), (sites, &holdings[0]), strays, &read.in_file);
     lines.extend(javascript_uses(asking, to_javascript));
     if !folded {
         for ((_, held), group) in others.iter().zip(&read.groups[1..]) { namesake(&mut lines, asking, held, paths, &landed, group, &read.in_file) }

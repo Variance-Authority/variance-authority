@@ -23,7 +23,7 @@ pub(crate) use importers_walk::importers_from;
 
 #[path = "help_usage_importers.rs"]
 mod importers_answer;
-pub(crate) use importers_answer::{importers, Asked, Group, Importers, Namespace};
+pub(crate) use importers_answer::{importers, importers_holding, Asked, Group, HeldBy, Holding, Importers, Namespace};
 
 #[cfg(test)]
 thread_local! {

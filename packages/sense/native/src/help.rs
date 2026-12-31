@@ -21,6 +21,8 @@ pub(crate) mod help_grep_answer;
 pub(crate) mod help_grep_collapse;
 #[path = "help_in_file.rs"]
 pub(crate) mod help_in_file;
+#[path = "help_called.rs"]
+pub(crate) mod help_called;
 #[path = "help_handed.rs"]
 pub(crate) mod help_handed;
 #[path = "help_name_reads.rs"]
