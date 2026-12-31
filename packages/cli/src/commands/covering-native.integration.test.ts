@@ -178,10 +178,13 @@ it.each([
   // Two functions of one line are two regions, each with the loaders of its own.
   { flags: ['--function', 'load', '--format', 'refs'], loadedBy: 'twin', contains: 'loaded: 1*\n', lacks: '2*' },
   { flags: ['--function', 'load', '--format', 'json'], loadedBy: 'twin', contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/other.spec.ts"' },
+  // A mock anywhere in the graph copies the regions, which leaves each with the loaders of its own.
+  { flags: ['--function', 'load', '--format', 'refs'], loadedBy: 'twin', stranger: true, contains: 'loaded: 1*\n', lacks: '2*' },
+  { flags: ['--function', 'load', '--format', 'json'], loadedBy: 'twin', stranger: true, contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/other.spec.ts"' },
   // `--where` lists the kept cases of the same answer: the case it keeps here loaded the module, not this region.
   { flags: ['--function', 'load', '--where', 'flags:open=no', '--format', 'json'], loadedBy: 'twin', contains: '"tests": []', lacks: '"file": "e2e/other.spec.ts"' },
   { flags: ['--line', '5', '--where', 'flags:open=no', '--format', 'json'], loadedBy: 'region', contains: '"tests": []', lacks: '"file": "e2e/other.spec.ts"' },
-])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer, loaded by $loadedBy', async ({ flags, contains, importer, lacks, loadedBy }) => {
+])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer, loaded by $loadedBy, mocked elsewhere $stranger', async ({ flags, contains, importer, lacks, loadedBy, stranger }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/greet.ts';
   const spec = 'e2e/smoke.spec.ts';
@@ -194,6 +197,7 @@ it.each([
     'variance.config.json': JSON.stringify({ suites: { e2e: { kind: 'e2e' } } }),
     [spec]: "export const opened = 'the page';\n",
     [other]: "export const opened = 'another page';\n",
+    ...(stranger ? { 'e2e/stranger.ts': 'export const met = 1;\n', 'e2e/stranger.spec.ts': "import { met } from './stranger.js';\nvi.mock('./stranger.js');\nexport const seen = met;\n" } : {}),
     ...(importer ? { [importing]: "import { greet } from '../packages/lib/src/greet.js';\nexport const message = greet('a');\n" + (importer === 'mocks' ? "vi.mock('../packages/lib/src/greet.js');\n" : '') } : {}),
   });
   try {

@@ -136,32 +136,27 @@ export async function coveringAt(
   const byLine = !('function' in target);
   const every = before ?? index;
   const inPlace = placed?.within(every) ?? every;
-  const loading = await read.loaders(target, byLine ? placed?.module.blocks : undefined);
-  const inHeld = placed?.reading(loading) ?? loading;
-  const graph = byLine ? inHeld : loading;
-  const cases = byLine ? inPlace : every;
+  const graph = await read.loaders(target, byLine ? placed?.module.blocks : undefined);
+  const [asking, cases] = byLine ? [before === undefined ? inPlace : placed?.within(index) ?? index, inPlace] : [index, every];
   const unknown = overwrittenOn(cases, target, graph);
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
   const line = (held: number): SourceTestTarget => ({ file, line: held });
   const lines: AskedLines = {
     placed: onRecord.map((held) => ({
       held,
-      called: () => coveringTests(inPlace, line(held), inHeld).length > 0,
-      flagged: () => overwrittenOn(inPlace, line(held), inHeld) !== undefined,
+      called: () => coveringTests(inPlace, line(held), graph).length > 0,
+      flagged: () => overwrittenOn(inPlace, line(held), graph) !== undefined,
     })),
     unplaced,
     ...unsureLines(placed, unsure),
   };
-  // Read over the cases before `--where`, then narrowed to the cases it kept: a region's loaders are named by the regions of that index.
-  const covered = coveringTests(cases, target, graph);
-  const listed = before === undefined ? undefined : new Set(index.tests.map((test) => test.id));
-  const found = listed === undefined ? covered : covered.filter((test) => listed.has(test.id));
+  const found = coveringTests(asking, target, graph);
   const kept = near.whole ? found : found.filter(near.keep);
-  const reached = before === undefined ? kept : covered.filter(near.keep);
+  const reached = before === undefined ? kept : coveringTests(cases, target, graph).filter(near.keep);
   if (before !== undefined) reach?.(reached);
   const stopped = stoppedBefore(cases, target, graph);
   // Parts are read over every case, so whether any case entered the function is asked before `--at-distance` narrows them.
-  const entered = (): boolean => covered.length > 0;
+  const entered = (): boolean => (before === undefined ? found : coveringTests(cases, target, graph)).length > 0;
   // Under a stale frame no recorded line is a place in the held text, so no part of the function is one either.
   const unrun = 'function' in asked && placement?.frame !== 'stale' && (entered() || unknown !== undefined)
     ? unrunParts(every, module, asked.function, graph, placed)
@@ -403,8 +398,7 @@ function recordedLoaders(from: string, module: ExecutionModule): Pick<CoveringOp
   return askCoverageFile(from, (coverage) => {
     const loadedBy = testFilesLoadingFromView(coverage, module.file);
     const byAddress = loadersByRegion(coverage, module.file);
-    const regions = new Map(regionAddresses(module.blocks).map(([address, block]) => [block, byAddress.get(address)] as const));
-    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(block) ?? [] };
+    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (address) => byAddress.get(address) ?? [] };
   });
 }
 
