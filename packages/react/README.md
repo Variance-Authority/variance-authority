@@ -207,8 +207,8 @@ landing in the gap between one fallback leaving and the next arriving.
 `suspenseRefusal` turns that reading into a verdict: a `string` telling the
 caller to fail the run rather than capture a subject mid-arrival, or `undefined`
 when the wait succeeded. A string is harder to downgrade to a warning than a
-boolean. The route and Storybook collectors call the pair on every page they
-read.
+boolean. The collectors do not call it: `reactAdapter()` hands them the same
+sentence, and `frameworks()` in `@variance-authority/dom` rules on it.
 
 ### Component-level quiet
 

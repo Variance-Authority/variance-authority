@@ -1,5 +1,5 @@
 import type { Diagnostic, Holding, Provenance, Wiring } from '@variance-authority/core/format';
-import { awaitSuspense, suspenseRefusal } from './arrival.js';
+import { arrivalSentence, awaitSuspense } from './arrival.js';
 import type { CommitTap } from './commits.js';
 import type { DeclarationSink } from './declared.js';
 import { holdingOf } from './holding.js';
@@ -76,12 +76,10 @@ export function reactAdapter({ tap, declared }: ReactAdapterOptions = {}) {
         root,
         request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs },
       );
-      const pending = settlement.outcome === 'pending';
       return {
         present: settlement.outcome !== 'unobserved',
-        pending,
-        // Worded against the opposite declaration, which is always refused.
-        refusal: suspenseRefusal(settlement, { subjectId: request.subjectId, declaredLoading: !pending })!,
+        pending: settlement.outcome === 'pending',
+        refusal: arrivalSentence(settlement, request.subjectId),
       };
     },
 

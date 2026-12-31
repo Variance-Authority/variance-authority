@@ -126,8 +126,8 @@ export interface Acquired {
   readonly stabilization: { readonly ids: readonly string[]; readonly digest?: Digest };
 
   /**
-   * Whether the subject had finished arriving, and why it must not be recorded
-   * when it had not. The page words it, because only the framework that renders
+   * Why the subject must not be recorded, when it was still arriving or when it
+   * had finished though it is declared a loading state. The page words it, because only the framework that renders
    * the subject knows what it was waiting for; the driver turns it into a verdict.
    */
   readonly settled: Arrival;

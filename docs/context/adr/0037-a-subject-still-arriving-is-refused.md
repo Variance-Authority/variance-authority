@@ -90,7 +90,8 @@ failed assertion is what actually reaches the person who can decide which of the
 two states the test is about.
 
 **Two collectors and a fixture pay for the wait; none of them decides.** The page
-reports, the driver rules. The policy is one function with unit tests in Node, so
+reports, the driver rules, until the
+[amendment below](#amended-2026-12-31--the-frameworks-adapter-decides-in-the-page). The policy is one function with unit tests in Node, so
 all three surfaces refuse identically and the sentence a person reads is written
 in one place.
 

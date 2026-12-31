@@ -357,9 +357,10 @@ sequenceDiagram
   undefined` is the bridging shape, owned by
   [`arrival`](./stability/arrival/README.md). It is checked symmetrically — a
   subject declared a loading capture that then settles is refused too.
-  `reactAdapter` in `packages/react/src/adapter.ts` calls it in the page,
-  `frameworks` in `packages/dom/src/framework.ts` keeps the sentence when the
-  declaration says otherwise, and it crosses as `settled.refusal`. The
+  That is the direct API. A page agent takes the same sentence from
+  `reactAdapter` in `packages/react/src/adapter.ts`, `frameworks` in
+  `packages/dom/src/framework.ts` keeps it when the declaration says otherwise,
+  and it crosses as `settled.refusal`. The
   receiving entry points are `packages/route-collector/src/index.ts`,
   `packages/storybook-collector/src/index.ts` and
   `packages/playwright-test/src/fixture.ts`.
@@ -608,8 +609,8 @@ flowchart TB
   pull the binary in. `acquire.ts` maps `!collected.ok` to `{ kind: 'failed',
   because }`.
 - Arrival to that refusal — `awaitSuspense` in `packages/react/src/arrival.ts`
-  answers `settled | pending | unobserved`; `suspenseRefusal` reduces a
-  settlement to `string | undefined`, in the page, through `reactAdapter`. `packages/route-collector/src/index.ts`
+  answers `settled | pending | unobserved`; `reactAdapter` words the
+  settlement and `frameworks` reduces it to `string | undefined`, in the page. `packages/route-collector/src/index.ts`
   and `packages/playwright-test/src/fixture.ts` turn that string straight into
   `{ ok: false, because }`.
 - Store failure to operator channel — `RasterStoreError` and the appended
