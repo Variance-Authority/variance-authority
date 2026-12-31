@@ -35,6 +35,9 @@ beforeEach(() => {
   document.body.innerHTML = '';
 });
 
+/** Lets every promise already resolved be heard. The reading announces no such moment, so one task passes. */
+const everyAnswerGiven = () => new Promise((resolve) => setTimeout(resolve));
+
 describe('a page read with several frameworks', () => {
   it('names a node by the first framework that answers for it', () => {
     document.body.innerHTML = '<i data-by="b"></i><i data-by="a b"></i><i></i>';
@@ -102,7 +105,7 @@ describe('a page read with several frameworks', () => {
     };
     const waiting = frameworks(framework('a', { present: true }), mountingStill)
       .mounted(document.body, { ...request, outstanding: () => new Promise((resolve) => (arrive = resolve)) });
-    await new Promise((resolve) => setTimeout(resolve));
+    await everyAnswerGiven();
     arrive(true);
 
     expect((await waiting).refusal).toBeUndefined();
@@ -135,7 +138,7 @@ describe('a page read with several frameworks', () => {
     };
     const waiting = frameworks(mountedLater, loadingRoute).mounted(document.body, { ...request, outstanding });
     commit();
-    await new Promise((resolve) => setTimeout(resolve));
+    await everyAnswerGiven();
     arrive();
 
     expect((await waiting).refusal).toBeUndefined();
