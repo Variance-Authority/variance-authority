@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { jobMinutes } from '../.github/scripts/outer-loop/drive.mjs';
 import { FLOWS, NEEDS_REVIEW } from '../.github/scripts/outer-loop/flows.mjs';
 import { commentMarker } from '../packages/cli/src/commands/comment-marker.js';
-import { REVIEW_MARKER } from '../packages/cli/src/commands/review-text.js';
+import { formatReview, REVIEW_MARKER } from '../packages/cli/src/commands/review-text.js';
 import { buildProblems, changeProblems, commitProblems } from '../.github/scripts/outer-loop/observe.mjs';
 import { fake, type Behaviour } from './outer-loop.fake.js';
 
@@ -283,6 +283,16 @@ describe('what a consumer sees, held against the flow', () => {
     expect(changeProblems(cache, seen(prose))).toEqual([]);
     expect(changeProblems(cache, seen(`${row('src/Panel.test.jsx')}\n${row('src/Button.test.jsx')}`))).toEqual([
       'the evidence comment names `src/Button.test.jsx`, which the change does not reach',
+    ]);
+  });
+
+  it('refuses a review made from a record older than the change, which no run stands behind', () => {
+    const review = { from: 'f'.repeat(40), base: 'since', files: [], suite: 1 } as const;
+    const posted = (record: 'ran' | 'before') => `${formatReview({ ...review, record }, 'markdown')}\n${row('src/Panel.test.jsx')}`;
+
+    expect(changeProblems(cache, seen(posted('ran')))).toEqual([]);
+    expect(changeProblems(cache, seen(posted('before')))).toEqual([
+      'the evidence comment was made from a record older than the change, so it does not say what ran',
     ]);
   });
 

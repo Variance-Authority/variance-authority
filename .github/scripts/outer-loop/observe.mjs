@@ -62,6 +62,10 @@ function unitProblems(unit, comments, log) {
   if (comment === undefined) {
     problems.push(`no evidence comment (${unit.evidence}) on the pull request`);
   } else {
+    // Without a run of the change, the CLI prints the same marker and table from an older record.
+    if (comment.body.includes('The record was made before this change')) {
+      problems.push('the evidence comment was made from a record older than the change, so it does not say what ran');
+    }
     const rows = comment.body.split('\n').filter((line) => line.startsWith('|'));
     const onFile = rows.filter((row) => row.includes(`\`${unit.file}`));
     for (const test of unit.tests) {
