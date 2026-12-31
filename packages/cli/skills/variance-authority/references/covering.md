@@ -219,6 +219,14 @@ imports. `maybe` on a row means the record confirms the code around the use and
 not the use itself: read the line before you act on it.
 `--format json` lists every row under `atLoad`.
 
+`variance coverage --module-state` lists the top-level bindings that a module's
+functions write, each write with its line and what it does: `assigned`,
+`member` or the method called. Read it when a test passes alone and fails after
+another, or before you share one module between tests. A binding that is not
+listed is not proved unwritten: a value changed through another name, or by a
+function it was handed to, is not seen. `--format json` lists every binding
+under `moduleState`.
+
 `variance coverage --bridges` lists the files recorded calls fan into and out
 of, two or more files on each side: files whose own code was called and called
 on, then barrels a called name was imported through. Read it before splitting a

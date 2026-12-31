@@ -214,7 +214,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -1941,6 +1941,24 @@ A module is named as not read when it is not JavaScript or TypeScript, or when
 its text has changed since the record and no copy of the recorded text is left.
 `--at-distance` does not narrow the lists, and `--format json` lists every row
 under `atLoad`.
+
+`--module-state` lists the top-level variables that a module's functions write,
+and each write. Such a variable keeps its value from one test to the next in the
+same file:
+
+```text
+module state that functions write: 2 in 1 file
+  at               name    writes
+  src/cart.ts:3    total   assigned 7
+  src/cart.ts:4    prices  set 8, clear 12
+  a value changed through another name, or by a function it was handed to, is not seen
+```
+
+A write is an assignment, a change of a member, or a call of a method that
+changes an array, a `Map`, a `Set`, a `WeakMap` or a `WeakSet`, each with its
+line. The method counts only on a variable declared with that collection. What
+the top level of a module writes is not listed, and neither is a function the
+record does not hold. `--format json` lists every variable under `moduleState`.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that
