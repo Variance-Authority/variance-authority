@@ -67,6 +67,59 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(left).toContain('tests/b.rs');
   });
 
+  it('keeps a test that calls a macro the crate exports by its path, as it keeps one that imports it', async () => {
+    const files = {
+      ...CRATE,
+      'src/lib.rs': '#[macro_use]\nmod macros;\npub mod b;\n',
+      'src/macros.rs': '#[macro_export]\nmacro_rules! twice {\n    ($x:expr) => {\n        $x * 2\n    };\n}\n',
+      'tests/imported.rs': testing('assert_eq!(twice!(2), 4);', 'use tiny::twice;\n\n'),
+      'tests/called.rs': testing('let got = tiny::twice!(2);\n    assert_eq!(got, 4);'),
+      'tests/argument.rs': testing('assert_eq!(tiny::twice!(2), 4);'),
+    };
+
+    expect(await leftOutAfter(files, 'src/macros.rs')).toEqual(['tests/b.rs']);
+  });
+
+  it.each(['str', 'default', 'union'])('keeps a test whose macro argument names the changed module `%s`, a word Rust also reads as its own', async (word) => {
+    const left = await leftOutAfter({
+      ...CRATE,
+      'src/lib.rs': `pub mod ${word};\npub mod b;\n`,
+      [`src/${word}.rs`]: 'pub fn len(x: i32) -> i32 {\n    x\n}\n',
+      'tests/a.rs': testing(`assert_eq!(tiny::${word}::len(1), 1);`),
+    }, `src/${word}.rs`);
+
+    expect(left).not.toContain('tests/a.rs');
+    expect(left).toContain('tests/b.rs');
+  });
+
+  it('leaves out a test whose own module has the crate\'s name, also where `use super::*` brings it in', async () => {
+    const left = await leftOutAfter({
+      ...CRATE,
+      'tests/own.rs': [
+        'mod tiny {',
+        '    pub mod a {',
+        '        pub fn a(x: i32) -> i32 {',
+        '            x',
+        '        }',
+        '    }',
+        '}',
+        '',
+        'mod inner {',
+        '    use super::*;',
+        '',
+        '    #[test]',
+        '    fn names_its_own() {',
+        '        let got = tiny::a::a(1);',
+        '        assert_eq!(got, 1);',
+        '    }',
+        '}',
+        '',
+      ].join('\n'),
+    }, 'src/a.rs');
+
+    expect(left).toContain('tests/own.rs');
+  });
+
   it('keeps the test of a crate that names the changed module of another crate of the workspace', async () => {
     const left = await leftOutAfter({
       'variance.config.json': CRATE['variance.config.json'],

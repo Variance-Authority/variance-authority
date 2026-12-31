@@ -6,12 +6,12 @@
 //! can be a hole, a `use` path names an item whose module prefix is a fact about
 //! the disk, so every `use` is guessed and a written `mod` beats it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use tree_sitter::{Node, Range, Tree};
 
 use super::rust_js_export::{js_export, napi_module};
-use super::rust_paths::{anchored, binding, qualified, used, Named, Scope};
+use super::rust_paths::{anchored, called, qualified, scope_of, used, Named, Scope};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
 use crate::grammar::{self, Grammar};
@@ -33,7 +33,7 @@ pub fn read(source: &str, tree: &Tree) -> Read {
         broken: false,
     };
 
-    block(root, source, &[], &mut held);
+    block(root, source, &[], None, &mut held);
 
     Read {
         requests: held.requests,
@@ -165,13 +165,14 @@ fn between_doc_and_item(node: Node) -> bool {
 
 /// `prefix` is the inline-module path this block sits inside. `mod b;` inside
 /// `mod a { … }` is the file `a/b.rs`, so the nesting has to be carried down,
-/// and `self` and `super` in a `use` name that module, not the file.
-fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
+/// and `self` and `super` in a `use` name that module, not the file. `outer` is
+/// the scope of the block it is written in.
+fn block(node: Node, source: &str, prefix: &[String], outer: Option<&Scope>, held: &mut Gathering) {
     let top = prefix.is_empty();
     let children = named_children(node);
     let written = written_among(&children, source);
     let children = spliced(&children, &written);
-    let scope = scope_of(&children, source, prefix);
+    let scope = scope_of(&children, source, prefix, outer);
     for (at, child) in children.iter().enumerate() {
         if child.rust_kind() == "ERROR" || child.is_missing() {
             held.broken = true;
@@ -233,7 +234,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                         // the name is carried instead (`rust.test.ts` todo).
                         let mut inner = prefix.to_vec();
                         inner.push(name.clone());
-                        block(body, source, &inner, held);
+                        block(body, source, &inner, Some(&scope), held);
                     }
                 }
 
@@ -307,9 +308,11 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                 // Items a macro call writes are spliced in after it, and read
                 // in the inline module they sit in: here only its name is.
                 let call = written.iter().any(|(call, _)| call == child).then(|| call_of(*child)).flatten();
-                let read = call.and_then(|call| call.child_by_field_name("macro")).unwrap_or(*child);
-                qualified(read, source, &scope, &mut found);
-                for Named { path, binding, line } in found {
+                match call {
+                    Some(call) => called(call, source, &scope, &mut found),
+                    None => qualified(*child, source, &scope, &mut found),
+                }
+                for Named { path, binding, line, item } in found {
                     want(
                         held,
                         Request {
@@ -324,7 +327,7 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                             line,
                             // As a `use`: the module tree says which segment is the item.
                             guessed: true,
-                            item: true,
+                            item,
                             binds: false,
                         },
                     );
@@ -346,50 +349,6 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
             }
         }
     }
-}
-
-/// What the block's paths can start with besides `crate`, `self`, `super` and
-/// a crate's name: the modules it declares, and the names its `use` and
-/// `extern crate` lines bind. A glob binds no name a path could start with, and
-/// `use log::log;` leaves `log::` the crate's, since what it binds is most
-/// often a macro or a function, which starts no path.
-fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Scope {
-    let mut scope = Scope {
-        prefix: prefix.to_vec(),
-        mods: children
-            .iter()
-            .filter(|child| child.rust_kind() == "mod_item")
-            .filter_map(|child| child.child_by_field_name("name"))
-            .map(|name| text_of(name, source).to_string())
-            .collect::<HashSet<_>>(),
-        bound: HashMap::new(),
-    };
-    let mut bound = HashMap::new();
-    for child in children {
-        if child.rust_kind() == "extern_crate_declaration" {
-            let written = |field| child.child_by_field_name(field).map(|name| text_of(name, source).to_string());
-            if let (Some(name), Some(alias)) = (written("name"), written("alias")) {
-                bound.insert(alias, vec![if name == "self" { "crate".to_string() } else { name }]);
-            }
-            continue;
-        }
-        if child.rust_kind() != "use_declaration" {
-            continue;
-        }
-        let Some(argument) = child.child_by_field_name("argument") else {
-            continue;
-        };
-        for (path, local, glob) in used(argument, source, &[]) {
-            let Some(local) = binding(&path, local, glob) else {
-                continue;
-            };
-            if let Some(full) = anchored(&path, &scope).or_else(|| (path[0] != local).then_some(path)) {
-                bound.insert(local, full);
-            }
-        }
-    }
-    scope.bound = bound;
-    scope
 }
 
 /// The attributes written directly above the item that follows `before`, nearest first.

@@ -181,6 +181,17 @@ describe('what a Rust file asks for', () => {
     expect(requested('mod tiny;', 'fn walk() { tiny::a(1); }')).toEqual(['self::tiny', 'self::tiny::a']);
   });
 
+  it('starts a path in an inline module at what a `use super::*` brings in, unless the module has its own', () => {
+    const inner = (...lines: string[]): string[] => ['mod outer {', '    mod inner {', ...lines, '        fn walk() { tiny::a(1); }', '    }', '}'];
+
+    expect(requested('mod tiny;', ...inner('        use super::super::*;'))).toContain('self::tiny::a');
+    expect(requested('use crate::held::tiny;', ...inner('        use super::super::*;'))).toContain('crate::held::tiny::a');
+    // No glob, or a glob of a module that holds no `tiny`: the crate's.
+    expect(requested('mod tiny;', ...inner())).toContain('tiny::a');
+    expect(requested('mod tiny;', ...inner('        use super::*;'))).toContain('tiny::a');
+    expect(requested('mod tiny;', ...inner('        use super::super::*;', '        mod tiny;'))).toContain('self::outer::inner::tiny::a');
+  });
+
   it('reads the items a macro call writes in the inline module they sit in', () => {
     expect(requested('tiny::cell! {', '    mod inner {', '        fn walk() { self::a::b(); }', '    }', '}'))
       .toEqual(['tiny::cell', 'self::inner', 'self::inner::a', 'self::inner::a::b']);
