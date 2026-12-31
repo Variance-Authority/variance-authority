@@ -200,7 +200,7 @@ describe('what a Rust file asks for', () => {
       '    assert_eq!(tiny::a::a(1), [crate::b::B { held: x.y, z: 1 }], "{}", super::c::<u8>(), tiny /* the crate */ ::f::g);',
       '    write!(out, ::tiny::d::d, <T as tiny::E>::e, Self::f, g);',
       '}',
-    )).toEqual(['tiny::a', 'tiny::a::a', 'super::c', 'tiny::f', 'tiny::f::g', 'crate::b', 'crate::b::B', 'tiny::E']);
+    )).toEqual(['tiny::a', 'tiny::a::a', 'super::c', 'tiny::f', 'tiny::f::g', 'crate::b', 'crate::b::B', 'tiny::d', 'tiny::d::d', 'tiny::E']);
   });
 
   it('starts a path at the name a `use` or an `extern crate` binds, and at the file\'s own module before a crate', () => {
