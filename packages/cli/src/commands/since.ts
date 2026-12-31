@@ -330,20 +330,11 @@ async function pointAt(roots: readonly string[], baseOf: (run: Run, at: string) 
 }
 
 /**
- * What each changed file moved for its importers, in run coordinates.
+ * What each changed file moved for its importers, by the paths it was given.
  *
- * Each is read at the same point the install is, from both texts — git's at
- * the merge base and the disk's now — and the addon's verdict decides. A
- * comment, a type or formatting moves nothing a test executes, so a walk from
- * the file graph seeds none of them; a change to one export seeds only the
- * files that import it.
- *
- * `undefined` is *no reading was taken*: no diff point, or no addon on this
- * machine. Every changed file is then a change, which is the answer the walk
- * gave before it could read one. A file the reading could not name exports for
- * — a path outside the checkout, one added, one whose load moved — is absent
- * from the map, and seeds the walk whole. `relations`, the graph of this
- * directory, says what a module newly imported loads in turn.
+ * A file absent from the map seeds the walk whole. `undefined` is *no reading
+ * was taken*, with no diff point or no addon, and every file is then a change.
+ * `relations` is the graph of this directory: what a new import loads in turn.
  */
 export async function movedSince(point: DiffPoint | undefined, changed: readonly string[], relations?: Relations): Promise<MovedExports | undefined> {
   if (point === undefined) return undefined;

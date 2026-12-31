@@ -25,23 +25,12 @@ export interface NarrowingRequest {
 }
 
 /**
- * Resolve every ref a run was given, and the coordinate it was not.
+ * Resolve every ref a run was given, and where the recorded index stands.
  *
- * One fetch for both verbs when they name the same ref, and `--since` implies
- * `--against` wherever a graph is configured: the walk has already happened by
- * then, and a run that narrowed itself and could not say why is the one shape
- * worth avoiding.
- *
- * `index` is read whether or not the run narrows, because it is the answer to
- * *what would `--since` have cost* — and a run that never asks cannot put that
- * in the report, which leaves narrowing an option nobody reading the run knows
- * is there. Its commit is also where the journal's diff is measured from, since
- * the journal's line ranges are in that commit's coordinates and nothing else's;
- * beyond that it is carried and never acted on. Narrowing is the operator's
- * decision and stays one.
- *
- * `graph` reads the file graph for the changed files it is handed, and is asked
- * once, only by a run that reads one: what a changed file newly loads is in it.
+ * `index` is read whether or not the run narrows: its commit is what the
+ * journal's line ranges are measured from, and a report can say what `--since`
+ * would have cost. `graph` reads the file graph for the changed files, once,
+ * and only for a run that reads one.
  */
 export async function narrowingFor(
   request: NarrowingRequest,
@@ -73,6 +62,7 @@ export async function narrowingFor(
   // The changed files are read at that point too, from both texts.
   const point = request.since === undefined ? undefined : await diffPoint(request.since, dirs);
   const installed = changed === undefined ? undefined : await installDiff(point, changed);
+  // A run that reads the graph and named one ref is explained by the diff that narrowed it.
   const againstRef = request.against ?? (request.relations ? request.since : undefined);
   const changedAgainst =
     againstRef === undefined || againstRef === request.since ? undefined : await changedSince(againstRef, dirs);
