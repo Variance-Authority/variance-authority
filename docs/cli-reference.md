@@ -214,7 +214,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--deferrable-imports] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -1972,6 +1972,48 @@ line. The method counts only on a variable declared with that collection. What
 a module writes outside any function is not listed, and neither is a write by a
 function that is not in the record or in a test file; a module whose record holds none of the
 functions that write is named as not read. `--format json` lists every variable under `moduleState`.
+
+`--deferrable-imports` lists the imports that only the top level of a file uses,
+the one that brings in the most code first. Each row names the lines that use
+the import:
+
+```text
+imports only the top level uses: 2 in 1 file
+  import                              lines  test files  used at
+  src/routes.tsx -> src/chart.tsx     550    2           Chart 9
+  src/routes.tsx -> src/editor.tsx    200    2           Editor 10
+  a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function
+  not counted: code that another static import loads too or that waits behind an `import()`, installed packages, and what a test file imports itself; code a setup file loads too is counted; an import that adds no code by itself has no row
+```
+
+`export const Wrapped = memo(Chart)`, a route table that names a page,
+`styled(Button)`, `createContext(defaultTheme)` and `const icon = <Icon />` are
+uses at the top level. `<Chart />` inside a component is not, and an import that
+any function uses too is not listed, a function the file calls at once included.
+An import that a file exports again is not listed, and neither is
+`import './setup'` or an import that a test file writes.
+
+An import is listed only when it adds code by itself. When two static imports load
+the same module, making one of them lazy still loads it, so neither is charged for
+it, and an import with nothing else to bring in has no row. An import used only
+for a type counts as such a second import unless it is written `import type`. An
+`import()` of the module elsewhere does not count as one when the test file
+reaches the static import through static imports alone: the static import is
+charged, and it is what defeats the `import()`. When the file that holds the
+static import is itself loaded by an `import()`, as a lazy route is, the module
+has two lazy ways in, and neither is charged. The record does not say which files are setup files, so
+what a setup file also loads is still charged to an import, and deferring that
+import saves less than its row says.
+Code reached in a way the source does not show, such as a computed `require`, is
+charged to the import that does show.
+
+`lines` is the length of every module that loads as the import runs and would not
+have loaded without it, counted in the test file where that is the most. `test files` is how many test files it adds code to. A module that one row brings
+in can have a row of its own, so the rows do not add up. A test that uses the
+import still loads it, later. The lines under `used at` are those of the
+checkout as it is now. The twenty largest are named, and
+`deferrableImports` in `--format json` holds the same twenty. `--from <dir>`
+asks about the files the entry points of one directory reach. `--at-distance` does not narrow the list.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that

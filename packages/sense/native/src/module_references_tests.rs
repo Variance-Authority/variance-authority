@@ -1,4 +1,4 @@
-use super::used_within;
+use super::{may_reference, module_references, used_within};
 
 fn within(text: &str, wrote: u32) -> Vec<[u32; 2]> {
     let mut found = used_within("a.ts", text, |line| line == wrote).unwrap();
@@ -18,6 +18,17 @@ fn follows_a_call_through_what_the_file_declares() {
 fn follows_a_member_of_the_class_and_a_value_given_later() {
     let text = "let held;\nclass One {\n  a() { return this.b(); }\n  b() { return this.#c(); }\n  #c() { return held; }\n  d() {}\n}\nheld = 1;\n";
     assert_eq!(within(text, 3), [[1, 1], [4, 4], [5, 5], [8, 8]]);
+}
+
+#[test]
+fn takes_no_import_where_the_scope_binds_its_name() {
+    let text = "import { one } from './one';\nimport * as all from './all';\nexport const kept = wrap(one, all.two);\nexport const a = ({ one }) => one;\nexport function b(all) { return all.two; }\nexport function c() { return one; }\n";
+    let found = module_references("a.ts".to_string(), text.to_string()).unwrap().references;
+    let found: Vec<(u32, &str, bool)> = found.iter().map(|it| (it.line, it.name.as_str(), it.load)).collect();
+    assert_eq!(found, [(3, "two", true), (3, "one", true), (6, "one", false)]);
+    let held = may_reference("a.ts", text).unwrap().references;
+    let held: Vec<(u32, &str)> = held.iter().map(|it| (it.line, it.name.as_str())).collect();
+    assert_eq!(held, [(3, "two"), (3, "one"), (4, "one"), (5, "two"), (6, "one")]);
 }
 
 #[test]

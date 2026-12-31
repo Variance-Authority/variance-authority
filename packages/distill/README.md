@@ -266,7 +266,7 @@ a measured-empty addressed surface.
 | `formatDistillation(result)` | The text above. The CLI and MCP adapters print exactly this. |
 | `parseExecutionIndex(value)` | Validates untyped execution JSON, throwing on the first bad field. |
 | `distillFile(input)` | `FileDistillInput` in, `FileDistillation` out: the modules one test file loaded that no case, or only some cases, entered. Throws when the record holds no test file at exactly `file`. |
-| `LoadCause` | Why a file loaded a module no case entered: the one `import` every path to it runs through, `shared` with the file where its paths part, or `unseen` by any static import. Set when `FileDistillInput.relations` gives the file graph. |
+| `LoadCause` | Why a file loaded a module no case entered: the one `import` every path to it runs through, `shared` with the file where its paths part, or `unseen` by any static import. Set when `FileDistillInput.tree` gives the checkout's source tree. |
 | `formatFileDistillation(result)` | The text of a file reading, as the CLI prints it for `--file` alone. |
 | `scopeRows(input)` | `ScopeDistillInput` in, one `ScopeRow` a test file out, as `variance distill --format jsonl` writes them: the file's `suite`, `cases`, what it `loaded` and its lines, and what no case of it `unentered`, or `withheld` with the reason. Throws when the scope holds no recorded test file. |
 
@@ -284,7 +284,9 @@ range. On an `EnteredModule`, `entered` and `unentered` split those regions, and
 
 `FileDistillInput` carries the test file's repository-relative path as `file`, the
 record's bytes as `record` — its coverage rows and its case index, as the run
-wrote them — and optionally the file graph as `relations`. The cases and the
+wrote them — and optionally the checkout's
+source tree as `tree`, which `sourceTreeOf` from `@variance-authority/sense/source-index` draws from
+its source index. The cases and the
 regions a charge reads come from the record itself. `ScopeDistillInput` carries one `record` per suite. The
 records are read once, by the native addon, however many test files a scope
 asks about.

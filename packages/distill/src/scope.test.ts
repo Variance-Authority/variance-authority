@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import layout from '../../sense/record-layout.json' with { type: 'json' };
 import { distillScope, formatScopeDistillation, scopeRows } from './index.js';
-import { graphOf, scopeRecord as record } from './record.fixture.js';
+import { treeOf } from '../../sense/src/test-support/tree-of.js';
+import { scopeRecord as record } from './record.fixture.js';
 
 const A = 'packages/app/test/a.test.ts';
 const B = 'packages/app/test/b.test.ts';
@@ -28,11 +29,11 @@ const EDGES: Readonly<Record<string, readonly string[]>> = {
   'packages/ui/src/index.ts': ['packages/ui/src/button.ts', 'packages/ui/src/chart.ts'],
 };
 const BARRELS = ['packages/ui/src/index.ts'];
-const relations = graphOf(EDGES, BARRELS);
+const tree = await treeOf(EDGES, BARRELS);
 
-describe('distillScope', () => {
+describe('distillScope', async () => {
   it('ranks an import by the lines it loads for nothing in every test file it reaches', () => {
-    const result = distillScope({ records: [record(MODULES)], relations });
+    const result = distillScope({ records: [record(MODULES)], tree });
 
     expect(result.files).toBe(3);
     expect(result.read).toBe(3);
@@ -54,14 +55,14 @@ describe('distillScope', () => {
   });
 
   it('reads only the test files under the directory it is given', () => {
-    const result = distillScope({ within: 'packages/app/', records: [record(MODULES)], relations });
+    const result = distillScope({ within: 'packages/app/', records: [record(MODULES)], tree });
 
     expect(result.files).toBe(2);
     expect(result.spills.map(({ files, lines }) => [files, lines])).toEqual([[[A, B], 200], [[A], 40]]);
   });
 
   it('refuses a directory that holds no recorded test file', () => {
-    expect(() => distillScope({ within: 'packages/none', records: [record(MODULES)], relations }))
+    expect(() => distillScope({ within: 'packages/none', records: [record(MODULES)], tree }))
       .toThrow('The record holds no test file under `packages/none`.');
   });
 
@@ -76,7 +77,7 @@ describe('distillScope', () => {
         record({ ...ui([A, B]), 'packages/app/src/a.ts': MODULES['packages/app/src/a.ts'], 'packages/app/src/b.ts': MODULES['packages/app/src/b.ts'] }, { suite: 'unit' }),
         record({ ...ui([C]), 'packages/lib/src/c.ts': MODULES['packages/lib/src/c.ts'] }, { suite: 'e2e' }),
       ],
-      relations,
+      tree,
     });
 
     expect(result.suites).toEqual(['unit', 'e2e']);
@@ -86,11 +87,11 @@ describe('distillScope', () => {
   it('answers the same whatever order the record lists its modules in', () => {
     const reversed = Object.fromEntries(Object.entries(MODULES).reverse());
 
-    expect(distillScope({ records: [record(reversed)], relations })).toEqual(distillScope({ records: [record(MODULES)], relations }));
+    expect(distillScope({ records: [record(reversed)], tree })).toEqual(distillScope({ records: [record(MODULES)], tree }));
   });
 
   it('withholds a test file whose reading is withheld, and says why', () => {
-    const result = distillScope({ records: [record(MODULES, { incomplete: [B] })], relations });
+    const result = distillScope({ records: [record(MODULES, { incomplete: [B] })], tree });
 
     expect(result.read).toBe(2);
     expect(result.withheld).toEqual([{ file: B, reason: expect.stringContaining('incomplete') }]);
@@ -107,7 +108,7 @@ describe('distillScope', () => {
   });
 
   it('heads the text with the scope and puts the heaviest import first', () => {
-    const text = formatScopeDistillation(distillScope({ within: 'packages/app', records: [record(MODULES)], relations }));
+    const text = formatScopeDistillation(distillScope({ within: 'packages/app', records: [record(MODULES)], tree }));
 
     expect(text.split('\n').slice(0, 5)).toEqual([
       'packages/app: 2 test file(s), each read.',
@@ -123,7 +124,7 @@ describe('distillScope', () => {
     const text = formatScopeDistillation(distillScope({
       records: [record({ ...MODULES, ...lazy }, { incomplete: [B] })],
       unrecorded: ['e2e'],
-      relations,
+      tree,
     }));
 
     expect(text.split('\n').slice(0, 10)).toEqual([
@@ -140,11 +141,11 @@ describe('distillScope', () => {
     ]);
   });
 
-  it('gathers what only a lazy import loads under that import', () => {
+  it('gathers what only a lazy import loads under that import', async () => {
     const lazy = { 'packages/app/src/lazy.ts': { by: [A], lines: 7 } };
     const result = distillScope({
       records: [record({ ...MODULES, ...lazy })],
-      relations: graphOf(EDGES, BARRELS, { 'packages/app/src/a.ts': ['packages/app/src/lazy.ts'] }),
+      tree: await treeOf(EDGES, BARRELS, { 'packages/app/src/a.ts': ['packages/app/src/lazy.ts'] }),
     });
 
     expect(result.spills.find((spill) => spill.modules.includes('packages/app/src/lazy.ts'))).toEqual({
@@ -170,7 +171,7 @@ const TIMES = {
 
 describe('where the time of a scope went', () => {
   it('sums each phase the runner timed before the cases, and the cases, over the test files that report them', () => {
-    expect(distillScope({ records: [record(MODULES, { times: TIMES })], relations }).time).toEqual({
+    expect(distillScope({ records: [record(MODULES, { times: TIMES })], tree }).time).toEqual({
       timed: 2,
       prepare: 4,
       environment: 0,
@@ -184,7 +185,7 @@ describe('where the time of a scope went', () => {
   it('counts only the test files under the directory it is given', () => {
     const times = { ...TIMES, [C]: { phases: { prepare: 1, environment: 0, setup: 0, collect: 5, cases: 5 } } };
 
-    expect(distillScope({ within: 'packages/lib', records: [record(MODULES, { times })], relations }).time)
+    expect(distillScope({ within: 'packages/lib', records: [record(MODULES, { times })], tree }).time)
       .toEqual({ timed: 1, prepare: 1, environment: 0, setup: 0, collect: 5, cases: 5, loadBound: [{ file: C, loading: 6, cases: 5 }] });
   });
 
@@ -194,7 +195,7 @@ describe('where the time of a scope went', () => {
       [B]: { phases: { collect: 5, cases: 5 } },
     };
 
-    expect(distillScope({ records: [record(MODULES, { times })], relations }).time?.loadBound)
+    expect(distillScope({ records: [record(MODULES, { times })], tree }).time?.loadBound)
       .toEqual([{ file: A, loading: 8, cases: 2 }]);
   });
 
@@ -204,7 +205,7 @@ describe('where the time of a scope went', () => {
       [B]: { phases: { prepare: 10, environment: 40, setup: 5, collect: 20, cases: 30 } },
     };
 
-    expect(distillScope({ records: [record(MODULES, { times })], relations }).time?.loadBound).toEqual([
+    expect(distillScope({ records: [record(MODULES, { times })], tree }).time?.loadBound).toEqual([
       { file: A, loading: 5377, cases: 33 },
       { file: B, loading: 75, cases: 30 },
     ]);
@@ -217,7 +218,7 @@ describe('where the time of a scope went', () => {
       [C]: { phases: { collect: 8, cases: 1 } },
     };
 
-    expect(distillScope({ records: [record(MODULES, { times })], relations }).time?.loadBound).toEqual([
+    expect(distillScope({ records: [record(MODULES, { times })], tree }).time?.loadBound).toEqual([
       { file: B, loading: 20, cases: 2 },
       { file: A, loading: 8, cases: 2 },
       { file: C, loading: 8, cases: 1 },
@@ -233,7 +234,7 @@ describe('where the time of a scope went', () => {
     const older = Buffer.from(bytes);
     older.write(header.replace(`"version":${version}`, `"version":${layout.coverage.unphased}`), 4, 'utf8');
 
-    expect(distillScope({ records: [{ record: older }], relations }).time).toBeUndefined();
+    expect(distillScope({ records: [{ record: older }], tree }).time).toBeUndefined();
   });
 
   it('leaves out a phase no timed test file reported, as Jest reports no prepare', () => {
@@ -241,25 +242,25 @@ describe('where the time of a scope went', () => {
       [A]: { phases: { environment: 3, setup: 1, collect: 60, cases: 4 } },
       [B]: { phases: { environment: 2, setup: 1, collect: 10, cases: 30 } },
     };
-    const time = distillScope({ records: [record(MODULES, { times: jest })], relations }).time;
+    const time = distillScope({ records: [record(MODULES, { times: jest })], tree }).time;
 
     expect(time).toEqual({ timed: 2, environment: 5, setup: 2, collect: 70, cases: 34, loadBound: [{ file: A, loading: 64, cases: 4 }] });
-    expect(formatScopeDistillation(distillScope({ records: [record(MODULES, { times: jest })], relations })))
+    expect(formatScopeDistillation(distillScope({ records: [record(MODULES, { times: jest })], tree })))
       .not.toContain('prepare');
   });
 
   it('skips a test file whose runner timed its collect or its cases not at all', () => {
     const times = { [A]: { phases: { collect: 60 } }, [B]: { phases: { cases: 30 } } };
 
-    expect(distillScope({ records: [record(MODULES, { times })], relations }).time).toBeUndefined();
+    expect(distillScope({ records: [record(MODULES, { times })], tree }).time).toBeUndefined();
   });
 
   it('is absent when no test file of the scope reported its phases', () => {
-    expect(distillScope({ records: [record(MODULES)], relations }).time).toBeUndefined();
+    expect(distillScope({ records: [record(MODULES)], tree }).time).toBeUndefined();
   });
 
   it('shows each phase in the order the runner meets it, its share, and the files loading dwarfs', () => {
-    const text = formatScopeDistillation(distillScope({ records: [record(MODULES, { times: TIMES })], relations }));
+    const text = formatScopeDistillation(distillScope({ records: [record(MODULES, { times: TIMES })], tree }));
 
     expect(text.split('\n').slice(0, 11)).toEqual([
       'every test file: 3 test file(s), each read.',

@@ -5,17 +5,7 @@
  * `distill_cases.rs` the case index and what a charge asks of it,
  * `distill_own.rs` owns and `distill_gather.rs` gathers.
  */
-import type { NativeJourneyGraph } from './native-journey.js';
-
-/** The file graph, and the `EDGE_KINDS` indices a distillation reads. */
-export interface NativeDistillGraph {
-  readonly graph: NativeJourneyGraph;
-  /** Imports, re-exports and assets: what a runtime evaluates on load. */
-  readonly loading: readonly number[];
-  /** A literal `import()`. */
-  readonly lazy: readonly number[];
-  readonly reexports: number;
-}
+import type { SourceTree } from './source-tree.js';
 
 /** Each test file read, in reading order. `withheld`: 0 read, 1 no cases, 2 an incomplete row, 3 a case that did not settle. */
 export interface NativeDistillReadings {
@@ -117,12 +107,26 @@ export interface NativeDistillPlaces {
   readonly on: readonly (readonly number[])[];
 }
 
+/** One static import, and what it alone brings in. */
+export interface NativeDistillBrought {
+  readonly importer: string;
+  readonly imported: string;
+  readonly lines: number;
+  readonly files: number;
+}
+
+/** The static imports that alone bring something in, the most lines first, read a page at a time. */
+export interface NativeDistillBrings {
+  brought(from: number, limit: number): NativeDistillBrought[];
+}
+
 export interface NativeDistillRecords {
-  scope(within: string | undefined, graph: NativeDistillGraph | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
-  file(file: string, graph: NativeDistillGraph | undefined): NativeDistillFile;
+  scope(within: string | undefined, tree: SourceTree | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
+  file(file: string, tree: SourceTree | undefined): NativeDistillFile;
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;
   places(file: string, importer: string, lines: number[]): NativeDistillPlaces;
+  brings(tree: SourceTree): NativeDistillBrings;
 }
 
 /** One group of a file's unentered modules under its cause; `kind` as a scope's, and both names empty for the shared and the unseen. */
