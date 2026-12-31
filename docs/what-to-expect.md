@@ -2,9 +2,10 @@
 
 [Variance Authority](README.md) records which code your tests run, and compares
 screenshots of your screens. It is a command-line tool with plugins for test
-runners. Here is what you can expect when you add it to a project that already
-has tests. Each section says what you get, then what it needs and where it
-stops. The [last section](#keep-the-tests-you-have-and-run-it-yourself) has the
+runners. Here is what you can expect when you add it to a project, small or
+large, that already has tests. Each section says what you get, then what it
+needs and where it stops. The
+[last section](#keep-the-tests-you-have-and-run-it-yourself) has the
 requirements that several parts share.
 
 ## Wait less for your tests
@@ -42,6 +43,17 @@ Ask where something is, what uses it and what a change can affect. You get the
 answer in the terminal, and your coding agent can ask the same questions there
 or [through MCP](agent-workflows.md). This works before you record a single test.
 
+- You can start with an overview, in a small project or a large one, and then
+  open the part you need. [`variance view`](view.md#the-map) draws a map of
+  folders when there is one package, of packages when there are more, and of
+  areas when there are more than 120.
+- The map needs packages declared in a `package.json` or a Maven `pom.xml`.
+  Without one, you can still search and ask what uses a name. When there are
+  several packages, `variance ask orient` gives
+  [an overview in the terminal](orientation.md#start-from-the-map) too.
+- Many answers show a fixed amount, whatever the size of the project, and say
+  what they left out. You narrow the question or, where the command has a limit
+  you can set, raise it.
 - It searches JavaScript, TypeScript, stylesheets, Python, Rust, Java, Kotlin
   and Swift in [one index](polyglot.md). Vue and Svelte single-file components are
   not indexed.
@@ -64,6 +76,10 @@ trim or speed up.
 - Finding [code whose work grows too fast](quadratic-complexity.md) covers
   JavaScript, TypeScript and Rust. It needs its own recording, and tests that use
   different amounts of data.
+- You can read [what one test did](test-stories.md), step by step, after you run
+  it again with its steps recorded. A long test
+  [opens as a summary](test-stories.md#a-long-story-opens-as-a-summary), and you
+  choose the part to read closely.
 
 ## See what a change did to the screen, and what caused it
 
