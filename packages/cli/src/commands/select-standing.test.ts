@@ -303,27 +303,28 @@ describe('a test that did not run at the journal commit', () => {
     expect(said.out).toBe('test/near.test.ts\n');
   });
 
-  it.each(['starts', 'stops, deleting it,'])('runs a test that imports another name of a file that %s re-exporting a module declared to do something on load, at symbol', async (change) => {
+  it.each([
+    ['starts re-exporting a declared module', '', "export { paint } from './paint.js';\n"],
+    ['stops re-exporting a declared module it deletes', "export { paint } from './paint.js';\n", ''],
+    ['is declared itself and gains an export', '', 'export const more = 1;\n'],
+  ])('runs a test that imports another name of a file that %s, at symbol', async (change, before, after) => {
     // `other` imports `far` and its record enters only `src/other.ts`, so the import graph alone reaches it.
     const root = mkdtempSync(join(tmpdir(), 'va-select-standing-'));
     writeFileSync(join(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', precision: 'symbol' } } }));
     const repo = checkout(root);
-    const names = [...NAMES, 'other'];
-    const [without, holding] = [sources(1, names)['src/far.ts']!, `${sources(1, names)['src/far.ts']}export { paint } from './paint.js';\n`];
+    const [names, far] = [[...NAMES, 'other'], sources(1, NAMES)['src/far.ts']!];
     const P = repo.commit({
       ...sources(1, names),
-      'src/far.ts': change === 'starts' ? without : holding,
-      'package.json': '{ "sideEffects": ["./src/paint.ts"] }\n',
+      'src/far.ts': far + before,
+      'package.json': `{ "sideEffects": ["./src/${change.startsWith('is') ? 'far' : 'paint'}.ts"] }\n`,
       'src/paint.ts': 'export const paint = 1;\n',
       'test/other.test.ts': "import { far } from '../src/far.js';\nimport '../src/other.js';\n",
     }, 'P');
     await landRun(testCoverageFile(root, { suite: 'unit' }), run(root, P, names), root);
-    writeFileSync(join(root, 'src/far.ts'), change === 'starts' ? holding : without);
-    if (change !== 'starts') rmSync(join(root, 'src/paint.ts'));
+    writeFileSync(join(root, 'src/far.ts'), far + after);
+    if (before !== '') rmSync(join(root, 'src/paint.ts'));
 
-    const said = await repo.select();
-
-    expect(said.out).toBe('test/near.test.ts\n');
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
   });
 
   it('charges a package only to the group whose install it moved', async () => {
