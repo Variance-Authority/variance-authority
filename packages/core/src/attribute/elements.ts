@@ -51,12 +51,12 @@ export function withElements(
   // The pairs first: they say which of several equal elements is the one that left.
   for (const [left, right] of matchTrees(before, after).pairs) {
     const [one, other] = [was.get(left), is.get(right)];
-    if (one === undefined || other === undefined || alike(one) !== alike(other)) continue;
+    if (one === undefined || other === undefined || twinOf(one) !== twinOf(other)) continue;
     gone.delete(left);
     arrived.delete(right);
   }
   // An ignored element answers for an ignored one before it answers for a visible one.
-  cancel(gone, arrived, (named) => JSON.stringify([named.component, alike(named)]));
+  cancel(gone, arrived, twinOf);
   cancel(gone, arrived, alike);
   cancel(gone, arrived, (named) => JSON.stringify([named.component, wordsOf(named)]));
   cancel(gone, arrived, wordsOf);
@@ -163,6 +163,11 @@ function wordsOf({ change }: Named): string {
 /** The same, told apart by whether an ignore rule covers it. */
 function alike(named: Named): string {
   return JSON.stringify([named.ignored, wordsOf(named)]);
+}
+
+/** The same, told apart by the component that drew it too. */
+function twinOf(named: Named): string {
+  return JSON.stringify([named.component, alike(named)]);
 }
 
 function labelOf(node: SemanticNode): string | undefined {

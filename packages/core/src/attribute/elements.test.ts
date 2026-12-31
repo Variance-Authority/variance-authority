@@ -237,6 +237,14 @@ describe('the elements a component gained or lost', () => {
     ]);
   });
 
+  it('names the one of two equal elements that its own component lost', () => {
+    const title = (component: string) => node('h2', { role: 'heading', name: 'Title' }, component);
+    const [before, after] = [page(title('Profile'), title('Button')), page(title('Button'))];
+
+    expect(elementsOf(before, after)).toEqual([{ presence: 'removed', kind: 'heading', label: 'Title' }]);
+    expect(elementsOf(before, after, 'Button')).toBeUndefined();
+  });
+
   it('compares nothing where no component changed', () => {
     expect(withElements([], page(heading('A')), page())).toEqual([]);
   });
