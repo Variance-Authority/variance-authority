@@ -170,9 +170,10 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
     return reuse > 0 && Date.now() - await dated(marker) < reuse;
   };
 
-  /** The remote already holds the change, so a cache that cannot be written fails nothing: its listing is old for one reuse. */
-  const markChanged = (): Promise<void> =>
-    mkdir(listings, { recursive: true }).then(() => writeFile(changed, '')).catch(() => undefined);
+  const markChanged = async (): Promise<void> => {
+    await mkdir(listings, { recursive: true });
+    await writeFile(changed, '');
+  };
 
   // FIXME: the remote keeps `branch/Feature` and `branch/feature` apart, but on
   // a disk that ignores case this cache's loose ref and its marker are one file
