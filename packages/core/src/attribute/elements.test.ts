@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SemanticNode } from '../format/snapshot.js';
-import type { ComponentBands } from './component-hash.js';
+import { capture, node as raw } from '../rules/normalize/fixture.js';
+import { normalize } from '../rules/normalize/index.js';
+import { hashComponents, movedBandsBetween, type ComponentBands } from './component-hash.js';
 import { withElements } from './elements.js';
 
 /**
@@ -214,6 +216,32 @@ describe('the elements a component gained or lost', () => {
     const redacted = node('p', { children: [text('v1:0a1b')] });
 
     expect(elementsOf(page(redacted), page())).toBeUndefined();
+  });
+
+  it.each(['style', 'script'])('names no <%s>, labelled or not', (tag) => {
+    const sheet = (css: string, over: Partial<SemanticNode> = {}) => node(tag, { children: [text(css)], ...over });
+    const before = page(sheet('body { margin: 0; }'), sheet('p { margin: 0; }', { attributes: { title: 'Dark' } }));
+
+    expect(elementsOf(before, page(sheet('body { margin: 8px; }'), node('p', { children: [text('Saved')] })))).toEqual([
+      { presence: 'added', kind: 'p', label: 'Saved' },
+    ]);
+  });
+
+  it('keeps the band a stylesheet edit moved, and names no element for it', () => {
+    const themed = (css: string) =>
+      normalize(
+        capture({
+          root: raw({
+            owners: [{ name: 'Theme' }],
+            children: [raw({ tag: 'style', owners: [{ name: 'Theme' }], children: [raw({ tag: '#text', text: css, owners: [{ name: 'Theme' }] })] })],
+          }),
+        }),
+      );
+    const [before, after] = [themed('body { margin: 0; }'), themed('body { margin: 8px; }')];
+
+    expect(
+      withElements(movedBandsBetween(hashComponents(before), hashComponents(after)), before.root, after.root),
+    ).toEqual([{ component: 'Theme', bands: ['content'], cause: true }]);
   });
 
   it('leaves out what an ignore rule covers', () => {

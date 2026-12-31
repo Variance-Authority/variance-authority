@@ -74,8 +74,22 @@ export function isDigest(value: string): boolean {
   return /^v\d+:[0-9a-f]+$/.test(value);
 }
 
+/** Elements whose text a browser reads and never renders. */
+const UNRENDERED: ReadonlySet<string> = new Set(['style', 'script']);
+
 /**
- * Document order, carrying what encloses what.
+ * Whether what this node holds is on the page for a person to read.
+ *
+ * A stylesheet is text in the tree and words to nobody, so whatever reads a
+ * subject's words passes over the element and everything in it, labelled or not.
+ * The snapshot and its hashes keep it: an edit to it is still a change.
+ */
+export function isRendered(node: SemanticNode): boolean {
+  return !UNRENDERED.has(node.tag);
+}
+
+/**
+ * Document order, carrying what encloses what, over what is rendered.
  *
  * `visit` returns the index a child should call its enclosure, which is how
  * containment survives a tree whose intermediate nodes are nearly all
@@ -88,6 +102,7 @@ export function walk(
   within: number | undefined,
   visit: (node: SemanticNode, within: number | undefined) => number | undefined,
 ): void {
+  if (!isRendered(node)) return;
   const at = visit(node, within);
   for (const child of node.children) walk(child, at, visit);
 }

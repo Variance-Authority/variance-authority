@@ -105,6 +105,32 @@ describe('lexiconOf — what a subject is indexed under', () => {
     expect(footer?.terms.components).toEqual(['Button', 'Footer']);
   });
 
+  it.each(['style', 'script'])('passes over a <%s> with everything in it, labelled or not', (tag) => {
+    const snapshot = normalize(
+      capture({
+        subjectId: 'story:themed',
+        root: node({
+          children: [
+            node({ tag, children: [node({ tag: '#text', text: 'body { margin: 0; }' })] }),
+            node({
+              tag,
+              role: 'note',
+              name: 'Dark',
+              attributes: { title: 'Dark theme' },
+              children: [node({ tag: '#text', text: 'body { color: white; }' })],
+            }),
+            node({ tag: 'p', children: [node({ tag: '#text', text: 'Saved' })] }),
+          ],
+        }),
+      }),
+    );
+
+    const [themed] = lexiconOf([{ subject: 'story:themed', instances: [], snapshot }]);
+
+    expect(themed?.terms).toEqual({ text: ['Saved'] });
+    expect(themed?.landmarks).toEqual([{ text: 'Saved' }]);
+  });
+
   it('caps a field and counts what the cap left out, rather than saying nothing', () => {
     const many = Array.from({ length: LEXICON_CAP + 7 }, (_, index) =>
       instance({ component: `C${String(index).padStart(3, '0')}`, path: `0/${index}` }),
