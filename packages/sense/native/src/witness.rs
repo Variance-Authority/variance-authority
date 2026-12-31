@@ -37,10 +37,11 @@ pub(crate) fn remember_workspaces(file: &str, witnesses: &mut Vec<String>) {
 /// every spelling [`style_requests`] tries, its Sass partial too. A request
 /// naming a directory asks it for the resolver's description file and main
 /// file, and witnesses those stems; where a manifest there sends the lookup
-/// further, the resolver's own tries arrive as `candidates`. A directory in
-/// `listed` was asked for every name it holds, and is kept itself. Other
-/// languages read a directory whole — a Java package, a Swift target — and keep
-/// the directory, as a request naming the repository root does.
+/// further, the resolver's own tries arrive as `candidates`. What `listed`
+/// names is kept itself: a directory asked for every name it holds, or what a
+/// Rust path was answered from (`rust_witness.rs`). Other languages read a
+/// directory whole — a Java package, a Swift target — and keep the directory,
+/// as a request naming the repository root does.
 pub fn witnesses_of<'a>(
     file: &str,
     language: Language,

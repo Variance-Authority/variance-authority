@@ -168,8 +168,7 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let parsing = neighbours(&o.root, tree.at, tree.oids, o.largest_file, o.readers, &kept, tree.from_blob, tree.store, &read_by_world);
     let texting = texting(&o.root);
     let world = World::new(Some(tree.world.0), Some(tree.world.1)).reading(&parsing, &texting);
-    let vouched = |file: &str| Some(tree.oids[*tree.at.get(file)? as usize]).filter(|_| !tree.listing.unhashed(file));
-    directories.extend(crate::rust_witness::answers(&world, vouched, &held_directories));
+    directories.extend(crate::rust_witness::answers(&world, &tree.listing, &held_directories));
     let mut moved: HashSet<&str> = directories
         .iter()
         .filter(|(path, digest)| held_directories.get(path.as_str()) != Some(&digest.as_str()))

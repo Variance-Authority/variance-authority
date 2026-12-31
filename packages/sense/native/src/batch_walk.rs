@@ -59,7 +59,7 @@ pub(crate) struct Reached {
     pub more: Vec<(u32, String)>,
     /// Alias paths and missing package implementations that could change the file's answers.
     pub candidates: Vec<String>,
-    /// Directories a glob searched: any name appearing in one could change the file's answers.
+    /// Directories a glob searched, where any name appearing could change the file's answers, and what a Rust path was answered from (`rust_witness.rs`).
     pub listed: Vec<String>,
 }
 

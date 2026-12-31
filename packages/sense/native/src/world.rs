@@ -194,9 +194,9 @@ impl<'a> World<'a> {
         match language {
             Language::Python => crate::resolve_python::resolve(self, from, request),
             Language::Rust => {
-                let mut trail = Vec::new();
+                let mut trail = crate::rust_modules::Trail::default();
                 let landed = crate::resolve_rust::resolve(self, from, request, item, prefix, &mut trail);
-                listed.extend(trail.iter().map(|file| crate::rust_witness::declares_key(file)));
+                listed.extend(crate::rust_witness::keys(&trail));
                 landed
             }
             Language::Swift => crate::resolve_swift::resolve(self, from, request),

@@ -259,6 +259,14 @@ describe('the native warm update', () => {
       'tiny/tests/nested.rs': 'fn all() { tiny::b::nested::deep(); }\n',
       'tiny/tests/later.rs': 'fn all() { tiny::later::soon(); }\n',
       'tiny/src/b/nested.rs': 'pub fn deep() -> i32 { 4 }\n',
+      'tiny/tests/named.rs': 'fn all() { renamed::add::add(); }\n',
+      'tool/Cargo.toml': '[package]\nname = "tool"\nversion = "0.0.0"\n',
+      'tool/src/main.rs': 'fn main() {}\n',
+      'tool/tests/run.rs': 'fn all() { tool::run(); }\n',
+      'bare/Cargo.toml': '[package]\nname = "bare"\nversion = "0.0.0"\n',
+      'bare/tests/run.rs': 'fn all() { bare::run(); }\n',
+      'twin/src/lib.rs': 'pub mod add;\n',
+      'twin/src/add.rs': 'pub fn add() -> i32 { 1 }\n',
     };
 
     beforeAll(async () => {
@@ -269,7 +277,7 @@ describe('the native warm update', () => {
 
     afterEach(() => {
       git('checkout', '--', '.');
-      git('clean', '--quiet', '--force', 'tiny');
+      git('clean', '--quiet', '--force', 'tiny', 'tool', 'bare', 'twin');
     });
 
     it.each([
@@ -278,6 +286,10 @@ describe('the native warm update', () => {
       ['a mod line is added', 'tiny/src/b.rs', 'pub mod nested;\npub fn moved() -> i32 { 3 }\n'],
       ['a pub use line is added', 'tiny/src/lib.rs', 'pub mod add;\npub mod b;\npub mod later;\npub use b::moved;\n'],
       ['a declared module gets its file', 'tiny/src/later.rs', 'pub fn soon() -> i32 { 5 }\n'],
+      ['a binary crate gets a library root', 'tool/src/lib.rs', 'pub fn run() {}\n'],
+      ['a crate gets its first root', 'bare/src/lib.rs', 'pub fn run() {}\n'],
+      ['a crate is renamed', 'tiny/Cargo.toml', '[package]\nname = "renamed"\nversion = "0.0.0"\n'],
+      ['a second crate takes the name', 'twin/Cargo.toml', '[package]\nname = "tiny"\nversion = "0.0.0"\n'],
     ])('answers as a cold build does after %s', async (_, file, text) => {
       await agree(() => write(file, text));
     });

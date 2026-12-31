@@ -6,45 +6,65 @@
 //! file nobody touched. A record keeps the files its paths went through as
 //! witnesses, a path that landed nowhere included, and an update compares what
 //! each declares with what it declared when the record was made. What a body
-//! holds is no part of it.
+//! holds is no part of it. A path that names a crate keeps the name too, because
+//! a crate it did not find went through no file: a manifest or a crate root
+//! added later answers it.
 
 // compass: variance-authority.reach.source-index
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use rayon::prelude::*;
 
 use crate::digest::of_string;
+use crate::emitted::Listing;
 use crate::git::Oid;
+use crate::rust_modules::{sources, Trail};
 use crate::world::World;
 
-const DECLARES: &str = "\0\0rust";
+/// The files the answers were read from, by the object git names for each.
+const SOURCES: &str = "\0\0rust-sources";
+const CRATE: &str = "\0\0crate";
 
 /// What a `.rs` file declares, distinct from any directory or file-stem witness.
-pub(crate) fn declares_key(file: &str) -> String {
-    format!("{file}{DECLARES}")
+fn declares_key(file: &str) -> String {
+    format!("{file}\0\0rust")
 }
 
-/// What each `.rs` file declares, by [`declares_key`], and under the key of no
-/// file the sources it was read from. Where those are the ones `held` was made
-/// from, its answers stand and no file is read. `oid` is the object git names
-/// for a file, none where it vouches for no content.
-pub(crate) fn answers(world: &World, oid: impl Fn(&str) -> Option<Oid>, held: &HashMap<&str, &str>) -> Vec<(String, String)> {
-    let files: Vec<&str> = world.below("").iter().copied().filter(|file| file.ends_with(".rs")).collect();
-    if files.is_empty() {
+/// Where a crate starts.
+fn crate_key(name: &str) -> String {
+    format!("{name}{CRATE}")
+}
+
+/// The witnesses of one path.
+pub(crate) fn keys(trail: &Trail) -> impl Iterator<Item = String> + '_ {
+    trail.files.iter().map(|file| declares_key(file)).chain(trail.crates.iter().map(|name| crate_key(name)))
+}
+
+/// What each `.rs` file declares and where each crate starts, by the keys
+/// [`keys`] gives. Where every source is the one `held` was read from, the held
+/// answers stand and no file is read.
+pub(crate) fn answers(world: &World, listing: &Listing, held: &HashMap<&str, &str>) -> Vec<(String, String)> {
+    let sources = sources(world);
+    if sources.files.is_empty() {
         return Vec::new();
     }
-    // A manifest names the crates a `pub use` is followed into.
-    let manifests = world.below("").iter().copied().filter(|file| crate::tree::basename(file) == "Cargo.toml");
-    let sources: Option<Vec<(&str, Oid)>> = files.iter().copied().chain(manifests).map(|file| Some((file, oid(file)?))).collect();
-    let state = sources.map(|sources| (declares_key(""), of_string(&format!("{sources:?}"))));
-    if let Some((key, state)) = &state {
-        if held.get(key.as_str()) == Some(&state.as_str()) {
-            return held.iter().filter(|(key, _)| key.ends_with(DECLARES)).map(|(key, digest)| ((*key).to_owned(), (*digest).to_owned())).collect();
+    let read: Option<Vec<(&str, Oid)>> = sources.files.iter().chain(&sources.manifests).map(|file| Some((*file, listing.blob(Path::new(file))?))).collect();
+    let state = read.map(|read| of_string(&format!("{read:?}")));
+    if state.is_some() && held.get(SOURCES).copied() == state.as_deref() {
+        let files = sources.files.iter().map(|file| declares_key(file));
+        // A crate's name is in its manifest, so only the held keys say which there are.
+        let crates = held.keys().filter(|key| key.ends_with(CRATE)).map(|key| (*key).to_owned());
+        let stands = files.chain(crates).chain([SOURCES.to_owned()]).map(|key| held.get(key.as_str()).map(|digest| (key.clone(), (*digest).to_owned())));
+        if let Some(stands) = stands.collect() {
+            return stands;
         }
     }
     let reexports = world.rust_index();
-    let mut answers: Vec<(String, String)> = files.par_iter().map(|file| (declares_key(file), of_string(&reexports.declares(world, file)))).collect();
-    answers.extend(state);
+    let modules = &reexports.modules;
+    let mut answers: Vec<(String, String)> = sources.files.par_iter().map(|file| (declares_key(file), of_string(&reexports.declares(world, file)))).collect();
+    answers.extend(modules.crates.keys().filter_map(|name| Some((crate_key(name), of_string(&modules.crate_root(world, name)?)))));
+    answers.extend(state.map(|state| (SOURCES.to_owned(), state)));
     answers
 }

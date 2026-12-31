@@ -63,7 +63,7 @@
 
 // compass: variance-authority.reach.source-scan
 
-use crate::rust_modules::{spelled_file, spelled_path, walk, Walk};
+use crate::rust_modules::{spelled_file, spelled_path, walk, Trail, Walk};
 use crate::world::World;
 
 /// Where `request`, asked from `from`, lands: never `from`, and one file unless
@@ -71,12 +71,12 @@ use crate::world::World;
 /// whole path is the item and never a module, so where it ends in a module's
 /// name it lands on the module above, whose item it is. A `prefix` is what a
 /// longer path passes through: a module or a type, never that item. Every file
-/// whose lines the answer stands on goes in `trail`.
-pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, prefix: bool, trail: &mut Vec<String>) -> Vec<String> {
+/// whose lines the answer stands on goes in `trail`, and the crate it names.
+pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, prefix: bool, trail: &mut Trail) -> Vec<String> {
     let reexports = world.rust_index();
     let modules = &reexports.modules;
     if spelled_path(request) {
-        trail.push(from.to_owned());
+        trail.files.push(from.to_owned());
         let at = spelled_file(from, request, &modules.spelled);
         return at.filter(|at| at != from && world.has(at)).into_iter().collect();
     }

@@ -23,6 +23,26 @@ const ROOT_FILES: [&str; 3] = ["lib.rs", "main.rs", "mod.rs"];
 /// The files a crate's own `src` starts at.
 const ROOTS: [&str; 2] = ["lib.rs", "main.rs"];
 
+/// The files the module tree and its crates are read from: every `.rs` file and
+/// every Cargo manifest, each in path order.
+pub(crate) struct Sources<'a> {
+    pub files: Vec<&'a str>,
+    pub manifests: Vec<&'a str>,
+}
+
+pub(crate) fn sources<'a>(world: &World<'a>) -> Sources<'a> {
+    let below = |kept: fn(&str) -> bool| world.below("").par_iter().copied().filter(|path| kept(path)).collect();
+    Sources { files: below(|path| path.ends_with(".rs")), manifests: below(|path| basename(path) == "Cargo.toml") }
+}
+
+/// What a path was answered from: the files it went through, and the crate it
+/// named, found or not.
+#[derive(Default)]
+pub(crate) struct Trail {
+    pub files: Vec<String>,
+    pub crates: Vec<String>,
+}
+
 /// The name a `mod` line takes its file whole under: `NAMESPACE_NAME` in `read.ts`.
 const NAMESPACE_NAME: &str = "*";
 
@@ -67,16 +87,23 @@ impl Index {
     /// folded in path order, and the crates are read beside the tree: the
     /// index is the one a single thread reading in path order builds.
     pub(crate) fn of(world: &World) -> Self {
-        let (mut index, crates) = rayon::join(|| Self::tree(world), || crates(world));
+        let sources = sources(world);
+        let (mut index, crates) = rayon::join(|| Self::tree(world, &sources.files), || crates(world, &sources.manifests));
         index.crates = crates;
         index
     }
 
+    /// The file the crate `name` starts at, where the tree holds one.
+    pub(crate) fn crate_root(&self, world: &World, name: &str) -> Option<String> {
+        let directory = self.crates.get(name)?;
+        let source = if directory.is_empty() { SOURCE.to_owned() } else { format!("{directory}/{SOURCE}") };
+        ROOTS.iter().map(|root| format!("{source}/{root}")).find(|path| world.has(path))
+    }
+
     /// The module tree alone.
-    fn tree(world: &World) -> Self {
+    fn tree(world: &World, rust: &[&str]) -> Self {
         let mut index = Self::default();
-        let rust: Vec<&str> = world.below("").par_iter().copied().filter(|file| file.ends_with(".rs")).collect();
-        let own: Vec<Option<Own>> = world.parsed(&rust).into_par_iter().map(|read| read.map(own)).collect();
+        let own: Vec<Option<Own>> = world.parsed(rust).into_par_iter().map(|read| read.map(own)).collect();
         let mut declared: Vec<(&str, String, String)> = Vec::new();
         for (file, own) in rust.iter().zip(own) {
             let Some(own) = own else { continue };
@@ -167,9 +194,9 @@ pub(crate) struct Walk<'a> {
 
 /// `request`, a module path written in `from`, followed down the tree while a
 /// segment is a module; nothing for a path that starts outside the tree. Every
-/// file the walk stood in goes in `trail`, whatever it ends in.
-pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a str, trail: &mut Vec<String>) -> Option<Walk<'a>> {
-    trail.push(from.to_owned());
+/// file the walk stood in and the crate it named go in `trail`, whatever it ends in.
+pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a str, trail: &mut Trail) -> Option<Walk<'a>> {
+    trail.files.push(from.to_owned());
     let written: Vec<&str> = request.split("::").filter(|segment| !segment.is_empty()).collect();
     let first = written.first()?;
 
@@ -186,7 +213,7 @@ pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a 
                 } else {
                     Some(Place { inline: place.inline[..place.inline.len() - 1].to_vec(), file: place.file })
                 };
-                trail.extend(at.iter().map(|place| place.file.clone()));
+                trail.files.extend(at.iter().map(|place| place.file.clone()));
                 climbed += 1;
             }
             (at, &written[climbed..])
@@ -194,15 +221,12 @@ pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a 
         // A crate name. The crate's own name reaches its own files too: Rust
         // allows `use my_crate::x` from inside `my_crate`.
         name => {
-            let root = modules.crates.get(name).and_then(|directory| {
-                let source = if directory.is_empty() { SOURCE.to_owned() } else { format!("{directory}/{SOURCE}") };
-                ROOTS.iter().map(|root| format!("{source}/{root}")).find(|path| world.has(path))
-            });
-            (root.map(|root| Place::file(&root)), &written[1..])
+            trail.crates.push(name.to_owned());
+            (modules.crate_root(world, name).map(|root| Place::file(&root)), &written[1..])
         }
     };
     let mut place = at?;
-    trail.push(place.file.clone());
+    trail.files.push(place.file.clone());
     let mut holder = None;
 
     // Down the tree while a segment is a module: a file one declares, or an
@@ -211,7 +235,7 @@ pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a 
     let mut walked = 0;
     for segment in rest {
         let next = if let Some(child) = child_of(&place, segment, world, modules) {
-            trail.push(child.clone());
+            trail.files.push(child.clone());
             Place::file(&child)
         } else if holds_inline(&place, segment, world, modules) {
             let mut inside = place.clone();
@@ -334,13 +358,13 @@ pub(crate) fn parent_of(file: &str, world: &World, modules: &Index) -> Option<Pl
 }
 
 /// The crate root a file's `crate` names: the top of the chain of modules that declare it, each put in `trail`.
-fn root_of(file: &str, world: &World, modules: &Index, trail: &mut Vec<String>) -> String {
+fn root_of(file: &str, world: &World, modules: &Index, trail: &mut Trail) -> String {
     let mut seen = HashSet::from([file.to_owned()]);
     let mut at = file.to_owned();
     while let Some(up) = parent_of(&at, world, modules).filter(|up| !seen.contains(&up.file)) {
         at = up.file;
         seen.insert(at.clone());
-        trail.push(at.clone());
+        trail.files.push(at.clone());
     }
     at
 }
@@ -381,8 +405,7 @@ fn normalize(path: &str) -> Option<String> {
 /// Every Cargo manifest's directory, by the crate name a `use` spells: the
 /// `[package]` name when the manifest can be read, its directory's otherwise,
 /// a hyphen an underscore either way.
-fn crates(world: &World) -> HashMap<String, String> {
-    let manifests: Vec<&str> = world.below("").par_iter().copied().filter(|path| *path == "Cargo.toml" || path.ends_with("/Cargo.toml")).collect();
+fn crates(world: &World, manifests: &[&str]) -> HashMap<String, String> {
     let named: Vec<(String, &str)> = manifests
         .par_iter()
         .map(|path| {
