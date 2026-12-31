@@ -3248,6 +3248,7 @@
         "distanceToSource": "function",
         "distancesToSources": "function",
         "formatCoveringChange": "function",
+        "loadersByRegion": "function",
         "lostText": "function",
         "noneStood": "function",
         "stoodText": "function",

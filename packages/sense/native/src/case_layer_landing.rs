@@ -82,8 +82,9 @@ fn address(block: &Block) -> (String, String) {
     (block.name.clone(), block.path.clone())
 }
 
-/// The n-th occurrence of `address` among those `seen` counted.
-fn address_key<K: std::hash::Hash + Eq + Clone>(address: K, seen: &mut FxHashMap<K, u32>) -> (K, u32) {
+/// The n-th occurrence of `address` among those `seen` counted: with a region's name and structural path, what names
+/// that region in every record of its module, `regionAddresses` in `case-motion.ts`.
+pub(crate) fn address_key<K: std::hash::Hash + Eq + Clone>(address: K, seen: &mut FxHashMap<K, u32>) -> (K, u32) {
     let nth = seen.entry(address.clone()).or_default();
     *nth += 1;
     (address, *nth)
