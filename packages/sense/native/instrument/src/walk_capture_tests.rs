@@ -273,3 +273,32 @@ fn a_module_that_declares_nothing_hands_nothing() {
     let out = code("import y from 'y';\ny();\n", "f.js");
     assert!(!out.contains("__vaL&&"), "{out}");
 }
+
+#[test]
+fn a_subject_a_keyword_touches_passes_through_a_space_after_the_keyword() {
+    for (keyword, body) in [
+        ("else", "if(!e);else/a/.test(e)&&g()"),
+        ("typeof", "let x=typeof/a/.exec(e)?1:2"),
+        ("case", "switch(1){case/a/.test(e)&&1:g()}"),
+        ("return", "return/a/.test(e)&&1"),
+        ("throw", "throw/a/.exec(e)||1"),
+        ("do", "do/a/.test(e)&&g();while(0)"),
+        ("of", "for(let x of[g()].at(0)||[])g(x)"),
+        ("in", "for(let x in[g()].at(0)||[])g(x)"),
+    ] {
+        // A generator's guards are none and a named function's `return` passes through the tap whole, so the function has no name.
+        let source = format!("(function(e){{{body}}})()\n");
+        let spaced = source.replacen(keyword, &format!("{keyword} "), 1);
+        for entries in [false, true] {
+            let out = cut(&source, "f.js", entries).expect("it parses").code;
+            // `presence` opens a block between `else` or `do` and the statement.
+            assert!(out.contains(&format!("{keyword} __vaP(1,")) || out.contains("; __vaP(1,"), "{out}");
+            assert!(cut(&out, "f.js", entries).is_some(), "it still parses: {out}");
+            let out = cut(&spaced, "f.js", entries).expect("it parses").code;
+            assert!(out.contains("__vaP(1,") && !out.contains("  __vaP") && !out.contains("; __vaP"), "{keyword}, already spaced: {out}");
+        }
+    }
+    // After punctuation nothing is added.
+    let out = code("(function(e){g(/a/.test(e)&&1);let x=/a/.exec(e)||1})()\n", "f.js");
+    assert!(out.contains("g(__vaP(1,") && out.contains("x=__vaP(1,"), "{out}");
+}

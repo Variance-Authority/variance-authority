@@ -322,6 +322,12 @@ impl<'p> Through<'p> {
             .filter_map(|(start, end, name)| lines(start).map(|(line, column)| (start, end, format!("{name}@{line}:{column}"))))
             .collect()
     }
+
+    /// Whether a keyword ends where the subject at `start` begins, as in minified `else/a/.test(b)`. What passes the
+    /// subject through starts with a name, which would join the keyword.
+    pub(crate) fn touches_a_keyword(&self, start: u32) -> bool {
+        self.program.source_text[..start as usize].ends_with(|it: char| it.is_ascii_alphabetic())
+    }
 }
 
 /// The line and column each byte offset of a text stands on, from 1, as the guard reader counts them.

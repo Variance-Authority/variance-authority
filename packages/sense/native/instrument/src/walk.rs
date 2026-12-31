@@ -304,7 +304,8 @@ impl<'a> Visit<'a> for Walker<'_> {
             return walk::walk_expression(self, it);
         };
         let open = capture::passing(region, &site);
-        self.push(span.start, format_args!("{open}"));
+        let space = if self.through.as_ref().is_some_and(|it| it.touches_a_keyword(span.start)) { " " } else { "" };
+        self.push(span.start, format_args!("{space}{open}"));
         walk::walk_expression(self, it);
         self.push(span.end, format_args!(")"));
     }
