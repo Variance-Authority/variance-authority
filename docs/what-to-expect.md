@@ -19,7 +19,8 @@ why. Your CI can then leave out the rest.
 
 - **Tests.** Several runners leave out the tests your change does not concern
   once you [set one variable](test-an-edit.md#wrap-once-then-set-one-variable).
-  When it concerns none, none runs, and the output says so.
+  When it concerns none, none runs unless its last run failed or stopped, and the
+  output says so.
 - **Test jobs.** After a recorded run, `variance shards` answers
   [how many jobs to start](sharding.md#choose-how-many-shards). Give it the time
   a job needs to set up, and it adds a job only when that shortens the wait by
@@ -45,9 +46,9 @@ What it needs, and where it stops:
   recorded build never read.
   [What a tracer cannot see](file-tracer.md#what-a-tracer-cannot-see) lists the
   cases.
-- The rest of your CI time stays as it is: waiting for a machine, installing
-  dependencies, or two jobs that compile the same code. You do not get the
-  output of a build that was skipped.
+- A job that does run still waits for a machine and installs its dependencies.
+  Two jobs that compile the same code both compile it. You do not get the output
+  of a build that was skipped.
 
 ## Wait less for your tests
 
