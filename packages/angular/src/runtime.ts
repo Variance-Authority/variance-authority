@@ -27,7 +27,7 @@ export interface DeferBlock {
 export interface AngularDebug {
   getComponent(element: Element): Component | null;
   getOwningComponent(node: Node): Component | null | undefined;
-  getDirectiveMetadata?(component: Component): { readonly inputs?: Readonly<Record<string, unknown>> } | null;
+  getDirectiveMetadata?(component: Component): { readonly inputs?: Readonly<Record<string, string>> } | null;
   isSignal?(value: unknown): boolean;
   /** Angular 20 and 21. */
   ɵgetDeferBlocks?(node: Node): readonly DeferBlock[];

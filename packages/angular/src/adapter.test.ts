@@ -164,6 +164,30 @@ describe('an overlay', () => {
   });
 });
 
+describe('an overlay placed inside another', () => {
+  it('is answered once, with the one that holds it', () => {
+    const { cardView } = shop();
+    document.querySelector('#overlays')!.innerHTML = '<u><p><s></s></p></u>';
+    const outer = rendered('u', view({ parent: [cardView, true] }));
+    // Between them stands an element Angular did not render, as in markup set from a string.
+    rendered('s', view({ parent: [cardView, true] }));
+
+    expect(angularAdapter().readers().portalsOf?.(document.querySelector('app-shop')!)).toEqual([outer]);
+  });
+});
+
+describe('a component with a shadow root', () => {
+  it('encloses what its shadow root holds', () => {
+    shop();
+    // Set from a string, so only what it stands in says where it belongs.
+    const inside = document.createElement('em');
+    document.querySelector('app-card')!.attachShadow({ mode: 'open' }).append(inside);
+
+    const owners = angularAdapter().readers().provenanceOf?.(inside)?.owners.map(({ name }) => name);
+    expect(owners).toEqual(['Card', 'Shop']);
+  });
+});
+
 describe('a menu opened inside a dialog that a service opened', () => {
   it('belongs to the application, as the dialog does', () => {
     shop();

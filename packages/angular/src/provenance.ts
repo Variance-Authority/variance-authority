@@ -101,7 +101,6 @@ function sourceOf(component: Component): SourceLocation | undefined {
 function inputsOf(ng: AngularDebug, component: Component): Record<string, unknown> {
   const inputs: Record<string, unknown> = {};
   for (const [name, declared] of Object.entries(ng.getDirectiveMetadata?.(component)?.inputs ?? {})) {
-    if (typeof declared !== 'string') continue;
     try {
       const held = (component as Record<string, unknown>)[declared];
       inputs[name] = ng.isSignal?.(held) === true ? (held as () => unknown)() : held;
