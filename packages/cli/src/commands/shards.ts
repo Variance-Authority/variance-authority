@@ -14,6 +14,7 @@
  */
 
 import { MATRIX_LIMIT, durationText, priced, shardCount, type ShardCountReason } from '@variance-authority/core/shard';
+import { clipped } from '@variance-authority/report';
 import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { many } from './prose-counts.js';
 
@@ -256,14 +257,6 @@ function reasonOf(answer: Extract<ShardsAnswer, { by: 'recorded' }>): string {
     case 'unlisted':
       return '';
   }
-}
-
-const CHARACTERS = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-
-/** Cut between the characters a reader sees, so an emoji in a case name is never halved. */
-function clipped(text: string, limit: number): string {
-  const characters = Array.from(CHARACTERS.segment(text), (part) => part.segment);
-  return characters.length <= limit ? text : `${characters.slice(0, limit - 1).join('').trimEnd()}…`;
 }
 
 function matrixOf(shards: number): readonly string[] {

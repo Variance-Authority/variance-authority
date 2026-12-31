@@ -239,18 +239,20 @@ function modesFor(
 }
 
 /**
- * The components whose hashes changed, and the declared values that did. Above
- * the regions, as in the text answer: a region is a box of pixels, and this is
- * the edit that drew it.
+ * The components whose hashes changed, with the elements and the declared
+ * values that did. Above the regions, as in the text answer: a region is a box
+ * of pixels, and this is the edit that drew it.
  */
 function components(moved: ObservationRecord['moved']): string {
   if (moved === undefined || moved.length === 0) return '';
 
   const rows = moved.map(movedWords).map(
-    ({ role, component, what, changed }) =>
+    ({ role, component, what, elements, changed }) =>
       `<li><span class="mark ${role === 'cause' ? 'cause' : 'quiet'}">${role}</span>` +
       `<code>${text(component)}</code><span class="where">${text(what)}</span>` +
-      (changed.length === 0 ? '' : `<p class="why">${text(changed.join('\n'))}</p>`) +
+      (elements.length + changed.length === 0
+        ? ''
+        : `<p class="why">${text([...elements, ...changed].join('\n'))}</p>`) +
       '</li>',
   );
   return `<p class="band-head">components</p><ul class="folds">${rows.join('')}</ul>`;
