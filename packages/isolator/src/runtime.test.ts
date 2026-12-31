@@ -415,6 +415,24 @@ describe('an object a module holds', () => {
     expect([...byName()]).toEqual([['home', ['p']]]);
   });
 
+  it.runIf('getOrInsertComputed' in Map.prototype).each([
+    ['getOrInsert', '[]'],
+    ['getOrInsertComputed', '() => []'],
+  ])('gives the other sessions what the loading module passed to `%s`, not what the current test holds', (method, given) => {
+    const { byName } = load<{ byName: () => Map<string, string[]> }>('const byName = new Map(); module.exports = { byName: () => byName };');
+    const host = globalThis as { byName?: () => Map<string, string[]> };
+    host.byName = byName;
+    onTestFinished(() => {
+      delete host.byName;
+    });
+    nextSession();
+    byName().set('home', ['of this test']);
+    load(`globalThis.byName().${method}("home", ${given});`);
+    expect([...byName()]).toEqual([['home', ['of this test']]]);
+    nextSession();
+    expect([...byName()]).toEqual([['home', []]]);
+  });
+
   it('is a copy of its own in every session, as deep as arrays, plain objects and Map values go', () => {
     const { handlers, registry, config } = store();
     nextSession();

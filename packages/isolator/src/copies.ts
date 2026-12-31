@@ -139,12 +139,15 @@ export function fanned<T extends object>(first: T, rest: readonly unknown[]): T 
         const reached = (entry: unknown, found: unknown) =>
           copyable(found) ? fanned(found, others.map((other) => (other as Map<unknown, unknown>).get(entry))) : found;
         if (prototype === Map.prototype && (key === 'getOrInsert' || key === 'getOrInsertComputed')) {
-          // Once, on `target`: a computed value is computed by one call, and the other copies get a copy of it.
           return (entry: unknown, given: unknown) => {
             const own = into(entry, 0);
-            const held = typeof given === 'function' && key === 'getOrInsertComputed' ? (of: unknown) => into(given(of), 0) : into(given, 0);
-            const found = method.call(target, own, held);
-            for (const other of others as Map<unknown, unknown>[]) if (!other.has(own)) other.set(own, into(found, 1));
+            // Asked before the call: the other copies get what this module gave, never what `target` held already.
+            const lacking = (others as Map<unknown, unknown>[]).filter((other) => !other.has(own));
+            let made: { value: unknown } | undefined;
+            const make = (of: unknown) => (made ??= { value: into((given as (of: unknown) => unknown)(of), 0) }).value;
+            const computed = key === 'getOrInsertComputed' && typeof given === 'function';
+            const found = method.call(target, own, computed ? make : into(given, 0));
+            for (const other of lacking) other.set(own, into(computed ? make(own) : given, 1));
             return reached(own, found);
           };
         }
