@@ -62,7 +62,8 @@ export async function runCommand(
   // the test.
   const history = await historyFor(effective);
 
-  const stale = readsGraph(effective.source, parsed) ? await upToCheckout() : undefined;
+  const relations = readsGraph(effective.source, parsed);
+  const stale = relations ? await upToCheckout() : undefined;
 
   // One fetch for both verbs when they name the same ref, and `--since`
   // implies `--against` wherever a graph is configured: the walk has already
@@ -72,7 +73,7 @@ export async function runCommand(
     {
       ...(parsed.since !== undefined ? { since: parsed.since } : {}),
       ...(parsed.against !== undefined ? { against: parsed.against } : {}),
-      relations: effective.source?.relations === true,
+      relations,
       ...(parsed.suite !== undefined ? { suite: parsed.suite } : {}),
     },
     effective.source?.dirs ?? [],
