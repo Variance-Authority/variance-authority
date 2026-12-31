@@ -10,7 +10,7 @@ export interface HostRun {
   readonly baseRef?: string;
   readonly run?: string;
   readonly attempt?: string;
-  /** Where the change starts: see `baseOf` in `commands/carry.ts`. */
+  /** The commit a recording is restored from: see `baseOf` in `commands/carry.ts`. */
   readonly base?: string;
 }
 
