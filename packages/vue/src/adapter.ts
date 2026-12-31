@@ -1,6 +1,6 @@
 // compass: variance-authority.normalization.provenance
 import type { Diagnostic, OwnerFrame, Provenance } from '@variance-authority/core/format';
-import { settle } from './arrival.js';
+import { lookForSuspense } from './arrival.js';
 import { applicationChain, authorName, frameOf, vuePlace, type VuePlace } from './component.js';
 import { isHeldBy, placeOf, reaches, readVue, type Instance, type VuePage } from './vnode.js';
 
@@ -32,10 +32,7 @@ export function vueAdapter({ places = [] }: VueAdapterOptions = {}) {
       return { present, diagnostics: present ? [] : [absent(request.subjectId)] };
     },
 
-    settled: (
-      root: Element,
-      { subjectId, timeoutMs }: { readonly subjectId: string; readonly timeoutMs?: number },
-    ) => settle(root, subjectId, timeoutMs),
+    settled: (root: Element, { subjectId }: { readonly subjectId: string }) => lookForSuspense(root, subjectId),
 
     readers: (_request: { readonly wiring?: boolean; readonly holdings?: boolean }) => {
       // One reading of the page for one collection, which holds the page still.

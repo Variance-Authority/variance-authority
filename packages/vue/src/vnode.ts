@@ -1,5 +1,5 @@
 // compass: variance-authority.normalization.provenance
-import { parentOf } from '@variance-authority/core/format';
+import { parentAcross } from '@variance-authority/core/format';
 
 /**
  * What Vue 3 keeps on the page, read as data.
@@ -124,7 +124,7 @@ export function reaches(page: VuePage, root: Node): boolean {
  */
 export function placeOf(page: VuePage, node: Node): Placed | null {
   if (page.elements.size === 0) return null;
-  for (let at: Node | null = node; at !== null; at = parentOf<Node>(at)) {
+  for (let at: Node | null = node; at !== null; at = parentAcross(at)) {
     const placed = page.elements.get(at);
     if (placed !== undefined) return placed;
   }
@@ -137,7 +137,7 @@ export function isHeldBy(root: Node, { at, within }: Seat): boolean {
 }
 
 function isUnder(node: Node, root: Node): boolean {
-  for (let at: Node | null = node; at !== null; at = parentOf<Node>(at)) if (at === root) return true;
+  for (let at: Node | null = node; at !== null; at = parentAcross(at)) if (at === root) return true;
   return false;
 }
 

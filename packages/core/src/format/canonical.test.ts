@@ -141,6 +141,13 @@ describe('a prop holding an object Vue marked', () => {
   /** A rendered node as Vue marks one: it holds the element, the instance and the app. */
   const vnode = (type: unknown, el: object) => ({ __v_isVNode: true, __v_skip: true, type, el });
 
+  it('names a component that was passed as a value, so that the checkout it was built in does not reach the digest', () => {
+    const icon = (root: string, name = 'Star') => ({ __name: name, __file: `${root}/src/${name}.vue`, setup: () => {} });
+    const held = propsDigest({ icon: icon('/home/a') });
+    expect(propsDigest({ icon: icon('/builds/b') })).toBe(held);
+    expect(propsDigest({ icon: icon('/home/a', 'Moon') })).not.toBe(held);
+  });
+
   it('digests a rendered node as its type, not as the page it was mounted into', () => {
     const held = propsDigest({ icon: vnode({ name: 'Star' }, { mounted: 1 }) });
     expect(propsDigest({ icon: vnode({ name: 'Star' }, { mounted: 2 }) })).toBe(held);

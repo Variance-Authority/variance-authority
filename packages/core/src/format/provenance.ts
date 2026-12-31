@@ -347,19 +347,23 @@ interface VueMarked {
   readonly __v_skip?: unknown;
   readonly _value?: unknown;
   readonly type?: unknown;
+  /** On a component in development: the absolute path it was compiled from. */
+  readonly __file?: unknown;
   readonly vnode?: VueMarked | null;
   /** On what a template ref to a component holds: the instance behind it, in every build. */
   readonly $?: VueMarked;
 }
 
 /**
- * The type of a vnode or a component instance, which are named rather than
- * walked: both reach the application, and through it every element on the page.
+ * The type of a vnode, a component instance or a component itself, which are
+ * named rather than walked: the first two reach the application, and through it
+ * every element on the page, and the third holds the path of its checkout.
  * `__v_skip` alone does not tell them, since `markRaw` writes it on the
  * application's own values.
  */
 function vueTypeOf(marked: VueMarked): unknown {
   if (marked.__v_isVNode === true) return marked.type ?? null;
+  if (typeof marked.__file === 'string') return marked;
   const instance = (marked.__v_skip === true ? marked.$ : undefined) ?? marked;
   return instance.vnode?.__v_isVNode === true ? (instance.type ?? null) : undefined;
 }

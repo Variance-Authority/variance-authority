@@ -865,6 +865,7 @@ No clock decides how long that is. React's own record does, and the wire:
   arriving, because only a script brings a renderer. It watches React's commits
   from before the page's first script, so it knows when none has loaded. Once
   no script is arriving, the route is read with a `react-root-absent` warning.
+  If Vue has mounted the route, the collector does not wait for the script.
 - **Not counted.** An event stream, a WebSocket or a playing video is a
   channel, not a response anything waits on. A font or an image is not counted
   either: React waits on neither, and

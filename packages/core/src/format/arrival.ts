@@ -27,7 +27,7 @@ export interface ArrivalWait {
 }
 
 /** How long a subject may load before it is read as it stands. */
-export const DEFAULT_ARRIVAL_TIMEOUT_MS = 5000;
+const DEFAULT_ARRIVAL_TIMEOUT_MS = 5000;
 
 /** Read until nothing is loading or the time is up, and answer with the last reading. */
 export async function awaitArrival<T extends ArrivalReading>(
@@ -42,45 +42,4 @@ export async function awaitArrival<T extends ArrivalReading>(
     if (reading.final || (clean > 0 && clean >= confirmations) || waitedMs >= timeoutMs) return { ...reading, waitedMs };
     await sleep(Math.max(1, pollMs));
   }
-}
-
-/** What a wait found, in the words of the framework that was read. */
-export interface ArrivalFinding {
-  readonly subjectId?: string;
-  /** What the framework calls a part that loads on its own, such as `Suspense boundary`. */
-  readonly kind: string;
-  readonly waitedMs: number;
-  /** Each part still loading, described. */
-  readonly loading: readonly string[];
-  /** What was found when nothing was loading. */
-  readonly finished: string;
-}
-
-/**
- * What was found, as the reason not to record it as the other state: finished
- * when something is loading, loading when nothing is. It rules on nothing.
- */
-export function arrivalReason({ subjectId, kind, waitedMs, loading, finished }: ArrivalFinding): string {
-  const named = subjectId === undefined ? 'this subject' : `\`${subjectId}\``;
-
-  if (loading.length === 0) {
-    return (
-      `${named} is declared as a loading-state capture, and ${finished}. ` +
-      'A declaration that no longer describes its subject is the same flake from ' +
-      'the other side: what gets recorded now depends on how fast the machine is. ' +
-      'Remove the declaration, or point it at the subject that still waits.'
-    );
-  }
-
-  const shown = loading.slice(0, 5);
-  const rest = loading.length - shown.length;
-  return (
-    `${named} was still waiting when it was read: ` +
-    `${loading.length} ${kind}(s) had not resolved after ${Math.round(waitedMs)}ms — ${shown.join('; ')}` +
-    (rest > 0 ? `; and ${rest} more` : '') +
-    '. This is a flake source: the same subject records a fallback on a slow run ' +
-    'and its content on a fast one, and nobody wrote that difference. Fix what the ' +
-    `${kind} is waiting for, or declare this subject as a loading-state capture ` +
-    'to record the fallback deliberately.'
-  );
 }

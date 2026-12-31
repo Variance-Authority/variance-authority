@@ -31,8 +31,8 @@ export { JSDOM_PROFILE, CHROMIUM_PROFILE, profileById, tierOfProfile } from './p
 
 export { assetUrl, pageOrigin, withoutOrigin } from './origin.js';
 
-export type { ArrivalFinding, ArrivalReading, ArrivalWait } from './arrival.js';
-export { arrivalReason, arrivalRefusal, awaitArrival, DEFAULT_ARRIVAL_TIMEOUT_MS } from './arrival.js';
+export type { ArrivalReading, ArrivalWait } from './arrival.js';
+export { arrivalRefusal, awaitArrival } from './arrival.js';
 
 export type { SuspenseFinding, WaitingSuspense } from './suspense.js';
 export { suspenseReason } from './suspense.js';
@@ -75,6 +75,7 @@ export {
   settleRecipe,
   describeRecipe,
 } from './stabilize.js';
+export { parentAcross } from './tree.js';
 export { waitForFonts, waitForImages } from './waits.js';
 export type { Recipe } from './stabilize.js';
 export type { Intervention, Trick, ScreenshotOptions, SettleTarget } from './intervention.js';
@@ -86,7 +87,6 @@ export type { DriverState, DriverTarget, MotionPreference } from './intervention
 
 export type { Provenance, OwnerFrame, SourceLocation, StackFrame } from './provenance.js';
 export { propsDigest, heldDigest, jsxSourceOf, relativizeSource, vueComponentName, JSX_SOURCE } from './provenance.js';
-export { parentOf } from './parent.js';
 export { isVendorPath, parseStackFrames } from './stack-frames.js';
 export type { Holding, HeldCell, HeldValue } from './holding.js';
 export type { Wiring } from './wiring.js';

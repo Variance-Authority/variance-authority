@@ -243,22 +243,23 @@ describe('waiting for content', () => {
     const slow = gate('Slow');
     mount(sfc({ __name: 'Page', setup: () => () => h(Card, null, { default: () => waiting(slow.component) }) }));
 
-    const settled = await vueAdapter().settled(document.body, { ...request, timeoutMs: 0 });
+    const settled = vueAdapter().settled(document.body, request);
     expect(settled).toMatchObject({ present: true, pending: true });
-    expect(settled.refusal).toContain('`page/app` was still waiting when it was read');
-    expect(settled.refusal).toContain('<Suspense> inside Card ← Page, written by Page');
+    expect(settled.refusal(0)).toContain('`page/app` was still waiting when it was read');
+    expect(settled.refusal(0)).toContain('<Suspense> inside Card ← Page, written by Page');
   });
 
-  it('waits for the content, and for the boundary that content brings', async () => {
+  it('is waiting for the content, and then for the boundary that content brings', async () => {
     const second = gate('Second');
     const first = gate('First', () => waiting(second.component));
     mount(sfc({ __name: 'Page', setup: () => () => waiting(first.component) }));
 
-    const settled = vueAdapter().settled(document.body, request);
+    const look = () => vueAdapter().settled(document.body, request);
     first.open();
     await vi.waitFor(() => expect(titled('First')).not.toBeNull());
+    expect(look()).toMatchObject({ present: true, pending: true, final: false });
     second.open();
-    expect(await settled).toMatchObject({ present: true, pending: false });
+    await vi.waitFor(() => expect(look()).toMatchObject({ present: true, pending: false, final: false }));
     expect(titled('Second')).not.toBeNull();
   });
 
@@ -271,14 +272,13 @@ describe('waiting for content', () => {
         h('div', { title: 'beside' }),
       ],
     }));
-    const pending = async (title: string) =>
-      (await vueAdapter().settled(titled(title), { ...request, timeoutMs: 0 })).pending;
-    expect([await pending('opener'), await pending('beside')]).toEqual([true, false]);
+    const pending = (title: string) => vueAdapter().settled(titled(title), request).pending;
+    expect([pending('opener'), pending('beside')]).toEqual([true, false]);
   });
 
   it('says what it found when nothing is waiting', async () => {
     mount(Card);
-    const { refusal } = await vueAdapter().settled(document.body, request);
+    const refusal = vueAdapter().settled(document.body, request).refusal(0);
     expect(refusal).toContain('`page/app` is declared as a loading-state capture');
     expect(refusal).toContain('it holds no Suspense boundary at all');
   });
@@ -292,7 +292,7 @@ describe('whether Vue is on the page', () => {
     mount(Card, into);
     for (const element of [document.body, into, titled('card')]) {
       expect(await vueAdapter().mounted(element, request)).toEqual({ present: true, diagnostics: [] });
-      expect((await vueAdapter().settled(element, request)).present).toBe(true);
+      expect(vueAdapter().settled(element, request).present).toBe(true);
     }
   });
 
@@ -316,7 +316,7 @@ describe('whether Vue is on the page', () => {
     render(null, into);
     const answer = await vueAdapter().mounted(document.body, { ...request, outstanding: async () => false });
     expect(answer).toMatchObject({ present: false, diagnostics: [{ code: 'vue-root-absent' }] });
-    expect(await vueAdapter().settled(document.body, request)).toMatchObject({ present: false, pending: false });
+    expect(vueAdapter().settled(document.body, request)).toMatchObject({ present: false, pending: false });
   });
 
   it('finds the application from content teleported out of it', async () => {

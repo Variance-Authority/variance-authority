@@ -2,6 +2,7 @@
 '@variance-authority/vue': minor
 '@variance-authority/core': minor
 '@variance-authority/route-collector': minor
+'@variance-authority/dom': patch
 '@variance-authority/react': patch
 '@variance-authority/playwright': patch
 ---

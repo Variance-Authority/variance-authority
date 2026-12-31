@@ -67,7 +67,8 @@ root with a render React can do, or a commit whose effects have not run, is
 waited for; a root stuck on a promise, or a page with no root yet, is waited
 for while a request is arriving, and then refused or read with
 `react-root-absent`. A page the tap saw no React load on waits only on a script
-arriving, the one request that can bring a renderer.
+arriving, the one request that can bring a renderer, and stops once another
+framework has mounted the subject.
 
 Hydration is compared: the tap copies the markup in the hydration commit, and
 it is compared with the markup once React has nothing left to do, so the answer
@@ -86,12 +87,13 @@ committing, and the fix is made where the markup is.
   gap between one fallback leaving and the next arriving is never photographed);
   `suspenseRefusal` turns a settlement into `string | undefined`, so a caller's
   use of it is one `if` and cannot decay into a log line.
-- `packages/vue/src/arrival.ts` — `settle` reads the `<Suspense>` boundaries a
-  subject holds, teleported ones included.
+- `packages/vue/src/arrival.ts` — `lookForSuspense` reads the `<Suspense>`
+  boundaries a subject holds, teleported ones included.
 - `packages/core/src/format/arrival.ts` — `awaitArrival` is the wait and
-  `arrivalReason` its sentence, for every framework; `arrivalRefusal` holds the verdict,
-  pending against the declaration, once; `suspenseRefusal` and `frameworks` in
-  `packages/dom/src/framework.ts` both ask it.
+  `arrivalRefusal` the verdict, pending against the declaration, once;
+  `suspenseRefusal` and `frameworks` in `packages/dom/src/framework.ts` both ask
+  it. Where two frameworks are on a page, `frameworks` waits once, over one
+  reading that asks them all. `suspense.ts` beside it words what was found.
 - `packages/react/src/hydration.ts` — `awaitHydration` finds every React root
   on, above (up to the `Document`), under and behind the subject's own fiber,
   and waits until React's record on each says it has committed: while a root
