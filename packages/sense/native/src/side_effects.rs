@@ -52,14 +52,27 @@ pub fn resolve_sources(
     condition_names: Option<Vec<String>>,
 ) -> Vec<String> {
     let listed: Option<HashMap<String, u32>> = listed.map(|paths| paths.into_iter().zip(0..).collect());
+    landings(&root, &file, &sources, listed.as_ref(), tsconfig, condition_names)
+}
+
+/// [`resolve_sources`] for a caller that holds the files itself: `known` may be
+/// all of them, since the resolver decides which need the listing's word.
+pub(crate) fn landings(
+    root: &str,
+    file: &str,
+    sources: &[String],
+    known: Option<&HashMap<String, u32>>,
+    tsconfig: Option<napi::Either<String, bool>>,
+    condition_names: Option<Vec<String>>,
+) -> Vec<String> {
     let resolvers = Resolvers::new(Tsconfig::from_js(tsconfig), condition_names);
-    let root = crate::resolve::checkout_root(Path::new(&root));
-    let from = root.join(&file);
+    let root = crate::resolve::checkout_root(Path::new(root));
+    let from = root.join(file);
     sources
         .iter()
         .map(|source| {
             resolvers
-                .resolve(&root, &from, source, listed.as_ref())
+                .resolve(&root, &from, source, known)
                 .or_else(|| resolvers.resolution(&root, &from, source, None).map(|found| found.path().to_string_lossy().into_owned()))
                 .unwrap_or_default()
         })
