@@ -138,6 +138,12 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(await leftOutAfter(files, 'src/a.rs')).toEqual(['tests/b.rs', 'tests/other.rs']);
   });
 
+  it('keeps the test that names the changed module by the crate\'s new name, from a leading `::`', async () => {
+    const source = (module: string): string => testing('assert!(true);', `extern crate tiny as small;\n\nuse ::small::${module};\n\n`);
+
+    expect(await leftOutAfter({ ...CRATE, 'tests/a.rs': source('a::a'), 'tests/other.rs': source('b::b') }, 'src/a.rs')).toEqual(['tests/b.rs', 'tests/other.rs']);
+  });
+
   it.each([
     ['a call', testing('let got = ::tiny::a::a(1);\n    assert_eq!(got, 2);')],
     ['a macro argument', testing('assert_eq!(::tiny::a::a(1), 2);')],

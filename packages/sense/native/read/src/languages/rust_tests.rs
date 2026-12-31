@@ -125,6 +125,36 @@ fn a_path_with_a_leading_colon_pair_starts_at_a_crate() {
     }
 }
 
+/// `extern crate … as` names a crate, so its name holds after a leading `::`,
+/// where a name a `use` binds does not.
+#[test]
+fn a_renamed_crate_is_spelled_out_after_a_leading_colon_pair() {
+    let found = requests(concat!(
+        "extern crate kit as small;\n",
+        "extern crate self as me;\n",
+        "use tool::deep as log;\n",
+        "use ::small::a::one;\n",
+        "use ::small::{b::two};\n",
+        "use ::me::c::three;\n",
+        "fn call() { ::small::d::f(1); check!(::small::e::f(1)); }\n",
+        "fn other() { ::log::g::f(1); }\n",
+    ));
+    for (value, line) in [
+        ("kit::a::one", 4), ("kit::b::two", 5), ("crate::c::three", 6), ("kit::d::f", 7), ("kit::e::f", 7), ("log::g::f", 8),
+    ] {
+        assert!(found.contains(&(value.to_owned(), line)), "{value} in {found:?}");
+    }
+}
+
+/// `in` and `dyn` stand before a path, and are no name it hangs off.
+#[test]
+fn a_leading_colon_pair_after_a_keyword_in_a_macro_starts_a_path() {
+    let found = requests("fn call() { check!(for x in ::kit::a::f(1)..3 {}); check!(x as &dyn ::kit::b::T); }\n");
+    for value in ["kit::a::f", "kit::b::T"] {
+        assert!(found.contains(&(value.to_owned(), 1)), "{value} in {found:?}");
+    }
+}
+
 /// The body is read as arguments are: a macro's variable ends a path, and the
 /// pattern side names nothing.
 #[test]

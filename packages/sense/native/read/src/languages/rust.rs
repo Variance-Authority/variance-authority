@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use tree_sitter::{Node, Range, Tree};
 
 use super::rust_js_export::{js_export, napi_module};
-use super::rust_paths::{anchored, called, name_of, qualified, scope_of, unraw, used, Named};
+use super::rust_paths::{anchored, called, name_of, qualified, scope_of, unraw, used, Named, Written};
 use super::shape::{Binding, Export, Kind, Read, Request, NAMESPACE_NAME};
 use super::{declaration, kind_of, line_of, named_children, text_of, visibility, RustKind};
 use crate::grammar::{self, Grammar};
@@ -261,10 +261,10 @@ fn block(node: Node, source: &str, prefix: &[String], held: &mut Gathering) {
                 };
                 let line = line_of(*child);
                 let shared = published(*child, source);
-                for (path, local, glob) in used(argument, source, &[]) {
+                for (path, local, glob) in used(argument, source, &Written::default()) {
                     // A path that names the file itself, as `use super::*`
                     // in a `mod tests` does, asks for nothing.
-                    let path = anchored(&path, &scope).unwrap_or(path);
+                    let path = anchored(path, &scope);
                     if path == ["self"] {
                         continue;
                     }

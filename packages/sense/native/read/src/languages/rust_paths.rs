@@ -38,17 +38,38 @@ pub fn unraw_path(path: &str) -> Cow<'_, str> {
     Cow::Owned(path.split("::").map(unraw).collect::<Vec<_>>().join("::"))
 }
 
-/// The first segment of a path written with a leading `::`, which starts at a
-/// crate's name and never at a module or a name of the file.
-const OUTSIDE: &str = "";
+/// A path as it is written. `outside` is true for one with a leading `::`,
+/// which starts at a crate's name, or at the name an `extern crate … as` gives
+/// one, and never at a module of the file or a name a `use` of it binds.
+#[derive(Clone, Default)]
+pub(super) struct Written {
+    pub(super) outside: bool,
+    pub(super) segments: Vec<String>,
+}
+
+impl Written {
+    /// This path, and `node` written after it.
+    fn then(&self, node: Node, source: &str) -> Written {
+        let mut path = self.clone();
+        path.outside |= leads(node, source);
+        path.segments.extend(segments(Some(node), source));
+        path
+    }
+}
+
+/// Whether `node`, a path or a list of a `use`, is written with a leading `::`.
+fn leads(node: Node, source: &str) -> bool {
+    text_of(node, source).starts_with("::")
+}
 
 /// What a block of items can start a path with: the inline modules it sits
-/// inside, the modules it declares, and the path each name its `use` and
-/// `extern crate` lines bind stands for.
+/// inside, the modules it declares, the path each name its `use` lines bind
+/// stands for, and the crate each `extern crate … as` line renames.
 pub(super) struct Scope {
     prefix: Vec<String>,
     mods: HashSet<String>,
     bound: HashMap<String, Vec<String>>,
+    crates: HashMap<String, Vec<String>>,
 }
 
 /// One path an item is named by: the path from its anchor, the name it takes,
@@ -77,17 +98,18 @@ pub(super) fn scope_of(children: &[Node], source: &str, prefix: &[String]) -> Sc
         prefix: prefix.to_vec(),
         mods: of_kind("mod_item").filter_map(|child| written(child, "name")).collect(),
         bound: HashMap::new(),
+        crates: HashMap::new(),
     };
-    let mut bound = Vec::new();
     for child in of_kind("extern_crate_declaration") {
         if let (Some(name), Some(alias)) = (written(child, "name"), written(child, "alias")) {
-            bound.push((alias, vec![if name == "self" { "crate".to_string() } else { name }]));
+            scope.crates.insert(alias, vec![if name == "self" { "crate".to_string() } else { name }]);
         }
     }
+    let mut bound = Vec::new();
     let uses = of_kind("use_declaration").filter_map(|child| child.child_by_field_name("argument"));
-    for (path, local, glob) in uses.flat_map(|argument| used(argument, source, &[])) {
-        if let Some(local) = binding(&path, local, glob) {
-            let full = anchored(&path, &scope).unwrap_or(path);
+    for (path, local, glob) in uses.flat_map(|argument| used(argument, source, &Written::default())) {
+        if let Some(local) = binding(&path.segments, local, glob) {
+            let full = anchored(path, &scope);
             if full[0] != local {
                 bound.push((local, full));
             }
@@ -110,21 +132,18 @@ impl Scope {
 /// `path` as the file's own module reads it: `crate` as written, `self` and
 /// `super` from the file rather than from the inline module the path sits in,
 /// and a module or a name this block declares or binds spelled out from the
-/// file; nothing for a path that starts with any other name, as a crate's does.
-/// One that starts with [`OUTSIDE`] is that crate's path, whatever the block
-/// declares.
-pub(super) fn anchored(path: &[String], scope: &Scope) -> Option<Vec<String>> {
-    let first = path.first()?;
-    match first.as_str() {
-        OUTSIDE => Some(path[1..].to_vec()),
-        "crate" => Some(path.to_vec()),
-        "self" | "super" => Some(folded(path, &scope.prefix)),
-        name if scope.mods.contains(name) => Some(scope.own(path)),
-        name => scope.bound.get(name).map(|bound| {
-            let mut full = bound.clone();
-            full.extend_from_slice(&path[1..]);
-            full
-        }),
+/// file. A path that starts with any other name, as a crate's does, stays as
+/// written. After a leading `::` only a crate's new name is spelled out.
+pub(super) fn anchored(path: Written, scope: &Scope) -> Vec<String> {
+    let Written { outside, segments } = path;
+    match segments.first().map(String::as_str) {
+        None | Some("crate") => segments,
+        Some("self" | "super") => folded(&segments, &scope.prefix),
+        Some(name) if !outside && scope.mods.contains(name) => scope.own(&segments),
+        Some(name) => match scope.bound.get(name).filter(|_| !outside).or_else(|| scope.crates.get(name)) {
+            Some(bound) => bound.iter().chain(&segments[1..]).cloned().collect(),
+            None => segments,
+        },
     }
 }
 
@@ -157,7 +176,7 @@ pub(super) fn qualified(node: Node, source: &str, scope: &Scope, found: &mut Vec
 
 /// The path a macro call names its macro by, and nothing of its arguments.
 pub(super) fn called(call: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
-    if let Some(path) = call.child_by_field_name("macro").and_then(|name| simple(name, source)).filter(|path| path.len() > 1) {
+    if let Some(path) = call.child_by_field_name("macro").and_then(|name| written(name, source)).filter(|path| path.segments.len() > 1) {
         named(path, line_of(call), true, scope, found);
     }
 }
@@ -167,7 +186,7 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
     match node.rust_kind() {
         "use_declaration" | "mod_item" | "attribute_item" | "inner_attribute_item" | "visibility_modifier"
         | "extern_crate_declaration" => false,
-        "scoped_identifier" | "scoped_type_identifier" => match simple(node, source) {
+        "scoped_identifier" | "scoped_type_identifier" => match written(node, source) {
             Some(path) => {
                 named(path, line_of(node), false, scope, found);
                 false
@@ -196,11 +215,12 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
 /// The paths among a macro's arguments, or in its body.
 fn tokens(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
     let mut cursor = node.walk();
-    token_paths(node.children(&mut cursor), |names, call| {
+    token_paths(node.children(&mut cursor), source, |names, call| {
         // One name alone is no path.
         if names.len() > 1 {
-            let path = names.iter().map(|name| if name.rust_kind() == "::" { OUTSIDE } else { name_of(*name, source) }.to_string()).collect();
-            named(path, line_of(names[0]), call, scope, found);
+            let outside = names[0].rust_kind() == "::";
+            let segments = names[usize::from(outside)..].iter().map(|name| name_of(*name, source).to_string()).collect();
+            named(Written { outside, segments }, line_of(names[0]), call, scope, found);
         }
     });
 }
@@ -213,12 +233,15 @@ fn tokens(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) {
 /// is a path nobody can tell. After `>`, a `::` may go on from a type or start
 /// a path: it is given as a start, since the tail of a type names no crate.
 /// `str`, `default`, `union` and `gen` are words of Rust's own that a module
-/// may take as its name.
-pub(super) fn token_paths<'a>(tokens: impl Iterator<Item = Node<'a>>, mut read: impl FnMut(&[Node<'a>], bool)) {
+/// may take as its name. `in` and `dyn` come as names and are none.
+pub(super) fn token_paths<'a>(tokens: impl Iterator<Item = Node<'a>>, source: &str, mut read: impl FnMut(&[Node<'a>], bool)) {
     let mut held: Vec<Node> = Vec::new();
     let mut before = "";
     for token in tokens {
-        let kind = token.rust_kind();
+        let kind = match token.rust_kind() {
+            "identifier" if matches!(text_of(token, source), "in" | "dyn") => "keyword",
+            kind => kind,
+        };
         if matches!(kind, "line_comment" | "block_comment") {
             continue;
         }
@@ -249,11 +272,11 @@ pub(super) fn token_paths<'a>(tokens: impl Iterator<Item = Node<'a>>, mut read: 
 /// modules (`resolve_rust.rs`). A path from no anchor starts with a crate's
 /// name, or with a type's, which the module tree lands nowhere. The whole path
 /// of a macro that is called names the macro.
-fn named(path: Vec<String>, line: u32, call: bool, scope: &Scope, found: &mut Vec<Named>) {
-    if path.first().is_some_and(|first| first == "Self") {
+fn named(path: Written, line: u32, call: bool, scope: &Scope, found: &mut Vec<Named>) {
+    if path.segments.first().is_some_and(|first| first == "Self") {
         return;
     }
-    let full = anchored(&path, scope).unwrap_or(path);
+    let full = anchored(path, scope);
     let anchor = full.iter().take_while(|segment| matches!(segment.as_str(), "crate" | "self" | "super")).count();
     for end in anchor.max(1) + 1..=full.len() {
         let path = full[..end].to_vec();
@@ -263,16 +286,20 @@ fn named(path: Vec<String>, line: u32, call: bool, scope: &Scope, found: &mut Ve
     }
 }
 
-/// The segments of a path made only of names, `crate`, `self` and `super`;
-/// a leading `::` is [`OUTSIDE`]. Nothing for one that carries generic
-/// arguments, a qualified `<T as Trait>` or a macro variable, which name no
-/// module.
+/// The path `node` writes, as [`simple`] reads it.
+fn written(node: Node, source: &str) -> Option<Written> {
+    simple(node, source).map(|segments| Written { outside: leads(node, source), segments })
+}
+
+/// The segments of a path made only of names, `crate`, `self` and `super`.
+/// Nothing for one that carries generic arguments, a qualified `<T as Trait>`
+/// or a macro variable, which name no module.
 fn simple(node: Node, source: &str) -> Option<Vec<String>> {
     match node.rust_kind() {
         "scoped_identifier" | "scoped_type_identifier" => {
             let mut held = match node.child_by_field_name("path") {
                 Some(path) => simple(path, source)?,
-                None => vec![OUTSIDE.to_string()],
+                None => Vec::new(),
             };
             let name = node.child_by_field_name("name")?;
             if !matches!(name.rust_kind(), "identifier" | "type_identifier" | "super" | "self") {
@@ -289,16 +316,12 @@ fn simple(node: Node, source: &str) -> Option<Vec<String>> {
 /// One `use` argument flattened into the item paths it names, each with the
 /// name it binds when it renames one, and whether it is a `*`, whose path is
 /// the module it takes every item of.
-pub(super) fn used(node: Node, source: &str, prefix: &[String]) -> Vec<(Vec<String>, Option<String>, bool)> {
+pub(super) fn used(node: Node, source: &str, prefix: &Written) -> Vec<(Written, Option<String>, bool)> {
     match node.rust_kind() {
-        "scoped_identifier" => {
-            let mut path = prefix.to_vec();
-            path.extend(segments(Some(node), source));
-            vec![(without_self(path), None, false)]
-        }
         "scoped_use_list" => {
-            let mut base = prefix.to_vec();
-            base.extend(from(node, source));
+            let mut base = prefix.clone();
+            base.outside |= leads(node, source);
+            base.segments.extend(segments(node.child_by_field_name("path"), source));
             match node.child_by_field_name("list") {
                 None => Vec::new(),
                 Some(list) => named_children(list)
@@ -312,32 +335,26 @@ pub(super) fn used(node: Node, source: &str, prefix: &[String]) -> Vec<(Vec<Stri
             .flat_map(|child| used(child, source, prefix))
             .collect(),
         "use_as_clause" => {
-            let mut path = prefix.to_vec();
-            path.extend(segments(node.child_by_field_name("path"), source));
+            let Some(path) = node.child_by_field_name("path") else {
+                return Vec::new();
+            };
             let alias = node
                 .child_by_field_name("alias")
                 .map(|alias| name_of(alias, source).to_string());
-            vec![(without_self(path), alias, false)]
+            vec![(without_self(prefix.then(path, source)), alias, false)]
         }
         "use_wildcard" => {
             // `use a::b::*` — the module is the whole path, and the `*` names no item.
             match named_children(node).first() {
                 None => Vec::new(),
-                Some(inner) => {
-                    let mut path = prefix.to_vec();
-                    path.extend(segments(Some(*inner), source));
-                    vec![(without_self(path), None, true)]
-                }
+                Some(inner) => vec![(without_self(prefix.then(*inner, source)), None, true)],
             }
         }
         _ => {
-            let own = segments(Some(node), source);
-            if own.is_empty() {
+            if segments(Some(node), source).is_empty() {
                 return Vec::new();
             }
-            let mut path = prefix.to_vec();
-            path.extend(own);
-            vec![(without_self(path), None, false)]
+            vec![(without_self(prefix.then(node, source)), None, false)]
         }
     }
 }
@@ -356,20 +373,11 @@ pub(super) fn binding(path: &[String], local: Option<String>, glob: bool) -> Opt
 /// module and once as a name in it — and only the first spelling is a module
 /// path. Left in, the same file is asked for under two keys and the request the
 /// dedupe keeps is the one nobody wrote.
-fn without_self(path: Vec<String>) -> Vec<String> {
-    if path.len() > 1 && path.last().is_some_and(|last| last == "self") {
-        return path[..path.len() - 1].to_vec();
+fn without_self(mut path: Written) -> Written {
+    if path.segments.len() > 1 && path.segments.last().is_some_and(|last| last == "self") {
+        path.segments.pop();
     }
     path
-}
-
-/// What `node`, a path or a list, hangs off: with no path before its `::`, the
-/// `::` leads.
-fn from(node: Node, source: &str) -> Vec<String> {
-    match node.child_by_field_name("path") {
-        None if node.child(0).is_some_and(|first| first.rust_kind() == "::") => vec![OUTSIDE.to_string()],
-        path => segments(path, source),
-    }
 }
 
 fn segments(node: Option<Node>, source: &str) -> Vec<String> {
@@ -377,7 +385,7 @@ fn segments(node: Option<Node>, source: &str) -> Vec<String> {
         return Vec::new();
     };
     if node.rust_kind() == "scoped_identifier" {
-        let mut held = from(node, source);
+        let mut held = segments(node.child_by_field_name("path"), source);
         if let Some(name) = node.child_by_field_name("name") {
             held.push(name_of(name, source).to_string());
         }
