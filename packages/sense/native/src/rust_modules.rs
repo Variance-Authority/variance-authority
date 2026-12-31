@@ -166,13 +166,15 @@ pub(crate) struct Walk<'a> {
 }
 
 /// `request`, a module path written in `from`, followed down the tree while a
-/// segment is a module; nothing for a path that starts outside the tree.
-pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a str) -> Option<Walk<'a>> {
+/// segment is a module; nothing for a path that starts outside the tree. Every
+/// file the walk stood in goes in `trail`, whatever it ends in.
+pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a str, trail: &mut Vec<String>) -> Option<Walk<'a>> {
+    trail.push(from.to_owned());
     let written: Vec<&str> = request.split("::").filter(|segment| !segment.is_empty()).collect();
     let first = written.first()?;
 
     let (at, rest) = match *first {
-        "crate" => (Some(Place::file(&root_of(from, world, modules))), &written[1..]),
+        "crate" => (Some(Place::file(&root_of(from, world, modules, trail))), &written[1..]),
         "self" => (Some(Place::file(from)), &written[1..]),
         "super" => {
             let mut at = Some(Place::file(from));
@@ -184,6 +186,7 @@ pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a 
                 } else {
                     Some(Place { inline: place.inline[..place.inline.len() - 1].to_vec(), file: place.file })
                 };
+                trail.extend(at.iter().map(|place| place.file.clone()));
                 climbed += 1;
             }
             (at, &written[climbed..])
@@ -199,6 +202,7 @@ pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a 
         }
     };
     let mut place = at?;
+    trail.push(place.file.clone());
     let mut holder = None;
 
     // Down the tree while a segment is a module: a file one declares, or an
@@ -207,6 +211,7 @@ pub(crate) fn walk<'a>(world: &World, modules: &Index, from: &str, request: &'a 
     let mut walked = 0;
     for segment in rest {
         let next = if let Some(child) = child_of(&place, segment, world, modules) {
+            trail.push(child.clone());
             Place::file(&child)
         } else if holds_inline(&place, segment, world, modules) {
             let mut inside = place.clone();
@@ -310,7 +315,7 @@ fn holds_inline(at: &Place, segment: &str, world: &World, modules: &Index) -> bo
 }
 
 /// The module that declares a file: the one its `mod` line is in, or the parent Cargo's layout puts it under.
-fn parent_of(file: &str, world: &World, modules: &Index) -> Option<Place> {
+pub(crate) fn parent_of(file: &str, world: &World, modules: &Index) -> Option<Place> {
     if let Some(declared) = modules.parent.get(file) {
         return Some(declared.clone());
     }
@@ -328,13 +333,14 @@ fn parent_of(file: &str, world: &World, modules: &Index) -> Option<Place> {
     (!modules.children.contains_key(&found)).then(|| Place::file(&found))
 }
 
-/// The crate root a file's `crate` names: the top of the chain of modules that declare it.
-fn root_of(file: &str, world: &World, modules: &Index) -> String {
+/// The crate root a file's `crate` names: the top of the chain of modules that declare it, each put in `trail`.
+fn root_of(file: &str, world: &World, modules: &Index, trail: &mut Vec<String>) -> String {
     let mut seen = HashSet::from([file.to_owned()]);
     let mut at = file.to_owned();
     while let Some(up) = parent_of(&at, world, modules).filter(|up| !seen.contains(&up.file)) {
         at = up.file;
         seen.insert(at.clone());
+        trail.push(at.clone());
     }
     at
 }

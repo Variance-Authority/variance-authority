@@ -2,11 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { openImmutableLog } from './immutable-log.js';
 import { readSourceIndexSegment } from './source-index-reader.js';
 import { openSourceIndexFile } from './source-index-file.js';
 import { updateNatively } from './native-update.js';
+import { parseStorePath } from './parse-store.js';
 import { readySourceIndex } from './ready-index.js';
 import { updateSourceIndex } from './published.js';
 import { realPath } from './resolve.js';
@@ -244,6 +245,60 @@ describe('the native warm update', () => {
       await write('jvm/src/main/kotlin/a/c/near.kt', 'package a.c\n\nimport a.b.parse\nimport a.b.Thing\n\nfun near() = parse()\n');
     });
     git('checkout', '--', '.');
+  });
+
+  describe('a Rust edit that moves what other files resolve to', () => {
+    const crate: Record<string, string> = {
+      'tiny/Cargo.toml': '[package]\nname = "tiny"\nversion = "0.0.0"\n',
+      'tiny/src/lib.rs': 'pub mod add;\npub mod b;\npub mod later;\n',
+      'tiny/src/add.rs': 'pub fn add() -> i32 { 1 }\n',
+      'tiny/src/b.rs': 'pub fn moved() -> i32 { 3 }\n',
+      'tiny/tests/extra.rs': 'fn all() { tiny::add::extra(); }\n',
+      'tiny/tests/add.rs': 'fn all() { tiny::add::add(); }\n',
+      'tiny/tests/moved.rs': 'fn all() { tiny::moved(); }\n',
+      'tiny/tests/nested.rs': 'fn all() { tiny::b::nested::deep(); }\n',
+      'tiny/tests/later.rs': 'fn all() { tiny::later::soon(); }\n',
+      'tiny/src/b/nested.rs': 'pub fn deep() -> i32 { 4 }\n',
+    };
+
+    beforeAll(async () => {
+      for (const [file, text] of Object.entries(crate)) await write(file, text);
+      git('add', '.');
+      git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'tiny');
+    });
+
+    afterEach(() => {
+      git('checkout', '--', '.');
+      git('clean', '--quiet', '--force', 'tiny');
+    });
+
+    it.each([
+      ['an item is added', 'tiny/src/add.rs', 'pub fn add() -> i32 { 1 }\npub fn extra() -> i32 { 2 }\n'],
+      ['an item is removed', 'tiny/src/add.rs', 'pub fn other() -> i32 { 1 }\n'],
+      ['a mod line is added', 'tiny/src/b.rs', 'pub mod nested;\npub fn moved() -> i32 { 3 }\n'],
+      ['a pub use line is added', 'tiny/src/lib.rs', 'pub mod add;\npub mod b;\npub mod later;\npub use b::moved;\n'],
+      ['a declared module gets its file', 'tiny/src/later.rs', 'pub fn soon() -> i32 { 5 }\n'],
+    ])('answers as a cold build does after %s', async (_, file, text) => {
+      await agree(() => write(file, text));
+    });
+
+    it('keeps every other parse when an item is added', async () => {
+      const start = join(work, `signed-${step++}`, 'index.bin');
+      await mkdir(dirname(start), { recursive: true });
+      const update = () => updateNatively(root, start, undefined, ['.'], Promise.resolve([parseStorePath(dirname(start))]));
+      await update();
+      await write('tiny/src/add.rs', 'pub fn add() -> i32 { 1 }\npub fn extra() -> i32 { 2 }\n');
+      const updated = await update();
+      expect(updated.parsed).toBe(1);
+      // `add.rs`, and the three whose paths pass through it: `lib.rs`, `tests/add.rs` and `tests/extra.rs`.
+      expect(updated.reread).toBe(4);
+    });
+
+    it('resolves no other record again when only a body is edited', async () => {
+      const start = await both();
+      await write('tiny/src/add.rs', 'pub fn add() -> i32 { 9 }\n');
+      expect((await updateNatively(root, start)).reread).toBe(1);
+    });
   });
 
   it('builds an index nobody published from the tree', async () => {

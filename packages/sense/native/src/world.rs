@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use crate::order::code_unit;
-use crate::read::Read;
+use crate::read::{Read, Request};
 use crate::read_any::Language;
 
 /// What files of the tree say, read together:
@@ -184,14 +184,21 @@ impl<'a> World<'a> {
 
     /// Where `request`, written in a `language` file at `file`, lands.
     /// Every file it reaches, the first of them the request's target. A resolver
-    /// that knows where it looked puts those paths in `tried`.
-    pub(crate) fn resolve(&self, language: Language, file: &str, written: &str, item: bool, prefix: bool, tried: &mut Vec<String>) -> Vec<String> {
+    /// that knows where it looked puts those paths in `tried`, and a witness it
+    /// names itself in `listed`.
+    pub(crate) fn resolve(&self, language: Language, file: &str, request: &Request, tried: &mut Vec<String>, listed: &mut Vec<String>) -> Vec<String> {
+        let (written, item, prefix) = (&request.value, request.item, request.prefix);
         let (Some(request), Some(from)) = (crate::specifier::request_of(written), self.importer(file)) else {
             return Vec::new();
         };
         match language {
             Language::Python => crate::resolve_python::resolve(self, from, request),
-            Language::Rust => crate::resolve_rust::resolve(self, from, request, item, prefix),
+            Language::Rust => {
+                let mut trail = Vec::new();
+                let landed = crate::resolve_rust::resolve(self, from, request, item, prefix, &mut trail);
+                listed.extend(trail.iter().map(|file| crate::rust_witness::declares_key(file)));
+                landed
+            }
             Language::Swift => crate::resolve_swift::resolve(self, from, request),
             Language::Java | Language::Kotlin => crate::resolve_jvm::resolve(self, from, request, item, tried),
             _ => Vec::new(),
