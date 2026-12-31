@@ -1,4 +1,5 @@
 // compass: variance-authority.reach
+import { append } from '@variance-authority/core/append';
 import type { CoveringRegion } from './covering-change.js';
 import { regionLines, type LineRange } from './diff-lines.js';
 import { lineRuns, type LineRuns } from './line-runs.js';
@@ -40,10 +41,7 @@ export function withParts<Region extends Placed>(regions: readonly Region[], tou
   const owners = new Map<string, Region[]>();
   for (const region of touched) {
     if (region.kind !== 'function' && region.kind !== 'module') continue;
-    const name = region.kind === 'module' ? '' : region.name;
-    const named = owners.get(name);
-    if (named === undefined) owners.set(name, [region]);
-    else named.push(region);
+    append(owners, region.kind === 'module' ? '' : region.name, region);
   }
   return new Set(regions.filter((region) => touched.has(region) || (region.kind !== 'module' && (owners.get(region.name) ?? [])
     .some((one) => one.startLine <= region.startLine && region.endLine <= one.endLine))));

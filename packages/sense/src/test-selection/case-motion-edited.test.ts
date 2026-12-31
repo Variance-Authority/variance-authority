@@ -81,6 +81,18 @@ describe('whether the change edited the function a moved region sits in', () => 
     expect(edits(base, now, one(12)).filter(([, , edited]) => edited)).toEqual([['module', '', true]]);
   });
 
+  it('marks the branches of both callbacks of one name when the change edited both', () => {
+    const two = (tests: readonly number[]) => index([4, 14].flatMap((line) => [
+      { ...block('run/map.arg0', line, tests), endLine: line + 4 },
+      { ...block('run/map.arg0', line + 3, tests, 'branch'), path: 'entry/if', endLine: line + 3 },
+    ]));
+    const hunks = [5, 15].map((line) => ({ oldStart: line, oldCount: 1, newStart: line, newCount: 1 }));
+
+    expect(edits(two([0]), two([]), hunks).map(([kind, , edited]) => [kind, edited])).toEqual([
+      ['function', true], ['branch', true], ['function', true], ['branch', true],
+    ]);
+  });
+
   it('marks a branch outside every function by the top level it sits in', () => {
     const topLevel = (tests: readonly number[]) => index([
       { ...block('', 1, tests, 'module'), endLine: 20 },
