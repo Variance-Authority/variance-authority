@@ -185,9 +185,10 @@ export const NOT_WHOLE = {
  * by name would send the reader to a command that cannot work.
  *
  * Otherwise two different facts wear one outcome, and they send a reader to
- * different places: the run recorded another difference, or the run stopped recording. The
- * second is not evidence that something else moved — it is the absence of
- * evidence that nothing did, which is why it refuses in exactly the same way.
+ * different places: the run recorded another difference, or the run stopped
+ * recording. The second is not evidence that something else moved — it is the
+ * absence of evidence that nothing did, which is why it refuses in exactly the
+ * same way.
  */
 export function whyNotWhole(observation: ObservationRecord): string {
   const byName = promotionOf(observation);
