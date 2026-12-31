@@ -220,8 +220,6 @@ export function reopenRun(run: SelectionRun, startedAt: number): void {
   }
   run.settled = false;
   run.startedAt = startedAt;
-  // A rerun says again whether it leaves files out; one cycle's filter is not the next one's.
-  run.part = false;
 }
 
 /** The run a half that was handed only the snapshot's path is taking part in. */
