@@ -42,6 +42,14 @@ describe('the words for the elements a component gained or lost', () => {
     );
   });
 
+  it('cuts a name between the characters a reader sees', () => {
+    const family = '👨‍👩‍👧';
+
+    expect(words({ presence: 'added', kind: 'p', label: family.repeat(81) })).toEqual([
+      `p "${family.repeat(79)}…" added`,
+    ]);
+  });
+
   it('says nothing for a component that gained and lost none', () => {
     expect(movedWords({ component: 'Table', bands: ['token'], cause: true }).elements).toEqual([]);
   });

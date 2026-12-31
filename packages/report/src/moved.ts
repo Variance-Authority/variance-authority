@@ -1,4 +1,5 @@
 import type { ComponentBands, ElementChange } from '@variance-authority/core/attribute';
+import { clipped } from './clipped.js';
 
 /** One entry of `moved`, in the words the text answer and the HTML page print. */
 export interface MovedWords {
@@ -42,7 +43,7 @@ const LABEL_LENGTH = 80;
 
 /** One element, as every surface words it: `heading "Your profile" removed`. */
 export function elementWord({ presence, kind, label }: ElementChange): string {
-  return `${label === undefined ? kind : `${kind} "${shortened(label)}"`} ${presence}`;
+  return `${label === undefined ? kind : `${kind} "${clipped(label, LABEL_LENGTH)}"`} ${presence}`;
 }
 
 /** Equal elements on one line with a count, so forty rows do not bury the heading that left. */
@@ -68,12 +69,6 @@ function elementWords(elements: readonly ElementChange[]): readonly string[] {
     ...all.slice(0, ELEMENT_LINES).map(([words, { count }]) => (count === 1 ? words : `${words} ×${count}`)),
     ...(left.length === 0 ? [] : [left.join(', ')]),
   ];
-}
-
-function shortened(label: string): string {
-  if (label.length <= LABEL_LENGTH) return label;
-  // Never half of a character that takes two units, such as an emoji.
-  return `${label.slice(0, LABEL_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
 function grownBy(grew: { readonly width: number; readonly height: number }): string {

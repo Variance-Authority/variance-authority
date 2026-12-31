@@ -6,8 +6,9 @@ import { withElements } from './elements.js';
 /**
  * Which elements a component gained or lost, read from the two trees.
  *
- * An element that was wrapped, moved to another parent or reworded is still on
- * the page, whatever the pairing made of it, so it is named as neither.
+ * An element that was wrapped or moved to another parent is still on the page,
+ * whatever the pairing made of it, so it is named as neither. One whose words
+ * changed is named on both sides: a heading replaced by another reads the same.
  */
 
 function node(tag: string, over: Partial<SemanticNode> = {}, component = 'Profile'): SemanticNode {
@@ -16,7 +17,6 @@ function node(tag: string, over: Partial<SemanticNode> = {}, component = 'Profil
     tag,
     attributes: {},
     style: {},
-    rect: null,
     children: [],
     provenance: { owners: [{ name: component, propsDigest: 'v1:a' }], createdBy: component },
     ...over,
@@ -79,20 +79,26 @@ describe('the elements a component gained or lost', () => {
     expect(elementsOf(by('Profile'), by('Button'), 'Button')).toBeUndefined();
   });
 
-  it('names neither side of an element that was reworded', () => {
-    const counter = (count: number) =>
-      node('a', { role: 'link', name: `Cart ${count}`, children: [node('span', { children: [text(`${count}`)] })] });
-    const before = page(heading('Your profile'), counter(1), node('p', { children: [text('Saved')] }));
-    const after = page(heading('My profile'), counter(2), node('p', { children: [text('Stored')] }));
+  it('names both sides of an element whose words changed, and nothing it still holds', () => {
+    const cart = (count: number) =>
+      node('a', { role: 'link', name: `Cart ${count}`, children: [node('img', { role: 'img', name: 'Cart' })] });
 
-    expect(elementsOf(before, after)).toBeUndefined();
+    expect(elementsOf(page(heading('Your profile'), cart(1)), page(heading('Delete account'), cart(2)))).toEqual([
+      { presence: 'removed', kind: 'heading', label: 'Your profile' },
+      { presence: 'removed', kind: 'link', label: 'Cart 1' },
+      { presence: 'added', kind: 'heading', label: 'Delete account' },
+      { presence: 'added', kind: 'link', label: 'Cart 2' },
+    ]);
   });
 
-  it('names what was removed from inside an element that was reworded', () => {
+  it('names what left an element that was renamed and kept the rest', () => {
     const form = (name: string, ...children: SemanticNode[]) => node('form', { role: 'form', name, children });
+    const email = node('input', { role: 'textbox', name: 'Email' });
 
-    expect(elementsOf(page(form('Details', heading('Address'))), page(form('Your details')))).toEqual([
+    expect(elementsOf(page(form('Details', heading('Address'), email)), page(form('Your details', email)))).toEqual([
+      { presence: 'removed', kind: 'form', label: 'Details' },
       { presence: 'removed', kind: 'heading', label: 'Address' },
+      { presence: 'added', kind: 'form', label: 'Your details' },
     ]);
   });
 
@@ -120,11 +126,13 @@ describe('the elements a component gained or lost', () => {
   const item = (words: string, ...children: SemanticNode[]) =>
     node('li', { role: 'listitem', children: [text(words), ...children] });
 
-  it('names the paragraph that left, and not the one that was reworded', () => {
+  it('names the paragraph that left beside one whose words changed', () => {
     const before = page(paragraph('Payment failed'), heading('Card'), paragraph('Updated 1 May'));
 
     expect(elementsOf(before, page(heading('Card'), paragraph('Updated 2 May')))).toEqual([
       { presence: 'removed', kind: 'paragraph', label: 'Payment failed' },
+      { presence: 'removed', kind: 'paragraph', label: 'Updated 1 May' },
+      { presence: 'added', kind: 'paragraph', label: 'Updated 2 May' },
     ]);
   });
 
@@ -138,33 +146,35 @@ describe('the elements a component gained or lost', () => {
   });
 
   it('names what another component drew in the item that left, and nothing in the one that stayed', () => {
-    const open = (name: string) => node('button', { role: 'button', name }, 'Button');
-    const before = page(item('A', open('Open A')), item('B', open('Open B')), item('C 1', open('Open C 1')));
-    const after = page(item('B', open('Open B')), item('C 2', open('Open C 2')));
+    const edit = () => node('button', { role: 'button', name: 'Edit' }, 'Button');
+    const before = page(item('A', edit()), item('B', edit()));
 
-    expect(elementsOf(before, after)).toEqual([{ presence: 'removed', kind: 'listitem', label: 'A' }]);
-    expect(elementsOf(before, after, 'Button')).toEqual([
-      { presence: 'removed', kind: 'button', label: 'Open A' },
+    expect(elementsOf(before, page(item('B', edit())))).toEqual([
+      { presence: 'removed', kind: 'listitem', label: 'A' },
+    ]);
+    expect(elementsOf(before, page(item('B', edit())), 'Button')).toEqual([
+      { presence: 'removed', kind: 'button', label: 'Edit' },
     ]);
   });
 
-  it('names neither side of a paragraph that lost its text', () => {
-    expect(elementsOf(page(node('p', { children: [text('Saved')] })), page(node('p')))).toBeUndefined();
-  });
-
-  it('names only what arrived where an element beside it was reworded', () => {
-    const banner = node('p', { children: [text('New here?')] });
-
-    expect(elementsOf(page(heading('Your profile')), page(banner, heading('My profile')))).toEqual([
-      { presence: 'added', kind: 'p', label: 'New here?' },
+  it('names a paragraph that lost its text', () => {
+    expect(elementsOf(page(node('p', { children: [text('Saved')] })), page(node('p')))).toEqual([
+      { presence: 'removed', kind: 'p', label: 'Saved' },
     ]);
   });
 
-  it('names every side where more elements left than arrived', () => {
-    expect(elementsOf(page(heading('A'), heading('B')), page(heading('C')))).toEqual([
-      { presence: 'removed', kind: 'heading', label: 'A' },
-      { presence: 'removed', kind: 'heading', label: 'B' },
-      { presence: 'added', kind: 'heading', label: 'C' },
+  it('names a field with no name by its placeholder', () => {
+    const field = node('input', { attributes: { placeholder: 'Email' } });
+
+    expect(elementsOf(page(field), page())).toEqual([{ presence: 'removed', kind: 'input', label: 'Email' }]);
+  });
+
+  it('names one that no component drew under the name its hash has', () => {
+    const plain = heading('Your profile');
+    delete (plain as { provenance?: unknown }).provenance;
+
+    expect(withElements(moved('(unattributed)'), page(plain), page())[0]?.elements).toEqual([
+      { presence: 'removed', kind: 'heading', label: 'Your profile' },
     ]);
   });
 
@@ -217,6 +227,10 @@ describe('the elements a component gained or lost', () => {
 
   it('leaves out what an ignore rule covers', () => {
     expect(elementsOf(page(), page(heading('Now 10:42', { ignoredBy: ['clock'] })))).toBeUndefined();
+  });
+
+  it('compares nothing where no component changed', () => {
+    expect(withElements([], page(heading('A')), page())).toEqual([]);
   });
 
   it('leaves a component that gained and lost nothing as it was', () => {

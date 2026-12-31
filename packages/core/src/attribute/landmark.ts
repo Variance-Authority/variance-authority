@@ -148,7 +148,7 @@ function landmarkOf(
  * button holds, because the question a landmark answers is *where does this
  * sentence live*, and an answer that says "on the page" is not one.
  */
-export function ownTextOf(node: SemanticNode): string | undefined {
+function ownTextOf(node: SemanticNode): string | undefined {
   let held = '';
   for (const child of node.children) {
     if (child.tag !== '#text') continue;

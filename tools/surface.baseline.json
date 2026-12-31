@@ -2658,6 +2658,7 @@
         "carriedLine": "function",
         "changelogBody": "function",
         "changelogOf": "function",
+        "clipped": "function",
         "clusterChanges": "function",
         "describeAdjudication": "function",
         "describeClustering": "function",
