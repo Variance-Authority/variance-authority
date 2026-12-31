@@ -1,4 +1,4 @@
-import type { Diagnostic, Holding, Provenance, Wiring } from '@variance-authority/core/format';
+import type { Diagnostic } from '@variance-authority/core/format';
 import { arrivalSentence, awaitSuspense } from './arrival.js';
 import type { CommitTap } from './commits.js';
 import type { DeclarationSink } from './declared.js';
@@ -18,32 +18,10 @@ export interface ReactAdapterOptions {
   readonly declared?: DeclarationSink;
 }
 
-/** `Mounting` in `@variance-authority/dom`. */
-export interface ReactMounting {
-  readonly present: boolean;
-  readonly refusal?: string;
-  readonly diagnostics: readonly Diagnostic[];
-}
-
-/** `Settling` in `@variance-authority/dom`. */
-export interface ReactSettling {
-  readonly present: boolean;
-  readonly pending: boolean;
-  readonly refusal: string;
-}
-
-/** `FrameworkReaders` in `@variance-authority/dom`. */
-export interface ReactReaders {
-  readonly portalsOf: (root: Element) => readonly Element[];
-  readonly provenanceOf: (element: Element) => Provenance | undefined;
-  readonly wiringOf?: (element: Element) => Wiring | undefined;
-  readonly holdingOf?: (element: Element) => Holding | undefined;
-}
-
 /**
  * React as the `FrameworkAdapter` a page agent takes from `@variance-authority/dom`.
  *
- * The shape is declared here rather than imported, so that reading React does
+ * Its types are inferred rather than imported, so that reading React does
  * not pull extraction in. The agent that joins the two is where they are checked
  * against each other.
  */
@@ -55,7 +33,7 @@ export function reactAdapter({ tap, declared }: ReactAdapterOptions = {}) {
         readonly subjectId: string;
         readonly outstanding?: (of: AwaitedArrival) => Promise<boolean>;
       },
-    ): Promise<ReactMounting> => {
+    ) => {
       const settlement = await awaitHydration(root, {
         ...(tap === undefined ? {} : { tap }),
         ...(request.outstanding === undefined ? {} : { outstanding: request.outstanding }),
@@ -71,7 +49,7 @@ export function reactAdapter({ tap, declared }: ReactAdapterOptions = {}) {
     settled: async (
       root: Element,
       request: { readonly subjectId: string; readonly timeoutMs?: number },
-    ): Promise<ReactSettling> => {
+    ) => {
       const settlement = await awaitSuspense(
         root,
         request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs },
@@ -83,14 +61,14 @@ export function reactAdapter({ tap, declared }: ReactAdapterOptions = {}) {
       };
     },
 
-    readers: (request: { readonly wiring?: boolean; readonly holdings?: boolean }): ReactReaders => {
+    readers: (request: { readonly wiring?: boolean; readonly holdings?: boolean }) => {
       // One memo for one collection: `provenanceOf` walks the owner chain of
       // every node, so without it each boundary's props are digested once per
       // descendant. See `DigestPass`.
       const pass = digestPass();
       return {
         portalsOf: portalContentOf,
-        provenanceOf: (element) => provenanceOf(element, declared, pass),
+        provenanceOf: (element: Element) => provenanceOf(element, declared, pass),
         ...(request.wiring === false ? {} : { wiringOf }),
         ...(request.holdings === true ? { holdingOf } : {}),
       };
