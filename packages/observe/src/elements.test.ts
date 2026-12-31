@@ -17,7 +17,7 @@ import {
 } from '@variance-authority/core/format';
 import { createDurableStore } from '@variance-authority/store/durable';
 import { keptRaster } from '@variance-authority/store/keep';
-import { observeAgainstBaseline } from './observe.js';
+import { observeAgainstBaseline, observeRasters } from './observe.js';
 import { packSnapshot } from './packed.js';
 
 /**
@@ -143,6 +143,24 @@ describe('an element that is on one side of a comparison', () => {
   it('is named as new under its component when it was added', async () => {
     expect(await elementsOf(snapshotOf(HEADING), snapshotOf(HEADING, LINK))).toEqual([
       ['Profile', [{ presence: 'added', kind: 'link', label: 'Help' }]],
+    ]);
+  });
+
+  it('is named where neither side has a picture', async () => {
+    const side = (snapshot: SemanticSnapshot): Raster => ({
+      documentDigest: snapshot === before ? 'v1:before' : 'v1:after',
+      identity: MACHINE,
+      missingFonts: [],
+      components: hashComponents(snapshot),
+      snapshot: packSnapshot(snapshot),
+    });
+    const before = snapshotOf(HEADING);
+    const after = snapshotOf();
+    const observation = await observeRasters('s', side(before), side(after), { snapshot: after });
+
+    expect(observation.signals.pixels).toBe('unobservable');
+    expect(observation.moved?.[0]?.elements).toEqual([
+      { presence: 'removed', kind: 'heading', label: 'Your profile' },
     ]);
   });
 

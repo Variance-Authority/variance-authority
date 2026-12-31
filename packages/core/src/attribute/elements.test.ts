@@ -114,6 +114,44 @@ describe('the elements a component gained or lost', () => {
     ]);
   });
 
+  // A paragraph and a list item have a role and no accessible name, so the
+  // pairing knows them by tag and pairs what is left in order.
+  const paragraph = (words: string) => node('p', { role: 'paragraph', children: [text(words)] });
+  const item = (words: string, ...children: SemanticNode[]) =>
+    node('li', { role: 'listitem', children: [text(words), ...children] });
+
+  it('names the paragraph that left, and not the one that was reworded', () => {
+    const before = page(paragraph('Payment failed'), heading('Card'), paragraph('Updated 1 May'));
+
+    expect(elementsOf(before, page(heading('Card'), paragraph('Updated 2 May')))).toEqual([
+      { presence: 'removed', kind: 'paragraph', label: 'Payment failed' },
+    ]);
+  });
+
+  it('names a paragraph that left and one that arrived elsewhere', () => {
+    const before = page(paragraph('One'), heading('Card'), paragraph('Two'));
+
+    expect(elementsOf(before, page(paragraph('New'), paragraph('One'), heading('Card')))).toEqual([
+      { presence: 'removed', kind: 'paragraph', label: 'Two' },
+      { presence: 'added', kind: 'paragraph', label: 'New' },
+    ]);
+  });
+
+  it('names what another component drew in the item that left, and nothing in the one that stayed', () => {
+    const open = (name: string) => node('button', { role: 'button', name }, 'Button');
+    const before = page(item('A', open('Open A')), item('B', open('Open B')), item('C 1', open('Open C 1')));
+    const after = page(item('B', open('Open B')), item('C 2', open('Open C 2')));
+
+    expect(elementsOf(before, after)).toEqual([{ presence: 'removed', kind: 'listitem', label: 'A' }]);
+    expect(elementsOf(before, after, 'Button')).toEqual([
+      { presence: 'removed', kind: 'button', label: 'Open A' },
+    ]);
+  });
+
+  it('names neither side of a paragraph that lost its text', () => {
+    expect(elementsOf(page(node('p', { children: [text('Saved')] })), page(node('p')))).toBeUndefined();
+  });
+
   it('names only what arrived where an element beside it was reworded', () => {
     const banner = node('p', { children: [text('New here?')] });
 

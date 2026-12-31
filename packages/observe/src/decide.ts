@@ -66,9 +66,9 @@ export async function decide(
   });
   const missingFonts = [...new Set([...before.missingFonts, ...after.missingFonts])];
 
-  // The before side's tree, for the region join and the elements that left. Asked only when this run has a
-  // tree of its own: without one there is nothing to join, and nothing an
-  // accepting run could record in its place.
+  // The before side's tree, for the region join and the elements that left.
+  // Asked only when this run has a tree of its own: without one there is
+  // nothing to join, and nothing an accepting run could record in its place.
   const left = options.snapshot === undefined ? undefined : unpackSnapshot(before.snapshot);
   const attribution = attributionOf(before.components, after.components, { before: left, after: options.snapshot });
 

@@ -53,7 +53,7 @@ export function withElements(
   const elsewhere = new Set<SemanticNode>();
   cancel(gone, arrived, elsewhere, identityOf);
   cancel(gone, arrived, elsewhere, ({ change }) => JSON.stringify([change.kind, change.label]));
-  dropReworded(pairs, gone, arrived, elsewhere);
+  dropReworded(before, after, pairs, gone, arrived, elsewhere);
 
   const elements = new Map<string, ElementChange[]>();
   outermost(before, gone, elements);
@@ -104,43 +104,52 @@ function cancel(
 }
 
 /**
- * Drop what these pairs say is one element under another label.
+ * Drop what is one element under another label, from this matched pair down.
  *
- * A pair of one kind is one element, unless either was found elsewhere on the
- * page. Between the same two siblings, as many of a kind that arrived as left
- * are read as the same elements reworded: a counter in a button's name is no new
- * button. Different numbers do not say which was which, so all of them stay.
+ * The pairing alone does not say so: it knows a paragraph by its tag, and pairs
+ * the ones left over in order, wherever they stand. Between the same two
+ * siblings, as many of a kind that arrived as left are read as the same elements
+ * reworded: a counter in a button's name is no new button. Different numbers do
+ * not say which was which, so all of them stay.
  */
 function dropReworded(
+  was: SemanticNode,
+  is: SemanticNode,
   pairs: ReadonlyMap<SemanticNode, SemanticNode>,
   gone: Unsettled,
   arrived: Unsettled,
   elsewhere: ReadonlySet<SemanticNode>,
 ): void {
-  for (const [was, is] of pairs) {
-    if (kindOf(was) !== kindOf(is) || elsewhere.has(was) || elsewhere.has(is)) continue;
-    gone.delete(was);
-    arrived.delete(is);
-  }
-  /** What stayed, under one number on both pages. */
+  /** The children that stayed, under one number on both sides. */
   const stayed = new Map<SemanticNode, number>();
-  for (const [was, is] of pairs) {
-    if (gone.has(was) || arrived.has(is)) continue;
-    const number = stayed.size;
-    stayed.set(was, number).set(is, number);
-  }
-  for (const [was, is] of pairs) {
-    const left = bySlot(was, gone, stayed);
-    if (left.size === 0) continue;
-    const came = bySlot(is, arrived, stayed);
-    for (const [slot, nodes] of left) {
-      const counterparts = came.get(slot);
-      if (counterparts?.length !== nodes.length) continue;
-      nodes.forEach((node, at) =>
-        dropReworded(matchTrees(node, counterparts[at]!).pairs, gone, arrived, elsewhere),
-      );
+  const below: (readonly [SemanticNode, SemanticNode])[] = [];
+  for (const child of was.children) {
+    const now = pairs.get(child);
+    if (now === undefined || (gone.has(child) && arrived.has(now))) continue;
+    const found = elsewhere.has(child) || elsewhere.has(now);
+    if (!found) below.push([child, now]);
+    // One of a kind that lost its label, or got one, and cannot be named on the other side.
+    if (!found && kindOf(child) === kindOf(now)) {
+      gone.delete(child);
+      arrived.delete(now);
     }
+    if (gone.has(child) || arrived.has(now)) continue;
+    const number = stayed.size;
+    stayed.set(child, number).set(now, number);
   }
+
+  const came = bySlot(is, arrived, stayed);
+  for (const [slot, nodes] of bySlot(was, gone, stayed)) {
+    const counterparts = came.get(slot);
+    if (counterparts?.length !== nodes.length) continue;
+    nodes.forEach((node, at) => {
+      const counterpart = counterparts[at]!;
+      gone.delete(node);
+      arrived.delete(counterpart);
+      dropReworded(node, counterpart, matchTrees(node, counterpart).pairs, gone, arrived, elsewhere);
+    });
+  }
+  for (const [child, now] of below) dropReworded(child, now, pairs, gone, arrived, elsewhere);
 }
 
 /** The unsettled children of this element, by component, kind and the sibling that stayed before each. */
