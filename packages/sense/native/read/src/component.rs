@@ -4,7 +4,8 @@
 //! A cut and not a parse of the markup: the scan goes tag by tag, over quoted
 //! attributes and comments. A block of a `.vue` file is an element at its top,
 //! so one named in its template, or in a block of another name, is text. A
-//! `.svelte` file has markup at its top, and there every `<script>` is read.
+//! `.svelte` file has markup at its top, and there every `<script>` is read,
+//! but none that an expression in braces writes.
 //!
 //! Only a reader of the file on disk cuts it. The probes are handed what a
 //! compiler made of the file under the same name, so their parser does not.
@@ -75,10 +76,9 @@ impl<'s> Component<'s> {
     fn of(source: &'s str, vue: bool) -> Self {
         let mut found = Self::default();
         let mut at = 0;
-        while let Some((name, tag, open, start)) = next_tag(source, at) {
+        while let Some((name, tag, open, start)) = next_tag(source, at, !vue) {
             at = start;
-            // Data in Svelte's markup is markup: an expression may write it, its closing tag escaped.
-            let block = name == "style" || name == "script" && (vue || tag.is_script());
+            let block = matches!(name, "style" | "script");
             if name.starts_with('/') || !block && (!vue || tag.closed) {
                 continue;
             }
@@ -139,12 +139,18 @@ impl<'s> Component<'s> {
 
 /// The next tag from `at` that is not in a comment: its name, with the `/` of
 /// a closing one, what it says, where it opens and where its text starts. A `<`
-/// that opens no whole tag is text.
-fn next_tag(source: &str, mut at: usize) -> Option<(&str, Tag<'_>, usize, usize)> {
+/// that opens no whole tag is text, and so is one in an expression where the
+/// markup has `expressions` in braces, as Svelte's does.
+fn next_tag(source: &str, mut at: usize, expressions: bool) -> Option<(&str, Tag<'_>, usize, usize)> {
     let bytes = source.as_bytes();
     loop {
-        let open = at + memchr::memchr(b'<', &bytes[at..])?;
+        let brace = if expressions { b'{' } else { b'<' };
+        let open = at + memchr::memchr2(b'<', brace, &bytes[at..])?;
         at = open + 1;
+        if bytes[open] == b'{' {
+            at = expression_end(bytes, open).unwrap_or(at);
+            continue;
+        }
         if source[open..].starts_with("<!--") {
             // One that never closes hides nothing.
             at = memchr::memmem::find(&bytes[open + 4..], b"-->").map_or(open + 4, |end| open + 4 + end + 3);
@@ -162,12 +168,50 @@ fn next_tag(source: &str, mut at: usize) -> Option<(&str, Tag<'_>, usize, usize)
     }
 }
 
+/// Where the expression whose `{` is at `open` ends, past the braces, strings,
+/// template literals and comments it holds, or nothing for one that never closes.
+fn expression_end(bytes: &[u8], open: usize) -> Option<usize> {
+    // What is open, innermost last: a brace, or the text of a template literal.
+    let mut within = vec![b'{'];
+    let mut at = open + 1;
+    while let Some(&inner) = within.last() {
+        let byte = *bytes.get(at)?;
+        let next = bytes.get(at + 1);
+        at += 1;
+        match (inner, byte) {
+            (b'`', b'\\') => at += 1,
+            (b'`', b'`') | (b'{', b'}') => { within.pop(); }
+            (b'`', b'$') if next == Some(&b'{') => { within.push(b'{'); at += 1; }
+            (b'`', _) => {}
+            (_, b'{' | b'`') => within.push(byte),
+            (_, b'"' | b'\'') => at = string_end(bytes, at, byte).unwrap_or(at),
+            (_, b'/') if next == Some(&b'/') => at += memchr::memchr(b'\n', &bytes[at..])?,
+            (_, b'/') if next == Some(&b'*') => at += 1 + memchr::memmem::find(&bytes[at + 1..], b"*/")? + 2,
+            _ => {}
+        }
+    }
+    Some(at)
+}
+
+/// Where the string whose text starts at `at` ends, or nothing for a quote its
+/// line does not close, as one in a regular expression.
+fn string_end(bytes: &[u8], mut at: usize, quote: u8) -> Option<usize> {
+    loop {
+        match *bytes.get(at)? {
+            b'\\' => at += 2,
+            b'\n' => return None,
+            byte if byte == quote => return Some(at + 1),
+            _ => at += 1,
+        }
+    }
+}
+
 /// Where a template whose text starts at `at` ends, past the templates it
 /// holds, or nothing for one that never closes.
 fn template_end(source: &str, mut at: usize) -> Option<usize> {
     let mut depth = 1;
     while depth > 0 {
-        let (name, tag, _, start) = next_tag(source, at)?;
+        let (name, tag, _, start) = next_tag(source, at, false)?;
         match name {
             "template" if !tag.closed => depth += 1,
             "/template" => depth -= 1,
@@ -196,9 +240,9 @@ fn blanked<'r>(source: &str, kept: impl Iterator<Item = &'r Range<usize>>, end: 
         blank(&mut text, at..range.start);
         text.push_str(&source[range.clone()]);
         at = range.end;
-        if at < source.len() {
-            // The `<` of the closing tag, or for a block that closes itself what follows it.
-            text.push(if source.as_bytes()[at] == b'<' { end } else { ' ' });
+        // The `<` of the closing tag. What follows a block that closes itself may end its line.
+        if source.as_bytes().get(at) == Some(&b'<') {
+            text.push(end);
             at += 1;
         }
     }
@@ -244,6 +288,10 @@ impl<'s> Tag<'s> {
                 continue;
             }
             tag.closed = false;
+            if let Some(end) = (next == b'{').then(|| expression_end(bytes, at)).flatten() {
+                at = end;
+                continue;
+            }
             let name = at;
             at += bytes[at..].iter().position(|byte| byte.is_ascii_whitespace() || matches!(byte, b'=' | b'>' | b'/'))?;
             let name = &source[name..at];
@@ -257,6 +305,9 @@ impl<'s> Tag<'s> {
                     let end = at + 1 + memchr::memchr(quote, &bytes[at + 1..])?;
                     value = &source[at + 1..end];
                     at = end + 1;
+                } else if let Some(end) = (quote == b'{').then(|| expression_end(bytes, at)).flatten() {
+                    value = &source[at..end];
+                    at = end;
                 } else {
                     let end = at + bytes[at..].iter().position(|byte| byte.is_ascii_whitespace() || *byte == b'>')?;
                     value = &source[at..end];

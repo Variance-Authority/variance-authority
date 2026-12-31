@@ -109,3 +109,33 @@ fn a_data_script_a_svelte_expression_writes_hides_no_block() {
         [named("./a", 2, false), named("./b.css", 6, true)],
     );
 }
+
+#[test]
+fn a_tag_a_svelte_expression_writes_opens_no_block() {
+    for before in [
+        "{@html '<style>'}",
+        "{@html `<style>${{ css }.css}<\\/style>`}",
+        "{@html \"<script>\" /* it's } */}",
+        "{#if a // it's }\n}",
+        "<p title={wide ? '<style>' : `}`}>x</p>",
+        "<p {...{ title: '<style>' }}>x</p>",
+    ] {
+        let source = format!("{before}<script>import './a';</script><style>@import './b.css';</style>");
+        let line = 1 + before.matches('\n').count() as u32;
+        assert_eq!(asked("A.svelte", &source), [named("./a", line, false), named("./b.css", line, true)], "{before}");
+    }
+}
+
+/// A brace that never closes, or one a regular expression holds, hides nothing.
+#[test]
+fn a_brace_that_never_closes_hides_no_script() {
+    for before in ["{", "{a.replace(/{/, '')}", "{a.replace(/'/, '')}"] {
+        assert_eq!(asked("A.svelte", &format!("{before}<script>import './a';</script>")), [named("./a", 1, false)], "{before}");
+    }
+}
+
+#[test]
+fn a_block_that_closes_itself_keeps_the_lines_after_it() {
+    let source = "<style src=\"./a.css\" />\n<style>\n@import './b.css';\n</style>";
+    assert_eq!(asked("A.vue", source), [named("./a.css", 1, true), named("./b.css", 3, true)]);
+}
