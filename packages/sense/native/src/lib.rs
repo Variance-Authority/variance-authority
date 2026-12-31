@@ -262,6 +262,7 @@ mod resolve_glob;
 mod resolve_jvm;
 mod resolve_python;
 mod resolve_rust;
+mod rust_crates;
 mod resolve_swift;
 mod route_declarations;
 mod route_applications;

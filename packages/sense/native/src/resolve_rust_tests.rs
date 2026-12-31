@@ -210,8 +210,8 @@ fn takes_crate_from_a_file_no_module_declares_as_that_file() {
 #[test]
 fn reaches_a_crate_by_the_name_its_manifest_gives() {
     assert_eq!(declared("tests/run.rs", "kit::lexicon", false), ["src/lexicon.rs"]);
-    assert_eq!(super::manifest_name("[workspace]\nmembers = []\n[package]\nname = 'a-b'\n[dependencies]\nname = \"c\"\n"), Some("a-b"));
-    assert_eq!(super::manifest_name("[workspace]\nname = \"w\"\n"), None);
+    assert_eq!(crate::rust_crates::manifest_name("[workspace]\nmembers = []\n[package]\nname = 'a-b'\n[dependencies]\nname = \"c\"\n"), Some("a-b"));
+    assert_eq!(crate::rust_crates::manifest_name("[workspace]\nname = \"w\"\n"), None);
 }
 
 /// A path in code starts at a crate of the tree as a `use` does, and only at one.
