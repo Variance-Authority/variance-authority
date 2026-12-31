@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::coverage_rows::{CoverageRows, Preconditions, FUNCTION, MODULE, NO_LINE};
 use crate::distill_cases::{CaseIndex, Cases, DistillPlaces};
+use crate::product_source::loader_config;
 
 /// Every path a distillation names, once.
 #[derive(Default)]
@@ -82,7 +83,8 @@ pub(crate) struct Record {
     pub tests: Vec<u32>,
     held: HashSet<u32>,
     incomplete: HashSet<u32>,
-    /// Per test file, the other files its run rests on: its setup files, and what it says it reads.
+    /// Per test file, the other files its run rests on, less the runner's config, which loads nothing beside it:
+    /// its setup files, and what it says it reads.
     beside: HashMap<u32, Vec<u32>>,
     pub rows: Vec<Row>,
     loaders: Vec<u32>,
@@ -110,8 +112,9 @@ impl Record {
                 incomplete.insert(file);
             }
             for name in preconditions.of(test)? {
-                let name = paths.intern(coverage.precondition(*name)?);
-                if name != file {
+                let said = coverage.precondition(*name)?;
+                let name = paths.intern(said);
+                if name != file && !loader_config(said) {
                     beside.entry(file).or_default().push(name);
                 }
             }
