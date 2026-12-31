@@ -108,7 +108,8 @@ a file it can point at but never reads:
 | Everything else | `.vue`, `.svelte`, `.astro`, `.mdx`, `.json`, `.md`, `.html`, images, fonts | No |
 
 A file under `dirs` with one of the first two sets gets a record. A file with
-any other extension gets none and is never a traversal seed. If your components
+any other extension gets none, so a walk starts from it only when a file with a
+record names it. If your components
 live in single-file `.vue` or `.svelte` modules, the scan never learns what they
 import, so a change to a file one of them uses does not reach it.
 
@@ -119,12 +120,13 @@ path. Editing that path marks its importers; nothing continues from the far
 side, because there is no record there to continue from.
 
 An Angular component's own template and stylesheets are edge targets too. In a
-class decorated with the `Component` of `@angular/core`, under any local name,
+class decorated with the `Component` imported by name from `@angular/core`, or under an alias,
 each string in `templateUrl`, `styleUrl` and `styleUrls` is a request from the
 component's file, whether or not it opens with `./`, and records the edge an
 `import` of that path would. An edit to the template or the stylesheet reaches
-the component and the tests that import it. A value that is not a string is
-counted in the file's `unknown` sentence and not guessed. What the template itself
+the component and the tests that import it. A value that is not a string, and
+options passed as a variable or a spread, are counted in the file's `unknown`
+sentence and not guessed. What the template itself
 uses is not read. A name the build produces from another file, such as a
 `button.css` compiled from `button.scss`, is no file here and goes to
 [`unresolved`](#unresolved-and-unknown).
@@ -363,7 +365,7 @@ produces byte-stable graph input across machines.
 | `digest` | Content digest when one is available. |
 | `edges` | Resolved outgoing targets with their edge kinds, deduplicated and sorted. |
 | `declares` | [Component names](#component-declarations) declared by this file. Test, spec, story and declaration files are not component declarations. |
-| `unresolved` | Specifiers that produced no repository file, preserved as written. |
+| `unresolved` | Specifiers that produced no repository file, preserved as written, except that a path an Angular component names without `./` is given one. |
 | `unknown` | Sentence explaining why outgoing edges could not be enumerated completely. |
 
 An unreadable file still receives a record, with the edges that could be read

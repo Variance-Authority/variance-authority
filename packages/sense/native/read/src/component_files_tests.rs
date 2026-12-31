@@ -46,6 +46,12 @@ fn a_value_that_is_not_a_literal_is_counted_and_not_guessed() {
 }
 
 #[test]
+fn options_that_are_not_written_out_are_counted() {
+    let source = format!("{IMPORT}@Component(options) class A {{}}\n@Component({{ ...base, styleUrl: './b.css' }}) class B {{}}\n@Component() class C {{}}\n");
+    assert_eq!(named(&source), (found(&[("./b.css", 3)]), Some("2 file(s) an Angular component names that this cannot read".to_owned())));
+}
+
+#[test]
 fn a_url_names_no_file_of_the_tree() {
     let source = format!("{IMPORT}@Component({{ templateUrl: 'https://example.test/a.html', styleUrls: [] }}) class A {{}}\n");
     assert_eq!(named(&source), (Vec::new(), None));

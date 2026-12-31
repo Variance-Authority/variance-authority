@@ -38,7 +38,8 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_semantic::Scoping;
 use oxc_syntax::reference::ReferenceId;
 
-use crate::component_files::{beside, component_files, decorators};
+use crate::component_files::{component_files, decorators};
+use crate::depends::beside;
 use crate::read::{Kind, Lines, Request};
 use crate::style::is_external;
 

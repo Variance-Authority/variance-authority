@@ -44,9 +44,12 @@ fn directive(content: &str) -> Option<Option<String>> {
     if !tag.starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>') {
         return None;
     }
-    Some(path_of(tag).map(|path| {
-        if path.starts_with('.') || path.starts_with('/') { path.to_owned() } else { format!("./{path}") }
-    }))
+    Some(path_of(tag).map(beside))
+}
+
+/// A path as a request from the file that names it: a bare one would be a package's name.
+pub(crate) fn beside(path: &str) -> String {
+    if path.starts_with("./") || path.starts_with("../") || path.starts_with('/') { path.to_owned() } else { format!("./{path}") }
 }
 
 fn path_of(tag: &str) -> Option<&str> {
@@ -75,6 +78,7 @@ mod tests {
         assert_eq!(directive("/ <depends path=\"./schema.graphql\" />"), Some(Some("./schema.graphql".to_owned())));
         assert_eq!(directive("/<depends path='data/rows.json'/>"), Some(Some("./data/rows.json".to_owned())));
         assert_eq!(directive("/ <depends  path = \"../shared.json\" />"), Some(Some("../shared.json".to_owned())));
+        assert_eq!(directive("/ <depends path=\".github/check.yml\" />"), Some(Some("./.github/check.yml".to_owned())));
     }
 
     #[test]

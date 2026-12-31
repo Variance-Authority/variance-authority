@@ -3453,7 +3453,8 @@ answer at all. Either stdout lists every file the diff reaches — every changed
 file that runs differently among them — or the command writes nothing to stdout
 and exits `2`. It refuses when the diff is empty, when a changed file in a
 language it reads is not in the graph, when no changed file is in a language it
-reads, and when every changed file runs what it ran before:
+reads or named by a file that is, and when every changed file runs what it ran
+before:
 
 ```
 $ variance reach --since origin/main

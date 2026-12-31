@@ -267,7 +267,7 @@ every changed file that runs differently is among the files it reaches. The walk
 cannot stand behind a list in four cases:
 
 - nothing changed since the ref
-- nothing changed that any reader handles
+- nothing changed that any reader handles, or that a file it reads names
 - every changed file runs what it ran before
 - a changed source file the scan never reached
 

@@ -3,10 +3,10 @@
 //! compiler reads as part of the component.
 //!
 //! The decorator is the one bound to `Component` of `@angular/core`, resolved by
-//! scope, so another library's `Component` names no file here. Angular resolves
-//! each value from the component's own file, whether or not it opens with `./`,
-//! so a request is spelled with it: a bare one would be a package's name. A
-//! value that is not a constant is counted and not guessed.
+//! scope, so another library's `Component` names no file here. A relative value
+//! is one from the component's own file, whether or not it opens with `./`. A
+//! value that is not a constant, or options not written out in the decorator,
+//! are counted and not guessed.
 
 use std::collections::HashSet;
 
@@ -33,9 +33,16 @@ pub fn component_files<'c>(class: &'c Class, decorators: &HashSet<ReferenceId>) 
         if !callee.reference_id.get().is_some_and(|id| decorators.contains(&id)) {
             continue;
         }
-        let Some(Expression::ObjectExpression(options)) = call.arguments.first().and_then(Argument::as_expression).map(Expression::get_inner_expression) else { continue };
+        let Some(options) = call.arguments.first() else { continue };
+        let Some(Expression::ObjectExpression(options)) = options.as_expression().map(Expression::get_inner_expression) else {
+            files.push(None);
+            continue;
+        };
         for property in &options.properties {
-            let ObjectPropertyKind::ObjectProperty(property) = property else { continue };
+            let ObjectPropertyKind::ObjectProperty(property) = property else {
+                files.push(None);
+                continue;
+            };
             let value = property.value.get_inner_expression();
             match property.key.static_name().as_ref().and_then(|name| name.as_str()) {
                 Some("templateUrl" | "styleUrl") => files.push(written(value)),
@@ -53,11 +60,6 @@ pub fn component_files<'c>(class: &'c Class, decorators: &HashSet<ReferenceId>) 
 fn written<'c>(expression: &'c Expression) -> Option<(&'c str, u32)> {
     let expression = expression.get_inner_expression();
     Some((constant(expression)?, oxc_span::GetSpan::span(expression).start))
-}
-
-/// A value as a request from the component's own file.
-pub fn beside(value: &str) -> String {
-    if value.starts_with("./") || value.starts_with("../") || value.starts_with('/') { value.to_owned() } else { format!("./{value}") }
 }
 
 #[cfg(test)]
