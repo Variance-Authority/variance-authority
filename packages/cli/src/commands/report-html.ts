@@ -1,4 +1,4 @@
-import { clusterChanges, NOT_WHOLE, type Change } from '@variance-authority/report';
+import { clusterChanges, NOT_WHOLE, promotionOf, type Change } from '@variance-authority/report';
 import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CliObservationRecord, CliRunReport } from './run-report.js';
 import { docketOf, type Docket } from './docket.js';
@@ -87,7 +87,7 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
     '<main>',
     rail(report, docket, reviewable),
     '<div class="pane">',
-    asked(docket),
+    asked(report, docket),
     narrowNote(wide, reviewable),
     errors(docket),
     wide.changes,
@@ -123,12 +123,16 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
 
 /**
  * The decision the page is opened for, in the pane so it scrolls away with it.
- * How an accepted baseline is kept differs by project and is not in the report,
- * so nothing here says it.
+ * Accepting is named only where `accept` would keep a changed subject: a step
+ * that is refused, or that keeps nothing, is not one to offer.
  */
-function asked(docket: Docket): string {
+function asked(report: CliRunReport, docket: Docket): string {
   if (docket.reviewable === 0) return '';
-  return '<p class="asked">Decide whether each change is intended: if it is, accept it; if not, fix the code and run again.</p>';
+  const accepts =
+    report.retention === 'durable' &&
+    report.observations.some((entry) => entry.verdict === 'changed' && promotionOf(entry).kind === 'promotable');
+  const answers = accepts ? 'if it is, accept it; if not,' : 'if it is not,';
+  return `<p class="asked">Decide whether each change is intended: ${answers} fix the code and run again.</p>`;
 }
 
 /**
