@@ -75,6 +75,10 @@ Nothing here waits, retries or holds anything still.
   and teleported subtrees from the tree Vue keeps on its container
 - `packages/react/src/fiber.ts`, `names.ts`, `traversal.ts` — structural access,
   display-name unwrapping, and the bounded walk every traversal carries
+- `packages/angular/src/provenance.ts` — `provenanceReader`, the same two edges
+  from Angular's debug functions; `overlay.ts` — `overlaysIn`, what a subject
+  placed elsewhere in the document; `tree.ts`, `runtime.ts` — the climb between
+  views and the structural access
 
 ## Diagram
 

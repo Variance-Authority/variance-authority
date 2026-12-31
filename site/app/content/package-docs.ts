@@ -1,3 +1,4 @@
+import angular from "../../../packages/angular/README.md?raw";
 import cli from "../../../packages/cli/README.md?raw";
 import core from "../../../packages/core/README.md?raw";
 import distill from "../../../packages/distill/README.md?raw";
@@ -45,6 +46,7 @@ export interface PackageDocument {
 }
 
 const packages = [
+  ["angular", angular],
   ["cli", cli],
   ["core", core],
   ["distill", distill],

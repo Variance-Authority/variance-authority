@@ -50,6 +50,7 @@ yarn vitest run cases/playwright-additive-case/src/workflow.chromium.test.js
 | A recording under Vitest 5, its module cache warm, its cases concurrent | [`vitest-5-case/src/selection.integration.test.ts`](vitest-5-case/src/selection.integration.test.ts) | The real Vitest 5 CLI over a shared module graph with concurrent cases: both files recorded, each branch named for the case that took it across interleaved awaits, and a selection that runs only the file it kept. |
 | A test written against a model of the app instead of its selectors | [`page-broker-case/README.md`](page-broker-case/README.md) | A spike, run by its own Playwright config: fragments, the actions they offer and where each leads, a broker that senses which outcome the app reached, handles that depart, cover and come back, and a journal of the edges the tests walked. |
 | Whether a story detector still marks every solved superlinear case, and nothing else | [`superlinear-case/README.md`](superlinear-case/README.md) | jsdom, Testing Library, Immer and this repository's own code, each recorded before its fix at four doubling sizes; every `variance story` mark judged against a label, with each detector's precision and recall, and the slope of each case's visits. |
+| An Angular page whose differences must name a component | [`angular-case/src/angular.chromium.test.ts`](angular-case/src/angular.chromium.test.ts) | An Angular 22 application compiled by Angular's own compiler and read by the route collector: authors, enclosing components and files, overlays placed elsewhere in the document, `@defer` blocks still loading, and a production build that names nothing and says which setting would. |
 | One worker keeping its modules across files, and the state they hold reset per test | [`vitest-shared-modules-case/src/resets.integration.test.ts`](vitest-shared-modules-case/src/resets.integration.test.ts) | The real Vitest CLI under `isolate: false`: a module evaluated once, its state leaking into the next file, ioc resetting what registered a handler, the isolator's Vitest plugin giving every test the values the module loaded with, and the isolator README's split, where a file that calls `vi.mock` keeps its mock only in the isolated project. |
 
 Two cases build an external artifact first, through their own package script:
@@ -115,7 +116,8 @@ service that answers many callers at once. The Playwright-over-Storybook case
 covers recording which spec executed which source lines, for a suite whose specs
 never name this project. The Vitest 4 case covers the test-selection seam under the
 oldest Vitest it supports, 4.1, which ends a run differently from the Vitest 5 the
-rest of the repository runs.
+rest of the repository runs. The Angular case covers naming components on a page
+React did not render.
 
 These cases are run on one Mac and one Chromium. They say nothing about a hosted
 review product, a browser fleet, a service-level deployment, or repository-scale

@@ -17,7 +17,7 @@ Five hops, each one a pure function over data the run already has.
 |---|---|---|---|
 | isolate | a change mask | regions with boxes and grades | nothing but the mask |
 | join | regions and a snapshot | a node per region | a snapshot with rects |
-| name | a node's provenance | a component | React's owner links, which a development build keeps, or the tree Vue 3 keeps in every build |
+| name | a node's provenance | a component | React's owner links or [Angular's](../packages/angular/README.md), which a development build keeps, or the tree Vue 3 keeps in every build |
 | orient | a node's path | a landmark phrase | landmarks, roles and list position in the snapshot |
 | locate | a fiber's evidence | `file:line` | a call site on the fiber, and a source map fetch |
 
@@ -271,6 +271,9 @@ There are two kinds of answer here and they are not interchangeable:
   instances.
 
 ### What each build already records
+
+This is React. An [Angular](../packages/angular/README.md) build records where
+each component's class is declared, and no call site.
 
 Do not instrument a development build by default. React already supplies the
 exact call site in every common development configuration.

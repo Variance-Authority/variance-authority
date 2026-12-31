@@ -89,11 +89,16 @@ committing, and the fix is made where the markup is.
   use of it is one `if` and cannot decay into a log line.
 - `packages/vue/src/arrival.ts` — `lookForSuspense` reads the `<Suspense>`
   boundaries a subject holds, teleported ones included.
-- `packages/core/src/format/arrival.ts` — `awaitArrival` is the wait and
-  `arrivalRefusal` the verdict, pending against the declaration, once;
-  `suspenseRefusal` and `frameworks` in `packages/dom/src/framework.ts` both ask
-  it. Where two frameworks are on a page, `frameworks` waits once, over one
-  reading that asks them all. `suspense.ts` beside it words what was found.
+- `packages/angular/src/deferred.ts` — which `@defer` blocks of a subject are
+  loading by themselves; `adapter.ts` words them, and warns where a production
+  build cannot say.
+- `packages/core/src/format/arrival.ts` — `awaitArrival` is the wait,
+  `arrivalRefusal` the verdict, pending against the declaration, and
+  `arrivalReason` its sentence, each once for every framework; `suspenseRefusal`
+  and `frameworks` in `packages/dom/src/framework.ts` both ask them. Where
+  several frameworks are on a page, `frameworks` waits once, over one reading
+  that asks them all. `suspense.ts` beside it words a `<Suspense>` for that
+  sentence, for React and Vue.
 - `packages/react/src/hydration.ts` — `awaitHydration` finds every React root
   on, above (up to the `Document`), under and behind the subject's own fiber,
   and waits until React's record on each says it has committed: while a root

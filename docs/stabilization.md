@@ -142,7 +142,7 @@ once you need it.
 | stop hashing asset bytes | `network: false` / `hashAssets: false` | [what the wire costs](#what-the-wire-costs) |
 | record a loading state on purpose | `loading: ['subject-id']` | [the wait, and the decision it forces](#the-wait-and-the-decision-it-forces) |
 | skip the Suspense wait | `suspenseTimeoutMs: 0` | [the wait, and the decision it forces](#the-wait-and-the-decision-it-forces) |
-| read no components on a site React does not render | `wiring: false` | [hydration, before anything is read](#hydration-before-anything-is-read) |
+| read no components on a site neither React nor Angular renders | `wiring: false` | [hydration, before anything is read](#hydration-before-anything-is-read) |
 
 ## Before your first run
 
@@ -913,10 +913,11 @@ A route where no root is found is collected, not refused, with a
 `react-root-absent` `warn` diagnostic on that subject, which the report
 carries. No component could have been read there: either React does not render
 it, or its client never created a root, and the warning says which, and is how
-you tell that apart from a node no component rendered. When React renders none
-of your routes, set `wiring: false`: the collector then skips this wait and
-says nothing. A route Vue has mounted carries no such warning, and needs no
-setting.
+you tell that apart from a node no component rendered. When none of React, Vue
+and Angular renders your routes, set `wiring: false`: the collector then skips
+this wait and says nothing. A route Vue has mounted carries no such warning, and
+needs no setting. Server markup from an Angular application that never started
+is collected without a warning.
 
 A route that hydrates is read twice: its markup as React's hydration commit
 found it, copied in that commit, and again once React has nothing left to do.

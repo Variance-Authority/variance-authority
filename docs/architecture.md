@@ -214,6 +214,7 @@ before anything else.**
 | `dom` | a live DOM | extraction, and CSS applicability pruning |
 | `react` | React internals | fibers → owner chains, props digests, portals |
 | `vue` | Vue 3 internals | rendered tree → owner chains, authors, props digests, teleported content |
+| `angular` | Angular's debug functions | owner chains, input digests, overlays, and `@defer` blocks still loading |
 | `jsx-source` | a JSX transform you control, and a React runtime | the file and line that wrote an element, carried as far as the DOM node |
 | `session` | a live DOM | many subjects in one standing world |
 | `scenario` | semantic snapshots; its archive entrypoint additionally needs a filesystem | witnessed AAA paths, transition-effect assessment, a partial state machine, and opt-in semantic retention |

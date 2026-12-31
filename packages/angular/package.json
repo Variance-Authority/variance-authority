@@ -1,0 +1,47 @@
+{
+  "name": "@variance-authority/angular",
+  "version": "0.43.0",
+  "description": "Read Angular provenance from rendered DOM nodes: the components that own a node, their inputs, overlays and deferred blocks, without importing Angular.",
+  "keywords": [
+    "variance-authority",
+    "angular",
+    "provenance",
+    "components",
+    "visual-regression"
+  ],
+  "license": "MIT",
+  "author": "Machine Garden",
+  "homepage": "https://variance-authority.dev/reference/packages/angular",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Variance-Authority/variance-authority.git",
+    "directory": "packages/angular"
+  },
+  "bugs": "https://github.com/Variance-Authority/variance-authority/issues",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/*.d.ts.map",
+    "mark.svg"
+  ],
+  "scripts": {
+    "build": "tsc --build"
+  },
+  "dependencies": {
+    "@variance-authority/core": "workspace:^"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}
