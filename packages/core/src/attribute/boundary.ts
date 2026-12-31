@@ -187,6 +187,11 @@ function ownershipOf(node: SemanticNode): Ownership {
   return { stack, placedBy, props };
 }
 
+/** The component a node's boundary is named for. */
+export function authorOf(node: SemanticNode): string {
+  return ownershipOf(node).stack.at(-1)!;
+}
+
 /** How many rungs two stacks agree on, from the outside in. */
 function sharedRungs(a: readonly string[], b: readonly string[]): number {
   const limit = Math.min(a.length, b.length);

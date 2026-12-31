@@ -1,9 +1,10 @@
 import {
   causesBetween,
   movedBandsBetween,
+  withElements,
   type ComponentBands,
 } from '@variance-authority/core/attribute';
-import type { ComponentHash } from '@variance-authority/core/format';
+import type { ComponentHash, SemanticSnapshot } from '@variance-authority/core/format';
 
 /**
  * What two sets of component hashes say about who moved, and in what sense.
@@ -25,6 +26,7 @@ import type { ComponentHash } from '@variance-authority/core/format';
 export function attributionOf(
   before: readonly ComponentHash[] | undefined,
   after: readonly ComponentHash[] | undefined,
+  trees: { readonly before?: SemanticSnapshot | undefined; readonly after?: SemanticSnapshot | undefined },
 ): { causes?: readonly string[]; moved?: readonly ComponentBands[] } {
   // Both sides, or nothing. A comparison against a baseline that carries no
   // hashes cannot tell a cause from a passenger, and inventing an empty list
@@ -32,5 +34,13 @@ export function attributionOf(
   // rather than an absent one.
   if (before === undefined || after === undefined) return {};
 
-  return { causes: causesBetween(before, after), moved: movedBandsBetween(before, after) };
+  const moved = movedBandsBetween(before, after);
+  return {
+    causes: causesBetween(before, after),
+    // Two trees, or no elements named: one tree cannot say what the other lacks.
+    moved:
+      trees.before === undefined || trees.after === undefined
+        ? moved
+        : withElements(moved, trees.before.root, trees.after.root),
+  };
 }

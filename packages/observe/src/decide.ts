@@ -66,7 +66,11 @@ export async function decide(
   });
   const missingFonts = [...new Set([...before.missingFonts, ...after.missingFonts])];
 
-  const attribution = attributionOf(before.components, after.components);
+  // The before side's tree, for the region join and the elements that left.
+  // Asked only when this run has a tree of its own: without one there is
+  // nothing to join, and nothing an accepting run could record in its place.
+  const left = options.snapshot === undefined ? undefined : unpackSnapshot(before.snapshot);
+  const attribution = attributionOf(before.components, after.components, { before: left, after: options.snapshot });
 
   // The collector's complaints travel with the snapshot, and this is the only
   // place a library caller meets them: `recordOf` merges them for the CLI, and a
@@ -101,10 +105,6 @@ export async function decide(
   // came from: the alignment keeps the shift out of the mask and says so here.
   const moved = reshaped(comparison);
   const pixelsMoved = remaining > 0 || moved;
-  // The before side's tree, for the region join. Asked only when this run has a
-  // tree of its own: without one there is nothing to join, and nothing an
-  // accepting run could record in its place.
-  const left = options.snapshot === undefined ? undefined : unpackSnapshot(before.snapshot);
   const signals = {
     document: documentMoved ? ('changed' as const) : ('unchanged' as const),
     pixels: pixelsMoved ? ('changed' as const) : ('unchanged' as const),

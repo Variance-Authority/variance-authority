@@ -159,6 +159,7 @@ function causeItem(
   const place = [
     ...locationLine(entry.files, '', 'file'),
     ...locationLine(entry.wheres, 'in ', 'place'),
+    ...locationLine(entry.elements, '', 'element'),
   ];
 
   const subjects = `seen in ${namedSubjects(entry.subjects, limits)}`;
