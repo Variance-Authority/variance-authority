@@ -2,7 +2,7 @@ import { arrivalReason, type Diagnostic } from '@variance-authority/core/format'
 import { deferredIn, describeDeferred, isLoading } from './deferred.js';
 import { overlaysIn } from './overlay.js';
 import { provenanceReader } from './provenance.js';
-import { angularDebug, isRendered } from './runtime.js';
+import { angularDebug, applicationAround, holdsApplication, isRendered } from './runtime.js';
 import { treeOf } from './tree.js';
 
 /**
@@ -68,11 +68,11 @@ function isAngular(root: Element): boolean {
 
 /** Whether the markup says Angular wrote it, which a server's does before Angular starts. */
 function isMarked(root: Element): boolean {
-  return root.closest('[ng-version]') !== null || root.querySelector('[ng-version]') !== null;
+  return applicationAround(root) !== null || holdsApplication(root);
 }
 
 function hasRendered(root: Element): boolean {
-  const around = root.closest('[ng-version]');
+  const around = applicationAround(root);
   return [root, ...(around === null ? [] : [around]), ...root.querySelectorAll('*')].some(isRendered);
 }
 

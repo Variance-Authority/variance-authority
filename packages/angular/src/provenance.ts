@@ -25,17 +25,10 @@ export function provenanceReader(ng: AngularDebug, tree: Tree): (element: Elemen
   const digests = new Map<Component, Digest>();
   const chains = new Map<Node, readonly Enclosing[]>();
 
-  const writtenBy = (node: Node): Component | undefined => {
-    const view = tree.viewOf(node);
-    if (view === undefined) return undefined;
-    const author = authorOf(view) ?? ng.getOwningComponent(node) ?? undefined;
-    return classOf(author) === undefined ? undefined : author;
-  };
-
   const frameOf = (component: Component, host: Node): OwnerFrame => {
     let digest = digests.get(component);
     if (digest === undefined) digests.set(component, (digest = propsDigest(inputsOf(ng, component))));
-    const author = writtenBy(host);
+    const author = authorOf(tree.viewOf(host));
     return {
       name: nameOf(component),
       propsDigest: digest,
@@ -65,7 +58,7 @@ export function provenanceReader(ng: AngularDebug, tree: Tree): (element: Elemen
 
   return (element) => {
     const chain = enclosing(element);
-    const author = chain[0]?.host === element ? chain[0].component : writtenBy(element);
+    const author = chain[0]?.host === element ? chain[0].component : authorOf(tree.viewOf(element));
     if (chain.length === 0 && author === undefined) return undefined;
     const source = sourceOf(author ?? chain[0]!.component);
     return {

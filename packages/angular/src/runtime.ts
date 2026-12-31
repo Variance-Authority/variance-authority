@@ -63,6 +63,16 @@ export function isRendered(node: Node): boolean {
   return (node as { __ngContext__?: unknown }).__ngContext__ != null;
 }
 
+/** The root element of the application a node stands in, which Angular marks in any build. */
+export function applicationAround(element: Element): Element | null {
+  return element.closest('[ng-version]');
+}
+
+/** Whether an application's root element is this one or inside it. */
+export function holdsApplication(element: Element): boolean {
+  return element.matches('[ng-version]') || element.querySelector('[ng-version]') !== null;
+}
+
 /** The class of a component, or `undefined` for a value that is not one. */
 export function classOf(component: unknown): ComponentClass | undefined {
   if (typeof component !== 'object' || component === null) return undefined;
@@ -79,9 +89,13 @@ export function viewOf(ng: AngularDebug, node: Node): View | undefined {
   return Array.isArray(view) ? view : undefined;
 }
 
-/** The component whose template a view was written in, wherever it was rendered. */
-export function authorOf(view: View): Component | undefined {
-  const declared = view[DECLARATION_COMPONENT_VIEW];
+/**
+ * The component whose template a view was written in, wherever it was rendered.
+ * Angular records it on every view it creates, so a view that names none has no
+ * author: what encloses it did not write it.
+ */
+export function authorOf(view: View | undefined): Component | undefined {
+  const declared = view?.[DECLARATION_COMPONENT_VIEW];
   const component = Array.isArray(declared) ? (declared[CONTEXT] as unknown) : undefined;
   return classOf(component) === undefined ? undefined : (component as Component);
 }

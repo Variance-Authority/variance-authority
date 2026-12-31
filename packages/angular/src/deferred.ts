@@ -48,8 +48,7 @@ export function describeDeferred(block: DeferBlock): string {
   const { state, triggers = [], rootNodes = [], hostNode } = block;
   const ng = angularDebug();
   const node = rootNodes[0] ?? hostNode;
-  const view = ng === undefined || node === undefined ? undefined : viewOf(ng, node);
-  const author = view === undefined ? undefined : authorOf(view);
+  const author = ng === undefined || node === undefined ? undefined : authorOf(viewOf(ng, node));
   return (
     `@defer${triggers.length > 0 ? ` (${triggers.join('; ')})` : ''}` +
     `${author === undefined ? '' : ` written by ${nameOf(author)}`}, in its ${state} state` +

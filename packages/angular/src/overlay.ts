@@ -1,3 +1,4 @@
+import { applicationAround, holdsApplication } from './runtime.js';
 import { entriesOf, type Tree } from './tree.js';
 
 /**
@@ -9,12 +10,12 @@ import { entriesOf, type Tree } from './tree.js';
  * application, so it is answered for a subject that holds the application's root.
  */
 export function overlaysIn(tree: Tree, root: Element): Element[] {
-  const holdsApplication = root.matches('[ng-version]') || root.querySelector('[ng-version]') !== null;
+  const holdsTheApplication = holdsApplication(root);
   const found: Element[] = [];
   for (const entry of entriesOf(tree, root.ownerDocument)) {
     if (root.contains(entry) || entry.contains(root)) continue;
     if (found.some((overlay) => overlay.contains(entry))) continue;
-    if (openedUnder(tree, root, entry) ?? holdsApplication) found.push(entry);
+    if (openedUnder(tree, root, entry) ?? holdsTheApplication) found.push(entry);
   }
   return found;
 }
@@ -28,7 +29,7 @@ function openedUnder(tree: Tree, root: Element, entry: Element): boolean | undef
   const seen = new Set<Node>();
   for (let node: Node | undefined = entry; node !== undefined && !seen.has(node); node = tree.above(node)) {
     if (root.contains(node)) return true;
-    if (node.nodeType === 1 && (node as Element).matches('[ng-version]')) return false;
+    if (node.nodeType === 1 && applicationAround(node as Element) === node) return false;
     seen.add(node);
   }
   return undefined;
