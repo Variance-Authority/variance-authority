@@ -39,10 +39,16 @@ observations their purpose.
 
 ## Work smart
 
-Work that is not needed should not be run. This is true of a test, a build, a
-model check and a whole CI job. Each should run because something gives it a
+Work that is not needed should not be run. This is about all work. A test is one
+example, and so is a build, a check, a model run, a CI job, or an investigation
+that somebody has already done. Each should happen because something gives it a
 reason to, and anyone should be able to ask what the reason is. Before we make a
 piece of work faster, we ask whether it has to happen at all.
+
+The principle is wider than what we can do about it. Variance can answer which
+tests, test jobs and recorded commands a change needs. Most of the other work
+belongs to other tools and to the people who run them, and there our effect is
+small or none. [What you can expect](what-to-expect.md) says where it stops.
 
 The cost that matters is the work between a question and a decision. A command
 can finish faster while the investigation still takes an afternoon. Read what is
@@ -51,10 +57,10 @@ answer reveals a better one. Making an investigation cheap enough changes when
 we can afford to do it. Something reserved for a failure can become part of
 every edit.
 
-Waiting is part of that cost, and we want people to wait less for their tests.
-Caution makes people wait too. It can be a good reason to run something, but
-when we add some, we should be able to say what it protects and how much longer
-everyone waits for it.
+Waiting is part of that cost, and we want people to wait less, whatever they are
+waiting for. Caution makes people wait too. It can be a good reason to run
+something, but when we add some, we should be able to say what it protects and
+how much longer everyone waits for it.
 
 ## Let other tools be good at their jobs
 

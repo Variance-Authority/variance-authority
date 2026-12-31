@@ -1,55 +1,61 @@
 # What you can expect
 
-[Variance Authority](README.md) records which code your tests run, and compares
-screenshots of your screens. It is a command-line tool with plugins for test
-runners. Its main promise is that every job that runs has a reason to run: when
-a change needs no tests, no test runs, and your CI can start no test job.
+Here is what you can expect when you add [Variance Authority](README.md) to a
+project, small or large, that already has tests. It is a command-line tool with
+plugins for test runners. It records which code your tests run, and compares
+screenshots of your screens. Its main aim is faster CI, and its main promise is
+that every job that runs has a reason to run.
 
-Here is what you can expect when you add it to a project, small or large, that
-already has tests. The main promise comes first. Each section says what you get,
-then what it needs and where it stops. The
-[last section](#keep-the-tests-you-have-and-run-it-yourself) has the
+Faster CI comes first. How much faster depends on your project and on the
+change. Each section says what you get, then what it needs and where it stops.
+The [last section](#keep-the-tests-you-have-and-run-it-yourself) has the
 requirements that several parts share.
 
-## Every job that runs has a reason to run
+## Faster CI: every job that runs has a reason to run
 
-On a pull request, the reason is your change. A test runs because the change
-concerns it. A test job starts because there are tests for it to run. A build
-runs because a file it read has changed. You can ask for the reason. When there
-is none, a test is left out, and your CI configuration can skip the job.
+CI time goes to tests, and also to setting up jobs, to builds and to other
+commands. For a pull request, you can ask which of these your change needs, and
+why. Your CI can then leave out the rest.
 
-- **Tests.** Several runners leave out tests by themselves once you
-  [set one variable](test-an-edit.md#wrap-once-then-set-one-variable). When your
-  change concerns no test, none runs, and the output says so.
-- **Test jobs.** `variance shards` answers
+- **Tests.** Several runners leave out the tests your change does not concern
+  once you [set one variable](test-an-edit.md#wrap-once-then-set-one-variable).
+  When it concerns none, none runs, and the output says so.
+- **Test jobs.** After a recorded run, `variance shards` answers
   [how many jobs to start](sharding.md#choose-how-many-shards). Give it the time
   a job needs to set up, and it adds a job only when that shortens the wait by
-  more than the setup costs. Give it your runner's list of test files too, and
-  it can [answer zero](sharding.md#start-only-what-the-change-needs).
-- **Builds and other commands.** `variance job` records
-  [the files a command read](file-tracer.md). For a later change,
-  `variance select` answers whether the command has to run, and why. The
-  recording works on Linux only.
-- **The reason.** `variance select --format explain` lists the tests to run and
-  how each one is connected to your change. When a change runs the whole suite,
-  it names the cause.
+  more than the setup costs. Give it the change and your runner's list of test
+  files too, and it can
+  [answer zero](sharding.md#start-only-what-the-change-needs).
+- **Builds, checks and other commands.** `variance job` records
+  [the files a command read](file-tracer.md), on Linux only. For a later change,
+  `variance select` answers whether the command has to run.
+- **The reason.** `variance select --format explain` lists the tests to run and,
+  where it is known, how each one is connected to your change. When a change
+  runs the whole suite or a recorded command, it names the cause.
 
 What it needs, and where it stops:
 
+- Faster CI is not guaranteed. A change that concerns most of your tests runs
+  most of them, and recording a run takes time too.
 - You write the CI step that asks and the condition that skips a job. The job
   that asks still runs on every change.
-- When there is not enough information about a build, it runs. That includes a
-  build that you have not recorded, or whose recorded run failed.
-- It looks at one job at a time. It does not notice that two jobs compile the
-  same code, and it does not give you the output of a build that was skipped.
+- Record a command on your main branch, and give pull requests that record.
+  Without a record, or when the recorded run failed, the command runs.
+- A build you needed can be skipped, for example when you add a file that the
+  recorded build never read.
+  [What a tracer cannot see](file-tracer.md#what-a-tracer-cannot-see) lists the
+  cases.
+- The rest of your CI time stays as it is: waiting for a machine, installing
+  dependencies, or two jobs that compile the same code. You do not get the
+  output of a build that was skipped.
 
 ## Wait less for your tests
 
-Whether a test has a reason to run is judged by the best signal available: the
-code it ran, where that is recorded, and the files it imports, where it is not.
-The tests that do run can be split between CI jobs by how long they took, so the
-jobs finish closer together. Keep a full run on your main branch as the
-backstop.
+This is how the tests to run are chosen, and how a test you needed can be
+missed. Each test is judged by the best signal available: the code it ran, where
+that is recorded, and the files it imports, where it is not. The tests that do
+run can be split between CI jobs by how long they took, so the jobs finish
+closer together. Keep a full run on your main branch as the backstop.
 
 - It works before you record anything, by imports. A recorded run makes it more
   precise: a test that imports the file you changed, but never ran the part you
