@@ -138,7 +138,7 @@ export function isWhole(observation: ObservationRecord, shapes: ReadonlySet<stri
  * named shapes, so promoting the shape here promotes nothing else. `partial` is
  * the refusal that makes the bulk safe — the shape is present and is not shown
  * to be the whole change, so accepting it there could baseline a difference
- * nobody reviewed. `whyNotWhole` says which of its two reasons holds.
+ * nobody reviewed. `whyNotWhole` says why.
  *
  * A subject with no region at all is in neither list. It is not evidence about
  * these shapes in either direction.
@@ -179,14 +179,20 @@ export const NOT_WHOLE = {
 } as const;
 
 /**
- * Why a shape present in this subject cannot settle it.
+ * Why a shape present in this subject cannot settle it, and what to do next.
  *
- * Two different facts wearing one outcome, and they send a reader to different
- * places: the run recorded another difference, or the run stopped recording. The
+ * A subject `accept` would refuse by name gets that refusal: advice to accept it
+ * by name would send the reader to a command that cannot work.
+ *
+ * Otherwise two different facts wear one outcome, and they send a reader to
+ * different places: the run recorded another difference, or the run stopped recording. The
  * second is not evidence that something else moved — it is the absence of
  * evidence that nothing did, which is why it refuses in exactly the same way.
  */
 export function whyNotWhole(observation: ObservationRecord): string {
+  const byName = promotionOf(observation);
+  if (byName.kind === 'refused') return byName.because;
+
   return regionsCut(observation)
     ? `this shape is present, but ${NOT_WHOLE.cut} ` +
         `(${String(observation.truncated?.regions)} more, ${String(observation.truncated?.pixels)}px), so ` +

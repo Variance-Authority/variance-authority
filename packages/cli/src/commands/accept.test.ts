@@ -401,6 +401,40 @@ describe('accepting a difference shape', () => {
     expect(result.refused[0]?.because).toContain('did not record every region');
   });
 
+  describe.each([
+    ['did not reproduce by itself', { alone: { reproduced: false, because: 'it follows another subject' } }],
+    ['read two ways', { unstable: { because: 'two readings disagreed', components: [], bands: [] } }],
+  ])('a subject the shape does not settle, whose change %s', (_, refusal) => {
+    it.each([
+      ['something else also moved', { regions: [region(FLAKE), region(OTHER)] }],
+      ['its region list was cut short', { regions: [region(FLAKE)], truncated: { regions: 3, pixels: 90 } }],
+    ])('gives the reason accepting it by name gives, when %s', async (__, partial) => {
+      const refused = observation({ subject: 'fixture:a', ...partial, ...refusal });
+      const { result } = await acceptShape([refused], [FLAKE]);
+      const byName = await accept({
+        report: reportOf([refused]),
+        reportDir: '/repo/out',
+        store: recordingStore().store,
+        subjects: ['fixture:a'],
+        all: false,
+        read: async () => CANDIDATE,
+      });
+
+      expect(result.refused).toHaveLength(1);
+      expect(result.refused).toEqual(byName.refused);
+      expect(result.refused[0]?.because).not.toContain('by name');
+    });
+  });
+
+  it('tells the person to accept by name a subject `accept` would take', async () => {
+    const { result } = await acceptShape(
+      [observation({ subject: 'fixture:a', regions: [region(FLAKE), region(OTHER)] })],
+      [FLAKE],
+    );
+
+    expect(result.refused[0]?.because).toContain('accept this subject by name');
+  });
+
   it('refuses the whole command when the shape appears nowhere at all', async () => {
     // "accepted 0 subjects" and "that fingerprint does not appear in this run"
     // are different answers, and only one of them tells the operator to check
