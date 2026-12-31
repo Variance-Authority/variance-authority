@@ -57,6 +57,10 @@ export function moduleState(root: string, suites: readonly CountedSuite[], recor
         continue;
       }
       const held = new Set(regionAddresses(blocks).map(([address]) => address));
+      if (found.length > 0 && !found.some(({ address }) => held.has(address))) {
+        unread.set(file, 'the record holds none of the functions that write');
+        continue;
+      }
       // Two suites may have run two texts of a file, so a write is joined by its function and its place in it, never by its line.
       const seen = new Map<string, number>();
       for (const { address, binding: name, declared, line, kind, method } of found) {

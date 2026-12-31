@@ -43,6 +43,8 @@ async function ask(argv: readonly string[]) {
   return { code, out, err };
 }
 
+const MOVED = 'let visits = 0;\nexport function visit(): void { visits += 1; }\n';
+
 let cache: string;
 let root: string;
 let previous: string | undefined;
@@ -57,6 +59,7 @@ beforeAll(async () => {
   await mkdir(join(root, 'src'));
   await writeFile(join(root, 'src/cart.ts'), CART);
   await writeFile(join(root, 'src/store.ts'), 'export class Store { set(_name: string, _price: number): void {} }\n');
+  await writeFile(join(root, 'src/moved.ts'), MOVED);
   const at = testCoverageFile(root, { suite: 'unit' });
   await mkdir(dirname(at), { recursive: true });
   const functions = [{ name: 'add', startLine: 7, endLine: 12 }, { name: 'quote', startLine: 13, endLine: 17 }];
@@ -71,6 +74,9 @@ beforeAll(async () => {
         ...functions.map((one, at) => ({ ordinal: at + 1, kind: 'function' as const, digest: digestString(one.name), path: 'entry', source: true, testFiles: ['src/a.test.ts'], loadedBy: [], ...one })),
       ],
     }, {
+      file: 'src/moved.ts', sourceDigest: digestString(MOVED), instrumented: true,
+      blocks: [{ ordinal: 0, kind: 'module', digest: digestString('moved'), name: '', path: 'module', startLine: 1, endLine: 2, source: true, testFiles: ['src/a.test.ts'], loadedBy: ['src/a.test.ts'] }],
+    }, {
       file: 'src/page.vue', sourceDigest: digestString('page'), instrumented: true,
       blocks: [{ ordinal: 0, kind: 'module', digest: digestString('page'), name: '', path: 'module', startLine: 1, endLine: 1, source: true, testFiles: ['src/a.test.ts'], loadedBy: ['src/a.test.ts'] }],
     }],
@@ -78,7 +84,7 @@ beforeAll(async () => {
     index: encodeExecutionIndex({
       tests: [{ id: 'a', file: 'src/a.test.ts', name: 'one', stopped: false }],
       // `reset` is in the text and not in the record.
-      modules: [{ file: 'src/cart.ts', blocks: functions.map((one) => ({ kind: 'function', path: 'entry', source: true, crossings: [{ test: 0, distance: 1 }], ...one })) }, { file: 'src/page.vue', blocks: [] }],
+      modules: [{ file: 'src/cart.ts', blocks: functions.map((one) => ({ kind: 'function', path: 'entry', source: true, crossings: [{ test: 0, distance: 1 }], ...one })) }, { file: 'src/moved.ts', blocks: [] }, { file: 'src/page.vue', blocks: [] }],
     }),
   });
 });
@@ -102,7 +108,10 @@ describe('coverage --module-state', () => {
           { file: 'src/cart.ts', name: 'prices', line: 4, writes: [{ line: 8, kind: 'method', method: 'set' }] },
           { file: 'src/cart.ts', name: 'last', line: 5, writes: [{ line: 10, kind: 'member' }] },
         ],
-        unread: [{ file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' }],
+        unread: [
+          { file: 'src/moved.ts', why: 'the record holds none of the functions that write' },
+          { file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' },
+        ],
       },
     });
   });
