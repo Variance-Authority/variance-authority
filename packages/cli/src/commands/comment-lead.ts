@@ -65,11 +65,8 @@ export function leadBlocks(
           // zero findings over it would be the tool inventing the reassurance.
           `${title} — this run cannot claim a clean result`;
 
-  const [first] = docket.causes;
-  const picture =
-    first !== undefined && first.namedIn > 0 && first.subjects[0] !== undefined
-      ? pictures(first.subjects[0])
-      : undefined;
+  const subject = leadSubject(docket);
+  const picture = subject === undefined ? undefined : pictures(subject);
 
   return [
     heading,
@@ -77,6 +74,12 @@ export function leadBlocks(
     ...(picture === undefined ? [] : [picture]),
     ...footerBlocks(options, docket.promotable > 0),
   ];
+}
+
+/** The subject pictured above the fold, absent when the run named no cause to lead with. */
+export function leadSubject(docket: Docket): string | undefined {
+  const [first] = docket.causes;
+  return first !== undefined && first.namedIn > 0 ? first.subjects[0] : undefined;
 }
 
 /**

@@ -295,22 +295,21 @@ describe('renderComment', () => {
         verdict: 'changed' as const,
         because: 'differs',
         changedPixels: 10,
-        regions: [
-          {
-            x: 0,
-            y: 0,
-            width: 4,
-            height: 4,
-            pixels: 10,
-            component: `C${index}`,
-            cause: true,
-          },
-        ],
+        regions: ['A', 'B'].map((name) => ({
+          x: 0,
+          y: 0,
+          width: 4,
+          height: 4,
+          pixels: 10,
+          component: `${name}${index}`,
+          cause: true,
+        })),
       })),
     );
 
     const body = render({ report: many, limits: { causes: 5 } });
-    expect(body).toContain('20 more cause(s) reaching 20 subject(s)');
+    // Listed: both causes of two subjects and one of the third, which is still reached by its other.
+    expect(body).toContain('45 more cause(s) reaching 23 subject(s) (450px)');
   });
 
   it('cuts an over-long body to fit and states how much it cut', () => {
