@@ -25,7 +25,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::acquire::{declined_for_size, still_too_large, LARGEST_FILE};
 use crate::batch::{neighbours, texting, walk_settled, GraphOptions, Neighbours, WalkedRows};
-use crate::chain_lookup::{fold, held_parses, At};
+use crate::chain_lookup::{directory_fold, fold, held_parses, At};
 use crate::compact::{merged, Layer};
 use crate::emitted::Listing;
 use crate::generation::{encode_generation, encode_generation_carrying, Deleted, Generation};
@@ -155,20 +155,20 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let unsigned = crate::grep_signatures::Unsigned::beside(&looked);
     let kept = |identity: &str, file: &str| store.view(identity, &way(file)).filter(|_| !unsigned.of(identity))?.read();
 
-    let mut held_directories: HashMap<&str, &str> = HashMap::new();
-    for layer in layers {
-        let (stored, directories) = (&layer.stored, &layer.directories);
-        for row in 0..directories.deleted.len() {
-            held_directories.remove(stored.text(directories.deleted.at(row)));
-        }
-        for row in 0..directories.path.len() {
-            held_directories.insert(stored.text(directories.path.at(row)), stored.text(directories.digest.at(row)));
-        }
-    }
+    let held_directories: HashMap<&str, &str> = directory_fold(&layers).into_iter()
+        .map(|(path, (layer, row))| (path, layers[layer].stored.text(layers[layer].directories.digest.at(row))))
+        .collect();
     let mut directories = crate::tree::directories(tree.paths);
     let resolve_root = crate::resolve::checkout_root(Path::new(&o.root));
     let emitted = crate::emitted::Emitted::walked(&resolve_root, Arc::clone(&tree.listing), tree.store);
     directories.extend(emitted.workspace_answers());
+    // One world for every round: what it builds over the tree (Rust's module
+    // tree, read from every `.rs` file) is the same each round.
+    let read_by_world = Neighbours::default();
+    let parsing = neighbours(&o.root, tree.at, tree.oids, o.largest_file, o.readers, &kept, tree.from_blob, tree.store, &read_by_world);
+    let texting = texting(&o.root);
+    let world = World::new(Some(tree.world.0), Some(tree.world.1)).reading(&parsing, &texting);
+    directories.extend(crate::rust_witness::answers(&world, &tree.listing, &held_directories));
     let mut moved: HashSet<&str> = directories
         .iter()
         .filter(|(path, digest)| held_directories.get(path.as_str()) != Some(&digest.as_str()))
@@ -206,12 +206,6 @@ pub(crate) fn update(o: UpdateOptions, tree: Tree, trusted: bool, opening: crate
     let runs = Runs::beside(Path::new(&o.index));
     let mut reached = Reached::from(tree.seeds, valid.len());
     let mut settled: Option<(HashSet<String>, HashSet<String>, HashSet<String>)> = None;
-    // One world for every round: what it builds over the tree (Rust's module
-    // tree, read from every `.rs` file) is the same each round.
-    let read_by_world = Neighbours::default();
-    let parsing = neighbours(&o.root, tree.at, tree.oids, o.largest_file, o.readers, &kept, tree.from_blob, tree.store, &read_by_world);
-    let texting = texting(&o.root);
-    let world = World::new(Some(tree.world.0), Some(tree.world.1)).reading(&parsing, &texting);
     opening.end();
     let walking = crate::stages::start("walk", &crate::stages::WALK);
     loop {

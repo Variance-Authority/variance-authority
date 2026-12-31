@@ -108,6 +108,14 @@ pub(crate) fn resolve_through<M: Modules>(modules: &M, file: &M::File, name: &st
     (reached, route)
 }
 
+/// [`resolve_export`], with every file asked and the name it was asked for,
+/// whatever the walk ends in: what the answer stands on.
+pub(crate) fn resolve_asking<M: Modules>(modules: &M, file: &M::File, name: &str) -> (Reached<M::Declaration>, HashSet<(M::File, String)>) {
+    let mut asked = HashSet::new();
+    let reached = step(modules, file.clone(), name.to_owned(), &mut asked, &mut Vec::new());
+    (reached, asked)
+}
+
 /// Where an import a file exports again leads: undecided when its request
 /// resolved to no file of the checkout.
 fn follow<M: Modules>(modules: &M, to: Option<M::File>, name: String, passed: &mut HashSet<(M::File, String)>, route: &mut Vec<M::File>) -> Reached<M::Declaration> {
