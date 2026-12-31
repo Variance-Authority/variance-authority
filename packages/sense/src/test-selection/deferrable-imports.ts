@@ -11,7 +11,6 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
-import { codeUnitOrder } from '@variance-authority/core/segment';
 import { readDistillRecords } from './distill-native.js';
 import { importReferences, type FileReferences } from './references.js';
 import { unreadFiles } from './region-effects.js';
@@ -33,8 +32,11 @@ export interface DeferrableImport {
 
 /** The imports, the most lines first. */
 export interface DeferrableImports {
+  /** At most as many as were asked for. */
   readonly imports: readonly DeferrableImport[];
-  /** Each file whose imports bring code in and whose text was not read, with why. */
+  /** Whether a smaller one was left out. */
+  readonly more: boolean;
+  /** Each file whose text was not read, with why, among those whose import brings in more than the last one named. */
   readonly unread: readonly { readonly file: string; readonly why: string }[];
 }
 
@@ -47,38 +49,36 @@ export interface DeferrableAsk {
   readonly scope?: ReadonlySet<string>;
   /** The files every test rests on. What they load runs without any import a test file makes. */
   readonly harness: readonly string[];
+  /** How many imports to name. */
+  readonly limit: number;
 }
 
-/** Each import of the records' modules that only the top level of its file uses. */
-export function deferrableImports(root: string, { records, relations, scope, harness }: DeferrableAsk): DeferrableImports {
-  const { names, importer, imported, lines, modules, files } = readDistillRecords(records).brings(relations, harness);
+/** How many sized imports are read from the addon at once. */
+const PAGE = 64;
+
+/** The largest imports of the records' modules that only the top level of their file uses. */
+export function deferrableImports(root: string, { records, relations, scope, harness, limit }: DeferrableAsk): DeferrableImports {
+  const brings = readDistillRecords(records).brings(relations, harness);
   const imports: DeferrableImport[] = [];
   const unread = new Map<string, string>();
-  const read = new Map<number, FileReferences | undefined>();
-  for (const [at, from] of importer.entries()) {
-    const file = names[from]!;
-    if (scope?.has(file) === false) continue;
-    if (!read.has(from)) read.set(from, importReferences(root, relations, file));
-    const found = read.get(from);
-    if (found === undefined) {
-      unread.set(file, 'its imports could not be read');
-      continue;
+  const read = new Map<string, FileReferences | undefined>();
+  // bound: one page is held at a time, and the reading stops at the first import past `limit`
+  for (let from = 0, page = brings.page(from, PAGE); page.length > 0; from += PAGE, page = brings.page(from, PAGE)) {
+    for (const { importer: file, imported, lines, modules, files } of page) {
+      if (scope?.has(file) === false) continue;
+      if (!read.has(file)) read.set(file, importReferences(root, relations, file));
+      const found = read.get(file);
+      if (found === undefined) {
+        unread.set(file, 'its imports could not be read');
+        continue;
+      }
+      const uses = found.references.filter((reference) => reference.file === imported);
+      if (uses.length === 0 || uses.some(({ load }) => !load)) continue;
+      // Loaded for its effect, or handed to whoever imports this file: no line here holds it.
+      if (found.passed.includes(imported) || found.effects.includes(imported)) continue;
+      if (imports.length === limit) return { imports, more: true, unread: unreadFiles(unread) };
+      imports.push({ file, imported, uses: uses.map(({ name, line }) => ({ name, line })), lines, modules, testFiles: files });
     }
-    const target = names[imported[at]!]!;
-    const uses = found.references.filter((reference) => reference.file === target);
-    if (uses.length === 0 || uses.some(({ load }) => !load)) continue;
-    // Loaded for its effect, or handed to whoever imports this file: no line here holds it.
-    if (found.passed.includes(target) || found.effects.includes(target)) continue;
-    imports.push({
-      file,
-      imported: target,
-      uses: uses.map(({ name, line }) => ({ name, line })),
-      lines: lines[at]!,
-      modules: modules[at]!,
-      testFiles: files[at]!,
-    });
   }
-  imports.sort((left, right) =>
-    right.lines - left.lines || right.testFiles - left.testFiles || codeUnitOrder(left.file, right.file) || codeUnitOrder(left.imported, right.imported));
-  return { imports, unread: unreadFiles(unread) };
+  return { imports, more: false, unread: unreadFiles(unread) };
 }

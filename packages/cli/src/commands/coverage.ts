@@ -25,6 +25,7 @@ import { keepsCases } from '@variance-authority/sense/cases';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { asOperator } from '../as-operator.js';
+import { NAMED_IMPORTS } from './coverage-deferrable-imports-text.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
@@ -272,7 +273,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(request.moduleState === true ? { moduleState: moduleState(request.root, now, cuts) } : {}),
     ...(request.deferrableImports === true ? {
       deferrableImports: deferrableImports(request.root, {
-        records: await Promise.all(records.map((record) => readFile(record))), relations: graph!, harness, ...(scope === undefined ? {} : { scope }),
+        records: await Promise.all(records.map((record) => readFile(record))), relations: graph!, harness, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
       }),
     } : {}),
     ...(request.bridges === true ? { bridges: await coverageBridges(request.root, recordings, graph!, scope) } : {}),

@@ -8,27 +8,28 @@
  */
 
 import type { DeferrableImport, DeferrableImports } from '@variance-authority/sense/coverage-count';
-import { cell, grouped, inFiles, moreInJson, notRead, table } from './coverage-summary.js';
+import { cell, grouped, inFiles, notRead, table } from './coverage-summary.js';
 
-/** How many imports are named; the JSON has every one. */
-const NAMED_IMPORTS = 20;
+/** How many imports an answer names, in every format: only the largest are worth a change. */
+export const NAMED_IMPORTS = 20;
 /** How many uses an import's row names. */
 const NAMED_USES = 5;
 
 const TITLE = 'imports only the top level uses';
 const NOTHING = 'no import was found that only the top level of its file uses and that alone brings code in';
+const SMALLER = 'smaller ones are not named: `--from <dir>` asks about one directory';
 const RUNS = 'a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function';
 const LEFT_OUT = 'not counted: code that another import or a setup file loads too, and installed packages';
 
 export function deferrableImportsLines(answer: DeferrableImports | undefined): readonly string[] {
   if (answer === undefined) return [];
-  const { imports } = answer;
+  const { imports, more } = answer;
   return [
     ...(imports.length === 0 ? [NOTHING] : [
       `${TITLE}: ${inFiles(imports)}`,
-      ...table([['  import', 'lines', 'modules', 'test files', 'used at'], ...imports.slice(0, NAMED_IMPORTS).map((one) => [`  ${edge(one)}`, ...sizes(one), uses(one)])]),
+      ...table([['  import', 'lines', 'modules', 'test files', 'used at'], ...imports.map((one) => [`  ${edge(one)}`, ...sizes(one), uses(one)])]),
     ]),
-    ...(imports.length > NAMED_IMPORTS ? [`  ${moreInJson(imports, NAMED_IMPORTS)}`] : []),
+    ...(more ? [`  ${SMALLER}`] : []),
     `  ${RUNS}`,
     `  ${LEFT_OUT}`,
     ...unreadLines(answer),
@@ -37,14 +38,14 @@ export function deferrableImportsLines(answer: DeferrableImports | undefined): r
 
 export function deferrableImportsMarkdown(answer: DeferrableImports | undefined): readonly string[] {
   if (answer === undefined) return [];
-  const { imports } = answer;
+  const { imports, more } = answer;
   const under = [RUNS, LEFT_OUT, ...unreadLines(answer)].flatMap((line) => ['', line]);
   if (imports.length === 0) return ['', NOTHING, ...under];
   return [
     '', '<details><summary>Imports only the top level uses</summary>',
     '', `**${TITLE}**: ${inFiles(imports)}`, '', '| Import | Lines | Modules | Test files | Used at |', '|---|--:|--:|--:|---|',
-    ...imports.slice(0, NAMED_IMPORTS).map((one) => `| ${cell(edge(one))} | ${sizes(one).join(' | ')} | ${cell(uses(one))} |`),
-    ...(imports.length > NAMED_IMPORTS ? ['', moreInJson(imports, NAMED_IMPORTS)] : []),
+    ...imports.map((one) => `| ${cell(edge(one))} | ${sizes(one).join(' | ')} | ${cell(uses(one))} |`),
+    ...(more ? ['', SMALLER] : []),
     ...under, '', '</details>',
   ];
 }

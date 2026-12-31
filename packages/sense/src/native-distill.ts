@@ -117,14 +117,18 @@ export interface NativeDistillPlaces {
   readonly on: readonly (readonly number[])[];
 }
 
-/** The static imports that alone bring something in, by importer and then by what each imports; ids index `names`. */
+/** One static import, and what it alone brings in. */
+export interface NativeDistillBrought {
+  readonly importer: string;
+  readonly imported: string;
+  readonly lines: number;
+  readonly modules: number;
+  readonly files: number;
+}
+
+/** The static imports that alone bring something in, the most lines first, read a page at a time. */
 export interface NativeDistillBrings {
-  readonly names: string[];
-  readonly importer: Uint32Array;
-  readonly imported: Uint32Array;
-  readonly lines: Float64Array;
-  readonly modules: Uint32Array;
-  readonly files: Uint32Array;
+  page(from: number, limit: number): NativeDistillBrought[];
 }
 
 export interface NativeDistillRecords {

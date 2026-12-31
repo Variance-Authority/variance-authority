@@ -1986,8 +1986,9 @@ import, counted in the test file where that is the most, and `modules` is how
 many they are. `test files` is how many load it. A module that one row brings
 in can have a row of its own, so the rows do not add up. A test that uses the
 import still loads it, later. The lines under `used at` are those of the
-checkout as it is now. `--at-distance` does not narrow the list, `--from` does,
-and `--format json` lists every import under `deferrableImports`.
+checkout as it is now. The twenty largest are named, and
+`deferrableImports` in `--format json` holds the same twenty; `--from <dir>`
+asks about one directory. `--at-distance` does not narrow the list.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that

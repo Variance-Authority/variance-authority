@@ -240,8 +240,8 @@ defers nothing by itself: make the import lazy too. When the use takes one
 constant, move the constant to a small file instead. Start from the top and stop
 where the lines get small. `lines` leaves out code that another import or a setup file
 loads too, and installed packages; rows overlap, so never add them up. An import
-that a function uses as well is not listed. `--format json` lists every import
-under `deferrableImports`.
+that a function uses as well is not listed. The twenty largest are named;
+`--from <dir>` asks about one directory.
 
 `variance coverage --bridges` lists the files recorded calls fan into and out
 of, two or more files on each side: files whose own code was called and called

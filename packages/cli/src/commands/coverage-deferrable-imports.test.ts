@@ -29,6 +29,7 @@ export function Page() {
 const TEST = "import { Page } from './routes';\nPage();\n";
 
 const RUNS = 'a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function';
+const SMALLER = 'smaller ones are not named: `--from <dir>` asks about one directory';
 const LEFT_OUT = 'not counted: code that another import or a setup file loads too, and installed packages';
 
 async function ask(argv: readonly string[]) {
@@ -90,6 +91,7 @@ describe('coverage --deferrable-imports', () => {
         imports: [
           { file: 'src/routes.tsx', imported: 'src/chart.tsx', uses: [{ name: 'Chart', line: 5 }], lines: 500, modules: 2, testFiles: 1 },
         ],
+        more: false,
         unread: [],
       },
     });
@@ -125,16 +127,16 @@ describe('the deferrable-imports list', () => {
     uses: Array.from({ length: uses }, (_, line) => ({ name: 'Page', line: line + 1 })),
   });
 
-  it('names twenty imports and five uses of each, and counts the rest', () => {
-    const answer = { imports: Array.from({ length: 23 }, (_, at) => held(at, 7)), unread: [] };
+  it('names five uses of each import, and says when smaller imports were left out', () => {
+    const answer = { imports: Array.from({ length: 20 }, (_, at) => held(at, 7)), more: true, unread: [] };
 
     expect(deferrableImportsLines(answer).filter((line) => line.endsWith('Page 5 and 2 more'))).toHaveLength(20);
-    expect(deferrableImportsLines(answer)).toContain('  3 more: `--format json`');
-    expect(deferrableImportsMarkdown(answer)).toContain('3 more: `--format json`');
+    expect(deferrableImportsLines(answer)).toContain(`  ${SMALLER}`);
+    expect(deferrableImportsMarkdown(answer)).toContain(SMALLER);
   });
 
   it('is a closed table in markdown, with what was not read under it', () => {
-    expect(deferrableImportsMarkdown({ imports: [held(1)], unread: [{ file: 'src/b.ts', why: 'it does not parse' }] })).toEqual([
+    expect(deferrableImportsMarkdown({ imports: [held(1)], more: false, unread: [{ file: 'src/b.ts', why: 'it does not parse' }] })).toEqual([
       '', '<details><summary>Imports only the top level uses</summary>', '',
       '**imports only the top level uses**: 1 in 1 file', '',
       '| Import | Lines | Modules | Test files | Used at |', '|---|--:|--:|--:|---|',
@@ -144,7 +146,7 @@ describe('the deferrable-imports list', () => {
   });
 
   it('says what a static import does when it found nothing', () => {
-    expect(deferrableImportsLines({ imports: [], unread: [] })).toEqual([
+    expect(deferrableImportsLines({ imports: [], more: false, unread: [] })).toEqual([
       'no import was found that only the top level of its file uses and that alone brings code in',
       `  ${RUNS}`, `  ${LEFT_OUT}`,
     ]);

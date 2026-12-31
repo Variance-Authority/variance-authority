@@ -108,7 +108,7 @@ beforeAll(async () => {
 afterAll(() => rm(root, { recursive: true, force: true }));
 
 const ask = (given: Partial<DeferrableAsk> = {}) =>
-  deferrableImports(root, { records: [recordOf(LOADED)], relations: graphOf(EDGES), harness: [SETUP], ...given });
+  deferrableImports(root, { records: [recordOf(LOADED)], relations: graphOf(EDGES), harness: [SETUP], limit: 20, ...given });
 
 describe('deferrableImports', () => {
   it('names an import only the top level uses, the most code first, though a case entered what it imports', () => {
@@ -119,8 +119,16 @@ describe('deferrableImports', () => {
         { file: 'src/routes.tsx', imported: 'src/editor.tsx', uses: [{ name: 'Editor', line: 10 }], lines: 200, modules: 1, testFiles: 2 },
         { file: 'src/routes.tsx', imported: 'src/icon.tsx', uses: [{ name: 'Icon', line: 16 }, { name: 'Icon', line: 17 }], lines: 5, modules: 1, testFiles: 2 },
       ],
+      more: false,
       unread: [],
     });
+  });
+
+  it('stops at the number asked for, and says when a smaller one was left out', () => {
+    const names = (limit: number) => { const { imports, more } = ask({ limit }); return { named: imports.map(({ imported }) => imported), more }; };
+
+    expect(names(2)).toEqual({ named: ['src/chart.tsx', 'src/editor.tsx'], more: true });
+    expect(names(3)).toEqual({ named: ['src/chart.tsx', 'src/editor.tsx', 'src/icon.tsx'], more: false });
   });
 
   it('leaves out an import a function uses too, one used for its effect, and one the file hands on', () => {
@@ -147,6 +155,6 @@ describe('deferrableImports', () => {
     expect(ask({ scope: new Set(['src/chart.tsx']) }).imports).toEqual([]);
 
     const gone = ask({ relations: graphOf({ [A]: ['src/gone.tsx'], 'src/gone.tsx': ['src/chart.tsx'] }) });
-    expect(gone).toEqual({ imports: [], unread: [{ file: 'src/gone.tsx', why: expect.any(String) }] });
+    expect(gone).toEqual({ imports: [], more: false, unread: [{ file: 'src/gone.tsx', why: expect.any(String) }] });
   });
 });

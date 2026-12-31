@@ -8,7 +8,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-use napi::bindgen_prelude::{Float64Array, Uint32Array};
 use napi_derive::napi;
 use rayon::prelude::*;
 
@@ -17,18 +16,41 @@ use crate::distill_own::{walk, way_in, DistillGraph, FileGraph, Scratch};
 use crate::distill_read::{Names, Record};
 use crate::order::code_unit;
 
-/// The static imports that own something, by importer and then by what each imports; ids index `names`.
+/// One static import and what it alone brings in.
 #[napi(object)]
-pub struct DistillBrings {
-    pub names: Vec<String>,
-    pub importer: Uint32Array,
-    pub imported: Uint32Array,
+pub struct DistillBrought {
+    pub importer: String,
+    pub imported: String,
     /// The lines it alone brings in, in the test file where they are the most.
-    pub lines: Float64Array,
+    pub lines: f64,
     /// The modules those lines are in.
-    pub modules: Uint32Array,
+    pub modules: u32,
     /// The test files it brings something into.
-    pub files: Uint32Array,
+    pub files: u32,
+}
+
+/// Every static import that owns something, the most lines first. The list stays here and is read by the page.
+#[napi]
+pub struct DistillBrings {
+    names: Vec<String>,
+    /// Ids index `names`.
+    rows: Vec<(Edge, (Owned, u32))>,
+}
+
+#[napi]
+impl DistillBrings {
+    /// The imports from place `from` on.
+    /// bound: at most `limit`
+    #[napi(catch_unwind)]
+    pub fn page(&self, from: u32, limit: u32) -> Vec<DistillBrought> {
+        self.rows.iter().skip(from as usize).take(limit as usize).map(|((importer, imported), ((lines, modules), files))| DistillBrought {
+            importer: self.names[*importer as usize].clone(),
+            imported: self.names[*imported as usize].clone(),
+            lines: *lines as f64,
+            modules: *modules,
+            files: *files,
+        }).collect()
+    }
 }
 
 /// An import: who writes it, and what it lands on.
@@ -41,6 +63,7 @@ impl DistillRecords {
     /// Every static import that alone brings a recorded line into some test file. `beside` names what the
     /// runner loads next to every test file: what those load no import owns, and neither their own imports nor a
     /// test file's are named.
+    /// bound: `beside` is the setup files the runner's config names
     #[napi(catch_unwind)]
     pub fn brings(&mut self, graph: DistillGraph, beside: Vec<String>) -> napi::Result<DistillBrings> {
         let graph = FileGraph::new(&graph, &mut self.paths).map_err(napi::Error::from_reason)?;
@@ -85,18 +108,16 @@ impl DistillRecords {
         let own: HashSet<u32> = beside.iter().copied().chain(work.iter().map(|held| held[0].0)).collect();
         let mut rows: Vec<(Edge, (Owned, u32))> = brought.into_iter().filter(|((importer, _), _)| !own.contains(importer)).collect();
         let name = |id: u32| self.paths.name(id);
-        rows.sort_unstable_by(|((a, x), _), ((b, y), _)| code_unit(name(*a), name(*b)).then_with(|| code_unit(name(*x), name(*y))));
+        rows.sort_unstable_by(|((a, x), ((lines, _), files)), ((b, y), ((other_lines, _), other_files))| {
+            other_lines.cmp(lines).then(other_files.cmp(files))
+                .then_with(|| code_unit(name(*a), name(*b))).then_with(|| code_unit(name(*x), name(*y)))
+        });
         let mut names = Names::default();
-        let mut column = |pick: fn(&Edge) -> u32| rows.iter().map(|(edge, _)| names.id(&self.paths, pick(edge))).collect::<Vec<u32>>();
-        let (importer, imported) = (column(|edge| edge.0), column(|edge| edge.1));
-        Ok(DistillBrings {
-            names: names.names,
-            importer: Uint32Array::new(importer),
-            imported: Uint32Array::new(imported),
-            lines: Float64Array::new(rows.iter().map(|(_, ((lines, _), _))| *lines as f64).collect()),
-            modules: Uint32Array::new(rows.iter().map(|(_, ((_, modules), _))| *modules).collect()),
-            files: Uint32Array::new(rows.iter().map(|(_, (_, files))| *files).collect()),
-        })
+        for ((importer, imported), _) in &mut rows {
+            *importer = names.id(&self.paths, *importer);
+            *imported = names.id(&self.paths, *imported);
+        }
+        Ok(DistillBrings { names: names.names, rows })
     }
 }
 
