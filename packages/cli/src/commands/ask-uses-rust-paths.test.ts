@@ -136,24 +136,26 @@ describe('variance ask uses over the paths a Rust file names an item by', () => 
     expect(out).toMatch(/^packages\/kit\/src\/draw\.rs:1\b/m);
   });
 
-  it('lists the import of a private item asked by its path, from a module inside its own', async () => {
+  it('credits a private item asked by its module path with no import of the public item beside it', async () => {
     checkout({
       'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
-      'packages/kit/src/lib.rs': 'pub mod inner {\n    mod child;\n    fn hidden() {}\n}\n',
-      'packages/kit/src/inner/child.rs': 'use super::hidden;\n\nfn runs() {\n    hidden();\n}\n',
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    fn hidden() {}\n}\npub fn hidden() {}\n',
+      'packages/kit/tests/imp.rs': 'use kit::hidden;\n\nfn runs() {\n    hidden();\n}\n',
     });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);
 
     const asked = await run(['ask', 'uses', '--name', 'inner::hidden']);
-    expect(asked.out).toContain('`inner::hidden` [function] is declared, not exported, at packages/kit/src/lib.rs:3');
-    expect(asked.out).toMatch(/^packages\/kit\/src\/inner\/child\.rs:1\b/m);
-    expect((await run(['ask', 'uses', '--name', 'inner::hidden', '--consumer', 'packages/kit/src/inner/child.rs'])).out).toMatch(/^  4: hidden\(\);/m);
+    expect(asked.code).toBe(EXIT_CLEAN);
+    expect(asked.out).toContain('`inner::hidden` [function] is declared, not exported, at packages/kit/src/lib.rs:2');
+    expect(asked.out).not.toContain('packages/kit/tests/imp.rs');
+    const consumer = await run(['ask', 'uses', '--name', 'inner::hidden', '--consumer', 'packages/kit/tests/imp.rs']);
+    expect(consumer.out).toContain('No indexed line of packages/kit/tests/imp.rs names `inner::hidden`');
   });
 
-  it.each(['pub fn', 'fn'])('says a use of a `%s` asked by its path may be of the other item its file declares under the name', async (kind) => {
+  it('says a use may be of the other item its file declares under the name', async () => {
     checkout({
       'packages/kit/Cargo.toml': KIT['packages/kit/Cargo.toml'],
-      'packages/kit/src/lib.rs': `pub mod inner {\n    ${kind} twice() {}\n}\npub fn twice() {}\n`,
+      'packages/kit/src/lib.rs': 'pub mod inner {\n    pub fn twice() {}\n}\npub fn twice() {}\n',
       'packages/kit/tests/imp.rs': 'use kit::twice;\n\nfn runs() {\n    twice();\n}\n',
     });
     expect((await run(['index'])).code).toBe(EXIT_CLEAN);

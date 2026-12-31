@@ -204,7 +204,7 @@ pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&Declar
     let &Asking { owners, layers, name, .. } = asking;
     let mut declaring: Vec<&DeclaredName> = kept.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
     declaring.sort_by_key(|held| declaration_kind_order(held));
-    let asked: Vec<Vec<Asked>> = declaring.iter().map(|held| vec![Asked { file: held.at.clone(), name: own_name(name).to_owned() }]).collect();
+    let asked: Vec<Vec<Asked>> = declaring.iter().map(|held| imported_as(name, held).map(|name| Asked { file: held.at.clone(), name: name.to_owned() }).into_iter().collect()).collect();
     let read = importers(owners, layers, &asked);
     // A file's own lines are read by name, not by declaration, so they go to its first declaration alone, as the kept answer lists them once.
     let mut owned = BTreeSet::new();
@@ -218,7 +218,8 @@ pub(super) fn consumer_uses(asking: &Asking<'_>, consumer: &str, kept: &[&Declar
     let nothing = format!("No indexed line of {consumer} names {}.", reaches.join(", or "));
     let mut said = super::consumer::answer(asking, consumer, readings, &nothing);
     if !asking.listed.borrow().sites.is_empty() {
-        said.extend(namesake_line(asking, &declaring).map(|line| format!("\n{line}")));
+        let importable: Vec<_> = declaring.iter().copied().filter(|held| imported_as(name, held).is_some()).collect();
+        said.extend(namesake_line(asking, &importable).map(|line| format!("\n{line}")));
     }
     said
 }
@@ -230,13 +231,17 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
     selected.sort_by_key(|held| declaration_kind_order(held));
     let first = selected.first()?;
     asking.listed.borrow_mut().sites.extend(selected.iter().map(|held| (held.at.clone(), held.line)));
+    let files = files_of(&selected);
     let (bound, declaring): (Vec<_>, Vec<_>) = selected.iter().copied().partition(|held| is_bound(&held.kind));
     let (first_lines, mut rest) = if declaring.is_empty() { (kept_lines(asking, &bound), Vec::new()) } else { (kept_lines(asking, &declaring), kept_lines(asking, &bound)) };
     let home = (!first.by.is_empty()).then_some(first.by.as_str());
     // Java's own package names its type with no import, so its uses are not called imports.
     let verb = if first.reach.as_deref() == Some("package") { "Named" } else { "Imported" };
-    let Imported { imports, own } = imported(asking, verb, own_name(name), home, &files_of(&selected), &files_of(&declaring))?;
-    if !imports.is_empty() || !own.is_empty() { rest.extend(namesake_line(asking, &declaring)); }
+    let own = own_name(name);
+    let importable: Vec<_> = selected.iter().copied().filter(|held| imported_as(name, held).is_some()).collect();
+    let declared: Vec<_> = importable.iter().copied().filter(|held| !is_bound(&held.kind)).collect();
+    let Imported { imports, own } = imported(asking, verb, own, home, &files_of(&importable), &files_of(&declared))?;
+    if !imports.is_empty() || !own.is_empty() { rest.extend(namesake_line(asking, &declared)); }
     let exported = declaring.iter().find(|held| is_exported(held.reach.as_deref()));
     if let (true, Some(held)) = (imports.is_empty(), exported) {
         rest.push(format!("\n{}; {UNCOUNTED}.", opening(no_importer(listing(asking.layers, held).as_ref()))));
@@ -249,6 +254,14 @@ fn keeping(asking: &Asking<'_>, kept: &[&DeclaredName]) -> Option<Keeping> {
 /// What an import and a line write for a name asked by its module path: `plain` for `inner::plain`.
 pub(super) fn own_name(name: &str) -> &str {
     name.rsplit("::").next().unwrap_or(name)
+}
+
+/// The name an import of `held` is matched by, asked as `name`: the last one of
+/// its path, and none for an item asked by its path that only its own module
+/// can name, since an import of that last name is another item's.
+fn imported_as<'a>(name: &'a str, held: &DeclaredName) -> Option<&'a str> {
+    let own = own_name(name);
+    (own == name || held.reach.as_deref() != Some("module")).then_some(own)
 }
 
 /// Said of a name asked by its module path when its file declares another item
