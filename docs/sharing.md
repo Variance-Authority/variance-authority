@@ -873,8 +873,9 @@ every checkout those minutes:
   than that many days ago, and the latest stays. A directory and an HTTP store
   keep the latest only.
 - **Every fetch and push runs in a bare repository of the share's own**, at
-  `<cache>/share/<digest>.git`, one per remote URL, never in your clone. It
-  fetches commits and trees, and an image only when something opens it, so a
+  `<cache>/share/<digest>.git`, one per remote URL, never in your clone. The
+  mainline's commits and the list of kept records go into a second one inside
+  it. A line's fetch brings commits and trees, and an image only when something opens it, so a
   publish over a record that names a thousand images downloads none of them and
   sends only the images the remote does not have. A publish pushes with
   `--force-with-lease`. When the remote refuses the push, the publish reads

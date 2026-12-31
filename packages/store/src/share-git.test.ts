@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { variancePrecondition } from '@variance-authority/sense/precondition';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { atCommit, findEntry, publishLine, readLine, type ShareEntry } from '@variance-authority/core/share';
@@ -43,6 +44,16 @@ describe('createGitLineCell', () => {
   afterEach(async () => {
     await rm(home, { recursive: true, force: true });
   });
+
+  /** A commit on the remote whose tree holds `text`, on no ref. */
+  const commitOf = (text: string, ...parents: string[]): string => {
+    const blob = execFileSync('git', ['--git-dir', remote, 'hash-object', '-w', '--stdin'], { input: text, encoding: 'utf8' }).trim();
+    const tree = execFileSync('git', ['--git-dir', remote, 'mktree'], { input: `100644 blob ${blob}\tfile\n`, encoding: 'utf8' }).trim();
+    return execFileSync('git', ['--git-dir', remote, 'commit-tree', tree, ...parents.flatMap((one) => ['-p', one]), '-m', text], {
+      encoding: 'utf8',
+      env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+    }).trim();
+  };
 
   const cellAt = (name: string) => createGitLineCell({ url, gitDir: join(home, name) });
 
@@ -156,14 +167,8 @@ describe('createGitLineCell', () => {
   });
 
   it('answers descent from the branch history alone, and says when it cannot', async () => {
-    const commit = (tree: string, ...parents: string[]): string =>
-      execFileSync('git', ['--git-dir', remote, 'commit-tree', tree, ...parents.flatMap((one) => ['-p', one]), '-m', 'c'], {
-        encoding: 'utf8',
-        env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
-      }).trim();
-    const tree = execFileSync('git', ['--git-dir', remote, 'mktree'], { input: '', encoding: 'utf8' }).trim();
-    const first = commit(tree);
-    const second = commit(tree, first);
+    const first = commitOf('one');
+    const second = commitOf('two', first);
     git(remote, 'update-ref', 'refs/heads/main', second);
 
     const descent = gitDescends({ url, gitDir: join(home, 'a') }, 'main');
@@ -214,15 +219,6 @@ describe('createGitLineCell', () => {
       }
       return (await readFile(trace, 'utf8')).split('\n').filter((row) => /"child_start".*"fetch".*"--stdin"/.test(row)).length;
     };
-    const commitOf = (text: string, ...parents: string[]): string => {
-      const blob = execFileSync('git', ['--git-dir', remote, 'hash-object', '-w', '--stdin'], { input: text, encoding: 'utf8' }).trim();
-      const tree = execFileSync('git', ['--git-dir', remote, 'mktree'], { input: `100644 blob ${blob}\tfile\n`, encoding: 'utf8' }).trim();
-      return execFileSync('git', ['--git-dir', remote, 'commit-tree', tree, ...parents.flatMap((one) => ['-p', one]), '-m', text], {
-        encoding: 'utf8',
-        env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
-      }).trim();
-    };
-
     beforeEach(() => {
       commits = [];
       for (let index = 0; index < HELD; index += 1) commits.push(commitOf(`c${index}`, ...commits.slice(-1)));
@@ -289,6 +285,33 @@ describe('createGitLineCell', () => {
 
     await cell.drop!([atCommit(MAIN, one)]);
     expect(await cell.commits!(MAIN)).toMatchObject([{ commit: two }]);
+  });
+
+  it('asks the remote when an earlier version left its marker of a listing', async () => {
+    const image = async (): Promise<Uint8Array> => ascii('png');
+    const one = 'a'.repeat(40);
+    await publishLine(cellAt('a'), MAIN, [entry('report-v1', one, 'one')], { descends, image });
+    const marker = join(home, 'b', 'variance-fetched', 'listed', 'mainline', 'release', '2.0');
+    await mkdir(dirname(marker), { recursive: true });
+    await writeFile(marker, '');
+
+    const cell = createGitLineCell({ url, gitDir: join(home, 'b'), reuseMs: 60_000 });
+    expect(await cell.commits!(MAIN)).toMatchObject([{ commit: one }]);
+  });
+
+  it('answers descent when another process holds the repository\'s configuration', async () => {
+    const first = commitOf('one');
+    const second = commitOf('two', first);
+    git(remote, 'update-ref', 'refs/heads/main', second);
+    const commits = join(home, 'a', 'variance-commits');
+    execFileSync('git', ['init', '--bare', '-q', commits]);
+    const lock = join(commits, 'config.lock');
+    await writeFile(lock, '');
+    const descent = gitDescends({ url, gitDir: join(home, 'a') }, 'main')(second, first);
+    await wait(150);
+    await rm(lock);
+
+    expect(await descent).toBe(true);
   });
 
   it('drops more lines than one push names', async () => {

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import {
   decodeManifest,
   keptAtOf,
@@ -56,15 +57,15 @@ function gitIn(options: GitLineOptions): Git {
 }
 
 /**
- * Git in a second repository beside the cell's, for what is fetched as commits
- * alone: a branch's history and the list of kept records. A push offers every
+ * The repository, under the cell's, for what is fetched as commits alone: a
+ * branch's history and the list of kept records. A push offers every
  * remote ref whose commit its repository holds as already there, and with a
  * shallow boundary set git reads each one's tree, fetching it from the remote
- * one at a time where a partial clone left it out. So no such commit may sit
- * in the repository that pushes.
+ * one at a time where a partial clone left it out. So nothing fetches such a
+ * commit into the repository that pushes.
  */
-function gitOfCommits(options: GitLineOptions): Git {
-  return gitIn({ ...options, gitDir: join(options.gitDir, 'variance-commits') });
+function ofCommits(options: GitLineOptions): GitLineOptions {
+  return { ...options, gitDir: join(options.gitDir, 'variance-commits') };
 }
 
 /**
@@ -112,11 +113,12 @@ function headerReaches(key: string, url: string): boolean {
  * it from that branch's history on the remote.
  *
  * Fetched once, with `--filter=tree:0`, into a repository under the cell's:
- * commits alone, never a tree or a blob, and never into your clone. A commit the fetch did not bring, or a fetch that failed, is `undefined`, which
+ * commits alone, never a tree or a blob, and never into your clone. A commit
+ * the fetch did not bring, or a fetch that failed, is `undefined`, which
  * `publishLine` answers by replacing.
  */
 export function gitDescends(options: GitLineOptions, branch: string): Descends {
-  const git = gitOfCommits(options);
+  const git = gitIn(ofCommits(options));
   const tracked = `refs/variance-history/${branch}`;
   let fetched: Promise<boolean> | undefined;
   return async (descendant, ancestor) => {
@@ -138,7 +140,8 @@ export function gitDescends(options: GitLineOptions, branch: string): Descends {
  * already has, and nothing sits under `refs/heads/` for a clone to download.
  *
  * Everything runs in a bare repository this cell owns, under the cache, and
- * never in the user's clone. It is a partial clone of the remote: a fetch
+ * never in the user's clone; the list of kept records has one of its own under
+ * it, as `ofCommits` says. It is a partial clone of the remote: a fetch
  * brings commits and trees, and a blob comes when it is read. That is what
  * keeps a publish from downloading every image the line holds to write a tree
  * that names them, and a push from sending one the remote already has.
@@ -146,8 +149,11 @@ export function gitDescends(options: GitLineOptions, branch: string): Descends {
 export function createGitLineCell(options: GitLineOptions): LineCell {
   const namespace = (options.namespace ?? 'refs/variance').replace(/\/+$/, '');
   const git = gitIn(options);
-  const gitCommits = gitOfCommits(options);
-  const listings = join(options.gitDir, 'variance-fetched', 'listed');
+  const commitsAlone = ofCommits(options);
+  const gitCommits = gitIn(commitsAlone);
+  const listings = join(commitsAlone.gitDir, 'variance-fetched');
+  /** Dated by this cache's last publish or drop, which a listing fetched before it may not show. */
+  const changed = join(listings, 'changed');
 
   const refOf = (line: ShareLine): string | ShareMiss => {
     const ref = `${namespace}/${linePath(line)}`;
@@ -158,10 +164,16 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
     return ref;
   };
 
+  const dated = (file: string): Promise<number> => stat(file).then((found) => found.mtimeMs, () => 0);
+
   const held = async (marker: string): Promise<boolean> => {
     const reuse = options.reuseMs ?? 0;
-    return reuse > 0 && stat(marker).then((file) => Date.now() - file.mtimeMs < reuse, () => false);
+    return reuse > 0 && Date.now() - await dated(marker) < reuse;
   };
+
+  /** The remote already holds the change, so a cache that cannot be written fails nothing: its listing is old for one reuse. */
+  const markChanged = (): Promise<void> =>
+    mkdir(listings, { recursive: true }).then(() => writeFile(changed, '')).catch(() => undefined);
 
   // FIXME: the remote keeps `branch/Feature` and `branch/feature` apart, but on
   // a disk that ignores case this cache's loose ref and its marker are one file
@@ -287,18 +299,21 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
         return missOf(pushed, refusalOf(pushed));
       }
       await git(['update-ref', ref, sha]);
-      await rm(listings, { recursive: true, force: true });
+      await markChanged();
       return 'written';
     },
     async commits(line) {
       const pattern = `${namespace}/${keptAtPattern(line)}`;
-      const marker = join(listings, linePath(line));
-      if (!(await held(marker))) {
+      const marker = join(listings, 'listed', linePath(line));
+      if (!(await held(marker)) || await dated(marker) <= await dated(changed)) {
+        const asked = new Date();
         // Commits only, never a tree: when a record was written is its commit's date.
         const ran = await gitCommits(['fetch', '--no-tags', '--no-write-fetch-head', '--prune', '--filter=tree:0', REMOTE, `+${pattern}:${pattern}`]);
         if (ran.code !== 0) return missOf(ran);
         await mkdir(dirname(marker), { recursive: true });
         await writeFile(marker, '');
+        // As old as its question: a publish that landed while git fetched is not in the answer.
+        await utimes(marker, asked, asked);
       }
       const listed = text((await gitCommits(['for-each-ref', '--format=%(refname) %(committerdate:unix)', `${namespace}/`])).stdout);
       const kept: KeptAt[] = [];
@@ -322,7 +337,7 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
         const pushed = await git(['push', '--no-verify', '--porcelain', REMOTE, ...part.map((ref) => `:${ref}`)]);
         if (pushed.code !== 0) return missOf(pushed, refusalOf(pushed));
         await git(['update-ref', '--stdin'], bytes(part.map((ref) => `delete ${ref}\n`).join('')));
-        await rm(listings, { recursive: true, force: true });
+        await markChanged();
       }
       return 'dropped';
     },
@@ -343,7 +358,9 @@ async function prepare(options: GitLineOptions, timeout: number): Promise<void> 
     await mkdir(options.gitDir, { recursive: true });
     await runGit(['init', '--bare', '-q', options.gitDir], { timeout });
   }
-  // Every time rather than once, so a remote whose URL changed is followed.
+  // Every time rather than once, so a remote whose URL changed is followed. Git
+  // does not wait for another process's lock on the file, and a repository left
+  // without its remote answers no order of two records, so a refusal is retried.
   for (const [key, value] of [
     ['core.repositoryformatversion', '1'],
     ['extensions.partialClone', REMOTE],
@@ -351,7 +368,10 @@ async function prepare(options: GitLineOptions, timeout: number): Promise<void> 
     [`remote.${REMOTE}.promisor`, 'true'],
     [`remote.${REMOTE}.partialCloneFilter`, 'blob:none'],
   ] as const) {
-    await runGit([...at, 'config', key, value], { timeout });
+    for (let tries = 0; tries < 10; tries += 1) {
+      if ((await runGit([...at, 'config', key, value], { timeout })).code === 0) break;
+      await wait(50);
+    }
   }
 }
 
