@@ -5,6 +5,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use rustc_hash::FxHashMap;
+
+use crate::journey::case_layer_landing::{region_address, Address};
 use crate::coverage_rows::CoverageRows;
 use crate::covering_view::{Body, Case, Target, View};
 use crate::journey_journal::{FINISHED, STOPPED};
@@ -67,8 +70,7 @@ impl<'a> Cases<'a> {
     }
 
     /// Who loaded `file`, whether that load was the module's own, and which cases could have reached it and stopped.
-    /// `regions` are the view's on the lines they were recorded at, which `recorded` names them by.
-    pub(super) fn reached(&self, view: &mut View<'a>, tree: &RuntimeTree, file: &str, regions: &[Region], mut recorded: Loaders) -> Result<(), String> {
+    pub(super) fn reached(&self, view: &mut View<'a>, tree: &RuntimeTree, file: &str, mut recorded: Loaders) -> Result<(), String> {
         let walk = tree.importers(file);
         // A file that mocks the module ran the mock, so its load is not the module's, as `loadOwned` disowns it.
         if let Some(walk) = &walk {
@@ -94,8 +96,10 @@ impl<'a> Cases<'a> {
             loaders = self.rows_where(|file| recorded.whole.contains(file));
         }
         // A region's own loaded set names its loaders, `loadedIn` in `reverse.ts`; the module's stands in where it holds none.
-        for (at, region) in regions.iter().enumerate().filter(|(_, region)| region.loaded) {
-            if let Some(files) = recorded.regions.get(&(view.kinds[at].to_owned(), region.start, region.end)) {
+        let mut seen = FxHashMap::default();
+        for region in view.regions {
+            let address = region_address(view.journey.text(region.name)?, view.journey.text(region.path)?, &mut seen);
+            if let Some(files) = recorded.regions.get(&address).filter(|_| region.loaded) {
                 if !files.is_empty() {
                     view.region_loaders.insert(region.at, self.rows_where(|file| files.contains(file)));
                 }
@@ -131,11 +135,11 @@ impl<'a> Cases<'a> {
     }
 }
 
-/// The test files the record names as loading a module: the whole module, and each region by `(kind, start, end)`.
+/// The test files the record names as loading a module: the whole module, and each region by its address.
 #[derive(Default)]
 pub(crate) struct Loaders {
     whole: BTreeSet<String>,
-    regions: HashMap<(String, u32, u32), BTreeSet<String>>,
+    regions: HashMap<Address, BTreeSet<String>>,
 }
 
 impl Loaders {
@@ -146,11 +150,8 @@ impl Loaders {
             tests.into_iter().map(|test| rows.test_file(test as usize).map(str::to_owned)).collect()
         };
         let range = rows.rows_of(file)?;
-        let mut regions = HashMap::new();
-        for ((kind, start, end), tests) in rows.region_loaders(range.clone())? {
-            let kind = LAYOUT.coverage.block_kinds.get(kind as usize).ok_or("a coverage region's kind is out of bounds")?;
-            regions.insert((kind.clone(), start, end), files(tests)?);
-        }
+        let regions = rows.region_loaders(range.clone())?.into_iter()
+            .map(|(address, tests)| Ok((address, files(tests)?))).collect::<Result<_, String>>()?;
         Ok(Self { whole: files(rows.loaders_over(range)?)?, regions })
     }
 }
@@ -193,8 +194,7 @@ pub(crate) fn seen<'t>(
     loaders: impl FnOnce() -> Result<Loaders, String>,
 ) -> Result<BTreeMap<u32, Seen>, String> {
     let Some(module) = journey.module_of(file)? else { return Ok(BTreeMap::new()) };
-    let recorded_at = journey.regions(module)?;
-    let mut regions = recorded_at.clone();
+    let mut regions = journey.regions(module)?;
     for (region, lines) in regions.iter_mut().zip(placed) {
         // A region with no known lines stays, holding none: the others name their owner by its place.
         (region.start, region.end) = lines.unwrap_or((LAYOUT.coverage.no_line, LAYOUT.coverage.no_line));
@@ -211,7 +211,7 @@ pub(crate) fn seen<'t>(
     if !open.is_empty() {
         let loads = open.iter().any(|&line| view.has_loads(Some(Target::Line { line })));
         let recorded = if loads { loaders()? } else { Loaders::default() };
-        cases.reached(&mut view, tree()?, file, &recorded_at, recorded)?;
+        cases.reached(&mut view, tree()?, file, recorded)?;
         for line in open { held.insert(line, line_seen(&view, line)?.0); }
     }
     Ok(held)

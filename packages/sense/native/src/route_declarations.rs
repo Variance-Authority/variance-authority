@@ -234,13 +234,37 @@ pub(crate) fn constant_of<'e, 'a>(semantic: &'e Semantic<'a>, symbol: SymbolId) 
 }
 
 /// What a name stands for in the module.
-enum Bound<'e, 'a> {
+pub(crate) enum Bound<'e, 'a> {
     Import { specifier: &'a str, name: &'e str },
     Constant(&'e Expression<'a>),
     /// A function or a class.
     Declared(AstKind<'a>),
     /// A `let`, or a part of a value.
     Variable,
+}
+
+/// What the declaration of `symbol` makes it.
+pub(crate) fn declared_at<'e, 'a>(semantic: &'e Semantic<'a>, symbol: SymbolId) -> Option<Bound<'e, 'a>> {
+    let declaration = semantic.symbol_declaration(symbol);
+    let name = match declaration.kind() {
+        AstKind::ImportSpecifier(it) => match &it.imported {
+            ModuleExportName::IdentifierName(name) => name.name.as_str(),
+            ModuleExportName::IdentifierReference(name) => name.name.as_str(),
+            ModuleExportName::StringLiteral(name) => name.value.as_str()?,
+        },
+        AstKind::ImportDefaultSpecifier(_) => "default",
+        AstKind::ImportNamespaceSpecifier(_) => "*",
+        // `import x = require('y')` binds the whole module, as `* as x` does.
+        AstKind::TSImportEqualsDeclaration(it) => {
+            let TSModuleReference::ExternalModuleReference(module) = &it.module_reference else { return None };
+            return Some(Bound::Import { specifier: module.expression.value.as_str()?, name: "*" });
+        }
+        AstKind::VariableDeclarator(_) => return Some(constant_of(semantic, symbol).map_or(Bound::Variable, Bound::Constant)),
+        kind @ (AstKind::Function(_) | AstKind::Class(_)) => return Some(Bound::Declared(kind)),
+        _ => return None,
+    };
+    let AstKind::ImportDeclaration(import) = semantic.nodes().parent_kind(declaration.id()) else { return None };
+    Some(Bound::Import { specifier: import.source.value.as_str()?, name })
 }
 
 struct Module<'e, 'a> {
@@ -271,26 +295,7 @@ impl<'e, 'a> Module<'e, 'a> {
 
     fn bound(&self, it: &IdentifierReference<'a>) -> Option<Bound<'e, 'a>> {
         let scoping = self.semantic.scoping();
-        self.declared_at(scoping.get_reference(it.reference_id.get()?).symbol_id()?)
-    }
-
-    /// What the declaration of `symbol` makes it.
-    fn declared_at(&self, symbol: SymbolId) -> Option<Bound<'e, 'a>> {
-        let declaration = self.semantic.symbol_declaration(symbol);
-        let name = match declaration.kind() {
-            AstKind::ImportSpecifier(it) => match &it.imported {
-                ModuleExportName::IdentifierName(name) => name.name.as_str(),
-                ModuleExportName::IdentifierReference(name) => name.name.as_str(),
-                ModuleExportName::StringLiteral(name) => name.value.as_str()?,
-            },
-            AstKind::ImportDefaultSpecifier(_) => "default",
-            AstKind::ImportNamespaceSpecifier(_) => "*",
-            AstKind::VariableDeclarator(_) => return Some(constant_of(self.semantic, symbol).map_or(Bound::Variable, Bound::Constant)),
-            kind @ (AstKind::Function(_) | AstKind::Class(_)) => return Some(Bound::Declared(kind)),
-            _ => return None,
-        };
-        let AstKind::ImportDeclaration(import) = self.semantic.nodes().parent_kind(declaration.id()) else { return None };
-        Some(Bound::Import { specifier: import.source.value.as_str()?, name })
+        declared_at(self.semantic, scoping.get_reference(it.reference_id.get()?).symbol_id()?)
     }
 
     /// `value`, or what the constant it names is written as.

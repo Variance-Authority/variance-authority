@@ -38,6 +38,21 @@ export interface NativeRegionEffects {
   regionGuards?(source: string, file: string): FunctionGuards[] | null;
   /** The lines the author's comments leave out of the probes (`native/src/left_out.rs`), or `null` when the text does not parse. */
   leftOut?(source: string, file: string): LeftOutLines | null;
+  /** Each call, construction and `extends` a module evaluates as it loads (`native/src/load_sites.rs`), or `null` when it does not parse. */
+  loadSites?(source: string, file: string): LoadSite[] | null;
+}
+
+/** One use a module's text evaluates as it loads. */
+export interface LoadSite {
+  /** The address, as a record carries it, of each region around it: the innermost first, its function or the module last. */
+  readonly regions: readonly string[];
+  readonly name: string;
+  readonly line: number;
+  readonly kind: 'call' | 'new' | 'extends';
+  /** The specifier the name came from; absent for the module's own. */
+  readonly from?: string;
+  /** An operand, a branch or a default holds it that the expression around it may pass over. */
+  readonly conditional: boolean;
 }
 
 /** What `variance-disable` and `variance-enable` comments leave out of one module, and the comments that were not followed. */
@@ -80,9 +95,8 @@ export function regionEffects(root: string, asked: ReadonlyMap<string, RecordOfR
 export function regionGuards(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly FunctionGuards[] | { readonly unread: string }> {
   const read = native()?.regionGuards;
   if (read === undefined) throw new Error(`reading a function's guards requires the Sense native addon: ${whyAbsent('regionGuards')}`);
-  const answers = new Map(readEach(root, asked, read));
-  for (const [file] of asked) if (MODULE_EXTENSIONS.includes(extname(file)) && !answers.has(file)) answers.set(file, { unread: UNHELD });
-  return answers;
+  const modules = new Map([...asked].filter(([file]) => MODULE_EXTENSIONS.includes(extname(file))));
+  return everyFile(modules, readEach(root, modules, read));
 }
 
 /** What the comments of `text` leave out, or undefined when no comment of it asks for that. */
@@ -97,6 +111,21 @@ export function leftOutOf(text: string, file: string): LeftOutLines | undefined 
 export function leftOutIn(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): readonly (LeftOutLines & { readonly file: string })[] {
   return [...readEach(root, asked, (text, file) => leftOutOf(text, file) ?? { lines: [], functions: [], refused: [] })]
     .flatMap(([file, left]) => ('unread' in left || left.lines.length + left.refused.length === 0 ? [] : [{ file, ...left }]));
+}
+
+/** What each file of `asked` evaluates as it loads, in the text {@link regionEffects} reads, or why that text was not read. */
+export function loadSites(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly LoadSite[] | { readonly unread: string }> {
+  const read = native()?.loadSites;
+  if (read === undefined) throw new Error(`reading what a module runs as it loads requires the Sense native addon: ${whyAbsent('loadSites')}`);
+  return everyFile(asked, readEach(root, asked, read));
+}
+
+/** `answers`, with why for each file of `asked` it does not hold. */
+function everyFile<T>(asked: ReadonlyMap<string, unknown>, answers: ReadonlyMap<string, T | { readonly unread: string }>): ReadonlyMap<string, T | { readonly unread: string }> {
+  return new Map([...asked.keys()].map((file) => [
+    file,
+    answers.get(file) ?? { unread: MODULE_EXTENSIONS.includes(extname(file)) ? UNHELD : 'it is not JavaScript or TypeScript' },
+  ]));
 }
 
 /** Each module of `asked` as `read` reads it in the text its record ran over, or why that text was not read. */
