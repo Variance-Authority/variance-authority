@@ -404,6 +404,7 @@ describe('accepting a difference shape', () => {
   describe.each([
     ['did not reproduce by itself', { alone: { reproduced: false, because: 'it follows another subject' } }],
     ['read two ways', { unstable: { because: 'two readings disagreed', components: [], bands: [] } }],
+    ['has no recorded image', { images: {} }],
   ])('a subject the shape does not settle, whose change %s', (_, refusal) => {
     it.each([
       ['something else also moved', { regions: [region(FLAKE), region(OTHER)] }],
