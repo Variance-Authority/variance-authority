@@ -143,11 +143,15 @@ export function fanned<T extends object>(first: T, rest: readonly unknown[]): T 
             const own = into(entry, 0);
             // Asked before the call: the other copies get what this module gave, never what `target` held already.
             const lacking = (others as Map<unknown, unknown>[]).filter((other) => !other.has(own));
-            let made: { value: unknown } | undefined;
-            const make = (of: unknown) => (made ??= { value: into((given as (of: unknown) => unknown)(of), 0) }).value;
-            const computed = key === 'getOrInsertComputed' && typeof given === 'function';
-            const found = method.call(target, own, computed ? make : into(given, 0));
-            for (const other of lacking) other.set(own, into(computed ? make(own) : given, 1));
+            let gave = key === 'getOrInsert';
+            let value = given;
+            const compute = (of: unknown) => {
+              value = (given as (of: unknown) => unknown)(of);
+              gave = true;
+              return into(value, 0);
+            };
+            const found = method.call(target, own, gave ? into(given, 0) : typeof given === 'function' ? compute : given);
+            if (gave) for (const other of lacking) other.set(own, into(value, 1));
             return reached(own, found);
           };
         }

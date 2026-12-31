@@ -415,10 +415,11 @@ describe('an object a module holds', () => {
     expect([...byName()]).toEqual([['home', ['p']]]);
   });
 
+  // As a page would: `getOrInsertComputed` computes nothing for a key its map holds, so there is nothing to give.
   it.runIf('getOrInsertComputed' in Map.prototype).each([
-    ['getOrInsert', '[]'],
-    ['getOrInsertComputed', '() => []'],
-  ])('gives the other sessions what the loading module passed to `%s`, not what the current test holds', (method, given) => {
+    ['getOrInsert', '[]', [['home', []]]],
+    ['getOrInsertComputed', '() => { throw new Error("computed for a key the map holds"); }', []],
+  ])('keeps what the current test holds from the other sessions when a loading module calls `%s`', (method, given, others) => {
     const { byName } = load<{ byName: () => Map<string, string[]> }>('const byName = new Map(); module.exports = { byName: () => byName };');
     const host = globalThis as { byName?: () => Map<string, string[]> };
     host.byName = byName;
@@ -430,7 +431,7 @@ describe('an object a module holds', () => {
     load(`globalThis.byName().${method}("home", ${given});`);
     expect([...byName()]).toEqual([['home', ['of this test']]]);
     nextSession();
-    expect([...byName()]).toEqual([['home', []]]);
+    expect([...byName()]).toEqual(others);
   });
 
   it('is a copy of its own in every session, as deep as arrays, plain objects and Map values go', () => {
