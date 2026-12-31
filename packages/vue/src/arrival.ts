@@ -1,13 +1,13 @@
 // compass: variance-authority.stability.arrival
 import { suspenseReason } from '@variance-authority/core/format';
 import { applicationChain, authorName, nameOf } from './component.js';
-import { isHeldBy, reaches, readVue } from './vnode.js';
+import { boundariesOf, reaches, readVue } from './vnode.js';
 
-/** Look once for a `<Suspense>` the subject holds that is still waiting. ADR-0037. */
+/** Look once for a `<Suspense>` still waiting that the subject holds, or is the fallback of. ADR-0037. */
 export function lookForSuspense(root: Element, subjectId: string) {
   const page = readVue(root.ownerDocument);
   const present = reaches(page, root);
-  const held = page.boundaries.filter((boundary) => isHeldBy(root, boundary));
+  const held = boundariesOf(page, root);
   const waiting = held.filter((boundary) => boundary.pending);
   return {
     present,

@@ -33,12 +33,15 @@ export interface Instance {
 export interface Placed {
   readonly instance: Instance | null;
   readonly author: Instance | null;
+  readonly standsFor: Boundary | null;
 }
 
 /** Where something sits in the component tree when that is not where it sits in the document. */
 interface Seat {
   readonly at: Node;
   readonly within: Teleported | null;
+  /** The nearest boundary that shows this only until what it waits for arrives. */
+  readonly standsFor: Boundary | null;
 }
 
 export interface Teleported extends Seat {
@@ -73,8 +76,10 @@ export function readVue(document: Document): VuePage {
     if (component !== null) return walk(component.subTree, component, seat, top);
 
     if (suspense !== null) {
-      boundaries.push({ ...seat, at: el ?? seat.at, pending: suspense.pendingBranch !== null, instance, author });
-      return walk(suspense.activeBranch, instance, seat, top);
+      const pending = suspense.pendingBranch !== null;
+      const boundary: Boundary = { ...seat, at: el ?? seat.at, pending, instance, author };
+      boundaries.push(boundary);
+      return walk(suspense.activeBranch, instance, pending ? { ...seat, standsFor: boundary } : seat, top);
     }
 
     let inner = seat;
@@ -82,14 +87,14 @@ export function readVue(document: Document): VuePage {
     if (isTeleport(type) && !isRenderedInPlace(vnode)) {
       const teleported: Teleported = { ...seat, at: el ?? seat.at, elements: [] };
       teleports.push(teleported);
-      inner = { at: teleported.at, within: teleported };
+      inner = { ...seat, at: teleported.at, within: teleported };
       outermost = teleported.elements;
     } else if (isElement(el) && (typeof type === 'string' || isStatic(type))) {
       // A run of static markup is one vnode, from its first node to its last.
       const last = isStatic(type) ? vnode.anchor : el;
       for (let node: Node | null = el; node !== null; node = node === last ? null : node.nextSibling) {
         if (!isElement(node)) continue;
-        elements.set(node, { instance, author });
+        elements.set(node, { instance, author, standsFor: seat.standsFor });
         top?.push(node);
       }
       inner = { ...seat, at: el };
@@ -104,7 +109,7 @@ export function readVue(document: Document): VuePage {
     const tree = (container as { _vnode?: unknown })._vnode;
     if (!isVNode(tree)) continue;
     containers.push(container);
-    walk(tree, null, { at: container, within: null }, null);
+    walk(tree, null, { at: container, within: null, standsFor: null }, null);
   }
   return { containers, elements, teleports, boundaries };
 }
@@ -134,6 +139,13 @@ export function placeOf(page: VuePage, node: Node): Placed | null {
 /** Whether `root` holds this, in the document or through what it teleported. */
 export function isHeldBy(root: Node, { at, within }: Seat): boolean {
   return isUnder(at, root) || (within !== null && isHeldBy(root, within));
+}
+
+/** The boundaries whose arrival `root` waits for: those it holds, and those it is shown in place of. */
+export function boundariesOf(page: VuePage, root: Node): Boundary[] {
+  const found = new Set(page.boundaries.filter((boundary) => isHeldBy(root, boundary)));
+  for (let at = placeOf(page, root)?.standsFor ?? null; at !== null; at = at.standsFor) found.add(at);
+  return [...found];
 }
 
 function isUnder(node: Node, root: Node): boolean {

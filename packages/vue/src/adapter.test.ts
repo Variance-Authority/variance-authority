@@ -8,6 +8,8 @@ import {
   Transition,
   TransitionGroup,
   createApp,
+  createSSRApp,
+  createStaticVNode,
   defineAsyncComponent,
   defineComponent,
   h,
@@ -114,6 +116,12 @@ describe('the components of an element', () => {
   it('gives markup Vue did not create to the element that holds it', () => {
     mount(sfc({ __name: 'Raw', setup: () => () => h('p', { innerHTML: '<em><b>raw</b></em>' }) }));
     expect(read(document.querySelector('b')!)).toEqual({ owners: ['Raw'], by: 'Raw' });
+  });
+
+  it('names every element of a run of static markup, with text between them', () => {
+    const markup = '<em>one</em> and <b>two</b>';
+    mount(sfc({ __name: 'Notice', setup: () => () => h('p', [createStaticVNode(markup, 3)]) }));
+    expect(['em', 'b'].map((tag) => read(document.querySelector(tag)!)?.by)).toEqual(['Notice', 'Notice']);
   });
 
   it('reads an application inside a shadow root, and one rendered with no application', () => {
@@ -274,6 +282,47 @@ describe('waiting for content', () => {
     }));
     const pending = (title: string) => vueAdapter().settled(titled(title), request).pending;
     expect([pending('opener'), pending('beside')]).toEqual([true, false]);
+  });
+
+  it('is held by a boundary with no fallback, in a shadow root under the subject', () => {
+    const slow = gate('Slow');
+    const host = container();
+    const beside = container();
+    mount(sfc({ __name: 'Page', setup: () => () => h(Suspense, null, { default: () => h(slow.component) }) }),
+      host.attachShadow({ mode: 'open' }));
+
+    const pending = (root: Element) => vueAdapter().settled(root, request).pending;
+    expect([pending(host), pending(beside)]).toEqual([true, false]);
+  });
+
+  it('holds a subject that is itself what a boundary shows while it waits', async () => {
+    const slow = gate('Slow');
+    const loading = () => h('section', [h('p', { title: 'loading' })]);
+    mount(sfc({
+      __name: 'Page',
+      setup: () => () => h(Suspense, null, { default: () => h(slow.component), fallback: loading }),
+    }));
+
+    const settled = vueAdapter().settled(titled('loading'), request);
+    expect(settled).toMatchObject({ present: true, pending: true });
+    expect(settled.refusal(0)).toContain('<Suspense> inside Page, written by Page');
+
+    slow.open();
+    await vi.waitFor(() => expect(titled('Slow')).not.toBeNull());
+    expect(vueAdapter().settled(titled('Slow'), request)).toMatchObject({ present: true, pending: false });
+  });
+
+  it('is held by a server-rendered boundary Vue has not finished hydrating', async () => {
+    const slow = gate('Slow');
+    const into = container();
+    into.innerHTML = '<i title="Slow"><!----></i>';
+    createSSRApp(sfc({ __name: 'Page', setup: () => () => waiting(slow.component) })).mount(into);
+
+    const look = () => vueAdapter().settled(document.body, request);
+    expect(look()).toMatchObject({ present: true, pending: true });
+    slow.open();
+    await vi.waitFor(() => expect(look()).toMatchObject({ present: true, pending: false }));
+    expect(read(titled('Slow'))?.owners).toEqual(['Slow', 'Page']);
   });
 
   it('says what it found when nothing is waiting', async () => {
