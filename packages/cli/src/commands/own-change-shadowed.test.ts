@@ -12,13 +12,16 @@ afterEach(() => {
 /** The parameter that takes the import, spelled like it and not. */
 const handing: Record<string, string> = { handed: 'mine', renamed: 'held' };
 
-/** Imports `mine`, reads it or hands it to `name` on its last line, and has `main` edit the line inside `name`. */
+/** The local that is read back from where the import was stored, spelled like it and not. */
+const storing: Record<string, string> = { stored: 'mine', kept: 'held' };
+
+/** Imports `mine`, reads it hands it to `name` or stores it on its last line, and has `main` edit the line inside `name`. */
 const reader = (name: string, line: string) => [
   "import { mine } from './mine';",
   `export function ${name}(${handing[name] ?? ''}) {`,
   `  return ${line};`,
   '}',
-  `export const other = () => ${name in handing ? `${name}(mine)` : 'mine'};`,
+  `export const other = () => ${name in handing ? `${name}(mine)` : name in storing ? '(ref.current = mine)' : 'mine'};`,
   '',
 ].join('\n');
 
@@ -30,12 +33,15 @@ const written = {
   /** Call a parameter that `other` hands the import to. */
   handed: 'mine()',
   renamed: 'held()',
+  /** Call what the file reads back from the place `other` stores the import in. */
+  stored: '(() => { const mine = ref.current; return mine(); })()',
+  kept: '(() => { const held = ref.current; return held(); })()',
 };
 const names = Object.keys(written) as (keyof typeof written)[];
 const sources = (line: (name: keyof typeof written) => string) =>
   Object.fromEntries(names.map((name) => [`src/${name}.ts`, reader(name, line(name))]));
 
-it('runs what the mainline made reach the change, by the import or by a parameter handed it, and leaves the rest', async () => {
+it('runs what the mainline made reach the change, by the import, a parameter handed it or a place it was stored in, and leaves the rest', async () => {
   const { home, origin, ci, first } = await firstCheckout({
     'src/mine.ts': sourceOf('mine', 0),
     ...sources(() => '0'),
@@ -52,6 +58,6 @@ it('runs what the mainline made reach the change, by the import or by a paramete
 
   const { skip, reading } = await selectSuite({ root, ...SUITE });
 
-  expect(names.filter((name) => !skip.has(testOf(name)))).toEqual(['calling', 'handed', 'renamed']);
+  expect(names.filter((name) => !skip.has(testOf(name)))).toEqual(['calling', 'handed', 'renamed', 'stored', 'kept']);
   expect(reading.mainline).toEqual([testOf('shadowed')]);
 });

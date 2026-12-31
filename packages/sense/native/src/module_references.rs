@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashSet};
 use napi_derive::napi;
 use oxc_ast::ast::{Expression, JSXMemberExpressionObject, Program};
 use oxc_ast::AstKind;
-use oxc_semantic::{NodeId, SemanticBuilder};
+use oxc_semantic::{NodeId, SemanticBuilder, SymbolId};
 use oxc_span::{GetSpan, Span};
 
 use crate::module_shape::Lines;
@@ -24,8 +24,11 @@ use super::{reading_of, Import, Reexport};
 mod handed;
 #[path = "module_members.rs"]
 mod members;
+#[path = "module_untraced.rs"]
+mod untraced;
 use handed::{handed, parameter_of};
 use members::{declares, of_key, reads, Member};
+use untraced::{given, handed_out, untraced};
 
 /// One reference to an imported binding.
 #[napi(object)]
@@ -104,9 +107,18 @@ pub fn module_references(file: String, text: String) -> Option<ModuleReferences>
     Some(references_in(&program, &text))
 }
 
+/// Where a name a line reads may take its value from, past the nodes that write it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Local {
+    /// A parameter of this function.
+    Given(NodeId),
+    Named(SymbolId),
+}
+
 /// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use
 /// in turn: a function they call, a value they read, a member they name, and what the
-/// text hands a function whose parameter they read. Nothing when the text does not parse.
+/// text hands a function whose parameter they read. A local whose value the text does not say may be anything it
+/// hands out. Nothing when the text does not parse.
 pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -> Option<Vec<[u32; 2]>> {
     let allocator = oxc_allocator::Allocator::default();
     let program = crate::module_shape::parse(&allocator, file, text, true)?;
@@ -130,7 +142,7 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
         read(member).into_iter().chain(from.map(|from| from.expression.span())).collect()
     };
     let span_lines = |span: Span| [lines.at(span.start), lines.at(span.end.saturating_sub(1))];
-    let mut uses: Vec<([u32; 2], Vec<Span>, Option<NodeId>)> = Vec::new();
+    let mut uses: Vec<([u32; 2], Vec<Span>, Option<Local>)> = Vec::new();
     for node in nodes.iter() {
         let mut called = None;
         let held = match node.kind() {
@@ -138,12 +150,11 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
                 let Some(symbol) = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()) else {
                     // `arguments` is every parameter of the function it is read in.
                     let Some(function) = nodes.ancestors(node.id()).find(|one| it.name == "arguments" && matches!(one.kind(), AstKind::Function(_))) else { continue };
-                    uses.push((span_lines(it.span), Vec::new(), Some(function.id())));
+                    uses.push((span_lines(it.span), Vec::new(), Some(Local::Given(function.id()))));
                     continue;
                 };
-                called = parameter_of(&semantic, symbol);
-                let given = scoping.get_resolved_references(symbol).filter(|one| one.is_write()).map(|one| nodes.parent_node(one.node_id()).span());
-                std::iter::once(nodes.get_node(scoping.symbol_declaration(symbol)).span()).chain(given).collect()
+                called = Some(parameter_of(&semantic, symbol).map_or(Local::Named(symbol), Local::Given));
+                given(&semantic, symbol).into_iter().map(|one| nodes.get_node(one).span()).collect()
             }
             AstKind::ThisExpression(_) | AstKind::Super(_) => match nodes.parent_node(node.id()).kind() {
                 AstKind::PrivateFieldExpression(_) | AstKind::StaticMemberExpression(_) | AstKind::JSXMemberExpression(_) => continue,
@@ -167,9 +178,17 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
     }
     let mut taken = HashSet::new();
     let mut asked = HashSet::new();
+    let mut out = false;
     let mut found: Vec<[u32; 2]> = Vec::new();
-    let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span], called: Option<NodeId>| {
-        let given = called.filter(|one| asked.insert(*one)).map(|one| handed(&semantic, &taken_from, one)).unwrap_or_default();
+    let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span], called: Option<Local>| {
+        let given = match called.filter(|one| asked.insert(*one)) {
+            Some(Local::Given(function)) => handed(&semantic, &taken_from, function),
+            Some(Local::Named(symbol)) if !out && untraced(&semantic, symbol) => {
+                out = true;
+                handed_out(&semantic)
+            }
+            _ => Vec::new(),
+        };
         found.extend(spans.iter().chain(&given).filter(|span| taken.insert(**span)).map(|span| span_lines(*span)));
     };
     uses.iter().filter(|([from, to], ..)| (*from..=*to).any(&wrote)).for_each(|(_, spans, called)| take(&mut found, spans, *called));

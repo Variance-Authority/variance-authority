@@ -64,6 +64,34 @@ fn follows_a_parameter_to_what_its_function_is_handed() {
 }
 
 #[test]
+fn follows_a_value_it_cannot_trace_to_all_that_the_text_hands_out() {
+    for (taken, handed) in [
+        ("const cb = useContext(Ctx);", "<Ctx.Provider value={mine} />"),
+        ("const { cb } = this.props;", "<Child {...{ cb: mine }} />"),
+        ("const cb = ref.current;", "(ref.current = mine)"),
+        ("let cb = null; cb ??= ref.current;", "(ref.current = mine)"),
+        ("let cb; [cb] = useState();", "useState(mine)"),
+        ("for (const each of all) var cb = each.go;", "all.push(mine)"),
+        ("const cb = await held;", "new Promise((done) => done(mine))"),
+        ("const cb = useCallback(ref.current);", "{ throw mine; }"),
+    ] {
+        let text = format!("class Child {{ async render() {{\n{taken}\nreturn cb();\n}} }}\nexport const same = () => {handed};\nconst apart = 2;\n");
+        let found = used_within("a.tsx", &text, |line| line == 3).unwrap();
+        assert!(found.contains(&[5, 5]), "{text}{found:?}");
+        assert!(!found.iter().any(|[_, last]| *last > 5), "{text}{found:?}");
+    }
+    let of = |taken: &str| format!("const same = () => {{\n{taken}\ncb();\n}}\n}};\n");
+    for taken in ["try {\nthrow mine;\n} catch (cb) {", "for (const cb of [\nmine,\n]) {", "{ var cb = 0;\nvar cb = mine;", "{ let cb;\n[cb] = [\nmine];"] {
+        let text = of(taken);
+        let line = |word: &str| text.lines().position(|line| line.contains(word)).unwrap() as u32 + 1;
+        let found = used_within("a.ts", &text, |at| at == line("cb();")).unwrap();
+        assert!(found.iter().any(|[from, to]| (*from..=*to).contains(&line("mine"))), "{text}{found:?}");
+    }
+    let traced = "const same = () => {\n  const cb = () => go();\n  return cb();\n};\nrun(mine);\n";
+    assert_eq!(within(traced, 3), [[2, 2]]);
+}
+
+#[test]
 fn takes_every_member_where_this_is_read_without_a_name() {
     for read in ["this[\"b\"]()", "this[name]()", "(({ b }) => b())(this)"] {
         let text = format!("class One {{\n  a() {{ return {read}; }}\n  b() {{}}\n}}\nconst apart = 2;\n");
