@@ -244,7 +244,7 @@ variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] 
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
-variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
+variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--lost-baselines <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
 ```
 
 | command | what it does |
@@ -3811,6 +3811,7 @@ owns its own collector, renderer, storage, or review surface:
   history store is supplied.
 - `renderComment` accepts `runUrl` when the published artifact has a reviewable
   location, `toAccept` for how a reviewer accepts in your repository,
+  `lostBaselines` for why the baselines your repository recorded are missing,
   `imageRoot` for where the report's images are published, and `limits` when a
   caller needs smaller docket bounds. Limits merge
   over `DEFAULT_LIMITS`; the renderer still states what it omitted.
@@ -4465,6 +4466,12 @@ variance comment --body-file body.md \
   --run-url "$REPORT_URL" \
   --to-accept 'run the **variance** workflow on this branch with **accept** ticked'
 ```
+
+`--lost-baselines` is for a run that found no baselines although your repository
+recorded some, for example because a cache removed them. The
+comment prints your text under its heading, even when the run observed no
+subject. Write why the baselines are missing and how to record them again, and leave out `--to-accept`: accepting there records
+images that nobody compared with anything.
 
 `--image-root` puts pictures in the comment: the leading cause's change on the
 first screen, and each further cause's in the fold. A subject is pictured once,
