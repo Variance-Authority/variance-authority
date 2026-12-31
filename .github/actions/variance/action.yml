@@ -152,7 +152,7 @@ inputs:
       but the accept is kept either way: one unstable subject does not take the
       others' baselines with it. For a store the
       host cache carries (`carry: actions-cache`); a committed store accepts
-      through `commit-baselines` instead. Turn it on only for a run a person
+      through `tick-to-accept` or `commit-baselines` instead. Turn it on only for a run a person
       asked for, such as a push to `main` or a dispatch; the rerun a tick
       starts accepts without it. On every run, `accept --all` promotes the
       regression the check was added to catch. Off by default.
@@ -254,8 +254,9 @@ inputs:
       run accepts as `accept: true` would, with `accepted: ticked by @them` in
       its intent and on the approval row where a history is kept. It needs the
       comment written by a bot or an app, so a personal `github-token` leaves it
-      off. Accepting here saves to the runner's cache, so a git or LFS store
-      leaves this off.
+      off. With `carry: actions-cache` the accept is saved to the runner's cache.
+      A git or LFS store commits it to the pull request's head branch, which
+      needs `contents: write` and a checkout of that branch.
     required: false
     default: 'false'
 
@@ -426,6 +427,7 @@ runs:
         VARIANCE_SUBJECTS: ${{ inputs.subjects }}
         VARIANCE_INTENT: ${{ steps.tick.outputs.intent || inputs.intent }}
         VARIANCE_BY: ${{ steps.tick.outputs.by }}
+        VARIANCE_MESSAGE: ${{ inputs.commit-message }}
       run: |
         set -euo pipefail
 
@@ -438,11 +440,12 @@ runs:
         $VARIANCE_COMMAND "${args[@]}" || [ $? -eq 1 ]
         # The comment names who accepted only when something was: a rerun that
         # renders the baseline again accepts nothing, whoever ticked, and
-        # `accept` writes no message then.
+        # `accept` writes no message then. The message is the commit step's too,
+        # when the baselines are in the checkout.
         accepted="$(mktemp)"
         # shellcheck disable=SC2086
-        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} ${VARIANCE_BY:+--message-file "$accepted"}
-        if [ -s "$accepted" ]; then echo "by=$VARIANCE_BY" >> "$GITHUB_OUTPUT"; fi
+        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} ${VARIANCE_BY:+--message-file "$accepted" --message "$VARIANCE_MESSAGE"}
+        if [ -s "$accepted" ]; then printf 'by=%s\nmessage=%s\n' "$VARIANCE_BY" "$accepted" >> "$GITHUB_OUTPUT"; fi
 
     - id: run
       name: variance run
@@ -828,8 +831,13 @@ runs:
         # shellcheck disable=SC2086
         $VARIANCE_COMMAND share --publish --config "$VARIANCE_CONFIG" "${reports[@]}"
 
-    - name: commit regenerated baselines
-      if: ${{ inputs.commit-baselines == 'true' && steps.run.outputs.happened == 'true' }}
+    # A tick commits too, when what it accepted is in the checkout and no cache
+    # keeps it: the images exist nowhere else once the job ends. `!cancelled()`
+    # for the tick alone, as `keep` below has it for the cache: a comment that
+    # could not be posted must not drop what a person accepted.
+    - id: commit
+      name: commit regenerated baselines
+      if: ${{ !cancelled() && ((success() && inputs.commit-baselines == 'true') || (steps.promote.outputs.message != '' && steps.carry.outputs.baselines-root != '' && steps.carry.outputs.baselines-key == '')) && steps.run.outputs.happened == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -838,6 +846,7 @@ runs:
         VARIANCE_BASELINES: ${{ steps.carry.outputs.baselines-root }}
         VARIANCE_PATHSPECS: ${{ steps.carry.outputs.baselines-pathspecs }}
         VARIANCE_MESSAGE: ${{ inputs.commit-message }}
+        VARIANCE_ACCEPTED: ${{ steps.promote.outputs.message }}
         VARIANCE_EVENT: ${{ github.event_name }}
         VARIANCE_HEAD_REF: ${{ github.head_ref }}
         VARIANCE_REF_NAME: ${{ github.ref_name }}
@@ -872,7 +881,7 @@ runs:
         # is already on the branch it ran on.
         current="$(git rev-parse --abbrev-ref HEAD)"
         if [ "$current" != "$VARIANCE_BRANCH" ]; then
-          echo "::error::the workspace is on '$current', not '$VARIANCE_BRANCH'; check out the branch '$VARIANCE_BRANCH' before enabling commit-baselines (on a pull_request, give actions/checkout the head ref), because pushing from another commit would rewrite the branch with it"
+          echo "::error::the workspace is on '$current', not '$VARIANCE_BRANCH'; check out the branch '$VARIANCE_BRANCH' so the accepted images can be committed to it (on a pull_request, give actions/checkout the head ref), because pushing from another commit would rewrite the branch with it"
           exit 2
         fi
 
@@ -881,11 +890,15 @@ runs:
         # opaque trailers for `variance changelog` a month later. The message is
         # written here and committed below, because `accept` promotes images and
         # deliberately owns no branch policy.
-        message="$(mktemp)"
-
-        # shellcheck disable=SC2086
-        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all \
-          --message-file "$message" --message "$VARIANCE_MESSAGE"
+        # A tick accepted before the gate ran and left its message. Accepting
+        # again here would take what the gate rendered, which nobody accepted.
+        message="${VARIANCE_ACCEPTED:-}"
+        if [ -z "$message" ]; then
+          message="$(mktemp)"
+          # shellcheck disable=SC2086
+          $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all \
+            --message-file "$message" --message "$VARIANCE_MESSAGE"
+        fi
 
         # The paths `baselines.path` renders, never the root: collocated, the
         # root is the repository. Listed first, because `git add` refuses a
@@ -948,7 +961,15 @@ runs:
               commit -m "$VARIANCE_MESSAGE"
         fi
 
-        git push origin "HEAD:refs/heads/$VARIANCE_BRANCH"
+        # A tick accepts one commit, so its images go only onto that commit. A
+        # plain push refuses a branch that moved forward, but one taken back to
+        # an older commit takes it, and the commits its author dropped would
+        # return. The lease names the commit: without one it reads the tracking
+        # ref, which any `git fetch` moves, and could overwrite a newer push.
+        lease=()
+        if [ -n "${VARIANCE_ACCEPTED:-}" ]; then lease=("--force-with-lease=refs/heads/$VARIANCE_BRANCH:$(git rev-parse HEAD~1)"); fi
+        git push ${lease[@]+"${lease[@]}"} origin "HEAD:refs/heads/$VARIANCE_BRANCH"
+        if [ -n "${VARIANCE_ACCEPTED:-}" ]; then echo "kept=true" >> "$GITHUB_OUTPUT"; fi
 
     # Saved under this commit and this run, so the next comparison restores this
     # store and not an older one. An Actions cache key is never overwritten,
@@ -997,7 +1018,7 @@ runs:
       shell: bash
       env:
         CODE: ${{ steps.run.outputs.exit-code || steps.doctor.outputs.exit-code }}
-        KEPT: ${{ steps.saved.outcome == 'success' || steps.saved-layer.outcome == 'success' }}
+        KEPT: ${{ steps.saved.outcome == 'success' || steps.saved-layer.outcome == 'success' || steps.commit.outputs.kept == 'true' }}
         EXIT_ZERO_ON_CHANGES: ${{ steps.run.outputs.exit-zero-on-changes == 'true' }}
         DOCKET_URL: ${{ steps.post.outputs.comment-url }}
         REPORT_URL: ${{ steps.upload.outputs.artifact-url }}

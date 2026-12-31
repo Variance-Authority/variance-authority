@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 
@@ -60,6 +61,8 @@ export interface JobSoFar {
   readonly inputs: Readonly<Record<string, string>>;
   /** What each step that ran wrote, under its `id:`. */
   readonly outputs?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** The `github.*` fields the job runs with. */
+  readonly github?: Readonly<Record<string, string>>;
   readonly checkRun?: string;
   readonly failed?: () => boolean;
 }
@@ -71,12 +74,13 @@ function same(left: unknown, right: unknown): boolean {
 }
 
 /** Reads the action's `${{ }}` expressions as GitHub does, over a job as it stands at each call. */
-export function expressions({ inputs, outputs = {}, checkRun, failed = () => false }: JobSoFar): (text: string) => unknown {
+export function expressions({ inputs, outputs = {}, github = {}, checkRun, failed = () => false }: JobSoFar): (text: string) => unknown {
   const action = actionAt(ACTION);
   /** One name in a GitHub expression, `null` for an output no step wrote. GitHub reads an undeclared name as `null` too, which would hide a typo here. */
   const read = (path: string): string | null => {
     const [context, name = '', kind, output = ''] = path.split('.');
     if (path === 'job.check_run_id' && checkRun !== undefined) return checkRun;
+    if (context === 'github' && github[name] !== undefined) return github[name];
     if (context === 'inputs' && action.inputs[name] !== undefined) return inputs[name] ?? action.inputs[name].default ?? '';
     if (context === 'steps' && action.runs.steps.some((step) => step.id === name)) {
       if (kind === 'outputs') return outputs[name]?.[output] ?? null;
@@ -101,6 +105,14 @@ export function envOf(step: Step, evaluate: (text: string) => unknown): Record<s
   );
 }
 
+/** What a step wrote to its `$GITHUB_OUTPUT`, each value by its name. */
+export function outputsOf(written: string): Record<string, string> {
+  return Object.fromEntries([
+    ...[...written.matchAll(/^([\w-]+)=(.*)$/gmu)].map((found) => [found[1], found[2]]),
+    ...[...written.matchAll(/^([\w-]+)<<(\S+)\n([^]*?)\n\2$/gmu)].map((found) => [found[1], found[3]]),
+  ]);
+}
+
 /** Runs one step's script as a runner does. Asynchronous, because the GitHub a step talks to answers from this process. */
 export async function runScript(script: string, options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }): Promise<{ readonly status: number; readonly printed: string }> {
   const step = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -108,4 +120,40 @@ export async function runScript(script: string, options: { readonly cwd: string;
   for (const stream of [step.stdout, step.stderr]) stream.on('data', (chunk: Buffer) => { printed += chunk.toString(); });
   const status = await new Promise<number>((ended, broken) => step.on('error', broken).on('close', (code) => ended(code ?? 1)));
   return { status, printed };
+}
+
+/** A job's steps, and what they run with. */
+export interface StepsOfJob {
+  /** Each step's `name:` or `id:`, in the order the job reaches them. */
+  readonly ids: readonly string[];
+  readonly job: Omit<JobSoFar, 'failed' | 'outputs'>;
+  /** What the steps before these wrote. Each step that runs adds its own. */
+  readonly outputs: Record<string, Readonly<Record<string, string>>>;
+  readonly cwd: string;
+  /** What the runner gives every step. `GITHUB_OUTPUT` names the file the steps write to. */
+  readonly env: NodeJS.ProcessEnv & { readonly GITHUB_OUTPUT: string };
+  /** What happens before the job reaches a step. `'failed'` when it fails the job. */
+  readonly before?: (id: string) => Promise<'failed' | void>;
+}
+
+/** Runs the steps in order as a runner does, each only when its `if:` holds for the job so far. */
+export async function runSteps({ ids, job, outputs, cwd, env, before }: StepsOfJob): Promise<{ readonly status: number; readonly printed: string; readonly evaluate: (text: string) => unknown }> {
+  let failed = false;
+  const evaluate = expressions({ ...job, outputs, failed: () => failed });
+  let status = 0;
+  let printed = '';
+  for (const id of ids) {
+    if (await before?.(id) === 'failed') failed = true;
+    const step = stepOf(id);
+    const condition = step.if ?? 'success()';
+    if (failed && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
+    if (evaluate(condition) !== true) continue;
+    await writeFile(env.GITHUB_OUTPUT, '');
+    const ran = await runScript(runBlock(id), { cwd, env: { ...env, ...envOf(step, evaluate) } });
+    status = ran.status;
+    printed += ran.printed;
+    if (status !== 0) failed = true;
+    outputs[step.id ?? id] = outputsOf(await readFile(env.GITHUB_OUTPUT, 'utf8'));
+  }
+  return { status, printed, evaluate };
 }

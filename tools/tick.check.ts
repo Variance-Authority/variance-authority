@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -139,6 +139,9 @@ async function github(overrides: Partial<Repo> = {}): Promise<Repo> {
   return repo;
 }
 
+/** What the job checked out: by default the merge the run tests, which is `GITHUB_SHA`. */
+const checkedOut = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+
 async function tick(
   repo: Repo,
   command: readonly string[],
@@ -155,12 +158,15 @@ async function tick(
     cwd: ROOT,
     env: {
       PATH: process.env['PATH'],
+      // Where a container job keeps git's trust in the checkout, as a runner passes it.
+      HOME: process.env['HOME'],
       GITHUB_API_URL: repo.url,
       GITHUB_GRAPHQL_URL: `${repo.url}/graphql`,
       GITHUB_REPOSITORY: 'o/r',
       GITHUB_TOKEN: 'token',
       GITHUB_EVENT_PATH: eventPath,
       GITHUB_OUTPUT: outputs,
+      GITHUB_SHA: checkedOut,
       VARIANCE_TICK_POLL_SECONDS: '0',
       ...env,
     },
@@ -395,6 +401,33 @@ describe('the run a tick restarted', () => {
 
       expect((await tick(repo, read, pull, env(2))).outputs).not.toContain('accept<<');
     }
+  });
+
+  it('accepts nothing when the job checked out a commit that was not ticked', async () => {
+    const repo = await github({ comment: { id: 9, body: record(1), user: { type: 'Bot' } } });
+
+    // The branch was checked out by its name, and has a push that came after the tick.
+    const { out, outputs } = await tick(repo, read, pull, { ...env(2), GITHUB_SHA: OLD });
+
+    expect(outputs).not.toContain('accept<<');
+    expect(out).toContain(`the box belongs to ${HEAD.slice(0, 7)}, and this job checked out ${checkedOut.slice(0, 7)}; nothing accepted.`);
+  });
+
+  it('accepts when git does not trust the checkout, as in a container job, and says the commit was not checked', async () => {
+    const repo = await github({ comment: { id: 9, body: record(1), user: { type: 'Bot' } } });
+
+    const untrusted = { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_NOSYSTEM: '1', HOME: join(tmpdir(), 'va-tick-no-home') };
+    const { out, outputs } = await tick(repo, read, pull, { ...env(2), ...untrusted });
+    expect(out).toContain('dubious ownership');
+    expect(outputs).toContain('accept<<');
+    expect(out).toContain('git could not name the commit this job checked out, so it was not compared with the one that was ticked.');
+  });
+
+  it('accepts when the job checked out the branch, on the commit that was ticked', async () => {
+    const repo = await github({ comment: { id: 9, body: record(1, checkedOut), user: { type: 'Bot' } } });
+    const onBranch = { pull_request: { ...pull.pull_request, head: { sha: checkedOut } } };
+
+    expect((await tick(repo, read, onBranch, { ...env(2), GITHUB_SHA: OLD })).outputs).toContain('accept<<');
   });
 
   const offered = `box<<__variance__\n- [ ] Accept this change <!-- variance-tick head=${HEAD} job=56 -->\n`;

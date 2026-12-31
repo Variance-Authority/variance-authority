@@ -16,6 +16,7 @@
 //   node tick.mjs answer
 //   node tick.mjs read --marker <string>
 
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { forge, PER_PAGE } from '../forge.mjs';
@@ -189,6 +190,19 @@ async function offer(head, job) {
   }
 }
 
+/**
+ * The commit this job checked out, `undefined` when git cannot say. A store the
+ * cache keeps needs no git, so its job may run in a container where git does not
+ * trust the checkout, or has none. A store in git fails at its commit there.
+ */
+function checkedOut() {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
 async function read() {
   const flag = process.argv.indexOf('--marker');
   const marker = flag < 0 ? undefined : process.argv[flag + 1];
@@ -203,6 +217,15 @@ async function read() {
   try {
     const by = await tickedBy(pull.number, pull.head.sha, marker);
     if (!by) return;
+    // The images accepted here are the ones this checkout renders. By default it
+    // is the merge the run tests, which a rerun keeps. A branch checked out by its
+    // name is at its newest commit, and nobody ticked that one.
+    const at = checkedOut();
+    if (at === undefined) {
+      note('git could not name the commit this job checked out, so it was not compared with the one that was ticked.');
+    } else if (at !== pull.head.sha && at !== process.env.GITHUB_SHA) {
+      return note(`the box belongs to ${pull.head.sha.slice(0, 7)}, and this job checked out ${at.slice(0, 7)}; nothing accepted.`);
+    }
     output('accept', 'true');
     output('by', by);
     output('intent', `${pull.title} — accepted: ticked by @${by}`);

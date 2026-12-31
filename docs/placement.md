@@ -282,16 +282,14 @@ arrangements, and each puts the approval somewhere else:
 | baselines live in | config | a change is accepted by | the record of it is |
 |---|---|---|---|
 | the CI cache | `directory`, root ignored by git | a tick in the pull request's comment, a dispatch of the workflow with `accept`, and a push to `main` | the accepting run's log, which names who ticked; the run's page, which names who dispatched; and the push |
-| git | `directory` or `lfs`, root tracked | a commit on the pull request's branch, pushed by a dispatch with `accept` on that branch and reviewed with the code | the commit and the pull-request review |
+| git | `directory` or `lfs`, root tracked | a commit on the pull request's branch, pushed by a tick in the comment or by a dispatch with `accept` on that branch, and reviewed with the code | the commit and the pull-request review |
 | a review service | `remote` | an approval or a rejection per subject, on the service's page | the service's decisions |
 
 On GitHub, `Variance-Authority/action` runs any of the three, and the config's
 `baselines` section chooses. With the CI cache, the action accepts on the run a
 tick starts, and its `accept` input on a dispatch or a push to `main`. With git,
-its `commit-baselines` input pushes the accepted images to the pull request's
-branch on a `pull_request` event, or to the dispatched branch on a
-`workflow_dispatch`, and refuses any other run, such as a dispatch on a tag.
-The push needs a token whose push starts a workflow. With a review service, a
+the run that a tick or a dispatch starts pushes the accepted images to the pull
+request's branch. With a review service, a
 `variance push` step after the action sends the run there, as
 [A review service](#a-review-service) prints it.
 
@@ -618,17 +616,21 @@ Subjects then report `new` until the next push to `main` records the store.
 
 ### Git
 
-The root is tracked, as plain files or through git-LFS. Accepting is a commit.
-A reviewer runs the workflow from the Actions tab on the pull request's branch,
-with **accept** ticked. That run accepts every changed subject and pushes the
-images to the branch as `github-actions[bot]`. The images are then in the pull
-request's diff beside the change that caused them, and the merge takes them to
-`main` with the code. Never dispatch it with **accept** on `main`: that run
-would push the images to `main` itself.
+The root is tracked, as plain files or through git-LFS. A pull request that
+changes a picture gets a red check, and a comment with the pictures and a box
+that accepts them. Accepting is a commit. A reviewer ticks the box, or runs the
+workflow from the Actions tab on the pull request's branch with **accept**
+ticked. Either run accepts every changed subject and pushes the images to the
+branch as `github-actions[bot]`. After a tick, the commit message names who
+ticked. The images are then in the pull request's diff beside the change that
+caused them, and the merge takes them to `main` with the code. Never dispatch it
+with **accept** on `main`: that run would push the images to `main` itself.
 
-The job is [the whole job](#the-whole-job) with the pull request's branch checked
-out, and the action's commit in place of `accept` and the tick. It needs no
-`variance-tick.yml`:
+To set it up, save the `VARIANCE_PUSH_TOKEN` secret [described
+below](#what-git-needs-from-the-repository), then copy the three workflow files of
+[the whole job](#the-whole-job). In the config, set `retention` as it does and
+leave `carry` out. Skip its `.gitignore` step, since the root stays tracked. In
+`variance.yml`, use these permissions:
 
 ```yaml
 permissions:
@@ -636,7 +638,8 @@ permissions:
   pull-requests: write # the comment
 ```
 
-and in the job's steps:
+and these two steps in place of its checkout and its Variance step. A tick's run
+commits by itself, and `commit-baselines` is for the dispatch:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -652,7 +655,8 @@ and in the job's steps:
     image-ref-prefix: refs/variance/project # the pictures in the comment
     commit-baselines: "${{ inputs.accept }}"
     exit-zero-on-changes: "${{ github.event_name == 'push' }}"
-    to-accept: 'run the **variance** workflow on this branch with **accept** ticked'
+    tick-to-accept: 'true'
+    to-accept: 'check the report, then tick the box below'
 ```
 
 `contents: write` reaches every step of the job, the install and the build
@@ -661,13 +665,17 @@ action's push: `VARIANCE_PUSH_TOKEN` when it is set, whose push starts
 workflows. A pull request from a branch of this repository runs its own code
 with both, while a fork's pull request gets no secrets and a read-only token.
 
-The box accepts into the CI cache, so a committed store leaves `tick-to-accept`
-off.
+To accept by the dispatch alone, leave out `tick-to-accept` and
+`variance-tick.yml`, and set `to-accept` to
+`'run the **variance** workflow on this branch with **accept** ticked'`.
+
+A tick commits nothing when the branch has a commit newer than the comment.
+Tick the box in the comment on the newer commit.
 
 Merging accepts the images the pull request committed, whatever its check said.
 A push to `main` compares what `main` renders against them, and names a
 difference as a warning rather than failing on it: `main` has no branch to
-commit new images to, so the next pull request's dispatch commits them. It goes
+commit new images to, so the next pull request commits them when its reviewer accepts. It goes
 red only where it could not observe a subject.
 
 The approval is the pull-request review you already require. Whether the bot's
@@ -676,7 +684,7 @@ here: turn on *Dismiss stale pull request approvals when new commits are
 pushed*, and name the baseline root in `CODEOWNERS` when one team approves
 images.
 
-Three things this needs from the repository:
+#### What git needs from the repository
 
 - **A token whose push starts a workflow.** A push made with `GITHUB_TOKEN`
   starts none, so the commit with the accepted images gets no check, and a rule

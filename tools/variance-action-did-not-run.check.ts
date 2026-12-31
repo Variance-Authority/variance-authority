@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commentMarker } from '@variance-authority/cli';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CANDIDATE } from '../packages/cli/src/commands/accept.fixture.js';
 import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
-import { conditionOf, envOf, expressions, ROOT, runBlock, runScript, stepOf, WORKSPACE } from './variance-action-steps.ts';
+import { conditionOf, ROOT, runSteps, WORKSPACE } from './variance-action-steps.ts';
 
 /**
  * What the pull request says after a run that did not happen, and after a tick
@@ -69,40 +69,28 @@ async function comment(job: Job): Promise<string> {
     tick: { box: BOX, ...(job.tickedBy === undefined ? {} : { accept: 'true', by: job.tickedBy }) },
   };
   const inputs: Record<string, string> = { comment: 'true', command, config: 'variance.config.json', 'github-token': 'token' };
-  let printed = '';
-  let failed = job.failed === true;
-  const evaluate = expressions({ inputs, outputs, checkRun: CHECK_RUN, failed: () => failed });
-  for (const id of ['promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post']) {
-    const step = stepOf(id);
-    // What the accept left is what the gate's run compares against.
-    if (id === 'run' && job.tickedBy !== undefined) await reported('unchanged');
-    if (id !== 'run') {
-      const condition = step.if ?? 'success()';
-      if (failed && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
-      if (evaluate(condition) !== true) continue;
-    }
-    const output = join(at, 'output');
-    await writeFile(output, '');
-    const ran = await runScript(runBlock(id), {
-      cwd: at,
-      env: {
-        PATH: process.env['PATH'],
-        ...envOf(step, evaluate),
-        GITHUB_API_URL: pull.url,
-        GITHUB_EVENT_PATH: join(at, 'event.json'),
-        GITHUB_OUTPUT: output,
-        GITHUB_REPOSITORY: 'o/r',
-        GITHUB_RUN_ID: '99',
-        GITHUB_SERVER_URL: 'https://github.test',
-        GITHUB_WORKSPACE: WORKSPACE,
-        RUNNER_TEMP: at,
-      },
-    });
-    printed += ran.printed;
-    if (ran.status !== 0) failed = true;
-    const lines = (await readFile(output, 'utf8')).split('\n').filter((line) => line.includes('='));
-    outputs[id] = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
-  }
+  const { printed } = await runSteps({
+    ids: ['promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post'],
+    job: { inputs, checkRun: CHECK_RUN },
+    outputs,
+    cwd: at,
+    env: {
+      PATH: process.env['PATH'],
+      GITHUB_API_URL: pull.url,
+      GITHUB_EVENT_PATH: join(at, 'event.json'),
+      GITHUB_OUTPUT: join(at, 'output'),
+      GITHUB_REPOSITORY: 'o/r',
+      GITHUB_RUN_ID: '99',
+      GITHUB_SERVER_URL: 'https://github.test',
+      GITHUB_WORKSPACE: WORKSPACE,
+      RUNNER_TEMP: at,
+    },
+    before: async (id) => {
+      // What the accept left is what the gate's run compares against.
+      if (id === 'run' && job.tickedBy !== undefined) await reported('unchanged');
+      if (job.failed === true && id === (job.run === undefined ? 'promote' : 'render')) return 'failed';
+    },
+  });
   return printed;
 }
 
