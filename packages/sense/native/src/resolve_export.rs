@@ -29,42 +29,44 @@ pub(crate) trait Modules {
     type File: Clone + Eq + Hash;
     /// What the reading says a declaration is.
     type Declaration: PartialEq;
+    /// What the reading says of the line that hands a name on.
+    type Line;
 
     /// What `file` exports under `name`, as [`Exports`] says.
-    fn exports(&self, file: &Self::File, name: &str) -> Exports<Self::File, Self::Declaration>;
+    fn exports(&self, file: &Self::File, name: &str) -> Exports<Self::File, Self::Declaration, Self::Line>;
 }
 
 /// What one file exports under one name.
-pub(crate) enum Exports<F, D> {
+pub(crate) enum Exports<F, D, L> {
     /// Its own export list binds the name.
-    Own(Bound<F, D>),
+    Own(Bound<F, D, L>),
     /// Its own export list does not hold the name; what it passes it on from.
-    Passes(Passes<F>),
+    Passes(Passes<F, L>),
     /// The reading holds no export list of the file.
     Unread,
 }
 
 /// How a file's own export list binds a name.
-pub(crate) enum Bound<F, D> {
+pub(crate) enum Bound<F, D, L> {
     /// A declaration of the file.
     Declared(D),
     /// An import the file exports again: the file its request resolved to,
     /// `None` for no file of the checkout, and the name it has there.
-    Imported(Option<F>, String),
-    /// A namespace import, or a binding the reading holds neither a
-    /// declaration nor an import of.
-    Unbound,
+    Imported(Option<F>, String, L),
+    /// A namespace import, with its line, or a binding the reading holds
+    /// neither a declaration nor an import of.
+    Unbound(Option<L>),
 }
 
 /// What one file passes a name on from.
-pub(crate) struct Passes<F> {
+pub(crate) struct Passes<F, L> {
     /// Its named `export … from` of the name: the file the request resolved to
     /// and the name it has there, or `None` when that is nothing the walk can
     /// follow, a namespace (`export * as`) or a request to no file of the checkout.
-    pub named: Option<Option<(F, String)>>,
+    pub named: Option<(Option<(F, String)>, L)>,
     /// The file each `export *` resolved to, `None` for one that resolved to
     /// no file of the checkout.
-    pub stars: Vec<Option<F>>,
+    pub stars: Vec<(Option<F>, L)>,
 }
 
 /// Where a walk ends. Undecided is kept apart from nothing because it carries
@@ -95,62 +97,45 @@ impl<D> Reached<D> {
 }
 
 /// One file that handed a name on.
-pub(crate) struct Passing<F> {
+pub(crate) struct Passing<F, L> {
     pub file: F,
     /// The name it exports it as.
     pub name: String,
-    pub by: Hop<F>,
+    /// The line it hands it on by, the first of two stars that reach one declaration. `None` for a binding the
+    /// reading holds nothing of.
+    pub by: Option<L>,
 }
 
-/// Which line of a file handed a name on.
-pub(crate) enum Hop<F> {
-    /// The one that spells it: its own export list, or a named `export … from`.
-    Named,
-    /// The `export *` of this file, the first of two that reach one
-    /// declaration; `None` for the star of no file of the checkout.
-    Star(Option<F>),
-}
-
-/// The way a walk went, beside where it ended.
-pub(crate) struct Trail<F> {
-    /// Each file that handed the name on, innermost first. Two stars that reach one declaration both stand here.
-    /// Empty when the walk reached neither a declaration nor an undecided end,
-    /// or could have ended at more than one file.
-    pub through: Vec<Passing<F>>,
-    /// The file that holds the name, under the name it exports it as: the one
-    /// that declares it, or one the reading holds no export list of. `None`
-    /// when the walk ends at a request to no file of the checkout or at a
-    /// namespace, which the innermost of `through` writes.
-    pub held: Option<(F, String)>,
-}
 
 /// The declaration the export `name` of `file` resolves to.
 pub(crate) fn resolve_export<M: Modules>(modules: &M, file: &M::File, name: &str) -> Reached<M::Declaration> {
     resolve_through(modules, file, name).0
 }
 
-/// [`resolve_export`], with the way it went.
-pub(crate) fn resolve_through<M: Modules>(modules: &M, file: &M::File, name: &str) -> (Reached<M::Declaration>, Trail<M::File>) {
-    let mut route = Route { passed: HashSet::new(), trail: Trail { through: Vec::new(), held: None }, forked: false };
+/// [`resolve_export`], with each file that handed the name on, innermost first. Two stars that reach one declaration
+/// both stand there. None when the walk reached neither a declaration nor an undecided end, or could have ended at
+/// more than one file.
+pub(crate) fn resolve_through<M: Modules>(modules: &M, file: &M::File, name: &str) -> (Reached<M::Declaration>, Vec<Passing<M::File, M::Line>>) {
+    let mut route = Route { passed: HashSet::new(), through: Vec::new(), forked: false };
     let reached = step(modules, file.clone(), name.to_owned(), &mut route);
     if route.forked || matches!(reached, Reached::Nothing | Reached::Ambiguous) {
-        route.trail = Trail { through: Vec::new(), held: None };
+        route.through.clear();
     }
-    (reached, route.trail)
+    (reached, route.through)
 }
 
 /// What a walk carries from file to file.
-struct Route<F> {
+struct Route<F, L> {
     /// Each file it passed through, under the name it asked it for.
     passed: HashSet<(F, String)>,
-    trail: Trail<F>,
+    through: Vec<Passing<F, L>>,
     /// Whether an undecided name may come from more than one star.
     forked: bool,
 }
 
 /// Where a request a file passes `name` on from leads: undecided when it
 /// resolved to no file of the checkout.
-fn follow<M: Modules>(modules: &M, to: Option<M::File>, name: String, route: &mut Route<M::File>) -> Reached<M::Declaration> {
+fn follow<M: Modules>(modules: &M, to: Option<M::File>, name: String, route: &mut Route<M::File, M::Line>) -> Reached<M::Declaration> {
     match to {
         Some(to) => step(modules, to, name, route),
         None => Reached::Undecided,
@@ -159,41 +144,35 @@ fn follow<M: Modules>(modules: &M, to: Option<M::File>, name: String, route: &mu
 
 /// What `file` exports under `name`; nothing when the walk already passed
 /// through `file` under that name.
-fn step<M: Modules>(modules: &M, file: M::File, name: String, route: &mut Route<M::File>) -> Reached<M::Declaration> {
+fn step<M: Modules>(modules: &M, file: M::File, name: String, route: &mut Route<M::File, M::Line>) -> Reached<M::Declaration> {
     if !route.passed.insert((file.clone(), name.clone())) {
         return Reached::Nothing;
     }
     let (reached, by) = match modules.exports(&file, &name) {
-        Exports::Own(Bound::Declared(found)) => {
-            route.trail.held.get_or_insert((file, name));
-            return Reached::Declaration(found);
-        }
-        Exports::Unread => {
-            route.trail.held.get_or_insert((file, name));
-            return Reached::Undecided;
-        }
-        Exports::Own(Bound::Unbound) => (Reached::Undecided, Hop::Named),
-        Exports::Own(Bound::Imported(to, imported)) => (follow(modules, to, imported, route), Hop::Named),
+        Exports::Own(Bound::Declared(found)) => return Reached::Declaration(found),
+        Exports::Unread => return Reached::Undecided,
+        Exports::Own(Bound::Unbound(line)) => (Reached::Undecided, line),
+        Exports::Own(Bound::Imported(to, imported, line)) => (follow(modules, to, imported, route), Some(line)),
         Exports::Passes(passes) => walk(modules, passes, &name, route),
     };
     if matches!(reached, Reached::Declaration(_) | Reached::Undecided) {
-        route.trail.through.push(Passing { file, name, by });
+        route.through.push(Passing { file, name, by });
     }
     reached
 }
 
 /// What a file passes `name` on from: its named `export … from` of the name
 /// decides whatever it reaches, and its stars are read only when there is none.
-fn walk<M: Modules>(modules: &M, passes: Passes<M::File>, name: &str, route: &mut Route<M::File>) -> (Reached<M::Declaration>, Hop<M::File>) {
-    if let Some(hop) = passes.named {
+fn walk<M: Modules>(modules: &M, passes: Passes<M::File, M::Line>, name: &str, route: &mut Route<M::File, M::Line>) -> (Reached<M::Declaration>, Option<M::Line>) {
+    if let Some((hop, line)) = passes.named {
         let reached = match hop {
             Some((to, imported)) => step(modules, to, imported, route),
             None => Reached::Undecided,
         };
-        return (reached, Hop::Named);
+        return (reached, Some(line));
     }
     if name == "default" {
-        return (Reached::Nothing, Hop::Named);
+        return (Reached::Nothing, None);
     }
     // A star the reading cannot follow leaves the name undecided only once every
     // star is read: two that reach different declarations are ambiguous
@@ -201,19 +180,19 @@ fn walk<M: Modules>(modules: &M, passes: Passes<M::File>, name: &str, route: &mu
     let mut reached: Option<M::Declaration> = None;
     let mut undecided = 0;
     let mut by = None;
-    for star in passes.stars {
-        match follow(modules, star.clone(), name.to_owned(), route) {
+    for (star, line) in passes.stars {
+        match follow(modules, star, name.to_owned(), route) {
             Reached::Nothing => continue,
             Reached::Undecided => undecided += 1,
-            Reached::Ambiguous => return (Reached::Ambiguous, Hop::Named),
+            Reached::Ambiguous => return (Reached::Ambiguous, None),
             Reached::Declaration(found) => {
                 if reached.as_ref().is_some_and(|first| *first != found) {
-                    return (Reached::Ambiguous, Hop::Named);
+                    return (Reached::Ambiguous, None);
                 }
                 reached = Some(found);
             }
         }
-        by.get_or_insert(star);
+        by.get_or_insert(line);
     }
     route.forked |= undecided > 1 || (undecided == 1 && reached.is_some());
     let reached = match reached {
@@ -221,5 +200,5 @@ fn walk<M: Modules>(modules: &M, passes: Passes<M::File>, name: &str, route: &mu
         Some(found) => Reached::Declaration(found),
         None => Reached::Nothing,
     };
-    (reached, Hop::Star(by.flatten()))
+    (reached, by)
 }

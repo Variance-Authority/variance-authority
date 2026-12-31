@@ -151,15 +151,16 @@ would name instead:
 variance ask barrels --from src/pricing
 ```
 
-It lists rewrites and makes none. The file it names is the first file on the way that does more than hand names on,
-so a rewrite skips no module that sets something up on the way. A barrel a package entry publishes, or another
+It lists rewrites and makes none. The file it names is the first on the way that
+declares something, loads a module for itself, or is named by its package's
+`sideEffects`. The index keeps no bare statement such as `globalThis.ready = true`
+and no directive such as `'use client'`, so a barrel on the way that holds only
+one of those is passed over: read it before you follow the rewrite. A barrel a package entry publishes, or another
 package imports, is left out and counted: it is the package's boundary. One git marks generated
 or a fixture package holds is left out too. A listed barrel says so when its
 package declares an entry that leads to no source file, since it may be
 published after all, when the package's `sideEffects` names it, and when it
-loads a module it takes no name from, since removing it then changes what loads.
-Other code it runs is not reported, so read a barrel before you
-delete it. An import the index does not hold, such as a mock's path string or
+loads a module for itself, since removing it then changes what loads. An import the index does not hold, such as a mock's path string or
 one in a kind of file it does not parse, is not listed.
 A barrel with importers is not a defect by itself.
 

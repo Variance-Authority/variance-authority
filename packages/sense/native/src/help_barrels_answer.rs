@@ -25,7 +25,6 @@ use crate::help_surface::{Surface, Value};
 use crate::orient_map_read::ByPath;
 use crate::order::code_unit;
 use crate::package_owners::{Ownership, NO_OWNER};
-use crate::resolve_export::Hop;
 
 /// What `barrels` is asked: the page, and the barrel or folder to answer for alone.
 pub(crate) struct Asked<'a> {
@@ -39,6 +38,8 @@ struct Checkout<'a> {
     owners: &'a Ownership,
     layers: &'a [Layer<'a>],
     barrels: HashSet<&'a str>,
+    /// The barrels their packages declare to have side effects.
+    effects: HashSet<String>,
     /// The directories of the packages that declare an entry the code map followed to no source file.
     unfollowed: HashSet<&'a str>,
 }
@@ -76,9 +77,10 @@ pub(crate) fn barrels(root: &str, index: &str, owners: &Ownership, layers: &[Lay
     };
     let published: HashSet<&str> = map.graph.entries.iter().flatten().map(|&at| map.graph.paths[at].as_str()).collect();
     let files: HashSet<&str> = live_records(layers).into_iter().map(|(file, _)| file).filter(|file| crate::journeys_graph::code(file)).collect();
-    let barrels = files.iter().copied().filter(|file| Parsed::of(layers, file).is_some_and(|parsed| parsed.is_barrel())).collect();
+    let barrels: HashSet<&str> = files.iter().copied().filter(|file| Parsed::of(layers, file).is_some_and(|parsed| parsed.is_barrel())).collect();
     let unfollowed = map.manifests.iter().zip(&map.graph.unfollowed).filter(|(_, unfollowed)| **unfollowed).map(|(package, _)| package.directory.as_str()).collect();
-    let checkout = Checkout { owners, layers, barrels, unfollowed };
+    let effects = crate::side_effects::declared_effects(root.to_owned(), barrels.iter().map(|&file| file.to_owned()).collect()).into_iter().collect();
+    let checkout = Checkout { owners, layers, barrels, effects, unfollowed };
     let by_path = ByPath::new();
     let generated: HashSet<&str> = map.made.iter().map(String::as_str).collect();
     let apart = |file: &str| {
@@ -121,12 +123,11 @@ pub(crate) fn barrels(root: &str, index: &str, owners: &Ownership, layers: &[Lay
 
     let total = listed.len();
     let shown = &listed[asked.page.rows(total)];
-    let effects: HashSet<String> = crate::side_effects::declared_effects(root.to_owned(), shown.iter().map(|(file, _)| (*file).to_owned()).collect()).into_iter().collect();
     let offset = asked.surface.input("offset");
-    let mut said = vec![format!("{} internal to one package, most imported first. Each line is an import through the barrel, then the module to name instead:", counted(total, "barrel", "barrels"))];
+    let mut said = vec![format!("{} internal to one package, most imported first. Each line is an import through the barrel, then the module to name instead. The index keeps no bare statement and no directive such as `'use client'`, so read a barrel before you name a module past it:", counted(total, "barrel", "barrels"))];
     said.extend(left);
     said.extend(asked.page.above(total, &offset));
-    said.extend(shown.iter().map(|(file, by)| paragraph(&checkout, file, by, effects.contains(*file), asked)));
+    said.extend(shown.iter().map(|(file, by)| paragraph(&checkout, file, by, asked)));
     said.extend(asked.page.below(total, &offset));
     Ok(said.join("\n\n"))
 }
@@ -142,7 +143,7 @@ fn counted<'a>(count: usize, one: &'a str, many: &'a str) -> String {
 }
 
 /// One barrel: what loading it does, then each import through it.
-fn paragraph(checkout: &Checkout, barrel: &str, by: &[(&str, At)], effects: bool, asked: &Asked) -> String {
+fn paragraph(checkout: &Checkout, barrel: &str, by: &[(&str, At)], asked: &Asked) -> String {
     let mut lines = Vec::new();
     let mut importing: Vec<&str> = by.iter().map(|(file, _)| *file).collect();
     importing.sort_unstable_by(|a, b| code_unit(a, b));
@@ -154,12 +155,12 @@ fn paragraph(checkout: &Checkout, barrel: &str, by: &[(&str, At)], effects: bool
     if home != NO_OWNER && checkout.unfollowed.contains(checkout.owners.directory(home)) {
         said.push("  its package declares an entry that leads to no source file here, so it may be published".to_owned());
     }
-    if effects {
+    if checkout.effects.contains(barrel) {
         said.push("  declares side effects, so removing it changes what loads".to_owned());
     }
-    let alone = loaded_alone(checkout, barrel);
+    let alone = loaded_for_itself(checkout, barrel);
     if !alone.is_empty() {
-        said.push(format!("  also loads {} and takes no name from it, so removing it may change what runs", alone.join(", ")));
+        said.push(format!("  also loads {} for itself, so removing it may change what runs", alone.join(", ")));
     }
     let rest = lines.len().saturating_sub(asked.page.limit);
     said.extend(lines.iter().take(asked.page.limit).map(|line| format!("  {line}")));
@@ -170,13 +171,13 @@ fn paragraph(checkout: &Checkout, barrel: &str, by: &[(&str, At)], effects: bool
     said.join("\n")
 }
 
-/// The modules a barrel imports and binds nothing of, as it writes them.
-fn loaded_alone(checkout: &Checkout, barrel: &str) -> Vec<String> {
+/// The modules a barrel loads for itself, as it writes them.
+fn loaded_for_itself(checkout: &Checkout, barrel: &str) -> Vec<String> {
     let Some(parsed) = Parsed::of(checkout.layers, barrel) else { return Vec::new() };
-    parsed.loaded_alone().map(|written| format!("`{written}`")).collect()
+    parsed.loads_for_itself().map(|written| format!("`{written}`")).collect()
 }
 
-/// Each import of `barrel` that `file` writes, in the order it writes them.
+/// Each import of `barrel` that `file` writes.
 fn through(checkout: &Checkout, file: &str, barrel: &str) -> Vec<String> {
     let Some(parsed) = Parsed::of(checkout.layers, file) else { return vec![format!("{file}  imports it, and which names was not read")] };
     let to = |name: &str| held(checkout, barrel, name, file).unwrap_or_else(|| UNKNOWN.to_owned());
@@ -223,21 +224,15 @@ const UNKNOWN: &str = "cannot be told from the source";
 /// way that does more than hand names on, since naming one behind it would no longer load it. A module of another
 /// package is said as the file that reaches across writes it. `None` for a name `barrel` does not export.
 fn held(checkout: &Checkout, barrel: &str, name: &str, importer: &str) -> Option<String> {
-    let trail = export_trail(checkout.layers, barrel, name)?;
+    let through = export_trail(checkout.layers, barrel, name)?;
     let home = checkout.owners.owner(barrel);
     let (mut file, mut asked) = (barrel, name.to_owned());
     while file == barrel || only_hands_on(checkout, file) {
-        let Some(passing) = trail.through.iter().find(|passing| passing.file == file && passing.name == asked) else { break };
-        let handed = Parsed::of(checkout.layers, file)?.handed_on();
-        let row = handed.into_iter().find(|one| match passing.by {
-            Hop::Named => one.exported == Some(asked.as_str()),
-            Hop::Star(to) => one.exported.is_none() && one.target == to,
-        });
-        let Some(row) = row else { break };
+        let Some(row) = through.iter().find(|passing| passing.file == file && passing.name == asked).and_then(|passing| passing.by.as_ref()) else { break };
         let there = if row.exported.is_none() { asked } else { row.imported.to_owned() };
         match row.target.filter(|to| checkout.owners.owner(to) == home) {
             Some(to) if row.exported.is_none() || row.imported != "*" => (file, asked) = (to, there),
-            _ => return Some(renamed(&module(checkout, barrel, file, &row), &there, name)),
+            _ => return Some(renamed(&module(checkout, barrel, file, row), &there, name)),
         }
     }
     Some(match file {
@@ -247,9 +242,10 @@ fn held(checkout: &Checkout, barrel: &str, name: &str, importer: &str) -> Option
     })
 }
 
-/// Whether loading `file` does nothing but load the modules it takes names from.
+/// Whether loading `file` does nothing but load the modules it takes names from, as far as the index says: it keeps no
+/// statement that declares nothing, and no directive.
 fn only_hands_on(checkout: &Checkout, file: &str) -> bool {
-    checkout.barrels.contains(file) && Parsed::of(checkout.layers, file).is_some_and(|parsed| parsed.loaded_alone().next().is_none())
+    checkout.barrels.contains(file) && !checkout.effects.contains(file) && Parsed::of(checkout.layers, file).is_some_and(|parsed| parsed.loads_for_itself().next().is_none())
 }
 
 /// The module `row` of `file` names, as a file beside `barrel` can name it: the checkout's file when the package holds

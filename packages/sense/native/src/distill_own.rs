@@ -40,11 +40,11 @@ pub struct DistillGraph {
     pub loading: Vec<u32>,
     /// The edge a literal `import()` leaves.
     pub lazy: Vec<u32>,
-    /// The re-export edge, which decides a barrel.
+    /// The re-export edge.
     pub reexports: u32,
 }
 
-/// The file graph by path id: what each file imports on load and lazily, and whether it is a barrel.
+/// The file graph by path id: what each file imports on load and lazily, and whether every load edge is a re-export.
 pub(crate) struct FileGraph {
     imports: Vec<(u32, u32)>,
     lazy: Vec<(u32, u32)>,

@@ -376,10 +376,10 @@ impl Graph {
     /// as ECMAScript resolves the export (`resolve_export.rs`), with the files
     /// that handed it on.
     pub(crate) fn declaration_of(&self, file: u32, name: &str) -> Option<((u32, String), Vec<u32>)> {
-        let (reached, trail) = resolve_through(self, &file, name);
+        let (reached, handed) = resolve_through(self, &file, name);
         let declaration = reached.declaration()?;
         let mut through: Vec<u32> = Vec::new();
-        for Passing { file, .. } in trail.through {
+        for Passing { file, .. } in handed {
             if !through.contains(&file) { through.push(file) }
         }
         Some((declaration, through))
@@ -438,22 +438,23 @@ impl Graph {
 impl Modules for Graph {
     type File = u32;
     type Declaration = (u32, String);
+    type Line = ();
 
     /// A name the file exports and neither imports nor declares as a function
     /// or a value is taken for a declaration of the file, which the journeys
     /// then read as no function.
-    fn exports(&self, file: &u32, name: &str) -> Exports<u32, (u32, String)> {
+    fn exports(&self, file: &u32, name: &str) -> Exports<u32, (u32, String), ()> {
         let file = *file;
         let Some(parsed) = self.parsed(file) else { return Exports::Unread };
-        let stars = || parsed.star.iter().map(|spec| self.resolve(file, spec)).collect();
+        let stars = || parsed.star.iter().map(|spec| (self.resolve(file, spec), ())).collect();
         match parsed.exports.get(name) {
             Some(Export::Local(local)) => Exports::Own(match parsed.imports.get(local) {
-                Some(import) if import.name == "*" => Bound::Unbound,
-                Some(import) => Bound::Imported(self.resolve(file, &import.spec), import.name.clone()),
+                Some(import) if import.name == "*" => Bound::Unbound(Some(())),
+                Some(import) => Bound::Imported(self.resolve(file, &import.spec), import.name.clone(), ()),
                 None => Bound::Declared((file, local.clone())),
             }),
             Some(Export::From { spec, name }) => Exports::Passes(Passes {
-                named: Some(if name == "*" { None } else { self.resolve(file, spec).map(|to| (to, name.clone())) }),
+                named: Some((if name == "*" { None } else { self.resolve(file, spec).map(|to| (to, name.clone())) }, ())),
                 stars: stars(),
             }),
             None => Exports::Passes(Passes { named: None, stars: stars() }),

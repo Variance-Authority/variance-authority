@@ -27,7 +27,7 @@ use crate::package_graph::{join_parses, Crossing};
 use crate::help::help_declaration_by_name::{declared, Declared};
 use crate::package_reexports::{republished, Republished};
 use crate::package_owners::NO_OWNER;
-use crate::resolve_export::{resolve_export, resolve_through, Bound, Exports, Modules, Passes, Reached, Trail};
+use crate::resolve_export::{resolve_export, resolve_through, Bound, Exports, Modules, Passes, Passing, Reached};
 
 /// The declaration an export binds: the file that declares it, the name it
 /// has there, its line and kind, and its head and doc comment, as
@@ -59,7 +59,7 @@ pub(crate) fn declaration_exported(layers: &[Layer], file: &str, name: &str) -> 
 }
 
 /// The way the export `name` of `file` goes to what holds it, and whether that is known: ambiguous and absent names go nowhere.
-pub(crate) fn export_trail<'l>(layers: &'l [Layer<'l>], file: &str, name: &str) -> Option<Trail<&'l str>> {
+pub(crate) fn export_trail<'l>(layers: &'l [Layer<'l>], file: &str, name: &str) -> Option<Vec<Passing<&'l str, HandedOn<'l>>>> {
     let (file, _) = record(layers, file)?;
     let (reached, trail) = resolve_through(&Index { layers }, &file, name);
     matches!(reached, Reached::Declaration(_) | Reached::Undecided).then_some(trail)
@@ -130,15 +130,16 @@ struct Index<'l> {
 impl<'l> Modules for Index<'l> {
     type File = &'l str;
     type Declaration = ExportedDeclaration;
+    type Line = HandedOn<'l>;
 
     /// A file whose parse never recorded its export list answers by its
     /// top-level declarations alone, and passes nothing on.
-    fn exports(&self, file: &&'l str, name: &str) -> Exports<&'l str, ExportedDeclaration> {
+    fn exports(&self, file: &&'l str, name: &str) -> Exports<&'l str, ExportedDeclaration, HandedOn<'l>> {
         let Some(parsed) = Parsed::of(self.layers, file) else { return Exports::Unread };
         match parsed.exports_locally(name) {
             Some(Bound::Declared(symbol)) => Exports::Own(Bound::Declared(parsed.declaration(file, symbol))),
-            Some(Bound::Imported(to, imported)) => Exports::Own(Bound::Imported(to, imported)),
-            Some(Bound::Unbound) => Exports::Own(Bound::Unbound),
+            Some(Bound::Imported(to, imported, line)) => Exports::Own(Bound::Imported(to, imported, line)),
+            Some(Bound::Unbound(line)) => Exports::Own(Bound::Unbound(line)),
             None => parsed.passes(name).map_or(Exports::Unread, Exports::Passes),
         }
     }
@@ -295,14 +296,13 @@ impl<'a> Parsed<'a> {
 
     /// Everything the file hands on from another module, in the order it exports it.
     pub(crate) fn handed_on(&self) -> Vec<HandedOn<'a>> {
-        let (text, parses) = (&self.layer.stored, &self.layer.parses);
-        let first = parses.requests.at(self.row) as usize;
+        let first = self.layer.parses.requests.at(self.row) as usize;
         let bound: std::collections::HashMap<_, _> = self.bindings().map(|(local, imported, request)| (local, (imported, request))).collect();
         self.exports()
             .filter_map(|export| match export.from {
                 Some(written) => Some(HandedOn { exported: export.exported, imported: export.imported.unwrap_or("*"), written, target: export.target }),
                 None => bound.get(export.local?).map(|&(imported, request)| {
-                    HandedOn { exported: export.exported, imported, written: text.text(parses.request_value.at(request)), target: self.resolved[request - first] }
+                    HandedOn { exported: export.exported, imported, written: self.written(request), target: self.resolved[request - first] }
                 }),
             })
             .collect()
@@ -349,13 +349,22 @@ impl<'a> Parsed<'a> {
             && parses.requests.range(self.row).any(|other| kind(other) == "type" && parses.request_value.at(other) == written && parses.request_line.at(other) == line)
     }
 
-    /// The modules it imports and binds nothing of, as it writes them.
-    pub(crate) fn loaded_alone(&self) -> impl Iterator<Item = &'a str> + '_ {
+    /// The modules it loads for itself, as it writes them: it binds nothing of one, or a name it does not hand on.
+    pub(crate) fn loads_for_itself(&self) -> impl Iterator<Item = &'a str> + '_ {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        let given: std::collections::HashSet<(&str, &str)> = self.handed_on().into_iter().map(|line| (line.written, line.imported)).collect();
         parses.requests.range(self.row)
-            .filter(|&request| !self.republishes(request) && parses.request_bindings.range(request).is_empty() && !self.erased(request))
-            .filter(|&request| matches!(text.text(parses.request_kind.at(request)), "imports" | "asset"))
-            .map(|request| text.text(parses.request_value.at(request)))
+            .filter(|&request| !self.republishes(request) && matches!(text.text(parses.request_kind.at(request)), "imports" | "asset"))
+            .filter(move |&request| {
+                let mut bound = parses.request_bindings.range(request).map(|at| (self.written(request), text.text(parses.binding_imported.at(at)))).peekable();
+                if bound.peek().is_none() { !self.erased(request) } else { bound.any(|name| !given.contains(&name)) }
+            })
+            .map(|request| self.written(request))
+    }
+
+    /// The module `request` names, as the file writes it.
+    fn written(&self, request: usize) -> &'a str {
+        self.layer.stored.text(self.layer.parses.request_value.at(request))
     }
 
     /// Each name an import statement binds, as `(local, imported, request)`; a dynamic import binds none.
@@ -430,33 +439,32 @@ impl<'a> Parsed<'a> {
     /// How the file's own export list binds `name`, as [`Bound`] says; `None`
     /// when no export of it without a `from` names it. A file whose parse never
     /// recorded its export list answers by its top-level declarations alone.
-    fn exports_locally(&self, name: &str) -> Option<Bound<&'a str, usize>> {
+    fn exports_locally(&self, name: &str) -> Option<Bound<&'a str, usize, HandedOn<'a>>> {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
         if parses.exports_present[self.row] != 1 {
             return self.declares(name, None).map(Bound::Declared);
         }
         let export = own_export(self.layer, self.row, name)?;
-        let Some(local) = text.optional(parses.export_local.at(export)) else { return Some(Bound::Unbound) };
+        let Some(local) = text.optional(parses.export_local.at(export)) else { return Some(Bound::Unbound(None)) };
         Some(match self.declares(local, Some(parses.export_line.at(export))) {
             Some(symbol) => Bound::Declared(symbol),
-            None => self.imports(local),
+            None => self.imports(local, text.optional(parses.export_exported.at(export))),
         })
     }
 
     /// The import that binds `local` in the file: the file its request
     /// resolved to and the name it has there, or unbound for a namespace
     /// import and for a name no import binds.
-    fn imports(&self, local: &str) -> Bound<&'a str, usize> {
+    fn imports(&self, local: &str, exported: Option<&'a str>) -> Bound<&'a str, usize, HandedOn<'a>> {
         let first = self.layer.parses.requests.at(self.row) as usize;
-        match self.bindings().find(|&(bound, ..)| bound == local) {
-            Some((_, imported, request)) if imported != "*" => Bound::Imported(self.resolved[request - first], imported.to_owned()),
-            _ => Bound::Unbound,
-        }
+        let Some((_, imported, request)) = self.bindings().find(|&(bound, ..)| bound == local) else { return Bound::Unbound(None) };
+        let line = HandedOn { exported, imported, written: self.written(request), target: self.resolved[request - first] };
+        if imported == "*" { Bound::Unbound(Some(line)) } else { Bound::Imported(line.target, imported.to_owned(), line) }
     }
 
     /// What the file passes `name` on from, as [`Passes`] holds it; `None`
     /// when its parse never recorded its export list.
-    fn passes(&self, name: &str) -> Option<Passes<&'a str>> {
+    fn passes(&self, name: &str) -> Option<Passes<&'a str, HandedOn<'a>>> {
         let parses = &self.layer.parses;
         if parses.exports_present[self.row] != 1 {
             return None;
@@ -470,12 +478,13 @@ impl<'a> Parsed<'a> {
             let to = self.resolved[request - first];
             // A walk to a declaration follows `export type { … } from` as it follows any other.
             for one in self.grouped.get_or_init(|| republished(self.layer, self.row)).iter().flat_map(|republished| republished.passed_on(request)) {
+                let line = HandedOn { exported: one.exported, imported: one.imported, written: self.written(request), target: to };
                 match (one.imported, one.exported) {
-                    ("*", None) => passes.stars.push(to),
+                    ("*", None) => passes.stars.push((to, line)),
                     // A module exports a name once; a second is a syntax error, and the
                     // first is kept. `export * as ns` binds a namespace, no declaration.
                     (imported, Some(exported)) if exported == name && passes.named.is_none() => {
-                        passes.named = Some(if imported == "*" { None } else { to.map(|to| (to, imported.to_owned())) });
+                        passes.named = Some((if imported == "*" { None } else { to.map(|to| (to, imported.to_owned())) }, line));
                     }
                     _ => {}
                 }

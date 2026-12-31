@@ -219,6 +219,28 @@ describe('barrels no entry publishes', () => {
     ]);
   });
 
+  it('stops at a barrel that uses an import itself, or that its package declares to have side effects', async () => {
+    const out = await barrels({
+      'packages/setup/package.json': JSON.stringify({ name: '@acme/setup', sideEffects: ['./src/loud/index.ts'] }),
+      'packages/setup/src/index.ts': "export { quiet } from './quiet/index.js';\nexport { loud } from './loud/index.js';\nexport { calm } from './calm/index.js';\n",
+      'packages/setup/src/quiet/index.ts': "import { registry } from '../registry.js';\nregistry.push('quiet');\nexport { quiet } from './quiet.js';\n",
+      'packages/setup/src/quiet/quiet.ts': 'export const quiet = 1;\n',
+      'packages/setup/src/loud/index.ts': "export { loud } from './loud.js';\n",
+      'packages/setup/src/loud/loud.ts': 'export const loud = 1;\n',
+      'packages/setup/src/calm/index.ts': "import { calm } from './calm.js';\nexport { calm };\n",
+      'packages/setup/src/calm/calm.ts': 'export const calm = 1;\n',
+      'packages/setup/src/registry.ts': 'export const registry: string[] = [];\n',
+      'packages/setup/src/main.ts': "import { calm, loud, quiet } from './index.js';\nexport const main = [calm, loud, quiet];\n",
+    }, '--from', 'packages/setup/src');
+    expect(out.split('\n').filter((line) => line.includes('main.ts')).map((line) => line.trim()).sort()).toEqual([
+      'packages/setup/src/main.ts:1  calm → packages/setup/src/calm/calm.ts',
+      'packages/setup/src/main.ts:1  loud → packages/setup/src/loud/index.ts',
+      'packages/setup/src/main.ts:1  quiet → packages/setup/src/quiet/index.ts',
+    ]);
+    expect(paragraph(out, /^packages\/setup\/src\/quiet\/index\.ts/u)).toContain('also loads `../registry.js` for itself');
+    expect(paragraph(out, /^packages\/setup\/src\/calm\/index\.ts/u)).not.toContain('for itself');
+  });
+
   it('follows the way a name takes, where the barrel also stars an outside module', async () => {
     const out = await barrels({
       'packages/lib/src/round/index.ts': "export { y as x } from './g.js';\nexport * from './g.js';\nexport * from '@acme/far';\n",
