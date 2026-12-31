@@ -8,17 +8,18 @@ import {
   type Relations,
 } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
+import type { NativeModuleVerdict } from '../native-module-reads.js';
 import { onlyListed } from '../repo-path.js';
 import { declaredTsconfig } from '../typescript.js';
 
 /**
- * Of a changed file and what the imports it started or stopped binding load,
+ * Of a changed file and what the sources it started or stopped naming load,
  * the files whose package declares that loading them does something.
  *
- * An added import loads its target and everything the target loads, so a
- * declared module behind an undeclared one is as much a load of the importer
- * as a declared module imported directly — the rule a bundler keeps it by. A
- * declared module the importer's other imports already load ran before the
+ * An added import or named re-export loads its target and everything the
+ * target loads, so a declared module behind an undeclared one is as much a
+ * load of the importer as a declared module imported directly — the rule a
+ * bundler keeps it by. A declared module the importer's other imports already load ran before the
  * change and runs after it, and charges nothing. The graph owns what each
  * file loads, and is walked for it; a target outside the graph, a package in
  * `node_modules`, answers for itself alone.
@@ -39,6 +40,23 @@ export function declaredEffects(
   for (const already of loadedFrom(relations, unchangedImports(relations, file, targets))) loaded.delete(already);
   loaded.delete(file);
   return scanner.declaredEffects(root, [file, ...[...loaded].sort()]);
+}
+
+/**
+ * The exports `file`'s importers see move, and `undefined` when they may see
+ * anything: the verdict named none, or a source the change starts or stops
+ * naming loads a module its package declares ({@link declaredEffects}), which
+ * runs for every importer whichever export it binds.
+ */
+export function movedForImporters(
+  root: string | undefined,
+  relations: Relations | undefined,
+  file: string,
+  verdict: NativeModuleVerdict | null | undefined,
+): readonly string[] | undefined {
+  if (verdict?.moved === undefined) return undefined;
+  const { imported, moved } = verdict;
+  return imported.length > 0 && declaredEffects(root, relations, file, imported).length > 0 ? undefined : moved;
 }
 
 /**

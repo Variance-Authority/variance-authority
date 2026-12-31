@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import { nativeAvailable } from '../addon.js';
 import { runsAsBefore } from './runs-as-before.js';
@@ -72,6 +73,53 @@ describe.runIf(nativeAvailable())('what each changed file moves for its importer
     try {
       write(root, { 'src/price.ts': `// half an edit\n${PRICE}export function (\n` });
       expect(runsAsBefore(root, commit, ['src/price.ts'])).toEqual({ moved: new Map() });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['re-exports a name of', "export { paint } from './paint.js';\n"],
+    ['imports a name from', "import { paint } from './paint.js';\nexport const painted = () => paint;\n"],
+  ])('charges a file whole when it newly %s a module its package declares to do something on load', (_, added) => {
+    const { root, commit } = checkout({
+      'package.json': '{ "sideEffects": ["./src/paint.ts"] }\n',
+      'src/index.ts': PRICE,
+      'src/paint.ts': 'export const paint = 1;\n',
+      'src/quiet.ts': PRICE,
+      'src/plain.ts': 'export const plain = 1;\n',
+    });
+    try {
+      write(root, {
+        'src/index.ts': `${PRICE}${added}`,
+        'src/quiet.ts': `${PRICE}export { plain } from './plain.js';\n`,
+      });
+      // `src/plain.ts` is declared by nobody, so its new name is all that moves.
+      expect(runsAsBefore(root, commit, ['src/index.ts', 'src/quiet.ts'])).toEqual({
+        moved: new Map([['src/quiet.ts', ['plain']]]),
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('charges a file whole when the declared module is loaded by the one it re-exports, as the graph holds it', () => {
+    const files = {
+      'package.json': '{ "sideEffects": ["./app/paint.ts"] }\n',
+      'app/index.ts': PRICE,
+      'app/button.ts': "import './paint.js';\nexport const button = 1;\n",
+      'app/paint.ts': 'globalThis.name = "paint";\n',
+    };
+    const { root, commit } = checkout(files);
+    try {
+      write(root, { 'app/index.ts': `${PRICE}export { button } from './button.js';\n` });
+      // The graph is read from `app`, and names its files from there.
+      const relations = relationsOfFiles([
+        { file: 'index.ts', edges: [{ to: 'button.ts', kind: 'imports' }] },
+        { file: 'button.ts', edges: [{ to: 'paint.ts', kind: 'imports' }] },
+        { file: 'paint.ts', edges: [] },
+      ]);
+      expect(runsAsBefore(root, commit, ['app/index.ts'], { root: join(root, 'app'), relations })).toEqual({ moved: new Map() });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

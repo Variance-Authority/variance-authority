@@ -135,7 +135,7 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
 
   const movedExports = request.wholeFiles
     ? undefined
-    : ((await movedSince(point, readable)) ?? new Map<string, readonly string[]>());
+    : ((await movedSince(point, readable, relations)) ?? new Map<string, readonly string[]>());
   const quiet = movedExports && readable.filter((file) => movedExports.get(file)?.length === 0);
   const reach = affectedFiles(relations, readable, ['.'], [], movedExports);
   if (refused(reach)) throw stops(reach.whole);

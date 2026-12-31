@@ -11,7 +11,7 @@ export interface NativeModuleVerdict {
   readonly exports: string[];
   /** Exported names the new text no longer has. */
   readonly gone: string[];
-  /** Sources an import binds names from on one side only. */
+  /** Sources an import or a re-export names something of on one side only. */
   readonly imported: string[];
   /**
    * Exports an importer sees behave differently, function bodies included.

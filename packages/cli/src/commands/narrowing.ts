@@ -7,6 +7,7 @@
  * the hunks a ref names are all measured from the point that ref resolves to.
  */
 
+import type { Relations } from '@variance-authority/core/relate';
 import { installDiff, type InstallDiff } from './installed.js';
 import type { MovedExports } from './reach.js';
 import { changedSince, diffPoint, diffSince, indexPosition, movedSince } from './since.js';
@@ -38,10 +39,14 @@ export interface NarrowingRequest {
  * the journal's line ranges are in that commit's coordinates and nothing else's;
  * beyond that it is carried and never acted on. Narrowing is the operator's
  * decision and stays one.
+ *
+ * `graph` reads the file graph for the changed files it is handed, and is asked
+ * once, only by a run that reads one: what a changed file newly loads is in it.
  */
 export async function narrowingFor(
   request: NarrowingRequest,
   dirs: readonly string[],
+  graph?: (changed: readonly string[]) => Promise<Relations>,
 ): Promise<{
   readonly since?: {
     readonly ref: string;
@@ -68,7 +73,12 @@ export async function narrowingFor(
   // The changed files are read at that point too, from both texts.
   const point = request.since === undefined ? undefined : await diffPoint(request.since, dirs);
   const installed = changed === undefined ? undefined : await installDiff(point, changed);
-  const movedExports = changed === undefined ? undefined : await movedSince(point, changed);
+  const againstRef = request.against ?? (request.relations ? request.since : undefined);
+  const changedAgainst =
+    againstRef === undefined || againstRef === request.since ? undefined : await changedSince(againstRef, dirs);
+  const all = [...(changed ?? []), ...(changedAgainst ?? [])];
+  const relations = request.relations && all.length > 0 ? await graph?.(all) : undefined;
+  const movedExports = changed === undefined ? undefined : await movedSince(point, changed, relations);
   const since =
     request.since === undefined || changed === undefined
       ? undefined
@@ -79,7 +89,6 @@ export async function narrowingFor(
           ...(movedExports === undefined ? {} : { movedExports }),
           ...(diff === undefined ? {} : { diff }),
         };
-  const againstRef = request.against ?? (request.relations ? request.since : undefined);
   const against =
     againstRef === undefined
       ? undefined
@@ -91,13 +100,13 @@ export async function narrowingFor(
             ...(movedExports === undefined ? {} : { movedExports }),
           }
         : await (async () => {
-            const changed = await changedSince(againstRef, dirs);
+            const changed = changedAgainst ?? [];
             // A second ref is a second install. Explaining a run by one diff's
             // packages while narrowing it by another's would put a bump in the
             // report that no selected subject was selected for.
             const at = await diffPoint(againstRef, dirs);
             const read = await installDiff(at, changed);
-            const still = await movedSince(at, changed);
+            const still = await movedSince(at, changed, relations);
             return {
               ref: againstRef,
               changed,

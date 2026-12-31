@@ -8,6 +8,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native } from '../addon.js';
 import { nearestOwning } from '../instrument/spliced.js';
 import { MODULE_EXTENSIONS } from '../read.js';
+import { movedForImporters } from './effects.js';
 import { kindId, NO_OWNER } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import type { ImporterReason } from './importers.js';
@@ -119,9 +120,9 @@ export function withGraph<Reading extends Required<Pick<ExecutionNarrowing, 'ent
  * The exports each changed file's diff moved, read from the text the record
  * holds and that text with the diff's hunks applied: the diff's own two sides,
  * whatever the tree holds. A file with no hunk, whose text is out of reach,
- * whose hunks do not apply, or that is not a module is left out and walked
- * whole; so is every file
- * when nothing can read a module.
+ * whose hunks do not apply, that is not a module, or that starts or stops
+ * loading a module declared to do something on load is left out and walked
+ * whole; so is every file when nothing can read a module.
  */
 function movedBy(
   commit: string | undefined,
@@ -138,7 +139,7 @@ function movedBy(
     if (its === undefined || its.length === 0 || !MODULE_EXTENSIONS.includes(extname(file))) continue;
     const old = before(file, commit);
     const patched = old === undefined ? undefined : applied(old, its);
-    const exports = patched === undefined ? undefined : verdict(file, old!, patched)?.moved;
+    const exports = patched === undefined ? undefined : movedForImporters(options.root, options.relations, file, verdict(file, old!, patched));
     if (exports !== undefined) moved.set(file, exports);
   }
   return moved;

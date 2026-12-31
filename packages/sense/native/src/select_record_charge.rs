@@ -113,7 +113,8 @@ pub(super) fn charged<'a, 'r>(
 }
 
 /// The exports each file's change moved. A file whose two texts are not both
-/// at hand, or that is no module, is left out and carried whole.
+/// at hand, that is no module, or that starts or stops loading a module declared
+/// to do something on load, is left out and carried whole.
 fn moved<'f>(known: &rowless::Held<'_>, files: &'f [patch::File<'_>]) -> HashMap<&'f str, Vec<String>> {
     let modules = files.iter().filter(|file| {
         file.part.is_none() && !file.ranges().is_empty() && language_of(&file.change.file) == Some(Language::Module)
@@ -122,6 +123,11 @@ fn moved<'f>(known: &rowless::Held<'_>, files: &'f [patch::File<'_>]) -> HashMap
         let name = file.change.file.as_str();
         let before = known.committed(name)?;
         let after = file.applied(&before)?;
-        Some((name, crate::module_verdict::classified(name, &before, &after)?.moved?))
+        let verdict = crate::module_verdict::classified(name, &before, &after)?;
+        let moved = verdict.moved?;
+        // A module declared to do something on load runs for every importer, whichever export it binds.
+        let loads = !verdict.imported.is_empty()
+            && !rowless::effects(known.root, known.tree, known.tsconfig.clone(), name, verdict.imported).is_empty();
+        (!loads).then_some((name, moved))
     }).collect()
 }

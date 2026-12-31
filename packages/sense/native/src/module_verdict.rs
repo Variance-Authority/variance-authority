@@ -76,8 +76,9 @@ pub enum Verdict {
     /// The load is the same but for these bindings' values and these exports;
     /// with both empty, what differs runs only when something calls. `gone` is
     /// the exports the new text no longer has. `imported` is every source an
-    /// import or a re-export names something from on one side only: loading it is a use only when its
-    /// package declares so, which is the manifest's to answer, not the text's.
+    /// import or a re-export names something from on one side only: loading it
+    /// is a use only when its package declares so, which is the manifest's to
+    /// answer, not the text's.
     /// `moved` is the exports an importer sees move (`module_moved.rs`), or
     /// nothing when the module hands a moved binding on at load.
     Values { names: Vec<String>, exports: Vec<String>, gone: Vec<String>, imported: Vec<String>, moved: Option<Vec<String>> },
@@ -161,11 +162,13 @@ impl<'s, 'a> View<'s, 'a> {
         self.order.push(None);
     }
 
-    fn from(&mut self, source: &str, names: bool) {
-        if names {
+    /// A statement that names something of `source` is a binding its importers
+    /// are asked about; one that names nothing only loads it, as `step`.
+    fn loads(&mut self, source: &str, named: bool, step: fn(String) -> Step<'s, 'a>) {
+        if named {
             self.imports.insert(source.to_string());
         } else {
-            self.step(Step::From(source.to_string()));
+            self.step(step(source.to_string()));
         }
     }
 
@@ -257,11 +260,7 @@ fn view_of<'s, 'a>(program: &'s Program<'a>) -> Option<View<'s, 'a>> {
         match statement {
             Statement::ImportDeclaration(it) => {
                 let source = it.source.value.as_str()?;
-                if it.specifiers.as_ref().is_none_or(|specifiers| specifiers.is_empty()) {
-                    view.step(Step::Import(source.to_string()));
-                } else if !it.import_kind.is_type() {
-                    view.imports.insert(source.to_string());
-                }
+                view.loads(source, it.specifiers.as_ref().is_some_and(|specifiers| !specifiers.is_empty()), Step::Import);
                 for specifier in it.specifiers.iter().flatten() {
                     let (local, imported) = match specifier {
                         ImportDeclarationSpecifier::ImportSpecifier(it) => (&it.local, Some(it.imported.name().to_string())),
@@ -272,8 +271,8 @@ fn view_of<'s, 'a>(program: &'s Program<'a>) -> Option<View<'s, 'a>> {
                 }
             }
             // The names a re-export gives are exports, compared as the interface.
-            Statement::ExportFromDeclaration(it) => view.from(it.source.value.as_str()?, !it.specifiers.is_empty()),
-            Statement::ExportAllDeclaration(it) => view.from(it.source.value.as_str()?, it.exported.is_some()),
+            Statement::ExportFromDeclaration(it) => view.loads(it.source.value.as_str()?, !it.specifiers.is_empty(), Step::From),
+            Statement::ExportAllDeclaration(it) => view.loads(it.source.value.as_str()?, it.exported.is_some(), Step::From),
             // An export list without a source runs nothing.
             Statement::ExportNamedDeclaration(_) => {}
             Statement::ExportDeclaration(it) => declaration(&mut view, &it.declaration),
@@ -399,7 +398,7 @@ pub struct ModuleVerdict {
     pub exports: Vec<String>,
     /// Exports the new text no longer has.
     pub gone: Vec<String>,
-    /// Sources an import binds names from on one side only.
+    /// Sources an import or a re-export names something of on one side only.
     pub imported: Vec<String>,
     /// Exports an importer sees behave differently, bodies included; nothing
     /// when every export may.

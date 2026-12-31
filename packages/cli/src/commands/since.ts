@@ -18,6 +18,7 @@ import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { join, relative, resolve, sep } from 'node:path';
 import { append } from '@variance-authority/core/append';
+import type { Relations } from '@variance-authority/core/relate';
 import {
   changedAndNew,
   changedFiles,
@@ -341,9 +342,10 @@ async function pointAt(roots: readonly string[], baseOf: (run: Run, at: string) 
  * machine. Every changed file is then a change, which is the answer the walk
  * gave before it could read one. A file the reading could not name exports for
  * — a path outside the checkout, one added, one whose load moved — is absent
- * from the map, and seeds the walk whole.
+ * from the map, and seeds the walk whole. `relations`, the graph of this
+ * directory, says what a module newly imported loads in turn.
  */
-export async function movedSince(point: DiffPoint | undefined, changed: readonly string[]): Promise<MovedExports | undefined> {
+export async function movedSince(point: DiffPoint | undefined, changed: readonly string[], relations?: Relations): Promise<MovedExports | undefined> {
   if (point === undefined) return undefined;
   const here = process.cwd();
   const named = new Map<string, string>();
@@ -352,7 +354,7 @@ export async function movedSince(point: DiffPoint | undefined, changed: readonly
     if (!at.startsWith('..')) named.set(at, file);
   }
   const { runsAsBefore } = await import('@variance-authority/sense/landing');
-  const read = runsAsBefore(point.repository, point.base, [...named.keys()]);
+  const read = runsAsBefore(point.repository, point.base, [...named.keys()], relations && { root: here, relations });
   if ('unread' in read) return undefined;
   return new Map([...read.moved].map(([file, exports]) => [named.get(file)!, exports]));
 }

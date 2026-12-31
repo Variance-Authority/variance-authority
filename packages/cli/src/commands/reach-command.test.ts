@@ -240,6 +240,23 @@ describe('a changed file read by the exports it changed', () => {
     expect(said.err).toMatch(/\(src\/cart\.ts changes total\)/);
   });
 
+  it('reaches every importer of a file that newly re-exports a module its package declares to do something on load', async () => {
+    const index = "export { a } from './a.js';\n";
+    checkout({
+      'package.json': '{ "name": "shop", "type": "module", "sideEffects": ["./src/polyfill.ts"] }\n',
+      'src/a.ts': 'export const a = 1;\n',
+      'src/b.ts': "import './polyfill.js';\nexport const b = 1;\n",
+      'src/polyfill.ts': "globalThis.name = 'polyfilled';\n",
+      'src/index.ts': index,
+      'test/a.test.ts': "import { a } from '../src/index.js';\nvoid a;\n",
+    });
+    commit(process.cwd(), { 'src/index.ts': `${index}export { b } from './b.js';\n` }, 'publish b');
+
+    const said = await reach(['reach', '--since', 'HEAD~1']);
+
+    expect(said.out.trim().split('\n').sort()).toEqual(['src/index.ts', 'test/a.test.ts']);
+  });
+
   it('names the changed exports in the JSON it prints', async () => {
     checkout(SHOP);
     commit(process.cwd(), { 'src/cart.ts': SHOP['src/cart.ts'].replace("'cart'", "'basket'") }, 'rename the label');

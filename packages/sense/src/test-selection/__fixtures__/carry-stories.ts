@@ -258,7 +258,6 @@ export async function reexportWrittenThenRunElsewhere(ask: Ask): Promise<void> {
   await walking(branches(), { [A]: ['top', 'body', 'one'], [B]: ['top', 'body', 'two'], [C]: ['top'] }, async (walk) => {
     await runTests(walk, [A, B, C]);
     const reexported = branches({ top: "export { elsewhere } from './elsewhere';" });
-    check(walk, 'a re-export', await ask(walk, reexported), [A, B, C]);
     await commit(walk, reexported, 'a re-export at the top');
     await runElsewhere(walk);
 

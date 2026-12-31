@@ -32,8 +32,8 @@
  * to charge every test that loaded the file.
  *
  * A package can say otherwise, in the field every bundler reads for it:
- * `sideEffects`. A changed file its package declares, or an import added or
- * removed whose target's package declares it, makes the verdict `load`, and the
+ * `sideEffects`. A changed file its package declares, or an import or
+ * named re-export added or removed whose target's package declares it, makes the verdict `load`, and the
  * reading names the modules that made it so (`effects`). The manifest answers
  * through the resolver the scan uses, from `root`.
  *
@@ -80,8 +80,8 @@ export type FileReading =
       readonly unseen?: readonly string[];
       /**
        * The files whose package declares that loading them does something, and
-       * which turned the verdict to `load`: the file itself, or a file an import
-       * it started or stopped binding loads, directly or through what it imports.
+       * which turned the verdict to `load`: the file itself, or a file that a
+       * source it started or stopped naming loads, directly or through what it imports.
        */
       readonly effects?: readonly string[];
       /**

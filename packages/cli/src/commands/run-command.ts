@@ -1,3 +1,4 @@
+import type { Relations } from '@variance-authority/core/relate';
 import type { Config } from '../config.js';
 import { reported, type ExitCode } from '../exit.js';
 import { said } from '../here.js';
@@ -45,11 +46,14 @@ export async function runCommand(
   // A graph is read of this checkout, and a run that reads none leaves the index alone.
   let refused: Promise<string | undefined> | undefined;
   const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
-  const scanRelations = async (dirs: readonly string[]) => {
+  const graphOver = async (dirs: readonly string[], changed: readonly string[]) => {
     await upToCheckout();
-    const changed = [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])];
     return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed);
   };
+  // What the narrowing read over `source.dirs`, kept for the run, which asks for the same graph.
+  let narrowed: Relations | undefined;
+  const scanRelations = async (dirs: readonly string[]) =>
+    narrowed ?? graphOver(dirs, [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])]);
 
   const collector = await loadCollector(collectorPath(effective.subjects), {
     config: withLiveIgnores(effective, new Date().toISOString()),
@@ -77,6 +81,7 @@ export async function runCommand(
       ...(parsed.suite !== undefined ? { suite: parsed.suite } : {}),
     },
     effective.source?.dirs ?? [],
+    async (changed) => (narrowed = await graphOver(effective.source?.dirs ?? [], changed)),
   );
   // An older graph may lack the import a change arrives through, so nothing is ruled out or explained on it.
   const older = stale === undefined ? {} : { install: { whole: stale } };
