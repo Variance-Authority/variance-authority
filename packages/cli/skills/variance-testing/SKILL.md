@@ -228,6 +228,21 @@ before you edit either, say what should be true,
 [from the requirement](references/writing.md#start-from-the-requirement-not-the-code)
 and not from the code or the test, and which of the two breaks it.
 
+When the test passed before the change, ask which of the changed code its file's
+cases ran. The record of the main branch answers, so there is nothing to run
+first:
+
+```bash
+variance covering --since main --cases src/cart.test.ts --format refs
+```
+
+Each file is listed with the commits that changed it, and each changed region
+with the numbers of the cases that ran it. Start with a region the failing case
+ran and the passing ones did not. If the cases stood on none of the change, the
+change is cleared only when the record could tell for every file. While the
+answer counts files the record cannot say about, the cause may be in one of them.
+[covering](../variance-authority/references/covering.md#ask-about-the-whole-change-at-review-time)
+
 Take the failing test's file and name from the runner's output. When the stack
 trace names the line, open the line. When it does not — the assertion failed on
 a value made elsewhere, or the test passes when it should not — record that one
