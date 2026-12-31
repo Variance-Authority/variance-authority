@@ -84,6 +84,8 @@ export type FileReading =
        * source it started or stopped naming loads, directly or through what it imports.
        */
       readonly effects?: readonly string[];
+      /** The sources an edit adds or drops that no graph holding the file could follow, which made it `load`. */
+      readonly unfollowed?: readonly string[];
       /**
        * A `none` the parser never decided: every test that declared the file
        * ran the text the diff arrives at (`ran-over.ts`). Absent for every
@@ -157,7 +159,7 @@ export function readChange(
     return { reading: { file, verdict: verdict.kind, names: verdict.names, effects }, charged: true };
   }
   const reading = { file, verdict: verdict.kind, names: verdict.names };
-  if (verdict.kind === 'load') return { reading, charged: false };
+  if (verdict.kind === 'load') return { reading: verdict.imported.length > 0 ? { ...reading, unfollowed: verdict.imported } : reading, charged: false };
   if (verdict.kind === 'none') return { reading, charged: true };
 
   // The regions the lines map to, as 0030 reads them, without the module's own:

@@ -53,6 +53,9 @@ function stored(components: readonly string[]) {
   });
 }
 
+/** A reading that charged both subjects for an import it had no graph to follow. */
+const FOR_AN_IMPORT = { entered: ['fixture:a', 'fixture:b'], unread: [], readings: [{ file: 'src/Button.tsx', verdict: 'load' as const, names: [], unfollowed: ['./x.js'] }] };
+
 describe('narrowing a run to what a diff could have changed', () => {
   it('resolves an unnarrowed request without inventing either ref', async () => {
     const narrowing = await narrowingFor({}, []);
@@ -293,22 +296,24 @@ describe('narrowing a run to what a diff could have changed', () => {
     it.each([
       // No probe sits in a stylesheet, so a journal read without the graph would rule out both subjects.
       ['a file the journal records nothing about', 'src/button.css', { entered: [], unread: ['src/button.css'] }],
-      // An import the diff adds loads something, and without the graph the file is charged whole.
-      ['what a file charged whole loads', 'src/Button.tsx', { entered: ['fixture:a', 'fixture:b'], unread: [], readings: [{ file: 'src/Button.tsx', verdict: 'load' as const, names: [] }] }],
-    ])('asks the graph about %s, with no graph configured', async (_, file, alone) => {
+      ['an import no reading could follow', 'src/Button.tsx', FOR_AN_IMPORT],
+      ['an import, and keeps the wider answer when the graph is refused', 'src/Button.tsx', FOR_AN_IMPORT, 'refused'],
+      ['an import, and keeps the wider answer when the graph is an older commit\'s', 'src/Button.tsx', FOR_AN_IMPORT, 'older'],
+      ['nothing when the file itself loads differently', 'src/Button.tsx', { ...FOR_AN_IMPORT, readings: [{ file: 'src/Button.tsx', verdict: 'load' as const, names: [] }] }, 'unasked'],
+    ])('asks the graph about %s, with no graph configured', async (_, file, alone, graph = 'read') => {
       const asked: boolean[] = [];
       const { report } = await runWith(CONFIG, BOTH, stored(['Button']), {
         since: { ref: 'origin/main', changed: [file], diff: `--- a/${file}\n+++ b/${file}\n@@ -1,1 +1,1 @@` },
         scanSource: async () => SOURCE,
-        scanRelations: async () => relationsOfFiles([]),
+        scanRelations: async () => (graph === 'refused' ? Promise.reject(new Error('no source index')) : relationsOfFiles([])),
         readJourney: async (_diff, relations) => {
           asked.push(relations !== undefined);
-          return { whole: ['fixture:a', 'fixture:b'], stale: [], because: [], ...(relations === undefined ? alone : { entered: ['fixture:a'], unread: [] }) };
+          const followed = { entered: ['fixture:a'], unread: [], ...(graph === 'older' && { refused: 'older' }) };
+          return { whole: ['fixture:a', 'fixture:b'], stale: [], because: [], ...(relations ? followed : alone) };
         },
       });
-
-      expect(asked).toEqual([false, true]);
-      expect(report.observations.map((entry) => entry.subject)).toEqual(['fixture:a']);
+      const subjects = report.observations.map((entry) => entry.subject);
+      expect([asked, subjects]).toEqual([['read', 'older'].includes(graph) ? [false, true] : [false], graph === 'read' ? ['fixture:a'] : ['fixture:a', 'fixture:b']]);
     });
 
     it('observes the subjects that entered an importer of a package the lockfile bumped', async () => {

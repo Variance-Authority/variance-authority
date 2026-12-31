@@ -263,7 +263,8 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * What one change to a module does when the module loads, read from both
    * texts: `none`, `bodies`, `values` with the bindings whose values moved, or
    * `load`. `null` when either text does not parse. A file declared to do
-   * something as it loads that the change starts or stops loading, as `graph` has it, makes it `load`; without `graph` only `file`'s own package is asked, and without `root` none.
+   * something as it loads that the change starts or stops loading, as `graph` has it, makes it `load`, and so does
+   * an import it adds or drops when no `graph` holds `file`. Without `root` no package is asked.
    */
   moduleVerdict?(file: string, before: string, after: string, root: string | undefined, graph: NativeModuleGraph | undefined): NativeModuleVerdict | null;
   /**

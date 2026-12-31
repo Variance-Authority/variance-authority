@@ -17,7 +17,7 @@ import { declaredTsconfig } from '../typescript.js';
  * addon's (`module_settled.rs`); this hands it the graph. `null` when either
  * text does not parse, `undefined` without the addon.
  *
- * Without `relations`, or without the `root` a source is resolved from, a
+ * Without `relations` that hold the file, or the `root` a source is resolved from, a
  * change that binds or drops an import is `load`. Without a `root` no package
  * is asked what it declares.
  */
@@ -29,6 +29,7 @@ export function settledVerdict(
   after: string,
 ): NativeModuleVerdict | null | undefined {
   const graph = root === undefined || relations === undefined ? undefined : {
+    holds: (from: string) => idOf(relations, 'file', from) !== undefined,
     lands: (from: string, sources: string[]) => [...(resolvedImports(root, relations, from, sources) ?? [])],
     imports: (files: string[]) => files.flatMap((from) => importsOf(relations, from)),
   };

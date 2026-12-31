@@ -17,6 +17,9 @@ struct Held<'a> {
 
 impl Graph for Held<'_> {
     type Error = Infallible;
+    fn holds(&self, file: &str) -> Result<bool, Infallible> {
+        Ok(self.tree.holds(file))
+    }
     fn lands(&self, file: &str, sources: Vec<String>) -> Result<Vec<String>, Infallible> {
         Ok(self.tree.lands(self.root, file, sources, self.tsconfig.clone()))
     }

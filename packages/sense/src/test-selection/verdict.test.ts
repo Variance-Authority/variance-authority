@@ -10,10 +10,10 @@ import { settledVerdict } from './effects.js';
  * must not be read below: an edit that changes what runs is never `none`, one
  * that changes what the module does as it loads is `load`.
  *
- * The graph is empty, so what a new import loads is looked up and declares nothing.
+ * The graph holds the file alone, so what a new import loads is looked up and declares nothing.
  */
 
-const NOTHING_DECLARED = relationsOfFiles([]);
+const NOTHING_DECLARED = relationsOfFiles([{ file: 'src/store.ts', edges: [] }]);
 const verdictOf = (before: string, after: string) => settledVerdict('/nowhere', NOTHING_DECLARED, 'src/store.ts', before, after);
 
 describe.runIf(nativeAvailable())('a module verdict', () => {

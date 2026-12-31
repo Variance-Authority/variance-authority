@@ -116,7 +116,8 @@ export interface RunDeps {
    * probes in — see [`journey.ts`](./journey.ts).
    * Handed the file graph when the run scanned one, or when a reading without
    * it left a path under `source.dirs` unread, so a changed file the journal
-   * never recorded is answered by the files that import it. A bumped package
+   * never recorded is answered by the files that import it, or could not follow
+   * an import the diff adds or drops. A bumped package
    * arrives in `diff` as the files that import it, changed whole, and only the
    * graph can say which those are, so a reading asked about one is always
    * handed a graph. `probes` is the note a record cut under probes this build

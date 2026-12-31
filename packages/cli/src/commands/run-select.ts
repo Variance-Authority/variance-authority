@@ -353,14 +353,13 @@ function beyondTheJournal(install: InstallDiff | undefined, answer: Affected): b
  * not place that same file, so a journal read without the graph would rule out
  * every subject that renders it. The structural ground takes the graph only when
  * `source.relations` asks; this ground scans for one itself, when a first reading
- * left a path under `source.dirs` unread (a README outside them is in no graph the
- * scan could build), or charged a file whole that an import it adds may explain.
+ * left a path under `source.dirs` unread (the scan holds none outside them), or charged
+ * a file whole for an import it could not follow, which stands if no current graph is had.
  *
  * A bumped package is read as the files that import it, changed whole, and only
  * the graph can say which files those are, so a reading that carries one is
- * handed a graph from the start. With no scanner to build one the
- * journal is not consulted at all: it would hear nothing of the bump, and the
- * structural ground has already said it could not place it.
+ * handed a graph from the start. With no scanner to build one the journal is not consulted
+ * at all: it would hear nothing of the bump, which the structural ground could not place.
  */
 async function journalOf(
   deps: RunDeps,
@@ -383,8 +382,10 @@ async function journalOf(
   if (deps.scanRelations === undefined) return needsGraph ? undefined : read();
   if (needsGraph) return read(await deps.scanRelations(dirs));
   const first = await read();
-  const whole = first?.readings?.some((one) => one.verdict === 'load' && !one.effects?.length) ?? false;
-  return whole || first?.unread.some((path) => within(path, dirs)) ? read(await deps.scanRelations(dirs)) : first;
+  if (first?.unread.some((path) => within(path, dirs))) return read(await deps.scanRelations(dirs));
+  if (!first?.readings?.some((one) => one.verdict !== undefined && one.unfollowed)) return first;
+  const followed = await deps.scanRelations(dirs).then(read, () => first);
+  return followed?.refused === undefined ? followed : first;
 }
 
 /**

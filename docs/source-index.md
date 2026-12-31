@@ -337,8 +337,9 @@ restore.
 `variance run --since <ref>` with `source.relations` on skip work on what the
 index says, so each first brings it up to the checkout. With `source.relations`
 off, `run` updates the index only when it has to read it: a package moved, the
-record holds nothing about a changed file, or a change may alter what a file
-does as it loads, as an added import does.
+record holds nothing about a changed file, or a change adds or removes an
+import. For an import, a run with no current index observes every subject that
+loaded the file.
 
 An index that cannot be updated may lack the import a change arrives through.
 Both commands print the reason:

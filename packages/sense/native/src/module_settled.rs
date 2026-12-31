@@ -31,7 +31,8 @@ pub struct ModuleVerdict {
     pub exports: Vec<String>,
     /// Exports the new text no longer has.
     pub gone: Vec<String>,
-    /// Sources an import or a re-export names something of on one side only.
+    /// Sources an import or a re-export names something of on one side only. With
+    /// `load`, the ones no graph holding the file could follow, and the reason for it.
     pub imported: Vec<String>,
     /// Exports an importer sees behave differently, bodies included; nothing
     /// when every export may.
@@ -52,6 +53,8 @@ impl ModuleVerdict {
 /// where they are outside the checkout.
 pub(crate) trait Graph {
     type Error;
+    /// Whether `file` is in the graph: only then can it say what a new import of it loads.
+    fn holds(&self, file: &str) -> Result<bool, Self::Error>;
     /// Where each source `file` names lands, an empty string where it lands nowhere.
     fn lands(&self, file: &str, sources: Vec<String>) -> Result<Vec<String>, Self::Error>;
     /// What `files` load by their own imports, nothing for a file the graph does not hold.
@@ -61,12 +64,16 @@ pub(crate) trait Graph {
 /// [`Graph`] as JavaScript holds it.
 #[napi(object, object_to_js = false)]
 pub struct ModuleGraph<'a> {
+    pub holds: Function<'a, String, bool>,
     pub lands: Function<'a, napi::bindgen_prelude::FnArgs<(String, Vec<String>)>, Vec<String>>,
     pub imports: Function<'a, Vec<String>, Vec<String>>,
 }
 
 impl Graph for ModuleGraph<'_> {
     type Error = napi::Error;
+    fn holds(&self, file: &str) -> napi::Result<bool> {
+        self.holds.call(file.to_owned())
+    }
     fn lands(&self, file: &str, sources: Vec<String>) -> napi::Result<Vec<String>> {
         self.lands.call((file.to_owned(), sources).into())
     }
@@ -90,22 +97,30 @@ pub fn module_verdict(
 
 /// The verdict on `file`'s change. A file declared to do something as it loads
 /// that the change starts or stops loading makes it a load, which every
-/// importer sees. Without a `graph` nobody can say what an import the change
-/// starts or stops binding loads, so one is a load too, whoever asks. Without a
-/// `root` there is no package to ask what it declares.
+/// importer sees. Without a `graph` that holds `file` nobody can say what an
+/// import the change starts or stops binding loads, so one is a load too, whoever
+/// asks. Without a `root` there is no package to ask what it declares.
 pub(crate) fn settled<G: Graph>(root: Option<&str>, graph: Option<&G>, file: &str, before: &str, after: &str) -> Result<Option<ModuleVerdict>, G::Error> {
     let Some(verdict) = classified(file, before, after) else { return Ok(None) };
     if !matches!(verdict.kind.as_str(), "values" | "bodies") {
         return Ok(Some(verdict));
     }
-    let loaded = match graph {
-        _ if verdict.imported.is_empty() => Vec::new(),
-        Some(graph) => newly_loaded(graph, file, &verdict.imported)?,
-        None => return Ok(Some(ModuleVerdict::load())),
-    };
-    let Some(root) = root else { return Ok(Some(verdict)) };
-    let effects = declared_effects(root.to_owned(), [vec![file.to_owned()], loaded].concat());
-    Ok(Some(if effects.is_empty() { verdict } else { ModuleVerdict { effects, ..ModuleVerdict::load() } }))
+    let mut asked = vec![file.to_owned()];
+    let mut unfollowed = !verdict.imported.is_empty();
+    if let (Some(graph), true) = (graph, unfollowed) {
+        if graph.holds(file)? {
+            asked.extend(newly_loaded(graph, file, &verdict.imported)?);
+            unfollowed = false;
+        }
+    }
+    let effects = root.map_or_else(Vec::new, |root| declared_effects(root.to_owned(), asked));
+    Ok(Some(if !effects.is_empty() {
+        ModuleVerdict { effects, ..ModuleVerdict::load() }
+    } else if unfollowed {
+        ModuleVerdict { imported: verdict.imported, ..ModuleVerdict::load() }
+    } else {
+        verdict
+    }))
 }
 
 /// What the sources in `imported` load that `file`'s other imports do not.

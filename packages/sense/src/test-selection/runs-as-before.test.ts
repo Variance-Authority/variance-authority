@@ -181,12 +181,13 @@ describe.runIf(nativeAvailable())('what each changed file moves for its importer
     }
   });
 
-  it('charges a file whole, on a walk and on a landing alike, when it binds a new import and no graph says what that loads', () => {
+  it('charges a file whole, on a walk and on a landing alike, when it binds a new import and no graph holds it to say what that loads', () => {
     const { root, commit } = checkout({ 'src/index.ts': PRICE, 'src/button.ts': 'export const button = 1;\n' });
     try {
       const after = `import { button } from './button.js';\n${PRICE}const inner = () => button;\n`;
       write(root, { 'src/index.ts': after });
       expect(runsAsBefore(root, commit, ['src/index.ts'])).toEqual({ moved: new Map() });
+      expect(runsAsBefore(root, commit, ['src/index.ts'], { root, relations: alone('src/button.ts') })).toEqual({ moved: new Map() });
       expect(readEdit(root, 'src/index.ts', PRICE, after)).toBe('load');
     } finally {
       rmSync(root, { recursive: true, force: true });
