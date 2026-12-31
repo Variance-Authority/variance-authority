@@ -324,11 +324,9 @@ it runs.
 These commands read what `variance index` published, and do not scan:
 
 ```bash
-variance reach --since <ref>
-variance covering --since <ref>
-variance ask symbol --name <name>
-# With `source: { dirs: ["src"], relations: true }` in variance.config.json.
-variance run --against <ref>
+variance reach --since origin/main
+variance covering --since origin/main
+variance ask symbol --name Price
 ```
 
 Each one reads the index as it was last published. Run `variance index` after
@@ -351,6 +349,11 @@ Both commands print the reason:
   neither the record nor the index holds selects no test file, and is named.
 - A leg runs every selected test file, since a hop is an import the checkout
   holds now.
+
+`variance run --against <ref>` without `--since` needs only `source.dirs`, and
+brings the index up to the checkout first whatever `source.relations` says. When
+the index cannot be updated, the report names no component as reached, and gives
+the reason instead.
 
 When a reader finds no index, or one it can read only up to a bad segment, the
 answer depends on where it runs. In CI it exits with an error that names

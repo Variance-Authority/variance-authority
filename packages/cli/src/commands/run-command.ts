@@ -12,6 +12,7 @@ import { renderCacheLine, sweepRenders } from './renders.js';
 import { formatReport } from './report.js';
 import { requireSecondReading } from './again.js';
 import { run } from './run.js';
+import { readsGraph } from './run-select.js';
 import { affectedProjects } from './changes.js';
 import { collectorPath, loadCollector } from './collector.js';
 import { planFor } from './plan.js';
@@ -41,11 +42,11 @@ export async function runCommand(
     parsed.profile === undefined ? config : { ...config, profile: parsed.profile };
   requireSecondReading(effective, parsed.flakes);
   const plan = await planFor(effective);
-  // A run narrowed by the graph reads one of this checkout, and one that reads no graph leaves the index alone.
+  // A graph is read of this checkout, and a run that reads none leaves the index alone.
   let refused: Promise<string | undefined> | undefined;
   const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
   const scanRelations = async (dirs: readonly string[]) => {
-    if (parsed.since !== undefined) await upToCheckout();
+    await upToCheckout();
     const changed = [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])];
     return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed);
   };
@@ -61,7 +62,8 @@ export async function runCommand(
   // the test.
   const history = await historyFor(effective);
 
-  const stale = parsed.since !== undefined && effective.source?.relations === true ? await upToCheckout() : undefined;
+  const relations = readsGraph(effective.source, parsed);
+  const stale = relations ? await upToCheckout() : undefined;
 
   // One fetch for both verbs when they name the same ref, and `--since`
   // implies `--against` wherever a graph is configured: the walk has already
@@ -71,15 +73,18 @@ export async function runCommand(
     {
       ...(parsed.since !== undefined ? { since: parsed.since } : {}),
       ...(parsed.against !== undefined ? { against: parsed.against } : {}),
-      relations: effective.source?.relations === true,
+      relations,
       ...(parsed.suite !== undefined ? { suite: parsed.suite } : {}),
     },
     effective.source?.dirs ?? [],
   );
-  // An older graph may lack the import a change arrives through, so nothing is ruled out on it.
-  const narrowing = stale === undefined || resolved.since === undefined
-    ? resolved
-    : { ...resolved, since: { ...resolved.since, install: { whole: stale } } };
+  // An older graph may lack the import a change arrives through, so nothing is ruled out or explained on it.
+  const older = stale === undefined ? {} : { install: { whole: stale } };
+  const narrowing = {
+    ...resolved,
+    ...(resolved.since === undefined ? {} : { since: { ...resolved.since, ...older } }),
+    ...(resolved.against === undefined ? {} : { against: { ...resolved.against, ...older } }),
+  };
 
   const laid = await layAccepted(effective, hostRunOf(process.env));
 

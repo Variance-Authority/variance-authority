@@ -688,7 +688,7 @@
         "relations": {
           "type": "boolean",
           "default": false,
-          "description": "Read what imports what, and select by that instead of by declaration alone. Off by default because it costs a parse of the source tree, and because a repository the scan cannot read widens rather than narrows."
+          "description": "Read what imports what, and have `variance run --since` select by that instead of by declaration alone. `variance run --against` without `--since` reads it whatever this says. Off by default because it costs a parse of the source tree, and because a repository the scan cannot read widens rather than narrows."
         },
         "unrendered": {
           "default": "narrow",

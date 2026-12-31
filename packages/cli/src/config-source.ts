@@ -16,7 +16,8 @@ export interface SourceConfig {
   readonly dirs: readonly string[];
 
   /**
-   * Read what imports what, and select by that instead of by declaration alone.
+   * Read what imports what, and have `--since` select by that instead of by
+   * declaration alone. `--against` without `--since` reads it whatever this says.
    *
    * The rule this replaces is the expensive one: without a graph, a changed file
    * that declares no component could have moved anything, so it moves everything
