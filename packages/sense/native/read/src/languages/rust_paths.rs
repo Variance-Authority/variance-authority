@@ -165,9 +165,13 @@ fn entered(node: Node, source: &str, scope: &Scope, found: &mut Vec<Named>) -> b
             true
         }
         // A macro's arguments are tokens, and a path among them is one too.
+        // Most hold no `::`, and nothing under one that holds none is a path.
         "token_tree" | "token_repetition" => {
-            tokens(node, source, scope, found);
-            true
+            let paths = text_of(node, source).contains("::");
+            if paths {
+                tokens(node, source, scope, found);
+            }
+            paths
         }
         _ => true,
     }
