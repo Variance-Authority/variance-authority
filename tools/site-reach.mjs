@@ -61,6 +61,8 @@ import picomatch from 'picomatch';
 const MACHINERY = [
   '.github/workflows/variance.yml',
   '.github/actions/build/**',
+  '.github/actions/hand-on-native/**',
+  '.github/actions/native/**',
   '.github/actions/variance/**',
   '.changeset/config.json',
   'variance.config.json',

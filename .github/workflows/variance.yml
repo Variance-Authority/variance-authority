@@ -199,22 +199,13 @@ jobs:
         with:
           node-version: 24
 
-      - uses: ./.github/actions/build
+      - uses: ./.github/actions/native
         id: build
-        with:
-          native-only: 'true'
 
       - name: hand the native scanner on
-        uses: actions/upload-artifact@v7
+        uses: ./.github/actions/hand-on-native
         with:
-          name: ${{ steps.build.outputs.native-artifact }}
-          path: |
-            packages/sense/npm/*/scan.node
-            packages/sense/npm/*/scan.node.tree
-            packages/sense/npm/*/variance.exe
-            packages/sense/npm/*/variance.exe.tree
-          if-no-files-found: error
-          retention-days: 30
+          artifact: ${{ steps.build.outputs.native-artifact }}
 
   variance:
     needs: native

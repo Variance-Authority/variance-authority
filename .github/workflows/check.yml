@@ -392,16 +392,9 @@ jobs:
       # Uploaded before the merge below replaces it: a later run of this pull
       # request and its merge group build this crate, not the merge's.
       - name: hand the native scanner on
-        uses: actions/upload-artifact@v7
+        uses: ./.github/actions/hand-on-native
         with:
-          name: ${{ steps.initial.outputs.native-artifact }}
-          path: |
-            packages/sense/npm/*/scan.node
-            packages/sense/npm/*/scan.node.tree
-            packages/sense/npm/*/variance.exe
-            packages/sense/npm/*/variance.exe.tree
-          if-no-files-found: error
-          retention-days: 30
+          artifact: ${{ steps.initial.outputs.native-artifact }}
 
       # What the line answers, read once and written where the jobs below are
       # handed it: the record, or the line's answer that it gave none. A miss is
@@ -527,6 +520,7 @@ jobs:
       # action names the artifact, since the jobs below download it with that
       # action; one that gives no name predates the naming and downloads
       # `variance-native`.
+      # Written out, not `hand-on-native`: the merge may predate that action.
       - name: hand the merge's native scanner on
         if: steps.merge.outputs.merged == 'true' && steps.scanner.outputs.native-artifact != steps.initial.outputs.native-artifact
         uses: actions/upload-artifact@v7
@@ -1026,6 +1020,8 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.record.outputs.handed == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
+      # To take the native scanner an earlier run compiled.
+      actions: read
       contents: write
 
     steps:
@@ -1272,16 +1268,9 @@ jobs:
           retention-days: 30
 
       - name: hand the native scanner on
-        uses: actions/upload-artifact@v7
+        uses: ./.github/actions/hand-on-native
         with:
-          name: ${{ steps.build.outputs.native-artifact }}
-          path: |
-            packages/sense/npm/*/scan.node
-            packages/sense/npm/*/scan.node.tree
-            packages/sense/npm/*/variance.exe
-            packages/sense/npm/*/variance.exe.tree
-          if-no-files-found: error
-          retention-days: 30
+          artifact: ${{ steps.build.outputs.native-artifact }}
 
   queue:
     # A merge group's gate, and the only harness a group runs: lint and the
