@@ -5,7 +5,7 @@
 \* If wrong: a test is skipped, or a change approved, on something no run ever showed.
 \* Leaves out: what the evidence is and who acts on it. Each model says that for its own
 \*   step, by defining the six variables below in its own terms.
-\* Held by: no code of its own. `tools/tla-plan.mjs` checks each passing plan against it,
+\* Held by: no code of its own. The test beside each plan checks its passing models against it,
 \*   and each plan's replay holds the code. The plans, by delivery step, are listed in
 \*   `.agents/references/variance-pyramid.md`.
 \* readings: what the evidence shows. claims: what the answer says. requested: what was

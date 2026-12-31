@@ -1,5 +1,11 @@
 {
   "model": "tools/tla-test-plans/evidence/QueueChain.tla",
+  "instances": [
+    "tools/tla-test-plans/evidence/QueueCarry.tla",
+    "tools/tla-test-plans/evidence/QueueHandoff.tla",
+    "tools/tla-test-plans/evidence/QueueReuse.tla",
+    "tools/tla-test-plans/evidence/ShardFold.tla"
+  ],
   "replays": [
     "packages/cli/src/commands/queue-chain.tla.integration.test.ts"
   ],
