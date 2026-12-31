@@ -265,9 +265,9 @@ command paints as `linux/arm64`, while a CI runner may be `linux/x64`. Text can
 be drawn differently there too. If the check still reports different identities,
 run the update on a machine with the same processor architecture as CI.
 
-Then commit both files and push. They are in the same pull request as the code that changed them,
-so approving the pull request approves the baseline. When the platforms match,
-the next run of the check returns `unchanged`.
+Then commit both files and push. They are in the same pull request as the code
+that changed them, so approving the pull request approves the baseline. When the
+platforms match, the next run of the check returns `unchanged`.
 
 If your routes or Storybook stories are compared by `variance run`, a reviewer
 can accept from the comment instead. [Who accepts a
