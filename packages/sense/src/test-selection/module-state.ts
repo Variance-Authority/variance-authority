@@ -36,6 +36,7 @@ export interface StateBinding {
   readonly writes: readonly StateWrite[];
 }
 
+/** The answer of {@link moduleState}: what it found, and what it could not read. */
 export interface ModuleState {
   /** By file, then by line. */
   readonly bindings: readonly StateBinding[];

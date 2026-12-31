@@ -70,12 +70,15 @@ beforeAll(async () => {
         { ordinal: 0, kind: 'module', digest: digestString('module'), name: '', path: 'module', startLine: 1, endLine: 20, source: true, testFiles: ['src/a.test.ts'], loadedBy: ['src/a.test.ts'] },
         ...functions.map((one, at) => ({ ordinal: at + 1, kind: 'function' as const, digest: digestString(one.name), path: 'entry', source: true, testFiles: ['src/a.test.ts'], loadedBy: [], ...one })),
       ],
+    }, {
+      file: 'src/page.vue', sourceDigest: digestString('page'), instrumented: true,
+      blocks: [{ ordinal: 0, kind: 'module', digest: digestString('page'), name: '', path: 'module', startLine: 1, endLine: 1, source: true, testFiles: ['src/a.test.ts'], loadedBy: ['src/a.test.ts'] }],
     }],
   }, {
     index: encodeExecutionIndex({
       tests: [{ id: 'a', file: 'src/a.test.ts', name: 'one', stopped: false }],
       // `reset` is in the text and not in the record.
-      modules: [{ file: 'src/cart.ts', blocks: functions.map((one) => ({ kind: 'function', path: 'entry', source: true, crossings: [{ test: 0, distance: 1 }], ...one })) }],
+      modules: [{ file: 'src/cart.ts', blocks: functions.map((one) => ({ kind: 'function', path: 'entry', source: true, crossings: [{ test: 0, distance: 1 }], ...one })) }, { file: 'src/page.vue', blocks: [] }],
     }),
   });
 });
@@ -99,7 +102,7 @@ describe('coverage --module-state', () => {
           { file: 'src/cart.ts', name: 'prices', line: 4, writes: [{ line: 8, kind: 'method', method: 'set' }] },
           { file: 'src/cart.ts', name: 'last', line: 5, writes: [{ line: 10, kind: 'member' }] },
         ],
-        unread: [],
+        unread: [{ file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' }],
       },
     });
   });
@@ -139,6 +142,18 @@ describe('the module-state list', () => {
     expect(moduleStateLines(state).filter((line) => line.endsWith('assigned 5 and 2 more'))).toHaveLength(20);
     expect(moduleStateLines(state)).toContain('  3 more: `--format json`');
     expect(moduleStateMarkdown(state)).toContain('3 more: `--format json`');
+  });
+
+  it('is a closed table in markdown, with what was not read under it', () => {
+    const unread = ['b', 'c', 'd', 'e'].map((name) => ({ file: `src/${name}.ts`, why: 'it does not parse' }));
+
+    expect(moduleStateMarkdown({ bindings: [binding(3)], unread })).toEqual([
+      '', '<details><summary>Module state that functions write</summary>', '',
+      '**module state that functions write**: 1 in 1 file', '', '| At | Name | Writes |', '|---|---|---|',
+      '| `src/a.ts:3` | `cache` | assigned 1 |', '', UNSEEN, '',
+      'not read, so what they write is not known: src/b.ts (it does not parse), src/c.ts (it does not parse), src/d.ts (it does not parse) and 1 more: `--format json`',
+      '', '</details>',
+    ]);
   });
 
   it('says what it cannot see when it found nothing, and names what it could not read', () => {
