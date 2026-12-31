@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/vue",
-  "version": "0.42.0",
+  "version": "0.43.0",
   "description": "Read Vue 3 provenance from rendered DOM nodes: the components that enclose and wrote each one, teleported content and pending Suspense, without importing the app’s Vue.",
   "keywords": [
     "variance-authority",
