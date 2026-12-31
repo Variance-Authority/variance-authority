@@ -172,6 +172,8 @@ describe('variance select over the paths a Rust test names a crate by', () => {
   });
 
   const SUM = 'pub fn add(x: i32) -> i32 {\n    x + 1\n}\n';
+  /** The function `add` a macro call makes, which the index does not show. */
+  const MADE = `macro_rules! made {\n    ($name:ident) => {\n        ${SUM.replace('add', '$name').trimEnd()}\n    };\n}\nmade!(add);\n`;
   const HELPER = 'pub fn helper() {}\n';
 
   it.each([['super::*'], ['crate::*']])('keeps the tests that take a name from a module with `mod add` and `pub use %s`, whose parent has it from another file', async (star) => {
@@ -258,7 +260,7 @@ describe('variance select over the paths a Rust test names a crate by', () => {
       'src/add.rs': HELPER,
       'src/hub.rs': 'mod add;\npub use crate::front::add;\n',
       'src/hub/add.rs': HELPER,
-      'src/front.rs': `mod add;\nmacro_rules! made {\n    ($name:ident) => {\n        ${SUM.replace('add', '$name').trimEnd()}\n    };\n}\nmade!(add);\n`,
+      'src/front.rs': `mod add;\n${MADE}`,
       'src/front/add.rs': HELPER,
       'tests/direct.rs': testing('let got = tiny::hub::add(1);\n    assert_eq!(got, 2);'),
       'tests/star.rs': testing('let got = tiny::add(1);\n    assert_eq!(got, 2);'),
@@ -267,13 +269,57 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(await leftOutAfter(files, 'src/hub.rs')).toEqual(['tests/b.rs']);
   });
 
+  it('keeps the tests that take a function a star brings through a re-exported module, beside a module of its name', async () => {
+    const files = {
+      ...CRATE,
+      'src/lib.rs': 'mod add;\npub mod b;\nmod inner;\npub use inner::api::*;\n',
+      'src/add.rs': HELPER,
+      'src/inner.rs': 'mod deep;\npub use deep::api;\n',
+      'src/inner/deep.rs': 'pub mod api;\n',
+      'src/inner/deep/api.rs': SUM,
+      'tests/called.rs': testing('let got = tiny::add(1);\n    assert_eq!(got, 2);'),
+      'tests/imported.rs': testing('let got = add(1);\n    assert_eq!(got, 2);', 'use tiny::add;\n\n'),
+    };
+
+    expect(await leftOutAfter(files, 'src/inner/deep/api.rs')).toEqual(['tests/b.rs']);
+  });
+
+  it.each(['use tiny::add;', 'use tiny::add::*;'])('keeps a test that has `%s` and calls a function of that name, which the index does not show', async (use) => {
+    const left = await leftOutAfter({
+      ...CRATE,
+      'src/lib.rs': `pub mod add;\npub mod b;\n${MADE}`,
+      'src/add.rs': HELPER,
+      'tests/both.rs': testing('let got = tiny::add(1);\n    assert_eq!(got, 2);', `${use}\n\n`),
+    }, 'src/lib.rs');
+
+    expect(left).toEqual(['tests/b.rs']);
+  });
+
+  it.each([
+    ['a macro call makes in a module a `pub use` takes whole', 'tiny::add', 'mod add;\npub mod b;\nmod sum;\npub use sum::*;\n', 'src/sum.rs'],
+    ['a macro call makes in the root', 'tiny::add', `mod add;\npub mod b;\n${MADE}`, 'src/lib.rs'],
+    ['an inline module passes on', 'tiny::add', `mod add;\npub mod b;\nmod inner {\n    ${SUM.replaceAll('\n', '\n    ').trimEnd()}\n}\npub use inner::*;\n`, 'src/lib.rs'],
+    ['an inline module declares beside a module of its own', 'tiny::api::add', `pub mod b;\npub mod api {\n    mod add;\n    ${SUM.replaceAll('\n', '\n    ').trimEnd()}\n}\n`, 'src/lib.rs'],
+  ])('keeps a test that calls a function %s, which the index does not show', async (_, path, root, changed) => {
+    const files = {
+      ...CRATE,
+      'src/lib.rs': root,
+      'src/add.rs': HELPER,
+      'src/api/add.rs': HELPER,
+      'src/sum.rs': MADE,
+      'tests/called.rs': testing(`let got = ${path}(1);\n    assert_eq!(got, 2);`),
+    };
+
+    expect(await leftOutAfter(files, changed)).toEqual(['tests/b.rs']);
+  });
+
   it('keeps the tests that take a function a macro call makes, which a `pub use` names beside a module of its name', async () => {
     const files = {
       ...CRATE,
       ...ADDS,
       'src/lib.rs': 'mod add;\npub mod b;\nmod sum;\npub use sum::add;\n',
       'src/add.rs': HELPER,
-      'src/sum.rs': `macro_rules! made {\n    ($name:ident) => {\n        ${SUM.replace('add', '$name').trimEnd()}\n    };\n}\nmade!(add);\n`,
+      'src/sum.rs': MADE,
     };
 
     expect(await leftOutAfter(files, 'src/sum.rs')).toEqual(['tests/b.rs']);

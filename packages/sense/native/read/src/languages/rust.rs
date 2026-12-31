@@ -6,7 +6,7 @@
 //! can be a hole, a `use` path names an item whose module prefix is a fact about
 //! the disk, so every `use` is guessed and a written `mod` beats it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use tree_sitter::{Node, Range, Tree};
 
@@ -21,6 +21,8 @@ struct Gathering {
     requests: Vec<Request>,
     exports: Vec<Export>,
     at: HashMap<String, usize>,
+    /// The paths called whole that a `use` also names, by path.
+    called: BTreeMap<String, Request>,
     broken: bool,
 }
 
@@ -30,10 +32,12 @@ pub fn read(source: &str, tree: &Tree) -> Read {
         requests: Vec::new(),
         exports: Vec::new(),
         at: HashMap::new(),
+        called: BTreeMap::new(),
         broken: false,
     };
 
     block(root, source, &[], &mut held);
+    held.requests.extend(std::mem::take(&mut held.called).into_values());
 
     Read {
         requests: held.requests,
@@ -379,13 +383,13 @@ fn want(held: &mut Gathering, request: Request) {
     // a `crate::graph::reach()` also passes through, and that path whole beats
     // what a longer one passes through.
     let least = |request: &Request| (request.guessed, request.item, request.prefix);
-    // Only a path that is nowhere whole takes no function: `tiny::add(1)` beside
-    // `use tiny::add::*` still calls the `add` next to the module.
-    let prefix = held.requests[index].prefix && request.prefix;
-    if least(&held.requests[index]) > least(&request) {
-        held.requests[index] = request;
+    let kept = &mut held.requests[index];
+    let other = if least(kept) > least(&request) { std::mem::replace(kept, request) } else { request };
+    // `use tiny::add` may take the module and `tiny::add(1)` takes the function
+    // beside it, so the call is asked for too.
+    if other.item && !other.prefix && !kept.item {
+        held.called.entry(other.value.clone()).or_insert(other);
     }
-    held.requests[index].prefix = prefix;
 }
 
 /// Item kinds whose `name` field is a name this crate can publish.

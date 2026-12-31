@@ -24,8 +24,11 @@ struct Passed {
     /// The name each line gives, and where it names a module, that module's
     /// holder and its name there.
     named: Vec<(String, Option<(Place, String)>)>,
-    /// The module of each `pub use a::*`; `None` for one not read here.
-    stars: Vec<Option<Place>>,
+    /// The module of each `pub use a::*` the tree holds.
+    stars: Vec<Place>,
+    /// Whether a star goes on past the tree's modules, through a module another
+    /// `pub use` brings: what it takes is in the checkout and not followed.
+    beyond: bool,
 }
 
 /// The module tree, and what each file of it re-exports.
@@ -45,7 +48,12 @@ impl Reexports {
             for (exported, from) in &items.passed {
                 let walked = walk(world, &modules, file, from);
                 match exported {
-                    None => passed.stars.push(walked.filter(|walk| walk.left == 0).map(|walk| walk.place)),
+                    None => match walked {
+                        Some(Walk { place, left: 0, .. }) => passed.stars.push(place),
+                        // An enum's variants are no module's items.
+                        Some(Walk { place, left, .. }) => passed.beyond |= !from.rsplit("::").nth(left - 1).is_some_and(|name| declared(&modules, &place, name)),
+                        None => {}
+                    },
                     Some(name) => passed.named.push((name.clone(), walked.and_then(module_of))),
                 }
             }
@@ -62,7 +70,7 @@ impl Reexports {
 
     /// Whether the module at `at` declares an item `name` itself.
     pub(crate) fn declares_item(&self, at: &Place, name: &str) -> bool {
-        at.inline.is_empty() && self.modules.items.get(&at.file).is_some_and(|items| items.declared.contains(name))
+        declared(&self.modules, at, name)
     }
 
     /// Whether the module at `at` has an item `name`, or may have one: what an
@@ -73,6 +81,10 @@ impl Reexports {
             || self.passed.contains_key(&at.file)
             || self.modules.items.get(&at.file).is_none_or(|items| items.declared.contains(name))
     }
+}
+
+fn declared(modules: &Index, at: &Place, name: &str) -> bool {
+    at.inline.is_empty() && modules.items.get(&at.file).is_some_and(|items| items.declared.contains(name))
 }
 
 /// The module holding the last name of a path that ends in a module, and that
@@ -97,14 +109,16 @@ impl Modules for Reexports {
         let none = Passes { named: None, stars: Vec::new() };
         let Some(passed) = self.passed.get(&at.file).filter(|_| at.inline.is_empty()) else { return Exports::Passes(none) };
         let mut named = passed.named.iter().filter(|(exported, _)| exported == name).map(|(_, to)| to);
-        let stars: Vec<_> = passed.stars.iter().flatten().cloned().map(Some).collect();
+        let stars: Vec<_> = passed.stars.iter().cloned().map(Some).collect();
         // Beside a module `name` a line that gives the name brings an item,
         // wherever it leads: it cannot bring a second module of that name.
         // Elsewhere one that names a module is followed to what stands beside it.
         // One that names no module brings an item, read or not. Two lines, or
         // one and a star, may bring a module and an item both, and Rust passes
-        // `default` on as any other name: more than the walk weighs.
+        // `default` on as any other name: more than the walk weighs. So is a
+        // star that goes beyond the tree's modules.
         match (named.next(), named.next()) {
+            _ if passed.beyond => Exports::Own(Bound::Declared(())),
             (None, _) if stars.is_empty() || name != "default" => Exports::Passes(Passes { named: None, stars }),
             (Some(Some(to)), None) if stars.is_empty() && !self.modules.declares_module(&at.file, name) => Exports::Passes(Passes { named: Some(Some(to.clone())), stars }),
             _ => Exports::Own(Bound::Declared(())),

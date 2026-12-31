@@ -133,6 +133,15 @@ describe('what a Rust file asks for', () => {
     ]);
   });
 
+  it('asks for a path a `use` names and code calls once as each, in either order', () => {
+    const asked = (source: string) => readRust(source).requests.map(({ value, item }) => [value, item ?? false]);
+    const both = [['crate::a', false], ['crate::a', true]];
+
+    expect(asked('use crate::a;\nfn f() {\n    crate::a();\n    crate::a();\n}\n')).toEqual(both);
+    expect(asked('fn f() {\n    crate::a();\n}\nuse crate::a::*;\n')).toEqual(both);
+    expect(asked('use crate::a;\nfn f() {\n    crate::a::b();\n}\n')).toEqual([['crate::a', false], ['crate::a::b', true]]);
+  });
+
   it('publishes an item another file of its crate can name, and not one `pub(self)` keeps to its module', () => {
     const read = readRust(
       'pub(crate) fn shared() {}\npub(super) struct Up;\npub(in crate::a) const A: u8 = 1;\npub(self) fn kept() {}\npub(in self) fn held() {}\npub(self) use crate::b::C;\n',

@@ -27,8 +27,9 @@
 //! a module. So every prefix is asked as an item, and one leaving a single
 //! segment past the modules lands where the file the walk stands in has that
 //! item (`rust_reexports.rs`), or re-exports any. A whole path that is modules
-//! to its end, `crate::shapes::inner`, may name an item too, and lands on the
-//! file holding the last one where that file has it; its own imports lead on.
+//! to its end, `crate::shapes::inner`, lands on the file holding the last one:
+//! the item is there, and its own imports lead on. A `use` of it may take the
+//! module alone, and lands there too only where that file has the item.
 //! `tiny::twice!(2)` is asked as a `use`, since `#[macro_export]` names a macro
 //! its root does not declare. A single name is not asked: which item it means
 //! is scope, and the `use` that brought it in is counted.
@@ -66,8 +67,9 @@ use crate::world::World;
 
 /// Where `request`, asked from `from`, lands: never `from`, and one file unless
 /// its last segment names both a module and an item beside it. With `item`, the
-/// whole path is the item, so it lands only on a module that has it. A `prefix`
-/// is what a longer path passes through: a module or a type, never that item.
+/// whole path is the item and never a module, so where it ends in a module's
+/// name it lands on the module above, whose item it is. A `prefix` is what a
+/// longer path passes through: a module or a type, never that item.
 pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, prefix: bool) -> Vec<String> {
     let reexports = world.rust_index();
     let modules = &reexports.modules;
@@ -78,7 +80,9 @@ pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, pref
     let Some(Walk { place, holder, left, last }) = walk(world, modules, from, request) else { return Vec::new() };
     let (mut beside, mut first) = (None, false);
     if left == 0 && !prefix {
-        beside = holder.filter(|holder| reexports.gives_item(holder, last));
+        // `tiny::add(1)` calls no module, so the function is there, read or not.
+        // `use tiny::add` may take the module alone, so it asks.
+        beside = holder.filter(|holder| item || reexports.gives_item(holder, last));
         first = beside.as_ref().is_some_and(|holder| reexports.declares_item(holder, last));
     }
     let mut landed = Vec::new();

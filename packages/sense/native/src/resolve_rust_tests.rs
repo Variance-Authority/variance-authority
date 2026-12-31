@@ -111,8 +111,8 @@ fn takes_a_spelled_path_as_a_path_relative_to_the_declaring_file() {
 fn lands_a_path_asked_for_as_an_item_only_where_one_segment_is_left_past_its_modules() {
     let asked = |request: &str| layout(&LAID_OUT, |world| resolve(world, "src/lib.rs", request, true, false));
     assert_eq!(asked("crate::order::sort::Sort"), ["src/order/sort.rs"]);
-    // `src/order/mod.rs` was not read, so nothing shows a `sort` beside the module.
-    assert!(asked("crate::order::sort").is_empty());
+    // An item, so not the module `sort` but what `src/order/mod.rs` has beside it.
+    assert_eq!(asked("crate::order::sort"), ["src/order/mod.rs"]);
     assert!(asked("crate::order::sort::Sort::new").is_empty());
 }
 
@@ -178,10 +178,10 @@ fn climbs_out_of_an_inline_module_to_the_file_it_is_written_in() {
 
 #[cfg(feature = "grammars")]
 #[test]
-fn lands_an_item_of_an_inline_module_on_its_file_and_the_module_itself_where_its_file_has_an_item_of_that_name() {
+fn lands_an_item_of_an_inline_module_on_its_file_and_one_named_as_the_module_on_the_file_too() {
     let asked = |request: &str| declared("src/lib.rs", request, true);
     assert_eq!(asked("crate::compact::inner::Thing"), ["src/compact.rs"]);
-    assert!(asked("crate::compact::inner").is_empty());
+    assert_eq!(asked("crate::compact::inner"), ["src/compact.rs"]);
     assert_eq!(asked("crate::shapes::inner::Thing"), ["src/shapes.rs"]);
     assert_eq!(asked("crate::shapes::inner"), ["src/shapes.rs"]);
     assert!(asked("crate::shapes::Missing").is_empty());
@@ -238,7 +238,7 @@ fn lands_an_item_named_from_a_crate_of_the_tree_where_a_use_of_it_lands() {
 fn lands_from_a_test(files: &[(&str, &str)], reader: fn(&str, &str) -> crate::read::Read) {
     let asked = |request: &str, item: bool| written_by(reader, files, |world| resolve(world, "tests/run.rs", request, item, false));
     assert_eq!(asked("tiny::a::a", true), ["src/a.rs"]);
-    assert!(asked("tiny::a", true).is_empty());
+    assert_eq!(asked("tiny::a", true), ["src/lib.rs"]);
     assert!(asked("tiny::a::missing", true).is_empty());
     for republished in ["tiny::add", "tiny::under_a_glob"] {
         assert_eq!(asked(republished, false), ["src/lib.rs"]);
@@ -255,7 +255,7 @@ fn lands_from_a_test(files: &[(&str, &str)], reader: fn(&str, &str) -> crate::re
 #[test]
 fn lands_a_path_whose_every_segment_is_a_module_on_the_file_that_has_an_item_of_its_last_name() {
     let body = "pub fn add() {}\npub fn plus() {}\n";
-    let root = |line: &str| format!("mod add;\nmod lap;\nmod made;\nmod other;\nmod ring;\nmod round;\npub mod inline {{\n    pub mod add;\n    pub mod plus;\n    pub fn plus() {{}}\n    pub use add::add;\n}}\n{line}\n");
+    let root = |line: &str| format!("mod add;\nmod far;\nmod lap;\nmod made;\nmod other;\nmod ring;\nmod round;\npub mod inline {{\n    pub mod add;\n    pub mod plus;\n    pub fn plus() {{}}\n    pub use add::add;\n}}\n{line}\n");
     let cases = [
         ("", false),
         ("pub fn add() {}", true),
@@ -274,12 +274,16 @@ fn lands_a_path_whose_every_segment_is_a_module_on_the_file_that_has_an_item_of_
         ("pub use made::*;\npub use elsewhere::*;\npub use add::*;", true),
         ("pub use elsewhere::*;", false),
         ("pub use add;\npub use other::*;", true),
+        // `deep` is a module `far` passes on, which the walk does not follow; `Kind` is an enum.
+        ("pub use far::deep::*;", true),
+        ("pub use far::Kind::*;", false),
     ];
     for (line, has) in cases {
         let root = root(line);
         let files = [
             ("Cargo.toml", "[package]\nname = \"tiny\"\n"),
             ("src/add.rs", body),
+            ("src/far.rs", "pub use crate::other as deep;\npub enum Kind { One }\n"),
             ("src/inline/add.rs", body),
             ("src/inline/plus.rs", body),
             // `lap` and `round` take each other whole, and neither has the name.
@@ -294,7 +298,8 @@ fn lands_a_path_whose_every_segment_is_a_module_on_the_file_that_has_an_item_of_
         for reader in [read, kept] {
             let asked = |request: &str, item: bool, prefix: bool| written_by(reader, &files, |world| resolve(world, "tests/run.rs", request, item, prefix));
             let holder: &[&str] = if has { &["src/lib.rs"] } else { &[] };
-            assert_eq!(asked("tiny::add", true, false), holder, "{line}");
+            // `tiny::add(1)` calls no module, so the root has it, read or not.
+            assert_eq!(asked("tiny::add", true, false), ["src/lib.rs"], "{line}");
             // The first is the file a question about the name is answered from:
             // the root only where it declares the item itself.
             let mut both = [&["src/add.rs"], holder].concat();
@@ -304,9 +309,11 @@ fn lands_a_path_whose_every_segment_is_a_module_on_the_file_that_has_an_item_of_
             assert_eq!(asked("tiny::add", false, false), both, "a use, {line}");
             // `tiny::add` in `tiny::add::plus()` is the module, whatever the root has.
             assert!(asked("tiny::add", true, true).is_empty(), "{line}");
-            // What an inline module has beside its modules is not read.
-            assert!(asked("tiny::inline::plus", true, false).is_empty(), "{line}");
-            assert!(asked("tiny::inline::add", true, false).is_empty(), "{line}");
+            // What an inline module has beside its modules is not read, so only a call lands on it.
+            for (path, module) in [("tiny::inline::plus", "src/inline/plus.rs"), ("tiny::inline::add", "src/inline/add.rs")] {
+                assert_eq!(asked(path, true, false), ["src/lib.rs"], "{line}");
+                assert_eq!(asked(path, false, false), [module], "{line}");
+            }
         }
     }
 }
