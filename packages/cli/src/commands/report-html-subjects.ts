@@ -311,26 +311,13 @@ function regions(entry: ObservationRecord): string {
 /**
  * Defects in this render, with no baseline consulted — labelled, and dated.
  *
- * The half a comparison structurally cannot produce: a control that never had an
- * accessible name compares equal to itself forever, so approving the first
- * baseline approves the defect. `[]` is *inspected and clean* and absent is
- * *nothing looked* — so an empty array prints the method line rather than
- * nothing at all, which is the only way the two states are distinguishable on a
- * page. It is no green mark: a change on the same card still waits for a decision.
+ * `[]` is *inspected, no defect* and absent is *nothing looked*, so an empty
+ * array prints the method line. It carries no green mark: a change on the same
+ * card still waits for a decision.
  *
- * The block used to be a bare `<ul>` under no heading of any kind, printing rule
- * slugs and clauses in a run: a reader had to work out both what sort of report
- * it was and whether any of it was their doing. Both answers are on the record,
- * and both are read here through the same fold the review page reads them
- * through — `byBand` for the heading, `byArrival` for the order — because a
- * reviewer who checks the page against the service should find the same sentence,
- * not a second wording of it.
- *
- * The order is the load-bearing half. What this change brought is the list; what
- * it did not bring is a `<details>` with a count on it, shut. A reviewer reading
- * a report of their own commit cannot act on the defects the baseline already
- * carried, and a page that prints those at the same size — or first — is a page
- * they learn to close.
+ * The headings, the order and the sentences come from the fold the review page
+ * reads, so the two never differ. Defects this change did not bring are folded
+ * shut: a reviewer of this change cannot act on them.
  */
 function findings(entry: ObservationRecord): string {
   if (entry.findings === undefined) return '';
