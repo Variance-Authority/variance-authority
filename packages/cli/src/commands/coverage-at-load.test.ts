@@ -7,6 +7,7 @@ import { digestString } from '@variance-authority/core/format';
 import { encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import type { LoadUse } from '@variance-authority/sense/coverage-count';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -92,6 +93,8 @@ beforeAll(async () => {
       }],
     }),
   });
+  // In CI a command reads the source index and never makes it.
+  await updateSourceIndex(root);
 });
 
 afterAll(async () => {
