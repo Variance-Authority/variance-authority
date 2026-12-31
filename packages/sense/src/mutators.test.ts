@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ARRAY_MUTATORS, MAP_MUTATORS, SET_MUTATORS } from './mutators.js';
+import mutators from '../native/instrument/src/mutators.json' with { type: 'json' };
 
 /** The methods of a collection's prototype that leave `make()` other than it was, called with one of `calls`. */
 function changing(make: () => object, calls: readonly (readonly unknown[])[]): string[] {
@@ -25,14 +25,14 @@ const here = (names: readonly string[], prototype: object) => names.filter((name
 
 describe('the methods that change a collection in place', () => {
   it('are every method of an array that does', () => {
-    expect(changing(() => [2, 3, 1], [[], [0, 1], [7]]).sort()).toEqual(here(ARRAY_MUTATORS, Array.prototype));
+    expect(changing(() => [2, 3, 1], [[], [0, 1], [7]]).sort()).toEqual(here([...mutators.length, ...mutators.order], Array.prototype));
   });
 
   it('are every method of a Map that does', () => {
-    expect(changing(() => new Map([['a', 1]]), [['a'], ['b', 2], ['b', () => 2]]).sort()).toEqual(here(MAP_MUTATORS, Map.prototype));
+    expect(changing(() => new Map([['a', 1]]), [['a'], ['b', 2], ['b', () => 2]]).sort()).toEqual(here(mutators.map, Map.prototype));
   });
 
   it('are every method of a Set that does', () => {
-    expect(changing(() => new Set(['a']), [['a'], ['b']]).sort()).toEqual(here(SET_MUTATORS, Set.prototype));
+    expect(changing(() => new Set(['a']), [['a'], ['b']]).sort()).toEqual(here(mutators.set, Set.prototype));
   });
 });

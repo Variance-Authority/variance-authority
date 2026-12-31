@@ -4,7 +4,8 @@
  * per-session object both keep their copies here.
  */
 
-import { ARRAY_MUTATORS, MAP_MUTATORS, SET_MUTATORS } from '@variance-authority/sense/mutators';
+// Data, not a module: a script would be isolated as the reader's own is, and wait for this runtime to load.
+import mutators from '@variance-authority/sense/mutators.json' with { type: 'json' };
 
 import { parentSession } from './realm.js';
 
@@ -103,9 +104,9 @@ export function copied(value: unknown, seen: Map<object, unknown>): unknown {
 
 /** What changes an array, a `Map` or a `Set` in place, through a method of its own. */
 const MUTATORS = new Map<object, ReadonlySet<PropertyKey>>([
-  [Array.prototype, new Set(ARRAY_MUTATORS)],
-  [Map.prototype, new Set(MAP_MUTATORS)],
-  [Set.prototype, new Set(SET_MUTATORS)],
+  [Array.prototype, new Set([...mutators.length, ...mutators.order])],
+  [Map.prototype, new Set(mutators.map)],
+  [Set.prototype, new Set(mutators.set)],
 ]);
 
 const TARGET = Symbol('fanned');

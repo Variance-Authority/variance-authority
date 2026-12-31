@@ -75,7 +75,7 @@
     "./cache-root": "./dist/test-selection/cache-root.js",
     "./memory-ceiling": "./dist/memory-ceiling.js",
     "./side-effects": "./dist/side-effects.js",
-    "./mutators": "./dist/mutators.js",
+    "./mutators.json": "./native/instrument/src/mutators.json",
     "./journal": "./dist/test-selection/journal.js",
     "./journey": "./dist/test-selection/journey.js",
     "./record": "./dist/test-selection/record-read.js",
