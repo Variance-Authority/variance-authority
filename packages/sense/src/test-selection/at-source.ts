@@ -349,25 +349,18 @@ export async function testsReaching(
  * loaders of each of its module regions, the reading `distill` takes of the
  * same rows (`loaders_of` in `coverage_rows.rs`). A file that reached the
  * module through a page, not an import, is named here and by no walk of the
- * file graph. Asked of a `region`, the loaders of the regions of that kind
- * and lines alone. Code-unit sorted, each once; empty when no row holds it.
+ * file graph. One region's own are {@link loadersByRegion}'s. Code-unit sorted,
+ * each once; empty when no row holds it.
  */
-export function testFilesLoadingFromView(
-  coverage: TestCoverageView,
-  file: string,
-  region?: { readonly kind: string; readonly startLine: number; readonly endLine: number },
-): readonly string[] {
-  const kind = BLOCK_KINDS.indexOf((region?.kind ?? 'module') as BlockKind);
-  const asked = (block: number): boolean => coverage.blockKind.at(block) === kind
-    && (region === undefined || (coverage.blockStart.at(block) === region.startLine && coverage.blockEnd.at(block) === region.endLine));
-  return loadersOver(coverage, rowsUnder(coverage, file).flat().filter(asked));
+export function testFilesLoadingFromView(coverage: TestCoverageView, file: string): readonly string[] {
+  const module = BLOCK_KINDS.indexOf('module');
+  return loadersOver(coverage, rowsUnder(coverage, file).flat().filter((block) => coverage.blockKind.at(block) === module));
 }
 
 /**
  * The test files that loaded each region of `file`, by the region's address
- * (`addressKey`); empty for a region no load ran. Two functions written on one
- * line share their kind and lines, so {@link testFilesLoadingFromView} asked
- * of one answers for both, where an address is one region's.
+ * (`regionAddresses`); empty for a region no load ran. Two functions written on
+ * one line share their kind and lines, and each has an address of its own.
  */
 export function loadersByRegion(coverage: TestCoverageView, file: string): ReadonlyMap<string, readonly string[]> {
   const regions = new Map<string, number[]>();

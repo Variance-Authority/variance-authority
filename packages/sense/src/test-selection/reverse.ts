@@ -150,7 +150,7 @@ export interface CoveringOptions {
   readonly loadedBy?: readonly string[];
   /**
    * The test files the record says loaded one region while its module
-   * evaluated (`testFilesLoadingFromView` asked of the region). They stand in
+   * evaluated (`loadersByRegion`). They stand in
    * for {@link CoveringOptions.loadedBy} on that region; empty leaves it the module's.
    */
   readonly loadedIn?: (block: ExecutionBlock) => readonly string[];
