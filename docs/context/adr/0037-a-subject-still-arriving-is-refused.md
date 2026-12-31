@@ -135,3 +135,15 @@ exists for.
 and cannot know whether an operator declared this subject a loading capture; a
 page-side policy would need the declaration shipped into the browser, and three
 page agents would each hold a copy of the rule.
+
+## Amended 2026-12-31 — the framework's adapter decides, in the page
+
+The rule stands: a subject still loading is refused, and a declaration is checked
+in both directions. Where it is decided moved, from the driver to the page, which
+is the last alternative above. Its two reasons no longer hold. The declaration is
+one field of the request the page agent already receives, and no agent holds a
+copy of the rule, because each calls the framework's adapter (`reactAdapter`).
+
+The driver cannot keep the rule once React is not the only framework: it would
+have to know each framework's boundaries to word the refusal. It still turns the
+sentence the page returns into the verdict.

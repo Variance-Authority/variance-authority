@@ -1,7 +1,7 @@
 import { COLLECT_RECIPE, recipeOf } from '@variance-authority/core/format';
 import type { Digest, RawCapture, SubjectRef, Viewport } from '@variance-authority/core/format';
-import { collect, stabilizeForObservation } from '@variance-authority/dom';
-import { awaitSuspense, portalContentOf, suspenseRefusal } from '@variance-authority/react';
+import { collect, frameworks, stabilizeForObservation } from '@variance-authority/dom';
+import { reactAdapter } from '@variance-authority/react';
 import type { PaintInstruction, PaintLayer } from './model.js';
 
 export const PRESENTATION_AGENT = '__variance_authority_presentation__';
@@ -9,6 +9,9 @@ export const PRESENTATION_AGENT_VERSION = 'presentation@0';
 export const PRESENTATION_ROOT_ATTRIBUTE = 'data-variance-authority-presentation-root';
 export const PRESENTATION_OVERLAY_ATTRIBUTE = 'data-variance-authority-presentation-overlay';
 let sequence = 0;
+
+/** The frameworks this agent reads. Another one is another argument. */
+const framework = frameworks(reactAdapter());
 
 export interface PresentationAcquireRequest {
   readonly subject: SubjectRef;
@@ -41,12 +44,14 @@ export async function acquirePresentation(
   clearPresentationPaint();
   // A boundary still showing its fallback is the subject before it arrived, and
   // reading it would record the fallback as the presentation.
-  const unsettled = suspenseRefusal(
-    await awaitSuspense(root, request.suspense ?? {}),
-    { subjectId: request.subject.id, declaredLoading: request.loading === true },
-  );
-  if (unsettled !== undefined) throw new Error(unsettled);
-  const portalRoots = portalContentOf(root);
+  const settled = await framework.settled(root, {
+    subjectId: request.subject.id,
+    ...request.suspense,
+    ...(request.loading === true ? { loading: true } : {}),
+  });
+  if (settled.refusal !== undefined) throw new Error(settled.refusal);
+  const { portalsOf } = framework.readers({ wiring: false });
+  const portalRoots = portalsOf?.(root) ?? [];
   const held = await stabilizeForObservation(
     root.ownerDocument,
     {
@@ -59,7 +64,7 @@ export async function acquirePresentation(
     subject: request.subject,
     viewport: request.viewport,
     engine: request.engine,
-    portalsOf: () => portalRoots,
+    ...(portalsOf === undefined ? {} : { portalsOf: () => portalRoots }),
     ...(request.fonts === undefined ? {} : { fonts: request.fonts }),
     ...(held.digest === undefined ? {} : { stabilization: held.digest }),
   });

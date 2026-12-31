@@ -1,5 +1,5 @@
 import type { SourceIndex } from '@variance-authority/core/attribute';
-import { stepClock, type Diagnostic } from '@variance-authority/core/format';
+import { stepClock } from '@variance-authority/core/format';
 import { matchesGlob } from '@variance-authority/core/judge';
 import { normalize as normalizeCapture } from '@variance-authority/core/rules';
 import {
@@ -10,7 +10,6 @@ import {
   unresizable,
   unwidened,
 } from '@variance-authority/playwright';
-import { suspenseRefusal, type HydrationSettlement } from '@variance-authority/react';
 import type { Collected, CollectorConfig, PlannedSubject } from './contract.js';
 import type { RouteRecorder } from './execution.js';
 import type { RouteCollectorOptions } from './options.js';
@@ -269,7 +268,7 @@ export async function readRoute(
     // still there would cost five seconds per route to learn what the
     // declaration already said.
     ...(declaredLoading
-      ? { suspense: { timeoutMs: 0 } }
+      ? { suspense: { timeoutMs: 0 }, loading: true }
       : options.suspenseTimeoutMs !== undefined
         ? { suspense: { timeoutMs: options.suspenseTimeoutMs } }
         : {}),
@@ -310,15 +309,15 @@ export async function readRoute(
   steps.add(parsing.taken);
 
   // The symptom of a page agent older than this driver, named rather than read
-  // past: `undefined` here would make `suspenseRefusal` throw inside one route
-  // and take the run with it, and defaulting it to "settled" would silently
-  // restore the behaviour this exists to end.
-  if (acquired.suspense === undefined || (options.wiring !== false && acquired.hydration?.state === undefined)) {
+  // past: `undefined` here would throw inside one route and take the run with
+  // it, and defaulting it to "settled" would silently restore the behaviour this
+  // exists to end.
+  if (acquired.settled === undefined || (options.wiring !== false && acquired.mounted === undefined)) {
     await noted(false);
     return {
       ok: false,
       because:
-        'the page agent returned no Suspense or hydration reading, which means the bundle in ' +
+        'the page agent did not say whether the page had arrived, which means the bundle in ' +
         '`@variance-authority/route-collector` predates it — rebuild the package',
     };
   }
@@ -326,18 +325,15 @@ export async function readRoute(
   // Ahead of the Suspense ruling, because it is the cause of that one: a root
   // that has not committed holds no boundary React has finished reading, and a
   // loading declaration would be refused for a tree it could not see.
-  const hydrating = acquired.hydration === undefined ? undefined : hydrationRefusal(acquired.hydration, id);
-  if (hydrating !== undefined) {
+  const unmounted = acquired.mounted?.refusal;
+  if (unmounted !== undefined) {
     await noted(false);
-    return { ok: false, because: hydrating };
+    return { ok: false, because: unmounted };
   }
 
   // The forced decision. A route still showing a fallback is refused with the
   // boundary named, unless somebody declared that this is the subject.
-  const unsettled = suspenseRefusal(acquired.suspense, {
-    subjectId: planned.subject.id,
-    declaredLoading,
-  });
+  const unsettled = acquired.settled.refusal;
   if (unsettled !== undefined) {
     await noted(false);
     return { ok: false, because: unsettled };
@@ -364,7 +360,7 @@ export async function readRoute(
 
   await noted(true);
 
-  const hydration = acquired.hydration === undefined ? [] : hydrationNotes(acquired.hydration, id);
+  const diagnostics = acquired.mounted?.diagnostics ?? [];
 
   // Normalized here rather than in the page: the ruleset is the one the jsdom
   // path uses, and running it in the browser would make the two profiles two
@@ -399,81 +395,10 @@ export async function readRoute(
     ...(acquired.stabilization !== undefined && acquired.stabilization.length > 0
       ? { stabilization: acquired.stabilization }
       : {}),
-    ...(hydration.length > 0 ? { diagnostics: hydration } : {}),
+    ...(diagnostics.length > 0 ? { diagnostics } : {}),
     ...(source !== undefined ? { source } : {}),
     steps: steps.taken,
   };
-}
-
-/**
- * Why a route React had not finished hydrating must not be recorded, or
- * `undefined` when it had.
- *
- * Refused, not collected, for the reason ADR-0037 refuses a Suspense fallback.
- * The server's markup is not the page a visitor ends on: an effect that runs
- * after hydration — a mounted flag, a theme read from storage, a layout
- * measured on the client — paints a different image, and a baseline taken
- * before it flips with the speed of the machine. The components are missing
- * too, since nothing is read off a render React has not committed.
- */
-function hydrationRefusal(settlement: HydrationSettlement, subjectId: string): string | undefined {
-  if (settlement.state !== 'hydrating') return undefined;
-  return (
-    `\`${subjectId}\` stopped hydrating with ${settlement.pending} of ${settlement.roots} React ` +
-    'root(s) uncommitted: React had no work it could do, and nothing the page requested was ' +
-    'still arriving to give it some. A root holds like that on a promise the wire does not ' +
-    'settle — one settled by a timer, one whose request failed, one never settled — read ' +
-    'outside any <Suspense>. An effect that runs after hydration can paint a different image, ' +
-    'so the server\'s markup is not recorded in its place. Find the promise the first ' +
-    'render holds on.'
-  );
-}
-
-/**
- * What hydration says about a route that was read: why it names no component,
- * and whether React changed the markup after the hydration commit.
- *
- * Collected rather than refused: no React is a page this run can compare, and
- * a static page or a client that never started is a page somebody may mean to
- * test. What must not happen is the absence passing unsaid, because without
- * this line a route with no React reads the same as a node no component wrote.
- *
- * A change is a warning for the same reason. The reading is of the page the
- * visitor ends on, so the image is right; the route still shows the visitor
- * the server's page first and then another one, which no image of either says.
- */
-function hydrationNotes(settlement: HydrationSettlement, subjectId: string): Diagnostic[] {
-  const notes: Diagnostic[] = [];
-  if (settlement.state === 'unrooted') {
-    notes.push({
-      severity: 'warn',
-      code: 'react-root-absent',
-      message:
-        settlement.loaded === false
-          ? `React had not loaded on ${subjectId} once nothing the page requested was still ` +
-            'arriving, so its components were not read. Set `wiring: false` when React does not ' +
-            'render these routes.'
-          : `No React root was found on, above or under ${subjectId}, and nothing the page ` +
-            'requested was still arriving, so its components were not read. Either React does ' +
-            'not render this route, or its client creates a root on something other than a ' +
-            'response: a timer, an effect, an interaction. Set `wiring: false` when React does not render ' +
-            'these routes.',
-    });
-  }
-  const changed = settlement.changed;
-  if (changed !== undefined) {
-    const by = changed.components === undefined ? '' : ` ${changed.components.join(', ')} committed after hydrating.`;
-    notes.push({
-      severity: 'warn',
-      code: 'hydration-changed-markup',
-      message:
-        `Hydration changed the markup of ${subjectId}: the hydration commit left \`${changed.before}\` and the ` +
-        `client then left \`${changed.after}\`.${by} The reading is of the page after hydration; a ` +
-        'visitor sees the server\'s page first. Render the same markup on the server, or move ' +
-        'the difference into a client-only component.',
-    });
-  }
-  return notes;
 }
 
 /** Whether a browser on `current` goes to `next` without loading it: the same address, up to the `#` that `next` has. */

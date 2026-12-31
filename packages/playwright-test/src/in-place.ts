@@ -14,7 +14,6 @@ import { hashComponents, type AttributedRegion } from '@variance-authority/core/
 import type { PageRegion, Raster, RenderIdentity, SemanticSnapshot } from '@variance-authority/core/format';
 import { normalize } from '@variance-authority/core/rules';
 import { observeRasters, packSnapshot } from '@variance-authority/observe';
-import { suspenseRefusal } from '@variance-authority/react';
 import { acquireFrom, unwatchFrom, watchFrom } from './acquire.js';
 import { driftBetween, listDrift, listMutated } from './drift.js';
 import { engineNameOf, engineOf } from './engine.js';
@@ -223,7 +222,6 @@ export async function settledCapture(
   about: {
     readonly subjectId: string;
     readonly fonts: readonly string[];
-    readonly loading: boolean;
   },
 ): Promise<SettledCapture> {
   const { page, locator, request, materialization } = where;
@@ -265,13 +263,9 @@ export async function settledCapture(
       }
 
       const confirmed = await acquireFrom(page, locator, request);
-      const confirmedUnsettled = suspenseRefusal(confirmed.suspense, {
-        subjectId: about.subjectId,
-        declaredLoading: about.loading,
-      });
       // Not retried: a subtree still showing a fallback is a decision the test has
       // to make, not a state that settles on its own within this budget.
-      if (confirmedUnsettled !== undefined) throw new Error(confirmedUnsettled);
+      if (confirmed.settled.refusal !== undefined) throw new Error(confirmed.settled.refusal);
       const confirmedSnapshot = normalize(confirmed.capture);
       const drifted = driftBetween(
         {

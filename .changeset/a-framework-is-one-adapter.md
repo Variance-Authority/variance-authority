@@ -1,0 +1,11 @@
+---
+'@variance-authority/dom': minor
+'@variance-authority/react': minor
+'@variance-authority/route-collector': patch
+'@variance-authority/storybook-collector': patch
+'@variance-authority/playwright-test': patch
+'@variance-authority/vitest-browser': patch
+'@variance-authority/presentation': patch
+---
+
+Everything a capture asks of the framework that rendered the page is one `FrameworkAdapter`, and `frameworks()` joins several. `reactAdapter()` is React's.

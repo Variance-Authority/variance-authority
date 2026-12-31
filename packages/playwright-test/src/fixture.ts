@@ -19,7 +19,6 @@ import {
 } from '@variance-authority/observe';
 import { createDeclarationReader, type DeclarationReader } from '@variance-authority/playwright';
 import { settle, type BaselineKey, type RasterStore, type Renderer } from '@variance-authority/raster';
-import { suspenseRefusal } from '@variance-authority/react';
 import { accepted, adopts } from './accepted.js';
 import type { MaterializationOptions, VarianceOptions } from './options.js';
 import { bundlePageAgent } from './bundle.js';
@@ -345,7 +344,7 @@ export async function observeLocator(
     ...(await regionOf(page)),
     ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
     ...(options.loading === true
-      ? { suspense: { timeoutMs: 0 } }
+      ? { suspense: { timeoutMs: 0 }, loading: true }
       : options.suspenseTimeoutMs !== undefined
         ? { suspense: { timeoutMs: options.suspenseTimeoutMs } }
         : {}),
@@ -385,17 +384,13 @@ async function observeAcquired(
   const { page, run, renderer, store } = runtime;
   const { subject, request, acquired } = captured;
   const materialization = runtime.materialization ?? { kind: 'deferred' };
-  const { document, capture, suspense, accessibility } = acquired;
+  const { document, capture, settled, accessibility } = acquired;
 
   // The engine's answer laid over the caller's index, read after the acquisition
   // that registered this subject's components. Absent altogether when neither
   // has anything to say, so an artifact without a source index stays one.
   const source = await sourceOf(runtime, options.source);
-  const unsettled = suspenseRefusal(suspense, {
-    subjectId: subject.id,
-    declaredLoading: options.loading === true,
-  });
-  if (unsettled !== undefined) throw new Error(unsettled);
+  if (settled.refusal !== undefined) throw new Error(settled.refusal);
   const snapshot: SemanticSnapshot = normalize(capture);
   const key: BaselineKey = baselineKeyOf(run, subject.id, { named: options.subjectId !== undefined });
 
@@ -403,7 +398,7 @@ async function observeAcquired(
     const { held, snapshot: heldSnapshot, raster: candidate } = await settledCapture(
       { page, locator, request, materialization },
       { acquired, snapshot },
-      { subjectId: subject.id, fonts: options.fonts ?? [], loading: options.loading === true },
+      { subjectId: subject.id, fonts: options.fonts ?? [] },
     );
     const artifact: CaptureArtifact = {
       artifactVersion: 1,

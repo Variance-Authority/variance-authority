@@ -7,8 +7,8 @@ import { boundariesUnder, type SuspenseBoundary } from './suspense.js';
  * reading, and the two are separate for a reason that outlived the line count.
  * The reading works anywhere a fiber does. The decision needs to know something
  * no page can see — whether an operator declared this subject's fallback to be
- * the subject — so it is a pure function on the driver's side, written once and
- * called by three surfaces, rather than a rule each of them re-derives.
+ * the subject — so it is a pure function that is told, written once and called
+ * by `reactAdapter`, rather than a rule each surface re-derives.
  *
  * The policy itself is ADR-0037: a subject still waiting is **refused, not
  * captured**.
