@@ -232,7 +232,7 @@ Take the failing test's file and name from the runner's output. When the test
 passed before the change, ask which of the changed code its file's cases ran:
 
 ```bash
-variance covering --since main --cases src/cart.test.ts --format refs
+variance covering --since origin/main --cases src/cart.test.ts --format refs
 ```
 
 Each file is listed with the commits that changed it, and each changed region
