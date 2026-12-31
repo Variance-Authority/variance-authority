@@ -232,3 +232,12 @@ which then says which question would have seen the test.
    Rust callers of each native function a change alters and runs their tests on
    it, and the `alignment` agent asks for the failing case behind each caller
    kept apart. #3389.
+37. **When a new rule answers a wider case, which mechanism of the same change
+   does it make unnecessary?** Selection first followed a parameter by pairing
+   calls with functions, 196 lines beside the pairing the `read` crate already
+   does. A later review needed a rule for a value the text does not trace, and
+   that rule was added next to the pairing, though a parameter is such a value.
+   The pairing is now deleted: the lines an edit reaches went from 13.0% to
+   13.4% of a file here, and the slowest question from 1.6 s to 0.1 s. The
+   author asks it after each fix to a review finding, and the `occam` agent of
+   each two rules that answer one question. #3389.

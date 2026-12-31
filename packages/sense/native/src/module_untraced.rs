@@ -1,7 +1,11 @@
 //! What a local may hold when its value comes from a place the text does not
-//! say: a call's answer, a member, a caught error, an awaited value.
+//! say: a parameter, a call's answer, a member, a caught error, an awaited value.
+//!
+//! `Passing` in the `read` crate pairs an argument with the parameter that
+//! takes it. Nothing is paired here: whatever the file hands out may be the
+//! value, so a call it makes through a map, a hook or a framework counts too.
 
-use oxc_ast::ast::AssignmentTarget;
+use oxc_ast::ast::{AssignmentTarget, JSXChild};
 use oxc_ast::AstKind;
 use oxc_semantic::{NodeId, Semantic, SymbolId};
 use oxc_span::{GetSpan, Span};
@@ -32,14 +36,14 @@ pub(super) fn given(semantic: &Semantic, symbol: SymbolId) -> Vec<NodeId> {
     std::iter::once(scoping.symbol_declaration(symbol)).chain(again).chain(writes).collect()
 }
 
-/// Whether `symbol` is a local of a function, a block or a catch whose value the text does not say.
+/// Whether `symbol` is a parameter, or a local of a function, a block or a catch, whose value the text does not say.
 pub(super) fn untraced(semantic: &Semantic, symbol: SymbolId) -> bool {
     let (nodes, scoping) = (semantic.nodes(), semantic.scoping());
     if scoping.symbol_scope_id(symbol) == scoping.root_scope_id() {
         return false;
     }
     given(semantic, symbol).into_iter().any(|at| match nodes.kind(at) {
-        AstKind::CatchParameter(_) => true,
+        AstKind::CatchParameter(_) | AstKind::FormalParameter(_) | AstKind::FormalParameterRest(_) | AstKind::FormalParameters(_) => true,
         AstKind::VariableDeclarator(_) | AstKind::AssignmentExpression(_) => {
             let looped = matches!(nodes.parent_kind(nodes.parent_id(at)), AstKind::ForOfStatement(_));
             let function = function_of(semantic, at);
@@ -56,13 +60,17 @@ pub(super) fn untraced(semantic: &Semantic, symbol: SymbolId) -> bool {
     })
 }
 
-/// Everything the text puts where a value it does not trace may come from: what it passes to a call or an element,
-/// stores in a member, loops over or throws.
+/// Everything the text puts where a value it does not trace may come from: what it passes to a call or an element
+/// or calls a member of, stores in a member, loops over or throws.
 pub(super) fn handed_out(semantic: &Semantic) -> Vec<Span> {
     semantic.nodes().iter().flat_map(|node| match node.kind() {
-        AstKind::CallExpression(it) => it.arguments.iter().map(GetSpan::span).collect(),
+        AstKind::CallExpression(it) => {
+            let on = it.callee.get_inner_expression().as_member_expression().map(|one| one.object().span());
+            it.arguments.iter().map(GetSpan::span).chain(on).collect()
+        }
         AstKind::NewExpression(it) => it.arguments.iter().map(GetSpan::span).collect(),
         AstKind::TaggedTemplateExpression(it) => vec![it.quasi.span],
+        AstKind::JSXElement(it) => it.children.iter().filter(|one| matches!(one, JSXChild::Element(_))).map(GetSpan::span).collect(),
         AstKind::JSXAttribute(it) => vec![it.span],
         AstKind::JSXSpreadAttribute(it) => vec![it.span],
         AstKind::JSXExpressionContainer(it) => vec![it.span],

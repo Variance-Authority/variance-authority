@@ -60,7 +60,7 @@ fn follows_a_parameter_to_what_its_function_is_handed() {
         assert!(found.contains(&[4, 4]), "{text}{found:?}");
         assert!(!found.iter().any(|[_, last]| *last > 4), "{text}{found:?}");
     }
-    assert!(within("[\n  mine,\n].map((cb) => {\n  return cb();\n});\n", 4).contains(&[1, 5]));
+    assert!(within("[\n  mine,\n].map((cb) => {\n  return cb();\n});\n", 4).contains(&[1, 3]));
 }
 
 #[test]

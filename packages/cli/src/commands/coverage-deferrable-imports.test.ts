@@ -149,9 +149,8 @@ describe('the deferrable-imports list', () => {
   });
 
   it('says what a static import does when it found nothing', () => {
-    expect(deferrableImportsLines({ imports: [], more: false, unread: [] })).toEqual([
-      'no import was found that only the top level of its file uses and that alone brings code in',
-      `  ${RUNS}`, `  ${LEFT_OUT}`,
-    ]);
+    const none = 'no import was found that only the top level of its file uses and that alone brings code in';
+    expect(deferrableImportsLines({ imports: [], more: false, unread: [] })).toEqual([none, `  ${RUNS}`, `  ${LEFT_OUT}`]);
+    expect(deferrableImportsMarkdown({ imports: [], more: false, unread: [] })).toEqual(['', none, '', RUNS, '', LEFT_OUT]);
   });
 });
