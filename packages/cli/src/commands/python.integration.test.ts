@@ -1,4 +1,5 @@
 /// <depends path="../../../sense/python/variance_pytest.py" />
+/// <depends path="../../../../docker/ci.Dockerfile" />
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
