@@ -48,10 +48,10 @@ export async function runCommand(
   const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
   // Read once: the narrowing and the run ask for the same graph.
   let graph: Promise<Relations> | undefined;
-  const graphOver = (dirs: readonly string[], changed: readonly string[]) =>
-    (graph ??= upToCheckout().then(() => relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed)));
-  const scanRelations = async (dirs: readonly string[]) =>
-    graphOver(dirs, [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])]);
+  const graphOf = (changed: readonly string[]) =>
+    (graph ??= upToCheckout().then(() => relationsFor(process.cwd(), effective.source?.dirs ?? [], effective.source?.taints, effective.before, false, changed)));
+  const scanRelations = async () =>
+    graphOf([...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])]);
 
   // Resolved here, from the flags and the process environment, so that `run`
   // itself stays free of both — it is handed an identity or it is not, and a
@@ -74,7 +74,7 @@ export async function runCommand(
       ...(parsed.suite !== undefined ? { suite: parsed.suite } : {}),
     },
     effective.source?.dirs ?? [],
-    (changed) => graphOver(effective.source?.dirs ?? [], changed),
+    graphOf,
   );
   // An older graph may lack the import a change arrives through, so nothing is ruled out or explained on it.
   const older = stale === undefined ? {} : { install: { whole: stale } };

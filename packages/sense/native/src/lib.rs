@@ -168,6 +168,7 @@ pub mod memory_ceiling;
 mod module_moved;
 mod module_readers;
 mod module_shape;
+mod module_settled;
 mod module_verdict;
 mod name_table;
 mod off_thread;

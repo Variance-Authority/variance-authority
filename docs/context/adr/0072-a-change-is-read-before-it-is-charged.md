@@ -141,7 +141,9 @@ and its package say whether loading it does something, and both are read.
   is the owner of that answer, and the fix is its declaration.
 - **The order of named imports and re-exports is not compared.** Reordering them
   changes the order in which their sources load, and charges nothing. A source
-  that has to load before another says so in its own imports.
+  that has to load before another says so in its own imports. The same holds
+  for one moved past a bare `import './x'` or an `export *`, and a `sideEffects`
+  declaration does not change it: neither source starts or stops loading.
 - **The declaration is matched against the file the scan resolves to.** A
   pattern naming `dist/` does not match an import the `source` condition
   resolved into `src/`. The resolver runs with the scan's default options.

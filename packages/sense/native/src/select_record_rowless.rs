@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::module_readers::{module_readers, ModuleReaders};
-use crate::module_verdict::ModuleVerdict;
+use crate::module_settled::ModuleVerdict;
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
 use crate::reading_lines::read_over;

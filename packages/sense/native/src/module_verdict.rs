@@ -62,10 +62,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_span::ContentEq;
-use napi::bindgen_prelude::Function;
-use napi_derive::napi;
 
-use crate::left_out::module_functions_differ;
 use crate::module_moved::{exported, Top};
 use crate::module_readers::{bound, declared, interface_of, Erased};
 use crate::module_shape::{parse, plain_class, pure, Lines};
@@ -386,75 +383,4 @@ fn reads_of(program: &Program) -> BTreeSet<String> {
     let mut names = Names(BTreeSet::new());
     names.visit_program(program);
     names.0
-}
-
-/// What a change did to a module's load, as the selector reads it.
-#[napi(object)]
-pub struct ModuleVerdict {
-    /// `none`, `bodies`, `values` or `load`.
-    pub kind: String,
-    /// Bindings whose value moved: their readers answer for the change.
-    pub names: Vec<String>,
-    /// Exports that moved or disappeared: their importers' readers answer.
-    pub exports: Vec<String>,
-    /// Exports the new text no longer has.
-    pub gone: Vec<String>,
-    /// Sources an import or a re-export names something of on one side only.
-    pub imported: Vec<String>,
-    /// Exports an importer sees behave differently, bodies included; nothing
-    /// when every export may.
-    pub moved: Option<Vec<String>>,
-    /// Files declared to do something as they load that this module starts or
-    /// stops loading. Any makes the verdict `load`.
-    pub effects: Vec<String>,
-}
-
-impl ModuleVerdict {
-    fn load() -> Self {
-        let none = Vec::new;
-        ModuleVerdict { kind: "load".to_owned(), names: none(), exports: none(), gone: none(), imported: none(), moved: None, effects: none() }
-    }
-}
-
-/// The verdict on one file's change, or nothing when either text does not parse:
-/// [`settled`] by `effects` where the caller has a graph to ask.
-#[napi(catch_unwind)]
-pub fn module_verdict(
-    file: String,
-    before: String,
-    after: String,
-    effects: Option<Function<Vec<String>, Vec<String>>>,
-) -> napi::Result<Option<ModuleVerdict>> {
-    settled(&file, &before, &after, |imported| effects.map_or(Ok(Vec::new()), |effects| effects.call(imported)))
-}
-
-/// The verdict once what the change loads is known. `effects` names, of this
-/// file and what the sources it starts or stops naming load, those declared to
-/// do something as they load. The graph that reads the change answers it, and
-/// any answer makes the change a load, which every importer sees.
-pub(crate) fn settled<E>(
-    file: &str,
-    before: &str,
-    after: &str,
-    effects: impl FnOnce(Vec<String>) -> Result<Vec<String>, E>,
-) -> Result<Option<ModuleVerdict>, E> {
-    let Some(verdict) = classified(file, before, after) else { return Ok(None) };
-    if matches!(verdict.kind.as_str(), "none" | "load") {
-        return Ok(Some(verdict));
-    }
-    let effects = effects(verdict.imported.clone())?;
-    Ok(Some(if effects.is_empty() { verdict } else { ModuleVerdict { effects, ..ModuleVerdict::load() } }))
-}
-
-fn classified(file: &str, before: &str, after: &str) -> Option<ModuleVerdict> {
-    let (kind, names, exports, gone, imported, moved) = match verdict(file, before, after)? {
-        Verdict::None => ("none", Vec::new(), Vec::new(), Vec::new(), Vec::new(), Some(Vec::new())),
-        Verdict::Load => return Some(ModuleVerdict::load()),
-        Verdict::Values { .. } if module_functions_differ(file, before, after) => return Some(ModuleVerdict::load()),
-        Verdict::Values { names, exports, gone, imported, moved } => {
-            let kind = if names.is_empty() && exports.is_empty() { "bodies" } else { "values" };
-            (kind, names, exports, gone, imported, moved)
-        }
-    };
-    Some(ModuleVerdict { kind: kind.to_string(), names, exports, gone, imported, moved, effects: Vec::new() })
 }

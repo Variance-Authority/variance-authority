@@ -23,6 +23,16 @@ export interface NativeModuleVerdict {
   readonly effects: string[];
 }
 
+/** What the caller's file graph holds, as `moduleVerdict` asks it. */
+export interface NativeModuleGraph {
+  /** Where each source `file` names lands, `''` where it lands nowhere. */
+  readonly lands: (file: string, sources: string[]) => string[];
+  /** What `file` loads by its own imports. */
+  readonly imports: (file: string) => string[];
+  /** `files` and everything they load, a file the graph does not hold as itself. */
+  readonly loads: (files: string[]) => string[];
+}
+
 export interface NativeModuleReaders {
   /** Reads inside functions: the 1-based line and the changed name the read traces to. */
   readonly reads: Array<{ readonly line: number; readonly name: string }>;

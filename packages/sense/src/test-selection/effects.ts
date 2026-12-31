@@ -13,39 +13,14 @@ import { onlyListed } from '../repo-path.js';
 import { declaredTsconfig } from '../typescript.js';
 
 /**
- * Of a changed file and what the sources it started or stopped naming load,
- * the files whose package declares that loading them does something.
- *
- * An added import or named re-export loads its target and everything the
- * target loads, so a declared module behind an undeclared one is as much a
- * load of the importer as a declared module imported directly — the rule a
- * bundler keeps it by. A declared module the importer's other imports already
- * load ran before the change and runs after it, and charges nothing. The graph owns what each
- * file loads, and is walked for it; a target outside the graph, a package in
- * `node_modules`, answers for itself alone.
- *
- * Nothing is asked without a `root`, which leaves the assumption that loading
- * a module only declares what it exports.
- */
-export function declaredEffects(
-  root: string | undefined,
-  relations: Relations | undefined,
-  file: string,
-  imported: readonly string[],
-): readonly string[] {
-  const scanner = native();
-  if (root === undefined || scanner?.declaredEffects === undefined) return [];
-  const targets = resolvedImports(root, relations, file, imported)?.filter(Boolean) ?? [];
-  const loaded = new Set(targets.flatMap((target) => loadedFrom(relations, [target])));
-  for (const already of loadedFrom(relations, unchangedImports(relations, file, targets))) loaded.delete(already);
-  loaded.delete(file);
-  return scanner.declaredEffects(root, [file, ...[...loaded].sort()]);
-}
-
-/**
  * The addon's verdict on `file`'s change, settled by what the graph says it
- * loads: a declared file among them makes it `load`, with the files that did in
- * `effects`. `null` when either text does not parse, `undefined` without the addon.
+ * loads: a file declared to do something as it loads that the change starts or
+ * stops loading makes it `load`, with those files in `effects`. The rule is the
+ * addon's (`module_settled.rs`); this hands it the graph. `null` when either
+ * text does not parse, `undefined` without the addon.
+ *
+ * No package is asked without a `root`, which leaves the assumption that
+ * loading a module only declares what it exports.
  */
 export function settledVerdict(
   root: string | undefined,
@@ -54,7 +29,11 @@ export function settledVerdict(
   before: string,
   after: string,
 ): NativeModuleVerdict | null | undefined {
-  return native()?.moduleVerdict?.(file, before, after, (imported) => [...declaredEffects(root, relations, file, imported)]);
+  return native()?.moduleVerdict?.(file, before, after, root, {
+    lands: (from, sources) => [...(resolvedImports(root!, relations, from, sources) ?? [])],
+    imports: (from) => importsOf(relations, from),
+    loads: (files) => loadedFrom(relations, files),
+  });
 }
 
 /**
@@ -87,19 +66,18 @@ export function listedIn(relations: Relations | undefined): string[] | undefined
   return listed;
 }
 
-/** What `file` imports at runtime, as the graph holds it, less the targets the change moved. */
-function unchangedImports(relations: Relations | undefined, file: string, moved: readonly string[]): readonly string[] {
+/** What `file` imports at runtime, as the graph holds it. */
+function importsOf(relations: Relations | undefined, file: string): string[] {
   const id = relations === undefined ? undefined : idOf(relations, 'file', file);
   if (relations === undefined || id === undefined) return [];
-  const skip = new Set(moved);
   return runtimeTargets(relations, id).flatMap((target) => {
     const node = nodeAt(relations, target);
-    return node?.kind === 'file' && !skip.has(node.name) ? [node.name] : [];
+    return node?.kind === 'file' ? [node.name] : [];
   });
 }
 
 /** These files and every file they load at runtime, at any depth, as the graph holds them. */
-function loadedFrom(relations: Relations | undefined, files: readonly string[]): readonly string[] {
+function loadedFrom(relations: Relations | undefined, files: readonly string[]): string[] {
   const loaded: string[] = [];
   const seen = new Set<NodeId>();
   for (const file of files) {

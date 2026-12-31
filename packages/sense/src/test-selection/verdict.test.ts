@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { native, nativeAvailable } from '../addon.js';
+import { settledVerdict } from './effects.js';
 
 /**
  * The verdict the addon gives one file from its two texts, asked directly.
@@ -9,7 +10,7 @@ import { native, nativeAvailable } from '../addon.js';
  * that changes what the module does as it loads is `load`.
  */
 
-const verdictOf = (before: string, after: string) => native()!.moduleVerdict!('src/store.ts', before, after);
+const verdictOf = (before: string, after: string) => settledVerdict(undefined, undefined, 'src/store.ts', before, after);
 
 describe.runIf(nativeAvailable())('a module verdict', () => {
   it('reads a changed member of a `const` enum as what the module runs as it loads', () => {
@@ -178,7 +179,7 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
   });
 
   describe('a comment that sets a JSX pragma', () => {
-    const view = (before: string, after: string) => native()!.moduleVerdict!('src/view.tsx', before, after);
+    const view = (before: string, after: string) => settledVerdict(undefined, undefined, 'src/view.tsx', before, after);
     const body = 'export const View = () => <div />;\n';
 
     it('reads a changed import source as load, because the compiler imports the runtime from it', () => {
@@ -201,7 +202,7 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
     });
 
     it('reads JSX in a `.js` file, where the extension alone leaves it off', () => {
-      expect(native()!.moduleVerdict!('src/view.js', body, `// The view.\n${body}`)?.kind).toBe('none');
+      expect(settledVerdict(undefined, undefined, 'src/view.js', body, `// The view.\n${body}`)?.kind).toBe('none');
     });
   });
 
