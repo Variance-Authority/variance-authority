@@ -242,9 +242,9 @@ these.
   Alignment reviewer looks for that. Both checks read TypeScript only, so before
   Rust hashes, formats or compares something, or asks what a piece of syntax
   or a block of a cut is, `ask search` the question, not a helper's name, for
-  who already answers it. A reading of a record that looks too slow is
-  measured and made faster where it is, for every caller; a faster one beside
-  it is a second owner.
+  who already answers it. A reading of a record that
+  is wrong or slow for a new caller is corrected or made faster where it is,
+  for every caller; a better one beside it is a second owner.
 - **One decision.** Where two consumers act on one piece of evidence, ask who
   decides what it changes. Sharing the predicate is not enough: two callers
   that each choose what to drop on it are two implementations of the rule.
