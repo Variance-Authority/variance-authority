@@ -2612,7 +2612,6 @@
         "Landmark": "interface",
         "LexiconField": "type",
         "LexiconReport": "interface",
-        "MovedWords": "interface",
         "MovementRecord": "interface",
         "NOT_WHOLE": "const",
         "NO_RECORD": "const",
