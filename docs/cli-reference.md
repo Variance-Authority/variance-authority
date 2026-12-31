@@ -1927,6 +1927,7 @@ Not listed:
 
 - what a recorded test file does at its own top level;
 - calls to globals and to Node's own modules;
+- what a named function calls when loading calls it: `init()` is listed, the calls in its body are not;
 - a function passed by name to another call;
 - `new this()` and `this.make()` in a static part of a class;
 - a call through a name that is reassigned, chosen by a condition or bound by a loop;
