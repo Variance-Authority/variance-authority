@@ -133,18 +133,11 @@ export function gitDescends(options: GitLineOptions, branch: string): Descends {
 
 /**
  * A line as a ref: `refs/variance/mainline/main` is one commit whose tree holds
- * the manifest, the entries it names and the images they name.
+ * the manifest, the entries it names and the images they name. Whoever can
+ * fetch the code can fetch the line, and no clone downloads it.
  *
- * The repository that hosts the code hosts the line, so a checkout that can
- * fetch its own branch can fetch its mainline's record with the credentials it
- * already has, and nothing sits under `refs/heads/` for a clone to download.
- *
- * Everything runs in a bare repository this cell owns, under the cache, and
- * never in the user's clone; the list of kept records has one of its own under
- * it, as `ofCommits` says. It is a partial clone of the remote: a fetch
- * brings commits and trees, and a blob comes when it is read. That is what
- * keeps a publish from downloading every image the line holds to write a tree
- * that names them, and a push from sending one the remote already has.
+ * The cell's repository is a partial clone: a blob comes when it is read, so a
+ * publish neither downloads nor resends the images the line already holds.
  */
 export function createGitLineCell(options: GitLineOptions): LineCell {
   const namespace = (options.namespace ?? 'refs/variance').replace(/\/+$/, '');
