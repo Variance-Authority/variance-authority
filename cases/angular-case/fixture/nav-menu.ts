@@ -16,6 +16,18 @@ export class MenuHint {
   readonly kind = input.required<string>();
 }
 
+/** A dialog no component opened, which opens a hint of its own. */
+@Component({ selector: 'app-help', template: `<b>opened-by-a-service</b>` })
+export class HelpDialog {
+  constructor() {
+    const overlay = inject(Overlay);
+    const container = inject(ViewContainerRef);
+    afterNextRender(() => {
+      overlay.create().attach(new ComponentPortal(MenuHint, container)).setInput('kind', 'opened-from-the-dialog');
+    });
+  }
+}
+
 /** Opens one overlay in each of the ways the CDK has to place content at the end of the document. */
 @Component({
   selector: 'app-menu',
@@ -38,12 +50,8 @@ export class NavMenu {
     afterNextRender(() => {
       this.open.set(true);
       this.overlay.create().attach(new TemplatePortal(this.panel(), this.container));
-      this.hint('opened-from-the-menu', this.container);
-      this.hint('opened-by-a-service');
+      this.overlay.create().attach(new ComponentPortal(MenuHint, this.container)).setInput('kind', 'opened-from-the-menu');
+      this.overlay.create().attach(new ComponentPortal(HelpDialog));
     });
-  }
-
-  private hint(kind: string, container?: ViewContainerRef): void {
-    this.overlay.create().attach(new ComponentPortal(MenuHint, container)).setInput('kind', kind);
   }
 }

@@ -14,6 +14,12 @@ import type { Tree } from './tree.js';
  * The author and the enclosing component differ for projected content and for a
  * template passed as an input: `<app-card><em>In stock</em></app-card>` is
  * enclosed by the card and written by the page that uses it.
+ *
+ * The element a component is attached to is the component's own, as the
+ * outermost element a React component returns is, and its frame says who placed
+ * it. Named after the page that placed it, it would take everything the
+ * component renders inside it into the page's own content, and an edit to the
+ * component would name the page.
  */
 export function provenanceReader(ng: AngularDebug, tree: Tree): (element: Element) => Provenance | undefined {
   const digests = new Map<Component, Digest>();
@@ -44,13 +50,13 @@ export function provenanceReader(ng: AngularDebug, tree: Tree): (element: Elemen
     while (node !== undefined && !chains.has(node)) {
       chains.set(node, []);
       climbed.push(node);
-      node = tree.above(node)?.node;
+      node = tree.above(node);
     }
     let chain = node === undefined ? [] : chains.get(node)!;
     for (const each of climbed.reverse()) {
       const component = each.nodeType === 1 ? ng.getComponent(each as Element) : null;
       if (classOf(component) !== undefined) {
-        chain = [{ component: component!, frame: frameOf(component!, each) }, ...chain];
+        chain = [{ component: component!, host: each, frame: frameOf(component!, each) }, ...chain];
       }
       chains.set(each, chain);
     }
@@ -59,7 +65,7 @@ export function provenanceReader(ng: AngularDebug, tree: Tree): (element: Elemen
 
   return (element) => {
     const chain = enclosing(element);
-    const author = writtenBy(element);
+    const author = chain[0]?.host === element ? chain[0].component : writtenBy(element);
     if (chain.length === 0 && author === undefined) return undefined;
     const source = sourceOf(author ?? chain[0]!.component);
     return {
@@ -72,6 +78,8 @@ export function provenanceReader(ng: AngularDebug, tree: Tree): (element: Elemen
 
 interface Enclosing {
   readonly component: Component;
+  /** The element the component is attached to. */
+  readonly host: Node;
   readonly frame: OwnerFrame;
 }
 
@@ -96,20 +104,10 @@ function inputsOf(ng: AngularDebug, component: Component): Record<string, unknow
     if (typeof declared !== 'string') continue;
     try {
       const held = (component as Record<string, unknown>)[declared];
-      inputs[name] = plain(ng.isSignal?.(held) === true ? (held as () => unknown)() : held);
+      inputs[name] = ng.isSignal?.(held) === true ? (held as () => unknown)() : held;
     } catch {
       // A required input that was never set throws when it is read.
     }
   }
   return inputs;
-}
-
-/**
- * A template or a container passed as an input holds the view it was declared
- * in, and through it the application. It is named, not read.
- */
-function plain(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(plain);
-  if (typeof value !== 'object' || value === null) return value;
-  return '_declarationLView' in value || '_lContainer' in value || '_lView' in value ? '\u0000view' : value;
 }

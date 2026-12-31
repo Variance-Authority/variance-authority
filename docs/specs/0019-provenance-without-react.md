@@ -5,9 +5,9 @@ twenty-five lines, and has never carried a real tree from either.
 **Answered for Angular**, and not through this path: a development build
 publishes its components, so [`@variance-authority/angular`](../../packages/angular/README.md)
 reads them with no attribute and no build step, and
-[a case](../../cases/angular-case/README.md) runs it. The component boundary
-means what React's does. A name resolves to the line its class is declared on,
-not the element's own line, and a production build names nothing.
+[a case](../../cases/angular-case/README.md) runs it. A name resolves to
+the line its class is declared on, not the element's own line, and a production
+build names nothing.
 **Built on:** `attributeProvenance` at
 [`packages/dom/src/attributed.ts`](../../packages/dom/src/attributed.ts), and the
 caller-supplied provenance callback that makes the framework a count of

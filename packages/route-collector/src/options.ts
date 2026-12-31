@@ -8,7 +8,6 @@ import type { SourceScan } from './source.js';
  * machinery that consumes it: every field here is a fact only the project
  * holds, and the reason each one could not be defaulted is the documentation.
  */
-
 export interface RouteCollectorOptions {
   /**
    * Subject id to the URL that serves it.

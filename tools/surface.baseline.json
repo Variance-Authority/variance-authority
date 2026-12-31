@@ -1,4 +1,30 @@
 {
+  "@variance-authority/angular": {
+    "declared": {
+      "type": "module",
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/index.js"
+        }
+      },
+      "files": [
+        "dist",
+        "!dist/**/*.d.ts.map",
+        "mark.svg"
+      ],
+      "engines": {
+        "node": ">=22"
+      }
+    },
+    "names": {
+      ".": {
+        "angularAdapter": "function"
+      }
+    }
+  },
   "@variance-authority/cli": {
     "declared": {
       "type": "module",
@@ -255,6 +281,9 @@
       },
       "./format": {
         "AccessibilitySnapshot": "interface",
+        "ArrivalFinding": "interface",
+        "ArrivalReading": "interface",
+        "ArrivalWait": "interface",
         "CHROMIUM_PROFILE": "const",
         "COLLECT_RECIPE": "const",
         "CanonicalValue": "type",
@@ -325,9 +354,11 @@
         "Widenable": "interface",
         "Wiring": "interface",
         "accessibilitySnapshot": "function",
+        "arrivalReason": "function",
         "arrivalRefusal": "function",
         "assetUrl": "function",
         "atWidth": "function",
+        "awaitArrival": "function",
         "blackBoxRefusal": "function",
         "canonicalNumber": "function",
         "canonicalize": "function",
@@ -368,6 +399,7 @@
         "navigationNote": "function",
         "occupiesPixels": "function",
         "pageOrigin": "function",
+        "parentAcross": "function",
         "parseStackFrames": "function",
         "picture": "function",
         "pictured": "function",
@@ -888,7 +920,6 @@
         "ResolveIgnoresOptions": "interface",
         "ResolvedIgnores": "interface",
         "STABILIZE_ATTRIBUTE": "const",
-        "SettleRequest": "interface",
         "Settling": "interface",
         "Specificity": "type",
         "StabilizeOptions": "interface",

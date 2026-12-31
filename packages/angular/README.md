@@ -15,7 +15,8 @@ source file behind a difference. For each element it answers:
 - **the owner chain** — the components around the element, innermost first, each
   with a digest of its inputs;
 - **the author** — the component whose template wrote the element. Content
-  projected into a card is around the card and written by the page that uses it;
+  projected into a card sits inside the card and is written by the page that uses
+  it. A component's own element, such as `<app-card>`, belongs to the component;
 - **the source** — the file and line where the author's class is declared.
   Angular records that position and not the element's own line in the template.
 
@@ -55,6 +56,7 @@ const framework = frameworks(reactAdapter(), angularAdapter());
 const root = document.body;
 
 await framework.mounted(root, { subjectId: 'home' });
+// Waits until neither framework is loading, for five seconds at most.
 const { refusal } = await framework.settled(root, { subjectId: 'home' });
 if (refusal !== undefined) throw new Error(refusal);
 ```
@@ -81,6 +83,8 @@ It is read under Angular 20, 21 and 22.
 
 ## Limits
 
+- **Only the route collector reads Angular pages.** The Storybook, Playwright
+  and Vitest integrations do not.
 - **A production page can be captured while it is still loading.** Its `@defer`
   blocks cannot be read, so one that is still loading is recorded as it
   stands. Name a `ready` selector for such a page.
@@ -90,7 +94,16 @@ It is read under Angular 20, 21 and 22.
 - **A block that waits for the visitor is a finished page.** `on interaction`,
   `on hover`, `on viewport` and `when` do not hold a capture. `on idle`,
   `on immediate` and `on timer` do, because they fire on their own.
+- **A block with no `@loading` does not say when its code is on the way.**
+  Angular reports it as not started. Once triggered by `on viewport` or `when`,
+  it is recorded as it stands, and the same holds while the delay in
+  `@loading (after …)` runs. An `on idle` block whose code fails to load, with no
+  `@error`, is refused as still loading.
 - **Markup added through `innerHTML` has no author.** The components around it
   are still named.
 - **Server markup that Angular never started in** names no component and carries
   an `angular-not-started` warning.
+
+---
+
+**[@variance-authority/angular](https://variance-authority.dev/reference/packages/angular)** is part of [Variance Authority](https://variance-authority.dev) — [documentation](https://variance-authority.dev/docs) · [GitHub](https://github.com/Variance-Authority/variance-authority/tree/main/packages/angular) · MIT

@@ -1,6 +1,6 @@
-import { arrivalReason, awaitArrival, type Diagnostic } from '@variance-authority/core/format';
+import { arrivalReason, type Diagnostic } from '@variance-authority/core/format';
 import { deferredIn, describeDeferred, isLoading } from './deferred.js';
-import { overlaysIn, overlaysOf } from './overlay.js';
+import { overlaysIn } from './overlay.js';
 import { provenanceReader } from './provenance.js';
 import { angularDebug, isRendered } from './runtime.js';
 import { treeOf } from './tree.js';
@@ -27,41 +27,30 @@ export function angularAdapter() {
       return { present: isAngular(root), diagnostics: notes(root, request.subjectId) };
     },
 
-    settled: async (
-      root: Element,
-      request: { readonly subjectId: string; readonly timeoutMs?: number },
-    ) => {
-      const { blocks, waitedMs } = await awaitArrival(
-        () => {
-          const blocks = deferredIn(root);
-          return { blocks, pending: blocks.some(isLoading), final: blocks.length === 0 };
-        },
-        {
-          ...(request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs }),
-          now: () => performance.now(),
-          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-        },
-      );
+    settled: (root: Element, request: { readonly subjectId: string }) => {
+      const blocks = deferredIn(root);
       const loading = blocks.filter(isLoading);
       return {
         present: isAngular(root),
         pending: loading.length > 0,
-        refusal: arrivalReason({
-          subjectId: request.subjectId,
-          kind: '@defer block',
-          waitedMs,
-          loading: loading.map(describeDeferred),
-          finished:
-            blocks.length === 0
-              ? 'it holds no @defer block that can be read'
-              : `none of its ${blocks.length} @defer block(s) was loading after ${Math.round(waitedMs)}ms`,
-        }),
+        final: blocks.length === 0,
+        refusal: (waitedMs: number) =>
+          arrivalReason({
+            subjectId: request.subjectId,
+            kind: '@defer block',
+            waitedMs,
+            loading: loading.map(describeDeferred),
+            finished:
+              blocks.length === 0
+                ? 'it holds no @defer block that can be read'
+                : `none of its ${blocks.length} @defer block(s) was loading after ${Math.round(waitedMs)}ms`,
+          }),
       };
     },
 
     readers: () => {
       const ng = angularDebug();
-      if (ng === undefined) return { portalsOf: overlaysOf };
+      if (ng === undefined) return {};
       // One tree for one collection: every node climbs through the same ancestors.
       const tree = treeOf(ng);
       return {

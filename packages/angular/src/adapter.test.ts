@@ -9,7 +9,7 @@ import type { DeferBlock } from './runtime.js';
  * can hold that an application does not produce on demand.
  */
 
-const request = { subjectId: 'route:home', timeoutMs: 0 };
+const request = { subjectId: 'route:home' };
 
 class Shop {
   static readonly ɵcmp = { debugInfo: { className: 'Shop', filePath: 'src/shop.ts', lineNumber: 4 } };
@@ -113,7 +113,19 @@ describe('the component that wrote a node', () => {
     rendered('app-bare', view({}), new Unrecorded());
     publish();
 
-    expect(provenance('app-bare')).toEqual({ owners: [expect.objectContaining({ name: 'Unrecorded' })] });
+    expect(provenance('app-bare')).toEqual({
+      createdBy: 'Unrecorded',
+      owners: [expect.objectContaining({ name: 'Unrecorded' })],
+    });
+  });
+
+  it('is the component itself on the element it is attached to, whose frame says who placed it', () => {
+    shop();
+
+    expect(provenance('app-card')).toMatchObject({
+      createdBy: 'Card',
+      owners: [{ name: 'Card', createdBy: 'Shop' }, { name: 'Shop' }],
+    });
   });
 });
 
@@ -147,8 +159,22 @@ describe('an overlay', () => {
     rendered('s', opened);
     const { portalsOf } = angularAdapter().readers();
 
-    expect(portalsOf(document.querySelector('app-shop')!)).toEqual([document.querySelector('u')]);
-    expect(portalsOf(document.querySelector('b')!)).toEqual([]);
+    expect(portalsOf?.(document.querySelector('app-shop')!)).toEqual([document.querySelector('u')]);
+    expect(portalsOf?.(document.querySelector('b')!)).toEqual([]);
+  });
+});
+
+describe('a menu opened inside a dialog that a service opened', () => {
+  it('belongs to the application, as the dialog does', () => {
+    shop();
+    document.querySelector('#overlays')!.innerHTML = '<app-dialog></app-dialog><menu></menu>';
+    const dialog = rendered('app-dialog', view({}));
+    const menu = rendered('menu', view({ parent: [dialog] }));
+    const { portalsOf } = angularAdapter().readers();
+
+    expect(portalsOf?.(document.querySelector('app-shop')!)).toEqual([dialog, menu]);
+    expect(portalsOf?.(document.querySelector('app-card')!)).toEqual([]);
+    expect(portalsOf?.(dialog)).toEqual([menu]);
   });
 });
 
@@ -163,27 +189,27 @@ describe('a @defer block', () => {
     [false, { state: 'complete', triggers: ['on idle'] }],
     [false, { state: 'error', triggers: ['on idle'] }],
     [false, {}],
-  ])('is loading: %s, for %o', async (loading, block) => {
+  ])('is loading: %s, for %o', (loading, block) => {
     shop();
     blocks = [block];
 
-    expect((await angularAdapter().settled(document.body, request)).pending).toBe(loading);
+    expect(angularAdapter().settled(document.body, request).pending).toBe(loading);
   });
 
-  it('is named with its trigger, its state and the component whose template holds it', async () => {
+  it('is named with its trigger, its state and the component whose template holds it', () => {
     shop();
     blocks = [{ state: 'loading', triggers: ['on idle'], rootNodes: [document.querySelector('b')!] }];
 
-    expect((await angularAdapter().settled(document.body, request)).refusal).toContain(
+    expect(angularAdapter().settled(document.body, request).refusal(0)).toContain(
       '@defer (on idle) written by Card, in its loading state',
     );
   });
 
-  it('is read through the function Angular 20 and 21 publish', async () => {
+  it('is read through the function Angular 20 and 21 publish', () => {
     shop();
     publish({ ɵgetControlFlowBlocks: undefined, ɵgetDeferBlocks: () => [{ state: 'loading' }] });
 
-    expect((await angularAdapter().settled(document.body, request)).pending).toBe(true);
+    expect(angularAdapter().settled(document.body, request).pending).toBe(true);
   });
 });
 
@@ -191,7 +217,7 @@ describe('a page', () => {
   const both = async () => {
     const adapter = angularAdapter();
     const mounted = await adapter.mounted(document.body, request);
-    return { mounted, present: [mounted.present, (await adapter.settled(document.body, request)).present] };
+    return { mounted, present: [mounted.present, adapter.settled(document.body, request).present] };
   };
 
   it('without Angular is not present, and nothing is said of it', async () => {

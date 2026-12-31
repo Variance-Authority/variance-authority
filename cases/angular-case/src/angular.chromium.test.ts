@@ -1,18 +1,14 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { causesBetween, hashComponents } from '@variance-authority/core/attribute';
 import type { SemanticNode, Snapshot } from '@variance-authority/core/format';
 import { routeCollector, type RouteCollectorOptions } from '@variance-authority/route-collector';
 import { unbuilt } from '../../unbuilt.mjs';
-
-const CASE = fileURLToPath(new URL('..', import.meta.url));
+import { buildFixture, CASE, type Mode } from './build.js';
 
 const BROWSER_AVAILABLE = ((): boolean => {
   try {
@@ -26,8 +22,6 @@ if (!BROWSER_AVAILABLE) {
   unbuilt('\ncases/angular-case: skipped.\n  no browser — npx playwright install chromium\n');
 }
 
-type Mode = 'development' | 'production';
-
 let built = '';
 let server: Server | undefined;
 let base = '';
@@ -35,35 +29,7 @@ let base = '';
 beforeAll(async () => {
   if (!BROWSER_AVAILABLE) return;
 
-  // Compiled by Angular's own compiler, because the names, files and lines read
-  // below are ones it writes, and only it says when it leaves them out.
-  built = mkdtempSync(join(tmpdir(), 'variance-angular-'));
-  symlinkSync(join(CASE, 'node_modules'), join(built, 'node_modules'), 'dir');
-  execFileSync(
-    process.execPath,
-    [
-      join(CASE, 'node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js'),
-      '--project', join(CASE, 'fixture/tsconfig.json'),
-      '--outDir', join(built, 'compiled'),
-    ],
-    { stdio: 'pipe' },
-  );
-  await Promise.all(
-    (['development', 'production'] as const).map((mode) =>
-      build({
-        entryPoints: [join(built, 'compiled/main.js')],
-        outdir: join(built, mode),
-        bundle: true,
-        splitting: true,
-        format: 'esm',
-        nodePaths: [join(CASE, 'node_modules'), join(CASE, '../../node_modules')],
-        logLevel: 'error',
-        // What Angular's build sets for production, where it also minifies.
-        ...(mode === 'production' ? { minify: true, define: { ngDevMode: 'false' } } : {}),
-      }),
-    ),
-  );
-
+  built = await buildFixture();
   server = createServer((request, response) => {
     const [, mode, file] = /^\/(development|production)\/(.+\.js)$/.exec(request.url ?? '') ?? [];
     if (mode !== undefined && file !== undefined) {
@@ -90,12 +56,12 @@ afterAll(async () => {
 /** One page of the fixture, read by the collector an operator configures. */
 async function capture(
   page: string,
-  { mode = 'development', ...options }: RouteCollectorOptions & { mode?: Mode } = {},
+  { mode = 'development', edited = false, ...options }: RouteCollectorOptions & { mode?: Mode; edited?: boolean } = {},
 ) {
   const planned = { subject: { id: 'route:page', kind: 'route' as const } };
   const plan = { subjects: [planned], notObserved: [], warnings: [] };
   const collector = await routeCollector({
-    routes: { 'route:page': `${base}${page}?mode=${mode}` },
+    routes: { 'route:page': `${base}${page}?mode=${mode}${edited ? '&edited' : ''}` },
     suspenseTimeoutMs: 400,
     ...options,
   })({
@@ -125,6 +91,12 @@ function* walk(node: SemanticNode): Generator<SemanticNode> {
 
 function saying(snapshot: Snapshot, words: string): SemanticNode | undefined {
   return [...walk(snapshot.root)].find(({ text }) => text === words);
+}
+
+/** How far down the page the element around a text starts. */
+function topOf(snapshot: Snapshot, words: string): number {
+  const around = [...walk(snapshot.root)].find(({ children }) => children.some(({ text }) => text === words));
+  return around?.rect?.y ?? NaN;
 }
 
 /** Who wrote a node, where, and what encloses it, innermost first. */
@@ -178,8 +150,19 @@ describe.skipIf(!BROWSER_AVAILABLE)('an Angular page in development', () => {
     const page = await recorded('/shop', { roots: ['app-root'] });
     const menu = await recorded('/shop', { roots: ['#navigation'] });
 
-    expect(origin(page, 'opened-by-a-service')).toMatchObject({ createdBy: 'MenuHint', owners: ['MenuHint'] });
-    expect(saying(menu, 'opened-by-a-service')).toBeUndefined();
+    expect(origin(page, 'opened-by-a-service')).toMatchObject({ createdBy: 'HelpDialog', owners: ['HelpDialog'] });
+    expect(origin(page, 'opened-from-the-dialog')).toMatchObject({ owners: ['MenuHint', 'HelpDialog'] });
+    for (const overlay of ['opened-by-a-service', 'opened-from-the-dialog']) {
+      expect(saying(menu, overlay)).toBeUndefined();
+    }
+  }, 60_000);
+
+  it('names the component that changed, and not the one it pushed down the page', async () => {
+    const before = await recorded('/shop');
+    const after = await recorded('/shop', { edited: true });
+
+    expect(topOf(after, '10 EUR')).toBeGreaterThan(topOf(before, '10 EUR'));
+    expect(causesBetween(hashComponents(before), hashComponents(after))).toEqual(['ProductCard']);
   }, 60_000);
 
   it('refuses a page whose deferred block is loading, and records it when loading is what was declared', async () => {

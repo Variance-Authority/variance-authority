@@ -17,7 +17,12 @@ function framework(
       ...(refusal === undefined ? {} : { refusal }),
       diagnostics: [{ code: `${name}-mounted`, severity: 'warn', message: name }],
     }),
-    settled: async () => ({ present, pending, refusal: pending ? `${name} loads` : `${name} finished` }),
+    settled: () => ({
+      present,
+      pending,
+      final: !pending,
+      refusal: (waitedMs) => (pending ? `${name} loads after ${Math.round(waitedMs)}ms` : `${name} finished`),
+    }),
     readers: () => ({
       portalsOf: () => [...document.querySelectorAll(`[data-portal~="${name}"]`)],
       provenanceOf: (element) =>
@@ -78,43 +83,48 @@ describe('a page read with several frameworks', () => {
   });
 
   it.each([
-    { a: { present: true }, b: { present: true, pending: true }, content: 'b loads', loading: undefined },
+    { a: { present: true }, b: { present: true, pending: true }, content: 'b loads after 0ms', loading: undefined },
     { a: { present: true }, b: { present: true }, content: undefined, loading: 'a finished' },
     { a: { present: false, pending: true }, b: { present: true }, content: undefined, loading: 'b finished' },
   ])('is loading while any framework on it is, and refused when that is not what was asked for: %o', async (page) => {
     const read = frameworks(framework('a', page.a), framework('b', page.b));
 
-    expect((await read.settled(document.body, request)).refusal).toBe(page.content);
-    expect((await read.settled(document.body, { ...request, loading: true })).refusal).toBe(page.loading);
+    const now = { ...request, timeoutMs: 0 };
+
+    expect((await read.settled(document.body, now)).refusal).toBe(page.content);
+    expect((await read.settled(document.body, { ...now, loading: true })).refusal).toBe(page.loading);
   });
 });
 
-/** A framework that is loading over the given stretches, in milliseconds from now, and counts how often it is asked. */
+/** A framework that is loading over the given stretches, in milliseconds from now, and counts how often it is read. */
 function loadingOver(name: string, ...stretches: readonly (readonly [from: number, to: number])[]) {
   const started = performance.now();
-  const pending = () => {
-    const at = performance.now() - started;
-    return stretches.some(([from, to]) => at >= from && at < to);
-  };
-  const asked: (number | undefined)[] = [];
+  const read = { times: 0 };
   const adapter: FrameworkAdapter = {
     ...framework(name, { present: true }),
-    settled: async (_root, { timeoutMs = 5000 }) => {
-      asked.push(timeoutMs);
-      const since = performance.now();
-      while (pending() && performance.now() - since < timeoutMs) await new Promise((next) => setTimeout(next, 5));
-      const loads = pending();
-      return { present: true, pending: loads, refusal: loads ? `${name} loads` : `${name} finished` };
+    settled: () => {
+      read.times += 1;
+      const at = performance.now() - started;
+      const pending = stretches.some(([from, to]) => at >= from && at < to);
+      return {
+        present: true,
+        pending,
+        final: stretches.length === 0,
+        refusal: (waitedMs) => (pending ? `${name} loads after ${waitedMs >= 200 ? 'the limit' : waitedMs}` : `${name} finished`),
+      };
     },
   };
-  return { adapter, asked };
+  return { adapter, read };
 }
 
 describe('a page whose frameworks load in turn', () => {
-  it('is refused when one starts to load again while the other is waited for', async () => {
+  it('is refused when one starts to load again while the other is waited for, and says how long the page was waited for', async () => {
     const read = frameworks(loadingOver('a', [40, Infinity]).adapter, loadingOver('b', [0, 80]).adapter);
 
-    expect(await read.settled(document.body, { ...request, timeoutMs: 200 })).toEqual({ present: true, refusal: 'a loads' });
+    expect(await read.settled(document.body, { ...request, timeoutMs: 200 })).toEqual({
+      present: true,
+      refusal: 'a loads after the limit',
+    });
   });
 
   it('is recorded when that content arrives within the same limit', async () => {
@@ -131,11 +141,11 @@ describe('a page whose frameworks load in turn', () => {
     expect(await read.settled(document.body, { ...request, timeoutMs: 0, loading: true })).toEqual({ present: true });
   });
 
-  it('asks once when one framework renders the page', async () => {
-    const { adapter, asked } = loadingOver('a', [0, 20]);
-    await frameworks(adapter, framework('b', { present: false })).settled(document.body, request);
+  it('is read once when nothing on it can load, whatever a framework that is not on it says', async () => {
+    const { adapter, read } = loadingOver('a');
+    await frameworks(adapter, framework('b', { present: false, pending: true })).settled(document.body, request);
 
-    expect(asked).toHaveLength(1);
+    expect(read.times).toBe(1);
   });
 });
 

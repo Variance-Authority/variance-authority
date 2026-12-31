@@ -18,9 +18,7 @@ stable id you choose such as `story:checkout--empty`. Everything on this page
 reads the React tree inside one subject.
 
 This path is **React-only** and needs a live client tree mounted by `react-dom`.
-An Angular page [read by URL](../packages/route-collector/README.md) has its
-components named by [`@variance-authority/angular`](../packages/angular/README.md),
-and none of the evidence below. For Vue, Svelte, static HTML or server-rendered markup that was never hydrated,
+For Vue, Svelte, static HTML or server-rendered markup that was never hydrated,
 use the document and raster evidence instead; there is no React tree to inspect.
 
 ```bash
@@ -45,6 +43,10 @@ The route, Storybook, Playwright and Vitest Browser integrations read wiring by
 default. Set `wiring: false` when the page has no React tree, so the walk does
 not visit every node to report an absent result. Lower-level capture calls do
 not choose a framework for you; pass `wiringOf` explicitly.
+
+An Angular page [read by URL](../packages/route-collector/README.md) has its
+components named by [`@variance-authority/angular`](../packages/angular/README.md)
+and no wiring: none of the evidence on this page is read from Angular.
 
 Wiring describes one state of a component, so it is recorded with the rest of
 the capture and compared against the baseline. A remount describes an interval

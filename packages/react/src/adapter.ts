@@ -1,5 +1,5 @@
 import type { Diagnostic } from '@variance-authority/core/format';
-import { arrivalSentence, awaitSuspense } from './arrival.js';
+import { arrivalSentence, lookForSuspense, settlementOf } from './arrival.js';
 import type { CommitTap } from './commits.js';
 import type { DeclarationSink } from './declared.js';
 import { holdingOf } from './holding.js';
@@ -46,19 +46,14 @@ export function reactAdapter({ tap, declared }: ReactAdapterOptions = {}) {
       };
     },
 
-    settled: async (
-      root: Element,
-      request: { readonly subjectId: string; readonly timeoutMs?: number },
-    ) => {
-      const settlement = await awaitSuspense(
-        root,
-        request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs },
-      );
+    settled: (root: Element, request: { readonly subjectId: string }) => {
+      const look = lookForSuspense(root);
       return {
-        // As `mounted` answers it: `unobserved` says only that no boundary could be read.
+        // As `mounted` answers it: a look that found no fiber says only that no boundary could be read.
         present: rootsReaching(root).size > 0,
-        pending: settlement.outcome === 'pending',
-        refusal: arrivalSentence(settlement, request.subjectId),
+        pending: look.pending,
+        final: look.final,
+        refusal: (waitedMs: number) => arrivalSentence(settlementOf(look, waitedMs), request.subjectId),
       };
     },
 

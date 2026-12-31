@@ -1,5 +1,4 @@
-import { angularDebug } from './runtime.js';
-import { entriesOf, treeOf, type Tree } from './tree.js';
+import { entriesOf, type Tree } from './tree.js';
 
 /**
  * What the subject rendered elsewhere in the document: a menu, a dialog or a
@@ -9,11 +8,6 @@ import { entriesOf, treeOf, type Tree } from './tree.js';
  * An overlay that a service opened names no opener. It belongs to the
  * application, so it is answered for a subject that holds the application's root.
  */
-export function overlaysOf(root: Element): Element[] {
-  const ng = angularDebug();
-  return ng === undefined ? [] : overlaysIn(treeOf(ng), root);
-}
-
 export function overlaysIn(tree: Tree, root: Element): Element[] {
   const holdsApplication = root.matches('[ng-version]') || root.querySelector('[ng-version]') !== null;
   const found: Element[] = [];
@@ -25,15 +19,17 @@ export function overlaysIn(tree: Tree, root: Element): Element[] {
   return found;
 }
 
-/** Whether an entry was opened from inside the subject, or `undefined` when nothing on the page opened it. */
+/**
+ * Whether an entry was opened from inside the subject, or `undefined` when the
+ * climb ends outside every application root, as it does from a dialog a service
+ * opened and from a menu opened inside that dialog.
+ */
 function openedUnder(tree: Tree, root: Element, entry: Element): boolean | undefined {
-  if (entry.matches('[ng-version]')) return false;
-  let opened = false;
   const seen = new Set<Node>();
-  for (let step = tree.above(entry); step !== undefined && !seen.has(step.node); step = tree.above(step.node)) {
-    if (root.contains(step.node)) return true;
-    seen.add(step.node);
-    opened ||= step.moved;
+  for (let node: Node | undefined = entry; node !== undefined && !seen.has(node); node = tree.above(node)) {
+    if (root.contains(node)) return true;
+    if (node.nodeType === 1 && (node as Element).matches('[ng-version]')) return false;
+    seen.add(node);
   }
-  return opened ? false : undefined;
+  return undefined;
 }

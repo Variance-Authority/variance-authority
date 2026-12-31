@@ -56,12 +56,12 @@ the component and the file its class is declared in. That needs a build that
 keeps component names, which a development build does and a production build does
 not. A page from a production build is collected in full with an
 `angular-names-absent` warning; [which builds name their
-components](../angular/README.md#which-builds-name-their-components) gives the
+components](https://variance-authority.dev/reference/packages/angular) gives the
 one setting that changes it.
 
 On a page neither rendered, the Suspense wait below reports the root as
-unobserved and collection continues; set `wiring: false` to drop the React
-reading entirely.
+unobserved and collection continues. Set `wiring: false` to skip waiting for a
+framework to start.
 
 ## Put one route through review
 
@@ -360,7 +360,7 @@ loudest first: `a11y`, `geometry`, `token`, `content`, `texture`.
 | `network` | Asset bytes at stable URLs must affect render identity. | `true`. |
 | `portable` | The pixels will be made on a machine with no route to your asset origin. | `false`. Requires `network`; a resource that cannot be closed fails its route and names itself. |
 | `hashAssets` | Your asset URLs already include their own content hash. | `true`. Read only while `network` is on; GIF freezing, blanking and `portable` retention stay. |
-| `wiring` | This route is not React, so the fiber walk buys nothing. | `true`. A band of its own; turning it off changes no stored digest. |
+| `wiring` | Neither React nor Angular renders this route, so waiting for one and reading hooks and keys buys nothing. | `true`. A band of its own; turning it off changes no stored digest. |
 | `holdings` | Application values behind the nodes are evidence you want recorded. | `false`. Changes the structure digest — an inert wrapper survives the collapse — so both sides of a comparison must be read the same way. |
 | `stabilize` | The application has its own determinism strategy, or a route should be read hovered, focused, animated or at the real time. | The standard collection recipe, which also takes the pointer off the page, releases focus, asks for reduced motion and fixes `Date`; `[]` records an untouched page. A list replaces the recipe: start from the exported `DEFAULT_STABILIZE` and filter out what you want read, as in `DEFAULT_STABILIZE.filter((id) => id !== 'freeze-clock')`. |
 | `now` | Your pages print a date and you want one other than the default. | `2024-06-15T12:00:00.000Z`. An ISO 8601 instant with its zone; anything else is refused when the collector is created. |
@@ -387,8 +387,16 @@ names no component for that reason; on a route React never loaded on, the
 warning says so. A route whose markup changed after its hydration commit
 carries a `hydration-changed-markup` warning that quotes the markup at that
 commit and the client's, and names the components that committed after
-hydrating. With `wiring: false` the collector reads no components, waits for
-nothing, and says nothing.
+hydrating.
+
+An Angular application is waited for in the same way, until it has rendered its
+root component and nothing it needs for that is still arriving. Since either
+framework can be brought by a script, every page waits here while a script it
+asked for is still arriving, a React page that has hydrated included.
+
+With `wiring: false` the collector waits for neither framework to start, gives
+none of these warnings, and reads no hooks, contexts or keys. Components already
+on the page are still named.
 
 Then it waits for every React Suspense boundary
 under the selected roots to resolve real content rather than still be showing a

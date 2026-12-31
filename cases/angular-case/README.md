@@ -11,7 +11,8 @@ build keeps no names.
 - `fixture/` holds the application: a shop page with a card that projects
   content, a table that takes a template, a menu and a dialog from
   `@angular/cdk`, and a report behind `@defer`.
-- `src/angular.chromium.test.ts` compiles it, serves it and reads it.
+- `src/build.ts` compiles it and bundles it for development and production.
+- `src/angular.chromium.test.ts` serves it and reads it.
 
 ## Run it
 
@@ -24,9 +25,11 @@ yarn vitest run --config vitest.chromium.config.mts cases/angular-case/src/angul
 - A node names its author, the components around it and the file its author is
   declared in. Projected content and a passed template name the page that wrote
   them, not the component that shows them.
+- An edit to the card names the card as the cause, and not the table it pushed
+  down the page.
 - A menu placed at the end of the document is read with the part of the page
-  that opened it and not with its neighbour. A dialog that a service opened is
-  read with a part that holds the application.
+  that opened it and not with its neighbour. A dialog that a service opened,
+  and what opens from inside it, are read with a part that holds the application.
 - A page whose `@defer` block is loading is refused, naming the block. It is
   recorded when loading is what was declared, and refused when it was declared
   and the page has finished. A block that waits for the visitor is finished.

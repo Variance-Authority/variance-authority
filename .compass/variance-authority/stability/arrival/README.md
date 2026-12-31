@@ -90,7 +90,7 @@ committing, and the fix is made where the markup is.
   pending against the declaration, once; `suspenseRefusal` and `frameworks` in
   `packages/dom/src/framework.ts` both ask it. `awaitArrival` is the wait and
   `arrivalReason` its sentence, for every framework. Where two frameworks are on
-  a page, `frameworks` asks them all again at one moment before it answers.
+  a page, `frameworks` waits once, over one reading that asks them all.
 - `packages/angular/src/deferred.ts` — which `@defer` blocks of a subject are
   loading by themselves; `adapter.ts` words them, and warns where a production
   build cannot say.

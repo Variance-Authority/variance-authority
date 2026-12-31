@@ -226,6 +226,11 @@
   },
   {
     "idiom": "timer",
+    "at": "packages/dom/src/framework.ts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
     "at": "packages/event/src/log.ts",
     "count": 1
   },

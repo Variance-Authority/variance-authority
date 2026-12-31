@@ -1,4 +1,4 @@
-import { arrivalReason, arrivalRefusal, awaitArrival } from '@variance-authority/core/format';
+import { arrivalReason, arrivalRefusal, awaitArrival, type ArrivalReading } from '@variance-authority/core/format';
 import { boundariesUnder, type SuspenseBoundary } from './suspense.js';
 
 /**
@@ -9,8 +9,8 @@ import { boundariesUnder, type SuspenseBoundary } from './suspense.js';
  * The reading works anywhere a fiber does. The decision needs to know something
  * no fiber says — whether an operator declared this subject's fallback to be
  * the subject. `suspenseRefusal` is told it by a direct caller. A page agent
- * takes only the wording from here, through `reactAdapter`, and `frameworks` in
- * `@variance-authority/dom` is told it for every framework. Both ask
+ * takes one look and its wording from here, through `reactAdapter`, and
+ * `frameworks` in `@variance-authority/dom` waits and is told it. Both ask
  * `arrivalRefusal` in `@variance-authority/core` for the verdict.
  *
  * The policy itself is ADR-0037: a subject still waiting is **refused, not
@@ -88,23 +88,37 @@ export async function awaitSuspense(
   node: Node,
   options: SuspenseWaitOptions = {},
 ): Promise<SuspenseSettlement> {
-  const { found, waiting, pending, waitedMs } = await awaitArrival(
-    () => {
-      const found = boundariesUnder(node);
-      const waiting = found?.filter((boundary) => boundary.state !== 'resolved') ?? [];
-      // A subtree holding no boundary at all has no waterfall to guard against
-      // and is the overwhelmingly common case, so it pays nothing. Only a page
-      // that actually uses Suspense pays for the confirmation read.
-      return { found, waiting, pending: waiting.length > 0, final: found === null || found.length === 0 };
-    },
-    { ...options, now, sleep },
-  );
+  const { waitedMs, ...look } = await awaitArrival(() => lookForSuspense(node), { ...options, now, sleep });
+  return settlementOf(look, waitedMs);
+}
+
+/** The boundaries under a node, as one look finds them. */
+export interface SuspenseLook extends ArrivalReading {
+  /** `null` when no fiber was found to read. */
+  readonly found: readonly SuspenseBoundary[] | null;
+}
+
+/** One look, for a caller that does the waiting: `awaitSuspense`, or `frameworks` for a whole page. */
+export function lookForSuspense(node: Node): SuspenseLook {
+  const found = boundariesUnder(node);
+  // A subtree holding no boundary at all has no waterfall to guard against
+  // and is the overwhelmingly common case, so it pays nothing. Only a page
+  // that actually uses Suspense pays for the confirmation read.
+  return { found, pending: found?.some(isWaiting) ?? false, final: found === null || found.length === 0 };
+}
+
+/** What a look amounts to once the wait it ended is over. */
+export function settlementOf({ found, pending }: SuspenseLook, waitedMs: number): SuspenseSettlement {
   return {
     outcome: found === null ? 'unobserved' : pending ? 'pending' : 'settled',
     waitedMs,
     boundaries: found?.length ?? 0,
-    pending: waiting,
+    pending: found?.filter(isWaiting) ?? [],
   };
+}
+
+function isWaiting(boundary: SuspenseBoundary): boolean {
+  return boundary.state !== 'resolved';
 }
 
 export interface LoadingDeclaration {

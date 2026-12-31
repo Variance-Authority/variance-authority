@@ -27,7 +27,7 @@ export interface ArrivalWait {
 }
 
 /** How long a subject may load before it is read as it stands. */
-export const DEFAULT_ARRIVAL_TIMEOUT_MS = 5000;
+const DEFAULT_ARRIVAL_TIMEOUT_MS = 5000;
 
 /** Read until nothing is loading or the time is up, and answer with the last reading. */
 export async function awaitArrival<T extends ArrivalReading>(

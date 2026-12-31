@@ -24,7 +24,6 @@ export type {
   MountRequest,
   Mounting,
   ReaderRequest,
-  SettleRequest,
   Settling,
 } from './framework.js';
 
