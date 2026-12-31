@@ -31,9 +31,10 @@ pub struct ModuleVerdict {
     pub exports: Vec<String>,
     /// Exports the new text no longer has.
     pub gone: Vec<String>,
-    /// Sources an import or a re-export names something of on one side only. With
-    /// `load`, the ones no graph holding the file could follow, and the reason for it.
+    /// Sources an import or a re-export names something of on one side only.
     pub imported: Vec<String>,
+    /// The ones of them no graph holding the file could follow. Any makes the verdict `load`.
+    pub unfollowed: Vec<String>,
     /// Exports an importer sees behave differently, bodies included; nothing
     /// when every export may.
     pub moved: Option<Vec<String>>,
@@ -45,7 +46,7 @@ pub struct ModuleVerdict {
 impl ModuleVerdict {
     fn load() -> Self {
         let none = Vec::new;
-        ModuleVerdict { kind: "load".to_owned(), names: none(), exports: none(), gone: none(), imported: none(), moved: None, effects: none() }
+        ModuleVerdict { kind: "load".to_owned(), names: none(), exports: none(), gone: none(), imported: none(), unfollowed: none(), moved: None, effects: none() }
     }
 }
 
@@ -117,7 +118,7 @@ pub(crate) fn settled<G: Graph>(root: Option<&str>, graph: Option<&G>, file: &st
     Ok(Some(if !effects.is_empty() {
         ModuleVerdict { effects, ..ModuleVerdict::load() }
     } else if unfollowed {
-        ModuleVerdict { imported: verdict.imported, ..ModuleVerdict::load() }
+        ModuleVerdict { unfollowed: verdict.imported, ..ModuleVerdict::load() }
     } else {
         verdict
     }))
@@ -164,5 +165,5 @@ fn classified(file: &str, before: &str, after: &str) -> Option<ModuleVerdict> {
             (kind, names, exports, gone, imported, moved)
         }
     };
-    Some(ModuleVerdict { kind: kind.to_string(), names, exports, gone, imported, moved, effects: Vec::new() })
+    Some(ModuleVerdict { kind: kind.to_string(), names, exports, gone, imported, unfollowed: Vec::new(), moved, effects: Vec::new() })
 }

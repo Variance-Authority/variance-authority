@@ -13,12 +13,13 @@ struct Held<'a> {
     root: &'a str,
     tree: &'a RuntimeTree,
     tsconfig: &'a Tsconfig,
+    older: bool,
 }
 
 impl Graph for Held<'_> {
     type Error = Infallible;
     fn holds(&self, file: &str) -> Result<bool, Infallible> {
-        Ok(self.tree.holds(file))
+        Ok(!self.older && self.tree.holds(file))
     }
     fn lands(&self, file: &str, sources: Vec<String>) -> Result<Vec<String>, Infallible> {
         Ok(self.tree.lands(self.root, file, sources, self.tsconfig.clone()))
@@ -28,16 +29,18 @@ impl Graph for Held<'_> {
     }
 }
 
-/// The verdict on `file`'s change, settled by what `tree` says it loads.
+/// The verdict on `file`'s change, settled by what `tree` says it loads. An
+/// `older` tree may lack the import an effect arrives through, so it follows none.
 pub(super) fn verdict(
     root: &str,
     tree: &RuntimeTree,
     tsconfig: &Tsconfig,
+    older: bool,
     file: &str,
     before: &str,
     after: &str,
 ) -> Option<ModuleVerdict> {
-    let Ok(verdict) = settled(Some(root), Some(&Held { root, tree, tsconfig }), file, before, after);
+    let Ok(verdict) = settled(Some(root), Some(&Held { root, tree, tsconfig, older }), file, before, after);
     verdict
 }
 

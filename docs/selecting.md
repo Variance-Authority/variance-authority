@@ -408,7 +408,9 @@ field of the module's `package.json`. A file that field declares, by `true` or
 by a matching pattern, is charged to every subject that loaded it. An import or
 a re-export you add or remove is charged to every subject that loaded the
 importer when it starts or stops loading a declared file, directly or through
-what that file imports, that the importer did not already load. A test that
+what that file imports, that the importer did not already load. A selection
+from a [journey file](cli-reference.md#selecting-from-a-journey-file) charges a
+moved value, and a change to what loading does, by the changed lines alone. A test that
 loaded a changed file through no import the file graph holds is named, not
 selected: the edge the graph is missing is the thing to fix. The run prints a
 line per changed file saying how it was read, or why it could not be — a diff

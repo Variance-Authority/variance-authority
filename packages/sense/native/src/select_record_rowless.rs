@@ -40,6 +40,8 @@ pub(super) struct Held<'r> {
     pub(super) texts: HashMap<String, String>,
     pub(super) files: &'r [patch::File<'r>],
     pub(super) tsconfig: &'r crate::resolve::Tsconfig,
+    /// The index could not be updated, so `tree` is an older commit's.
+    pub(super) older: bool,
     /// The suite asks the file graph for nothing.
     pub(super) declines: bool,
 }
@@ -107,7 +109,7 @@ impl<'r> Held<'r> {
 
     /// The verdict on `file`'s change, settled by what this tree says it loads.
     pub(super) fn verdict(&self, file: &str, before: &str, after: &str) -> Option<ModuleVerdict> {
-        settled::verdict(self.root, self.tree, self.tsconfig, file, before, after)
+        settled::verdict(self.root, self.tree, self.tsconfig, self.older, file, before, after)
     }
 
     /// Read one changed file without rows. The flag says its readers answered for it.
@@ -125,7 +127,7 @@ impl<'r> Held<'r> {
         let verdict = self.verdict(name, before, &after);
         let now = module_readers(name.to_owned(), after, Vec::new(), false);
         let (Some(verdict), Some(now)) = (verdict, now) else { return unread(Unread::Parse) };
-        let reading = Read::Compared { verdict: verdict.kind.clone(), names: verdict.names, effects: verdict.effects, unseen: None };
+        let reading = Read::Compared { verdict: verdict.kind.clone(), names: verdict.names, effects: verdict.effects, unfollowed: verdict.unfollowed, by_lines: false, unseen: None };
         match verdict.kind.as_str() {
             "load" => return Some(Some((reading, false))),
             "none" => return Some(Some((reading, true))),
@@ -162,7 +164,9 @@ impl<'r> Held<'r> {
                 return Some(read);
             }
         };
-        let read = |kind: &str, names, effects, unseen| Read::Compared { verdict: kind.to_owned(), names, effects, unseen };
+        let read = |kind: &str, names, effects, unseen| Read::Compared {
+            verdict: kind.to_owned(), names, effects, unfollowed: verdict.unfollowed.clone(), by_lines: false, unseen,
+        };
         let names = verdict.names.clone();
         if !verdict.effects.is_empty() {
             state.charge_module(self.tree, rows, &|region| *region)?;

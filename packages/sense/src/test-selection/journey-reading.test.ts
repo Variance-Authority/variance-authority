@@ -51,7 +51,14 @@ describe.runIf(nativeAvailable())('reading a change for the journey selector', (
   it('leaves a moved value to its lines', () => {
     const value = diff(['@@ -3,1 +3,1 @@', '-const LIMIT = 10;', '+const LIMIT = 20;'].join('\n'));
     const reading = readJourneyChange(value, () => BEFORE);
-    expect(reading.readings).toEqual([expect.objectContaining({ file: FILE, verdict: 'values' })]);
+    expect(reading.readings).toEqual([expect.objectContaining({ file: FILE, verdict: 'values', byLines: true })]);
+    expect(reading.read.size).toBe(0);
+  });
+
+  it('leaves a new import no graph follows to its lines, and names it', () => {
+    const added = diff(['@@ -1,1 +1,2 @@', " import { send } from './http';", "+import { x } from './x';"].join('\n'));
+    const reading = readJourneyChange(added, () => BEFORE);
+    expect(reading.readings).toEqual([{ file: FILE, verdict: 'load', names: [], unfollowed: ['./x'], byLines: true }]);
     expect(reading.read.size).toBe(0);
   });
 

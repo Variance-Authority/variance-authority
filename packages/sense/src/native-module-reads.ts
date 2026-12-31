@@ -11,8 +11,10 @@ export interface NativeModuleVerdict {
   readonly exports: string[];
   /** Exported names the new text no longer has. */
   readonly gone: string[];
-  /** Sources an import or a re-export names something of on one side only. With `load`, the ones no graph holding the file could follow. */
+  /** Sources an import or a re-export names something of on one side only. */
   readonly imported: string[];
+  /** The ones of them no graph holding the file could follow. Any makes the verdict `load`. */
+  readonly unfollowed: string[];
   /**
    * Exports an importer sees behave differently, function bodies included.
    * Absent when every export may: the load moved, or a statement that binds

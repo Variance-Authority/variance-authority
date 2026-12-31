@@ -14,7 +14,7 @@
  *   that region, and the line path charges it to every file that imports the
  *   module.
  *
- * `values` and `load` are charged by their lines, as they were. A new import that
+ * `values` and `load` are charged by their lines, and the reading says so (`byLines`). A new import that
  * loads a module its package declares in `sideEffects` makes the verdict `load`.
  * Only a file the module reader
  * claims is read (`MODULE_EXTENSIONS`); a lockfile or a stylesheet is answered
@@ -81,9 +81,15 @@ export function readJourneyChange(
       readings.push({ file, unread: 'parse' });
       continue;
     }
-    const { effects } = verdict;
-    readings.push({ file, verdict: verdict.kind, names: verdict.names, ...(effects.length > 0 && { effects }) });
-    if (verdict.kind === 'none' || verdict.kind === 'bodies') read.set(file, verdict.kind);
+    const { kind, names, effects, unfollowed } = verdict;
+    const byLines = kind === 'values' || kind === 'load';
+    readings.push({
+      file, verdict: kind, names,
+      ...(effects.length > 0 && { effects }),
+      ...(unfollowed.length > 0 && { unfollowed }),
+      ...(byLines && { byLines }),
+    });
+    if (!byLines) read.set(file, kind);
   }
 
   return { read, readings };

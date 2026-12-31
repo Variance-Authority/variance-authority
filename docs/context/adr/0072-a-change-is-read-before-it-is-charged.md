@@ -79,7 +79,7 @@ left over makes the importer `load`. Either reading carries `effects`, the
 declared files, as repository paths. `false`, or no field, leaves the
 assumption standing. The manifest is asked only when the caller passes `root`,
 the directory the diff's names are relative to. A graph that does not hold
-the file, like no graph, cannot tell what an added or removed import loads, so
+the file, or is an older commit's, like no graph, cannot tell what an added or removed import loads, so
 one is `load`.
 
 **A moved value is charged where it is read.** The reads are lexical, and a

@@ -19,8 +19,9 @@ fn a_new_load_of_a_tracked_build_file_is_followed_to_what_its_package_declares()
     let at = root.to_str().unwrap();
     let tree = RuntimeTree::new(open(&tree_of(&files, &edges, &[]), at), &[]);
 
-    let settled = verdict(at, &tree, &crate::resolve::Tsconfig::Auto, "src/index.ts", "", "export { a } from './build/a';\n");
+    let settled = |older| verdict(at, &tree, &crate::resolve::Tsconfig::Auto, older, "src/index.ts", "", "export { a } from './build/a';\n").unwrap();
+    let (current, older) = (settled(false), settled(true));
     std::fs::remove_dir_all(&root).unwrap();
-    let settled = settled.unwrap();
-    assert_eq!((settled.kind.as_str(), settled.effects), ("load", vec!["src/build/effect.ts".to_owned()]));
+    assert_eq!((current.kind.as_str(), current.effects), ("load", vec!["src/build/effect.ts".to_owned()]));
+    assert_eq!((older.kind.as_str(), older.effects, older.unfollowed), ("load", vec![], vec!["./build/a".to_owned()]));
 }

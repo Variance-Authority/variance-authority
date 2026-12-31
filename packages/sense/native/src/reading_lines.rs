@@ -11,6 +11,9 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 
+/// What is charged for a file whose lines are taken as they fall.
+const LINES: &str = " — its changed lines are charged";
+
 /// Why a changed file was not read, as `FileReading` in TypeScript names it.
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,7 +39,6 @@ impl Unread {
 
     /// The reason, and what is charged for it.
     fn said(self) -> (&'static str, &'static str) {
-        const LINES: &str = " — its changed lines are charged";
         const NO_TEST: &str = " — it keeps no test in the run";
         match self {
             Self::Source => ("no recorded text to read it against", LINES),
@@ -61,7 +63,14 @@ pub(crate) enum How<'a> {
     Unread(Unread),
     /// The record was taken over the text the change arrives at.
     Kept,
-    Compared { verdict: &'a str, names: &'a [String], effects: &'a [String] },
+    Compared {
+        verdict: &'a str,
+        names: &'a [String],
+        effects: &'a [String],
+        unfollowed: &'a [String],
+        /// Whether a `values` or a `load` charges the changed lines alone, as a journey does.
+        by_lines: bool,
+    },
 }
 
 impl How<'_> {
@@ -81,16 +90,18 @@ impl How<'_> {
                 "none (the record was taken over this text)".to_owned(),
                 " — a test recorded over an earlier text of an edited region is not skipped",
             ),
-            Self::Compared { verdict, names, effects } => {
+            Self::Compared { verdict, names, effects, unfollowed, by_lines } => {
                 let gloss = match *verdict {
                     "none" => " — the runtime text is equal",
                     "bodies" => " — the changed regions are charged, not the whole module",
+                    _ if *by_lines => LINES,
                     "load" => " — every test that loaded it is charged",
                     _ => " — the readers of the changed values and the changed regions are charged",
                 };
                 let said = match *verdict {
                     "values" if !names.is_empty() => format!("values ({})", names.join(", ")),
                     "load" if !effects.is_empty() => format!("load (`sideEffects` declares {})", effects.join(", ")),
+                    "load" if !unfollowed.is_empty() => format!("load (no file graph follows {})", unfollowed.join(", ")),
                     verdict => verdict.to_owned(),
                 };
                 (said, gloss)
@@ -167,6 +178,8 @@ pub struct ReadFile {
     pub verdict: Option<String>,
     pub names: Option<Vec<String>>,
     pub effects: Option<Vec<String>>,
+    pub unfollowed: Option<Vec<String>>,
+    pub by_lines: Option<bool>,
     pub kept: Option<bool>,
     pub unseen: Option<Vec<String>>,
 }
@@ -178,7 +191,7 @@ impl ReadOver for ReadFile {
 
     fn over(file: String) -> Self {
         let RanOver { verdict, names, kept } = RanOver::READING;
-        Self { file, unread: None, verdict: Some(verdict.to_owned()), names: Some(names.into()), effects: None, kept: Some(kept), unseen: None }
+        Self { file, unread: None, verdict: Some(verdict.to_owned()), names: Some(names.into()), effects: None, unfollowed: None, by_lines: None, kept: Some(kept), unseen: None }
     }
 }
 
@@ -198,7 +211,13 @@ pub fn reading_lines(readings: Vec<ReadFile>) -> napi::Result<Vec<String>> {
         let how = match (one.unread.as_deref(), one.verdict.as_deref()) {
             (Some(reason), _) => How::Unread(Unread::named(reason).ok_or_else(|| napi::Error::from_reason(format!("{}: `{reason}` is no reason a file is unread for", one.file)))?),
             (None, Some(_)) if one.kept == Some(true) => How::Kept,
-            (None, Some(verdict)) => How::Compared { verdict, names: one.names.as_deref().unwrap_or_default(), effects: one.effects.as_deref().unwrap_or_default() },
+            (None, Some(verdict)) => How::Compared {
+                verdict,
+                names: one.names.as_deref().unwrap_or_default(),
+                effects: one.effects.as_deref().unwrap_or_default(),
+                unfollowed: one.unfollowed.as_deref().unwrap_or_default(),
+                by_lines: one.by_lines == Some(true),
+            },
             (None, None) => return Err(napi::Error::from_reason(format!("{}: a reading holds a verdict or why there is none", one.file))),
         };
         Ok(Said { file: &one.file, how, unseen: one.unseen.as_deref().unwrap_or_default() })

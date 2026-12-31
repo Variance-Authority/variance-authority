@@ -315,6 +315,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         texts,
         files: &files,
         tsconfig: &held.tsconfig,
+        older: stale_index.is_some(),
         declines: held.declines,
     };
 

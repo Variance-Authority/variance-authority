@@ -210,11 +210,9 @@ describe('narrowing a run to what a diff could have changed', () => {
     });
 
     it('keeps a subject the diff ruled out when the last run recorded it entering the changed lines', async () => {
-      // The structural ground walks only the imports it could read. A chain
-      // through one it could not — a computed specifier, a file that did not
-      // parse — leaves a subject unreached on the graph, and the recording is the
-      // only party holding the answer. It keeps `fixture:a`; it has no say over
-      // `fixture:b`, which it never saw enter the change.
+      // A chain through an import the structural ground could not read leaves a
+      // subject unreached on the graph, and only the recording holds the answer. It
+      // keeps `fixture:a`, and has no say over `fixture:b`, which never entered the change.
       const { report } = await runWith(CONFIG, BOTH, stored(['Clock']), {
         since: { ref: 'origin/main', changed: ['src/Button.tsx'], diff: DIFF },
         scanSource: async () => SOURCE,
@@ -308,11 +306,13 @@ describe('narrowing a run to what a diff could have changed', () => {
         scanRelations: async () => (graph === 'refused' ? Promise.reject(new Error('no source index')) : relationsOfFiles([])),
         readJourney: async (_diff, relations) => {
           asked.push(relations !== undefined);
-          const followed = { entered: ['fixture:a'], unread: [], ...(graph === 'older' && { refused: 'older' }) };
+          const followed = { entered: ['fixture:a'], unread: [], ...(graph === 'older' && { refused: 'an older index' }) };
           return { whole: ['fixture:a', 'fixture:b'], stale: [], because: [], ...(relations ? followed : alone) };
         },
       });
       const subjects = report.observations.map((entry) => entry.subject);
+      const why = { refused: 'no source index', older: 'an older index' }[graph];
+      expect(report.warnings?.filter((line) => line.includes('no file graph could follow it')) ?? []).toEqual(why === undefined ? [] : [expect.stringContaining(why)]);
       expect([asked, subjects]).toEqual([['read', 'older'].includes(graph) ? [false, true] : [false], graph === 'read' ? ['fixture:a'] : ['fixture:a', 'fixture:b']]);
     });
 

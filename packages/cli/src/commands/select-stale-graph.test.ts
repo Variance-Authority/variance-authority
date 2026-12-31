@@ -63,6 +63,16 @@ describe('`variance select` over a source index that could not be updated', () =
     expect((await selectOutput({ cwd: dir, format: 'plain' })).out).toBe('test/total.test.ts\n');
   });
 
+  it('runs every test that loaded a file which now re-exports, though the older graph finds nothing declared behind it', async () => {
+    const start: Files = { 'package.json': '{ "sideEffects": ["./src/paint.ts"] }\n', 'src/paint.ts': 'globalThis.name = "paint";\n', 'src/button.ts': 'export const button = 1;\n' };
+    const { dir } = await changed({
+      'src/button.ts': `import './paint';\n${start['src/button.ts']}`,
+      'src/other.ts': `${OTHER}export { button } from './button';\n`,
+    }, start);
+
+    expect((await selectOutput({ cwd: dir, format: 'plain' })).out).toBe('test/total.test.ts\n');
+  });
+
   it('answers by imports only the group whose own install moved', () => {
     const stand = (commit: string) => ({ commit: commit.repeat(40), tests: ['test/total.test.ts'], changed: [], whole: [] });
     const still = { stand: stand('a'), diff: '', changed: [] };

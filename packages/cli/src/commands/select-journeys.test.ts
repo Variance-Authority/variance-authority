@@ -72,6 +72,15 @@ describe('selecting from a journey file', () => {
     expect(said.out).toBe('test/branch.test.ts\ntest/other.test.ts\n');
   });
 
+  it('says it charges the changed lines of a file that runs something new as it loads, and no more', async () => {
+    git('add', '.');
+    git('commit', '-qm', 'before');
+    writeFileSync(join(root, 'src/decide.ts'), `${DECIDE}second(1);\n`);
+    writeFileSync(join(root, 'change.patch'), git('diff'));
+    const said = await selectOutput({ cwd: root, format: 'plain', execution: 'journeys.bin', diff: 'change.patch', noGit: true });
+    expect(said.err).toMatch(/^read src\/decide\.ts: load — its changed lines are charged$/mu);
+  });
+
   it('charges the lines as they fall when the patch names no blob to read', async () => {
     const comment = [
       'diff --git a/src/decide.ts b/src/decide.ts', '--- a/src/decide.ts', '+++ b/src/decide.ts',
