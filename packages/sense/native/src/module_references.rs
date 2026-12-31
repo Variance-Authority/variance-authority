@@ -7,25 +7,22 @@
 //! parse erases every type first, so a name in one is never a reference. A
 //! reference inside a function runs when the function is called; any other
 //! runs when the file loads.
+//!
+//! Names are followed by scope, so a parameter named like an import is no
+//! reference to it. It may still hold the import, handed to it by a caller, so
+//! `select` asks for those reads as well and charges an import more, never less.
 
 use std::collections::{BTreeSet, HashSet};
 
 use napi_derive::napi;
-use oxc_ast::ast::{Expression, JSXMemberExpressionObject, Program};
+use oxc_ast::ast::{Expression, JSXMemberExpressionObject, PropertyKey};
 use oxc_ast::AstKind;
-use oxc_semantic::{NodeId, SemanticBuilder, SymbolId};
+use oxc_semantic::{NodeId, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
 
 use crate::module_shape::Lines;
 
-use super::{reading_of, Import, Reexport};
-
-#[path = "module_members.rs"]
-mod members;
-#[path = "module_untraced.rs"]
-mod untraced;
-use members::{declares, of_key, reads, Member};
-use untraced::{given, handed_out, untraced};
+use super::{reading_of, Import, Read, Reading, Reexport};
 
 /// One reference to an imported binding.
 #[napi(object)]
@@ -65,11 +62,10 @@ pub struct ModuleReferences {
     pub untraced: bool,
 }
 
-fn references_in(program: &Program, text: &str) -> ModuleReferences {
-    let reading = reading_of(program, &Lines::new(text));
+fn named<'r>(reading: &Reading, reads: impl IntoIterator<Item = &'r Read>) -> Vec<ModuleReference> {
     let value = |local: &str| reading.imports.iter().find(|it| it.local == local);
     let mut references = BTreeSet::new();
-    for read in &reading.reads {
+    for read in reads {
         let taken = match read.name.split_once('.') {
             Some((namespace, member)) => value(namespace).map(|it| (it, member.to_string())),
             None => value(&read.name).map(|it| (it, it.imported.clone())),
@@ -77,6 +73,10 @@ fn references_in(program: &Program, text: &str) -> ModuleReferences {
         let Some((Import { source, .. }, name)) = taken else { continue };
         references.insert(ModuleReference { line: read.line, source: source.clone(), name, load: !read.nested });
     }
+    references.into_iter().collect()
+}
+
+fn references_in(reading: &Reading, references: Vec<ModuleReference>) -> ModuleReferences {
     let mut passed = BTreeSet::new();
     for import in &reading.imports {
         if reading.exports.contains_key(&import.local) {
@@ -87,7 +87,7 @@ fn references_in(program: &Program, text: &str) -> ModuleReferences {
         passed.insert(ModulePassed { source: source.clone(), name: taken.clone() });
     }
     ModuleReferences {
-        references: references.into_iter().collect(),
+        references,
         passed: passed.into_iter().collect(),
         sources: reading.sources.iter().cloned().collect(),
         effects: reading.effects.iter().cloned().collect(),
@@ -101,20 +101,20 @@ fn references_in(program: &Program, text: &str) -> ModuleReferences {
 pub fn module_references(file: String, text: String) -> Option<ModuleReferences> {
     let allocator = oxc_allocator::Allocator::default();
     let program = crate::module_shape::parse(&allocator, &file, &text, true)?;
-    Some(references_in(&program, &text))
+    let reading = reading_of(&program, &Lines::new(&text));
+    Some(references_in(&reading, named(&reading, &reading.reads)))
 }
 
-/// A name a line reads, whose value may come from past the nodes that write it.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Local {
-    /// Every parameter of the function it is read in.
-    Arguments,
-    Named(SymbolId),
+/// The same, with every read of a parameter or a local spelled like an import, which may hold it.
+pub(crate) fn may_reference(file: &str, text: &str) -> Option<ModuleReferences> {
+    let allocator = oxc_allocator::Allocator::default();
+    let program = crate::module_shape::parse(&allocator, file, text, true)?;
+    let reading = reading_of(&program, &Lines::new(text));
+    Some(references_in(&reading, named(&reading, reading.reads.iter().chain(&reading.shadowed))))
 }
 
 /// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use
-/// in turn: a function they call, a value they read, a member they name. A parameter,
-/// or a local whose value the text does not say, may be anything the text hands out. Nothing when the text does not parse.
+/// in turn: a function they call, a value they read, a member they name. Nothing when the text does not parse.
 pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -> Option<Vec<[u32; 2]>> {
     let allocator = oxc_allocator::Allocator::default();
     let program = crate::module_shape::parse(&allocator, file, text, true)?;
@@ -125,67 +125,69 @@ pub(crate) fn used_within(file: &str, text: &str, wrote: impl Fn(u32) -> bool) -
     // it or whose own name the code does not spell, `[key]() {}` and `...rest`. Where the read names nothing, as in
     // `held[key]` or `this` handed on, it means all of them. `this` also means what its class inherits, where that
     // class does not declare the name.
-    let declared: Vec<(Member, Span)> = nodes.iter().filter_map(|node| match node.kind() {
-        AstKind::SpreadElement(it) if matches!(nodes.parent_node(node.id()).kind(), AstKind::ObjectExpression(_)) => Some((Member::Any, it.span)),
-        kind => declares(kind).map(|member| (member, kind.span())),
+    let declared: Vec<(Option<&PropertyKey>, Span)> = nodes.iter().filter_map(|node| match node.kind() {
+        AstKind::MethodDefinition(it) => Some((Some(&it.key), it.span)),
+        AstKind::PropertyDefinition(it) => Some((Some(&it.key), it.span)),
+        AstKind::AccessorProperty(it) => Some((Some(&it.key), it.span)),
+        AstKind::ObjectProperty(it) => Some((Some(&it.key), it.span)),
+        AstKind::SpreadElement(it) if matches!(nodes.parent_node(node.id()).kind(), AstKind::ObjectExpression(_)) => Some((None, it.span)),
+        _ => None,
     }).collect();
-    let read = |member: &Member| -> Vec<Span> { declared.iter().filter(|(one, _)| member.may_be(one)).map(|(_, span)| *span).collect() };
-    let this = |at: NodeId, member: &Member| -> Vec<Span> {
+    let is = |key: Option<&PropertyKey>, name: Option<&str>, private: bool| key.is_some_and(|key| {
+        key.is_private_identifier() == private && key.name().is_some_and(|key| name.is_some_and(|name| key == name))
+    });
+    let read = |name: Option<&str>| -> Vec<Span> {
+        let may = |key: Option<&PropertyKey>| name.is_none() || key.is_none_or(|key| key.name().is_none()) || is(key, name, false);
+        declared.iter().filter(|(key, _)| may(*key)).map(|(_, span)| *span).collect()
+    };
+    let this = |at: NodeId, name: Option<&str>| -> Vec<Span> {
         let class = nodes.ancestors(at).find_map(|node| match node.kind() { AstKind::Class(class) => Some(class), _ => None });
-        let declares = |class: &&oxc_ast::ast::Class| class.body.body.iter().any(|one| one.property_key().is_some_and(|key| *member != Member::Any && of_key(key) == *member));
-        let from = class.filter(|class| !declares(class)).and_then(|class| class.heritage.as_ref());
-        read(member).into_iter().chain(from.map(|from| from.expression.span())).collect()
+        let from = class.filter(|class| !class.body.body.iter().any(|one| is(one.property_key(), name, false))).and_then(|class| class.heritage.as_ref());
+        read(name).into_iter().chain(from.map(|from| from.expression.span())).collect()
     };
     let span_lines = |span: Span| [lines.at(span.start), lines.at(span.end.saturating_sub(1))];
-    let mut uses: Vec<([u32; 2], Vec<Span>, Option<Local>)> = Vec::new();
+    let mut uses: Vec<([u32; 2], Vec<Span>)> = Vec::new();
     for node in nodes.iter() {
-        let mut called = None;
         let held = match node.kind() {
             AstKind::IdentifierReference(it) => {
-                let Some(symbol) = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()) else {
-                    if it.name == "arguments" { uses.push((span_lines(it.span), Vec::new(), Some(Local::Arguments))) }
-                    continue;
-                };
-                called = Some(Local::Named(symbol));
-                given(&semantic, symbol).into_iter().map(|one| nodes.get_node(one).span()).collect()
+                let Some(symbol) = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()) else { continue };
+                let given = scoping.get_resolved_references(symbol).filter(|one| one.is_write()).map(|one| nodes.parent_node(one.node_id()).span());
+                std::iter::once(nodes.get_node(scoping.symbol_declaration(symbol)).span()).chain(given).collect()
             }
+            AstKind::StaticMemberExpression(it) => match it.object {
+                Expression::ThisExpression(_) | Expression::Super(_) => this(node.id(), Some(&it.property.name)),
+                _ => read(Some(&it.property.name)),
+            },
+            AstKind::JSXMemberExpression(it) => match it.object {
+                JSXMemberExpressionObject::ThisExpression(_) => this(node.id(), Some(&it.property.name)),
+                _ => read(Some(&it.property.name)),
+            },
+            AstKind::ComputedMemberExpression(it) => read(it.static_property_name().as_ref().and_then(|name| name.as_str())),
+            AstKind::BindingProperty(it) => read(it.key.name().as_ref().and_then(|name| name.as_str())),
+            AstKind::AssignmentTargetPropertyIdentifier(it) => read(Some(&it.binding.name)),
+            AstKind::AssignmentTargetPropertyProperty(it) => read(it.name.name().as_ref().and_then(|name| name.as_str())),
+            AstKind::PrivateFieldExpression(it) => declared.iter().filter(|(key, _)| is(*key, Some(&it.field.name), true)).map(|(_, span)| *span).collect(),
             AstKind::ThisExpression(_) | AstKind::Super(_) => match nodes.parent_node(node.id()).kind() {
                 AstKind::PrivateFieldExpression(_) | AstKind::StaticMemberExpression(_) | AstKind::JSXMemberExpression(_) => continue,
-                _ => this(node.id(), &Member::Any),
+                _ => this(node.id(), None),
             },
-            kind => {
-                let Some(member) = reads(kind) else { continue };
-                let own = match kind {
-                    AstKind::StaticMemberExpression(it) => matches!(it.object, Expression::ThisExpression(_) | Expression::Super(_)),
-                    AstKind::JSXMemberExpression(it) => matches!(it.object, JSXMemberExpressionObject::ThisExpression(_)),
-                    _ => false,
-                };
-                if own { this(node.id(), &member) } else { read(&member) }
-            }
+            _ => continue,
         };
         // A read is written on each line from the object to the name, and what is destructured names its object last.
         let destructured = matches!(node.kind(), AstKind::BindingProperty(_) | AstKind::AssignmentTargetPropertyIdentifier(_) | AstKind::AssignmentTargetPropertyProperty(_));
         let at = nodes.ancestors(node.id()).take_while(|one| destructured && !matches!(one.kind(), AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)))
             .find(|one| matches!(one.kind(), AstKind::VariableDeclarator(_) | AstKind::AssignmentExpression(_))).unwrap_or(node);
-        uses.push((span_lines(at.span()), held, called));
+        uses.push((span_lines(at.span()), held));
     }
     let mut taken = HashSet::new();
-    let mut asked = HashSet::new();
-    let mut out = false;
     let mut found: Vec<[u32; 2]> = Vec::new();
-    let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span], called: Option<Local>| {
-        let unsaid = !out && called.filter(|one| asked.insert(*one)).is_some_and(|one| match one {
-            Local::Arguments => true,
-            Local::Named(symbol) => untraced(&semantic, symbol),
-        });
-        out |= unsaid;
-        let given = if unsaid { handed_out(&semantic) } else { Vec::new() };
-        found.extend(spans.iter().chain(&given).filter(|span| taken.insert(**span)).map(|span| span_lines(*span)));
+    let mut take = |found: &mut Vec<[u32; 2]>, spans: &[Span]| {
+        found.extend(spans.iter().filter(|span| taken.insert(**span)).map(|span| span_lines(*span)));
     };
-    uses.iter().filter(|([from, to], ..)| (*from..=*to).any(&wrote)).for_each(|(_, spans, called)| take(&mut found, spans, *called));
+    uses.iter().filter(|([from, to], _)| (*from..=*to).any(&wrote)).for_each(|(_, spans)| take(&mut found, spans));
     let mut next = 0;
     while let Some(&[first, last]) = found.get(next) {
-        uses.iter().filter(|([from, _], ..)| (first..=last).contains(from)).for_each(|(_, spans, called)| take(&mut found, spans, *called));
+        uses.iter().filter(|([from, _], _)| (first..=last).contains(from)).for_each(|(_, spans)| take(&mut found, spans));
         next += 1;
     }
     Some(found)

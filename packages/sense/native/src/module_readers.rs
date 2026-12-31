@@ -81,6 +81,8 @@ struct Reexport {
 /// One walk over a file, which every question about its readers is asked of.
 pub struct Reading {
     reads: Vec<Read>,
+    /// Every read of a name a scope inside the module binds, which is no read of the module's.
+    shadowed: Vec<Read>,
     /// Local name to the names the module exports it as.
     exports: BTreeMap<String, Vec<String>>,
     /// Every name a value import binds.

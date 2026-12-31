@@ -30,6 +30,7 @@ pub(super) fn reading_of(program: &Program, lines: &Lines) -> Reading {
         bound: HashSet::new(),
         reading: Reading {
             reads: Vec::new(),
+            shadowed: Vec::new(),
             exports: BTreeMap::new(),
             imports: Vec::new(),
             reexports: Vec::new(),
@@ -114,15 +115,13 @@ struct Walker<'l> {
 
 impl Walker<'_> {
     fn read(&mut self, name: &str, offset: u32, escape: bool) {
-        if self.bound.contains(&offset) {
-            return;
-        }
         let at = if escape || self.left_out { Where::Escape } else if self.in_function { Where::Function } else { Where::Top };
         let into = if self.in_function { None } else { self.into.clone() };
         let converted = self.converting && !self.in_function && !self.in_fields;
         let nested = self.in_function || self.in_fields;
         let line = self.lines.at(offset);
-        self.reading.reads.push(Read { name: name.to_string(), line, at, into, converted, nested });
+        let reads = if self.bound.contains(&offset) { &mut self.reading.shadowed } else { &mut self.reading.reads };
+        reads.push(Read { name: name.to_string(), line, at, into, converted, nested });
     }
 
     fn export_as(&mut self, local: &str, name: &str) {

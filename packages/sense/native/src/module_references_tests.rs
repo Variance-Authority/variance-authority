@@ -1,4 +1,4 @@
-use super::{module_references, used_within};
+use super::{may_reference, module_references, used_within};
 
 fn within(text: &str, wrote: u32) -> Vec<[u32; 2]> {
     let mut found = used_within("a.ts", text, |line| line == wrote).unwrap();
@@ -26,69 +26,15 @@ fn takes_no_import_where_the_scope_binds_its_name() {
     let found = module_references("a.ts".to_string(), text.to_string()).unwrap().references;
     let found: Vec<(u32, &str, bool)> = found.iter().map(|it| (it.line, it.name.as_str(), it.load)).collect();
     assert_eq!(found, [(3, "two", true), (3, "one", true), (6, "one", false)]);
+    let held = may_reference("a.ts", text).unwrap().references;
+    let held: Vec<(u32, &str)> = held.iter().map(|it| (it.line, it.name.as_str())).collect();
+    assert_eq!(held, [(3, "two"), (3, "one"), (4, "one"), (5, "two"), (6, "one")]);
 }
 
 #[test]
 fn takes_the_name_the_scope_binds() {
     let text = "const one = 1;\nfunction first(one) {\n  return one;\n}\n";
     assert_eq!(within(text, 3), [[2, 2]]);
-}
-
-#[test]
-fn follows_a_parameter_to_what_its_function_is_handed() {
-    for (declared, handed) in [
-        ("function run(cb) {\n  return cb();\n}", "run(mine)"),
-        ("const run = ({ cb }) => {\n  return cb();\n};", "run({ cb: mine })"),
-        ("const run = wrap((cb) => {\n  return cb();\n});", "run(mine)"),
-        ("const Run = ({ cb }) => {\n  return cb();\n};", "<Run cb={mine} />"),
-        ("class Run { constructor(cb) {\n  cb();\n} }", "new Run(mine)"),
-        ("const all = { run(cb) {\n  return cb();\n} };", "all.run(mine)"),
-        ("class Held { run(cb) {\n  return cb();\n} }", "held[name](mine)"),
-        ("class Held { accessor run = (cb) => {\n  return cb();\n} }", "held.run(mine)"),
-        ("const held = { [name]: (cb) => {\n  return cb();\n} };", "held.run(mine)"),
-        ("const held = { run: (cb) => {\n  return cb();\n} };", "{ let r; ({ run: r } = held); r(mine); }"),
-        ("const held = { run: (cb) => {\n  return cb();\n} };", "{ let run; ({ run } = held); run(mine); }"),
-        ("const held = { run: (cb) => {\n  return cb();\n} };", "{ const { [name]: r } = held; r(mine); }"),
-        ("const run = (cb) => {\n  return cb();\n};", "{ for (const r of [run]) r(mine); }"),
-        ("const run = (cb) => {\n  return cb();\n};", "{ const all = new Map(); all.set('a', run); all.get('a')(mine); }"),
-        ("const run = (cb) => {\n  return cb();\n};", "{ const held = useRef(null); held.current = run; held.current(mine); }"),
-        ("const run = (cb) => {\n  return cb();\n};", "((r = run) => r(mine))()"),
-    ] {
-        let text = format!("{declared}\nexport const same = () => {handed};\nconst apart = 2;\n");
-        let mut found = used_within("a.tsx", &text, |line| line == 2).unwrap();
-        found.sort_unstable();
-        assert!(found.contains(&[4, 4]), "{text}{found:?}");
-        assert!(!found.iter().any(|[_, last]| *last > 4), "{text}{found:?}");
-    }
-    assert!(within("[\n  mine,\n].map((cb) => {\n  return cb();\n});\n", 4).contains(&[1, 3]));
-}
-
-#[test]
-fn follows_a_value_it_cannot_trace_to_all_that_the_text_hands_out() {
-    for (taken, handed) in [
-        ("const cb = useContext(Ctx);", "<Ctx.Provider value={mine} />"),
-        ("const { cb } = this.props;", "<Child {...{ cb: mine }} />"),
-        ("const cb = ref.current;", "(ref.current = mine)"),
-        ("let cb = null; cb ??= ref.current;", "(ref.current = mine)"),
-        ("let cb; [cb] = useState();", "useState(mine)"),
-        ("for (const each of all) var cb = each.go;", "all.push(mine)"),
-        ("const cb = await held;", "new Promise((done) => done(mine))"),
-        ("const cb = useCallback(ref.current);", "{ throw mine; }"),
-    ] {
-        let text = format!("class Child {{ async render() {{\n{taken}\nreturn cb();\n}} }}\nexport const same = () => {handed};\nconst apart = 2;\n");
-        let found = used_within("a.tsx", &text, |line| line == 3).unwrap();
-        assert!(found.contains(&[5, 5]), "{text}{found:?}");
-        assert!(!found.iter().any(|[_, last]| *last > 5), "{text}{found:?}");
-    }
-    let of = |taken: &str| format!("const same = () => {{\n{taken}\ncb();\n}}\n}};\n");
-    for taken in ["try {\nthrow mine;\n} catch (cb) {", "for (const cb of [\nmine,\n]) {", "{ var cb = 0;\nvar cb = mine;", "{ let cb;\n[cb] = [\nmine];"] {
-        let text = of(taken);
-        let line = |word: &str| text.lines().position(|line| line.contains(word)).unwrap() as u32 + 1;
-        let found = used_within("a.ts", &text, |at| at == line("cb();")).unwrap();
-        assert!(found.iter().any(|[from, to]| (*from..=*to).contains(&line("mine"))), "{text}{found:?}");
-    }
-    let traced = "const same = () => {\n  const cb = () => go();\n  return cb();\n};\nrun(mine);\n";
-    assert_eq!(within(traced, 3), [[2, 2]]);
 }
 
 #[test]
