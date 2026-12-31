@@ -11,7 +11,7 @@ build keeps no names.
 - `fixture/` holds the application: a shop page with a card that projects
   content, a table that takes a template, a menu and a dialog from
   `@angular/cdk`, and a report behind `@defer`.
-- `src/build.ts` compiles it and bundles it for development and production.
+- `scripts/build.ts` compiles it and bundles it for development and production.
 - `src/angular.chromium.test.ts` serves it and reads it.
 
 ## Run it

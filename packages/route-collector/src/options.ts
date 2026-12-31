@@ -9,6 +9,7 @@ import type { SourceScan } from './source.js';
  * holds, and the reason each one could not be defaulted is the documentation.
  */
 
+/** Where the subjects are served, and how each page is opened, awaited and read. */
 export interface RouteCollectorOptions {
   /**
    * Subject id to the URL that serves it.

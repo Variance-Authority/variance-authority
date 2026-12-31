@@ -8,7 +8,7 @@ import { causesBetween, hashComponents } from '@variance-authority/core/attribut
 import type { SemanticNode, Snapshot } from '@variance-authority/core/format';
 import { DEFAULT_STABILIZE, routeCollector, type RouteCollectorOptions } from '@variance-authority/route-collector';
 import { unbuilt } from '../../unbuilt.mjs';
-import { buildFixture, CASE, type Mode } from './build.js';
+import { buildFixture, CASE, type Mode } from '../scripts/build.js';
 
 const BROWSER_AVAILABLE = ((): boolean => {
   try {
