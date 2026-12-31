@@ -56,6 +56,18 @@ function gitIn(options: GitLineOptions): Git {
 }
 
 /**
+ * Git in a second repository beside the cell's, for what is fetched as commits
+ * alone: a branch's history and the list of kept records. A push offers every
+ * remote ref whose commit its repository holds as already there, and with a
+ * shallow boundary set git reads each one's tree, fetching it from the remote
+ * one at a time where a partial clone left it out. So no such commit may sit
+ * in the repository that pushes.
+ */
+function gitOfCommits(options: GitLineOptions): Git {
+  return gitIn({ ...options, gitDir: join(options.gitDir, 'variance-commits') });
+}
+
+/**
  * A configuration value git reads from the environment, after any the
  * environment already names. A header the environment already gives git for
  * `url` is not given again: a CI step that hands its token to git as
@@ -99,13 +111,12 @@ function headerReaches(key: string, url: string): boolean {
  * Whether one commit of `branch` strictly descends from another, as git answers
  * it from that branch's history on the remote.
  *
- * Fetched once, with `--filter=tree:0`, into the same repository the cell
- * keeps: commits alone, never a tree or a blob, and never into your clone. A
- * commit the fetch did not bring, or a fetch that failed, is `undefined`, which
+ * Fetched once, with `--filter=tree:0`, into a repository under the cell's:
+ * commits alone, never a tree or a blob, and never into your clone. A commit the fetch did not bring, or a fetch that failed, is `undefined`, which
  * `publishLine` answers by replacing.
  */
 export function gitDescends(options: GitLineOptions, branch: string): Descends {
-  const git = gitIn(options);
+  const git = gitOfCommits(options);
   const tracked = `refs/variance-history/${branch}`;
   let fetched: Promise<boolean> | undefined;
   return async (descendant, ancestor) => {
@@ -135,6 +146,8 @@ export function gitDescends(options: GitLineOptions, branch: string): Descends {
 export function createGitLineCell(options: GitLineOptions): LineCell {
   const namespace = (options.namespace ?? 'refs/variance').replace(/\/+$/, '');
   const git = gitIn(options);
+  const gitCommits = gitOfCommits(options);
+  const listings = join(options.gitDir, 'variance-fetched', 'listed');
 
   const refOf = (line: ShareLine): string | ShareMiss => {
     const ref = `${namespace}/${linePath(line)}`;
@@ -274,19 +287,20 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
         return missOf(pushed, refusalOf(pushed));
       }
       await git(['update-ref', ref, sha]);
+      await rm(listings, { recursive: true, force: true });
       return 'written';
     },
     async commits(line) {
       const pattern = `${namespace}/${keptAtPattern(line)}`;
-      const marker = join(options.gitDir, 'variance-fetched', 'listed', linePath(line));
+      const marker = join(listings, linePath(line));
       if (!(await held(marker))) {
         // Commits only, never a tree: when a record was written is its commit's date.
-        const ran = await git(['fetch', '--no-tags', '--no-write-fetch-head', '--prune', '--filter=tree:0', REMOTE, `+${pattern}:${pattern}`]);
+        const ran = await gitCommits(['fetch', '--no-tags', '--no-write-fetch-head', '--prune', '--filter=tree:0', REMOTE, `+${pattern}:${pattern}`]);
         if (ran.code !== 0) return missOf(ran);
         await mkdir(dirname(marker), { recursive: true });
         await writeFile(marker, '');
       }
-      const listed = text((await git(['for-each-ref', '--format=%(refname) %(committerdate:unix)', `${namespace}/`])).stdout);
+      const listed = text((await gitCommits(['for-each-ref', '--format=%(refname) %(committerdate:unix)', `${namespace}/`])).stdout);
       const kept: KeptAt[] = [];
       for (const row of listed.split('\n')) {
         const [ref, seconds] = row.split(' ');
@@ -308,6 +322,7 @@ export function createGitLineCell(options: GitLineOptions): LineCell {
         const pushed = await git(['push', '--no-verify', '--porcelain', REMOTE, ...part.map((ref) => `:${ref}`)]);
         if (pushed.code !== 0) return missOf(pushed, refusalOf(pushed));
         await git(['update-ref', '--stdin'], bytes(part.map((ref) => `delete ${ref}\n`).join('')));
+        await rm(listings, { recursive: true, force: true });
       }
       return 'dropped';
     },
