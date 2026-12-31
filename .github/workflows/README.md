@@ -81,12 +81,13 @@ the `REVERT_TOKEN` secret. Without that secret the search still runs, and openin
 the revert fails, naming the permissions the job's own token lacks. A red lint,
 type or repository check opens nothing: no other job has the step.
 
-A pull request or a merge group whose native scanner is not in `main`'s cache
-takes it from the newest earlier run that compiled the same crate, and compiles
-only when there is none. So does `publish-queue`, whose group compiled it. The
-binary travels as an artifact named for the crate's inputs, found by
-`tools/native-run.mjs`; a run from a fork is never taken from. Every other
-push job compiles what it saves to the cache.
+A job whose native scanner is not in `main`'s cache takes it from the newest
+earlier run that compiled the same crate, and compiles only when there is none.
+The binary travels as an artifact named for the crate's inputs, found by
+`tools/native-run.mjs`; a run from a fork is never taken from. One job never
+borrows: `publish` in `variance.yml` holds an identity only `main` has, and an
+upload can come from a branch nobody merged. It compiles, after everything else
+in its run, and saves what `main`'s cache holds.
 
 ## How the CLI reaches the runner
 

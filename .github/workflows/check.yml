@@ -1112,8 +1112,6 @@ jobs:
       # compiling it again was most of this job's time whenever the crate
       # moved: four to ten minutes, against seconds to download.
       - uses: ./.github/actions/build
-        with:
-          borrow: 'true'
 
       - name: what to carry
         id: carry

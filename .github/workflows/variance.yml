@@ -757,7 +757,13 @@ jobs:
       - shell: bash
         run: corepack enable && yarn install --immutable
 
+      # This job's `id-token` is `main`'s, and an earlier run's scanner may come
+      # from a branch nobody merged. So it takes `main`'s cache or compiles, and
+      # what it compiles is what keeps that cache, and Cargo's, current. It runs
+      # last and nothing waits for it.
       - uses: ./.github/actions/build
+        with:
+          borrow: 'false'
 
       - uses: actions/download-artifact@v8
         with:

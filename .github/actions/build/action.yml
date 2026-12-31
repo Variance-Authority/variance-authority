@@ -12,8 +12,8 @@ inputs:
     description: Restore Cargo dependencies even on a binary hit, for native tests.
     default: 'false'
   borrow:
-    description: Take the native scanner an earlier run compiled, when `main`'s cache has none. A pull request and a merge group always do.
-    default: 'false'
+    description: Take the native scanner an earlier run compiled, when `main`'s cache has none. A job that holds `main`'s identity says `false`.
+    default: 'true'
 
 outputs:
   native-artifact:
@@ -113,15 +113,15 @@ runs:
         key: ${{ steps.native.outputs.key }}
 
     # A crate `main` has not built yet is not in the cache, and a pull request
-    # compiled it again on each push, then its merge group did. The artifact is
-    # named for the compiled inputs, so an earlier run that compiled them is
-    # found by name. Any run of a branch in this repository can supply one;
-    # a fork's cannot. A push to `main` does not look unless its caller asks:
-    # it compiles what it caches for every later run. A lookup that fails costs
-    # a compile, never the job.
+    # compiled it again on each push, then its merge group did, then the push to
+    # `main`. The artifact is named for the compiled inputs, so an earlier run
+    # that compiled them is found by name. Any run of a branch in this
+    # repository can supply one, merged or not; a fork's cannot. So a job
+    # holding an identity only `main` has must not look, and says so with
+    # `borrow`. A lookup that fails costs a compile, never the job.
     - name: find an earlier run's native scanner
       id: earlier
-      if: steps.download.outcome != 'success' && steps.cache.outputs.cache-hit != 'true' && (inputs.borrow == 'true' || github.event_name == 'pull_request' || github.event_name == 'merge_group')
+      if: steps.download.outcome != 'success' && steps.cache.outputs.cache-hit != 'true' && inputs.borrow != 'false'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
