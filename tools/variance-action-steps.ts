@@ -61,7 +61,7 @@ export interface JobSoFar {
   readonly inputs: Readonly<Record<string, string>>;
   /** What each step that ran wrote, under its `id:`. */
   readonly outputs?: Readonly<Record<string, Readonly<Record<string, string>>>>;
-  /** The `github.*` fields the job runs with. */
+  /** The `github.*` fields the job runs with, each by its path: `base_ref`, `event.pull_request.base.sha`. */
   readonly github?: Readonly<Record<string, string>>;
   readonly checkRun?: string;
   readonly failed?: () => boolean;
@@ -80,7 +80,8 @@ export function expressions({ inputs, outputs = {}, github = {}, checkRun, faile
   const read = (path: string): string | null => {
     const [context, name = '', kind, output = ''] = path.split('.');
     if (path === 'job.check_run_id' && checkRun !== undefined) return checkRun;
-    if (context === 'github' && github[name] !== undefined) return github[name];
+    const field = path.slice('github.'.length);
+    if (context === 'github' && github[field] !== undefined) return github[field];
     if (context === 'inputs' && action.inputs[name] !== undefined) return inputs[name] ?? action.inputs[name].default ?? '';
     if (context === 'steps' && action.runs.steps.some((step) => step.id === name)) {
       if (kind === 'outputs') return outputs[name]?.[output] ?? null;
@@ -94,7 +95,7 @@ export function expressions({ inputs, outputs = {}, github = {}, checkRun, faile
       .replace(/^\$\{\{|\}\}$/gu, '')
       .replace(/\b(?:inputs|steps|github|job)\.[\w.-]+/gu, (path) => JSON.stringify(read(path)))
       .replace(new RegExp(String.raw`${value}\s*([=!])=\s*${value}`, 'gu'), (_, left, sign, right) => `${sign === '!' ? '!' : ''}same(${left}, ${right})`);
-    return new Function('same', 'cancelled', 'success', `return ${js}`)(same, () => false, () => !failed());
+    return new Function('same', 'cancelled', 'always', 'success', `return ${js}`)(same, () => false, () => true, () => !failed());
   };
 }
 

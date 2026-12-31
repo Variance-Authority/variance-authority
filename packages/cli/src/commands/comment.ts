@@ -162,6 +162,15 @@ export interface CommentOptions {
    */
   readonly toAccept?: string;
   /**
+   * Why this run found no baselines where the repository had recorded some, and
+   * how to record them again, in the operator's words.
+   *
+   * Printed on the first screen whenever it is given, even over a run that
+   * observed nothing. The report cannot say it: a lost store and a first run
+   * leave the same report, and only the caller knows which one this is.
+   */
+  readonly lostBaselines?: string;
+  /**
    * The URL the report's image paths resolve against, when the operator
    * published the images somewhere a comment can show them.
    *
@@ -174,8 +183,8 @@ export interface CommentOptions {
 }
 
 /**
- * The comment body, or the empty string when there is nothing to review and
- * nothing NEW.
+ * The comment body, or the empty string when there is nothing to review,
+ * nothing NEW and no lost baselines to report.
  *
  * Empty rather than a cheerful "no visual changes". A bot that comments on every
  * green pull request trains the team to filter it out, and the filter does not
@@ -187,7 +196,7 @@ export function renderComment(options: CommentOptions): string {
   // The single decision point. See the note above: the comment's existence and
   // the check's colour are the same question, asked once.
   const docket = docketOf(report);
-  if (exitFor(report) === EXIT_CLEAN && docket.fresh === 0) return '';
+  if (exitFor(report) === EXIT_CLEAN && docket.fresh === 0 && options.lostBaselines === undefined) return '';
 
   const limits: CommentLimits = { ...DEFAULT_LIMITS, ...options.limits };
   const pictures = picturesOf(report, options.imageRoot);

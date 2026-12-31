@@ -293,6 +293,7 @@ export async function dispatch(
         report,
         ...(parsed.runUrl !== undefined ? { runUrl: parsed.runUrl } : {}),
         ...(parsed.toAccept !== undefined ? { toAccept: parsed.toAccept } : {}),
+        ...(parsed.lostBaselines !== undefined ? { lostBaselines: parsed.lostBaselines } : {}),
         ...(parsed.imageRoot !== undefined ? { imageRoot: parsed.imageRoot } : {}),
       });
 

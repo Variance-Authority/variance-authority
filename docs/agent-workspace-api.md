@@ -612,9 +612,7 @@ not `pub` or is `pub(self)`, a Rust item inside an inline module is not `pub`
 or sits in a module that is not, a Swift declaration is `private` or
 `fileprivate`, a Kotlin one is `private`, a top-level Java type has no
 `public`, or a Python name has a leading
-underscore or is left out of `__all__`. A `pub` Rust item whose inline modules
-are all `pub` is not declared on its own: the file exports the outermost of
-them, and you ask for that module by name. `docs_symbol` gives its kind, the
+underscore or is left out of `__all__`. `docs_symbol` gives its kind, the
 file and line that declare it, its signature, what is written above it, and who
 can reach it under the file's language, after any export of the same name in
 another file. A name a file does not export and only binds, by destructuring
@@ -631,8 +629,12 @@ an inline module, such as a helper in `mod tests`, is declared on its module
 path inside the file, `tests::helper`, and answers to that path or to its own
 name. A `macro_rules!` inside one keeps its own name, because a macro has no
 module path. If it is not `pub`, the same rule names who can reach it: `tests` and the
-modules inside it. If it is `pub`, the modules around it decide how far it is
-seen, so the answer says who can reach it is not recorded. CommonJS is read on
+modules inside it. If it and every inline module around it are `pub` or
+`pub(crate)`, the answer says it is exported, and another file can import it on
+that path. The outermost of those modules may be `pub(super)` or `pub(in …)`
+too. If the item is `pub` inside a module that is not, or is itself
+`pub(super)`, the modules around it decide how far it is seen, so the answer
+says who can reach it is not recorded. CommonJS is read on
 a best-effort basis: the static keys of an object literal that `export =` or
 `module.exports =` assigns at the top level are the file's exports, and naming
 a declaration there passes it on, which is no use of it. An object with a
@@ -648,13 +650,14 @@ The kind tells apart two declarations that share a spelling: a Rust `mod walk;`
 is answered as a `[module]`, and the imports listed above it belong to the
 `fn walk` the module exports.
 It lists the imports the source index resolved to the declaring file: for a
-Rust item the modules inside its own that name it, by a `use` or by a path
+Rust item the modules inside its own that name it, and any other file that can
+import one exported on its module path, by a `use` or by a path
 written in a type or an expression, such as `super::flag()`, and for a Python
 name the modules that import it, with the `ask grep` that finds the ones
 spelling it some other way. Each answer names the files whose
 declarations were not read, such as one over the size a read opens, since the
 name may be declared there. `docs_search` lists the name after the exported ones, under a heading that
-says it is not exported, when the name or its documentation holds the query, and
+says it is outside the file's exports, when the name or its documentation holds the query, and
 only when its file is in the area `from` or `to` names.
 
 The file that declares a name uses it without importing it, so `docs_uses` lists
@@ -665,8 +668,10 @@ a call, a read, a type, a Rust `self::name` path or a test module's
 `use super::*`, in a TypeScript, JavaScript or Rust file, for a name it exports
 and for one it keeps. The lines follow the language's scope, so a parameter, a
 local or an inner item of the same name is another name and is not listed, and
-neither is the declaration. A Python, Swift, Java or Kotlin file is answered by
-its imports alone.
+neither is the declaration. For a Rust item inside `mod … { }` that its module
+exports, the answer says instead which uses are not read: those in that file,
+by a glob import, and, two or more modules deep, by a path outside a `use` line. A
+Python, Swift, Java or Kotlin file is answered by its imports alone.
 
 Each file that declares a name declares another thing, so `docs_uses` answers
 for every one of them, each kept apart: under the line naming each file that

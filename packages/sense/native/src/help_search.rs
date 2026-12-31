@@ -15,6 +15,8 @@ use napi_derive::napi;
 use regex::Regex;
 use rustc_hash::FxHashMap;
 
+use crate::languages::unraw_path;
+
 #[derive(Default)]
 pub(crate) struct Pool<'a> {
     pub(crate) ids: FxHashMap<&'a str, u32>,
@@ -75,6 +77,12 @@ static INLINE_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{@[\p{L}\p{N
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_that_is_a_raw_prefix_alone_is_no_name() {
+        let asked = ["r#", "r#loop", "", "loop"].map(String::from).to_vec();
+        assert_eq!(super::asked_names(asked), ["loop"]);
+    }
 
     #[test]
     fn name_presence_matches_the_tokenizer_without_building_its_terms() {
@@ -142,6 +150,17 @@ pub fn name_terms_of(names: Vec<String>) -> NameTerms {
     let at: HashMap<&str, u32> = terms.iter().zip(0u32..).map(|(term, id)| (term.as_str(), id)).collect();
     let held = cut.iter().map(|one| one.iter().filter_map(|term| at.get(term.as_str()).copied()).collect()).collect();
     NameTerms { terms, held }
+}
+
+/// The names `asked` stands for, spelled as the index keeps them, each once, in
+/// the order asked: `r#loop` and `loop` are one name, asked in either spelling,
+/// and an empty one is none.
+///
+/// bound: the names one question lists
+#[napi(js_name = "askedNames")]
+pub fn asked_names(asked: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    asked.iter().map(|name| unraw_path(name).into_owned()).filter(|name| !name.is_empty() && seen.insert(name.clone())).collect()
 }
 
 /// `wordsOf`: the words one token is written in, split where the case or a
