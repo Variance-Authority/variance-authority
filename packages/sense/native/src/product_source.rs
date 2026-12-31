@@ -15,11 +15,6 @@ static TEST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.(?:test|spec)\.[c
 static CONFIG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.config\.[cm]?[jt]s$").expect("a valid pattern"));
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.d\.[cm]?ts$").expect("a valid pattern"));
 
-/// Whether `path` is a `*.config.*` script, which a loader reads before any setup file or test runs.
-pub(crate) fn loader_config(path: &str) -> bool {
-    Path::new(path).file_name().and_then(|name| name.to_str()).is_some_and(|name| CONFIG.is_match(name))
-}
-
 /// Whether the absolute `path` is product source, the one rule every runner
 /// seam instruments by default and every count of the source holds: a script,
 /// no test, no `*.config.*` a loader reads before any setup shim runs, no
@@ -32,7 +27,7 @@ pub(crate) fn product_source(path: &str) -> bool {
     at.is_absolute()
         && SCRIPT.is_match(path)
         && !TEST.is_match(path)
-        && !loader_config(path)
+        && !at.file_name().and_then(|name| name.to_str()).is_some_and(|name| CONFIG.is_match(name))
         && !DECLARATION.is_match(path)
         && !at.components().any(left_out)
 }

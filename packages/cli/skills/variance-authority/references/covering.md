@@ -237,9 +237,10 @@ and the line of each use: `memo(Chart)`, a route table that names a page,
 `styled(Button)`. Read it when a test loads far more than it uses. A static
 import runs what it imports as the file loads, so moving the use into a function
 defers nothing by itself: make the import lazy too. Start from the top and stop
-where the lines get small. `lines` leaves out code that another import or a setup file
-loads too, and installed packages; rows overlap, so never add them up. An import
-has no row when a function uses it as well, or when another import loads all it
+where the lines get small. `lines` leaves out code that another static
+import loads too, and installed packages; it counts code a setup file loads too,
+so read what the setup files import before you act on a row. Rows overlap: never add them up. An import
+has no row when a function uses it as well, or when another static import loads all it
 brings in: a file missing from the list is not proof that it loads little. Write
 `import type` for a type, or that import counts as the other one. The twenty largest are named;
 `--from <dir>` asks about one directory.

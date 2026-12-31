@@ -1967,11 +1967,11 @@ the import:
 
 ```text
 imports only the top level uses: 2 in 1 file
-  import                              lines  modules  test files  used at
-  src/routes.tsx -> src/chart.tsx     550    3        2           Chart 9
-  src/routes.tsx -> src/editor.tsx    200    1        2           Editor 10
+  import                              lines  test files  used at
+  src/routes.tsx -> src/chart.tsx     550    2           Chart 9
+  src/routes.tsx -> src/editor.tsx    200    2           Editor 10
   a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function
-  not counted: code that another import or a setup file loads too, and installed packages; an import that adds no code by itself has no row
+  not counted: code that another static import loads too, and installed packages; code a setup file loads too is counted; an import that adds no code by itself has no row
 ```
 
 `export const Wrapped = memo(Chart)`, a route table that names a page,
@@ -1981,16 +1981,20 @@ any function uses too is not listed, a function the file calls at once included.
 An import that a file exports again is not listed, and neither is
 `import './setup'`.
 
-An import is listed only when it adds code by itself. When two imports load the
-same module, making one of them lazy still loads it, so neither is charged for
+An import is listed only when it adds code by itself. When two static imports load
+the same module, making one of them lazy still loads it, so neither is charged for
 it, and an import with nothing else to bring in has no row. An import used only
-for a type counts as such a second import unless it is written `import type`.
+for a type counts as such a second import unless it is written `import type`. An
+`import()` does not count as one: a file that is loaded lazily in one place and
+imported statically in another is charged to the static import, which is what
+defeats the `import()`. The record does not say which files are setup files, so
+what a setup file also loads is still charged to an import, and deferring that
+import saves less than its row says.
 Code reached in a way the source does not show, such as a computed `require`, is
 charged to the import that does show.
 
 `lines` is the length of every module that would not have loaded without the
-import, counted in the test file where that is the most, and `modules` is how
-many they are. `test files` is how many test files it adds code to. A module that one row brings
+import, counted in the test file where that is the most. `test files` is how many test files it adds code to. A module that one row brings
 in can have a row of its own, so the rows do not add up. A test that uses the
 import still loads it, later. The lines under `used at` are those of the
 checkout as it is now. The twenty largest are named, and

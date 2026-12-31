@@ -14,7 +14,7 @@ use crate::distill_gather::DistillRecords;
 use crate::distill_own::{walk, way_in, FileGraph, Scratch, Scratches};
 use crate::distill_rank::{ranked, Ranked, IMPORT};
 use crate::distill_read::{Names, Record};
-use crate::source_query::SourceTree;
+use crate::journey_graph::JourneyGraph;
 
 /// One static import and what it alone brings in.
 #[napi(object)]
@@ -23,8 +23,6 @@ pub struct DistillBrought {
     pub imported: String,
     /// The lines it alone brings in, in the test file where they are the most.
     pub lines: f64,
-    /// The modules those lines are in.
-    pub modules: u32,
     /// The test files it brings something into.
     pub files: u32,
 }
@@ -34,7 +32,7 @@ pub struct DistillBrought {
 pub struct DistillBrings {
     names: Vec<String>,
     /// Ids index `names`.
-    rows: Vec<(Edge, (Owned, u32))>,
+    rows: Vec<(Edge, (u64, u32))>,
 }
 
 #[napi]
@@ -43,11 +41,10 @@ impl DistillBrings {
     /// bound: at most `limit`
     #[napi(catch_unwind)]
     pub fn brought(&self, from: u32, limit: u32) -> Vec<DistillBrought> {
-        self.rows.iter().skip(from as usize).take(limit as usize).map(|((importer, imported), ((lines, modules), files))| DistillBrought {
+        self.rows.iter().skip(from as usize).take(limit as usize).map(|((importer, imported), (lines, files))| DistillBrought {
             importer: self.names[*importer as usize].clone(),
             imported: self.names[*imported as usize].clone(),
             lines: *lines as f64,
-            modules: *modules,
             files: *files,
         }).collect()
     }
@@ -55,16 +52,14 @@ impl DistillBrings {
 
 /// An import: who writes it, and what it lands on.
 type Edge = (u32, u32);
-/// Lines, then the modules they are in: the larger reading of two is the one with more lines.
-type Owned = (u64, u32);
 
 #[napi]
 impl DistillRecords {
-    /// Every static import that alone brings a recorded line into some test file. No import owns what a
-    /// test file's own setup files load, and an import written in one, or in a test file, is not named.
+    /// Every static import that alone brings a recorded line into some test file, but for one written in a
+    /// test file. What a setup file loads too is still an import's: the record does not say which file is one.
     #[napi(catch_unwind)]
-    pub fn brings(&mut self, tree: &SourceTree) -> DistillBrings {
-        let graph = FileGraph::of_tree(tree, &mut self.paths);
+    pub fn brings(&mut self, graph: JourneyGraph) -> napi::Result<DistillBrings> {
+        let graph = FileGraph::new(&graph, &mut self.paths).map_err(napi::Error::from_reason)?;
         // A test file two records hold is one test file, read against each.
         let mut work: Vec<(u32, u32)> = self.records.iter().enumerate()
             .flat_map(|(at, record)| record.tests.iter().map(move |file| (*file, at as u32)))
@@ -78,15 +73,15 @@ impl DistillRecords {
         let brought = work
             .par_iter()
             .with_min_len(16)
-            .fold(HashMap::<Edge, (Owned, u32)>::new, |mut sums, held| {
-                let mut owned: Vec<(Edge, Owned)> = Vec::new();
+            .fold(HashMap::<Edge, (u64, u32)>::new, |mut sums, held| {
+                let mut owned: Vec<(Edge, u64)> = Vec::new();
                 for (file, record) in held.iter().map(|(file, record)| (*file, *record as usize)) {
                     scratches.with(|scratch| owned_by(&records[record], &graph, file, scratch, &mut owned));
                 }
                 owned.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
                 owned.dedup_by_key(|(edge, _)| *edge);
-                for (edge, owned) in owned {
-                    add(&mut sums, edge, (owned, 1));
+                for (edge, lines) in owned {
+                    add(&mut sums, edge, (lines, 1));
                 }
                 sums
             })
@@ -98,8 +93,8 @@ impl DistillRecords {
                 into
             });
         let own: HashSet<u32> = work.iter().map(|held| held[0].0).collect();
-        let mut rows: Vec<(Edge, (Owned, u32))> = brought.into_iter().filter(|((importer, _), _)| !own.contains(importer)).collect();
-        let spill = |((importer, imported), ((lines, _), files)): &(Edge, (Owned, u32))| Ranked {
+        let mut rows: Vec<(Edge, (u64, u32))> = brought.into_iter().filter(|((importer, _), _)| !own.contains(importer)).collect();
+        let spill = |((importer, imported), (lines, files)): &(Edge, (u64, u32))| Ranked {
             kind: IMPORT, importer: self.paths.name(*importer), imported: self.paths.name(*imported), lazy: false, lines: *lines, files: *files as usize,
         };
         rows.sort_unstable_by(|a, b| ranked(&spill(a), &spill(b)));
@@ -108,34 +103,33 @@ impl DistillRecords {
             *importer = names.id(&self.paths, *importer);
             *imported = names.id(&self.paths, *imported);
         }
-        DistillBrings { names: names.names, rows }
+        Ok(DistillBrings { names: names.names, rows })
     }
 }
 
-fn add(sums: &mut HashMap<Edge, (Owned, u32)>, edge: Edge, (owned, files): (Owned, u32)) {
-    let sum = sums.entry(edge).or_insert(((0, 0), 0));
-    sum.0 = sum.0.max(owned);
+fn add(sums: &mut HashMap<Edge, (u64, u32)>, edge: Edge, (lines, files): (u64, u32)) {
+    let sum = sums.entry(edge).or_insert((0, 0));
+    sum.0 = sum.0.max(lines);
     sum.1 += files;
 }
 
-/// Each static import that is the one way into a file `root` loaded, with what that file dominates.
-fn owned_by(record: &Record, graph: &FileGraph, root: u32, scratch: &mut Scratch, into: &mut Vec<(Edge, Owned)>) {
-    walk(record, graph, root, scratch);
-    let mut sums: Vec<Owned> = scratch.nodes.iter()
-        .map(|file| record.row_of(*file).and_then(|row| row.lines).map_or((0, 0), |lines| (u64::from(lines), 1)))
+/// Each static import that is the one way into a file `root` loaded, with the lines of what that file dominates.
+fn owned_by(record: &Record, graph: &FileGraph, root: u32, scratch: &mut Scratch, into: &mut Vec<(Edge, u64)>) {
+    walk(record, graph, root, true, scratch);
+    let mut sums: Vec<u64> = scratch.nodes.iter()
+        .map(|file| record.row_of(*file).and_then(|row| row.lines).map_or(0, u64::from))
         .collect();
     // Postorder: a file is summed before the one that dominates it, and the root, node 0, comes last.
     for node in scratch.order.iter().map(|node| *node as usize).filter(|node| *node != 0) {
-        let (lines, modules) = sums[node];
-        let over = &mut sums[scratch.dominators.idom(node) as usize];
-        *over = (over.0 + lines, over.1 + modules);
+        let lines = sums[node];
+        sums[scratch.dominators.idom(node) as usize] += lines;
         if lines == 0 {
             continue;
         }
         let Some(way) = way_in(scratch, node).filter(|way| *way != 0) else { continue };
         let edge = (scratch.nodes[way as usize], scratch.nodes[node]);
-        if graph.imports(edge.0).contains(&edge.1) && !scratch.setups.contains(&edge.0) {
-            into.push((edge, sums[node]));
+        if graph.imports(edge.0).contains(&edge.1) {
+            into.push((edge, lines));
         }
     }
 }

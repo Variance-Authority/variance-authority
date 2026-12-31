@@ -18,7 +18,7 @@ const TITLE = 'imports only the top level uses';
 const NOTHING = 'no import was found that only the top level of its file uses and that alone brings code in';
 const SMALLER = 'smaller ones are not named: `--from <dir>` asks about one directory';
 const RUNS = 'a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function';
-const LEFT_OUT = 'not counted: code that another import or a setup file loads too, and installed packages; an import that adds no code by itself has no row';
+const LEFT_OUT = 'not counted: code that another static import loads too, and installed packages; code a setup file loads too is counted; an import that adds no code by itself has no row';
 
 export function deferrableImportsLines(answer: DeferrableImports | undefined): readonly string[] {
   if (answer === undefined) return [];
@@ -26,7 +26,7 @@ export function deferrableImportsLines(answer: DeferrableImports | undefined): r
   return [
     ...(imports.length === 0 ? [NOTHING] : [
       `${TITLE}: ${inFiles(imports)}`,
-      ...table([['  import', 'lines', 'modules', 'test files', 'used at'], ...imports.map((one) => [`  ${edge(one)}`, ...sizes(one), uses(one)])]),
+      ...table([['  import', 'lines', 'test files', 'used at'], ...imports.map((one) => [`  ${edge(one)}`, ...sizes(one), uses(one)])]),
     ]),
     ...(more ? [`  ${SMALLER}`] : []),
     `  ${RUNS}`,
@@ -42,7 +42,7 @@ export function deferrableImportsMarkdown(answer: DeferrableImports | undefined)
   if (imports.length === 0) return ['', NOTHING, ...under];
   return [
     '', '<details><summary>Imports only the top level uses</summary>',
-    '', `**${TITLE}**: ${inFiles(imports)}`, '', '| Import | Lines | Modules | Test files | Used at |', '|---|--:|--:|--:|---|',
+    '', `**${TITLE}**: ${inFiles(imports)}`, '', '| Import | Lines | Test files | Used at |', '|---|--:|--:|---|',
     ...imports.map((one) => `| ${cell(edge(one))} | ${sizes(one).join(' | ')} | ${cell(uses(one))} |`),
     ...(more ? ['', SMALLER] : []),
     ...under, '', '</details>',
@@ -53,8 +53,8 @@ function edge({ file, imported }: DeferrableImport): string {
   return `${file} -> ${imported}`;
 }
 
-function sizes({ lines, modules, testFiles }: DeferrableImport): readonly string[] {
-  return [lines, modules, testFiles].map(grouped);
+function sizes({ lines, testFiles }: DeferrableImport): readonly string[] {
+  return [lines, testFiles].map(grouped);
 }
 
 function uses({ uses: all }: DeferrableImport): string {

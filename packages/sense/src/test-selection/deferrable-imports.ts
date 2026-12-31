@@ -12,7 +12,6 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
-import type { SourceTree } from '../source-tree.js';
 import { readDistillRecords } from './distill-native.js';
 import { importReferences, type FileReferences } from './references.js';
 import { unreadFiles } from './region-effects.js';
@@ -26,8 +25,6 @@ export interface DeferrableImport {
   readonly uses: readonly { readonly name: string; readonly line: number }[];
   /** The lines only it brings in, in the test file where they are the most. Code another import brings in too is not counted. */
   readonly lines: number;
-  /** The modules those lines are in. */
-  readonly modules: number;
   /** The test files it brings code into. */
   readonly testFiles: number;
 }
@@ -45,9 +42,7 @@ export interface DeferrableImports {
 export interface DeferrableAsk {
   /** Coverage records, each with its case index. */
   readonly records: readonly Uint8Array[];
-  /** The checkout's source tree, which sizes the imports. */
-  readonly tree: SourceTree;
-  /** The import graph of the checkout, which says what file each name in a text is taken from. */
+  /** The checkout's import graph: it sizes the imports, and says what file each name in a text is taken from. */
   readonly relations: Relations;
   /** Only the imports of these files are named. Absent: every file's that is not a test file. */
   readonly scope?: ReadonlySet<string>;
@@ -59,14 +54,14 @@ export interface DeferrableAsk {
 const PAGE = 64;
 
 /** The largest imports of the records' modules that only the top level of their file uses. */
-export function deferrableImports(root: string, { records, tree, relations, scope, limit }: DeferrableAsk): DeferrableImports {
-  const brings = readDistillRecords(records).brings(tree);
+export function deferrableImports(root: string, { records, relations, scope, limit }: DeferrableAsk): DeferrableImports {
+  const brings = readDistillRecords(records).brings(relations);
   const imports: DeferrableImport[] = [];
   const unread = new Map<string, string>();
   const read = new Map<string, FileReferences | undefined>();
   // bound: one page is held at a time, and the reading stops at the first import past `limit`
   for (let from = 0, page = brings.brought(from, PAGE); page.length > 0; from += PAGE, page = brings.brought(from, PAGE)) {
-    for (const { importer: file, imported, lines, modules, files } of page) {
+    for (const { importer: file, imported, lines, files } of page) {
       if (scope?.has(file) === false) continue;
       if (!read.has(file)) read.set(file, importReferences(root, relations, file));
       const found = read.get(file);
@@ -79,7 +74,7 @@ export function deferrableImports(root: string, { records, tree, relations, scop
       // Loaded whatever these lines say: deferring them would not make it lazy.
       if (found.regardless.has(imported)) continue;
       if (imports.length === limit) return { imports, more: true, unread: unreadFiles(unread) };
-      imports.push({ file, imported, uses: uses.map(({ name, line }) => ({ name, line })), lines, modules, testFiles: files });
+      imports.push({ file, imported, uses: uses.map(({ name, line }) => ({ name, line })), lines, testFiles: files });
     }
   }
   return { imports, more: false, unread: unreadFiles(unread) };

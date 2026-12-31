@@ -16,7 +16,6 @@ import { native, nativeRefusal } from '../addon.js';
 import type { NativeDistillBrings, NativeDistillCause, NativeDistillFile, NativeDistillPlaces, NativeDistillRecords, NativeDistillScope } from '../native-distill.js';
 import type { NativeJourneyGraph } from '../native-journey.js';
 import { sourceIndexPath } from '../source-index.js';
-import type { SourceTree } from '../source-tree.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { decodeExecutionIndex, decodeExecutionTests, isRowSpelledExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -46,16 +45,15 @@ export interface DistillRecords {
   places(file: string, importer: string, lines: readonly number[]): NativeDistillPlaces;
   /**
    * Every static import with the code it alone brings into a test file, a case
-   * having entered it or not, over the imports of `tree`, the checkout's.
+   * having entered it or not.
    */
-  brings(tree: SourceTree): NativeDistillBrings;
+  brings(relations: Relations): NativeDistillBrings;
 }
 
 const graphs = new WeakMap<Relations, NativeJourneyGraph>();
 
 /** The graph as the addon reads it, flattened once however many questions ask it. */
-function graphOf(relations: Relations | undefined): NativeJourneyGraph | undefined {
-  if (relations === undefined) return undefined;
+function graphOf(relations: Relations): NativeJourneyGraph {
   let graph = graphs.get(relations);
   if (graph === undefined) {
     graphs.set(relations, (graph = flatten(relations)));
@@ -113,14 +111,14 @@ export function readDistillRecords(given: readonly Uint8Array[]): DistillRecords
     return found;
   };
   return {
-    scope: (within, relations, root) => handle.scope(within, graphOf(relations), root === undefined ? undefined : { root, index: sourceIndexPath(root) }),
-    file: (file, relations) => handle.file(file, graphOf(relations)),
+    scope: (within, relations, root) => handle.scope(within, relations && graphOf(relations), root === undefined ? undefined : { root, index: sourceIndexPath(root) }),
+    file: (file, relations) => handle.file(file, relations && graphOf(relations)),
     cases: (file) => {
       const record = handle.holder(file);
       return record === null ? [] : testsOf(record).filter((test) => test.file === file);
     },
     places: (file, importer, lines) => handle.places(file, importer, [...lines]),
-    brings: (tree) => handle.brings(tree),
+    brings: (relations) => handle.brings(graphOf(relations)),
   };
 }
 

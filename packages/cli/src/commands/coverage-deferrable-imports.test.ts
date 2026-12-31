@@ -30,7 +30,7 @@ const TEST = "import { Page } from './routes';\nPage();\n";
 
 const RUNS = 'a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function';
 const SMALLER = 'smaller ones are not named: `--from <dir>` asks about one directory';
-const LEFT_OUT = 'not counted: code that another import or a setup file loads too, and installed packages; an import that adds no code by itself has no row';
+const LEFT_OUT = 'not counted: code that another static import loads too, and installed packages; code a setup file loads too is counted; an import that adds no code by itself has no row';
 
 async function ask(argv: readonly string[]) {
   let out = '';
@@ -89,7 +89,7 @@ describe('coverage --deferrable-imports', () => {
     expect(JSON.parse(answer.out)).toMatchObject({
       deferrableImports: {
         imports: [
-          { file: 'src/routes.tsx', imported: 'src/chart.tsx', uses: [{ name: 'Chart', line: 5 }], lines: 500, modules: 2, testFiles: 1 },
+          { file: 'src/routes.tsx', imported: 'src/chart.tsx', uses: [{ name: 'Chart', line: 5 }], lines: 500, testFiles: 1 },
         ],
         more: false,
         unread: [],
@@ -102,7 +102,7 @@ describe('coverage --deferrable-imports', () => {
 
     expect(answer.code).toBe(0);
     expect(answer.out).toContain('imports only the top level uses: 1 in 1 file\n');
-    expect(answer.out).toMatch(/src\/routes\.tsx -> src\/chart\.tsx\s+500\s+2\s+1\s+Chart 5\n/u);
+    expect(answer.out).toMatch(/src\/routes\.tsx -> src\/chart\.tsx\s+500\s+1\s+Chart 5\n/u);
     expect(answer.out).toContain(RUNS);
     expect(answer.out).toContain(LEFT_OUT);
   });
@@ -123,7 +123,7 @@ describe('coverage --deferrable-imports', () => {
 
 describe('the deferrable-imports list', () => {
   const held = (at: number, uses = 1): DeferrableImport => ({
-    file: 'src/a.ts', imported: `src/${at}.ts`, lines: 1200, modules: 3, testFiles: 2,
+    file: 'src/a.ts', imported: `src/${at}.ts`, lines: 1200, testFiles: 2,
     uses: Array.from({ length: uses }, (_, line) => ({ name: 'Page', line: line + 1 })),
   });
 
@@ -139,8 +139,8 @@ describe('the deferrable-imports list', () => {
     expect(deferrableImportsMarkdown({ imports: [held(1)], more: false, unread: [{ file: 'src/b.ts', why: 'it does not parse' }] })).toEqual([
       '', '<details><summary>Imports only the top level uses</summary>', '',
       '**imports only the top level uses**: 1 in 1 file', '',
-      '| Import | Lines | Modules | Test files | Used at |', '|---|--:|--:|--:|---|',
-      '| `src/a.ts -> src/1.ts` | 1,200 | 3 | 2 | `Page 1` |',
+      '| Import | Lines | Test files | Used at |', '|---|--:|--:|---|',
+      '| `src/a.ts -> src/1.ts` | 1,200 | 2 | `Page 1` |',
       '', RUNS, '', LEFT_OUT, '', 'not read, so what holds their imports is not known: src/b.ts (it does not parse)', '', '</details>',
     ]);
   });

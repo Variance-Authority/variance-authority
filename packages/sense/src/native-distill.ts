@@ -6,7 +6,6 @@
  * `distill_own.rs` owns and `distill_gather.rs` gathers.
  */
 import type { NativeJourneyGraph } from './native-journey.js';
-import type { SourceTree } from './source-tree.js';
 
 /** Each test file read, in reading order. `withheld`: 0 read, 1 no cases, 2 an incomplete row, 3 a case that did not settle. */
 export interface NativeDistillReadings {
@@ -113,7 +112,6 @@ export interface NativeDistillBrought {
   readonly importer: string;
   readonly imported: string;
   readonly lines: number;
-  readonly modules: number;
   readonly files: number;
 }
 
@@ -128,7 +126,7 @@ export interface NativeDistillRecords {
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;
   places(file: string, importer: string, lines: number[]): NativeDistillPlaces;
-  brings(tree: SourceTree): NativeDistillBrings;
+  brings(graph: NativeJourneyGraph): NativeDistillBrings;
 }
 
 /** One group of a file's unentered modules under its cause; `kind` as a scope's, and both names empty for the shared and the unseen. */

@@ -26,7 +26,6 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { asOperator } from '../as-operator.js';
 import { OperatorError } from '../exit.js';
-import { treeAt } from './select-before.js';
 import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
 import { diffFromBase } from './base-diff.js';
@@ -277,8 +276,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(request.deferrableImports === true ? {
       deferrableImports: deferrableImports(request.root, {
         records: await Promise.all(records.map((file) => readFile(file))),
-        // Drawn after the graph above, which brings the index up to the checkout.
-        tree: await treeAt(request.root), relations: graph!, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
+        relations: graph!, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
       }),
     } : {}),
     ...(request.bridges === true ? { bridges: await coverageBridges(request.root, recordings, graph!, scope) } : {}),
