@@ -848,7 +848,7 @@ runs:
         # Over lost baselines there is nothing to accept: a tick would record
         # images nobody compared, and turn the check green. A CLI older than the
         # action refuses the flag, and writes the comment it writes on a first run.
-        if [ -z "$VARIANCE_LOST" ] || ! docket --lost-baselines "$VARIANCE_LOST"; then
+        if [ -z "${VARIANCE_LOST:-}" ] || ! docket --lost-baselines "$VARIANCE_LOST"; then
           docket --to-accept "$to_accept"
         fi
         # Last, because the poster runs on it: a marker says a body was rendered.

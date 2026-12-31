@@ -3811,6 +3811,7 @@ owns its own collector, renderer, storage, or review surface:
   history store is supplied.
 - `renderComment` accepts `runUrl` when the published artifact has a reviewable
   location, `toAccept` for how a reviewer accepts in your repository,
+  `lostBaselines` for why the baselines your repository recorded are missing,
   `imageRoot` for where the report's images are published, and `limits` when a
   caller needs smaller docket bounds. Limits merge
   over `DEFAULT_LIMITS`; the renderer still states what it omitted.
