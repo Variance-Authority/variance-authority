@@ -21,7 +21,6 @@ use crate::read::Read;
 use crate::batch::Reached;
 use crate::read_any::{language_of, Language};
 use crate::specifier::{is_relative_in, kind_for, package_of, request_of};
-use crate::style::style_name;
 use crate::witness::witnesses_of;
 
 /// `FileEdge` and `PackageEdge` in `core/relate`: one target and how it is reached.
@@ -65,11 +64,6 @@ pub struct Indexed {
     pub witnesses: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub targets: Option<Vec<Option<String>>>,
-    /// The package each request names, `None` where it landed or names none; absent where no request names one.
-    /// `record.packages` is these with the row lost, so a reader that wants one request's package reads it here:
-    /// what decides it — the block it was written in, the runtime's builtins — is known only while the record is built.
-    #[serde(default, rename = "targetPackages", skip_serializing_if = "Option::is_none")]
-    pub target_packages: Option<Vec<Option<String>>>,
 }
 
 /// What a record is settled against that is not in the file: the runtime's
@@ -163,7 +157,6 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
             },
             witnesses: Vec::new(),
             targets: None,
-            target_packages: None,
         };
     }
     let mut edges = Vec::new();
@@ -171,7 +164,6 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
     let mut unresolved = Vec::new();
     let mut holes = Vec::new();
     let mut held = Vec::with_capacity(read.requests.len());
-    let mut named = vec![None; read.requests.len()];
     let language = language_of(file).unwrap_or(Language::Module);
     let mut more = reached.more.iter().peekable();
     let first = reached.first.iter().map(String::as_str).chain(std::iter::repeat(""));
@@ -187,10 +179,8 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
                 continue;
             }
             unresolved.push(request.value.as_str());
-            let asked = if language.asking(request.kind) == Language::Style { style_name(bare) } else { bare };
-            if let Some(package) = package_of(asked, settling.builtins) {
-                packages.push(Edge { to: package.to_owned(), kind: kind.to_owned(), possible: false });
-                named[index] = Some(package.to_owned());
+            if let Some(named) = package_of(bare, settling.builtins) {
+                packages.push(Edge { to: named.to_owned(), kind: kind.to_owned(), possible: false });
             }
             if is_relative_in(language, bare) {
                 holes.push(request.value.as_str());
@@ -251,7 +241,6 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
         },
         witnesses,
         targets: Some(held),
-        target_packages: named.iter().any(Option::is_some).then_some(named),
     }
 }
 

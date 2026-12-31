@@ -133,7 +133,7 @@ fn a_glob_gives_possible_edges_and_no_target() {
 }
 
 /// A component's request follows the rules of the block that wrote it, in the
-/// names it watches and in the package it is recorded as asking for.
+/// names it watches.
 #[test]
 fn a_components_script_asks_as_a_module_and_its_style_as_a_stylesheet() {
     let (builtins, code, directories) = (set(&[]), set(&[".ts"]), set(&["src/kit", "src/look"]));
@@ -161,11 +161,4 @@ fn a_components_script_asks_as_a_module_and_its_style_as_a_stylesheet() {
     assert_eq!(component.witnesses, both);
     assert!(!component.witnesses.contains(&"src\0_price".to_owned()), "{:?}", component.witnesses);
     assert!(!component.witnesses.contains(&"src/kit\0_index".to_owned()), "{:?}", component.witnesses);
-    assert_eq!(
-        component.record.packages.unwrap(),
-        [
-            Edge { to: "@acme/look".into(), kind: "asset".into(), possible: false },
-            Edge { to: "~@acme".into(), kind: "imports".into(), possible: false },
-        ]
-    );
 }

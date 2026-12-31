@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use crate::read_any::Language;
 use crate::specifier::{is_relative, request_of};
-use crate::style::{style_name, style_requests};
+use crate::style::style_requests;
 use crate::tree::{basename, stem_key};
 
 /// A member-list observation, distinct from any directory or file-stem witness.
@@ -83,7 +83,7 @@ pub fn witnesses_of<'a>(
         let Some(request) = request_of(value) else { continue };
         let spellings = if language == Language::Style { style_requests(request) } else { vec![request.to_owned()] };
         for spelling in &spellings {
-            let bare = style_name(spelling);
+            let bare = spelling.strip_prefix('~').unwrap_or(spelling);
             if is_relative(bare) {
                 candidate(&join(&[&directory, bare]));
             }

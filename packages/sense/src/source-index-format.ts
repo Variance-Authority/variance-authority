@@ -28,8 +28,6 @@ export interface IndexedRecord {
   readonly witnesses: readonly string[];
   /** Resolved target for each request in the matching parse, preserving order. */
   readonly targets?: readonly (string | undefined)[];
-  /** The package each request names, in the same order; absent where none names one. */
-  readonly targetPackages?: readonly (string | null)[];
 }
 
 export interface StoredSourceIndex {

@@ -92,7 +92,6 @@ describe('a cold closure held by the addon', () => {
       record: built.record,
       witnesses: built.witnesses,
       ...(built.targets === undefined ? {} : { targets: built.targets }),
-      ...(built.targetPackages === undefined ? {} : { targetPackages: built.targetPackages }),
     }]));
     expect(graphRecords(held)).toEqual([...oracleRecords.values()].map((indexed) => indexed.record)
       .sort((left, right) => left.file < right.file ? -1 : left.file > right.file ? 1 : 0));

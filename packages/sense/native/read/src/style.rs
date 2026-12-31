@@ -55,16 +55,10 @@ pub(crate) fn is_external(value: &str) -> bool {
     ["data:", "http:", "https:", "//", "#"].iter().any(|prefix| value.starts_with(prefix))
 }
 
-/// What a stylesheet's specifier names, without the webpack era's `~`, which
-/// says "a package" and is no part of the name.
-pub fn style_name(request: &str) -> &str {
-    request.strip_prefix('~').unwrap_or(request)
-}
-
 /// The forms one stylesheet specifier can take: as written, as a Sass partial,
 /// and, for the `~` of the webpack era, as written with it.
 pub fn style_requests(request: &str) -> Vec<String> {
-    let bare = style_name(request);
+    let bare = request.strip_prefix('~').unwrap_or(request);
     let cut = bare.rfind('/').map_or(0, |at| at + 1);
     let partial = format!("{}_{}", &bare[..cut], &bare[cut..]);
     if bare.len() == request.len() {

@@ -33,8 +33,6 @@ pub(crate) struct Records<'a> {
     pub targets_present: &'a [u8],
     witness_directory: U32s<'a>,
     pub target_path: U32s<'a>,
-    /// The package the request at a target names, `NONE` where the record gives it none.
-    pub target_package: U32s<'a>,
     edge_to: U32s<'a>,
     edge_kind: U32s<'a>,
     edge_possible: &'a [u8],
@@ -81,7 +79,6 @@ impl<'a> Records<'a> {
             package_kind: u32s("packages.kind")?,
             witness_directory,
             target_path,
-            target_package: u32s("targets.package")?,
             edge_to,
             declare_name,
             unresolved_value,
@@ -98,7 +95,6 @@ impl<'a> Records<'a> {
             ("records.targets-present", records.targets_present.len()),
         ])?;
         same_length(records.edge_to.len(), &[("edges.kind", records.edge_kind.len()), ("edges.possible", records.edge_possible.len())])?;
-        same_length(records.target_path.len(), &[("targets.package", records.target_package.len())])?;
         same_length(records.package_to.len(), &[("packages.kind", records.package_kind.len())])?;
         if let Some(at) = (0..records.reverse_row.len()).find(|&at| records.reverse_row.at(at) as usize >= rows) {
             return Err(format!("targets.reverse-row names row {} of {rows} records", records.reverse_row.at(at)));
@@ -131,9 +127,17 @@ impl<'a> Records<'a> {
         if self.packages.range(row).any(|at| workspaces.contains(stored.text(self.package_to.at(at)))) {
             return true;
         }
+        let style = crate::read_any::language_of(stored.text(self.file.at(row))) == Some(crate::read_any::Language::Style);
         self.unresolved.range(row)
             .filter_map(|at| crate::specifier::request_of(stored.text(self.unresolved_value.at(at))))
-            .any(|request| request.starts_with('#'))
+            .any(|request| {
+                if request.starts_with('#') { return true }
+                if !style || !request.starts_with('~') { return false }
+                let builtins = std::collections::HashSet::new();
+                crate::style::style_requests(request).iter().any(|spelling| {
+                    crate::specifier::package_of(spelling, &builtins).is_some_and(|name| workspaces.contains(name))
+                })
+            })
     }
 
     /// The rows of the records here whose imports resolve to `path`,
@@ -185,7 +189,7 @@ impl<'a> Records<'a> {
         ] {
             held(stored, column, what)?;
         }
-        for (column, what) in [(self.digest, "record digests"), (self.unknown, "record unknowns"), (self.target_path, "targets"), (self.target_package, "target packages")] {
+        for (column, what) in [(self.digest, "record digests"), (self.unknown, "record unknowns"), (self.target_path, "targets")] {
             maybe(stored, column, what)?;
         }
         // A package is named as `package_of` names it: anything else is a column read through the wrong dictionary.
@@ -206,7 +210,6 @@ impl<'a> Records<'a> {
             offsets.range(row).map(|at| Edge { to: text(to, at), kind: text(kind, at), possible: possible(at) }).collect::<Vec<_>>()
         };
         let present = |column: &[u8]| flag(column, row);
-        let optionals = |column: U32s| self.targets.range(row).map(|at| stored.optional(column.at(at)).map(str::to_owned)).collect::<Vec<_>>();
         Indexed {
             record: FileRecord {
                 file: text(self.file, row),
@@ -220,8 +223,12 @@ impl<'a> Records<'a> {
                 not_held: present(self.not_held),
             },
             witnesses: texts(self.witnesses, self.witness_directory),
-            targets: present(self.targets_present).then(|| optionals(self.target_path)),
-            target_packages: Some(optionals(self.target_package)).filter(|named| named.iter().any(Option::is_some)),
+            targets: present(self.targets_present).then(|| {
+                self.targets
+                    .range(row)
+                    .map(|at| stored.optional(self.target_path.at(at)).map(str::to_owned))
+                    .collect()
+            }),
         }
     }
 }

@@ -18,6 +18,7 @@ use crate::order::code_unit;
 use crate::orient_declarations::{declarations_of, lines_held, AskedLine, FileDeclarations, LineHeld};
 use crate::package_graph::{current, join_parses, opened, orientation_over, Crossing, Limits, Listed, Orientation};
 use crate::package_owners::{Manifest, Owners, NO_OWNER};
+use crate::specifier::{package_of, request_of};
 
 #[napi(object)]
 pub struct ExternalSite {
@@ -300,9 +301,11 @@ pub(crate) struct Request {
 pub(crate) fn requests_of(layers: &[Layer], crossing: &Crossing, internal: &HashSet<&str>) -> Result<Vec<Request>, ()> {
     let (record_layer, record_row) = crossing.at;
     let (stored, records) = (&layers[record_layer].stored, &layers[record_layer].records);
-    if records.unknown_of(stored, record_row).is_some() { return Err(()); }
-    if records.packages_of(stored, record_row).is_none_or(|mut named| named.next().is_none()) { return Ok(Vec::new()); }
-    if records.targets_present[record_row] == 0 { return Err(()); }
+    let indexed = records.indexed(stored, record_row);
+    let packages: HashSet<&str> = indexed.record.packages.as_deref().unwrap_or(&[]).iter().map(|edge| edge.to.as_str()).collect();
+    if indexed.record.unknown.is_some() { return Err(()); }
+    if packages.is_empty() { return Ok(Vec::new()); }
+    if indexed.targets.is_none() { return Err(()); }
     let Some((parse_layer, parse_row)) = crossing.parse else { return Err(()) };
     let (text, parses) = (&layers[parse_layer].stored, &layers[parse_layer].parses);
     let requests = parses.requests.range(parse_row);
@@ -310,8 +313,10 @@ pub(crate) fn requests_of(layers: &[Layer], crossing: &Crossing, internal: &Hash
     if requests.len() != targets.len() { return Err(()); }
     let mut found = Vec::new();
     for (request, target) in requests.zip(targets) {
-        let Some(package) = stored.optional(records.target_package.at(target)) else { continue };
-        if internal.contains(package) { continue; }
+        if stored.optional(records.target_path.at(target)).is_some() { continue; }
+        let specifier = text.text(parses.request_value.at(request));
+        let Some(package) = request_of(specifier).and_then(|name| package_of(name, &HashSet::new())) else { continue };
+        if !packages.contains(package) || internal.contains(package) { continue; }
         let mut names: HashSet<String> = parses.request_bindings.range(request)
             .map(|binding| text.text(parses.binding_imported.at(binding)).to_owned())
             .collect();
@@ -331,7 +336,7 @@ pub(crate) fn requests_of(layers: &[Layer], crossing: &Crossing, internal: &Hash
         let mut names: Vec<String> = names.into_iter().collect();
         names.sort_unstable_by(|left, right| code_unit(left, right));
         found.push(Request {
-            package: package.to_owned(), specifier: text.text(parses.request_value.at(request)).to_owned(),
+            package: package.to_owned(), specifier: specifier.to_owned(),
             kind: text.text(parses.request_kind.at(request)).to_owned(), line: parses.request_line.at(request), names,
         });
     }
