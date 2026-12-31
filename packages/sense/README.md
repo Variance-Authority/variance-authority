@@ -1900,8 +1900,8 @@ is not walked, so `import type { Theme } from '@mui/material'` selects nothing
 on a `@mui/material` bump — the import is erased before anything runs.
 
 `LOCKFILES` is the names to look for, in the order to look: a repository with
-two has switched managers and not finished. `lockfilesNear(folder)` yields each
-path one could have, from that folder up. `readLockfile` takes a path or a
+two has switched managers and not finished. `lockfilesNear(folder, has)` gives
+those of the nearest folder, from that one up, where `has` finds any. `readLockfile` takes a path or a
 bare name and reads its last segment. `packageNameOf` is the descriptor rule the
 formats agree on, exported because a caller reading its own manifests needs the
 same one.

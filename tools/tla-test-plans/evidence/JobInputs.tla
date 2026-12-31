@@ -8,7 +8,8 @@
 \*   the check fails on `main`.
 \* Leaves out: a file outside the repository; an install changed by hand, or by a patch or a
 \*   setting that the lockfile does not hold; an install outside the repository, such as Yarn
-\*   Plug'n'Play's; a nearer lockfile that the change adds; and a base that never ran the command.
+\*   Plug'n'Play's; an install by Bun, whose lockfile nothing here reads; a nearer lockfile that
+\*   the change adds; and a base that never ran the command.
 \* Held by: `landJob` in `packages/sense/src/test-selection/job-record.ts` and `selectSuite` in
 \*   `packages/cli/src/commands/select-command.ts`, through `job-inputs.tla.integration.test.ts` beside it.
 EXTENDS Sequences, TLC, Json

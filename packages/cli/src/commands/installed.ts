@@ -47,6 +47,7 @@
 // compass: variance-authority.reach
 
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -340,11 +341,8 @@ async function lockfileNear(
   const lock = await import('@variance-authority/sense/lock').catch(() => undefined);
   if (lock === undefined) return undefined;
 
-  for (const file of lock.lockfilesNear(from)) {
-    const text = await readFile(file, 'utf8').catch(() => undefined);
-    if (text !== undefined) return { file, text };
-  }
-  return undefined;
+  const [file] = lock.lockfilesNear(from, existsSync);
+  return file === undefined ? undefined : { file, text: await readFile(file, 'utf8') };
 }
 
 const MANIFEST = 'package.json';

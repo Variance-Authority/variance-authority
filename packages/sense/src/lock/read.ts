@@ -21,18 +21,15 @@ import type { Lockfile } from './lockfile.js';
  */
 export const LOCKFILES = ['pnpm-lock.yaml', 'yarn.lock', 'package-lock.json', 'npm-shrinkwrap.json'] as const;
 
-/** {@link LOCKFILES} and those no reader here parses: enough to say an install may have moved, not which package did. */
-export const LOCKFILE_NAMES: readonly string[] = [...LOCKFILES, 'bun.lock', 'bun.lockb'];
-
 /**
- * Every path a lockfile could have at or above `folder`, in the order to look:
- * the folder nearest `folder` first, and the order of `names` inside one.
- * The caller takes the first that exists where it looks, on disk or in git.
+ * The lockfiles that answer for an install at `folder`: those of the nearest
+ * folder, from it up, where `has` finds any, in the order of {@link LOCKFILES}.
+ * Two in one folder are both given, since nothing says which manager installed.
  */
-export function* lockfilesNear(folder: string, names: readonly string[] = LOCKFILES): Generator<string, void> {
+export function lockfilesNear(folder: string, has: (path: string) => boolean): readonly string[] {
   for (let at = folder; ; at = dirname(at)) {
-    for (const name of names) yield join(at, name);
-    if (dirname(at) === at) return;
+    const found = LOCKFILES.map((name) => join(at, name)).filter(has);
+    if (found.length > 0 || dirname(at) === at) return found;
   }
 }
 

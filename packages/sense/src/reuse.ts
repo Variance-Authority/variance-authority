@@ -19,7 +19,6 @@ import type { FileRecord } from '@variance-authority/core/relate';
 import type { NativeIndexGraph } from './native-index-graph.js';
 import { DEFAULT_CONDITIONS, type ResolveOptions } from './resolve.js';
 import type { IndexedRecord } from './source-index-format.js';
-import { LOCKFILE_NAMES } from './lock/read.js';
 import { isNamed, treeOf, type Tree } from './tree.js';
 import { movedDirectories } from './witness.js';
 
@@ -79,7 +78,16 @@ const VERSION = 28;
  * Files whose contents configure where other files resolve to. Not part of any
  * record's key (see the header): `review-drift` asks which edits are these.
  */
-const LAYOUT_FILES = ['package.json', 'jsconfig.json', 'pnpm-workspace.yaml', 'deno.json', ...LOCKFILE_NAMES];
+const LAYOUT_FILES = [
+  'package.json',
+  'jsconfig.json',
+  'yarn.lock',
+  'package-lock.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'bun.lockb',
+  'deno.json',
+];
 
 /** Whether a file's contents decide where other files' imports resolve: a manifest, a lockfile, a workspace or `tsconfig*.json`. */
 export function decidesResolution(path: string): boolean {
