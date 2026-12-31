@@ -11,7 +11,7 @@ pub fn declaration_stem(name: &str) -> Option<&str> {
         .or_else(|| name.strip_suffix(".ts")?.split_once(".d.").map(|(stem, _)| stem))
 }
 
-/// The dialect a source file is read in.
+/// The dialect an extension, without its dot, names. A component's `lang` is one.
 ///
 /// The extension alone leaves JSX off for `.js`, `.mjs` and `.cjs`, where most
 /// React components written in JavaScript live, and an element there is a parse
@@ -20,14 +20,19 @@ pub fn declaration_stem(name: &str) -> Option<&str> {
 ///
 /// The probes and the addon's readers parse with this one rule, so a region a
 /// recording names is the region a reader finds.
+pub fn dialect_of(extension: &str) -> Option<SourceType> {
+    let source_type = SourceType::from_extension(extension).ok()?;
+    Some(if matches!(extension, "js" | "mjs" | "cjs") { source_type.with_jsx(true) } else { source_type })
+}
+
+/// The dialect a source file is read in: its extension's, and whether it only declares.
 pub fn dialect(file: &str) -> Option<SourceType> {
-    let source_type = SourceType::from_path(file).ok()?;
+    let source_type = dialect_of(Path::new(file).extension()?.to_str()?)?;
     if source_type.is_typescript() {
         let name = Path::new(file).file_name()?.to_str()?;
         return Some(source_type.with_typescript_definition(declaration_stem(name).is_some()));
     }
-    let widened = [".js", ".mjs", ".cjs"].iter().any(|end| file.ends_with(end));
-    Some(if widened { source_type.with_jsx(true) } else { source_type })
+    Some(source_type)
 }
 
 /// The parser of a file's module code, or nothing for a file of no dialect.

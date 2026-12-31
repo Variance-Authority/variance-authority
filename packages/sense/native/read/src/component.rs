@@ -17,6 +17,7 @@ use std::ops::Range;
 use oxc_allocator::Allocator;
 use oxc_parser::Parser;
 use oxc_span::SourceType;
+use variance_sense_instrument::native::dialect_of;
 
 use crate::language::{language_of, Language};
 use crate::read::{read_parsed, static_request, Kind, Lines, Read};
@@ -77,8 +78,8 @@ impl<'s> Component<'s> {
     fn of(file: &str, source: &'s str) -> Self {
         let vue = file.ends_with(".vue");
         let mut found = Self { vue, ..Self::default() };
-        let mut at = 0;
-        while let Some((name, tag, open, start)) = next_tag(source, at, !vue) {
+        let (mut at, mut expressions) = (0, !vue);
+        while let Some((name, tag, open, start)) = next_tag(source, at, &mut expressions) {
             at = start;
             let block = matches!(name, "style" | "script");
             if name.starts_with('/') || !block && (!vue || tag.closed) {
@@ -114,11 +115,12 @@ impl<'s> Component<'s> {
         }
     }
 
-    /// The dialect the scripts are written in, by their `lang`. One that names
-    /// none may hold JSX, as a `.js` file may. Two scripts of one component share a scope, so they
-    /// share a dialect too, the wider of the two.
+    /// The dialect the scripts are written in: a file's of the extension their
+    /// `lang` names, and a module always. Two scripts of one component share a
+    /// scope, so they share a dialect too, the wider of the two.
     fn dialect(&self) -> SourceType {
-        if self.jsx { SourceType::tsx() } else if self.typescript { SourceType::ts() } else { SourceType::jsx() }
+        let extension = if self.jsx { "tsx" } else if self.typescript { "ts" } else { "js" };
+        dialect_of(extension).unwrap_or_default().with_module(true)
     }
 
     /// `source` with a space for each byte outside its scripts, so each token
@@ -141,15 +143,17 @@ impl<'s> Component<'s> {
 /// The next tag from `at` that is not in a comment: its name, with the `/` of
 /// a closing one, what it says, where it opens and where its text starts. A `<`
 /// that opens no whole tag is text, and so is one in an expression where the
-/// markup has `expressions` in braces, as Svelte's does.
-fn next_tag(source: &str, mut at: usize, expressions: bool) -> Option<(&str, Tag<'_>, usize, usize)> {
+/// markup has `expressions` in braces, as Svelte's does. The first that never
+/// closes ends them: the file compiles nowhere, and each later brace would be
+/// read to the end of the file again.
+fn next_tag<'s>(source: &'s str, mut at: usize, expressions: &mut bool) -> Option<(&'s str, Tag<'s>, usize, usize)> {
     let bytes = source.as_bytes();
     loop {
-        let brace = if expressions { b'{' } else { b'<' };
+        let brace = if *expressions { b'{' } else { b'<' };
         let open = at + memchr::memchr2(b'<', brace, &bytes[at..])?;
         at = open + 1;
         if bytes[open] == b'{' {
-            at = expression_end(source, open).unwrap_or(at);
+            at = expression_past(source, open, expressions).unwrap_or(at);
             continue;
         }
         if source[open..].starts_with("<!--") {
@@ -163,10 +167,17 @@ fn next_tag(source: &str, mut at: usize, expressions: bool) -> Option<(&str, Tag
         }
         let ends = |byte: &u8| byte.is_ascii_whitespace() || matches!(byte, b'>' | b'/');
         let Some(end) = bytes[first..].iter().position(ends).map(|length| first + length) else { continue };
-        if let Some((tag, start)) = Tag::read(source, end) {
+        if let Some((tag, start)) = Tag::read(source, end, expressions) {
             return Some((&source[at..end], tag, open, start));
         }
     }
+}
+
+/// [`expression_end`] while the markup has `expressions`, which one that never closes ends.
+fn expression_past(source: &str, open: usize, expressions: &mut bool) -> Option<usize> {
+    let end = expressions.then(|| expression_end(source, open)).flatten();
+    *expressions = end.is_some();
+    end
 }
 
 /// Where the markup's expression whose `{` is at `open` ends, or nothing for one
@@ -197,7 +208,7 @@ fn expression_end(source: &str, open: usize) -> Option<usize> {
 fn template_end(source: &str, mut at: usize) -> Option<usize> {
     let mut depth = 1;
     while depth > 0 {
-        let (name, tag, _, start) = next_tag(source, at, false)?;
+        let (name, tag, _, start) = next_tag(source, at, &mut false)?;
         match name {
             "template" if !tag.closed => depth += 1,
             "/template" => depth -= 1,
@@ -257,7 +268,7 @@ impl<'s> Tag<'s> {
     /// The attributes from `at`, and where the tag ends; nothing for one that
     /// never does, or that another `<` cuts short, as after the `<` of `a <b`.
     /// A quoted value may hold a `>`, as `generic="T extends Row<string>"` does.
-    fn read(source: &'s str, mut at: usize) -> Option<(Self, usize)> {
+    fn read(source: &'s str, mut at: usize, expressions: &mut bool) -> Option<(Self, usize)> {
         let bytes = source.as_bytes();
         let mut tag = Self::default();
         loop {
@@ -274,7 +285,7 @@ impl<'s> Tag<'s> {
                 continue;
             }
             tag.closed = false;
-            if let Some(end) = (next == b'{').then(|| expression_end(source, at)).flatten() {
+            if let Some(end) = (next == b'{').then(|| expression_past(source, at, expressions)).flatten() {
                 at = end;
                 continue;
             }
@@ -291,7 +302,7 @@ impl<'s> Tag<'s> {
                     let end = at + 1 + memchr::memchr(quote, &bytes[at + 1..])?;
                     value = &source[at + 1..end];
                     at = end + 1;
-                } else if let Some(end) = (quote == b'{').then(|| expression_end(source, at)).flatten() {
+                } else if let Some(end) = (quote == b'{').then(|| expression_past(source, at, expressions)).flatten() {
                     value = &source[at..end];
                     at = end;
                 } else {

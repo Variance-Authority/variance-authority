@@ -18,7 +18,9 @@ use crate::order::code_unit;
 use crate::orient_declarations::{declarations_of, lines_held, AskedLine, FileDeclarations, LineHeld};
 use crate::package_graph::{current, join_parses, opened, orientation_over, Crossing, Limits, Listed, Orientation};
 use crate::package_owners::{Manifest, Owners, NO_OWNER};
-use crate::specifier::{package_of, request_of};
+use crate::read::Kind;
+use crate::read_any::{language_of, Language};
+use crate::specifier::{package_asked, request_of};
 
 #[napi(object)]
 pub struct ExternalSite {
@@ -311,11 +313,14 @@ pub(crate) fn requests_of(layers: &[Layer], crossing: &Crossing, internal: &Hash
     let requests = parses.requests.range(parse_row);
     let targets = records.targets.range(record_row);
     if requests.len() != targets.len() { return Err(()); }
+    let (language, builtins) = (language_of(crossing.file).unwrap_or(Language::Module), HashSet::new());
     let mut found = Vec::new();
     for (request, target) in requests.zip(targets) {
         if stored.optional(records.target_path.at(target)).is_some() { continue; }
         let specifier = text.text(parses.request_value.at(request));
-        let Some(package) = request_of(specifier).and_then(|name| package_of(name, &HashSet::new())) else { continue };
+        let kind = text.text(parses.request_kind.at(request));
+        let Some(asked) = Kind::ALL.into_iter().find(|known| known.as_str() == kind) else { continue };
+        let Some(package) = request_of(specifier).and_then(|name| package_asked(language, asked, name, &builtins)) else { continue };
         if !packages.contains(package) || internal.contains(package) { continue; }
         let mut names: HashSet<String> = parses.request_bindings.range(request)
             .map(|binding| text.text(parses.binding_imported.at(binding)).to_owned())
@@ -337,7 +342,7 @@ pub(crate) fn requests_of(layers: &[Layer], crossing: &Crossing, internal: &Hash
         names.sort_unstable_by(|left, right| code_unit(left, right));
         found.push(Request {
             package: package.to_owned(), specifier: specifier.to_owned(),
-            kind: text.text(parses.request_kind.at(request)).to_owned(), line: parses.request_line.at(request), names,
+            kind: kind.to_owned(), line: parses.request_line.at(request), names,
         });
     }
     Ok(found)

@@ -156,6 +156,9 @@ fn a_brace_that_never_closes_hides_no_script() {
     for before in ["{", "{a.replace(/{/, '')}", "{a.replace(/'/, '')}"] {
         assert_eq!(asked("A.svelte", &format!("{before}<script>import './a';</script>")), [named("./a", 1, false)], "{before}");
     }
+    // Many of them cost one look to the end of the file, and not one each.
+    let before = "<p>{ a b </p>".repeat(20_000);
+    assert_eq!(asked("A.svelte", &format!("{before}<script>import './a';</script>")), [named("./a", 1, false)]);
 }
 
 #[test]

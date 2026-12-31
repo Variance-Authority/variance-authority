@@ -48,3 +48,27 @@ fn a_held_package_going_on_whole_is_taken_whole_beside_the_names_read_off_it() {
     let members = r#"[{"request": 1, "name": "useState", "line": 4}, {"request": 1, "name": "*", "line": 5}]"#;
     assert_eq!(names(members), [taken("lodash", &["*"]), taken("react", &["*", "useState"])]);
 }
+
+/// The package each of a file's requests is said to be for, where the record holds `bootstrap` and the parse one
+/// request spelled `value`.
+fn packages(file: &str, kind: &str, value: &str) -> Vec<String> {
+    let document = format!(
+        r#"{{"records": [["{file}", {{"record": {{"file": "{file}", "digest": "d", "packages": [{{"to": "bootstrap", "kind": "{kind}"}}]}}, "witnesses": [], "targets": [null]}}]], "parses": [["d\u0000{}\u0000+", {{"requests": [{{"value": "{value}", "kind": "{kind}", "line": 1, "bindings": []}}]}}]], "deletedRecords": [], "deletedParses": []}}"#,
+        crate::specifier::extname(file),
+    );
+    let segment = merged(&[], &Delta::of(vec![document]).unwrap());
+    let layers = [Layer::open(&segment).unwrap()];
+    let mut crossings: Vec<Crossing> =
+        fold(&layers).into_iter().map(|(file, at)| Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None }).collect();
+    join_parses(&layers, &mut crossings);
+    requests_of(&layers, &crossings[0], &HashSet::new()).ok().expect("a read file").into_iter().map(|request| request.package).collect()
+}
+
+#[test]
+fn a_stylesheets_tilde_request_is_for_the_package_its_record_names() {
+    assert_eq!(packages("src/app.scss", "asset", "~bootstrap/scss/mixins"), ["bootstrap"]);
+    assert_eq!(packages("src/App.vue", "asset", "~bootstrap/scss/mixins"), ["bootstrap"]);
+    // A script has no such spelling, in a module or in a component.
+    assert_eq!(packages("src/App.vue", "imports", "~bootstrap/scss/mixins"), Vec::<String>::new());
+    assert_eq!(packages("src/app.ts", "imports", "bootstrap/js"), ["bootstrap"]);
+}

@@ -20,8 +20,7 @@ use crate::order::code_unit;
 use crate::read::Read;
 use crate::batch::Reached;
 use crate::read_any::{language_of, Language};
-use crate::specifier::{is_relative_in, kind_for, package_of, request_of};
-use crate::style::style_name;
+use crate::specifier::{is_relative_in, kind_for, package_asked, request_of};
 use crate::witness::witnesses_of;
 
 /// `FileEdge` and `PackageEdge` in `core/relate`: one target and how it is reached.
@@ -180,11 +179,7 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
                 continue;
             }
             unresolved.push(request.value.as_str());
-            let named = match language.asking(request.kind) {
-                Language::Style => style_name(bare),
-                _ => bare,
-            };
-            if let Some(named) = package_of(named, settling.builtins) {
+            if let Some(named) = package_asked(language, request.kind, bare, settling.builtins) {
                 packages.push(Edge { to: named.to_owned(), kind: kind.to_owned(), possible: false });
             }
             if is_relative_in(language, bare) {
