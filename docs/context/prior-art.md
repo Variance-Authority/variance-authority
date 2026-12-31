@@ -657,7 +657,8 @@ methodology to a [companion post](https://sourcegraph.com/blog/codescalebench-te
 names no model, and cites nothing for its claim about long contexts.
 
 **What it means here.** `search`, `symbol` and `uses` are the nearest we have
-to its keyword, name and find-references calls; `uses` reads imports, not calls. Its warning applies to them too: a tool the agent is
+to its keyword, name and find-references calls; `uses` finds a name by its imports, and reads
+the calls only to say which props and arguments they write. Its warning applies to them too: a tool the agent is
 not told when to call is the `@codemap` step again. So the skill states an order
 and a completion check, not only a list of commands. The order is to name the
 code before opening it. The check is that the importers `uses` lists for a

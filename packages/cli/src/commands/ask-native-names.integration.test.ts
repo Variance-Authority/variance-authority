@@ -18,7 +18,8 @@ const repository = fileURLToPath(new URL('../../../../', import.meta.url)).repla
  * for an import the index resolved to no file (`lost`), now listed apart rather than credited
  * by its package's name, an export bound to no declaration (`unbound`), now refused saying so, and the other
  * declarations `uses` names beside the first (`shared`, `twinName`, `PutRequest`), now one line each with its import count, and a
- * member reached by its name with no install (`Schedule`, `Cadence`), now resolved through the member list.
+ * member reached by its name with no install (`Schedule`, `Cadence`), now resolved through the member list, and
+ * what the callers of a name write (`uses`), now summed under its first line.
  */
 const recorded = JSON.parse(readFileSync(new URL('./ask-native-names.expected.json', import.meta.url), 'utf8')) as Record<string, readonly [number, string, string]>;
 

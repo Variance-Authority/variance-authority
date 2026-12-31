@@ -551,10 +551,13 @@ for the import line, declaration, signature, source documentation, and
 importing packages of the name you are investigating.
 
 Call `docs_uses` when the question is how the name is written here rather than
-what it is. It returns the file and line of every import, with the
-stories and the tests — the files written to show the name in use — listed apart
-from the source that depends on it. Pass `from` with the file you are editing and
-the sites arrive ordered by how many leading path segments they share with it.
+what it is. For a component or a function it first counts how many of the source
+files that import it write each prop or argument, and names the literal values
+and object keys two or more of them share. Then it returns the file and line of
+every import, with the stories and the tests — the files written to show the
+name in use — listed apart from the source that depends on it. Pass `from` with
+the file you are editing and the sites arrive ordered by how many leading path
+segments they share with it.
 Each kind of site, and each list after the imports, shows twelve and counts the
 rest; pass `limit` to show more.
 

@@ -4,7 +4,7 @@
 
 // compass: variance-authority.reach.relations
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use rayon::prelude::*;
@@ -25,6 +25,9 @@ pub(crate) struct Taken {
     pub(crate) origin: usize,
     pub(crate) taken: NameUse,
     pub(crate) local: String,
+    /// Every way the site reaches the name: the names read off the module, nearest
+    /// first, and the line of the request. Two reads on one line are one site.
+    pub(crate) ways: BTreeSet<(Vec<String>, u32)>,
     /// Each line of the binding's file that holds a method of a class that
     /// extends or implements it, with the method's name: an override only of a
     /// member the asked declaration declares, which the walk's origin names.
@@ -67,6 +70,12 @@ impl Want {
             Within::Path(path) => path.last().unwrap_or(&self.export),
             Within::Deep(name) => name,
         }
+    }
+
+    /// The names read off the module to reach it, nearest first.
+    fn path(&self) -> Vec<String> {
+        let within = match &self.within { Within::Path(path) => path.as_slice(), Within::Deep(name) => std::slice::from_ref(name) };
+        std::iter::once(&self.export).chain(within).cloned().collect()
     }
 
     /// The want `export * as namespace` makes of this one, kept a path while a
@@ -132,7 +141,9 @@ pub(crate) fn importers_from(owners: &Ownership, layers: &[Layer], asked: HashMa
             let site = (one.origin, one.taken.at.clone(), one.taken.line, one.taken.name.clone(), one.taken.key.clone(), one.local.clone());
             match found.entry(site) {
                 std::collections::hash_map::Entry::Occupied(mut held) => {
-                    let held = &mut held.get_mut().taken;
+                    let held = held.get_mut();
+                    held.ways.extend(one.ways);
+                    let held = &mut held.taken;
                     held.r#type &= one.taken.r#type;
                     // A read a namespace's `default` makes certain is no interop guess.
                     held.through_default &= one.taken.through_default;
@@ -315,9 +326,10 @@ fn answered(names: &HashMap<Want, HashMap<usize, bool>>, mut taken: NameUse, loc
     for (want, origins, through_default) in asked {
         taken.name = want.asked().to_owned();
         taken.through_default = through_default;
+        let ways = BTreeSet::from([(want.path(), taken.through_line)]);
         for (&origin, &typed) in origins {
             taken.r#type = written_type || typed;
-            found.push(Taken { origin, taken: taken.clone(), local: local.to_owned(), implements: implements.to_vec() });
+            found.push(Taken { origin, taken: taken.clone(), local: local.to_owned(), ways: ways.clone(), implements: implements.to_vec() });
         }
     }
     found
@@ -352,7 +364,7 @@ fn read_off(layer: &Layer, row: usize, request: usize, names: &HashMap<Want, Has
             .map(|within| text.text(parses.binding_within_name.at(within)).to_owned())
             .chain(std::iter::once(name.to_owned()))
             .collect();
-        let Some(origins) = names.get(&Want { export: binding.to_owned(), within: Within::Path(path) }) else { continue };
+        let Some((want, origins)) = names.get_key_value(&Want { export: binding.to_owned(), within: Within::Path(path) }) else { continue };
         // The binding the value comes through: the named import of `binding`,
         // the namespace import, or none, through an `import()`.
         let bound = parses
@@ -377,7 +389,8 @@ fn read_off(layer: &Layer, row: usize, request: usize, names: &HashMap<Want, Has
                 whole: false,
                 lines: None,
             };
-            found.push(Taken { origin, taken, local: String::new(), implements: Vec::new() });
+            let ways = BTreeSet::from([(want.path(), taken.through_line)]);
+            found.push(Taken { origin, taken, local: String::new(), ways, implements: Vec::new() });
         }
     }
     found

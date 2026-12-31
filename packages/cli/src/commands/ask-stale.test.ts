@@ -159,7 +159,12 @@ describe('variance ask about a name whose file changed since the source index', 
     write(root, { [IMPORTER]: `// one\n// two\n// three\n${readFileSync(join(root, IMPORTER), 'utf8')}` });
 
     const { out } = await run(['ask', 'uses', '--name', 'taxOf']);
-    expect(out).toBe(before.out);
+    // How a file calls the name is read from its text, so what the changed file writes is not known.
+    expect(before.out).toContain('  1st argument 1\n');
+    expect(out).toBe(before.out.replace(
+      /^How the 1 source file .*?\n\n/msu,
+      'How the 1 source file that imports it writes it is not known: it changed since the index or did not parse.\n\n',
+    ));
     expect(snapshotOf(out)).toBe(snapshotOf(before.out));
   });
 

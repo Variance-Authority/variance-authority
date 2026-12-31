@@ -39,8 +39,7 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     groups.retain(|(at, held)| file.map_or(held[0].export.bound.is_some(), |file| *at == file));
     let asked: Vec<Vec<Asked>> = published.iter().map(|one| one.spellings.iter().map(|spelled| Asked { file: one.at.to_owned(), name: spelled.clone() }).collect())
         .chain(groups.iter().map(|(_, held)| asked_of(held))).collect();
-    let mut read = importers_of_every(owners, layers, &asked);
-    for group in &mut read.groups { group.uses.retain(|site| package.through(&site.key)); }
+    let (read, holdings) = importers_of_every(owners, layers, &asked, package);
     let (answered, apart) = read.groups.split_at(published.len());
     asking.listed.borrow_mut().through.extend(answered.iter().flat_map(|group| group.through.iter().cloned()));
     let mut chosen: Vec<_> = published.iter().zip(answered).collect();
@@ -65,6 +64,7 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     if answers.is_empty() { return None }
     let (lead, sites) = answers.remove(most);
     let owner = home(keys, lead)?;
+    let held = &holdings[published.iter().position(|one| std::ptr::eq(one, lead))?];
     let kinds: BTreeSet<_> = lead.doors.iter().map(|entry| entry.kind).collect();
     let kinds = kinds.into_iter().collect::<Vec<_>>().join(", ");
     // Asked for no file, each other declaration is one line with its import count; `--file` answers one.
@@ -83,7 +83,7 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     let which = (!others.is_empty() || renamed).then(|| published_at(lead, name));
     let mut lines = vec![headline(asking, &kinds, which.as_deref(), None, owner, &sites, no_importer(None))];
     lines.extend(others);
-    primary_sites(&mut lines, asking, owner, (&[lead.at], &lead.spellings), sites, Strays::default(), &read.in_file);
+    primary_sites(&mut lines, asking, owner, (&[lead.at], &lead.spellings), (sites, held), Strays::default(), &read.in_file);
     // A file named answers each declaration it holds that no entry publishes after the published one.
     if file.is_some() {
         for ((_, held), group) in groups.iter().zip(apart) { namesake(&mut lines, asking, held, paths, &landed, group, &read.in_file) }

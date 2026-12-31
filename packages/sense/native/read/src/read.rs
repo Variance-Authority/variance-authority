@@ -7,7 +7,7 @@ use oxc_ast::ast::{Program, Statement};
 use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
-use oxc_syntax::module_record::{ExportExportName, ExportImportName, ExportLocalName, ImportImportName};
+use oxc_syntax::module_record::{ExportExportName, ExportImportName, ExportLocalName, ImportImportName, ModuleRecord};
 use serde::Serialize;
 
 use crate::declarations::declarations;
@@ -105,8 +105,6 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
         }
     }
     let roles = DeclaredRoles::new(&parsed.program, std::mem::take(&mut harvest.tagged));
-    let mut requests = Vec::new();
-    let mut imports: Vec<ImportGroup> = Vec::new();
     // The statement keyword decides whether a runtime load is possible. Its
     // inline type bindings can still need a separately resolved declaration.
     let mut typed: Vec<u32> = record
@@ -119,54 +117,7 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     typed.sort_unstable();
     let declared_type = |at: u32| typed.binary_search(&at).is_ok();
 
-    for entry in &record.import_entries {
-        let at = entry.statement_span.start;
-        let binding = Binding {
-            imported: import_name(&entry.import_name),
-            local: entry.local_name.name.to_string(),
-            type_only: entry.is_type,
-            line: lines.at(at),
-        };
-        match imports.last_mut() {
-            Some(group) if group.at == at => group.bindings.push(binding),
-            _ => imports.push(ImportGroup {
-                at,
-                value: entry.module_request.name.to_string(),
-                bindings: vec![binding],
-            }),
-        }
-    }
-
-    let claimed: Vec<u32> = imports.iter().map(|group| group.at).collect();
-    for (specifier, occurrences) in &record.requested_modules {
-        for occurrence in occurrences {
-            if occurrence.is_import
-                && claimed
-                    .binary_search(&occurrence.statement_span.start)
-                    .is_err()
-            {
-                imports.push(ImportGroup {
-                    at: occurrence.statement_span.start,
-                    value: specifier.to_string(),
-                    bindings: Vec::new(),
-                });
-            }
-        }
-    }
-    imports.sort_by_key(|group| group.at);
-    let static_request = |value, kind, bindings, line, republishes| Request {
-        value, kind, bindings, line, republishes, guessed: false, item: false, binds: false, glob: false,
-    };
-    for mut group in imports {
-        let line = lines.at(group.at);
-        let erased = source_type.is_typescript_definition() || declared_type(group.at);
-        let inline = if erased { Vec::new() } else {
-            group.bindings.extract_if(.., |binding| binding.type_only).collect::<Vec<_>>()
-        };
-        let typed = (!inline.is_empty()).then(|| static_request(group.value.clone(), Kind::Type, inline, line, false));
-        requests.push(static_request(group.value, if erased { Kind::Type } else { Kind::Imports }, group.bindings, line, false));
-        requests.extend(typed);
-    }
+    let mut requests = import_requests(record, &lines, |at| source_type.is_typescript_definition() || declared_type(at));
 
     let mut entries: Vec<_> = record
         .local_export_entries
@@ -377,6 +328,64 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     }.texted(&mut crate::span_text::Source::new(source, lines.starts()));
     drop(built);
     (read, parsed.program)
+}
+
+/// The request each import statement makes, in source order, with the names it
+/// binds; one a statement marks `type` inside its braces is a request beside it.
+/// `erased` says whether the statement at an offset imports types alone.
+pub fn import_requests(record: &ModuleRecord, lines: &Lines, erased: impl Fn(u32) -> bool) -> Vec<Request> {
+    let mut requests = Vec::new();
+    let mut imports: Vec<ImportGroup> = Vec::new();
+    for entry in &record.import_entries {
+        let at = entry.statement_span.start;
+        let binding = Binding {
+            imported: import_name(&entry.import_name),
+            local: entry.local_name.name.to_string(),
+            type_only: entry.is_type,
+            line: lines.at(at),
+        };
+        match imports.last_mut() {
+            Some(group) if group.at == at => group.bindings.push(binding),
+            _ => imports.push(ImportGroup {
+                at,
+                value: entry.module_request.name.to_string(),
+                bindings: vec![binding],
+            }),
+        }
+    }
+
+    let claimed: Vec<u32> = imports.iter().map(|group| group.at).collect();
+    for (specifier, occurrences) in &record.requested_modules {
+        for occurrence in occurrences {
+            if occurrence.is_import
+                && claimed
+                    .binary_search(&occurrence.statement_span.start)
+                    .is_err()
+            {
+                imports.push(ImportGroup {
+                    at: occurrence.statement_span.start,
+                    value: specifier.to_string(),
+                    bindings: Vec::new(),
+                });
+            }
+        }
+    }
+    imports.sort_by_key(|group| group.at);
+    for mut group in imports {
+        let line = lines.at(group.at);
+        let erased = erased(group.at);
+        let inline = if erased { Vec::new() } else {
+            group.bindings.extract_if(.., |binding| binding.type_only).collect::<Vec<_>>()
+        };
+        let typed = (!inline.is_empty()).then(|| static_request(group.value.clone(), Kind::Type, inline, line, false));
+        requests.push(static_request(group.value, if erased { Kind::Type } else { Kind::Imports }, group.bindings, line, false));
+        requests.extend(typed);
+    }
+    requests
+}
+
+fn static_request(value: String, kind: Kind, bindings: Vec<Binding>, line: u32, republishes: bool) -> Request {
+    Request { value, kind, bindings, line, republishes, guessed: false, item: false, binds: false, glob: false }
 }
 
 /// Whether a statement names its module by a specifier no text holds, which
