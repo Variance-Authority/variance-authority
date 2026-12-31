@@ -113,14 +113,12 @@ pub fn subject_call<'e, 'a>(subject: &'e Expression<'a>) -> Option<&'e CallExpre
     (matches!(whole, Expression::ChainExpression(_)) || !in_chain(&call.callee)).then_some(call)
 }
 
-/// Whether an expression holds an optional link below it, so the call it is the callee of is inside a chain.
-fn in_chain(expression: &Expression) -> bool {
-    match expression {
-        Expression::StaticMemberExpression(it) => it.optional || in_chain(&it.object),
-        Expression::ComputedMemberExpression(it) => it.optional || in_chain(&it.object),
-        Expression::PrivateFieldExpression(it) => it.optional || in_chain(&it.object),
+/// Whether an expression is passed over when what it is made on is nullish, for an optional link in it or
+/// below it: `a?.b`, `a?.b.c`, `a?.()`. A chain in parentheses ends there.
+pub fn in_chain(expression: &Expression) -> bool {
+    match bare(expression) {
         Expression::CallExpression(it) => it.optional || in_chain(&it.callee),
-        _ => false,
+        other => other.as_member_expression().is_some_and(|it| it.optional() || in_chain(it.object())),
     }
 }
 

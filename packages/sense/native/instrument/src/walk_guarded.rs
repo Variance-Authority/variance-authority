@@ -35,7 +35,7 @@ use oxc_syntax::scope::ScopeFlags;
 mod subject;
 // `member_path` is the addon's, through `native`.
 #[cfg_attr(not(feature = "addon"), allow(unused_imports))]
-pub use subject::{bare, call_of, callee_name, choice_of, comparison, literal, member_path, method_of, path_of, subject_call, subject_of, Subject};
+pub use subject::{bare, call_of, callee_name, choice_of, comparison, in_chain, literal, member_path, method_of, path_of, subject_call, subject_of, Subject};
 use subject::{property_path, Choice};
 
 /// Each local an object pattern binds one level below what it destructures, with that path as [`member_path`] spells

@@ -6,7 +6,7 @@
 // compass: variance-authority.reach
 
 export {
-  distanceToSource, distancesToSources, testFilesLoadingFromView, testsReaching, testsReachingFromView,
+  distanceToSource, distancesToSources, loadersByRegion, testFilesLoadingFromView, testsReaching, testsReachingFromView,
   type SourceAudience, type SourceAudienceTest, type SourcePoint, type SourceRegion,
 } from '../test-selection/at-source.js';
 export {

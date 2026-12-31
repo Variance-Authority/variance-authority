@@ -175,31 +175,42 @@ it.each([
   // A region names the files its own loaded set holds, not every file that loaded the module.
   { flags: ['--format', 'refs'], loadedBy: 'region', contains: '5 loaded: 1*\n' },
   { flags: ['--format', 'json'], loadedBy: 'region', contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/other.spec.ts"' },
-])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer, loaded by $loadedBy', async ({ flags, contains, importer, lacks, loadedBy }) => {
+  // Two functions of one line are two regions, each with the loaders of its own.
+  { flags: ['--function', 'load', '--format', 'refs'], loadedBy: 'twin', contains: 'loaded: 1*\n', lacks: '2*' },
+  { flags: ['--function', 'load', '--format', 'json'], loadedBy: 'twin', contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/other.spec.ts"' },
+  // A mock anywhere in the graph copies the regions, which leaves each with the loaders of its own.
+  { flags: ['--function', 'load', '--format', 'refs'], loadedBy: 'twin', stranger: true, contains: 'loaded: 1*\n', lacks: '2*' },
+  { flags: ['--function', 'load', '--format', 'json'], loadedBy: 'twin', stranger: true, contains: '"file": "e2e/smoke.spec.ts"', lacks: '"file": "e2e/other.spec.ts"' },
+  // `--where` lists the kept cases of the same answer: the case it keeps here loaded the module, not this region.
+  { flags: ['--function', 'load', '--where', 'flags:open=no', '--format', 'json'], loadedBy: 'twin', contains: '"tests": []', lacks: '"file": "e2e/other.spec.ts"' },
+  { flags: ['--line', '5', '--where', 'flags:open=no', '--format', 'json'], loadedBy: 'region', contains: '"tests": []', lacks: '"file": "e2e/other.spec.ts"' },
+])('names the e2e spec whose run loaded a module it never imported, $flags, importer $importer, loaded by $loadedBy, mocked elsewhere $stranger', async ({ flags, contains, importer, lacks, loadedBy, stranger }) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/greet.ts';
   const spec = 'e2e/smoke.spec.ts';
   const importing = 'e2e/greet.spec.ts';
   const other = 'e2e/other.spec.ts';
-  const extra = importer ? importing : loadedBy === 'region' ? other : undefined;
+  const extra = importer ? importing : loadedBy === 'region' || loadedBy === 'twin' ? other : undefined;
+  const [kind, named] = loadedBy === 'twin' ? ['function' as const, ['load', 'twin']] : ['branch' as const, ['load']];
   // The spec reaches the module through the page it opens, never through an import, so no walk of the graph finds it.
   const root = checkout({
     'variance.config.json': JSON.stringify({ suites: { e2e: { kind: 'e2e' } } }),
     [spec]: "export const opened = 'the page';\n",
     [other]: "export const opened = 'another page';\n",
+    ...(stranger ? { 'e2e/stranger.ts': 'export const met = 1;\n', 'e2e/stranger.spec.ts': "import { met } from './stranger.js';\nvi.mock('./stranger.js');\nexport const seen = met;\n" } : {}),
     ...(importer ? { [importing]: "import { greet } from '../packages/lib/src/greet.js';\nexport const message = greet('a');\n" + (importer === 'mocks' ? "vi.mock('../packages/lib/src/greet.js');\n" : '') } : {}),
   });
   try {
     expect((await run(['index', '--wait'])).code).toBe(0);
     const recording = testCoverageFile(root, { suite: 'e2e' });
+    const open = (value: string) => (flags.includes('--where') ? { said: JSON.stringify({ said: [['flags:open', JSON.stringify(value), `${spec}:1`, 1]] }) } : {});
     const index = encodeAsSetExecutionIndex({
       tests: [
-        { id: `${spec} > opens the page`, file: spec, name: 'opens the page', stopped: false },
-        ...(extra === undefined ? [] : [{ id: `${extra} > greets`, file: extra, name: 'greets', stopped: false }]),
+        { id: `${spec} > opens the page`, file: spec, name: 'opens the page', stopped: false, ...open('yes') },
+        ...(extra === undefined ? [] : [{ id: `${extra} > greets`, file: extra, name: 'greets', stopped: false, ...open('no') }]),
       ],
-      modules: [{ file, blocks: [
-        { kind: 'branch', name: 'load', path: 'load', startLine: 5, endLine: 5, source: true, loaded: true, crossings: [] },
-      ] }],
+      modules: [{ file, blocks: named.map((name) => (
+        { kind, name, path: 'load', startLine: 5, endLine: 5, source: true, loaded: true, crossings: [] })) }],
     });
     mkdirSync(dirname(recording), { recursive: true });
     await writeTestCoverage(recording, {
@@ -209,7 +220,8 @@ it.each([
       tests: [spec, ...(extra === undefined ? [] : [extra])].map((one) => ({ file: one, complete: true, preconditions: [] })),
       modules: [{ file, instrumented: true, sourceDigest: digestString(readFileSync(file, 'utf8')), blocks: [
         { ordinal: 0, kind: 'module', name: file, path: 'module', digest: digestString(file), startLine: 1, endLine: 3, source: true, testFiles: [spec], loadedBy: extra === undefined || loadedBy === undefined ? [spec] : [extra, spec] },
-        ...(loadedBy === 'region' ? [{ ordinal: 1, kind: 'branch' as const, name: 'load', path: 'load', digest: digestString('load'), startLine: 5, endLine: 5, source: true, testFiles: [spec], loadedBy: [spec] }] : []),
+        ...(loadedBy === 'region' || loadedBy === 'twin' ? named.map((name, at) => (
+          { ordinal: at + 1, kind, name, path: 'load', digest: digestString(name), startLine: 5, endLine: 5, source: true, testFiles: [at === 0 ? spec : other], loadedBy: [at === 0 ? spec : other] })) : []),
       ] }],
     }, { index });
     const env = { ...process.env, npm_config_user_agent: '' };

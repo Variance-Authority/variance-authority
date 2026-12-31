@@ -82,6 +82,15 @@ fn address(block: &Block) -> (String, String) {
     (block.name.clone(), block.path.clone())
 }
 
+/// What names a region in every record of its module: its name and structural path, and which of the module's regions
+/// of both it is.
+pub(crate) type Address = ((String, String), u32);
+
+/// The address of the next region of a module, whose earlier ones `seen` counted, `regionAddress` in `carried-rows.ts`.
+pub(crate) fn region_address(name: &str, path: &str, seen: &mut FxHashMap<(String, String), u32>) -> Address {
+    address_key((name.to_owned(), path.to_owned()), seen)
+}
+
 /// The n-th occurrence of `address` among those `seen` counted.
 fn address_key<K: std::hash::Hash + Eq + Clone>(address: K, seen: &mut FxHashMap<K, u32>) -> (K, u32) {
     let nth = seen.entry(address.clone()).or_default();
@@ -130,13 +139,13 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
         let mut held_seen = FxHashMap::default();
         let mut addressed = FxHashMap::default();
         for (at, block) in held.iter().enumerate() {
-            addressed.insert(address_key(address(block), &mut held_seen), at);
+            addressed.insert(region_address(&block.name, &block.path, &mut held_seen), at);
         }
         let mut seen = FxHashMap::default();
         let found: Vec<Option<usize>> = recorded
             .iter()
             .map(|block| {
-                let key = address_key(address(block), &mut seen);
+                let key = region_address(&block.name, &block.path, &mut seen);
                 if alike(&block.name, &block.path) { addressed.get(&key).copied() } else { None }
             })
             .collect();

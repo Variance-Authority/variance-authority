@@ -214,7 +214,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -1897,6 +1897,50 @@ median region's by the most: the most a split could save a selection by file,
 since a split file still sends every test file that called into either part.
 None has a threshold. Under `--at-distance` the counts read only the band. `--format json` lists
 every file under `fanIn`. For one file or line, `covering` names the tests.
+
+`--at-load` lists what modules call, construct and extend while they load, with
+how many test files ran each before their first test:
+
+```text
+run as an imported module loads: 90 in 46 files
+  at                                               test files                name                  from
+  packages/core/src/format/drive.ts:124            1,357       called        freezeClockAt
+  packages/core/src/relate/carried.ts:344          950         called        allowedKinds
+  packages/sense/src/test-selection/suites.ts:121  811         extended      OperatorError         ../operator.js
+  packages/sense/src/language.ts:169               697         called        languageOf
+  packages/sense/src/language.ts:170               697         maybe called  carriesCode
+```
+
+`from` is the import, `require` or `import()` the name came from, and is empty
+for the module's own. A static field, a decorator and a computed class key run
+at load and are listed; an instance field, a function body and a callback that
+did not run are not.
+
+`maybe` marks a use the record cannot confirm: one operand of `&&`, `||` or
+`??`, a branch of a conditional expression, a default value, an optional call
+or its computed key, a `case` test after the first, the update of a `for`, the target of a `for…of` or
+`for…in`, the test of a `do…while`, anything in a `try` block.
+A record made with `mode: 'entries'` has no branches, so there every use inside
+an `if` is marked too. The test files are then those that ran the code around it.
+
+Not listed:
+
+- what a recorded test file does at its own top level;
+- calls to globals and to Node's own modules;
+- what a named function calls when loading calls it: `init()` is listed, the calls in its body are not;
+- a function passed by name to another call;
+- `new this()` and `this.make()` in a static part of a class;
+- a call through a name that is reassigned, chosen by a condition or bound by a loop;
+- what a module loads with a `createRequire` made for another file.
+
+What only a setup file loaded is a second list, told apart by the source index
+`variance index` writes; when no index holds a setup file there is one list, and
+the command says so. A recorded test file the index does not hold is named, since what only
+it imports may stand with the setup.
+A module is named as not read when it is not JavaScript or TypeScript, or when
+its text has changed since the record and no copy of the recorded text is left.
+`--at-distance` does not narrow the lists, and `--format json` lists every row
+under `atLoad`.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that

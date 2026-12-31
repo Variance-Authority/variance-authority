@@ -2563,8 +2563,8 @@ neither when the record cannot tell.
 A region that ran only while its module evaluated names the cases whose files
 loaded the module. `loadedBy` in the options takes the test files the record
 says loaded it, `testFilesLoadingFromView(coverage, file)`, and `loadedIn` the
-ones it says loaded one region, `testFilesLoadingFromView(coverage, file,
-region)`; a region whose own set is empty takes the module's. A file that mocks
+ones it says loaded one region, read off `loadersByRegion(coverage, file)` by the
+region's address; a region whose own set is empty takes the module's. A file that mocks
 the module is none of them. Without either, `relations` names the files that
 import the module.
 
