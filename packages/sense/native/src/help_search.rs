@@ -148,6 +148,8 @@ pub fn name_terms_of(names: Vec<String>) -> NameTerms {
 
 /// The names `asked` stands for, spelled as the index keeps them, each once, in
 /// the order asked: `r#loop` and `loop` are one name, asked in either spelling.
+///
+/// bound: the names one question lists
 #[napi(js_name = "askedNames")]
 pub fn asked_names(asked: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::new();
