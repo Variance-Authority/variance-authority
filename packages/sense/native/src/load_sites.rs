@@ -36,7 +36,7 @@ use crate::field_visits::visits_of_fields;
 use crate::loads::{constant, Requires};
 use crate::module_shape::Lines;
 use crate::passed_over::visits_of_what_may_be_passed_over;
-use crate::region_effects::{addresses, parsed};
+use crate::module_text::{addresses, parsed};
 use crate::route_declarations::{declared_at, Bound};
 
 /// One use that loading its module evaluates.

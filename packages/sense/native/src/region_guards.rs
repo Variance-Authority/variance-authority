@@ -59,7 +59,7 @@ use variance_sense_instrument::native::{bare, bounded, member_path, noted, param
 
 use crate::read::Lines;
 use crate::block_owner::innermost_function;
-use crate::region_effects::{addresses, parsed};
+use crate::module_text::{addresses, parsed};
 use crate::region_parts::{tested, ParameterTest, Tested};
 use crate::region_possible::Possible;
 

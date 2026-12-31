@@ -24,7 +24,8 @@ use oxc_syntax::symbol::SymbolId;
 use variance_sense_instrument::native::{bare, choice_of, comparison, method_of, path_of, spelled_literal, symbol_of};
 
 use crate::read::Lines;
-use crate::region_effects::{exported_symbols, global_of};
+use crate::module_text::global_of;
+use crate::region_effects::exported_symbols;
 use crate::region_pattern::{pattern, TestPattern};
 use crate::route_declarations::constant_of;
 

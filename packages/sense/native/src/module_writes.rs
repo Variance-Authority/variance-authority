@@ -24,7 +24,7 @@ use variance_sense_instrument::native::{bare, symbol_of, Sites, Subject, Tests, 
 
 use crate::block_owner::innermost_function;
 use crate::module_shape::Lines;
-use crate::region_effects::{addresses, global_of, parsed};
+use crate::module_text::{addresses, global_of, parsed};
 
 /// One change a function makes to a top-level binding of its module.
 #[napi(object)]
