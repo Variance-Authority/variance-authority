@@ -22,22 +22,23 @@ export const CONTROL = {
 export const FLOWS = {
   // Baselines in the Actions cache; a tick of the box in the docket accepts,
   // through the example's `variance-tick.yml`. The one example that also
-  // records its unit tests, so the coverage and selection comments are read
+  // records its unit tests, so the review's comment and the selection are read
   // here.
   cache: {
     repository: 'Variance-Authority/example-storybook',
     needs: 'contents and pull requests: write, and actions: read',
     minutes: 20,
     change: { path: 'src/Panel.jsx', from: 'padding: 20,', to: 'padding: 28,' },
-    checks: ['variance', 'tests'],
+    // `tests` runs the suite and `post` writes the comment, so `post` is waited
+    // for: until it finishes there is no comment to read.
+    checks: ['variance', 'tests', 'post'],
     gate: 'variance',
-    // The docket's marker as 0.26.0's `variance comment --marker` prints it.
+    // The docket's marker as 0.42.0's `variance comment --marker` prints it.
     marker: '<!-- variance-authority: pr-docket v2 project=example-storybook -->',
     docket: ['panel--settings', 'src/Panel.jsx'],
     unit: {
       check: 'tests',
-      might: '<!-- example-storybook: unit might -->',
-      evidence: '<!-- example-storybook: unit evidence -->',
+      evidence: '<!-- variance-authority: review -->',
       file: 'src/Panel.jsx',
       tests: ['src/Panel.test.jsx'],
       untouched: ['src/Button.test.jsx'],
