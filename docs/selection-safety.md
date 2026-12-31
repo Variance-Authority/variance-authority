@@ -535,13 +535,14 @@ Then read the two together, for each test file that failed in the whole run.
 **A failed file in `skip` is a miss**: selection would have left it out, so keep
 the pull request, the file and the diff that did it. A failed file anywhere else
 in the answer, or in none of it, is one selection would have run. When `widened`
-is set, the diff moved what `before` reaches: the first line on stderr reads
+is set, everything runs, for the reason it holds: the first line on stderr reads
 `skipping nothing: <why>.`, `skip` is empty, and nothing can be a miss.
 
 The first line tells three answers apart. `<why>, so imports chose: …` means the
 record could not answer, and [every doubt](#every-doubt-about-the-record-is-named-first)
 is named there; `--format json` then carries `fell`. `skipping nothing: <why>.`
-means something `before` reaches changed. `skipping N of M test files recorded
+means something `before` reaches changed, or that the record cannot answer for a
+[`variance job`](file-tracer.md). `skipping N of M test files recorded
 whole: none covered a changed line` means the record answered. Count how often
 each appears: a team whose pull requests mostly change what `before` reaches
 would save little, however few misses it sees.

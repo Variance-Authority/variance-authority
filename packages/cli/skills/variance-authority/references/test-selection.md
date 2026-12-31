@@ -133,7 +133,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   not hold stays in the run when it is changed or imports a changed file. An
   empty stdout skips nothing, and runs the whole suite. Every sentence about the
   reading goes to stderr, so `$(...)` gets only arguments for the runner.
-  `--format json` gives the counts, a change to what `before` reaches as `widened`, the
+  `--format json` gives the counts, why the whole suite runs as `widened`, the
   answer by imports as `fell`, and which reading was made as `ground` (`read`, `no-journal`, `no-coverage`, `no-diff`, `no-install`, or `before`
   with the changed files under `rests`). When the record narrowed, `selected`
   lists each test file the change reached with the positions of its reasons in
@@ -159,8 +159,8 @@ variance reach --since origin/main              # files a diff reaches over impo
   ([what a trial says](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
   Without that action, ask `select` first in a job that still runs the whole suite,
   keep its `--format json`, and check each failed test file against `skip`: a
-  failure in `skip` is a miss, and `widened` set means what `before` reaches changed and
-  everything runs. The run records itself, so ask before it.
+  failure in `skip` is a miss, and `widened` set means
+  everything runs, for the reason it holds. The run records itself, so ask before it.
 - **`select` flags.** `--suite <name>` names the record, and is required when
   the root config declares more than one suite. `--since <ref>` is the base when
   the recording names no commit. `--execution <journey file>` reads that file
