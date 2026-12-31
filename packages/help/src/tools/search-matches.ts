@@ -81,11 +81,9 @@ export interface ExportedMatch {
   readonly summary?: string;
 }
 
-/** A name a file declares and is not among its exports: one it keeps, or a Rust item on the path of a module it exports. */
+/** A name a file declares and does not list among its exports. */
 export interface DeclaredMatch {
   readonly source: 'declared';
-  /** Another file can import it on its module path; absent when the file keeps it. */
-  readonly exported?: true;
   readonly name: string;
   /** The declaration's kind as the parser read it: `function`, `const`, … */
   readonly kind: string;
@@ -191,8 +189,6 @@ export interface SearchAnswer {
    * Absent when no checkout was named or its index could not be read.
    */
   readonly declared?: Matches<DeclaredMatch> & {
-    /** Whether any of them, shown or not, is one another file can import. */
-    readonly exported?: true;
     /** Files whose declarations the index holds none of, since none were read: unknown, not empty. */
     readonly unread: readonly string[];
   };

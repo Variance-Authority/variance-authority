@@ -20,7 +20,7 @@
 
 import { aliasesOf, BINDING, declaredOf, type DeclaredName } from '@variance-authority/sense/names';
 import type { Said } from './held-sentence.js';
-import type { AliasMatch, DeclaredMatch, DeclaredRead, HeldMatch, MatchingFiles, SearchAnswer } from './search-matches.js';
+import type { AliasMatch, DeclaredMatch, DeclaredRead, HeldMatch, Matches, MatchingFiles } from './search-matches.js';
 import { boundOf, SLOT } from './declaration-key.js';
 import { isUnnamedContainer } from './members.js';
 import type { Spelling } from '@variance-authority/mcp/tools';
@@ -120,8 +120,7 @@ export function reachSentences(
 /** One declaration, as a `search` line writes it. */
 export function declaredLine(held: DeclaredMatch): string {
   const said = held.summary === undefined ? '' : ` — ${held.summary}`;
-  const exported = held.exported === true ? ', exported' : '';
-  return `${held.name} [${held.kind}]${exported} — ${held.package ?? 'the repository'} · ${held.at}:${held.line}${said}`;
+  return `${held.name} [${held.kind}] — ${held.package ?? 'the repository'} · ${held.at}:${held.line}${said}`;
 }
 
 /** One member or function inside a function, as a `search` line writes it, under what holds it. */
@@ -193,7 +192,7 @@ export function declaredMatches(
   cap: number,
   told: (one: DeclaredRead) => DeclaredMatch,
   filesOf?: MatchingFiles,
-): { readonly declared: NonNullable<SearchAnswer['declared']>; readonly held: readonly HeldMatch[]; readonly exact: number } | undefined {
+): { readonly declared: Matches<DeclaredMatch> & { readonly unread: readonly string[] }; readonly held: readonly HeldMatch[]; readonly exact: number } | undefined {
   const read = declarations(root, query, files === undefined ? { containing: true } : { containing: true, files });
   if ('refused' in read) return undefined;
   // Stable, so the index's order holds within each.
@@ -205,7 +204,7 @@ export function declaredMatches(
   const held = names.filter((one) => isNested(one) || isMember(one));
   filesOf?.((file) => { for (const one of top) file(one.at, one.line); });
   return {
-    declared: { total: top.length, shown: top.slice(0, cap).map(declaredMatch).map(told), ...(top.some((one) => one.reach === 'exported') ? { exported: true as const } : {}), unread: read.unread },
+    declared: { total: top.length, shown: top.slice(0, cap).map(declaredMatch).map(told), unread: read.unread },
     held: held.map(heldMatch),
     exact: held.filter((one) => written(one) < 2).length,
   };
@@ -271,7 +270,6 @@ export const declaredMatch = (one: DeclaredName): DeclaredRead => ({
   ...(one.by === '' ? {} : { package: one.by }),
   at: one.at,
   line: one.line,
-  ...(one.reach === 'exported' ? { exported: true as const } : {}),
   ...(one.doc === undefined || one.doc === null ? {} : { doc: one.doc }),
 });
 

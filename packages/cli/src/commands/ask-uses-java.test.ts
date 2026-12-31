@@ -115,7 +115,7 @@ describe('variance ask over a Java type its own package names without an import'
 
     const search = await run(['ask', 'search', '--query', 'area']);
     expect(search.code).toBe(EXIT_CLEAN);
-    const kept = search.out.indexOf('declared somewhere in the repository without being exported:');
+    const kept = search.out.indexOf('declared somewhere in the repository, outside the file\'s exports:');
     expect(kept).toBeGreaterThanOrEqual(0);
     expect(search.out.indexOf(`Area [class] — the repository · ${SHAPES}/Area.java:3`)).toBeGreaterThan(kept);
   });

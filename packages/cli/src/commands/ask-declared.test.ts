@@ -108,7 +108,7 @@ describe('variance ask about a name declared and not exported', () => {
     const { code, out } = await run(['ask', 'search', '--query', 'launch']);
     expect(code).toBe(EXIT_CLEAN);
     expect(out).not.toContain('nor the doc of one, nor a function inside a function, writes `launch`');
-    expect(out).toMatch(/^1 more name is declared somewhere in the repository without being exported:$/m);
+    expect(out).toMatch(/^1 more name is declared somewhere in the repository, outside the file's exports:$/m);
     expect(out).toMatch(/^relaunch \[function\] — @acme\/kit · packages\/kit\/src\/money\/restart\.ts:4 — Start the program again in a process of its own\.$/m);
   });
 
@@ -118,7 +118,7 @@ describe('variance ask about a name declared and not exported', () => {
 
     const { out } = await run(['ask', 'search', '--query', 'restart']);
     expect(out).toMatch(/^restart — @acme\/kit · packages\/kit\/src\/money\/restart\.ts:1$/m);
-    expect(out).not.toContain('without being exported');
+    expect(out).not.toContain('outside the file\'s exports');
   });
 
   it('answers `search` from a start point only with the declarations in its reach', async () => {
@@ -287,7 +287,9 @@ describe('variance ask about a name declared and not exported', () => {
     expect(await ask('uses', 'Held')).toContain('`Held` is declared in 2 places:');
     expect(await ask('uses', 'inner::twice')).toContain('packages/kit/src/lib.rs:10 gives another item the name `twice`, and uses are matched by file and name');
 
-    expect(await ask('search', 'plain')).toMatch(/^inner::plain \[function\], exported — .* · packages\/kit\/src\/lib\.rs:2$/m);
+    const found = await ask('search', 'plain');
+    expect(found).toMatch(/^1 more name is declared somewhere in the repository, outside the file's exports:$/m);
+    expect(found).toMatch(/^inner::plain \[function\] — .* · packages\/kit\/src\/lib\.rs:2$/m);
     const oriented = (await run(['ask', 'orient', '--files', 'packages/kit/src/lib.rs'])).out;
     expect(oriented).toMatch(/^ +2 +exported function inner::plain$/m);
     expect(oriented).toMatch(/^ +3 +function inner::hidden$/m);

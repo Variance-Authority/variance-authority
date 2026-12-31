@@ -265,8 +265,7 @@ function spoken({ answer, area }: Searched, asked: SearchQuestion, root: string 
   const insideSection = section(`${inside.total} ${inside.total === 1 ? 'name is' : 'names are'} held by a container or a function ${place}:`, inside, heldLine, spell);
   const aliases = answer.aliases ?? { total: 0, shown: [] };
   const aliasSection = section(`${aliases.total} ${aliases.total === 1 ? 'import binds' : 'imports bind'} it as a local name:`, aliases, aliasLine, spell);
-  const kept = declared.exported === true ? ', not exported unless the line says so' : ' without being exported';
-  const namesSection = [...section(`${declared.total} more ${declared.total === 1 ? 'name is' : 'names are'} declared ${place}${kept}:`, declared, declaredLine, spell), ...unread];
+  const namesSection = [...section(`${declared.total} more ${declared.total === 1 ? 'name is' : 'names are'} declared ${place}, outside the file's exports:`, declared, declaredLine, spell), ...unread];
   const tests = answer.tests ?? { total: 0, shown: [] };
   const testSection = section(`${tests.total} recorded test ${tests.total === 1 ? 'case holds' : 'cases hold'} every word, as the last run wrote it:`, tests, testLine, spell);
   const declaredSection = [...namesSection, ...insideSection, ...testSection, ...casesUnder(answer.tests, ownFound), ...aliasSection];
