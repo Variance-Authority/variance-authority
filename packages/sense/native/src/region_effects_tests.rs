@@ -23,9 +23,9 @@ fn a_function_writing_a_module_variable_is_named_and_one_returning_a_local_is_no
 
 #[test]
 fn a_member_of_a_module_binding_written_or_deleted_is_module_state_and_this_is_not() {
-    let source = "const cache = { hits: { n: 0 } } as any;\nexport function hit() { cache.hits.n++; }\nexport function drop(k: string) { delete cache[k]; }\nexport class C { n = 0; bump() { this.n = 1; } }\n";
+    let source = "const cache = { hits: { n: 0 } } as any;\nexport function hit() { cache.hits.n++; }\nexport function drop(k: string) { delete cache[k]; }\nexport function put(xs: any[]) { [cache.last] = xs; }\nexport class C { n = 0; bump() { this.n = 1; } }\n";
     let named: Vec<String> = effects(source).into_iter().map(|(name, _)| name).collect();
-    assert_eq!(named, ["hit", "drop"]);
+    assert_eq!(named, ["hit", "drop", "put"]);
 }
 
 #[test]
