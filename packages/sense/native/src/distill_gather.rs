@@ -10,18 +10,18 @@
 //! work was split. JavaScript turns the columns into the published shapes.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 
 use napi::bindgen_prelude::{Buffer, Float64Array, Uint32Array, Uint8Array};
 use napi_derive::napi;
 use rayon::prelude::*;
 
-use crate::distill_own::{causes_of, Cause, DistillGraph, FileGraph, Scratch};
+use crate::distill_own::{causes_of, Cause, FileGraph, Scratch, Scratches};
 use crate::distill_pairs::{DistillCheckout, DistillPair, Packages, Pairs};
 use crate::distill_read::{Names, Paths, Record};
 use crate::distill_cases::DistillPlaces;
 use crate::distill_rank::{ranked, Ranked, IMPORT, SHARED, UNSEEN};
 use crate::order::code_unit;
+use crate::source_query::SourceTree;
 
 /// A reading's withheld code: none, no cases, an incomplete coverage row, a case that did not settle.
 const READ: u8 = 0;
@@ -33,8 +33,8 @@ const UNSETTLED: u8 = 3;
 /// Records read once for any number of distillations.
 #[napi]
 pub struct DistillRecords {
-    paths: Paths,
-    records: Vec<Record>,
+    pub(crate) paths: Paths,
+    pub(crate) records: Vec<Record>,
 }
 
 /// Each test file read, in reading order, one column per field; ids index `names`.
@@ -154,11 +154,11 @@ struct Gathered {
 #[napi]
 impl DistillRecords {
     /// Every test file the records hold under `within` (a directory without a trailing `/`; absent, all of them),
-    /// record by record in code-unit order, and with a graph each spill's import; with the `checkout` too, what
+    /// record by record in code-unit order, and with a tree each spill's import; with the `checkout` too, what
     /// those imports brought in across packages.
     #[napi(catch_unwind)]
-    pub fn scope(&mut self, within: Option<String>, graph: Option<DistillGraph>, checkout: Option<DistillCheckout>) -> napi::Result<DistillScope> {
-        let graph = graph.map(|graph| FileGraph::new(&graph, &mut self.paths)).transpose().map_err(napi::Error::from_reason)?;
+    pub fn scope(&mut self, within: Option<String>, tree: Option<&SourceTree>, checkout: Option<DistillCheckout>) -> napi::Result<DistillScope> {
+        let graph = tree.map(|tree| FileGraph::new(tree, &mut self.paths));
         let paths = &self.paths;
         let inside = |file: u32| within.as_ref().is_none_or(|within| {
             paths.name(file).strip_prefix(within.as_str()).is_some_and(|rest| rest.starts_with('/'))
@@ -188,15 +188,12 @@ impl DistillRecords {
         let graph = graph.as_ref();
         let packages = checkout.filter(|_| graph.is_some()).map(|at| Packages::read(&at.root, &at.index, paths));
         let packages = packages.as_ref();
-        // One scratch per worker thread, taken by the thread that runs the reading: never contended.
-        let scratches: Vec<Mutex<Option<Scratch>>> = (0..rayon::current_num_threads().max(1)).map(|_| Mutex::new(None)).collect();
+        let scratches = Scratches::new(size);
         let read: Vec<(Reading, Vec<Load>)> = work
             .par_iter()
             .with_min_len(16)
             .map(|(record, file)| {
-                let slot = rayon::current_thread_index().unwrap_or(0) % scratches.len();
-                let mut scratch = scratches[slot].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                let reading = read(&records[*record as usize], paths, *file, graph, packages, scratch.get_or_insert_with(|| Scratch::new(size)))?;
+                let reading = scratches.with(|scratch| read(&records[*record as usize], paths, *file, graph, packages, scratch))?;
                 let loads = loads_of(&reading, graph.is_some());
                 // A scope keeps a reading's summary; only one test file read alone lists its modules.
                 Ok((Reading { modules: Vec::new(), ..reading }, loads))
@@ -212,10 +209,10 @@ impl DistillRecords {
         Ok(self.present(&work, gathered, packages))
     }
 
-    /// One test file, as the record holding it reads it; with a graph each unentered module's cause.
+    /// One test file, as the record holding it reads it; with a tree each unentered module's cause.
     #[napi(catch_unwind)]
-    pub fn file(&mut self, file: String, graph: Option<DistillGraph>) -> napi::Result<DistillFile> {
-        let graph = graph.map(|graph| FileGraph::new(&graph, &mut self.paths)).transpose().map_err(napi::Error::from_reason)?;
+    pub fn file(&mut self, file: String, tree: Option<&SourceTree>) -> napi::Result<DistillFile> {
+        let graph = tree.map(|tree| FileGraph::new(tree, &mut self.paths));
         let id = self.paths.id(&file);
         let found = id.and_then(|id| self.records.iter().position(|record| record.holds(id)).map(|at| (id, at)));
         let mut names = Names::default();

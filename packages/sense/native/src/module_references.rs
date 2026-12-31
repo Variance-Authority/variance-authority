@@ -8,9 +8,9 @@
 //! reference inside a function runs when the function is called; any other
 //! runs when the file loads.
 //!
-//! For an import, shadowing is not resolved, so a parameter named like one
-//! counts as a reference to it; that charges an import more, never less. What
-//! the file itself declares is followed by scope.
+//! Names are followed by scope, so a parameter named like an import is no
+//! reference to it. It may still hold the import, handed to it by a caller, so
+//! `select` asks for those reads as well and charges an import more, never less.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -22,7 +22,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::module_shape::Lines;
 
-use super::{reading_of, Import, Reading, Reexport};
+use super::{reading_of, Import, Read, Reading, Reexport};
 
 /// One reference to an imported binding.
 #[napi(object)]
@@ -62,10 +62,10 @@ pub struct ModuleReferences {
     pub untraced: bool,
 }
 
-fn references_in(reading: &Reading) -> ModuleReferences {
+fn named<'r>(reading: &Reading, reads: impl IntoIterator<Item = &'r Read>) -> Vec<ModuleReference> {
     let value = |local: &str| reading.imports.iter().find(|it| it.local == local);
     let mut references = BTreeSet::new();
-    for read in &reading.reads {
+    for read in reads {
         let taken = match read.name.split_once('.') {
             Some((namespace, member)) => value(namespace).map(|it| (it, member.to_string())),
             None => value(&read.name).map(|it| (it, it.imported.clone())),
@@ -73,6 +73,10 @@ fn references_in(reading: &Reading) -> ModuleReferences {
         let Some((Import { source, .. }, name)) = taken else { continue };
         references.insert(ModuleReference { line: read.line, source: source.clone(), name, load: !read.nested });
     }
+    references.into_iter().collect()
+}
+
+fn references_in(reading: &Reading, references: Vec<ModuleReference>) -> ModuleReferences {
     let mut passed = BTreeSet::new();
     for import in &reading.imports {
         if reading.exports.contains_key(&import.local) {
@@ -83,7 +87,7 @@ fn references_in(reading: &Reading) -> ModuleReferences {
         passed.insert(ModulePassed { source: source.clone(), name: taken.clone() });
     }
     ModuleReferences {
-        references: references.into_iter().collect(),
+        references,
         passed: passed.into_iter().collect(),
         sources: reading.sources.iter().cloned().collect(),
         effects: reading.effects.iter().cloned().collect(),
@@ -91,13 +95,24 @@ fn references_in(reading: &Reading) -> ModuleReferences {
     }
 }
 
+fn read(file: &str, text: &str) -> Option<Reading> {
+    let allocator = oxc_allocator::Allocator::default();
+    let program = crate::module_shape::parse(&allocator, file, text, true)?;
+    Some(reading_of(&program, &Lines::new(text)))
+}
+
 /// Every reference one file makes to what it imports. Nothing when the text
 /// does not parse.
 #[napi(catch_unwind)]
 pub fn module_references(file: String, text: String) -> Option<ModuleReferences> {
-    let allocator = oxc_allocator::Allocator::default();
-    let program = crate::module_shape::parse(&allocator, &file, &text, true)?;
-    Some(references_in(&reading_of(&program, &Lines::new(&text))))
+    let reading = read(&file, &text)?;
+    Some(references_in(&reading, named(&reading, &reading.reads)))
+}
+
+/// The same, with every read of a parameter or a local spelled like an import, which may hold it.
+pub(crate) fn may_reference(file: &str, text: &str) -> Option<ModuleReferences> {
+    let reading = read(file, text)?;
+    Some(references_in(&reading, named(&reading, reading.reads.iter().chain(&reading.shadowed))))
 }
 
 /// The lines, first and last, of what the text itself declares and `wrote` lines use by name, and of what those use

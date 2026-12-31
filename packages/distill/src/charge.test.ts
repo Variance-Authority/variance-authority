@@ -2,9 +2,10 @@ import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import type { FileReferences } from '@variance-authority/sense/narrowing';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
-import { distillFile, formatFileDistillation, type ImportCharge } from './index.js';
+import { distillFile, formatFileDistillation, type FileDistillation, type ImportCharge } from './index.js';
 import { chargesOf, reachLine } from './charge.js';
-import { graphOf, recordOf } from './record.fixture.js';
+import { treeOf } from '../../sense/src/test-support/tree-of.js';
+import { recordOf } from './record.fixture.js';
 
 const FILE = 'test/report.test.ts';
 const OTHER = 'test/export.test.ts';
@@ -21,7 +22,7 @@ type Block = TestCoverage['modules'][number]['blocks'][number];
  * entered: `format` (lines 2–4) is run by the test file's one case, and
  * `exportPdf` (lines 11–13) by the other test file's only.
  */
-function read(
+async function read(
   references: FileReferences | undefined,
   edges: Readonly<Record<string, readonly string[]>> = {},
   setup: readonly number[] = [],
@@ -64,12 +65,12 @@ function read(
   return distillFile({
     file: FILE,
     record: recordOf(coverage, execution),
-    relations: graphOf(imports),
+    tree: await treeOf(imports),
     references: (file) => (file === UTILS ? references : file === FILE ? own : file === PDF ? pdf : undefined),
   });
 }
 
-function chargeOf(result: ReturnType<typeof distillFile>): ImportCharge | undefined {
+function chargeOf(result: FileDistillation): ImportCharge | undefined {
   const cause = result.modules?.find(({ file }) => file === PDF)?.cause;
   return cause?.kind === 'import' ? cause.charge : undefined;
 }
@@ -77,11 +78,11 @@ function chargeOf(result: ReturnType<typeof distillFile>): ImportCharge | undefi
 const referencing = (
   references: FileReferences['references'],
   more: Partial<FileReferences> = {},
-): FileReferences => ({ references, passed: [], imported: [PDF], effects: [], untraced: false, ...more });
+): FileReferences => ({ references, regardless: new Map(), imported: [PDF], untraced: false, ...more });
 
-describe('an import a used file writes, charged to the code that reads it', () => {
-  it('names the functions no case of the file ran that read it, and how many test files that load the importer run one', () => {
-    const result = read(referencing([
+describe('an import a used file writes, charged to the code that reads it', async () => {
+  it('names the functions no case of the file ran that read it, and how many test files that load the importer run one', async () => {
+    const result = await read(referencing([
       { file: PDF, name: 'PDFDocument', line: 12, load: false },
       // Another source's reference at load is that import's, not this one's.
       { file: 'src/other.ts', name: 'PDFDocument', line: 1, load: true },
@@ -99,8 +100,8 @@ describe('an import a used file writes, charged to the code that reads it', () =
     );
   });
 
-  it('names the line of a reference that runs when the importer loads, such as a map of components', () => {
-    const result = read(referencing([
+  it('names the line of a reference that runs when the importer loads, such as a map of components', async () => {
+    const result = await read(referencing([
       { file: PDF, name: 'default', line: 6, load: true },
       { file: PDF, name: 'PDFDocument', line: 12, load: false },
     ]));
@@ -111,8 +112,8 @@ describe('an import a used file writes, charged to the code that reads it', () =
     );
   });
 
-  it('says the import was needed when a case ran the function that reads it, passed on as a prop, without calling into it', () => {
-    const result = read(referencing([{ file: PDF, name: 'Modal', line: 3, load: false }]));
+  it('says the import was needed when a case ran the function that reads it, passed on as a prop, without calling into it', async () => {
+    const result = await read(referencing([{ file: PDF, name: 'Modal', line: 3, load: false }]));
 
     expect(chargeOf(result)).toEqual({ kind: 'ran', functions: [{ name: 'format', line: 2 }] });
     expect(formatFileDistillation(result)).toContain(
@@ -120,21 +121,21 @@ describe('an import a used file writes, charged to the code that reads it', () =
     );
   });
 
-  it('reads a function the file calls while it loads as a reference at load, not as one a case ran', () => {
+  it('reads a function the file calls while it loads as a reference at load, not as one a case ran', async () => {
     // `setup()` at the top of the file runs `register(PdfViewer)` on every load.
-    const result = read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }]), {}, [0, 1]);
+    const result = await read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }]), {}, [0, 1]);
 
     expect(chargeOf(result)).toEqual({ kind: 'load', line: 25, name: 'PdfViewer' });
     // The case index keeps a run at load as a flag that names no case, so another test file's run reads as this one's.
-    expect(chargeOf(read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }]), {}, [1])))
+    expect(chargeOf(await read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }]), {}, [1])))
       .toEqual({ kind: 'load', line: 25, name: 'PdfViewer' });
     // A re-export does not hide it: the file still pays for the module when it loads.
-    expect(chargeOf(read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }], { passed: [PDF] }), {}, [0])))
+    expect(chargeOf(await read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }], { regardless: new Map([[PDF, 'handed']]) }), {}, [0])))
       .toEqual({ kind: 'load', line: 25, name: 'PdfViewer' });
   });
 
-  it('leaves an import written only to load the module where it is, and says where else it could go', () => {
-    const result = read(referencing([], { effects: [PDF] }));
+  it('leaves an import written only to load the module where it is, and says where else it could go', async () => {
+    const result = await read(referencing([], { regardless: new Map([[PDF, 'effect']]) }));
 
     expect(chargeOf(result)).toEqual({ kind: 'effect' });
     expect(formatFileDistillation(result)).toContain(
@@ -142,8 +143,8 @@ describe('an import a used file writes, charged to the code that reads it', () =
     );
   });
 
-  it('proposes deleting an import the file never reads, unless loading the module is the point', () => {
-    const result = read(referencing([]));
+  it('proposes deleting an import the file never reads, unless loading the module is the point', async () => {
+    const result = await read(referencing([]));
 
     expect(chargeOf(result)).toEqual({ kind: 'never' });
     expect(formatFileDistillation(result)).toContain(
@@ -151,58 +152,58 @@ describe('an import a used file writes, charged to the code that reads it', () =
     );
   });
 
-  it('hands a re-exported import to the importers, and reads no import as never read past an untraced `require`', () => {
-    expect(chargeOf(read(referencing([], { passed: [PDF] })))).toEqual({ kind: 'handed' });
-    expect(chargeOf(read(referencing([], { untraced: true })))).toEqual({ kind: 'unmeasured' });
+  it('hands a re-exported import to the importers, and reads no import as never read past an untraced `require`', async () => {
+    expect(chargeOf(await read(referencing([], { regardless: new Map([[PDF, 'handed']]) })))).toEqual({ kind: 'handed' });
+    expect(chargeOf(await read(referencing([], { untraced: true })))).toEqual({ kind: 'unmeasured' });
     // A barrel's `export *` is its importers' use, whatever else the barrel loads untraced.
-    expect(chargeOf(read(referencing([], { passed: [PDF], untraced: true })))).toEqual({ kind: 'handed' });
+    expect(chargeOf(await read(referencing([], { regardless: new Map([[PDF, 'handed']]), untraced: true })))).toEqual({ kind: 'handed' });
     // So is one the barrel also reads in a function of its own.
-    const handed = read(referencing([{ file: PDF, name: 'Modal', line: 3, load: false }], { passed: [PDF] }));
+    const handed = await read(referencing([{ file: PDF, name: 'Modal', line: 3, load: false }], { regardless: new Map([[PDF, 'handed']]) }));
     expect(chargeOf(handed)).toEqual({ kind: 'handed' });
     expect(formatFileDistillation(handed)).toContain(
       `    ${UTILS} re-exports what it imports from ${PDF}, so its importers use it: import past ${UTILS} where they do.`,
     );
-    expect(formatFileDistillation(read(referencing([], { untraced: true })))).toContain(
+    expect(formatFileDistillation(await read(referencing([], { untraced: true })))).toContain(
       `    ${UTILS} has a \`require\` or \`import()\` no name traces, so where it reads ${PDF} is unmeasured.`,
     );
   });
 
-  it('leaves an import unmeasured where a reference sits in no region the record keeps', () => {
-    const result = read(referencing([{ file: PDF, name: 'PDFDocument', line: 20, load: false }]));
+  it('leaves an import unmeasured where a reference sits in no region the record keeps', async () => {
+    const result = await read(referencing([{ file: PDF, name: 'PDFDocument', line: 20, load: false }]));
     expect(chargeOf(result)).toEqual({ kind: 'unmeasured', line: 20 });
     expect(formatFileDistillation(result)).toContain(
       `    ${UTILS} reads ${PDF} at line 20, where the record keeps no region: unmeasured.`,
     );
   });
 
-  it('marks the test file\'s own import as its own, and charges nothing where the importer\'s text was not read', () => {
-    const own = read(referencing([]), { [FILE]: [UTILS, PDF], [UTILS]: [] });
+  it('marks the test file\'s own import as its own, and charges nothing where the importer\'s text was not read', async () => {
+    const own = await read(referencing([]), { [FILE]: [UTILS, PDF], [UTILS]: [] });
     expect(own.modules?.find(({ file }) => file === PDF)?.cause).toEqual({ kind: 'import', importer: FILE, imported: PDF, reach: 'test' });
-    expect(chargeOf(read(undefined))).toBeUndefined();
+    expect(chargeOf(await read(undefined))).toBeUndefined();
   });
 });
 
 describe('what to do about an import, by how far from the test file its importer is', () => {
-  it('reads the test file\'s own import as an error to fix', () => {
-    const own = read(referencing([]), { [FILE]: [UTILS, PDF], [UTILS]: [] }, [], referencing([]));
+  it('reads the test file\'s own import as an error to fix', async () => {
+    const own = await read(referencing([]), { [FILE]: [UTILS, PDF], [UTILS]: [] }, [], referencing([]));
     expect(formatFileDistillation(own)).toContain(
       `    error: ${FILE} imports ${PDF}, and none of its cases enters what that loads: delete the import.`,
     );
     // Unread, the test file's text is no evidence that it reads none of the import.
-    const unread = formatFileDistillation(read(referencing([]), { [FILE]: [UTILS, PDF], [UTILS]: [] }));
+    const unread = formatFileDistillation(await read(referencing([]), { [FILE]: [UTILS, PDF], [UTILS]: [] }));
     expect(unread).toContain(`    error: ${FILE} imports ${PDF}, and none of its cases enters what that loads.`);
     expect(unread).not.toContain('delete the import');
     // Read at the test file's top level, as a title, the import is not deleted: the line under it says where.
-    const atLoad = read(referencing([]), { [FILE]: [UTILS, PDF], [UTILS]: [] }, [], referencing([{ file: PDF, name: 'TITLE', line: 3, load: true }]));
+    const atLoad = await read(referencing([]), { [FILE]: [UTILS, PDF], [UTILS]: [] }, [], referencing([{ file: PDF, name: 'TITLE', line: 3, load: true }]));
     expect(formatFileDistillation(atLoad)).toContain([
       `    error: ${FILE} imports ${PDF}, and none of its cases enters what that loads.`,
       `    ${FILE} reads TITLE from ${PDF} at line 3 when it loads: move that reference into the function that needs it.`,
     ].join('\n'));
   });
 
-  it('proposes mocking an import the file\'s subject never reads by the module, in no runner\'s words', () => {
+  it('proposes mocking an import the file\'s subject never reads by the module, in no runner\'s words', async () => {
     // The mock replaces the module for every file the test loads, not only for the subject.
-    const result = read(referencing([]));
+    const result = await read(referencing([]));
     expect(result.modules?.find(({ file }) => file === PDF)?.cause).toMatchObject({ reach: 'subject', exports: ['create'] });
     const text = formatFileDistillation(result);
     expect(text).toContain(
@@ -212,9 +213,9 @@ describe('what to do about an import, by how far from the test file its importer
     expect(text).not.toMatch(RUNNER_MOCK);
   });
 
-  it('names every export for a stand-in, so any file the test loads can call, construct or extend any of them', () => {
+  it('names every export for a stand-in, so any file the test loads can call, construct or extend any of them', async () => {
     // The mock replaces the module for every file the test loads, which may read a name the subject does not.
-    const idle = read(referencing([{ file: PDF, name: 'default', line: 12, load: false }]), {}, [], undefined,
+    const idle = await read(referencing([{ file: PDF, name: 'default', line: 12, load: false }]), {}, [], undefined,
       referencing([], { exports: ['default', 'render', 'create'] }));
     const text = formatFileDistillation(idle);
     expect(text).toContain(
@@ -229,21 +230,21 @@ describe('what to do about an import, by how far from the test file its importer
     );
   });
 
-  it('proposes no mock where what the imported module exports is not known', () => {
+  it('proposes no mock where what the imported module exports is not known', async () => {
     // An `export *` leaves the set to another file, and a factory short of a name hands its reader undefined.
     expect(reachLine(FILE, { importer: UTILS, imported: PDF, reach: 'subject', charge: { kind: 'never' } })).toBeUndefined();
-    expect(formatFileDistillation(read(referencing([]), {}, [], undefined, referencing([])))).not.toContain('Or mock');
+    expect(formatFileDistillation(await read(referencing([]), {}, [], undefined, referencing([])))).not.toContain('Or mock');
   });
 
-  it('proposes no mock where the subject reads the import when it loads', () => {
+  it('proposes no mock where the subject reads the import when it loads', async () => {
     // A stand-in read at load is used at load, or kept: `const viewer = new Viewer()` hands a case running `show()`
     // a mock instance, and `PREFIX + '!'` hands it what the factory made. The importer's line is the fix.
-    const result = read(referencing([{ file: PDF, name: 'default', line: 6, load: true }]));
+    const result = await read(referencing([{ file: PDF, name: 'default', line: 6, load: true }]));
     expect(chargeOf(result)).toEqual({ kind: 'load', line: 6, name: 'default' });
     expect(formatFileDistillation(result)).toContain(`    ${UTILS} reads default from ${PDF} at line 6 when it loads`);
     expect(formatFileDistillation(result)).not.toContain('Or mock');
     // So does a function the file calls while it loads.
-    expect(formatFileDistillation(read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }]), {}, [0])))
+    expect(formatFileDistillation(await read(referencing([{ file: PDF, name: 'PdfViewer', line: 25, load: false }]), {}, [0])))
       .not.toContain('Or mock');
     expect(reachLine(FILE, { importer: UTILS, imported: PDF, reach: 'subject', charge: { kind: 'load', line: 6, name: 'default' }, exports: ['default'] }))
       .toBeUndefined();
@@ -262,8 +263,8 @@ describe('what to do about an import, by how far from the test file its importer
     expect(reachLine(FILE, { importer: UTILS, imported: PDF, reach: 'subject', charge: { kind: 'handed' }, exports: ['render'] })).toBeUndefined();
   });
 
-  it('warns that mocking an import further away ties the test to what it does not import', () => {
-    const result = read(referencing([{ file: PDF, name: 'default', line: 6, load: true }]), {
+  it('warns that mocking an import further away ties the test to what it does not import', async () => {
+    const result = await read(referencing([{ file: PDF, name: 'default', line: 6, load: true }]), {
       [FILE]: ['src/index.ts'],
       'src/index.ts': [UTILS],
     });
