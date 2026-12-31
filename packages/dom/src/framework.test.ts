@@ -2,15 +2,22 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Provenance } from '@variance-authority/core/format';
 import { collect } from './collect.js';
-import { frameworks, type Arrival, type FrameworkAdapter, type Mounting } from './framework.js';
+import { frameworks, type FrameworkAdapter, type Mounting } from './framework.js';
 
 const request = { subjectId: 'route:home' };
 
 /** A framework that recognises the elements carrying its name, and says what it is told to when waited for. */
-function framework(name: string, arrival: Arrival): FrameworkAdapter {
+function framework(
+  name: string,
+  { present, refusal, pending = false }: { present: boolean; refusal?: string; pending?: boolean },
+): FrameworkAdapter {
   return {
-    mounted: async () => ({ ...arrival, diagnostics: [{ code: `${name}-mounted`, severity: 'warn', message: name }] }),
-    settled: async () => arrival,
+    mounted: async () => ({
+      present,
+      ...(refusal === undefined ? {} : { refusal }),
+      diagnostics: [{ code: `${name}-mounted`, severity: 'warn', message: name }],
+    }),
+    settled: async () => ({ present, pending, refusal: pending ? `${name} loads` : `${name} finished` }),
     readers: () => ({
       portalsOf: () => [...document.querySelectorAll(`[data-portal~="${name}"]`)],
       provenanceOf: (element) =>
@@ -70,46 +77,28 @@ describe('a page read with several frameworks', () => {
     expect(mounting.diagnostics.map(({ code }) => code)).toEqual(['b-mounted']);
   });
 
-  it('refuses while any framework on the page is still loading', async () => {
-    const read = frameworks(framework('a', { present: true }), framework('b', { present: true, refusal: 'b loads' }));
+  it.each([
+    { a: { present: true }, b: { present: true, pending: true }, content: 'b loads', loading: undefined },
+    { a: { present: true }, b: { present: true }, content: undefined, loading: 'a finished' },
+    { a: { present: false, pending: true }, b: { present: true }, content: undefined, loading: 'b finished' },
+  ])('is loading while any framework on it is, and refused when that is not what was asked for: %o', async (page) => {
+    const read = frameworks(framework('a', page.a), framework('b', page.b));
 
-    expect(await read.settled(document.body, request)).toEqual({ present: true, refusal: 'b loads' });
-  });
-
-  it('does not hear a refusal from a framework that is not on the page', async () => {
-    const read = frameworks(framework('a', { present: false, refusal: 'no a here' }), framework('b', { present: true }));
-
-    expect(await read.settled(document.body, request)).toEqual({ present: true });
-  });
-
-  it('accepts a declared loading state when one framework is loading and another is done', async () => {
-    const done = framework('a', { present: true, refusal: 'a finished' });
-    const loading = framework('b', { present: true });
-
-    expect(await frameworks(done, loading).settled(document.body, { ...request, loading: true })).toEqual({
-      present: true,
-    });
-    expect(await frameworks(done, done).settled(document.body, { ...request, loading: true })).toEqual({
-      present: true,
-      refusal: 'a finished',
-    });
+    expect((await read.settled(document.body, request)).refusal).toBe(page.content);
+    expect((await read.settled(document.body, { ...request, loading: true })).refusal).toBe(page.loading);
   });
 });
 
 describe('a page read with one framework', () => {
-  it.each<Arrival>([
+  it.each([
     { present: true },
-    { present: true, refusal: 'a loads' },
+    { present: true, refusal: 'a mounts' },
     { present: false },
     { present: false, refusal: 'no a here' },
-  ])('hears exactly what the framework said: %o', async (arrival) => {
+  ])('hears exactly what the framework said of its mount: %o', async (arrival) => {
     const only = framework('a', arrival);
 
-    for (const loading of [false, true]) {
-      const asked = { ...request, loading };
-      expect(await frameworks(only).mounted(document.body, asked)).toEqual(await only.mounted(document.body, asked));
-      expect(await frameworks(only).settled(document.body, asked)).toEqual(arrival);
-    }
+    expect(await frameworks(only).mounted(document.body, request)).toEqual(await only.mounted(document.body, request));
   });
 });
 

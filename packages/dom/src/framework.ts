@@ -12,9 +12,9 @@ export interface ReaderRequest {
   readonly holdings?: boolean;
 }
 
-/** What a framework found when it was waited for. */
+/** Whether the subject may be recorded, once its framework was waited for. */
 export interface Arrival {
-  /** Whether this framework renders the subject at all. */
+  /** Whether the framework renders the subject at all. */
   readonly present: boolean;
   /** Why the subject must not be recorded, in the framework's own terms. */
   readonly refusal?: string;
@@ -37,8 +37,15 @@ export interface MountRequest {
 export interface SettleRequest {
   readonly subjectId: string;
   readonly timeoutMs?: number;
-  /** The subject is its loading state: pending content is read, and finished content is refused. */
-  readonly loading?: boolean;
+}
+
+/** What a framework found when its content was waited for. */
+export interface Settling {
+  readonly present: boolean;
+  /** Whether content is still arriving. */
+  readonly pending: boolean;
+  /** Why the subject must not be recorded as the other of the two: finished when it is pending, loading when it is not. */
+  readonly refusal: string;
 }
 
 /**
@@ -52,9 +59,19 @@ export interface FrameworkAdapter {
   /** Wait until the framework has committed the subject. */
   readonly mounted: (root: Element, request: MountRequest) => Promise<Mounting>;
   /** Wait until the content it is loading has arrived. */
-  readonly settled: (root: Element, request: SettleRequest) => Promise<Arrival>;
+  readonly settled: (root: Element, request: SettleRequest) => Promise<Settling>;
   /** The readers of one collection. Asked for once each, so an adapter may keep a memo in them. */
   readonly readers: (request: ReaderRequest) => FrameworkReaders;
+}
+
+/** The frameworks a page agent carries, read as one. */
+export interface Frameworks extends Omit<FrameworkAdapter, 'settled'> {
+  /** Wait until the content has arrived, and refuse a subject found in the other state than its declaration says. */
+  readonly settled: (
+    root: Element,
+    /** `loading` declares that the subject is its loading state. */
+    request: SettleRequest & { readonly loading?: boolean },
+  ) => Promise<Arrival>;
 }
 
 /**
@@ -62,20 +79,25 @@ export interface FrameworkAdapter {
  *
  * A node is named by the first adapter that answers for it, and portals are
  * joined. Every framework is waited for, since one page can hold several; only
- * those found on it are heard. An adapter must therefore answer that it is not
+ * those found on it are heard, or the first when none is. The page is loading
+ * while any of them is. An adapter must therefore answer that it is not
  * present once nothing the page requested is still arriving.
  */
-export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkAdapter[]): FrameworkAdapter {
+export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkAdapter[]): Frameworks {
   const adapters = [first, ...rest];
 
   return {
     mounted: async (root, request) => {
-      const { heard, said } = join(await Promise.all(adapters.map((adapter) => adapter.mounted(root, request))));
-      return { ...said, diagnostics: heard.flatMap((mounting) => mounting.diagnostics) };
+      const heard = onPage(await Promise.all(adapters.map((adapter) => adapter.mounted(root, request))));
+      const refused = heard.find(({ refusal }) => refusal !== undefined);
+      return { ...(refused ?? heard[0]), diagnostics: heard.flatMap(({ diagnostics }) => diagnostics) };
     },
 
-    settled: async (root, request) =>
-      join(await Promise.all(adapters.map((adapter) => adapter.settled(root, request))), request.loading).said,
+    settled: async (root, { loading = false, ...request }) => {
+      const heard = onPage(await Promise.all(adapters.map((adapter) => adapter.settled(root, request))));
+      const { present, pending, refusal } = heard.find((settling) => settling.pending) ?? heard[0];
+      return { present, ...(pending === loading ? {} : { refusal }) };
+    },
 
     readers: (request) => {
       const readers = adapters.map((adapter) => adapter.readers(request));
@@ -96,19 +118,10 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
   };
 }
 
-/**
- * Which frameworks are heard, and what they say together.
- *
- * On a page that holds none of them the first one speaks, rather than each in
- * turn. A declared loading state holds while any framework is still loading,
- * so there a refusal stands only when all of them refuse.
- */
-function join<T extends Arrival>(arrivals: readonly T[], loading = false): { heard: readonly T[]; said: Arrival } {
-  const present = arrivals.filter((arrival) => arrival.present);
-  const heard = present.length > 0 ? present : arrivals.slice(0, 1);
-  const refusals = heard.flatMap(({ refusal }) => refusal ?? []);
-  const stands = refusals.length >= (loading ? heard.length : 1);
-  return { heard, said: { present: present.length > 0, ...(stands ? { refusal: refusals[0]! } : {}) } };
+/** Those whose framework is on the page, or the first when none is, so that an unrecognised page is reported once. */
+function onPage<T extends { readonly present: boolean }>(found: readonly T[]): readonly [T, ...T[]] {
+  const [first = found[0]!, ...others] = found.filter(({ present }) => present);
+  return [first, ...others];
 }
 
 function firstOf<T>(reads: readonly ((element: Element) => T | undefined)[]): (element: Element) => T | undefined {

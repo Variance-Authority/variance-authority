@@ -101,7 +101,9 @@ committing, and the fix is made where the markup is.
   requests still arriving (`stillArriving`, in `arrivals.ts`).
   `packages/route-collector/src/page-agent-entry.ts` taps once per document.
 - `packages/react/src/adapter.ts` — `reactAdapter` words both settlements in
-  the page: hydration as a refusal or warnings, Suspense as a refusal. A driver
+  the page: hydration as a refusal or warnings, Suspense as whether content is
+  pending and why that must not be recorded as the other state. `frameworks` in
+  `packages/dom/src/framework.ts` holds it against the declaration. A driver
   receives the sentence and never the settlement.
 - `packages/react/src/suspense.ts` — `boundariesUnder`, which reads a boundary's
   state off the committed fiber and distinguishes resolved, pending and

@@ -5,7 +5,7 @@ import {
   stabilizeAsRequested,
   viewportOf,
 } from '@variance-authority/dom';
-import type { Arrival, FrameworkAdapter, MountRequest, Mounting } from '@variance-authority/dom';
+import type { Arrival, Frameworks, MountRequest, Mounting } from '@variance-authority/dom';
 import { createDeclarationRegistry } from '@variance-authority/react';
 import { stepClock } from '@variance-authority/core/format';
 import type { PageRegion, RawCapture, RenderDocument, Step, Viewport } from '@variance-authority/core/format';
@@ -237,7 +237,7 @@ function idle(): Promise<void> {
 }
 
 /** One reading of the subject, as the JSON of an {@link Acquired} or a {@link Rootless}. */
-export async function acquire(framework: FrameworkAdapter, request: AcquireRequest): Promise<string> {
+export async function acquire(framework: Frameworks, request: AcquireRequest): Promise<string> {
   const root = rootOf(request.roots);
   if (root === undefined) return JSON.stringify({ rootless: true } satisfies Rootless);
   const steps = stepClock(() => performance.now());

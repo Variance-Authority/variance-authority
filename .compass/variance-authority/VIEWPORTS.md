@@ -357,8 +357,9 @@ sequenceDiagram
   undefined` is the bridging shape, owned by
   [`arrival`](./stability/arrival/README.md). It is checked symmetrically — a
   subject declared a loading capture that then settles is refused too.
-  `reactAdapter` in `packages/react/src/adapter.ts` calls it in the page, and
-  the sentence crosses as `settled.refusal`. The
+  `reactAdapter` in `packages/react/src/adapter.ts` calls it in the page,
+  `frameworks` in `packages/dom/src/framework.ts` keeps the sentence when the
+  declaration says otherwise, and it crosses as `settled.refusal`. The
   receiving entry points are `packages/route-collector/src/index.ts`,
   `packages/storybook-collector/src/index.ts` and
   `packages/playwright-test/src/fixture.ts`.

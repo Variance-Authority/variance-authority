@@ -18,15 +18,18 @@ export interface ReactAdapterOptions {
   readonly declared?: DeclarationSink;
 }
 
-/** What React found, in words: `Arrival` in `@variance-authority/dom`. */
-export interface ReactArrival {
+/** `Mounting` in `@variance-authority/dom`. */
+export interface ReactMounting {
   readonly present: boolean;
   readonly refusal?: string;
+  readonly diagnostics: readonly Diagnostic[];
 }
 
-/** `Mounting` in `@variance-authority/dom`. */
-export interface ReactMounting extends ReactArrival {
-  readonly diagnostics: readonly Diagnostic[];
+/** `Settling` in `@variance-authority/dom`. */
+export interface ReactSettling {
+  readonly present: boolean;
+  readonly pending: boolean;
+  readonly refusal: string;
 }
 
 /** `FrameworkReaders` in `@variance-authority/dom`. */
@@ -67,17 +70,19 @@ export function reactAdapter({ tap, declared }: ReactAdapterOptions = {}) {
 
     settled: async (
       root: Element,
-      request: { readonly subjectId: string; readonly timeoutMs?: number; readonly loading?: boolean },
-    ): Promise<ReactArrival> => {
+      request: { readonly subjectId: string; readonly timeoutMs?: number },
+    ): Promise<ReactSettling> => {
       const settlement = await awaitSuspense(
         root,
         request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs },
       );
-      const refusal = suspenseRefusal(settlement, {
-        subjectId: request.subjectId,
-        declaredLoading: request.loading === true,
-      });
-      return { present: settlement.outcome !== 'unobserved', ...(refusal === undefined ? {} : { refusal }) };
+      const pending = settlement.outcome === 'pending';
+      return {
+        present: settlement.outcome !== 'unobserved',
+        pending,
+        // Worded against the opposite declaration, which is always refused.
+        refusal: suspenseRefusal(settlement, { subjectId: request.subjectId, declaredLoading: !pending })!,
+      };
     },
 
     readers: (request: { readonly wiring?: boolean; readonly holdings?: boolean }): ReactReaders => {

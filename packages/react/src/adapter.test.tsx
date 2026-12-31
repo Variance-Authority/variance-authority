@@ -43,21 +43,25 @@ describe('a page React rendered', () => {
     const react = reactAdapter();
 
     expect(await react.mounted(container, { subjectId: 'cart' })).toEqual({ present: true, diagnostics: [] });
-    expect(await react.settled(container, { subjectId: 'cart' })).toEqual({ present: true });
+    expect(await react.settled(container, { subjectId: 'cart' })).toEqual({
+      present: true,
+      pending: false,
+      refusal: expect.stringContaining('`cart` is declared as a loading-state capture'),
+    });
     const readers = react.readers({});
     expect(readers.provenanceOf(container.querySelector('b')!)?.createdBy).toBe('Price');
   });
 
-  it('is refused while a boundary shows its fallback, unless the loading state was asked for', async () => {
+  it('is pending while a boundary shows its fallback, and says why it cannot be recorded as finished', async () => {
     const promise = new Promise<string>(() => {});
     await render(h(Suspense, { fallback: h('i', null, 'loading') }, h(Stuck, { promise })));
     const react = reactAdapter();
 
-    const refused = await react.settled(container, { subjectId: 'cart', timeoutMs: 40 });
-    expect(refused.present).toBe(true);
-    expect(refused.refusal).toContain('cart');
-    const asked = await react.settled(container, { subjectId: 'cart', timeoutMs: 40, loading: true });
-    expect(asked).toEqual({ present: true });
+    expect(await react.settled(container, { subjectId: 'cart', timeoutMs: 40 })).toEqual({
+      present: true,
+      pending: true,
+      refusal: expect.stringMatching(/`cart`.*still waiting/s),
+    });
   });
 });
 

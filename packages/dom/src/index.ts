@@ -20,10 +20,12 @@ export type {
   Arrival,
   FrameworkAdapter,
   FrameworkReaders,
+  Frameworks,
   MountRequest,
   Mounting,
   ReaderRequest,
   SettleRequest,
+  Settling,
 } from './framework.js';
 
 export { detectProfile } from './profile.js';

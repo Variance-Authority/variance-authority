@@ -144,7 +144,9 @@ The rule stands: a subject still loading is refused, and a declaration is checke
 in both directions. Where it is decided moved, from the driver to the page, which
 is the last alternative above. Its two reasons no longer hold. The declaration is
 one field of the request the page agent already receives, and no agent holds a
-copy of the rule, because each calls the framework's adapter (`reactAdapter`).
+copy of the rule: the framework's adapter (`reactAdapter`) says whether content is
+still pending, and `frameworks()` holds that against the declaration, once for
+every framework.
 
 The driver cannot keep the rule once React is not the only framework: it would
 have to know each framework's boundaries to word the refusal. It still turns the
