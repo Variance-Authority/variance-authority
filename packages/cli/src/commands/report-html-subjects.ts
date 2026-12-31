@@ -385,19 +385,11 @@ function row(finding: FindingRecord, dated: boolean): string {
 }
 
 /**
- * What to type next, ready to paste, and folded away.
+ * What to type next, ready to paste, without `accept` where it would refuse.
  *
- * Every decision this tool supports is a command, and a reviewer who has to
- * reconstruct the subject id by hand is a reviewer who will do it wrong once.
- * But each one needs a checkout and a terminal, and this page is as often read
- * on a phone from a pull request's link: four open buttons per subject were half
- * of every card there, answering a question nobody holding a phone can act on.
- * So they sit behind one line that says what they need, and each says what it
- * does rather than naming the verb. `accept` is left out where it would refuse
- * the change. `again` before `alone` because reading a
- * subject twice is the cheaper question and it invalidates the other one:
- * something that will not read the same way twice has nothing for `alone` to
- * reproduce.
+ * Folded, because each needs a checkout and this page is often read on a phone.
+ * `again` comes before `alone`: a subject that does not read the same way twice
+ * has nothing for `alone` to reproduce.
  */
 function commands(entry: CliObservationRecord): string {
   const id = entry.subject;
