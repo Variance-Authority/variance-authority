@@ -29,6 +29,7 @@ use oxc_allocator::{Allocator, TakeIn, Vec as ArenaVec};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk_mut, VisitMut};
 use oxc_parser::{ParseOptions, Parser};
+use oxc_span::Span;
 use oxc_syntax::scope::ScopeFlags;
 
 /// The program, erased and optionally emptied, or nothing when the parser
@@ -43,6 +44,11 @@ pub fn parse<'a>(allocator: &'a Allocator, file: &str, text: &'a str, bodies: bo
     let mut program = parsed.program;
     Erase { allocator, bodies, typed: false }.visit_program(&mut program);
     Some(program)
+}
+
+/// The text of `span`, on one line.
+pub fn one_line(source: &str, span: Span) -> String {
+    source[span.start as usize..span.end as usize].split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// A 1-based line for any byte offset of one text.

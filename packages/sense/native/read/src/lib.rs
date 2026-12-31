@@ -33,6 +33,9 @@ mod span_text;
 mod top_level;
 
 #[doc(hidden)]
+pub use nested::is_function;
+
+#[doc(hidden)]
 pub mod assigned_object;
 #[doc(hidden)]
 pub mod declared_role;

@@ -88,6 +88,14 @@ fn a_call_inside_an_optional_chain_is_not_wrapped_and_the_chain_is() {
 }
 
 #[test]
+fn a_type_assertion_inside_an_optional_chain_does_not_end_it() {
+    for chain in ["v?.items.get()?.x", "v?.items!.get()?.x"] {
+        let out = code(&format!("function f(v) {{\n  return {chain};\n}}\n"), "f.ts");
+        assert!(out.contains(&format!("(1,\"<f\",{chain});")), "{out}");
+    }
+}
+
+#[test]
 fn a_call_only_a_bare_condition_tests_passes_through_nothing_and_one_whose_value_is_picked_or_compared_does() {
     let out = code("function f(v) {\n  if (!isObjectish(v) || has(v)) return v ? ok(v) : 0;\n  while (more(v)) {}\n  const a = first(v) || [];\n  return a && size(v) > 1 && (keys(v).length || 0);\n}\n", "f.js");
     // A predicate's truth is all a condition reads of it: `if`, `!`, `?:`, `while` and the operands of a condition's `||`.
