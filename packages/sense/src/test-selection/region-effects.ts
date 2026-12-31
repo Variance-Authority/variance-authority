@@ -38,6 +38,19 @@ export interface NativeRegionEffects {
   regionGuards?(source: string, file: string): FunctionGuards[] | null;
   /** The lines the author's comments leave out of the probes (`native/src/left_out.rs`), or `null` when the text does not parse. */
   leftOut?(source: string, file: string): LeftOutLines | null;
+  /** Each call, construction and `extends` a module evaluates as it loads (`native/src/load_sites.rs`), or `null` when it does not parse. */
+  loadSites?(source: string, file: string): LoadSite[] | null;
+}
+
+/** One use a module's text evaluates as it loads. */
+export interface LoadSite {
+  /** The address of the innermost region around it, as the record carries it. */
+  readonly address: string;
+  readonly name: string;
+  readonly line: number;
+  readonly kind: 'call' | 'new' | 'extends';
+  /** The specifier the name came from; absent for the module's own. */
+  readonly from?: string;
 }
 
 /** What `variance-disable` and `variance-enable` comments leave out of one module, and the comments that were not followed. */
@@ -97,6 +110,13 @@ export function leftOutOf(text: string, file: string): LeftOutLines | undefined 
 export function leftOutIn(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): readonly (LeftOutLines & { readonly file: string })[] {
   return [...readEach(root, asked, (text, file) => leftOutOf(text, file) ?? { lines: [], functions: [], refused: [] })]
     .flatMap(([file, left]) => ('unread' in left || left.lines.length + left.refused.length === 0 ? [] : [{ file, ...left }]));
+}
+
+/** What each module of `asked` evaluates as it loads, in the text {@link regionEffects} reads, or why that text was not read. */
+export function loadSites(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly LoadSite[] | { readonly unread: string }> {
+  const read = native()?.loadSites;
+  if (read === undefined) throw new Error(`reading what a module runs as it loads requires the Sense native addon: ${whyAbsent('loadSites')}`);
+  return readEach(root, asked, read);
 }
 
 /** Each module of `asked` as `read` reads it in the text its record ran over, or why that text was not read. */

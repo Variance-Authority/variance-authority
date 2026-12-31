@@ -214,7 +214,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -1897,6 +1897,25 @@ median region's by the most: the most a split could save a selection by file,
 since a split file still sends every test file that called into either part.
 None has a threshold. Under `--at-distance` the counts read only the band. `--format json` lists
 every file under `fanIn`. For one file or line, `covering` names the tests.
+
+`--at-load` lists what modules call, construct and extend while they load, with
+how many test files ran each before their first test:
+
+```text
+run as an imported module loads: 118 in 61 files
+  at                                       test files            name           from
+  packages/core/src/format/drive.ts:124    1,101       called    freezeClockAt
+  packages/core/src/relate/beyond.ts:66    763         called    EDGE_KINDS.indexOf  ./graph.js
+```
+
+`from` is the import the name came from, and is empty for the module's own. A
+static field and a computed class key run at load and are listed; an instance
+field, a function body and a callback nothing called are not. Calls to globals
+and to Node's own modules are left out. A function passed by name to another
+call is not seen as called. What only a setup file loaded is a second list. A
+module whose recorded text is no longer held is named as not read.
+`--at-distance` does not narrow the lists, and `--format json` holds every row
+under `atLoad`.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that

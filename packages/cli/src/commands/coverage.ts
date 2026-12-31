@@ -17,7 +17,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, loadUses, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
 import type { Relations } from '@variance-authority/core/relate';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
@@ -89,6 +89,12 @@ export interface Coverage {
    */
   readonly fanIn?: FanIn;
   /**
+   * With `--at-load`, what the recorded modules in scope called, constructed and
+   * extended while they loaded, over every test file: a band narrows calls, and
+   * nothing here is one a test made.
+   */
+  readonly atLoad?: LoadUses;
+  /**
    * With `--bridges`, the files recorded calls fan into and out of, over every
    * call the records hold: a band narrows tests, not calls. Only files
    * in scope are named.
@@ -154,9 +160,10 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     throw new OperatorError(`\`--from ${request.from}\` is answered by the source index, and ${reading.missed}`);
   }
   const scope = 'missed' in reading ? undefined : reading.scope;
-  // The import graph, when a band or the in and out count asks how far each test is. It is still
+  // The import graph, when a band or the in and out count asks how far each test is, or what loaded asks what the setup imports. It is still
   // the graph JavaScript builds from every record (#1618), the one read of records `coverage` keeps.
-  const relations = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined)
+  const hopsAsked = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined);
+  const relations = hopsAsked || request.atLoad === true
     ? await relationsFor(request.root, ['.'], [], [])
     : undefined;
   const suites: CoverageSuite[] = [];
@@ -168,6 +175,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const loaded = new Set<string>();
   /** The records counted, for the sessions set beside them. */
   const records: string[] = [];
+  /** The same, with the commit each was cut at. */
+  const cuts: LoadAsk['records'][number][] = [];
   const recordings: BridgesRecord[] = [];
   const fetches: string[] = [];
   for (const one of counted) {
@@ -189,6 +198,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     for (const file of files) loaded.add(file);
     for (const test of index.tests) loaded.add(test.file);
     const recorded = await recordedCommit(from);
+    cuts.push({ snapshot: from, ...(recorded === undefined ? {} : { cut: recorded }) });
     // Over which text each region ran: a region's answer is its own file's, so the scope asks it of no other.
     now.push({
       ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index,
@@ -228,7 +238,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     });
   }
   // Every suite at once: a region is in the band of its nearest test in any of them.
-  const walked: TestHops | undefined = relations === undefined ? undefined : testHops(now.map((one) => one.index), { relations });
+  const walked: TestHops | undefined = relations === undefined || !hopsAsked ? undefined : testHops(now.map((one) => one.index), { relations });
   // In and out are a distance split of their own: out is any other test, so they count every crossing, band or not.
   const unbanded = [...now];
   const narrowed = band === undefined || walked === undefined
@@ -249,6 +259,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(bases.length === now.length ? { base: countCoverage(bases) } : {}),
     ...(unloadedChange === undefined ? {} : { unloadedChange }),
     ...(request.fanIn === true ? { fanIn: coverageFanIn(now) } : {}),
+    ...(request.atLoad === true ? { atLoad: loadUses(request.root, { records: cuts, harness, relations: relations!, ...(scope === undefined ? {} : { scope }) }) } : {}),
     ...(request.bridges === true ? { bridges: await bridgesOf(request.root, recordings, relations, scope) } : {}),
     ...(request.sessions === undefined ? {} : { sessions: await coverageSessions(request.root, request.sessions, request.served, records) }),
     ...(band === undefined ? {} : {

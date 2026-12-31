@@ -1,0 +1,131 @@
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { digestString } from '@variance-authority/core/format';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import type { LoadUse } from '@variance-authority/sense/coverage-count';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
+import { atLoadLines, atLoadMarkdown } from './coverage-at-load-text.js';
+
+const CLOCK = `import { freeze } from './freeze';
+
+export const NOW = freeze(1);
+export const later = () => freeze(2);
+`;
+
+async function ask(argv: readonly string[]) {
+  let out = '';
+  let err = '';
+  const code = await main(argv, { out: (text) => (out += text), err: (text) => (err += text) });
+  return { code, out, err };
+}
+
+let cache: string;
+let root: string;
+let previous: string | undefined;
+
+beforeAll(async () => {
+  cache = await mkdtemp(join(tmpdir(), 'variance-at-load-cache-'));
+  previous = process.env['VARIANCE_AUTHORITY_CACHE'];
+  process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
+  root = await mkdtemp(join(tmpdir(), 'variance-at-load-'));
+  execFileSync('git', ['init', '--quiet', root]);
+  await writeFile(join(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
+  await mkdir(join(root, 'src'));
+  await writeFile(join(root, 'src/clock.ts'), CLOCK);
+  await writeFile(join(root, 'src/freeze.ts'), 'export const freeze = (at: number) => at;\n');
+  const at = testCoverageFile(root, { suite: 'unit' });
+  await mkdir(dirname(at), { recursive: true });
+  const tests = ['src/a.test.ts', 'src/b.test.ts'];
+  await writeTestCoverage(at, {
+    version: 3,
+    instrumentation: 'fixture-instrumentation',
+    tests: tests.map((file) => ({ file, complete: true, preconditions: [] })),
+    modules: [{
+      file: 'src/clock.ts', sourceDigest: digestString(CLOCK), instrumented: true,
+      blocks: [
+        { ordinal: 0, kind: 'module', digest: digestString('module'), name: '', path: 'module', startLine: 1, endLine: 4, source: true, testFiles: tests, loadedBy: tests },
+        { ordinal: 1, kind: 'function', digest: digestString('later'), name: 'later', path: 'entry', startLine: 4, endLine: 4, source: true, testFiles: ['src/a.test.ts'], loadedBy: [] },
+      ],
+    }],
+  }, {
+    index: encodeExecutionIndex({
+      tests: tests.map((file) => ({ id: file, file, name: 'one', stopped: false })),
+      modules: [{
+        file: 'src/clock.ts',
+        blocks: [{ kind: 'function', name: 'later', path: 'entry', startLine: 4, endLine: 4, source: true, crossings: [{ test: 0, distance: 1 }] }],
+      }],
+    }),
+  });
+});
+
+afterAll(async () => {
+  if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
+  else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
+  await rm(cache, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true });
+});
+
+describe('coverage --at-load', () => {
+  it('lists each use loading ran, with its line, its kind and its test files', async () => {
+    const answer = await ask(['coverage', '--root', root, '--at-load']);
+
+    expect(answer.err).toBe('');
+    expect(answer.code).toBe(0);
+    expect(answer.out).toContain('run as an imported module loads: 1 in 1 file\n');
+    expect(answer.out).toMatch(/src\/clock\.ts:3\s+2\s+called\s+freeze\s+\.\/freeze/u);
+  });
+
+  it('gives every use to a program', async () => {
+    const answer = await ask(['coverage', '--root', root, '--at-load', '--format', 'json']);
+
+    expect(JSON.parse(answer.out)).toMatchObject({
+      atLoad: { uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }], setup: [], unread: [] },
+    });
+  });
+
+  it('says nothing of load when it was not asked', async () => {
+    const answer = await ask(['coverage', '--root', root, '--format', 'json']);
+
+    expect(JSON.parse(answer.out)).not.toHaveProperty('atLoad');
+  });
+
+  it.each(['html', 'badge'])('refuses --format %s, which draws none of it', async (format) => {
+    const answer = await ask(['coverage', '--root', root, '--at-load', '--format', format]);
+
+    expect(answer.code).toBe(2);
+    expect(answer.err).toContain('draws nothing of what ran at load');
+  });
+});
+
+describe('the at-load lists', () => {
+  const use = (at: number, extra: Partial<LoadUse> = {}): LoadUse => ({ file: 'src/a.ts', line: at, name: 'make', kind: 'new', testFiles: 1, ...extra });
+
+  it('names twenty uses and counts the rest', () => {
+    const loads = { uses: Array.from({ length: 23 }, (_, at) => use(at + 1)), setup: [], unread: [] };
+
+    expect(atLoadLines(loads).filter((line) => line.includes('constructed'))).toHaveLength(20);
+    expect(atLoadLines(loads).at(-1)).toBe('  3 more: `--format json`');
+    expect(atLoadMarkdown(loads)).toContain('3 more: `--format json`');
+  });
+
+  it('lists the setup apart, and names what it could not read', () => {
+    const loads = { uses: [], setup: [use(3)], unread: [{ file: 'src/b.ts', why: 'it does not parse' }] };
+
+    expect(atLoadLines(loads)[0]).toBe('run as the setup loads: 1 in 1 file');
+    expect(atLoadLines(loads).at(-1)).toBe('not read, so what they run as they load is not known: src/b.ts (it does not parse)');
+  });
+
+  it('says so when nothing ran', () => {
+    const nothing = 'no recorded module called, constructed or extended anything of the project or its packages as it loaded';
+    const loads = { uses: [], setup: [], unread: [] };
+
+    expect(atLoadLines(loads)).toEqual([nothing]);
+    expect(atLoadMarkdown(loads)).toContain(nothing);
+  });
+});

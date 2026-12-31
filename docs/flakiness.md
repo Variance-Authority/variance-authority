@@ -472,6 +472,10 @@ and a region already covered by then is recorded as **loaded** by that file:
 that and nothing finer, for a suite that needs the signal at the price of one
 probe per function.
 
+`variance coverage --at-load` lists that work from the record: each call,
+construction and `extends` a module ran as it loaded, its file and line, and how
+many test files ran it before their first test.
+
 **For one unit test that fails on some runs, compare its runs.** The coverage
 record keeps the runs of each test over the same code, and each attempt of a
 test its runner retried where the runner landed its own run, not a record

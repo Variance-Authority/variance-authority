@@ -210,6 +210,13 @@ the most a split saves, since each part still sends every test file that called
 into it). Under `--at-distance` the counts read only the band. `--format json` lists every file under
 `fanIn`; no field is a verdict.
 
+`variance coverage --at-load` lists what modules call, construct and extend
+while they load, with the test files that ran each before their first test. Read
+it before you make an import cheaper or defer a value to its first use: the
+name, its line and the import it came from are on the row. What only the setup
+loaded is a second list, since every test file pays for it whatever it imports.
+`--format json` lists every row under `atLoad`.
+
 `variance coverage --bridges` lists the files recorded calls fan into and out
 of, two or more files on each side: files whose own code was called and called
 on, then barrels a called name was imported through. Read it before splitting a
