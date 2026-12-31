@@ -163,9 +163,7 @@ Run the test in the UI. Check that the cart is empty and the page has
 finished loading. If the state is wrong, fix the test or the application
 before you update anything.
 
-When the state is right, close the UI and update the snapshot. If CI runs on
-another operating system than your machine, run the update [in CI's container
-image](#paint-the-baselines-where-ci-paints) instead.
+When the state is right, close the UI and update the snapshot.
 
 ```bash
 npx playwright test cart.spec.ts --update-snapshots=changed
@@ -221,22 +219,13 @@ const observation = await observe(page, page.getByTestId('cart'), testInfo, {
 });
 ```
 
-A `changed` observation then leaves three files under `test-results/`, in the
-folder of the test that failed:
-
-```
-variance/cart%2Fempty.before.webp
-variance/cart%2Fempty.after.png
-variance/cart%2Fempty.diff.png
-```
-
-Upload `test-results/` as an artifact of the job, also when the tests fail, so
-that a reviewer can open the three images. A `new` observation writes none of
-them.
-
-With [`varianceFixtures`](../packages/playwright-test/README.md#seeing-the-disagreement)
-in place of `observe`, the images are also attached to the test, so
-Playwright's HTML report shows them.
+A `changed` observation then leaves a before, an after and a diff image under
+`test-results/`, in the folder of the test that failed. Upload `test-results/`
+as an artifact of the job, also when the tests fail, so that a reviewer can open
+them. [Seeing the
+disagreement](../packages/playwright-test/README.md#seeing-the-disagreement)
+describes the files, and the fixtures that also put them in Playwright's HTML
+report.
 
 ### Paint the baselines where CI paints
 
