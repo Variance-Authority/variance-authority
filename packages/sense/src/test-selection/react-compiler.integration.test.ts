@@ -110,7 +110,7 @@ describe('React Compiler ahead of the probes', () => {
     // A local the author's guard tests passes through the story's tap where the guard reads it, by its authored line
     // and column: `=open@7:16`. The compiler's cache `$`, and `count`, which the author's code holds in a parameter,
     // are at no authored guard.
-    expect(badge.slice(badge.indexOf('__va(4)'))).toMatch(/__va\(5\);\s+const text = __vaP\(1, "=open@7:16", open\) \?/);
+    expect(badge.slice(badge.indexOf('__va(4)'))).toMatch(/__va\(5\);\s+const text =\s+__vaP\(1, "=open@7:16", open\) \?/);
     expect(badge).not.toMatch(/"=\$@|"=count@/);
     // The compiler maps the component's closing brace to the end of its last
     // statement, in the region after the branch, and that brace is the
