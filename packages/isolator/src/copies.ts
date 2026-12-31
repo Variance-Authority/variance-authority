@@ -4,6 +4,9 @@
  * per-session object both keep their copies here.
  */
 
+// Data, not a script: the isolator rewrites a script of a linked workspace, and that script would then wait for this runtime to load.
+import mutators from '@variance-authority/sense/mutators.json' with { type: 'json' };
+
 import { parentSession } from './realm.js';
 
 /** The copies of one piece of state, by session. */
@@ -101,9 +104,9 @@ export function copied(value: unknown, seen: Map<object, unknown>): unknown {
 
 /** What changes an array, a `Map` or a `Set` in place, through a method of its own. */
 const MUTATORS = new Map<object, ReadonlySet<PropertyKey>>([
-  [Array.prototype, new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin'])],
-  [Map.prototype, new Set(['set', 'delete', 'clear'])],
-  [Set.prototype, new Set(['add', 'delete', 'clear'])],
+  [Array.prototype, new Set([...mutators.length, ...mutators.order])],
+  [Map.prototype, new Set(mutators.map)],
+  [Set.prototype, new Set(mutators.set)],
 ]);
 
 const TARGET = Symbol('fanned');
@@ -134,6 +137,25 @@ export function fanned<T extends object>(first: T, rest: readonly unknown[]): T 
       if (typeof value === 'function' && prototype !== null && MUTATORS.has(prototype) && value === Reflect.get(prototype, key)) {
         const others = rest.filter((other): other is object => copyable(other) && Object.getPrototypeOf(other) === prototype);
         const method = value as (...args: unknown[]) => unknown;
+        const reached = (entry: unknown, found: unknown) =>
+          copyable(found) ? fanned(found, others.map((other) => (other as Map<unknown, unknown>).get(entry))) : found;
+        if (prototype === Map.prototype && (key === 'getOrInsert' || key === 'getOrInsertComputed')) {
+          return (entry: unknown, given: unknown) => {
+            const own = into(entry, 0);
+            // Asked before the call: the other copies get what this module gave, never what `target` held already.
+            const lacking = (others as Map<unknown, unknown>[]).filter((other) => !other.has(own));
+            let gave = key === 'getOrInsert';
+            let value = given;
+            const compute = (of: unknown) => {
+              value = (given as (of: unknown) => unknown)(of);
+              gave = true;
+              return into(value, 0);
+            };
+            const found = method.call(target, own, gave ? into(given, 0) : typeof given === 'function' ? compute : given);
+            if (gave) for (const other of lacking) other.set(own, into(value, 1));
+            return reached(own, found);
+          };
+        }
         if (MUTATORS.get(prototype)!.has(key)) {
           return (...args: unknown[]) => {
             const copiedArgs = (at: number) =>
@@ -143,10 +165,7 @@ export function fanned<T extends object>(first: T, rest: readonly unknown[]): T 
           };
         }
         if (prototype === Map.prototype && key === 'get') {
-          return (entry: unknown) => {
-            const found = (target as Map<unknown, unknown>).get(entry);
-            return copyable(found) ? fanned(found, others.map((other) => (other as Map<unknown, unknown>).get(entry))) : found;
-          };
+          return (entry: unknown) => reached(entry, (target as Map<unknown, unknown>).get(entry));
         }
         return method.bind(target);
       }
