@@ -13,7 +13,7 @@
 
 import { EDGE_KINDS, type EdgeKind, type Relations } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from '../addon.js';
-import type { NativeDistillCause, NativeDistillFile, NativeDistillGraph, NativeDistillPlaces, NativeDistillRecords, NativeDistillScope } from '../native-distill.js';
+import type { NativeDistillBrings, NativeDistillCause, NativeDistillFile, NativeDistillGraph, NativeDistillPlaces, NativeDistillRecords, NativeDistillScope } from '../native-distill.js';
 import { sourceIndexPath } from '../source-index.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { decodeExecutionIndex, decodeExecutionTests, isRowSpelledExecutionIndex } from './execution-format.js';
@@ -42,6 +42,12 @@ export interface DistillRecords {
    * it keeps no module for it.
    */
   places(file: string, importer: string, lines: readonly number[]): NativeDistillPlaces;
+  /**
+   * Every static import with the code it alone brings into a test file, a case
+   * having entered it or not. What the files `beside` a test file load too, a
+   * runner's setup, no import owns.
+   */
+  brings(relations: Relations, beside: readonly string[]): NativeDistillBrings;
 }
 
 /** The edges a runtime evaluates a module through on load, and the one a literal `import()` leaves. */
@@ -118,6 +124,7 @@ export function readDistillRecords(given: readonly Uint8Array[]): DistillRecords
       return record === null ? [] : testsOf(record).filter((test) => test.file === file);
     },
     places: (file, importer, lines) => handle.places(file, importer, [...lines]),
+    brings: (relations, beside) => handle.brings(graphOf(relations)!, [...beside]),
   };
 }
 

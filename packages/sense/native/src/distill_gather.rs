@@ -33,8 +33,8 @@ const UNSETTLED: u8 = 3;
 /// Records read once for any number of distillations.
 #[napi]
 pub struct DistillRecords {
-    paths: Paths,
-    records: Vec<Record>,
+    pub(crate) paths: Paths,
+    pub(crate) records: Vec<Record>,
 }
 
 /// Each test file read, in reading order, one column per field; ids index `names`.

@@ -16,9 +16,9 @@
  */
 
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
-import type { Relations } from '@variance-authority/core/relate';
+import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, deferrableImports, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type DeferrableImports, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
 import { keepsCases } from '@variance-authority/sense/cases';
@@ -99,6 +99,12 @@ export interface Coverage {
    * writes: a band narrows tests, not what a function's text does.
    */
   readonly moduleState?: ModuleState;
+  /**
+   * With `--deferrable-imports`, each import only the top level of a file in
+   * scope uses, over every test file: a band narrows calls, and no import here
+   * waits for one.
+   */
+  readonly deferrableImports?: DeferrableImports;
   /**
    * With `--bridges`, the files recorded calls fan into and out of, over every
    * call the records hold: a band narrows tests, not calls. Only files
@@ -254,6 +260,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, harness);
   for (const entry of harness) loaded.add(entry);
   const unloadedChange = await changeNoSuiteLoads(request.root, suites, loaded);
+  const graph = relations ?? (request.bridges === true || request.deferrableImports === true ? await relationsFor(request.root, ['.'], [], []) : undefined);
   return {
     ...(at === undefined ? {} : { at }),
     count,
@@ -263,7 +270,12 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(request.fanIn === true ? { fanIn: coverageFanIn(now) } : {}),
     ...(request.atLoad === true ? { atLoad: loadUses(request.root, { records: cuts, harness, ...('missed' in reading ? {} : { reaches: (entries, files) => reading.tree.harnessReaches(entries, files) }), ...(scope === undefined ? {} : { scope }) }) } : {}),
     ...(request.moduleState === true ? { moduleState: moduleState(request.root, now, cuts) } : {}),
-    ...(request.bridges === true ? { bridges: await bridgesOf(request.root, recordings, relations, scope) } : {}),
+    ...(request.deferrableImports === true ? {
+      deferrableImports: deferrableImports(request.root, {
+        records: await Promise.all(records.map((record) => readFile(record))), relations: graph!, harness, ...(scope === undefined ? {} : { scope }),
+      }),
+    } : {}),
+    ...(request.bridges === true ? { bridges: await coverageBridges(request.root, recordings, graph!, scope) } : {}),
     ...(request.sessions === undefined ? {} : { sessions: await coverageSessions(request.root, request.sessions, request.served, records) }),
     ...(band === undefined ? {} : {
       atDistance: {
@@ -287,15 +299,6 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
           }),
         }),
   };
-}
-
-/**
- * The bridges in `records`, of the journeys `variance index` prepared: a
- * recording with none is named with why. The graph the answer gathered is
- * used, else the whole checkout's is read.
- */
-async function bridgesOf(root: string, records: readonly BridgesRecord[], graph: Relations | undefined, scope: ReadonlySet<string> | undefined): Promise<Bridges> {
-  return coverageBridges(root, records, graph ?? await relationsFor(root, ['.'], [], []), scope);
 }
 
 /** The base a suite is compared with: `--against`, or its mainline's published record. */

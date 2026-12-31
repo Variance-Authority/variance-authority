@@ -214,7 +214,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--deferrable-imports] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -1960,6 +1960,34 @@ line. The method counts only on a variable declared with that collection. What
 a module writes outside any function is not listed, and neither is a write by a
 function that is not in the record or in a test file; a module whose record holds none of the
 functions that write is named as not read. `--format json` lists every variable under `moduleState`.
+
+`--deferrable-imports` lists the imports that only the top level of a file uses,
+the one that brings in the most code first. Each row names the lines that use
+the import:
+
+```text
+imports only the top level uses: 2 in 1 file
+  import                              lines  modules  test files  used at
+  src/routes.tsx -> src/chart.tsx     550    3        2           Chart 9
+  src/routes.tsx -> src/editor.tsx    200    1        2           Editor 10
+  a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function
+  not counted: code that another import or a setup file loads too, and installed packages
+```
+
+`export const Wrapped = memo(Chart)`, a route table that names a page,
+`styled(Button)`, `createContext(defaultTheme)` and `const icon = <Icon />` are
+uses at the top level. `<Chart />` inside a component is not: an import that a
+function uses too is not listed, because no top-level line has to change before
+it can be deferred. An import that a file exports again is not listed, and
+neither is `import './setup'`.
+
+`lines` is the length of every module that would not have loaded without the
+import, counted in the test file where that is the most, and `modules` is how
+many they are. `test files` is how many load it. A module that one row brings
+in can have a row of its own, so the rows do not add up. A test that uses the
+import still loads it, later. The lines under `used at` are those of the
+checkout as it is now. `--at-distance` does not narrow the list, `--from` does,
+and `--format json` lists every import under `deferrableImports`.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that

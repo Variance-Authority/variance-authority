@@ -136,15 +136,15 @@ pub(crate) struct Scratch {
     local: Vec<u32>,
     tick: u32,
     seen: Vec<u32>,
-    nodes: Vec<u32>,
+    pub(crate) nodes: Vec<u32>,
     spans: Vec<(u32, u32)>,
     successors: Vec<u32>,
-    order: Vec<u32>,
+    pub(crate) order: Vec<u32>,
     number: Vec<u32>,
     stack: Vec<(u32, u32)>,
     into: Vec<u32>,
     predecessors: Vec<u32>,
-    dominators: Dominators,
+    pub(crate) dominators: Dominators,
     entered: Vec<u32>,
     carries: Vec<bool>,
     owner: Vec<u32>,
@@ -182,7 +182,7 @@ impl Scratch {
         (self.stamp[file as usize] == self.epoch).then(|| self.local[file as usize])
     }
 
-    fn discover(&mut self, file: u32, record: &Record, graph: &FileGraph, root: u32) -> u32 {
+    fn discover(&mut self, file: u32, record: &Record, graph: &FileGraph, root: u32, beside: &[u32]) -> u32 {
         let local = self.nodes.len() as u32;
         self.stamp[file as usize] = self.epoch;
         self.local[file as usize] = local;
@@ -194,7 +194,7 @@ impl Scratch {
             self.tick = 1;
         }
         let start = self.successors.len() as u32;
-        for next in graph.imports(file).iter().chain(graph.lazily(file)) {
+        for next in graph.imports(file).iter().chain(graph.lazily(file)).chain(beside) {
             if self.seen[*next as usize] == self.tick {
                 continue;
             }
@@ -222,22 +222,12 @@ impl Scratch {
     }
 }
 
-/// The cause of each of `asked`, the modules no case of `root` entered, and
-/// with `packages` the two packages an owned one crossed between.
-/// `entered` holds every module `root` loaded that declares a function, with how many of its cases entered it.
-pub(crate) fn causes_of(
-    record: &Record,
-    graph: &FileGraph,
-    root: u32,
-    entered: &[(u32, u32)],
-    asked: &[u32],
-    packages: Option<&Packages>,
-    scratch: &mut Scratch,
-) -> Vec<(Cause, Option<(u32, u32)>)> {
-    let s = scratch;
+/// What `root` loaded, walked from it and from what the runner loads `beside` it: each file's successors, its
+/// predecessors and its dominator, the root first.
+pub(crate) fn walk(record: &Record, graph: &FileGraph, root: u32, beside: &[u32], s: &mut Scratch) {
     s.reset();
     // Postorder by an explicit stack: an import chain is deeper than a call stack likes.
-    s.discover(root, record, graph, root);
+    s.discover(root, record, graph, root, beside);
     s.stack.push((0, 0));
     while let Some(&(node, cursor)) = s.stack.last() {
         let (from, to) = s.spans[node as usize];
@@ -249,7 +239,7 @@ pub(crate) fn causes_of(
         s.stack.last_mut().unwrap().1 += 1;
         let next = s.successors[(from + cursor) as usize];
         if s.local_of(next).is_none() {
-            let child = s.discover(next, record, graph, root);
+            let child = s.discover(next, record, graph, root, &[]);
             s.stack.push((child, 0));
         }
     }
@@ -286,6 +276,23 @@ pub(crate) fn causes_of(
     }
 
     s.dominators.build(&s.order, &s.number, &s.into, &s.predecessors);
+}
+
+/// The cause of each of `asked`, the modules no case of `root` entered, and
+/// with `packages` the two packages an owned one crossed between.
+/// `entered` holds every module `root` loaded that declares a function, with how many of its cases entered it.
+pub(crate) fn causes_of(
+    record: &Record,
+    graph: &FileGraph,
+    root: u32,
+    entered: &[(u32, u32)],
+    asked: &[u32],
+    packages: Option<&Packages>,
+    scratch: &mut Scratch,
+) -> Vec<(Cause, Option<(u32, u32)>)> {
+    let s = scratch;
+    walk(record, graph, root, &[], s);
+    let count = s.nodes.len();
 
     s.entered.clear();
     s.entered.resize(count, NONE);
@@ -416,6 +423,11 @@ fn qualifies(s: &Scratch, node: usize, record: &Record, graph: &FileGraph) -> Op
     if !unused {
         return None;
     }
+    way_in(s, node)
+}
+
+/// The one file `node` is imported by, when no other is.
+pub(crate) fn way_in(s: &Scratch, node: usize) -> Option<u32> {
     // A predecessor `node` dominates closes a cycle back into it; every other one is a way in.
     let mut ways = s.predecessors[s.into[node] as usize..s.into[node + 1] as usize]
         .iter()

@@ -62,6 +62,7 @@ mod daemon_napi;
 mod declared_roles_check;
 mod dependency_lexicon;
 mod dependency_namespace;
+mod distill_brings;
 mod distill_cases;
 mod distill_gather;
 mod distill_own;

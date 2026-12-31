@@ -117,12 +117,23 @@ export interface NativeDistillPlaces {
   readonly on: readonly (readonly number[])[];
 }
 
+/** The static imports that alone bring something in, by importer and then by what each imports; ids index `names`. */
+export interface NativeDistillBrings {
+  readonly names: string[];
+  readonly importer: Uint32Array;
+  readonly imported: Uint32Array;
+  readonly lines: Float64Array;
+  readonly modules: Uint32Array;
+  readonly files: Uint32Array;
+}
+
 export interface NativeDistillRecords {
   scope(within: string | undefined, graph: NativeDistillGraph | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
   file(file: string, graph: NativeDistillGraph | undefined): NativeDistillFile;
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;
   places(file: string, importer: string, lines: number[]): NativeDistillPlaces;
+  brings(graph: NativeDistillGraph, beside: string[]): NativeDistillBrings;
 }
 
 /** One group of a file's unentered modules under its cause; `kind` as a scope's, and both names empty for the shared and the unseen. */

@@ -231,6 +231,18 @@ with a new array, `Map`, `Set`, `WeakMap` or `WeakSet`, such as
 `state.items.push(1)`. `--format json` lists every binding
 under `moduleState`.
 
+`variance coverage --deferrable-imports` lists the imports that only the top
+level of a file uses, the one that brings in the most code first, with the name
+and the line of each use: `memo(Chart)`, a route table that names a page,
+`styled(Button)`. Read it when a test loads far more than it uses. A static
+import runs what it imports as the file loads, so moving the use into a function
+defers nothing by itself: make the import lazy too. When the use takes one
+constant, move the constant to a small file instead. Start from the top and stop
+where the lines get small. `lines` leaves out code that another import or a setup file
+loads too, and installed packages; rows overlap, so never add them up. An import
+that a function uses as well is not listed. `--format json` lists every import
+under `deferrableImports`.
+
 `variance coverage --bridges` lists the files recorded calls fan into and out
 of, two or more files on each side: files whose own code was called and called
 on, then barrels a called name was imported through. Read it before splitting a

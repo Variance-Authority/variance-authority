@@ -22,6 +22,8 @@ export interface ParsedCoverage {
   readonly atLoad?: true;
   /** `--module-state`: name the top-level bindings that functions write, with each write. */
   readonly moduleState?: true;
+  /** `--deferrable-imports`: name the imports only a module's top level uses, with the code each alone brings in. */
+  readonly deferrableImports?: true;
   /** `--bridges`: name the files recorded calls fan into and out of. */
   readonly bridges?: true;
   /** `--session <name>=<path>`, repeatable: V8 coverage a person exported from a run of their own, set beside the record by name. */
@@ -58,6 +60,8 @@ export function parseCoverageArgs(flags: Flags): ParsedCoverage {
   if ((format === 'html' || format === 'badge') && atLoad) throw new OperatorError(`\`--format ${format}\` draws nothing of what ran at load; pass \`--at-load\` with \`--format text\`, \`markdown\` or \`json\`.`);
   const moduleState = flags.present.has('--module-state');
   if ((format === 'html' || format === 'badge') && moduleState) throw new OperatorError(`\`--format ${format}\` draws no module state; pass \`--module-state\` with \`--format text\`, \`markdown\` or \`json\`.`);
+  const deferrableImports = flags.present.has('--deferrable-imports');
+  if ((format === 'html' || format === 'badge') && deferrableImports) throw new OperatorError(`\`--format ${format}\` draws no imports; pass \`--deferrable-imports\` with \`--format text\`, \`markdown\` or \`json\`.`);
   return {
     command: 'coverage',
     ...(against === undefined ? {} : { against: resolve(against) }),
@@ -68,6 +72,7 @@ export function parseCoverageArgs(flags: Flags): ParsedCoverage {
     ...(flags.present.has('--fan-in') ? { fanIn: true as const } : {}),
     ...(atLoad ? { atLoad: true as const } : {}),
     ...(moduleState ? { moduleState: true as const } : {}),
+    ...(deferrableImports ? { deferrableImports: true as const } : {}),
     ...(bridges ? { bridges: true as const } : {}),
     ...(sessions.length === 0 ? {} : { sessions }),
     ...(served === undefined ? {} : { served: resolve(served) }),
