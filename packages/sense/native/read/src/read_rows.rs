@@ -79,7 +79,8 @@ pub struct Request {
     #[serde(skip_serializing_if = "is_false")]
     pub binds: bool,
     /// An item that names what a longer path passes through, so a module or a
-    /// type and never a function, as `crate::map` in `crate::map::reach()` is.
+    /// type and never a function, as `crate::map` in `crate::map::reach()` is;
+    /// or the module a `use a::*` takes all of.
     #[serde(skip_serializing_if = "is_false")]
     pub prefix: bool,
     /// The value is a pattern an `import.meta.glob` wrote, for every file it

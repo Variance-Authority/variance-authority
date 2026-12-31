@@ -237,6 +237,36 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(left).toContain('tests/whole.rs');
   });
 
+  it.each([
+    ['declares it', { 'src/lib.rs': `pub mod add;\npub mod b;\n${SUM}` }],
+    ['re-exports it', { 'src/lib.rs': 'pub mod add;\npub mod b;\nmod sum;\npub use sum::add;\n', 'src/sum.rs': SUM }],
+  ])('keeps a test that takes all of a module and calls the function of its name beside it, when the root %s', async (_, files) => {
+    const left = await leftOutAfter({
+      ...CRATE,
+      ...files,
+      'src/add.rs': HELPER,
+      'tests/both.rs': testing('helper();\n    let got = tiny::add(1);\n    assert_eq!(got, 2);', 'use tiny::add::*;\n\n'),
+    }, 'src/lib.rs');
+
+    expect(left).toEqual(['tests/b.rs']);
+  });
+
+  it('keeps a test that takes through a star what it would be kept for taking from the module itself', async () => {
+    const files = {
+      ...CRATE,
+      'src/lib.rs': 'mod add;\npub mod b;\nmod front;\npub mod hub;\npub use hub::*;\n',
+      'src/add.rs': HELPER,
+      'src/hub.rs': 'mod add;\npub use crate::front::add;\n',
+      'src/hub/add.rs': HELPER,
+      'src/front.rs': `mod add;\nmacro_rules! made {\n    ($name:ident) => {\n        ${SUM.replace('add', '$name').trimEnd()}\n    };\n}\nmade!(add);\n`,
+      'src/front/add.rs': HELPER,
+      'tests/direct.rs': testing('let got = tiny::hub::add(1);\n    assert_eq!(got, 2);'),
+      'tests/star.rs': testing('let got = tiny::add(1);\n    assert_eq!(got, 2);'),
+    };
+
+    expect(await leftOutAfter(files, 'src/hub.rs')).toEqual(['tests/b.rs']);
+  });
+
   it('keeps the tests that take a function a macro call makes, which a `pub use` names beside a module of its name', async () => {
     const files = {
       ...CRATE,

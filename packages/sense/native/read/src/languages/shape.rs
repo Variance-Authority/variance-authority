@@ -71,7 +71,8 @@ pub struct Request {
     pub binds: bool,
     /// An item that names what a longer path passes through, as `crate::map`
     /// in `crate::map::reach()` does: a name before `::` is a module or a type,
-    /// never a function. `Request.prefix` in `read.ts`.
+    /// never a function. `use a::*` asks for `a` the same way, though it is no
+    /// item. `Request.prefix` in `read.ts`.
     #[serde(skip_serializing_if = "is_false")]
     pub prefix: bool,
 }

@@ -379,9 +379,13 @@ fn want(held: &mut Gathering, request: Request) {
     // a `crate::graph::reach()` also passes through, and that path whole beats
     // what a longer one passes through.
     let least = |request: &Request| (request.guessed, request.item, request.prefix);
+    // Only a path that is nowhere whole takes no function: `tiny::add(1)` beside
+    // `use tiny::add::*` still calls the `add` next to the module.
+    let prefix = held.requests[index].prefix && request.prefix;
     if least(&held.requests[index]) > least(&request) {
         held.requests[index] = request;
     }
+    held.requests[index].prefix = prefix;
 }
 
 /// Item kinds whose `name` field is a name this crate can publish.

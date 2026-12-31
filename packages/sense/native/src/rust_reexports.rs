@@ -55,12 +55,9 @@ impl Reexports {
     }
 
     /// Whether the module at `at`, which has a module `name`, is shown to have an
-    /// item of that name beside it. A line of its own that gives the name shows
-    /// it, wherever it leads: it cannot bring a second module `name`.
+    /// item of that name beside it.
     pub(crate) fn gives_item(&self, at: &Place, name: &str) -> bool {
-        let named = |passed: &Passed| passed.named.iter().any(|(exported, _)| exported == name);
-        (at.inline.is_empty() && self.passed.get(&at.file).is_some_and(named))
-            || resolve_export(self, at, name) == Reached::Declaration(())
+        resolve_export(self, at, name) == Reached::Declaration(())
     }
 
     /// Whether the module at `at` declares an item `name` itself.
@@ -101,13 +98,15 @@ impl Modules for Reexports {
         let Some(passed) = self.passed.get(&at.file).filter(|_| at.inline.is_empty()) else { return Exports::Passes(none) };
         let mut named = passed.named.iter().filter(|(exported, _)| exported == name).map(|(_, to)| to);
         let stars: Vec<_> = passed.stars.iter().flatten().cloned().map(Some).collect();
-        // One line that names a module is followed to what stands beside it.
+        // Beside a module `name` a line that gives the name brings an item,
+        // wherever it leads: it cannot bring a second module of that name.
+        // Elsewhere one that names a module is followed to what stands beside it.
         // One that names no module brings an item, read or not. Two lines, or
         // one and a star, may bring a module and an item both, and Rust passes
         // `default` on as any other name: more than the walk weighs.
         match (named.next(), named.next()) {
             (None, _) if stars.is_empty() || name != "default" => Exports::Passes(Passes { named: None, stars }),
-            (Some(Some(to)), None) if stars.is_empty() => Exports::Passes(Passes { named: Some(Some(to.clone())), stars }),
+            (Some(Some(to)), None) if stars.is_empty() && !self.modules.declares_module(&at.file, name) => Exports::Passes(Passes { named: Some(Some(to.clone())), stars }),
             _ => Exports::Own(Bound::Declared(())),
         }
     }

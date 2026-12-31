@@ -181,7 +181,8 @@ export interface Request {
    * Whether the item is what a longer path passes through, as `crate::map` in
    * `crate::map::reach()` is: a name before `::` is a module or a type, never
    * the function a module of the same name can stand beside
-   * (`native/src/resolve_rust.rs`).
+   * (`native/src/resolve_rust.rs`). `use crate::map::*` asks for `crate::map`
+   * the same way, though it is no item.
    */
   readonly prefix?: boolean;
 
