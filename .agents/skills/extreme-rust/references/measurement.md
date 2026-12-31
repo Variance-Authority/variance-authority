@@ -26,7 +26,7 @@ One size gives a speed. Several sizes show which variable the cost follows. Vary
 
 | Hold fixed | Double, three times or more | A passing result |
 | --- | --- | --- |
-| the change and the answer | the repository | counters flat, time nearly flat |
+| the change and the answer | the repository | each counter grows as the design predicts: flat, or by a step per doubling for a `log` lookup; a stage declared linear stays within budget at the largest supported size |
 | the repository | the change | cost follows the change and what it affects, clustered and scattered |
 | the total number of edges | the largest single degree | no step multiplies the hub by its depth |
 | the input | workers | speedup until a named limit: cores, bandwidth or a lock |
