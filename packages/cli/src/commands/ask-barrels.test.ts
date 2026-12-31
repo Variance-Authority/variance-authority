@@ -1,7 +1,8 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN } from '../exit.js';
 import { checkout, paragraph, run } from './ask-packages.fixture.js';
 
@@ -99,6 +100,44 @@ describe('barrels no entry publishes', () => {
     ]);
   });
 
+  it('names what an `export *` passes on as the barrel it names resolves it: its own export before a star, and no name two stars disagree on', async () => {
+    const said = await barrels({
+      'packages/lib/src/one.ts': 'export const x = 1;\nexport const both = 1;\n',
+      'packages/lib/src/two.ts': 'export const x = 2;\nexport const both = 2;\n',
+      'packages/lib/src/first/index.ts': "export { x, both } from '../one.js';\n",
+      'packages/lib/src/second/index.ts': "export { both } from '../two.js';\n",
+      'packages/lib/src/outer/index.ts': "export * from '../first/index.js';\nexport * from '../second/index.js';\nexport { x } from '../two.js';\n",
+      'packages/lib/src/pass.ts': "export * from './outer/index.js';\nexport const own = 1;\n",
+    }, '--from', 'packages/lib/src/outer');
+    expect(said.split('\n').filter((line) => line.includes('pass.ts'))).toEqual([
+      '  packages/lib/src/pass.ts:1  x → packages/lib/src/two.ts, passed on by `export *`',
+    ]);
+  });
+
+  it('names another package, and no file inside it, where a barrel stars a barrel of that package', async () => {
+    const said = await barrels({
+      'packages/bare/package.json': JSON.stringify({ name: '@acme/bare', exports: './src/index.ts' }),
+      'packages/bare/src/index.ts': "export { bare } from './bare.js';\n",
+      'packages/bare/src/bare.ts': 'export const bare = 1;\n',
+      'packages/lib/src/reach/index.ts': "export * from '@acme/bare';\n",
+      'packages/lib/src/reached.ts': "export * from './reach/index.js';\n",
+    }, '--from', 'packages/lib/src/reach');
+    expect(said).toContain("packages/lib/src/reached.ts:1  * → '@acme/bare', passed on by `export *`");
+  });
+
+  it('leaves out the barrels of a fixture package, whatever its manifest offers', async () => {
+    const out = await barrels({
+      ...INTERNAL,
+      'packages/lib/__fixtures__/shop/package.json': JSON.stringify({ name: 'shop', main: 'index.ts' }),
+      'packages/lib/__fixtures__/shop/index.ts': "export { till } from './till.js';\n",
+      'packages/lib/__fixtures__/shop/till.ts': 'export const till = 1;\n',
+      'packages/lib/__fixtures__/shop/use.ts': "import { till } from './index.js';\nexport const used = till;\n",
+    });
+    expect(out).not.toContain('__fixtures__');
+    expect(out).toContain('1 barrel of a fixture package is left out');
+    expect((await run(['ask', 'barrels', '--from', 'packages/lib/__fixtures__/shop/index.ts'])).err).toContain('is in a fixture package');
+  });
+
   it('names the package a name comes from, as the last file of its own package writes it', async () => {
     const said = await barrels({
       'packages/lib/src/outside/index.ts': "export { slug as slugged } from './inner.js';\nexport { readFile } from 'node:fs/promises';\n",
@@ -127,5 +166,13 @@ describe('barrels no entry publishes', () => {
     expect((await run(['ask', 'barrels', '--from', 'packages/lib/src/index.ts'])).err).toContain('packages/lib/src/index.ts is published by an entry of its package');
     expect((await run(['ask', 'barrels', '--from', 'packages/lib/src/cart.ts'])).err).toContain('packages/lib/src/cart.ts is no barrel');
     expect((await run(['ask', 'barrels', '--from', 'packages/none'])).err).toContain('holds no JavaScript or TypeScript file at packages/none');
+  });
+
+  it('refuses where nothing says what the packages publish, rather than list a published barrel', async () => {
+    await barrels(INTERNAL);
+    rmSync(`${sourceIndexPath(process.cwd())}.map.state`);
+    const asked = await run(['ask', 'barrels']);
+    expect(asked.out).toBe('');
+    expect(asked.err).toContain('is not kept beside its source index: `variance index` derives it in a checkout git lists');
   });
 });

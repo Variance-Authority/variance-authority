@@ -9,16 +9,16 @@ import { answerBarrels } from '@variance-authority/sense/names';
 const SHOWN = 20;
 
 /**
- * `docs_barrels` — the modules that only pass other modules' names on, and what each import through one would name instead.
+ * `docs_barrels` — the modules that export only names they take from other modules, and what each import through one would name instead.
  *
  * It lists and changes nothing. A barrel a package entry publishes or another package imports is left out, since it
- * is its package's boundary, and one whose package declares side effects says so, since removing it changes what loads.
+ * is its package's boundary, and one that its package's `sideEffects` names says so, since removing it changes what loads.
  */
 export const barrels: Tool<Help> = {
   name: 'docs_barrels',
   description:
     'Barrels internal to one package, most imported first: each import through one, with the module ' +
-    'that holds the name past every re-export, and which barrels declare side effects.',
+    'that holds the name past every re-export, and which barrels are declared to have side effects.',
   inputSchema: {
     type: 'object',
     properties: {

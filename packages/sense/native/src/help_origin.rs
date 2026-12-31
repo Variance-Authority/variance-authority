@@ -22,6 +22,7 @@ use napi_derive::napi;
 
 use crate::compact::Layer;
 use crate::chain_lookup::{parse, record};
+use crate::help_usage::{taken, NameUse};
 use crate::package_graph::{join_parses, Crossing};
 use crate::help::help_declaration_by_name::{declared, Declared};
 use crate::package_reexports::{republished, Republished};
@@ -188,8 +189,22 @@ pub(crate) struct HandedOn<'a> {
     pub target: Option<&'a str>,
 }
 
-/// One import's target and its bindings as `(imported, local)`.
+/// What one line of a file does with a module it names.
+pub(crate) enum Taken<'a> {
+    /// `export … from`: the name it has there, `*` for the module itself, and the one it goes on under, absent for a bare star.
+    Passed { imported: &'a str, exported: Option<&'a str> },
+    /// One name, bound by an import or read off the whole module.
+    Name { name: String, read_off: bool },
+    /// The module as one object, no one name of it.
+    Whole,
+    /// An import that binds nothing.
+    Nothing,
+}
+
+/// One import: the module as the file writes it, how it is asked for, its target, and its bindings as `(imported, local)`.
 pub(crate) struct RequestRow<'a> {
+    pub written: &'a str,
+    pub kind: &'a str,
     pub target: Option<&'a str>,
     pub bindings: Vec<(&'a str, &'a str)>,
 }
@@ -246,7 +261,7 @@ impl<'a> Parsed<'a> {
         let mut targets = std::collections::HashMap::new();
         for (request, &target) in parses.requests.range(self.row).zip(&self.resolved) {
             let Some(target) = target else { continue };
-            if parses.request_republishes[request] == 1 || text.text(parses.request_kind.at(request)) == "reexports" {
+            if self.republishes(request) {
                 for export in self.grouped.get_or_init(|| republished(self.layer, self.row)).iter().flat_map(|republished| republished.exports(request)) {
                     targets.insert(export, target);
                 }
@@ -280,25 +295,55 @@ impl<'a> Parsed<'a> {
         Some((through, self.layer.stored.text(name)))
     }
 
-    /// Everything the file hands on from another module.
+    /// Everything the file hands on from another module, in the order it exports it.
     pub(crate) fn handed_on(&self) -> Vec<HandedOn<'a>> {
+        let mut bound = std::collections::HashMap::new();
+        for request in self.import_requests() {
+            bound.extend(request.bindings.iter().map(|&(imported, local)| (local, (imported, request.written, request.target))));
+        }
+        self.exports()
+            .filter_map(|export| match export.from {
+                Some(written) => Some(HandedOn { exported: export.exported, imported: export.imported.unwrap_or("*"), written, target: export.target }),
+                None => bound.get(export.local?).map(|&(imported, written, target)| HandedOn { exported: export.exported, imported, written, target }),
+            })
+            .collect()
+    }
+
+    /// Whether it is a barrel: it exports something, all of it handed on from other modules, and declares nothing.
+    pub(crate) fn is_barrel(&self) -> bool {
+        let exports = self.exports().count();
+        exports > 0 && self.layer.parses.symbols.range(self.row).is_empty() && self.handed_on().len() == exports
+    }
+
+    /// What each line of `file`, this file, does with `target`, in the order it names the module.
+    pub(crate) fn takes(&self, file: &str, target: &str) -> Vec<(u32, Taken<'a>)> {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
-        let first = parses.requests.at(self.row) as usize;
-        let mut handed = Vec::new();
-        for request in parses.requests.range(self.row) {
-            let (written, target) = (text.text(parses.request_value.at(request)), self.resolved[request - first]);
-            if parses.request_republishes[request] == 1 || text.text(parses.request_kind.at(request)) == "reexports" {
-                let passed = self.grouped.get_or_init(|| republished(self.layer, self.row)).iter().flat_map(|republished| republished.passed_on(request));
-                handed.extend(passed.map(|one| HandedOn { exported: one.exported, imported: one.imported, written, target }));
+        let mut takes = Vec::new();
+        for (request, _) in parses.requests.range(self.row).zip(&self.resolved).filter(|(_, to)| **to == Some(target)) {
+            let line = parses.request_line.at(request);
+            if self.republishes(request) {
+                let republished = self.grouped.get_or_init(|| republished(self.layer, self.row));
+                takes.extend(republished.iter().flat_map(|republished| republished.passed_on(request)).map(|one| (line, Taken::Passed { imported: one.imported, exported: one.exported })));
                 continue;
             }
-            for binding in parses.request_bindings.range(request) {
-                let (local, imported) = (text.text(parses.binding_local.at(binding)), text.text(parses.binding_imported.at(binding)));
-                let again = parses.exports.range(self.row).filter(|&export| text.optional(parses.export_from.at(export)).is_none() && text.optional(parses.export_local.at(export)) == Some(local));
-                handed.extend(again.filter_map(|export| text.optional(parses.export_exported.at(export))).map(|exported| HandedOn { exported: Some(exported), imported, written, target }));
+            let names = taken(self.layer, self.row, request, "", "", file, "");
+            if names.is_empty() {
+                let loads = text.text(parses.request_kind.at(request)) == "imports" && parses.request_bindings.range(request).is_empty();
+                takes.push((line, if loads { Taken::Nothing } else { Taken::Whole }));
             }
+            takes.extend(names.into_iter().map(|(name, _)| (name.line, match name {
+                NameUse { through_default: true, through, .. } => Taken::Name { name: "default".to_owned(), read_off: through.is_some() },
+                NameUse { whole: true, .. } => Taken::Whole,
+                NameUse { name, through, .. } => Taken::Name { name, read_off: through.is_some() },
+            })));
         }
-        handed
+        takes
+    }
+
+    /// Whether `request` is an `export … from`, `export type` included.
+    fn republishes(&self, request: usize) -> bool {
+        let parses = &self.layer.parses;
+        parses.request_republishes[request] == 1 || self.layer.stored.text(parses.request_kind.at(request)) == "reexports"
     }
 
     /// The file each of its requests resolved to, where one did.
@@ -318,9 +363,9 @@ impl<'a> Parsed<'a> {
     pub(crate) fn import_requests(&self) -> impl Iterator<Item = RequestRow<'a>> + '_ {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
         let first = parses.requests.at(self.row) as usize;
-        parses.requests.range(self.row).filter(move |&request| {
-            parses.request_republishes[request] != 1 && text.text(parses.request_kind.at(request)) != "reexports"
-        }).map(move |request| RequestRow {
+        parses.requests.range(self.row).filter(|&request| !self.republishes(request)).map(move |request| RequestRow {
+            written: text.text(parses.request_value.at(request)),
+            kind: text.text(parses.request_kind.at(request)),
             target: self.resolved[request - first],
             bindings: parses
                 .request_bindings
@@ -398,14 +443,14 @@ impl<'a> Parsed<'a> {
     /// What the file passes `name` on from, as [`Passes`] holds it; `None`
     /// when its parse never recorded its export list.
     fn passes(&self, name: &str) -> Option<Passes<&'a str>> {
-        let (text, parses) = (&self.layer.stored, &self.layer.parses);
+        let parses = &self.layer.parses;
         if parses.exports_present[self.row] != 1 {
             return None;
         }
         let mut passes = Passes { named: None, stars: Vec::new() };
         let first = parses.requests.at(self.row) as usize;
         for request in parses.requests.range(self.row) {
-            if parses.request_republishes[request] != 1 && text.text(parses.request_kind.at(request)) != "reexports" {
+            if !self.republishes(request) {
                 continue;
             }
             let to = self.resolved[request - first];

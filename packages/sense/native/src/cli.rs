@@ -67,11 +67,13 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
         });
     }
     let question = match args.as_slice() {
-        ["ask", "packages", rest @ ..] => Question::Packages(page_args(rest)?),
+        ["ask", "packages", rest @ ..] => match page_args(rest)? {
+            (page, None) => Question::Packages(page),
+            _ => return None,
+        },
         ["ask", "barrels", rest @ ..] => {
-            let mut from = None;
-            let rest = without_from(rest, &mut from)?;
-            Question::Barrels(page_args(&rest)?, from)
+            let (page, from) = page_args(rest)?;
+            Question::Barrels(page, from)
         }
         ["ask", "gaps"] => Question::Gaps,
         ["ask", "entrypoint", rest @ ..] => {
@@ -114,7 +116,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
         Question::Barrels(page, from) => {
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
             let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
-            help_barrels_answer::barrels(root_text, &owners, chain.layers(), &help_barrels_answer::Asked { page, from, surface: Surface(Some(CLI)) })
+            help_barrels_answer::barrels(root_text, index.to_str()?, &owners, chain.layers(), &help_barrels_answer::Asked { page, from, surface: Surface(Some(CLI)) })
         }
         Question::Gaps => Ok(crate::help_gaps_answer::gaps(&mut file)?),
         Question::Entrypoint(package, subpath) => help_package_answer::names(&mut file, package, subpath)?,
@@ -197,9 +199,10 @@ enum Question<'a> {
     Search(QueryRequest<'a>),
 }
 
-/// The page `ask packages` said: `--limit` and `--offset`, each once; any other flag is the Node dispatcher's to refuse.
-fn page_args(args: &[&str]) -> Option<Page> {
-    let (mut offset, mut limit) = (None, None);
+/// The page a list of the checkout is asked for, `--limit` and `--offset`, and the `--from` that narrows it, each once;
+/// any other flag is the Node dispatcher's to refuse.
+fn page_args<'a>(args: &[&'a str]) -> Option<(Page, Option<&'a str>)> {
+    let (mut offset, mut limit, mut from) = (None, None, None);
     let mut args = args.iter().copied();
     while let Some(flag) = args.next() {
         let (flag, value) = match flag.split_once('=') {
@@ -209,25 +212,11 @@ fn page_args(args: &[&str]) -> Option<Page> {
         match flag {
             "--offset" if offset.is_none() => offset = Some(value.parse().ok()?),
             "--limit" if limit.is_none() => limit = Some(value.parse().ok().filter(|value| *value > 0)?),
+            "--from" if from.is_none() => from = Some(value),
             _ => return None,
         }
     }
-    Some(Page { offset: offset.unwrap_or(0), limit: limit.unwrap_or(help_package_answer::SHOWN) })
-}
-
-/// `args` without the one `--from` they may hold, which `from` is given.
-fn without_from<'a>(args: &[&'a str], from: &mut Option<&'a str>) -> Option<Vec<&'a str>> {
-    let mut rest = Vec::new();
-    let mut args = args.iter().copied();
-    while let Some(arg) = args.next() {
-        let value = match arg.strip_prefix("--from") {
-            Some("") => args.next().filter(|value| !value.starts_with("--"))?,
-            Some(value) if value.starts_with('=') => &value[1..],
-            _ => { rest.push(arg); continue }
-        };
-        if from.replace(value).is_some() { return None }
-    }
-    Some(rest)
+    Some((Page { offset: offset.unwrap_or(0), limit: limit.unwrap_or(help_package_answer::SHOWN) }, from))
 }
 
 fn entrypoint_args<'a>(args: &[&'a str]) -> Option<(&'a str, Option<&'a str>)> {

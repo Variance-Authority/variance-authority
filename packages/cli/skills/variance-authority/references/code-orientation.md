@@ -143,8 +143,9 @@ For importers of a known name inside one area, through re-exports too, cross
 variance ask discover --imports src/currency/codes.ts#CURRENCY_CODES --path '^src/currency/' --limit 6
 ```
 
-To shorten the way to a name behind internal barrels, ask which files only pass
-names on and what each import through them would name instead:
+To shorten the way to a name behind internal barrels, ask which files
+export only names they take from other files, and what each import through them
+would name instead:
 
 ```bash
 variance ask barrels --from src/pricing
@@ -152,7 +153,10 @@ variance ask barrels --from src/pricing
 
 It lists rewrites and makes none. A barrel a package entry publishes, or another
 package imports, is left out and counted: it is the package's boundary. One
-whose package declares side effects says so: removing it changes what loads.
+that its package's `sideEffects` names says so, since removing it changes what
+loads; code it runs undeclared is not reported, so read a barrel before you
+delete it. An import the index does not hold, such as a mock's path string or
+one in a kind of file it does not parse, is not listed.
 A barrel with importers is not a defect by itself.
 
 Keep the full `uses` inventory when changing a name's contract; use
