@@ -2,11 +2,14 @@
 
 Keep the navigation, login and waits in your Playwright test. Add a
 [Variance Authority](README.md) observation when the page is ready to
-compare a single locator with its approved baseline.
+compare a single locator with its approved baseline. The test then fails when
+the locator's pixels or accessibility tree change, and the failure names what
+changed. On a pull request, you accept the change by
+committing the new baseline.
 
-If the test already reports `new` or `changed`, [review and update that
-test](#review-accept-and-prove-the-rerun). A snapshot update takes a fresh
-capture.
+If you already have such a test and it reports `new` or `changed`, [review and
+update it](#review-accept-and-prove-the-rerun) on your machine, or [on its pull
+request](#review-a-change-on-a-pull-request).
 
 ## What this adds to a suite that already has `toHaveScreenshot`
 
@@ -160,7 +163,9 @@ Run the test in the UI. Check that the cart is empty and the page has
 finished loading. If the state is wrong, fix the test or the application
 before you update anything.
 
-When the state is right, close the UI and update the snapshot.
+When the state is right, close the UI and update the snapshot. If CI runs on
+another operating system than your machine, run the update [in CI's container
+image](#paint-the-baselines-where-ci-paints) instead.
 
 ```bash
 npx playwright test cart.spec.ts --update-snapshots=changed
@@ -185,6 +190,94 @@ npx playwright test cart.spec.ts
 
 For a stable state, the observation now returns `unchanged` and the
 assertion passes.
+
+## Review a change on a pull request
+
+A pull request that changes the cart fails your Playwright check. The job's log
+names the observation and the reason:
+
+```
+Error: cart/empty: changed — 5,583 pixels differ across 1 faint region, only its colour changed
+1 region(s), ordered by area — no causes were supplied, so this
+ordering measures displacement rather than blame:
+  5583px — at 17,133 (154×40)
+      in button "Continue shopping"
+```
+
+You accept the change by committing the new baseline to the pull request's
+branch. There is no comment with a box to tick: the `Variance-Authority/action`
+step writes that comment from the report of `variance run`, and a Playwright run
+writes no such report.
+
+### Save the images from the CI job
+
+By default the job keeps no image of the change. Give `observe` a directory for
+them, inside the test's own output directory:
+
+```ts
+const observation = await observe(page, page.getByTestId('cart'), testInfo, {
+  subjectId: 'cart/empty',
+  evidence: testInfo.outputPath('variance'),
+});
+```
+
+A `changed` observation then leaves three files under `test-results/`, in the
+folder of the test that failed:
+
+```
+variance/cart%2Fempty.before.webp
+variance/cart%2Fempty.after.png
+variance/cart%2Fempty.diff.png
+```
+
+Upload `test-results/` as an artifact of the job, also when the tests fail, so
+that a reviewer can open the three images. A `new` observation writes none of
+them.
+
+With [`varianceFixtures`](../packages/playwright-test/README.md#seeing-the-disagreement)
+in place of `observe`, the images are also attached to the test, so
+Playwright's HTML report shows them.
+
+### Paint the baselines where CI paints
+
+A baseline accepted on a Mac fails in a Linux job even when nobody changed the
+cart, because the two machines draw text differently:
+
+```
+Error: cart/empty: changed — the baseline and this run were painted under different identities
+(engine chromium@156.0.8078.4 → chromium@156.0.8078.80, platform darwin/arm64 → linux/arm64);
+1,999 pixels differ across 3 regions, each changed in shape
+```
+
+When the cart did change, those pixels are counted together with the real
+change, and a reviewer cannot tell them apart. So run the CI job in a pinned
+container image, and accept baselines only from inside the same image. Use the
+Playwright image whose version matches your installed `@playwright/test`.
+
+After you do this, a plain `npx playwright test` on the Mac reports `changed`
+for the same reason. Run the comparison in the container there too.
+
+### Accept the change on the branch
+
+Check out the pull request's branch and run the update in the container that the
+CI job uses. The second volume keeps the container's Linux packages apart from
+the `node_modules` on your machine:
+
+```bash
+docker run --rm --ipc=host -v "$PWD:/work" -v linux-modules:/work/node_modules -w /work \
+  mcr.microsoft.com/playwright:v1.64.1-noble \
+  sh -c "npm ci && npx playwright test cart.spec.ts --update-snapshots=changed"
+```
+
+`git status` lists the two files of the baseline as modified. Open the `.webp`,
+and check that `platform` in the `.json` is the one CI has. Then commit both
+files and push. The new image is in the pull request's diff beside the code that
+changed it, so approving the pull request approves the image, and the next run
+of the check returns `unchanged`.
+
+If your routes or Storybook stories are compared by `variance run`, a reviewer
+can accept from the comment instead. [Who accepts a
+change](placement.md#who-accepts-a-change) compares the arrangements.
 
 ## Go deeper
 
