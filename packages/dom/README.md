@@ -219,7 +219,10 @@ together, and `frameworks()` joins several: the first adapter that answers for a
 node names it. A page no adapter recognises is still read in full, without
 component names. `reactAdapter` in
 [`@variance-authority/react`](https://variance-authority.dev/reference/packages/react)
-is the adapter for React.
+is the adapter for React, and `angularAdapter` in
+[`@variance-authority/angular`](https://variance-authority.dev/reference/packages/angular)
+is Angular's. Where two of them are on one page, both are asked again at one
+moment before the page counts as finished.
 
 When you call `collect` yourself, pass the readers alone.
 

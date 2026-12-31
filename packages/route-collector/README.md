@@ -51,7 +51,15 @@ nodes.
 | 17 | Read by the same path — same expando, same work tags — and not exercised |
 | 16 | Read through the older `__reactInternalInstance$` expando, and not exercised |
 
-On a page React never rendered, the Suspense wait below reports the root as
+Angular 20, 21 and 22 are read too, with nothing to set: a changed region names
+the component and the file its class is declared in. That needs a build that
+keeps component names, which a development build does and a production build does
+not. A page from a production build is collected in full with an
+`angular-names-absent` warning; [which builds name their
+components](../angular/README.md#which-builds-name-their-components) gives the
+one setting that changes it.
+
+On a page neither rendered, the Suspense wait below reports the root as
 unobserved and collection continues; set `wiring: false` to drop the React
 reading entirely.
 
@@ -392,6 +400,12 @@ markup for a selector to attach to, and an arrived network response is not the
 same event as a committed render. A route still showing a fallback when
 `suspenseTimeoutMs` runs out is reported as not collected, naming the open
 boundaries and the components that wrote them.
+
+An Angular page is held the same way, on its `@defer` blocks: one that loads by
+itself is waited for within `suspenseTimeoutMs`, and refused by name when it has
+not finished. A block that waits for the visitor holds nothing. A production
+build does not say which blocks are loading, so give such a route a `ready`
+selector.
 
 When the fallback is the state you want to review, say so:
 

@@ -18,7 +18,9 @@ stable id you choose such as `story:checkout--empty`. Everything on this page
 reads the React tree inside one subject.
 
 This path is **React-only** and needs a live client tree mounted by `react-dom`.
-For Vue, Svelte, static HTML or server-rendered markup that was never hydrated,
+An Angular page [read by URL](../packages/route-collector/README.md) has its
+components named by [`@variance-authority/angular`](../packages/angular/README.md),
+and none of the evidence below. For Vue, Svelte, static HTML or server-rendered markup that was never hydrated,
 use the document and raster evidence instead; there is no React tree to inspect.
 
 ```bash

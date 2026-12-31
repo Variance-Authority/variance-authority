@@ -1,4 +1,4 @@
-import { arrivalRefusal, type Diagnostic } from '@variance-authority/core/format';
+import { arrivalRefusal, DEFAULT_ARRIVAL_TIMEOUT_MS, type Diagnostic } from '@variance-authority/core/format';
 import type { CollectOptions } from './collect.js';
 
 /** What a framework says about its nodes, in the shape `collect` takes. */
@@ -94,7 +94,7 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
     },
 
     settled: async (root, { loading = false, ...request }) => {
-      const heard = onPage(await Promise.all(adapters.map((adapter) => adapter.settled(root, request))));
+      const heard = await settledTogether(adapters, root, request);
       const { present, pending, refusal: reason } = heard.find((settling) => settling.pending) ?? heard[0];
       const refusal = arrivalRefusal(pending, loading, reason);
       return { present, ...(refusal === undefined ? {} : { refusal }) };
@@ -117,6 +117,33 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
       };
     },
   };
+}
+
+/**
+ * What each framework on the page found, all of it read at one moment.
+ *
+ * Each is waited for by itself, so one that finished early can be loading again
+ * by the time the last one finishes. All of them are therefore asked once more
+ * without a wait, and waited for again while the limit allows. A page with one
+ * framework is asked once.
+ */
+async function settledTogether(
+  adapters: readonly FrameworkAdapter[],
+  root: Element,
+  request: SettleRequest,
+): Promise<readonly [Settling, ...Settling[]]> {
+  const ends = performance.now() + (request.timeoutMs ?? DEFAULT_ARRIVAL_TIMEOUT_MS);
+  const ask = async (timed: SettleRequest) =>
+    onPage(await Promise.all(adapters.map((adapter) => adapter.settled(root, timed))));
+
+  let heard = await ask(request);
+  while (heard.length > 1 && !heard.some(({ pending }) => pending)) {
+    heard = await ask({ ...request, timeoutMs: 0 });
+    const left = ends - performance.now();
+    if (left <= 0 || !heard.some(({ pending }) => pending)) break;
+    heard = await ask({ ...request, timeoutMs: left });
+  }
+  return heard;
 }
 
 /** Those whose framework is on the page, or the first when none is, so that an unrecognised page is reported once. */

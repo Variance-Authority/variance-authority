@@ -1,4 +1,5 @@
 import { AGENT_GLOBAL, type CaptureRequest } from '@variance-authority/playwright/agent';
+import { angularAdapter } from '@variance-authority/angular';
 import { frameworks } from '@variance-authority/dom';
 import { reactAdapter, tapCommits, type CommitTap } from '@variance-authority/react';
 import { AGENT_VERSION, acquire, declared, type Acquired, type AcquireRequest, type Rootless } from './page-agent.js';
@@ -44,7 +45,7 @@ const scope = globalThis as unknown as Record<string, unknown>;
 const tap = (scope[TAP_GLOBAL] ??= tapCommits({ keep: 64 })) as CommitTap;
 
 /** The frameworks this agent reads. Another one is another argument. */
-const framework = frameworks(reactAdapter({ tap, declared }));
+const framework = frameworks(reactAdapter({ tap, declared }), angularAdapter());
 
 async function acquireFor(request: CaptureRequest): Promise<string> {
   return await acquire(framework, {

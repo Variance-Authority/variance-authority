@@ -89,6 +89,56 @@ describe('a page read with several frameworks', () => {
   });
 });
 
+/** A framework that is loading over the given stretches, in milliseconds from now, and counts how often it is asked. */
+function loadingOver(name: string, ...stretches: readonly (readonly [from: number, to: number])[]) {
+  const started = performance.now();
+  const pending = () => {
+    const at = performance.now() - started;
+    return stretches.some(([from, to]) => at >= from && at < to);
+  };
+  const asked: (number | undefined)[] = [];
+  const adapter: FrameworkAdapter = {
+    ...framework(name, { present: true }),
+    settled: async (_root, { timeoutMs = 5000 }) => {
+      asked.push(timeoutMs);
+      const since = performance.now();
+      while (pending() && performance.now() - since < timeoutMs) await new Promise((next) => setTimeout(next, 5));
+      const loads = pending();
+      return { present: true, pending: loads, refusal: loads ? `${name} loads` : `${name} finished` };
+    },
+  };
+  return { adapter, asked };
+}
+
+describe('a page whose frameworks load in turn', () => {
+  it('is refused when one starts to load again while the other is waited for', async () => {
+    const read = frameworks(loadingOver('a', [40, Infinity]).adapter, loadingOver('b', [0, 80]).adapter);
+
+    expect(await read.settled(document.body, { ...request, timeoutMs: 200 })).toEqual({ present: true, refusal: 'a loads' });
+  });
+
+  it('is recorded when that content arrives within the same limit', async () => {
+    const started = performance.now();
+    const read = frameworks(loadingOver('a', [40, 160]).adapter, loadingOver('b', [0, 80]).adapter);
+
+    expect(await read.settled(document.body, { ...request, timeoutMs: 2000 })).toEqual({ present: true });
+    expect(performance.now() - started).toBeGreaterThanOrEqual(160);
+  });
+
+  it('is recorded as its loading state when that was declared', async () => {
+    const read = frameworks(loadingOver('a').adapter, loadingOver('b', [0, Infinity]).adapter);
+
+    expect(await read.settled(document.body, { ...request, timeoutMs: 0, loading: true })).toEqual({ present: true });
+  });
+
+  it('asks once when one framework renders the page', async () => {
+    const { adapter, asked } = loadingOver('a', [0, 20]);
+    await frameworks(adapter, framework('b', { present: false })).settled(document.body, request);
+
+    expect(asked).toHaveLength(1);
+  });
+});
+
 describe('a page read with one framework', () => {
   it.each([
     { present: true },

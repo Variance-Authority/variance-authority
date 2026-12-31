@@ -172,6 +172,9 @@
       "src/difference/index.ts",
       "src/index.ts"
     ],
+    "packages/angular": [
+      "src/index.ts"
+    ],
     "packages/react": [
       "src/index.ts"
     ],

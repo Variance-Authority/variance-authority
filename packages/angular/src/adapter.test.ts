@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { angularAdapter } from './index.js';
+import type { DeferBlock } from './runtime.js';
+
+/**
+ * Angular's debug functions over views written by hand. The compiled application
+ * in `cases/angular-case` is where the real ones are read; here is what a page
+ * can hold that an application does not produce on demand.
+ */
+
+const request = { subjectId: 'route:home', timeoutMs: 0 };
+
+class Shop {
+  static readonly ɵcmp = { debugInfo: { className: 'Shop', filePath: 'src/shop.ts', lineNumber: 4 } };
+}
+/** As a bundler leaves it: another name on the class, the declared one in the debug record. */
+class _Card {
+  static readonly ɵcmp = { debugInfo: { className: 'Card', filePath: 'src/card.ts', lineNumber: 9 } };
+  constructor(readonly heading: unknown) {}
+}
+class Unrecorded {
+  static readonly ɵcmp = {};
+}
+
+type FakeView = unknown[];
+/** A view: what it hangs from, the component it renders and the component whose template it was written in. */
+function view({ host = null, parent = null, component }: { host?: unknown; parent?: unknown; component?: object }): FakeView {
+  const slots: FakeView = [];
+  slots[0] = host;
+  slots[3] = parent;
+  slots[8] = component;
+  slots[15] = slots;
+  return slots;
+}
+
+const components = new Map<Element, object>();
+let blocks: DeferBlock[] = [];
+
+function rendered(selector: string, lView: FakeView, component?: object): Element {
+  const element = document.querySelector(selector)!;
+  Object.assign(element, { __ngContext__: { lView } });
+  if (component !== undefined) components.set(element, component);
+  return element;
+}
+
+function publish(extra: Record<string, unknown> = {}): void {
+  Object.assign(globalThis, {
+    ng: {
+      getComponent: (element: Element) => components.get(element) ?? null,
+      getOwningComponent: () => null,
+      getDirectiveMetadata: () => ({ inputs: { title: 'heading' } }),
+      isSignal: (value: unknown) => typeof value === 'function',
+      ɵgetControlFlowBlocks: () => blocks,
+      ...extra,
+    },
+  });
+}
+
+beforeEach(() => {
+  components.clear();
+  blocks = [];
+  document.body.innerHTML = '';
+});
+afterEach(() => {
+  delete (globalThis as { ng?: unknown }).ng;
+});
+
+/** A shop holding one card, rendered in a page with a paragraph Angular did not write. */
+function shop(heading: unknown = 'Lamp') {
+  document.body.innerHTML =
+    '<app-shop ng-version="22.0.0"><app-card><b><i></i></b></app-card></app-shop><p></p><div id="overlays"></div>';
+  const page = new Shop();
+  const card = new _Card(heading);
+  const root = view({});
+  const pageView = view({ host: document.querySelector('app-shop'), parent: root, component: page });
+  const cardView = view({ host: document.querySelector('app-card'), parent: pageView, component: card });
+  rendered('app-shop', root, page);
+  rendered('app-card', pageView, card);
+  rendered('b', cardView);
+  publish();
+  return { pageView, cardView };
+}
+
+const provenance = (selector: string) => angularAdapter().readers().provenanceOf?.(document.querySelector(selector)!);
+
+describe('the component that wrote a node', () => {
+  it('is named as it was declared, with its file and the components around it', () => {
+    shop();
+
+    expect(provenance('b')).toMatchObject({
+      createdBy: 'Card',
+      source: { file: 'src/card.ts', line: 9, column: 0 },
+      owners: [{ name: 'Card', createdBy: 'Shop' }, { name: 'Shop' }],
+    });
+  });
+
+  it('is absent for a node no template wrote, which still names what encloses it', () => {
+    shop();
+
+    expect(provenance('i')).not.toHaveProperty('createdBy');
+    expect(provenance('i')?.owners.map(({ name }) => name)).toEqual(['Card', 'Shop']);
+  });
+
+  it('is absent, with no provenance at all, outside the application', () => {
+    shop();
+
+    expect(provenance('p')).toBeUndefined();
+  });
+
+  it('is named by its class, with no source, when the compiler recorded nothing', () => {
+    document.body.innerHTML = '<app-bare></app-bare>';
+    rendered('app-bare', view({}), new Unrecorded());
+    publish();
+
+    expect(provenance('app-bare')).toEqual({ owners: [expect.objectContaining({ name: 'Unrecorded' })] });
+  });
+});
+
+describe('the digest of a component’s inputs', () => {
+  const digest = (heading: unknown) => {
+    shop(heading);
+    return provenance('b')?.owners[0]?.propsDigest;
+  };
+
+  it('follows the value, read through a signal', () => {
+    expect(digest(() => 'Lamp')).toBe(digest('Lamp'));
+    expect(digest('Lamp')).not.toBe(digest('Chair'));
+  });
+
+  it('leaves out an input that throws, and does not read into a template', () => {
+    const template = (id: number) => ({ _declarationLView: [id] });
+
+    expect(digest(() => { throw new Error('NG0950'); })).toBeDefined();
+    expect(digest(template(1))).toBe(digest(template(2)));
+    expect(digest([template(1)])).toBe(digest([template(2)]));
+  });
+});
+
+describe('an overlay', () => {
+  it('is found through a container on the opening component’s own host', () => {
+    const { cardView } = shop();
+    document.querySelector('#overlays')!.innerHTML = '<u><s></s></u>';
+    const container = [cardView];
+    const opened = view({ parent: container });
+    rendered('u', opened);
+    rendered('s', opened);
+    const { portalsOf } = angularAdapter().readers();
+
+    expect(portalsOf(document.querySelector('app-shop')!)).toEqual([document.querySelector('u')]);
+    expect(portalsOf(document.querySelector('b')!)).toEqual([]);
+  });
+});
+
+describe('a @defer block', () => {
+  it.each<[boolean, DeferBlock]>([
+    [true, { state: 'loading', triggers: ['on interaction'] }],
+    [true, { state: 'placeholder', triggers: ['on idle'] }],
+    [true, { state: 'initial', triggers: ['on hover', 'on timer(500ms)'] }],
+    [false, { state: 'placeholder', triggers: ['on viewport'] }],
+    [false, { state: 'placeholder', triggers: ['when open'] }],
+    [false, { state: 'loading', incrementalHydrationState: 'dehydrated' }],
+    [false, { state: 'complete', triggers: ['on idle'] }],
+    [false, { state: 'error', triggers: ['on idle'] }],
+    [false, {}],
+  ])('is loading: %s, for %o', async (loading, block) => {
+    shop();
+    blocks = [block];
+
+    expect((await angularAdapter().settled(document.body, request)).pending).toBe(loading);
+  });
+
+  it('is named with its trigger, its state and the component whose template holds it', async () => {
+    shop();
+    blocks = [{ state: 'loading', triggers: ['on idle'], rootNodes: [document.querySelector('b')!] }];
+
+    expect((await angularAdapter().settled(document.body, request)).refusal).toContain(
+      '@defer (on idle) written by Card, in its loading state',
+    );
+  });
+
+  it('is read through the function Angular 20 and 21 publish', async () => {
+    shop();
+    publish({ ɵgetControlFlowBlocks: undefined, ɵgetDeferBlocks: () => [{ state: 'loading' }] });
+
+    expect((await angularAdapter().settled(document.body, request)).pending).toBe(true);
+  });
+});
+
+describe('a page', () => {
+  const both = async () => {
+    const adapter = angularAdapter();
+    const mounted = await adapter.mounted(document.body, request);
+    return { mounted, present: [mounted.present, (await adapter.settled(document.body, request)).present] };
+  };
+
+  it('without Angular is not present, and nothing is said of it', async () => {
+    document.body.innerHTML = '<main></main>';
+
+    expect(await both()).toEqual({ mounted: { present: false, diagnostics: [] }, present: [false, false] });
+  });
+
+  it('of a production build is present, and says which setting names its components', async () => {
+    document.body.innerHTML = '<app-shop ng-version="22.0.0"></app-shop>';
+    Object.assign(document.querySelector('app-shop')!, { __ngContext__: 1 });
+    const { mounted, present } = await both();
+
+    expect(present).toEqual([true, true]);
+    expect(mounted.diagnostics).toEqual([
+      expect.objectContaining({ code: 'angular-names-absent', message: expect.stringContaining('optimization.scripts') }),
+    ]);
+    expect(angularAdapter().readers()).not.toHaveProperty('provenanceOf');
+  });
+
+  it('a server rendered and Angular never started in is present, and says so', async () => {
+    document.body.innerHTML = '<app-shop ng-version="22.0.0"></app-shop>';
+    const { mounted, present } = await both();
+
+    expect(present).toEqual([true, true]);
+    expect(mounted.diagnostics.map(({ code }) => code)).toEqual(['angular-not-started']);
+  });
+
+  it('is waited for while a route is on its way, and only for scripts once it has rendered', async () => {
+    document.body.innerHTML = '<app-shop ng-version="22.0.0"></app-shop>';
+    const asked: string[] = [];
+    const outstanding = async (of: 'any' | 'script') => {
+      asked.push(of);
+      if (asked.length === 1) shop();
+      return asked.length < 3;
+    };
+    await angularAdapter().mounted(document.body, { ...request, outstanding });
+
+    expect(asked).toEqual(['any', 'script', 'script']);
+  });
+});

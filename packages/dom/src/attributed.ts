@@ -20,7 +20,6 @@ import { digestValue, type Provenance, type OwnerFrame } from '@variance-authori
  * |---|---|
  * | Vue | `vite-plugin-vue-inspector` emits `data-v-inspector="file:line:col"` |
  * | Svelte | the compiler knows the component and the file for every element |
- * | Angular | `ng-reflect-*` in dev builds; a schematic can add more |
  * | anything | a Babel/SWC/esbuild plugin, ~50 lines, one JSX visitor |
  *
  * So the honest statement is not "provenance is React-only". It is that a
@@ -29,8 +28,9 @@ import { digestValue, type Provenance, type OwnerFrame } from '@variance-authori
  * reading side — this file — is **25 lines**, measured rather than estimated:
  * `attributeProvenance` walks ancestors and reads two attributes.
  *
- * What has *not* happened: no Vue, Svelte or Angular application has been run
- * through this. The claim it supports is that the interface is not React-shaped,
+ * What has *not* happened: no Vue or Svelte application has been run through
+ * this, and Angular needs none of it: `@variance-authority/angular` reads the
+ * names a development build publishes. The claim it supports is that the interface is not React-shaped,
  * which `attributed.test.ts` demonstrates by driving the whole chain — diff,
  * docket, root versus collateral — from markup with no framework in the process.
  * The claim it does not support is that any particular framework works today.

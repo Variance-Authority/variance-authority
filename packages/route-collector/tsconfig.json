@@ -10,6 +10,7 @@
   "include": ["src/**/*"],
   "exclude": ["src/**/*.test.ts","src/**/*.measure.ts","src/**/*.fixture.ts"],
   "references": [
+    { "path": "../angular" },
     { "path": "../core" },
     { "path": "../dom" },
     { "path": "../playwright" },
