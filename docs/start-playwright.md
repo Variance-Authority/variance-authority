@@ -4,8 +4,8 @@ Keep the navigation, login and waits in your Playwright test. Add a
 [Variance Authority](README.md) observation when the page is ready to
 compare a single locator with its approved baseline. The test then fails when
 the locator's pixels or accessibility tree change, and the failure names what
-changed. On a pull request, you accept the change by
-committing the new baseline.
+changed. On a pull request, you accept the change by committing the new
+baseline.
 
 If you already have such a test and it reports `new` or `changed`, [review and
 update it](#review-accept-and-prove-the-rerun) on your machine, or [on its pull
@@ -271,9 +271,9 @@ docker run --rm --ipc=host -v "$PWD:/work" -v linux-modules:/work/node_modules -
 
 `git status` lists the two files of the baseline as modified. Open the `.webp`,
 and check that `platform` in the `.json` is the one CI has. Then commit both
-files and push. The new image is in the pull request's diff beside the code that
-changed it, so approving the pull request approves the image, and the next run
-of the check returns `unchanged`.
+files and push. They are in the same pull request as the code that changed them,
+so approving the pull request approves the baseline, and the next run of the
+check returns `unchanged`.
 
 If your routes or Storybook stories are compared by `variance run`, a reviewer
 can accept from the comment instead. [Who accepts a
