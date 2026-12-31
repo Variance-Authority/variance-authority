@@ -65,7 +65,7 @@ function more(uses: readonly LoadUse[]): string {
 
 function unreadLines({ setup, unread, unplaced }: LoadUses): readonly string[] {
   return [
-    ...(setup === undefined ? ['what only the setup loaded is not told apart: no source tree was read'] : []),
+    ...(setup === undefined ? ['what only the setup loaded is not told apart: no source tree that holds a setup file was read'] : []),
     ...(unplaced.length === 0 ? [] : [`not in the source tree, so what only they import may stand with the setup: ${listed(unplaced)}`]),
     ...(unread.length === 0 ? [] : [`not read, so what they run as they load is not known: ${listed(unread.map(({ file, why }) => `${file} (${why})`))}`]),
   ];

@@ -187,7 +187,7 @@ describe('the at-load lists', () => {
     const loads = { uses: [use(1)], unread: [], unplaced: [] };
 
     expect(atLoadLines(loads)[0]).toBe('run as a module loads: 1 in 1 file');
-    expect(atLoadLines(loads).at(-1)).toBe('what only the setup loaded is not told apart: no source tree was read');
+    expect(atLoadLines(loads).at(-1)).toBe('what only the setup loaded is not told apart: no source tree that holds a setup file was read');
   });
 
   it('says so when nothing ran', () => {

@@ -130,3 +130,12 @@ fn a_generator_handed_to_a_call_is_answered_under_its_own_region() {
     assert_eq!(found.iter().map(|it| it.name.as_str()).collect::<Vec<_>>(), ["spawn", "go"]);
     assert_ne!(found[0].regions, found[1].regions);
 }
+
+#[test]
+fn what_a_loop_may_end_before_it_reaches_says_it_may_not_have_run() {
+    let source = "import { a, b } from './a.js';\nfor (a.init(); a.test(); a.update()) { break; }\ndo { break; } while (b.test());\nwhile (a.first()) {}\nfor (b[a.left()] of b.right()) {}\nfor (b[a.left()] in b.right()) {}\n";
+    assert_eq!(
+        sites(source).iter().map(|it| it.trim_end_matches(" <./a.js>")).collect::<Vec<_>>(),
+        ["2 call a.init", "2 call a.test", "2 call? a.update", "3 call? b.test", "4 call a.first", "5 call? a.left", "5 call b.right", "6 call? a.left", "6 call b.right"]
+    );
+}

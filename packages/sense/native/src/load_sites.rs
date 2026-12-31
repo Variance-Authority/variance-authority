@@ -54,7 +54,7 @@ pub struct LoadSite {
     /// The specifier the name is imported by, or that made the value it is a member of; none for this module's own.
     pub from: Option<String>,
     /// It stands where the code around it may pass over it and no region tells: an operand, a branch, a default, a
-    /// later `case` test, or a `try` block.
+    /// later `case` test, what a loop runs between its rounds, or a `try` block.
     pub conditional: bool,
 }
 
@@ -338,6 +338,37 @@ impl<'a> Visit<'a> for Loading<'_, 'a> {
             }
             self.visit_statements(&case.consequent);
         }
+    }
+
+    fn visit_for_statement(&mut self, it: &ForStatement<'a>) {
+        if let Some(init) = &it.init {
+            self.visit_for_statement_init(init);
+        }
+        if let Some(test) = &it.test {
+            self.visit_expression(test);
+        }
+        // The loop may end before its first round does.
+        if let Some(update) = &it.update {
+            self.guarded(|this| this.visit_expression(update));
+        }
+        self.visit_statement(&it.body);
+    }
+
+    fn visit_do_while_statement(&mut self, it: &DoWhileStatement<'a>) {
+        self.visit_statement(&it.body);
+        self.guarded(|this| this.visit_expression(&it.test));
+    }
+
+    fn visit_for_of_statement(&mut self, it: &ForOfStatement<'a>) {
+        self.visit_expression(&it.right);
+        self.guarded(|this| this.visit_for_statement_left(&it.left));
+        self.visit_statement(&it.body);
+    }
+
+    fn visit_for_in_statement(&mut self, it: &ForInStatement<'a>) {
+        self.visit_expression(&it.right);
+        self.guarded(|this| this.visit_for_statement_left(&it.left));
+        self.visit_statement(&it.body);
     }
 
     fn visit_try_statement(&mut self, it: &TryStatement<'a>) {

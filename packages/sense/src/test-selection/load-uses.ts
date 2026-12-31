@@ -80,12 +80,13 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
         unread.set(file, sites.unread);
         continue;
       }
-      // Two suites may have run two texts of a file, so a use is joined by its region and its place in it, never by its line.
+      // Two suites may have run two texts of a file, so a use is joined by its region, the module it came
+      // from and its place among those, never by its line.
       const nth = new Map<string, number>();
       const regions = loaders.get(file)!;
       for (const site of sites) {
         if (site.from !== undefined && isBuiltin(site.from)) continue;
-        const named = [file, site.regions[0], site.kind, site.name].join('\0');
+        const named = [file, site.regions[0], site.kind, site.name, site.from ?? ''].join('\0');
         const key = addressKey(named, nth);
         // A record of functions alone holds no branch: the function or the module around one is asked instead.
         const held = site.regions.findIndex((region) => regions.has(region));
@@ -110,7 +111,9 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
     .sort((left, right) => right.testFiles - left.testFiles || codeUnitOrder(left.file, right.file) || left.line - right.line);
   const notRead = [...unread].map(([file, why]) => ({ file, why })).sort((left, right) => codeUnitOrder(left.file, right.file));
   if (ask.reaches === undefined) return { uses, unread: notRead, unplaced: [] };
-  const { setup, unplaced } = setupModules([...new Set(uses.map((use) => use.file))], [...testFiles].sort(codeUnitOrder), ask.harness, ask.reaches);
+  const told = setupModules([...new Set(uses.map((use) => use.file))], [...testFiles].sort(codeUnitOrder), ask.harness, ask.reaches);
+  if (told === undefined) return { uses, unread: notRead, unplaced: [] };
+  const { setup, unplaced } = told;
   return {
     uses: uses.filter((use) => !setup.has(use.file)),
     setup: uses.filter((use) => setup.has(use.file)),
@@ -127,15 +130,20 @@ function loadersOf(coverage: TestCoverageView) {
   };
 }
 
-/** The files of `modules` the harness reaches and no test file does, and the test files no walk could start from. */
+/**
+ * The files of `modules` the harness reaches and no test file does, and the test files no walk could start from.
+ * Undefined: the tree holds no file of the harness, so what it loaded is not known.
+ */
 function setupModules(
   modules: string[],
   testFiles: string[],
   harness: readonly string[],
   reaches: NonNullable<LoadAsk['reaches']>,
-): { readonly setup: ReadonlySet<string>; readonly unplaced: readonly string[] } {
+): { readonly setup: ReadonlySet<string>; readonly unplaced: readonly string[] } | undefined {
+  if (harness.length === 0) return { setup: new Set(), unplaced: [] };
   const installed = reaches([...harness], modules);
-  const under = modules.filter((_, at) => installed?.[at] === true);
+  if (installed === null) return undefined;
+  const under = modules.filter((_, at) => installed[at] === true);
   if (under.length === 0) return { setup: new Set(), unplaced: [] };
   const imported = reaches(testFiles, [...under, ...testFiles]);
   return {
