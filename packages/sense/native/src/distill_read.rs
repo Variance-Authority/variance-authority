@@ -84,9 +84,9 @@ pub(crate) struct Record {
     pub tests: Vec<u32>,
     held: HashSet<u32>,
     incomplete: HashSet<u32>,
-    /// Per test file, the other files its run rests on, less the runner's config, which loads nothing beside it:
-    /// its setup files, and what it says it reads.
-    beside: HashMap<u32, Vec<u32>>,
+    /// Per test file, the other files its run rests on: the runner's configs apart from the rest, which is its
+    /// setup files, what it says it reads, and what a config imports.
+    beside: HashMap<u32, (Vec<u32>, Vec<u32>)>,
     pub rows: Vec<Row>,
     loaders: Vec<u32>,
     /// The last row for each file, which is the one a file's lookup answers.
@@ -106,7 +106,7 @@ impl Record {
         let text = whole.text()?;
         let mut tests = Vec::with_capacity(coverage.tests());
         let mut incomplete = HashSet::new();
-        let mut beside: HashMap<u32, Vec<u32>> = HashMap::new();
+        let mut beside: HashMap<u32, (Vec<u32>, Vec<u32>)> = HashMap::new();
         for test in 0..coverage.tests() {
             let file = paths.intern(coverage.test_file(test)?);
             tests.push(file);
@@ -116,8 +116,9 @@ impl Record {
             for name in &whole.precondition_name[whole.preconditions(test)] {
                 let said = text.at(*name);
                 let name = paths.intern(said);
-                if name != file && !loader_config(said) {
-                    beside.entry(file).or_default().push(name);
+                if name != file {
+                    let (configs, others) = beside.entry(file).or_default();
+                    if loader_config(said) { configs } else { others }.push(name);
                 }
             }
         }
@@ -185,9 +186,9 @@ impl Record {
         self.incomplete.contains(&file)
     }
 
-    /// The files the runner loads next to `file`: what they import ran whatever `file` imports.
-    pub fn beside(&self, file: u32) -> &[u32] {
-        self.beside.get(&file).map_or(&[], Vec::as_slice)
+    /// The runner's configs, and the other files `file`'s run rests on.
+    pub fn beside(&self, file: u32) -> (&[u32], &[u32]) {
+        self.beside.get(&file).map_or((&[], &[]), |(configs, others)| (configs, others))
     }
 
     pub fn row(&self, row: u32) -> &Row {

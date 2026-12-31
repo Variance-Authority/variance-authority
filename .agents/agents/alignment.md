@@ -42,8 +42,7 @@ next, so the design can be read apart from what the diff made of it:
    is not on the list above. List each
    set of kinds the diff spells, as a constant, an option or the arms of a match,
    and each column of a record it decodes, and ask who else sorts those kinds the
-   same way or decodes that column, in the other language too. A second one stays
-   a finding when a comment or the PR body admits it. List each
+   same way or decodes that column, in the other language too. List each
    message the diff words as well, and ask which other front end prints it, the
    native binary or the TypeScript command: words both of them build from one
    record are a second implementation, and the side that knows the fact returns

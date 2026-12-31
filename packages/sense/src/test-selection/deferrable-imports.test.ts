@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { relationsOf } from '@variance-authority/core/relate';
-import { sourceTreeFrom, type Edge } from '../test-support/source-tree-from.js';
+import { updateSourceIndex } from '../published.js';
+import { sourceTreeOf, type SourceTree } from '../source-tree.js';
 import { withCaseSections } from './case-record.js';
 import { deferrableImports, type DeferrableAsk } from './deferrable-imports.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
@@ -89,14 +91,14 @@ const CONTEXT: typeof LOADED = { 'src/context.tsx': [6, [A]], 'src/theme.tsx': [
 const LISTS: typeof LOADED = { 'src/lists.tsx': [9, [A]], 'src/table.tsx': [70, [A]], 'src/grid.tsx': [60, [A]], 'src/row.tsx': [50, [A]] };
 
 /** A record in which one case of every test file entered every module it loaded, and `prepared` ones ran the setup file first. */
-function recordOf(modules: typeof LOADED, only: readonly string[] = [A, B], prepared = only): Uint8Array {
+function recordOf(modules: typeof LOADED, only: readonly string[] = [A, B], prepared = only, beside: readonly string[] = [SETUP]): Uint8Array {
   const block = (file: string) => ({ name: 'run', path: 'run', source: true, startLine: 1, endLine: 1, digest: `${file}#run` });
   const by = (tests: readonly string[]) => tests.filter((test) => only.includes(test));
   const rows = Object.entries(modules);
   return withCaseSections(encodeTestCoverage({
     version: 3,
     instrumentation: 'fixture-instrumentation',
-    tests: only.map((file) => ({ file, complete: true, preconditions: prepared.includes(file) ? [{ name: SETUP, digest: 'setup' }] : [] })),
+    tests: only.map((file) => ({ file, complete: true, preconditions: prepared.includes(file) ? beside.map((name) => ({ name, digest: name })) : [] })),
     modules: rows.map(([file, [lines, tests]]) => ({
       file, sourceDigest: file, instrumented: true,
       blocks: [
@@ -115,28 +117,50 @@ function recordOf(modules: typeof LOADED, only: readonly string[] = [A, B], prep
 }
 
 /** The imports, as the tree that sizes them and the relations that name them. */
-function graphOf(given: typeof EDGES, lazy: typeof EDGES = {}): Pick<DeferrableAsk, 'tree' | 'relations'> {
-  const under = (from: typeof EDGES, kind: Edge[2]) =>
-    Object.entries(from).flatMap(([file, targets]) => targets.map((to): Edge => [file, to, kind]));
+async function graphOf(given: typeof EDGES, lazy: typeof EDGES = {}): Promise<Pick<DeferrableAsk, 'tree' | 'relations'>> {
+  const under = (from: typeof EDGES, kind: 'imports' | 'dynamic') =>
+    Object.entries(from).flatMap(([file, targets]) => targets.map((to) => [file, to, kind] as const));
   const edges = [...under(given, 'imports'), ...under(lazy, 'dynamic')];
   const file = (name: string) => ({ kind: 'file', name }) as const;
-  return { tree: sourceTreeFrom(edges), relations: relationsOf({ relations: edges.map(([from, to, kind]) => ({ from: file(from), to: file(to), kind })) }) };
+  return { tree: await treeOf(edges), relations: relationsOf({ relations: edges.map(([from, to, kind]) => ({ from: file(from), to: file(to), kind })) }) };
+}
+
+/** The tree of a checkout whose files hold these imports and nothing else. */
+async function treeOf(edges: readonly (readonly [from: string, to: string, kind: 'imports' | 'dynamic'])[]): Promise<SourceTree> {
+  const checkout = await mkdtemp(join(drawn, 'checkout-'));
+  const text = new Map(edges.flatMap(([from, to]) => [[from, ''], [to, '']] as const));
+  for (const [from, to, kind] of edges) {
+    const said = `'./${posix.relative(posix.dirname(from), to)}'`;
+    text.set(from, `${text.get(from)}${kind === 'dynamic' ? `import(${said})` : `import ${said}`};\n`);
+  }
+  for (const [file, imports] of text) {
+    await mkdir(dirname(join(checkout, file)), { recursive: true });
+    await writeFile(join(checkout, file), imports);
+  }
+  for (const args of [['init', '--quiet'], ['add', '.']]) execFileSync('git', args, { cwd: checkout });
+  const index = join(checkout, 'source-index.bin');
+  await updateSourceIndex(checkout, { index });
+  return (await sourceTreeOf(checkout, index))!;
 }
 
 let root: string;
+let drawn: string;
+let graph: Awaited<ReturnType<typeof graphOf>>;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'variance-deferrable-'));
+  drawn = await mkdtemp(join(tmpdir(), 'variance-deferrable-tree-'));
+  graph = await graphOf(EDGES);
   for (const [file, text] of [...[...Object.keys(LOADED), ...Object.keys(CONTEXT), ...Object.keys(LISTS)].map((file) => [file, 'export const one = 1;\n'] as const), ...Object.entries(TEXT)]) {
     await mkdir(dirname(join(root, file)), { recursive: true });
     await writeFile(join(root, file), text);
   }
 });
 
-afterAll(() => rm(root, { recursive: true, force: true }));
+afterAll(() => Promise.all([root, drawn].map((path) => rm(path, { recursive: true, force: true }))));
 
 const ask = (given: Partial<DeferrableAsk> = {}) =>
-  deferrableImports(root, { records: [recordOf(LOADED)], ...graphOf(EDGES), limit: 20, ...given });
+  deferrableImports(root, { records: [recordOf(LOADED)], ...graph, limit: 20, ...given });
 
 describe('deferrableImports', () => {
   it('names an import only the top level uses, the most code first, though a case entered what it imports', () => {
@@ -165,8 +189,8 @@ describe('deferrableImports', () => {
     for (const name of ['dialog', 'both', 'effect', 'passed']) expect(named).not.toContain(`src/${name}.tsx`);
   });
 
-  it('leaves out an import the top level uses when the file also re-exports it, or imports it for its effect', () => {
-    const graph = graphOf({ [A]: ['src/lists.tsx'], 'src/lists.tsx': ['src/table.tsx', 'src/grid.tsx', 'src/row.tsx'] });
+  it('leaves out an import the top level uses when the file also re-exports it, or imports it for its effect', async () => {
+    const graph = await graphOf({ [A]: ['src/lists.tsx'], 'src/lists.tsx': ['src/table.tsx', 'src/grid.tsx', 'src/row.tsx'] });
 
     expect(ask({ records: [recordOf(LISTS, [A])], ...graph }).imports.map(({ imported }) => imported)).toEqual(['src/row.tsx']);
   });
@@ -177,8 +201,8 @@ describe('deferrableImports', () => {
     expect(chart).toMatchObject({ imported: 'src/chart.tsx', lines: 550, modules: 3, testFiles: 2 });
   });
 
-  it('names a top-level `new`, and an import whose name a parameter of some function hides', () => {
-    const graph = graphOf({ [A]: ['src/context.tsx'], 'src/context.tsx': ['src/theme.tsx', 'src/registry.tsx'] });
+  it('names a top-level `new`, and an import whose name a parameter of some function hides', async () => {
+    const graph = await graphOf({ [A]: ['src/context.tsx'], 'src/context.tsx': ['src/theme.tsx', 'src/registry.tsx'] });
 
     expect(ask({ records: [recordOf(CONTEXT, [A])], ...graph }).imports.map(({ imported, uses }) => [imported, uses])).toEqual([
       ['src/theme.tsx', [{ name: 'theme', line: 4 }]],
@@ -186,26 +210,34 @@ describe('deferrableImports', () => {
     ]);
   });
 
-  it('leaves what a setup file loads out of the test files that run it alone', () => {
-    const graph = graphOf({ ...EDGES, [SETUP]: ['src/chart.tsx'] });
+  it('leaves what a setup file loads out of the test files that run it alone', async () => {
+    const graph = await graphOf({ ...EDGES, [SETUP]: ['src/chart.tsx'] });
     const chart = (prepared: string[]) => ask({ records: [recordOf(LOADED, [A, B], prepared)], ...graph }).imports.find(({ imported }) => imported === 'src/chart.tsx');
 
     expect(chart([B])).toMatchObject({ testFiles: 1 });
     expect(chart([A, B])).toBeUndefined();
   });
 
-  it('names nothing an `import()` already defers, nor what a test file imports itself', () => {
+  it('takes neither the config of the runner nor what it imports for a setup file', async () => {
+    const [config, helper] = ['vitest.config.ts', 'build/alias.ts'];
+    const graph = await graphOf({ ...EDGES, [config]: [helper], [helper]: ['src/chart.tsx'] });
+    const { imports } = ask({ records: [recordOf(LOADED, [A, B], [A, B], [SETUP, config, helper])], ...graph });
+
+    expect(imports[0]).toMatchObject({ imported: 'src/chart.tsx', lines: 550, testFiles: 2 });
+  });
+
+  it('names nothing an `import()` already defers, nor what a test file imports itself', async () => {
     const { 'src/routes.tsx': all, ...rest } = EDGES;
-    const lazy = ask(graphOf({ ...rest, 'src/routes.tsx': all!.filter((file) => file !== 'src/chart.tsx') }, { 'src/routes.tsx': ['src/chart.tsx'] }));
-    const direct = ask(graphOf({ ...EDGES, [A]: ['src/routes.tsx', 'src/chart.tsx'], [B]: ['src/routes.tsx', 'src/chart.tsx'] }));
+    const lazy = ask(await graphOf({ ...rest, 'src/routes.tsx': all!.filter((file) => file !== 'src/chart.tsx') }, { 'src/routes.tsx': ['src/chart.tsx'] }));
+    const direct = ask(await graphOf({ ...EDGES, [A]: ['src/routes.tsx', 'src/chart.tsx'], [B]: ['src/routes.tsx', 'src/chart.tsx'] }));
 
     for (const { imports } of [lazy, direct]) expect(imports.map(({ imported }) => imported)).toEqual(['src/editor.tsx', 'src/icon.tsx']);
   });
 
-  it('names only the files in scope, and an importer it could not read', () => {
+  it('names only the files in scope, and an importer it could not read', async () => {
     expect(ask({ scope: new Set(['src/chart.tsx']) }).imports).toEqual([]);
 
-    const gone = ask(graphOf({ [A]: ['src/gone.tsx'], 'src/gone.tsx': ['src/chart.tsx'] }));
+    const gone = ask(await graphOf({ [A]: ['src/gone.tsx'], 'src/gone.tsx': ['src/chart.tsx'] }));
     expect(gone).toEqual({ imports: [], more: false, unread: [{ file: 'src/gone.tsx', why: expect.any(String) }] });
   });
 });

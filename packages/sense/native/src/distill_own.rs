@@ -134,6 +134,8 @@ pub(crate) struct Scratch {
     tick: u32,
     seen: Vec<u32>,
     pub(crate) nodes: Vec<u32>,
+    /// The files the runner loads beside the root: what they import ran whatever the root imports.
+    pub(crate) setups: Vec<u32>,
     spans: Vec<(u32, u32)>,
     successors: Vec<u32>,
     pub(crate) order: Vec<u32>,
@@ -177,6 +179,7 @@ impl Scratch {
             tick: 0,
             seen: vec![0; paths],
             nodes: Vec::new(),
+            setups: Vec::new(),
             spans: Vec::new(),
             successors: Vec::new(),
             order: Vec::new(),
@@ -197,19 +200,44 @@ impl Scratch {
         (self.stamp[file as usize] == self.epoch).then(|| self.local[file as usize])
     }
 
+    fn unsee(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+        if self.tick == 0 {
+            self.seen.fill(0);
+            self.tick = 1;
+        }
+    }
+
+    /// The record lists what a config imports beside the setup files. The runner reads the config before any
+    /// test file runs, so what the config imports is loaded beside none.
+    fn set_up(&mut self, record: &Record, graph: &FileGraph, root: u32) {
+        self.setups.clear();
+        let (configs, others) = record.beside(root);
+        if others.is_empty() {
+            return;
+        }
+        self.unsee();
+        let mut reached = configs.to_vec();
+        while let Some(file) = reached.pop() {
+            for next in graph.imports(file) {
+                if self.seen[*next as usize] != self.tick {
+                    self.seen[*next as usize] = self.tick;
+                    reached.push(*next);
+                }
+            }
+        }
+        self.setups.extend(others.iter().filter(|file| self.seen[**file as usize] != self.tick));
+    }
+
     fn discover(&mut self, file: u32, record: &Record, graph: &FileGraph, root: u32) -> u32 {
         let local = self.nodes.len() as u32;
         self.stamp[file as usize] = self.epoch;
         self.local[file as usize] = local;
         self.nodes.push(file);
         // An import and a re-export of one module are one way in.
-        self.tick = self.tick.wrapping_add(1);
-        if self.tick == 0 {
-            self.seen.fill(0);
-            self.tick = 1;
-        }
+        self.unsee();
         let start = self.successors.len() as u32;
-        let beside = if file == root { record.beside(root) } else { &[] };
+        let beside: &[u32] = if file == root { &self.setups } else { &[] };
         for next in graph.imports(file).iter().chain(graph.lazily(file)).chain(beside) {
             if self.seen[*next as usize] == self.tick {
                 continue;
@@ -242,6 +270,7 @@ impl Scratch {
 /// predecessors and its dominator, the root first.
 pub(crate) fn walk(record: &Record, graph: &FileGraph, root: u32, s: &mut Scratch) {
     s.reset();
+    s.set_up(record, graph, root);
     // Postorder by an explicit stack: an import chain is deeper than a call stack likes.
     s.discover(root, record, graph, root);
     s.stack.push((0, 0));
@@ -344,7 +373,7 @@ pub(crate) fn causes_of(
         if parent != 0 && s.owner[parent] != NONE {
             s.owner[node] = s.owner[parent];
             s.importer[node] = s.importer[parent];
-        } else if let Some(way) = qualifies(s, node, record, graph) {
+        } else if let Some(way) = qualifies(s, node, record, graph).filter(|way| *way != 0 || imported_by(graph, root, s.nodes[node])) {
             s.owner[node] = node as u32;
             s.importer[node] = way;
         }
@@ -359,6 +388,10 @@ pub(crate) fn causes_of(
             let Some(local) = s.local_of(*module).filter(|local| *local != 0) else { return (Cause::Unseen, None) };
             let local = local as usize;
             if s.owner[local] == NONE {
+                // Only the runner loads it: there is no import to name.
+                if way_in(s, local) == Some(0) && !imported_by(graph, root, *module) {
+                    return (Cause::Unseen, None);
+                }
                 return (Cause::Shared { parts: s.nodes[s.dominators.idom(local) as usize] }, None);
             }
             let (importer, imported) = (s.nodes[s.importer[local] as usize], s.nodes[s.owner[local] as usize]);
@@ -440,6 +473,10 @@ fn qualifies(s: &Scratch, node: usize, record: &Record, graph: &FileGraph) -> Op
         return None;
     }
     way_in(s, node)
+}
+
+fn imported_by(graph: &FileGraph, importer: u32, file: u32) -> bool {
+    graph.imports(importer).contains(&file) || graph.lazily(importer).contains(&file)
 }
 
 /// The one file `node` is imported by, when no other is.

@@ -60,6 +60,22 @@ describe('readDistillRecords', () => {
     expect(cause([{ name: 'vitest.config.mts', digest: 'config' }])).toEqual([1, 'src/used.ts']);
   });
 
+  it('names no import for a setup file nothing imports, and names the setup file\'s own import for what that brings', () => {
+    const setup = 'src/unused.ts';
+    const edge = (from: string, to: string): Relation => ({ from: { kind: 'file', name: from }, to: { kind: 'file', name: to }, kind: 'imports' });
+    const cause = (preconditions: readonly string[], relations: readonly Relation[]) => {
+      const tests = [{ file: FILE, complete: true, preconditions: preconditions.map((name) => ({ name, digest: name })) }];
+      const record = withCaseSections(encodeTestCoverage({ ...COVERAGE, tests }), { index: encodeAsSetExecutionIndex(index(0)) });
+      const { names, kind, importer } = readDistillRecords([record]).file(FILE, relationsOf({ relations: [...relations] }));
+      return kind[0] === 1 ? names[importer[0]!] : kind[0];
+    };
+
+    // The module the record holds is the setup file itself: the test file does not import it.
+    expect(cause([setup], [])).toBe(3);
+    expect(cause([setup], [edge(FILE, setup)])).toBe(FILE);
+    expect(cause(['test/setup.ts'], [edge('test/setup.ts', setup)])).toBe('test/setup.ts');
+  });
+
   it('distills a row-spelled record the same as its set-spelled conversion, reading no depth', () => {
     const recorded = (spelled: Uint8Array) => readDistillRecords([withCaseSections(encodeTestCoverage(COVERAGE), { index: spelled })]);
     const [rows, sets] = [recorded(encodeExecutionIndex(index(1))), recorded(encodeAsSetExecutionIndex(index(0)))];

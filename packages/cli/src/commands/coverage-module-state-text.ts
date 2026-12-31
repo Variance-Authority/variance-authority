@@ -7,9 +7,8 @@
  * included: a binding that is not listed is not proved unwritten.
  */
 
-import { firstNames } from '@variance-authority/help/tools';
 import type { ModuleState, StateBinding, StateWrite } from '@variance-authority/sense/coverage-count';
-import { cell, inFiles, moreInJson, notRead, table } from './coverage-summary.js';
+import { cell, grouped, inFiles, moreInJson, notRead, table } from './coverage-summary.js';
 
 /** How many bindings are named; the JSON has every one. */
 const NAMED_BINDINGS = 20;
@@ -51,7 +50,8 @@ function place({ file, line }: StateBinding): string {
 }
 
 function writes({ writes: all }: StateBinding): string {
-  return firstNames(all.map((one) => `${did(one)} ${one.line}`), NAMED_WRITES);
+  const named = all.slice(0, NAMED_WRITES).map((one) => `${did(one)} ${one.line}`).join(', ');
+  return all.length > NAMED_WRITES ? `${named} and ${grouped(all.length - NAMED_WRITES)} more` : named;
 }
 
 function did({ kind, method }: StateWrite): string {

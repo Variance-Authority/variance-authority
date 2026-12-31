@@ -134,7 +134,7 @@ fn owned_by(record: &Record, graph: &FileGraph, root: u32, scratch: &mut Scratch
         }
         let Some(way) = way_in(scratch, node).filter(|way| *way != 0) else { continue };
         let edge = (scratch.nodes[way as usize], scratch.nodes[node]);
-        if graph.imports(edge.0).contains(&edge.1) && !record.beside(root).contains(&edge.0) {
+        if graph.imports(edge.0).contains(&edge.1) && !scratch.setups.contains(&edge.0) {
             into.push((edge, sums[node]));
         }
     }
