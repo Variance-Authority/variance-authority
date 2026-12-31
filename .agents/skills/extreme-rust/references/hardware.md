@@ -24,11 +24,11 @@ Locality is a property of the order of access, so measure the order. Log the seq
 - **Useful density:** bytes the query needed divided by bytes in the lines, pages or blocks it touched. At 8 useful bytes per 64-byte line, seven eighths of the traffic is waste, and a hot/cold split beats any instruction tuning.
 - **Distinct lines and pages:** the floor on cache and TLB fills. Compare with the count for the same records packed together.
 - **Dependent chain:** loads whose address comes from the previous load. Only these pay full latency one after another; independent misses can overlap.
-- **Reuse distance:** distinct bytes touched between two uses of the same record. Above the cache size, the second use misses.
+- **Reuse distance:** distinct lines touched between two uses of the same record, times the line size. Well above the cache size, expect the second use to miss.
 
 Then change the order before changing the instructions:
 
-1. **Lay out by use.** Number records in the order the main traversal visits them, so neighbours in the graph are neighbours in memory. Keep the stable external identity in a side table.
+1. **Lay out by use.** Number records in the order the main traversal visits them, so neighbours in the graph are neighbours in memory. Reordering must keep the stable external identity, for example in a side table.
 2. **Batch and sort the probes.** Collect a frontier or a set of lookups, sort by offset, then read. Random access becomes one forward pass, at the price of a sort and a buffer.
 3. **Block it.** Finish all work on a chunk that fits in the private cache before moving on. Partition large joins and group-bys so that each part fits.
 4. **Keep it on one core.** Let the worker that wrote a chunk process it next, and give each writer its own cache lines.

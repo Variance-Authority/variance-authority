@@ -1,6 +1,6 @@
-# Journeys
+# User journeys
 
-A journey starts when a person or agent acts and ends when they can act on the answer. Measure that interval. A kernel, a stage or a server-side timer is attribution inside it.
+A user journey, or journey here, starts when a person or agent acts and ends when they can act on the answer. Measure that interval. A kernel, a stage or a server-side timer is attribution inside it.
 
 ## Write the journey down first
 
@@ -14,11 +14,11 @@ Machine:              cores, RAM, cgroup limit, endpoint scanner, other load
 Budget:               first useful line, exit, peak memory
 ```
 
-Take journeys from commands people already run. An operation nobody performs has no budget. Fast enough is a band: below about 100 ms candidates are equal to a person, so choose there on memory, bytes and simplicity. Around 1 s is noticed on every use, and 10 s loses the user's attention. A 300 ms answer is acceptable only when it stays near 300 ms at twice the repository.
+Take journeys from commands people already run. An operation nobody performs has no budget. Set the budget at the largest supported repository, not at the one on your disk, and multiply it by how often the command runs: an agent calls it in a loop.
 
 ## The hostile set
 
-Run every row that applies, not the one that improved. A change that wins one row and loses another has to report both.
+These are the states in which a fast command turns slow. Run every row that applies, not the one that improved. A change that wins one row and loses another has to report both.
 
 | Journey | What it exposes |
 | --- | --- |
@@ -36,14 +36,14 @@ Run every row that applies, not the one that improved. A change that wins one ro
 | Restricted machine | few cores, small memory limit, a scanner that taxes every file open |
 | Interrupted, then rerun | partial files, stale locks and recovery cost |
 
-Restore the starting state before every repetition: the second run of an incremental command measures the unchanged row.
+Restore the starting state before every repetition, as [measurement](measurement.md#where-the-elapsed-time-goes) explains.
 
 ## Separate the toll from the work
 
-Subtract the unchanged run from the edited run. The difference is the work the edit caused; the remainder is a toll on every command. On a 125,804-path repository, an index scan took 2,117 ms with nothing changed and 2,575 ms with 500 files edited. Reparsing for free would save at most 458 ms, so the toll was the target. Opening the scan's own index was 1,275 ms of it.
+Subtract the unchanged run from the edited run. The difference is the work the edit caused; the remainder is a toll on every command. On a 125,804-path repository, an index scan took 2,117 ms with nothing changed and 2,575 ms with 500 files edited. Reparsing for free would save at most 458 ms, so the toll was the target. Opening the scan's own index was 1,275 ms of it (`docs/scale.md`).
 
-A toll that grows with the repository is the defect to attack first: every later journey pays it. [Scaling](measurement.md#scaling) shows how to prove which one you have.
+Every journey pays the toll, so look there first when it grows with the repository. It can stay linear when its constant is small enough to hold the budget at the largest supported size; say what that size is. [Scaling](measurement.md#scaling) shows how to prove which one you have.
 
 ## Judge the shape, not the average
 
-Report each journey on its own line, with its worst input. Never average a cold build with a no-change run. Within a journey report p50, p90 and the slowest named input. A synthetic corpus must contain the hostile shape: one command took about 45 s on a corpus with no hub and about 13 min once a 300-module hub was added. The first corpus alone could not show that the walk needed fixing.
+Report each journey on its own line, with its worst input. Never average a cold build with a no-change run. Within a journey report p50, p90 and the slowest named input. A synthetic corpus must contain the hostile shape: one command took about 45 s on a corpus with no hub and about 13 min once a 300-module hub was added (`docs/context/journal/0075-distill-read-every-crossing-to-count-files.md`). The first corpus alone could not show that the walk needed fixing.

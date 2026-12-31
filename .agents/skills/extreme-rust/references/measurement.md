@@ -27,14 +27,14 @@ One size gives a speed. Several sizes show which variable the cost follows. Vary
 | Hold fixed | Double, three times or more | A passing result |
 | --- | --- | --- |
 | the change and the answer | the repository | counters flat, time nearly flat |
-| the repository | the change | cost follows the change, clustered and scattered |
+| the repository | the change | cost follows the change and what it affects, clustered and scattered |
 | the total number of edges | the largest single degree | no step multiplies the hub by its depth |
 | the input | workers | speedup until a named limit: cores, bandwidth or a lock |
 | the input | the memory limit | gradual slowdown above the stated budget |
 
 Between two sizes, the local exponent is `log(T2/T1) / log(N2/N1)`. Near 0 the cost is flat and near 1 it is linear; clearly above 1 it is a defect until explained. Subtract the fixed startup cost first, since it hides the exponent at small sizes. Look at every interval: a jump in one of them is a cache, memory or file-descriptor limit.
 
-Record work counters beside each time: files opened, bytes read, entries visited, blocks decoded, allocations. A counter shows growth before the timer can. Gate CI on the counter, because a ratio of two timed runs measures the runner.
+Record work counters beside each time: files opened, bytes read, entries visited, blocks decoded, allocations. A counter shows growth before the timer can. For a CI gate, follow "A benchmark that gates counts" in `.agents/references/positions.md`.
 
 Use the same generator at every size and check its shape against a real input: degree distribution, duplication, path length and the largest hub. Two different repositories are two shapes, not two points on one curve. Never multiply a small project's rate up to a large one; mark an extrapolation as one.
 

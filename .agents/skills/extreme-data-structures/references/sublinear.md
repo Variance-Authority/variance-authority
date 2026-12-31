@@ -4,11 +4,11 @@ The target is work proportional to the change and the answer, not to the reposit
 
 ## Write the cost with three variables
 
-Let `R` be everything stored, `Δ` what changed, and `K` the size of the answer. Write each stage's cost in them, from process start to the last byte printed.
+Let `R` be everything stored, `Δ` what changed together with what that change affects, and `K` the size of the answer. Write each stage's cost in them, from process start to the last byte printed.
 
 | Stage | Commonly hidden linear cost | Target |
 | --- | --- | --- |
-| Detect | stat or hash every path | `Δ`, from a change journal or git's own index |
+| Detect | stat or hash every path | `Δ`, from a change journal or a filesystem monitor such as git's `core.fsmonitor`; without one, git's index still stats every tracked path |
 | Open | parse, checksum or deserialize the whole file | a fixed header and directory |
 | Locate | build a map from the file at each start | a stored sorted table, `log R` probes |
 | Invalidate | one global key for the whole index | the entries that read a changed fact |
@@ -18,21 +18,21 @@ Let `R` be everything stored, `Δ` what changed, and `K` the size of the answer.
 
 The largest term is the workflow's complexity. Name any stage that stays linear, with its constant, and say at which `R` it leaves the budget. A small linear scan of flat bytes may beat every alternative at the supported size.
 
-`Δ` can itself be `R`: a branch switch or a hub edit. The incremental path must then cost close to a cold build, not a multiple of it. Do not add a second "rebuild everything" path to hide that.
+`Δ` can approach `R`: a branch switch changes many files, and a hub edit changes one that affects most of them. The incremental path must then cost close to a cold build, not a multiple of it. Do not add a second "rebuild everything" path to hide that.
 
 ## Techniques
 
-**Record what each answer read.** Store the dependencies of a derived fact beside it: files, configuration, and the *absent* paths it probed. A later change invalidates exactly the entries whose read set it touches. Without absences, a new file that should shadow an old one is missed. The set costs space and build time, so report both: in a checkout enlarged to 18,429 dependencies, recording lookups took a 44-file edit from about 27 s to between 9 and 14 s, and made a cold build of about 23 s roughly 3 to 8 s slower.
+**Record what each answer read.** Store the dependencies of a derived fact beside it: files, configuration, and the *absent* paths it probed. A later change invalidates exactly the entries whose read set it touches. Without absences, a new file that should shadow an old one is missed. The set costs space and build time, so report both: in a checkout enlarged to 18,429 dependencies, recording lookups took a 44-file edit from about 27 s to between 9 and 14 s, and made a cold build of about 23 s roughly 3 to 8 s slower (Variance-Authority/variance-authority#3241).
 
 **Cut off early.** When a recomputed value equals its predecessor, stop: its dependents are still valid. Compare a digest of the *output*, such as a module's exported names, not of the input text. Order the work so that dependents wait for that comparison.
 
 **Carry, do not rebuild.** Copy unaffected blocks forward as bytes without decoding them. This needs identities that survive an unrelated edit; an ID assigned by position in a sorted list shifts everything after an insertion.
 
-**Fix the answer's size.** Return top-k, a page, a count or a boundary. A bounded heap keeps `k` items over any number of matches. A count needs its own stored aggregate, or it scans what the page avoided.
+**Fix the answer's size.** Return top-k, a page, a count or a boundary. A bounded heap keeps `k` items over any number of matches. A count needs its own stored aggregate, or it scans what the page avoided. Bound only what a reader is shown, and state how much was left out: a set that another step consumes, such as a selection, stays complete.
 
 **Precompute the merge, not the answer.** Store per-block aggregates (minimum, maximum, count, sketch) so that a query combines a few blocks. This requires an associative merge. Distinct counts, medians and set identity do not merge from their results alone; use a mergeable summary with a stated error, or keep the sets.
 
-**Share the repeated set.** When many keys have the same posting list, store the list once and give the keys an ID. Measure the count of distinct sets as `R` grows; the saving disappears when nearly every set is unique.
+**Share the repeated set.** When many keys have the same posting list, store the list once and give the keys an ID. Measure the count of distinct sets as `R` grows; the saving disappears when nearly every set is unique. In a 200,000-module fixture, 671 million test-to-region pairs held 3,408 distinct sets; sharing them took 132 MB, where four-byte pairs would take 2,685 MB (`docs/scale.md`).
 
 **Prune by block, and prove it.** Fences, zone maps and negative filters skip blocks only when values cluster. Report the share of blocks opened on the worst query, not the average.
 
@@ -40,15 +40,10 @@ The largest term is the workflow's complexity. Name any stage that stays linear,
 
 ## When it cannot be sublinear
 
-An unindexed exact predicate has to look at every candidate. A fold cannot run incrementally if its result is unknown until the last input arrives. In those cases reduce the constant: scan fewer bytes per item, scan once for all consumers, or move the scan to a stage nobody waits on. Then say that it is linear.
+An unindexed exact predicate has to look at every candidate. A fold cannot run incrementally when it has no bounded summary that can be merged or updated, or when one input can change every output. In those cases reduce the constant: scan fewer bytes per item, scan once for all consumers, or move the scan to a stage nobody waits on. Then say that it is linear.
 
 ## Prove it
 
-Count work, not only time: paths listed, files opened, entries invalidated, blocks decoded, bytes read, rows materialized. Counts are repeatable where timings are noisy.
+Run the growth experiment in `extreme-rust`'s `references/measurement.md`, § Scaling, with the counters this page is about: paths listed, entries invalidated, blocks decoded, rows materialized. Add the queries that defeat an index: the largest hub, a value with no matches, and one that matches everything.
 
-1. Fix `Δ` and `K`; measure at `R`, `2R`, `4R` and `8R`. The counters should stay flat or grow by a few probes.
-2. Fix `R`; grow `Δ` tenfold, clustered and then scattered.
-3. Fix both; query the largest hub, a value with no matches, and one that matches everything.
-4. After random edits, deletions, renames and a file appearing at a previously absent path, compare the incremental result with a cold build. Byte equality is the strongest check when the format is deterministic.
-
-A flat timing with a growing counter is a cliff that has not been reached yet.
+Then compare the incremental result with a cold build after random edits, deletions, renames and a file appearing at a previously absent path. Byte equality is the strongest check when the format is deterministic.
