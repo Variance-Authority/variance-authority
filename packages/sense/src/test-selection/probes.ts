@@ -355,6 +355,8 @@ export function testSelectionProbes(
    * the file's own map goes on with it, as the dev server would have read it.
    */
   function probedFirst(id: string, context: InstrumentingContext | undefined): { code: string; map: object | null } | null {
+    // Left by a load whose transform never came, as when a step ahead of it failed.
+    handed.delete(inEnvironment(context, id));
     const file = cleanId(id);
     // Under `node_modules`, `include` is asked first: no map there is read.
     if (id !== file || !mayTake(file, include)) return null;

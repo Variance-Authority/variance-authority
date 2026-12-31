@@ -296,4 +296,16 @@ describe('a dev server that bundles its modules before it serves them', () => {
 
     expect(code.split('dist/price.js@').length - 1).toBe(1);
   });
+
+  // The plugin's own hooks: after a failed build the server does not always start another.
+  it('probes a build saved without its map comment after a step ahead of the probes failed on it', async () => {
+    const plugin = testSelectionProbes({ root, include });
+    plugin.configResolved({ command: 'serve', plugins: [] } as never);
+    const context = { environment: { name: 'client' } };
+    expect(plugin.load.call(context, built)?.code, 'its transform never comes').toContain('dist/price.js@');
+    await writeFile(built, SOURCE);
+    expect(plugin.load.call(context, built)).toBeNull();
+
+    expect(plugin.transform.handler.call(context, SOURCE, built)?.code).toContain('dist/price.js@');
+  });
 });
