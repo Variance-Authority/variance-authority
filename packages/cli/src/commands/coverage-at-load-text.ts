@@ -11,6 +11,7 @@
 
 import type { LoadUse, LoadUses } from '@variance-authority/sense/coverage-count';
 import { grouped, table } from './coverage-summary.js';
+import { listed, many } from './prose-counts.js';
 
 /** How many uses each list names; the JSON has every one. */
 const NAMED_USES = 20;
@@ -21,7 +22,7 @@ const DID = { call: 'called', new: 'constructed', extends: 'extended' } as const
 
 export function atLoadLines(loads: LoadUses | undefined): readonly string[] {
   if (loads === undefined) return [];
-  if (loads.uses.length + loads.setup.length === 0) return [NOTHING, ...unreadLines(loads)];
+  if (lists(loads).every(({ uses }) => uses.length === 0)) return [NOTHING, ...unreadLines(loads)];
   const lines: string[] = [];
   for (const { title, uses } of lists(loads)) {
     if (uses.length === 0) continue;
@@ -33,7 +34,7 @@ export function atLoadLines(loads: LoadUses | undefined): readonly string[] {
 
 export function atLoadMarkdown(loads: LoadUses | undefined): readonly string[] {
   if (loads === undefined) return [];
-  if (loads.uses.length + loads.setup.length === 0) return ['', NOTHING, ...unreadLines(loads).flatMap((line) => ['', line])];
+  if (lists(loads).every(({ uses }) => uses.length === 0)) return ['', NOTHING, ...unreadLines(loads).flatMap((line) => ['', line])];
   const lines = ['', '<details><summary>What modules ran as they loaded</summary>'];
   for (const { title, uses } of lists(loads)) {
     if (uses.length === 0) continue;
@@ -46,6 +47,7 @@ export function atLoadMarkdown(loads: LoadUses | undefined): readonly string[] {
 }
 
 function lists({ uses, setup }: LoadUses) {
+  if (setup === undefined) return [{ title: 'run as a module loads', uses }];
   return [{ title: 'run as an imported module loads', uses }, { title: 'run as the setup loads', uses: setup }];
 }
 
@@ -54,17 +56,17 @@ function row(use: LoadUse): readonly [string, string, string, string, string] {
 }
 
 function tally(uses: readonly LoadUse[]): string {
-  const files = new Set(uses.map((use) => use.file)).size;
-  return `${grouped(uses.length)} in ${grouped(files)} ${files === 1 ? 'file' : 'files'}`;
+  return `${grouped(uses.length)} in ${many(new Set(uses.map((use) => use.file)).size, 'file', grouped)}`;
 }
 
 function more(uses: readonly LoadUse[]): string {
   return `${grouped(uses.length - NAMED_USES)} more: \`--format json\``;
 }
 
-function unreadLines({ unread, unplaced }: LoadUses): readonly string[] {
+function unreadLines({ setup, unread, unplaced }: LoadUses): readonly string[] {
   return [
-    ...(unplaced.length === 0 ? [] : [`not on the import graph, so what they import may stand in the wrong list: ${unplaced.slice(0, 3).join(', ')}${unplaced.length > 3 ? ` and ${grouped(unplaced.length - 3)} more: \`--format json\`` : ''}`]),
-    ...(unread.length === 0 ? [] : [`not read, so what they run as they load is not known: ${unread.slice(0, 3).map(({ file, why }) => `${file} (${why})`).join(', ')}${unread.length > 3 ? ` and ${grouped(unread.length - 3)} more: \`--format json\`` : ''}`]),
+    ...(setup === undefined ? ['what only the setup loaded is not told apart: no source tree was read'] : []),
+    ...(unplaced.length === 0 ? [] : [`not in the source tree, so what only they import may stand with the setup: ${listed(unplaced)}`]),
+    ...(unread.length === 0 ? [] : [`not read, so what they run as they load is not known: ${listed(unread.map(({ file, why }) => `${file} (${why})`))}`]),
   ];
 }

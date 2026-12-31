@@ -70,12 +70,22 @@ fn every_spelling_of_a_load_gives_the_module_it_loads() {
 }
 
 #[test]
-fn a_method_that_only_reads_a_value_is_not_named_unless_the_module_itself_has_it() {
-    let source = "import { KINDS, list } from './kinds.js';\nimport * as r from 'ramda';\nimport _ from 'lodash';\nconst own = {};\nKINDS.indexOf('a');\nKINDS.all.filter(Boolean);\nown.hasOwnProperty('a');\nr.map(own);\n_.filter(own);\nrequire('./r.js').map(own);\nlist.push(1);\nlist.init.call(own);\n";
-    assert_eq!(
-        sites(source),
-        ["8 call r.map <ramda>", "9 call _.filter <lodash>", "10 call require('./r.js').map <./r.js>", "11 call list.push <./kinds.js>", "12 call list.init.call <./kinds.js>"]
-    );
+fn a_method_of_an_imported_value_is_named_whatever_it_is_called() {
+    let source = "import { KINDS, router } from './kinds.js';\nimport { toRow } from './row.js';\nKINDS.map(toRow);\nrouter.match('/');\n[1].map(toRow);\n";
+    assert_eq!(sites(source), ["3 call KINDS.map <./kinds.js>", "4 call router.match <./kinds.js>"]);
+}
+
+#[test]
+fn a_name_assigned_again_leads_nowhere_and_one_never_assigned_again_leads_to_its_value() {
+    let source = "import { made, other } from './m.js';\nlet app = made();\napp = other();\napp.get('/');\nlet kept = made();\nkept.get('/');\n";
+    assert_eq!(sites(source), ["2 call made <./m.js>", "3 call other <./m.js>", "5 call made <./m.js>", "6 call kept.get <./m.js>"]);
+}
+
+#[test]
+fn a_default_of_a_parameter_or_of_an_assignment_may_be_passed_over() {
+    let source = "import { make } from './m.js';\nlet y, z;\n((x = make()) => x)(1);\n({ y = make() } = {});\n({ a: z = make() } = {});\n";
+    let found = sites(source);
+    assert_eq!(found.iter().filter(|it| it.contains("make")).collect::<Vec<_>>(), ["3 call? make <./m.js>", "4 call? make <./m.js>", "5 call? make <./m.js>"]);
 }
 
 #[test]
@@ -103,4 +113,20 @@ fn a_use_names_every_region_around_it_up_to_its_function_or_the_module() {
     let handed = regions(4);
     assert_eq!(handed.len(), 2, "{found:?}");
     assert!(!handed.contains(&"\0module\01".to_owned()), "{found:?}");
+}
+
+#[test]
+fn a_use_no_region_tells_apart_from_the_code_around_it_says_it_may_not_have_run() {
+    let source = "import { a, b } from './a.js';\na()?.[b()];\na[b()];\nswitch (a()) {\n  case b():\n    break;\n  case a.later():\n}\ntry {\n  a.first();\n  a.second();\n} catch { b.caught(); } finally { b.last(); }\n";
+    assert_eq!(
+        sites(source).iter().map(|it| it.trim_end_matches(" <./a.js>")).collect::<Vec<_>>(),
+        ["2 call a", "2 call? b", "3 call b", "4 call a", "5 call b", "7 call? a.later", "10 call? a.first", "11 call? a.second", "12 call b.caught", "12 call b.last"]
+    );
+}
+
+#[test]
+fn a_generator_handed_to_a_call_is_answered_under_its_own_region() {
+    let found = sites_of("import { spawn, go } from './w.js';\nspawn(function* () { go(); });\n", "f.ts").expect("it parses");
+    assert_eq!(found.iter().map(|it| it.name.as_str()).collect::<Vec<_>>(), ["spawn", "go"]);
+    assert_ne!(found[0].regions, found[1].regions);
 }

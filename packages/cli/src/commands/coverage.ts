@@ -160,10 +160,9 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     throw new OperatorError(`\`--from ${request.from}\` is answered by the source index, and ${reading.missed}`);
   }
   const scope = 'missed' in reading ? undefined : reading.scope;
-  // The import graph, when a band or the in and out count asks how far each test is, or what loaded asks what the setup imports. It is still
+  // The import graph, when a band or the in and out count asks how far each test is. It is still
   // the graph JavaScript builds from every record (#1618), the one read of records `coverage` keeps.
-  const hopsAsked = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined);
-  const relations = hopsAsked || request.atLoad === true
+  const relations = request.atDistance !== undefined || ('ownerOf' in reading && reading.ownerOf !== undefined)
     ? await relationsFor(request.root, ['.'], [], [])
     : undefined;
   const suites: CoverageSuite[] = [];
@@ -173,9 +172,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   // files, and what every test rests on. Unscoped, because `--from` narrows
   // the count, not what the suites load.
   const loaded = new Set<string>();
-  /** The records counted, for the sessions set beside them. */
-  const records: string[] = [];
-  /** The same, with the commit each was cut at. */
+  /** The records counted, with the commit each was cut at. */
   const cuts: LoadAsk['records'][number][] = [];
   const recordings: BridgesRecord[] = [];
   const fetches: string[] = [];
@@ -191,7 +188,6 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       suites.push(named);
       continue;
     }
-    records.push(from);
     recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: from });
     // Only the modules in scope are read: what the suite loads outside it is named, never counted.
     const { index, files } = await readWithin(from, scope);
@@ -238,7 +234,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     });
   }
   // Every suite at once: a region is in the band of its nearest test in any of them.
-  const walked: TestHops | undefined = relations === undefined || !hopsAsked ? undefined : testHops(now.map((one) => one.index), { relations });
+  const walked: TestHops | undefined = relations === undefined ? undefined : testHops(now.map((one) => one.index), { relations });
   // In and out are a distance split of their own: out is any other test, so they count every crossing, band or not.
   const unbanded = [...now];
   const narrowed = band === undefined || walked === undefined
@@ -248,6 +244,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const at = await head(request.root);
   const count = countCoverage(now);
   const indexes = now.map((one) => one.index);
+  const records = cuts.map((one) => one.snapshot);
   const harness = harnessOf(records);
   const listed = 'missed' in reading || reading.entries === undefined ? undefined : countEntries(reading.entries, now, harness);
   for (const entry of harness) loaded.add(entry);
@@ -259,7 +256,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(bases.length === now.length ? { base: countCoverage(bases) } : {}),
     ...(unloadedChange === undefined ? {} : { unloadedChange }),
     ...(request.fanIn === true ? { fanIn: coverageFanIn(now) } : {}),
-    ...(request.atLoad === true ? { atLoad: loadUses(request.root, { records: cuts, harness, relations: relations!, ...(scope === undefined ? {} : { scope }) }) } : {}),
+    ...(request.atLoad === true ? { atLoad: loadUses(request.root, { records: cuts, harness, ...('missed' in reading ? {} : { reaches: (entries, files) => reading.tree.harnessReaches(entries, files) }), ...(scope === undefined ? {} : { scope }) }) } : {}),
     ...(request.bridges === true ? { bridges: await bridgesOf(request.root, recordings, relations, scope) } : {}),
     ...(request.sessions === undefined ? {} : { sessions: await coverageSessions(request.root, request.sessions, request.served, records) }),
     ...(band === undefined ? {} : {

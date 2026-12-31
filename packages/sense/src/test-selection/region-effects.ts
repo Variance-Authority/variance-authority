@@ -114,11 +114,19 @@ export function leftOutIn(root: string, asked: ReadonlyMap<string, RecordOfRows 
     .flatMap(([file, left]) => ('unread' in left || left.lines.length + left.refused.length === 0 ? [] : [{ file, ...left }]));
 }
 
-/** What each module of `asked` evaluates as it loads, in the text {@link regionEffects} reads, or why that text was not read. */
+/** What each file of `asked` evaluates as it loads, in the text {@link regionEffects} reads, or why that text was not read. */
 export function loadSites(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly LoadSite[] | { readonly unread: string }> {
   const read = native()?.loadSites;
   if (read === undefined) throw new Error(`reading what a module runs as it loads requires the Sense native addon: ${whyAbsent('loadSites')}`);
-  return readEach(root, asked, read);
+  return everyFile(asked, readEach(root, asked, read));
+}
+
+/** `answers`, with why for each file of `asked` it does not hold. */
+function everyFile<T>(asked: ReadonlyMap<string, unknown>, answers: ReadonlyMap<string, T | { readonly unread: string }>): ReadonlyMap<string, T | { readonly unread: string }> {
+  return new Map([...asked.keys()].map((file) => [
+    file,
+    answers.get(file) ?? { unread: MODULE_EXTENSIONS.includes(extname(file)) ? UNHELD : 'it is not JavaScript or TypeScript' },
+  ]));
 }
 
 /** Each module of `asked` as `read` reads it in the text its record ran over, or why that text was not read. */

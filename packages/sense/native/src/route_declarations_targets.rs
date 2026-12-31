@@ -14,7 +14,7 @@ use oxc_ast::{ast::*, AstKind};
 use oxc_ast_visit::{walk, Visit};
 use oxc_semantic::ScopeFlags;
 
-use super::{closed, with_semantic, Bound, Module, DEEPEST};
+use super::{closed, declared_at, with_semantic, Bound, Module, DEEPEST};
 use crate::loads::constant;
 
 /// What a constant is written as, as far as a path can be in it.
@@ -77,7 +77,7 @@ pub(crate) fn target(file: &str, source: &str) -> Result<Target, String> {
         let mut into = Target { constants: HashMap::new(), components: HashSet::new() };
         for symbol in scoping.iter_bindings_in(scoping.root_scope_id()) {
             let name = scoping.symbol_name(symbol);
-            let component = match module.declared_at(symbol) {
+            let component = match declared_at(module.semantic, symbol) {
                 Some(Bound::Constant(init)) => {
                     into.constants.insert(name.to_owned(), Value::of(init));
                     module.written(init, false, 0)

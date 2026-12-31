@@ -19,8 +19,14 @@ export const later = () => freeze(2);
 `;
 
 const SETUP = `import { freeze } from './freeze';
+import './shared';
 
 freeze(0) && freeze(3);
+`;
+
+const SHARED = `import { freeze } from './freeze';
+
+freeze(4);
 `;
 
 async function ask(argv: readonly string[]) {
@@ -45,6 +51,10 @@ beforeAll(async () => {
   await writeFile(join(root, 'src/clock.ts'), CLOCK);
   await writeFile(join(root, 'src/freeze.ts'), 'export const freeze = (at: number) => at;\n');
   await writeFile(join(root, 'src/setup.ts'), SETUP);
+  await writeFile(join(root, 'src/shared.ts'), SHARED);
+  // No record holds the barrel, and \`b.test.ts\` is not in the checkout.
+  await writeFile(join(root, 'src/index.ts'), "export * from './shared';\n");
+  await writeFile(join(root, 'src/a.test.ts'), "import './index';\nimport './clock';\n");
   const at = testCoverageFile(root, { suite: 'unit' });
   await mkdir(dirname(at), { recursive: true });
   const tests = ['src/a.test.ts', 'src/b.test.ts'];
@@ -60,7 +70,10 @@ beforeAll(async () => {
       ],
     }, {
       file: 'src/setup.ts', sourceDigest: digestString(SETUP), instrumented: true,
-      blocks: [{ ordinal: 0, kind: 'module', digest: digestString('setup'), name: '', path: 'module', startLine: 1, endLine: 3, source: true, testFiles: tests, loadedBy: tests }],
+      blocks: [{ ordinal: 0, kind: 'module', digest: digestString('setup'), name: '', path: 'module', startLine: 1, endLine: 4, source: true, testFiles: tests, loadedBy: tests }],
+    }, {
+      file: 'src/shared.ts', sourceDigest: digestString(SHARED), instrumented: true,
+      blocks: [{ ordinal: 0, kind: 'module', digest: digestString('shared'), name: '', path: 'module', startLine: 1, endLine: 3, source: true, testFiles: tests, loadedBy: tests }],
     }, {
       file: 'src/page.vue', sourceDigest: digestString('<script>'), instrumented: true,
       blocks: [{ ordinal: 0, kind: 'module', digest: digestString('page'), name: '', path: 'module', startLine: 1, endLine: 1, source: true, testFiles: tests, loadedBy: tests }],
@@ -89,7 +102,7 @@ describe('coverage --at-load', () => {
 
     expect(answer.err).toBe('');
     expect(answer.code).toBe(0);
-    expect(answer.out).toContain('run as an imported module loads: 1 in 1 file\n');
+    expect(answer.out).toContain('run as an imported module loads: 2 in 2 files\n');
     expect(answer.out).toMatch(/src\/clock\.ts:3\s+2\s+called\s+freeze\s+\.\/freeze/u);
   });
 
@@ -97,8 +110,15 @@ describe('coverage --at-load', () => {
     const answer = await ask(['coverage', '--root', root, '--at-load']);
 
     expect(answer.out).toContain('run as the setup loads: 2 in 1 file\n');
-    expect(answer.out).toMatch(/src\/setup\.ts:3\s+2\s+called\s+freeze/u);
-    expect(answer.out).toMatch(/src\/setup\.ts:3\s+2\s+maybe called\s+freeze/u);
+    expect(answer.out).toMatch(/src\/setup\.ts:4\s+2\s+called\s+freeze/u);
+    expect(answer.out).toMatch(/src\/setup\.ts:4\s+2\s+maybe called\s+freeze/u);
+  });
+
+  it('keeps a module the setup imports with the test files that reach it, through a file no record holds', async () => {
+    const answer = await ask(['coverage', '--root', root, '--at-load']);
+
+    expect(answer.out.indexOf('src/shared.ts:3')).toBeGreaterThan(-1);
+    expect(answer.out.indexOf('src/shared.ts:3')).toBeLessThan(answer.out.indexOf('run as the setup loads'));
   });
 
   it('gives every use to a program', async () => {
@@ -106,10 +126,10 @@ describe('coverage --at-load', () => {
 
     expect(JSON.parse(answer.out)).toMatchObject({
       atLoad: {
-        uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }],
-        setup: [{ file: 'src/setup.ts', line: 3, testFiles: 2 }, { file: 'src/setup.ts', line: 3, testFiles: 2, conditional: true }],
+        uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }, { file: 'src/shared.ts', line: 3 }],
+        setup: [{ file: 'src/setup.ts', line: 4, testFiles: 2 }, { file: 'src/setup.ts', line: 4, testFiles: 2, conditional: true }],
         unread: [{ file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' }],
-        unplaced: ['src/a.test.ts', 'src/b.test.ts'],
+        unplaced: ['src/b.test.ts'],
       },
     });
   });
@@ -149,7 +169,14 @@ describe('the at-load lists', () => {
   it('names the files whose imports it could not walk', () => {
     const loads = { uses: [use(1)], setup: [], unread: [], unplaced: ['a.test.ts', 'b.test.ts', 'c.test.ts', 'd.test.ts'] };
 
-    expect(atLoadLines(loads).at(-1)).toBe('not on the import graph, so what they import may stand in the wrong list: a.test.ts, b.test.ts, c.test.ts and 1 more: `--format json`');
+    expect(atLoadLines(loads).at(-1)).toBe('not in the source tree, so what only they import may stand with the setup: a.test.ts, b.test.ts, c.test.ts and 1 more');
+  });
+
+  it('says that the setup is not told apart when the imports were not walked', () => {
+    const loads = { uses: [use(1)], unread: [], unplaced: [] };
+
+    expect(atLoadLines(loads)[0]).toBe('run as a module loads: 1 in 1 file');
+    expect(atLoadLines(loads).at(-1)).toBe('what only the setup loaded is not told apart: no source tree was read');
   });
 
   it('says so when nothing ran', () => {

@@ -5,7 +5,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { relationsOfFiles } from '@variance-authority/core/relate';
+import { dependenciesOf, idOf, relationsOfFiles } from '@variance-authority/core/relate';
 import { scanRelations } from '../test-support/scan.js';
 import { loadUses, type LoadUse, type LoadUses } from './load-uses.js';
 
@@ -18,11 +18,17 @@ const said = (use: LoadUse) => [use.file.slice(at('').length), use.line, `${use.
 describe('what a recorded run used as its modules loaded', () => {
   let directory: string;
   let loads: LoadUses;
-  let ask: (scope?: ReadonlySet<string>, mode?: 'entries') => Promise<LoadUses>;
+  let ask: (scope?: ReadonlySet<string>, ...modes: readonly ('presence' | 'entries')[]) => Promise<LoadUses>;
 
   beforeAll(async () => {
     directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-loads-'));
     const relations = relationsOfFiles(await scanRelations({ root: repository, dirs: [relative(repository, fixture)] }));
+    // Stands for the published source tree's walk, which this checkout may not have prepared.
+    const node = (file: string) => idOf(relations, 'file', file)!;
+    const reaches = (entries: string[], files: string[]) => {
+      const { mask } = dependenciesOf(relations, entries.map(node));
+      return files.map((file) => mask[node(file)] === 1);
+    };
     const record = async (mode: string) => {
       const snapshot = resolve(directory, mode, 'coverage.bin');
       await execute(
@@ -32,11 +38,11 @@ describe('what a recorded run used as its modules loaded', () => {
       );
       return snapshot;
     };
-    const presence = await record('presence');
-    ask = async (scope, mode) => loadUses(repository, {
-      records: [{ snapshot: mode === undefined ? presence : await record(mode) }], harness: [at('src/setup.ts')], relations, ...(scope === undefined ? {} : { scope }),
+    const recorded = { presence: await record('presence'), entries: await record('entries') };
+    ask = async (scope, ...modes) => loadUses(repository, {
+      records: modes.map((mode) => ({ snapshot: recorded[mode] })), harness: [at('src/setup.ts')], reaches, ...(scope === undefined ? {} : { scope }),
     });
-    loads = await ask();
+    loads = await ask(undefined, 'presence');
   });
 
   afterAll(() => rm(directory, { recursive: true, force: true }));
@@ -61,7 +67,21 @@ describe('what a recorded run used as its modules loaded', () => {
   });
 
   it('names only the files in scope', async () => {
-    expect(await ask(new Set([at('src/clock.ts')]))).toEqual({ uses: [], setup: [], unread: [], unplaced: [] });
+    expect(await ask(new Set([at('src/clock.ts')]), 'presence')).toEqual({ uses: [], setup: [], unread: [], unplaced: [] });
+  });
+
+  it('says a use ran when one suite confirms it, whichever suite is read first', async () => {
+    const scope = new Set([at('src/flags.ts')]);
+    const both = [
+      ['src/flags.ts', 3, 'call', 'freeze', './clock', 1],
+      ['src/flags.ts', 4, 'call', 'freeze', './clock', 1],
+      ['src/flags.ts', 6, 'maybe call', 'freeze', './clock', 1],
+      ['src/flags.ts', 9, 'call', 'freeze', './clock', 1],
+      ['src/flags.ts', 9, 'maybe call', 'freeze', './clock', 1],
+    ];
+
+    expect((await ask(scope, 'presence', 'entries')).uses.map(said)).toEqual(both);
+    expect((await ask(scope, 'entries', 'presence')).uses.map(said)).toEqual(both);
   });
 
   it('says a use may have run where the record holds the module and none of its branches', async () => {

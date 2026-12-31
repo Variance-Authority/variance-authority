@@ -207,6 +207,7 @@ mod published_index;
 mod parse_columns;
 mod parse_origin;
 mod parse_store;
+mod passed_over;
 mod path;
 mod rarity;
 mod source_trees;
