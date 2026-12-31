@@ -147,8 +147,8 @@ would be applied to one side of the match only. The query side owns the rule
 and applies it to the query and the value alike.
 
 A `<style>` or `<script>` element is passed over with everything in it, with a
-label or without one: a browser never renders its text, so nothing in it is a
-word on the page. It gives no value to a field above, and no landmark below.
+label or without one: its text is code for the browser, not words on the page. It
+gives no value to a field above, and no landmark below.
 
 Digests never leak. Text an [ignore](ignores.md) declared volatile — a clock, a
 feed, an order number — is written into the snapshot hashed, as `v1:9a3f1c2e…`

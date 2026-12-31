@@ -2,7 +2,7 @@ import { matchTrees } from '../compare/diff/match.js';
 import type { SemanticNode } from '../format/snapshot.js';
 import { authorOf } from './boundary.js';
 import type { ComponentBands } from './component-hash.js';
-import { isDigest, isRendered, landmarkFor } from './landmark.js';
+import { holdsCode, isDigest, landmarkFor } from './landmark.js';
 
 /** An element that only one side of a comparison has, as a reader would point at it. */
 export interface ElementChange {
@@ -79,7 +79,7 @@ export function withElements(
 function nameable(root: SemanticNode, presence: ElementChange['presence']): Elements {
   const named: Elements = new Map();
   const visit = (node: SemanticNode, within: boolean): void => {
-    if (node.tag === '#text' || !isRendered(node)) return;
+    if (node.tag === '#text' || holdsCode(node)) return;
     const ignored = within || node.ignoredBy !== undefined;
     const role = node.role === undefined || NO_ROLE.has(node.role) ? undefined : node.role;
     const label = labelOf(node);
