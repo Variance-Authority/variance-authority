@@ -91,6 +91,13 @@ function written(directory: string) {
 }
 
 describe('the reporter as the run starts', () => {
+  it.each(['onWatcherRerun', 'onTestRunStart'] as const)('forgets at %s that the last cycle left test files out', (hook) => {
+    const run = { settled: true, part: true } as SelectionRun;
+    const reporter = selectionReporter(run, async () => {}) as unknown as Record<typeof hook, () => void>;
+    reporter[hook]();
+    expect(run).toMatchObject({ settled: false, part: false });
+  });
+
   it('names the workers the configuration resolved, and none where it resolved no count', () => {
     for (const [maxWorkers, workers] of [[4, 4], ['50%', undefined], [undefined, undefined]] as const) {
       const run = {} as SelectionRun;

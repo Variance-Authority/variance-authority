@@ -1,0 +1,134 @@
+[
+  {
+    "question": {
+      "first": "part",
+      "mainline": {
+        "deleted": "enters",
+        "partly": "none",
+        "ran": "enters",
+        "unrun": "none"
+      },
+      "said": "part",
+      "scenario": "a run in part, and no test the mainline answers for enters or loads the file"
+    },
+    "answers": {
+      "refused": false,
+      "tests": {
+        "deleted": "none",
+        "partly": "none",
+        "ran": "none",
+        "unrun": "none"
+      }
+    }
+  },
+  {
+    "question": {
+      "first": "part",
+      "mainline": {
+        "deleted": "enters",
+        "partly": "none",
+        "ran": "none",
+        "unrun": "enters"
+      },
+      "said": "part",
+      "scenario": "a run in part, and the mainline's test enters the file"
+    },
+    "answers": {
+      "refused": false,
+      "tests": {
+        "deleted": "none",
+        "partly": "none",
+        "ran": "none",
+        "unrun": "enters"
+      }
+    }
+  },
+  {
+    "question": {
+      "first": "part",
+      "mainline": {
+        "deleted": "loads",
+        "partly": "none",
+        "ran": "enters",
+        "unrun": "loads"
+      },
+      "said": "part",
+      "scenario": "a run in part, and the mainline's test only loads the file the run here entered there"
+    },
+    "answers": {
+      "refused": false,
+      "tests": {
+        "deleted": "none",
+        "partly": "none",
+        "ran": "none",
+        "unrun": "loads"
+      }
+    }
+  },
+  {
+    "question": {
+      "first": "part",
+      "mainline": {
+        "deleted": "none",
+        "partly": "enters",
+        "ran": "none",
+        "unrun": "none"
+      },
+      "said": "part",
+      "scenario": "a run in part, and the mainline's test that ran here only in part enters the file"
+    },
+    "answers": {
+      "refused": false,
+      "tests": {
+        "deleted": "none",
+        "partly": "enters",
+        "ran": "none",
+        "unrun": "none"
+      }
+    }
+  },
+  {
+    "question": {
+      "first": "part",
+      "mainline": {
+        "deleted": "none",
+        "partly": "none",
+        "ran": "none",
+        "unrun": "enters"
+      },
+      "said": "unsaid",
+      "scenario": "a run in part that did not say so"
+    },
+    "answers": {
+      "refused": true,
+      "tests": {
+        "deleted": "none",
+        "partly": "none",
+        "ran": "none",
+        "unrun": "none"
+      }
+    }
+  },
+  {
+    "question": {
+      "first": "whole",
+      "mainline": {
+        "deleted": "enters",
+        "partly": "none",
+        "ran": "none",
+        "unrun": "enters"
+      },
+      "said": "whole",
+      "scenario": "a whole run, and a test the suite here no longer holds enters the file"
+    },
+    "answers": {
+      "refused": true,
+      "tests": {
+        "deleted": "none",
+        "partly": "none",
+        "ran": "none",
+        "unrun": "none"
+      }
+    }
+  }
+]

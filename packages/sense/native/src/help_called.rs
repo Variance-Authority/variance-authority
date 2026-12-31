@@ -13,14 +13,13 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast::AstKind;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::Parser;
 use oxc_semantic::{Scoping, Semantic, SemanticBuilder};
 use oxc_span::GetSpan;
 use oxc_syntax::symbol::SymbolId;
 use variance_sense_instrument::native::{bare, spelled_literal, spelled_string, symbol_of};
 
 use crate::members::read_off;
-use crate::read::{dialect, import_requests, Lines, Request};
+use crate::read::{import_requests, parser, Lines, Request};
 
 /// Where in a call something is written: an argument by its position from 1, or an attribute of a tag.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,7 +56,7 @@ pub(crate) struct Read<'a> { pub path: &'a [String], pub line: u32, pub specifie
 /// What `source` writes where it calls or renders what `reached` names; `None` when it does not parse.
 pub(crate) fn calls(file: &str, source: &str, reached: &Reached<'_>) -> Option<Calls> {
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
+    let parsed = parser(&allocator, file, source)?.parse();
     if parsed.fatal_error || !parsed.diagnostics.is_empty() { return None }
     let semantic = SemanticBuilder::new().with_build_nodes(!reached.members.is_empty()).build(&parsed.program).semantic;
     let lines = Lines::new(source);

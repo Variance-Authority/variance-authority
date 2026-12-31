@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { repositoryLayers } from './cache-layers.js';
 import { caseSectionsOf, sharedRecord } from './case-record.js';
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
-import { commitRunsText } from './commit-runs-text.js';
+import { seedRunsText } from './commit-runs-text.js';
 import type { CommitRuns } from './commit-runs.js';
 import { decodeExecutionTests } from './execution-format.js';
 import { openSetExecutionIndex } from './execution-set-format.js';
@@ -194,7 +194,7 @@ async function seedCommitRuns(file: string, base: string, snapshot: TestCoverage
     return;
   }
   if (held?.commit !== commit) return;
-  await writeCoverageOnce(commitRunsFile(file), Buffer.from(commitRunsText({ ...held, runs: 0 })));
+  await writeCoverageOnce(commitRunsFile(file), Buffer.from(seedRunsText(held)));
 }
 
 /**

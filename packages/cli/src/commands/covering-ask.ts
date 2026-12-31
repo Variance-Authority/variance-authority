@@ -70,7 +70,7 @@ export async function ask(
   }
 
   const file = request.file;
-  const { index, files, before, recorded } = await readIndex(from, new Map([[file, []]]));
+  const { index, files, before, recorded, narrowed: cut } = await readIndex(from, new Map([[file, []]]));
   const module = index.modules.find((candidate) => candidate.file === file);
   if (module === undefined) {
     // A test file is recorded by its cases, read before `--cases`, `--where` and `--read` narrowed them.
@@ -79,10 +79,8 @@ export async function ask(
     const { text } = held;
     const holding = heldAsPrecondition(from, [file], text === undefined ? undefined : new Map([[file, text]]));
     const loaded = holding?.of.get(file);
-    // The record holds every test file's preconditions; `--cases`, `--where` and `--read` ask about the cases left in the index.
-    const asked = request.cases === undefined && request.where === undefined && request.read === undefined
-      ? undefined
-      : new Set(index.tests.map((test) => test.file));
+    // The record holds every test file's preconditions; a narrowed index asks about the cases left in it.
+    const asked = cut === true ? new Set(index.tests.map((test) => test.file)) : undefined;
     if (loaded !== undefined) {
       const preconditionOf = asked === undefined ? loaded : loaded.filter((test) => asked.has(test));
       // No line of it is recorded, so nothing is framed; which text each test file holding it ran is the freshness's.
@@ -203,7 +201,14 @@ export interface AskedText {
 export type IndexReader = (
   from: string,
   changed: ReadonlyMap<string, readonly LineRange[]>,
-) => Promise<{ readonly index: ExecutionIndex; readonly files: readonly string[]; readonly recorded: readonly ExecutionTest[]; readonly before?: ExecutionIndex }>;
+) => Promise<{
+  readonly index: ExecutionIndex;
+  readonly files: readonly string[];
+  readonly recorded: readonly ExecutionTest[];
+  readonly before?: ExecutionIndex;
+  /** The reader left cases out of `index`: by `--cases`, `--where` or `--read`, or because another record answers them. */
+  readonly narrowed?: true;
+}>;
 
 /**
  * The index, read for the files a question is about.

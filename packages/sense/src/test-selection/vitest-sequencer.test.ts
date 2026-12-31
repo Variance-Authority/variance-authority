@@ -48,6 +48,27 @@ describe('the sequencer that drops what a selection may skip', () => {
     expect(lines).toEqual(['variance-authority: selected 2 of 4']);
   });
 
+  it.each<[string, SequencerContext['config'], readonly string[], readonly string[] | undefined, boolean]>([
+    ['keeps every file', {}, [], undefined, false],
+    ['skips one', {}, ['a.test.ts'], undefined, true],
+    ['runs only the files a name pattern matches', {}, [], ['b'], true],
+    ['runs only the files related to a source', { related: ['src/x.ts'] }, [], undefined, true],
+    ['runs only the changed files', { changed: true }, [], undefined, true],
+  ])('tells the run it left files of the suite out when it %s', async (_, config, skip, filenamePattern, told) => {
+    let said = false;
+    const Sequencer = selectingSequencer(Reversing, {
+      root,
+      configRoot: root,
+      selection: async () => selection(skip),
+      say: () => {},
+      leftFilesOut: () => void (said = true),
+    });
+    const paths = ['a.test.ts', 'b.test.ts'];
+    await new Sequencer({ ...context(config, paths), ...(filenamePattern === undefined ? {} : { filenamePattern }) }).sort(paths.map(spec));
+
+    expect(said).toBe(told);
+  });
+
   it('prices every discovered file once when the sequencer sorts groups separately', async () => {
     const paths = ['a.test.ts', 'b.test.ts'];
     const read = vi.fn(async (collected?: readonly string[]) => selection([], { only: new Set(collected) }));

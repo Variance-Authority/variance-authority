@@ -3173,6 +3173,7 @@
         "recordedCommit": "function",
         "recordedProbeRecipe": "function",
         "sourceCut": "function",
+        "testsByCompletion": "function",
         "writeTestCoverage": "function"
       },
       "./landing": {

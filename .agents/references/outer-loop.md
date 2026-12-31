@@ -197,6 +197,11 @@ A fix made in this phase is reviewed before it is pushed, by the reviewers in
 adds, description when the body changed, and occam when what the PR does
 changed.
 
+The body follows the push it describes. Before it is edited, ask whether every
+sentence the edit adds is true of `git show origin/<branch>`, not of the
+worktree: on #3202 the body said a mechanism was gone, the commit that removed
+it was never pushed, and the head was judged against a design it did not hold.
+
 **A CodeRabbit comment is a signal, not an instruction.** Classify each one
 against `AGENTS.md`, its references and the code. A real defect goes where
 [change](change.md) draws the line: in the task's diff or in work it needs, on

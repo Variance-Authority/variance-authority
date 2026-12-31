@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest';
  * One answer to *which files does a scan open*, held in two languages.
  *
  * The reader tables in `language.ts` and `read.ts` say which
- * extensions some reader claims, and `language_of` in `native/read/src/language.rs` says which
+ * extensions some reader claims, and `EXTENSIONS` in `native/read/src/language.rs` says which
  * reader the native seed, read and resolve give each. Nothing compares them at
  * run time.
  *
- * So a language added to the reader tables and not to `language_of` is never
+ * So a language added to the reader tables and not to `EXTENSIONS` is never
  * seeded: the scan opens none of its files, and every one of them is missing
  * from the graph without a word. That is the shape this file exists to refuse,
  * and it is not hypothetical — it shipped.
@@ -34,7 +34,7 @@ function listed(source: string, name: string): readonly string[] {
   return [...body.matchAll(/'([^']+)'/g)].map((found) => found[1]!);
 }
 
-/** Each reader table by the `Language` variant `language_of` names it with. */
+/** Each reader table by the `Language` variant `EXTENSIONS` names it with. */
 const tables: Record<string, readonly string[]> = {
   Module: listed(read('src/read.ts'), 'MODULE_EXTENSIONS'),
   ...Object.fromEntries(
@@ -47,14 +47,13 @@ const tables: Record<string, readonly string[]> = {
 
 const readable = new Set(Object.values(tables).flat());
 
-/** `language_of`'s arms: each extension, by the variant it answers. */
+/** `EXTENSIONS`' rows: each extension, by the variant it is read as. */
 const native = (() => {
   const source = read('native/read/src/language.rs');
-  const at = source.indexOf('fn language_of(');
-  if (at === -1) throw new Error('language.rs does not declare language_of where this check reads it');
-  const body = source.slice(at, source.indexOf('\n}\n', at));
-  const arms = [...body.matchAll(/^\s*((?:"[^"]+"\s*\|?\s*)+)=> Some\(Language::(\w+)\)/gm)];
-  return new Map(arms.flatMap((arm) => [...arm[1]!.matchAll(/"([^"]+)"/g)].map((found) => [found[1]!, arm[2]!] as const)));
+  const at = source.indexOf('pub const EXTENSIONS');
+  if (at === -1) throw new Error('language.rs does not declare EXTENSIONS where this check reads it');
+  const body = source.slice(at, source.indexOf('\n];\n', at));
+  return new Map([...body.matchAll(/\("([^"]+)", Language::(\w+)\)/g)].map((row) => [row[1]!, row[2]!] as const));
 })();
 
 describe('the native seeder', () => {

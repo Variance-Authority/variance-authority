@@ -67,3 +67,26 @@ export async function namedCommits(coverageFile: string): Promise<readonly strin
   const all = [runs.commit, runs.over, ...(runs.standing ?? []).map((entry) => entry.commit)];
   return [...new Set(all.filter((commit): commit is string => commit !== undefined))];
 }
+
+/**
+ * The record a writer lays its run over: {@link readCommitRuns}, except that a
+ * record this cannot read is no record to carry forward. The writer then
+ * writes a fresh one, which places no test it did not run, and `warn` is told
+ * so, naming the file. Refusing would leave the same fresh record to be
+ * written by hand, after deleting this one, and would fail every run until then.
+ */
+export async function heldCommitRuns(
+  coverageFile: string,
+  warn: (line: string) => void = (line) => console.warn(`variance-authority: ${line}`),
+  over?: string,
+): Promise<CommitRuns | undefined> {
+  try {
+    return await readCommitRuns(coverageFile, over);
+  } catch (error) {
+    warn(
+      `${error instanceof Error ? error.message : String(error)}; this run writes it afresh, so it says ` +
+        'where each test last ran only as an assumption until the runs at one commit together observe every test.',
+    );
+    return undefined;
+  }
+}

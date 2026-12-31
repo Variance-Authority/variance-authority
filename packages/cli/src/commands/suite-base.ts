@@ -21,7 +21,7 @@ import type { LastFetched, RecordOrigin } from '@variance-authority/sense/mainli
 import type { OwnLayer } from '@variance-authority/sense/record-location';
 import type { Repin } from '@variance-authority/sense/job-record';
 import type { Env } from '../share-lines.js';
-import { checkoutRead } from './checkout-read.js';
+import { besideRead, checkoutRead } from './checkout-read.js';
 import { mainlineBase, mainlineMissed, mainlineRead, mainlineReading, primaryRead, type MainlineAsk, type MainlineMissed, type MainlineRecord } from './mainline-base.js';
 import { recordHeld } from './mainline-selected.js';
 import { namedSuite, recordedSuite } from './suite-record.js';
@@ -36,6 +36,12 @@ export type SuiteBase = (
       readonly layer?: OwnLayer;
       /** What a fetched mainline record did to the pin, when one was read. */
       readonly repin?: Repin;
+      /**
+       * The mainline record that answers beside this one, when its runs record
+       * says it holds part of the suite (`CommitRuns.part`): the read that
+       * repinned it, or else the one this machine holds, with nothing fetched.
+       */
+      readonly beside?: MainlineRecord;
     }
   | { readonly from: 'mainline'; readonly suite: string; readonly file: string; readonly mainline: MainlineRecord }
   | { readonly from: 'primary'; readonly suite?: string; readonly file: string; readonly missed?: MainlineMissed }
@@ -87,7 +93,8 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
     const read = declared?.carry === 'share' && options.fetch !== 'never' ? await mainlineBase(root, declared, ask) : undefined;
     const repin = read === undefined || 'miss' in read ? undefined : await repinOwnLayer(own, fetchedOf(read), root);
     const layer = await readOwnLayer(own);
-    return { from: 'own', ...at, file: own, ...(layer === undefined ? {} : { layer }), ...(repin === undefined ? {} : { repin }) };
+    const beside = await besideOf(root, own, declared, read, ask);
+    return { from: 'own', ...at, file: own, ...(layer === undefined ? {} : { layer }), ...(repin === undefined ? {} : { repin }), ...(beside === undefined ? {} : { beside }) };
   }
 
   const { base: read, fetchCommand } = await mainlineReading(root, declared, ask);
@@ -135,6 +142,8 @@ export interface FoundRecord {
   readonly origin?: RecordOrigin;
   /** The mainline record {@link at} was laid on: its own ledger's pin, or the mainline's record itself; absent when nothing names one. */
   readonly pinned?: NonNullable<OwnLayer['pinned']>;
+  /** The mainline's record, read beside this checkout's own when that holds part of the suite: see `SuiteBase`'s `beside`. */
+  readonly beside?: FoundRecord;
 }
 
 /**
@@ -163,14 +172,10 @@ export async function recordedOrMainline(
   const selected = { suite, ...(base.fetchCommand === undefined ? {} : { fetchCommand: base.fetchCommand }) };
   if (base.from === 'own') {
     const pinned = base.layer?.pinned === undefined ? {} : { pinned: base.layer.pinned };
-    return { at: base.file, held: true, origin: 'own', ...selected, ...pinned, source: { from: 'checkout', says: await checkoutRead(suite, request.root, base) } };
+    const beside = base.beside === undefined ? {} : { beside: mainlineFound(base.beside, { suite: base.beside.suite }, besideRead(base.beside)) };
+    return { at: base.file, held: true, origin: 'own', ...selected, ...pinned, ...beside, source: { from: 'checkout', says: await checkoutRead(suite, request.root, base) } };
   }
-  if (base.from === 'mainline') {
-    const read = base.mainline;
-    const distance = read.distance === undefined ? {} : { distance: read.distance };
-    const pinned = { mainline: read.mainline, commit: read.commit, ...(read.partial === true ? { partial: true as const } : {}) };
-    return { at: read.coverage, held: true, origin: 'mainline', ...selected, pinned, source: { from: 'mainline', mainline: read.mainline, ...distance, says: mainlineRead(read) } };
-  }
+  if (base.from === 'mainline') return mainlineFound(base.mainline, selected, mainlineRead(base.mainline));
   const mainline = base.missed?.mainline === undefined ? {} : { mainline: base.missed.mainline };
   if (base.from === 'primary') {
     const missed = base.missed === undefined ? {} : { missed: base.missed };
@@ -178,6 +183,38 @@ export async function recordedOrMainline(
   }
   if (base.missed === undefined) return { at: base.file, held: false, ...selected };
   return { at: base.file, held: false, ...selected, source: { ...mainline, says: mainlineMissed(base.missed) }, missed: base.missed };
+}
+
+/** A mainline record as the record a reader was given, with the note `says` on whose it is. */
+function mainlineFound(read: MainlineRecord, selected: Pick<FoundRecord, 'suite' | 'fetchCommand'>, says: string): FoundRecord {
+  const distance = read.distance === undefined ? {} : { distance: read.distance };
+  const pinned = { mainline: read.mainline, commit: read.commit, ...(read.partial === true ? { partial: true as const } : {}) };
+  return { at: read.coverage, held: true, origin: 'mainline', ...selected, pinned, source: { from: 'mainline', mainline: read.mainline, ...distance, says } };
+}
+
+/**
+ * The mainline record a question asks beside this checkout's own `own`, when
+ * its runs record says it holds part of the suite (`CommitRuns.part`): it was
+ * laid on no base, and every run since left test files out, so a file none of
+ * them loaded is the mainline's to answer. A record that does not say so may
+ * hold the whole suite, and its silence is its answer. It is `read`, the
+ * mainline record `suiteBase` already read for the repin, or else the one this
+ * machine holds: nothing is fetched for it. Absent for a suite the share is not
+ * given, and when the machine holds no mainline record of the suite.
+ */
+async function besideOf(
+  root: string,
+  own: string,
+  declared: Parameters<typeof mainlineBase>[1],
+  read: Awaited<ReturnType<typeof mainlineBase>> | undefined,
+  ask: MainlineAsk,
+): Promise<MainlineRecord | undefined> {
+  if (declared?.carry !== 'share') return undefined;
+  const { readCommitRuns } = await import('@variance-authority/sense/commit-runs');
+  const runs = await readCommitRuns(own).catch(() => undefined);
+  if (runs?.part !== true) return undefined;
+  const held = read !== undefined && !('miss' in read) ? read : await mainlineBase(root, declared, { ...ask, fetch: 'never' });
+  return held === undefined || 'miss' in held ? undefined : held;
 }
 
 /**
