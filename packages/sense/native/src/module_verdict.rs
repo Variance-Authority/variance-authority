@@ -32,7 +32,10 @@
 //! reaches this one only through the names read from it, and a name nothing
 //! reads yet has no audience: importing a new module and calling it in one
 //! function is a change to that function. A module whose loading does
-//! something is charged for that in its own reading.
+//! something is charged for that in its own reading. A re-export that names what
+//! it gives is the same use, by whoever imports the name from here: it moves
+//! that export and no step. `export *` names nothing this text can compare, so
+//! it stays a step.
 //!
 //! A different sequence is a load-time change, and the module is charged. An
 //! equal sequence with a binding whose value changed is a changed value, and
@@ -73,7 +76,7 @@ pub enum Verdict {
     /// The load is the same but for these bindings' values and these exports;
     /// with both empty, what differs runs only when something calls. `gone` is
     /// the exports the new text no longer has. `imported` is every source an
-    /// import binds from on one side only: loading it is a use only when its
+    /// import or a re-export names something from on one side only: loading it is a use only when its
     /// package declares so, which is the manifest's to answer, not the text's.
     /// `moved` is the exports an importer sees move (`module_moved.rs`), or
     /// nothing when the module hands a moved binding on at load.
@@ -86,7 +89,8 @@ pub enum Verdict {
 enum Step<'s, 'a> {
     /// An import that binds nothing: `import './x'`, `import {} from './x'`.
     Import(String),
-    /// A re-export loads its source.
+    /// A re-export that lists no name: `export * from './x'`, whose names only
+    /// its source knows, and `export {} from './x'`, which gives none.
     From(String),
     Declaration(&'s Declaration<'a>),
     Statement(&'s Statement<'a>),
@@ -147,7 +151,7 @@ struct View<'s, 'a> {
     bindings: BTreeMap<String, Bound<'s, 'a>>,
     /// Each non-hoisted binding and each step, as written: `None` is a step.
     order: Vec<Option<String>>,
-    /// The sources an import binds names from.
+    /// The sources an import binds names from, or a re-export names exports of.
     imports: BTreeSet<String>,
 }
 
@@ -155,6 +159,14 @@ impl<'s, 'a> View<'s, 'a> {
     fn step(&mut self, step: Step<'s, 'a>) {
         self.sequence.push(step);
         self.order.push(None);
+    }
+
+    fn from(&mut self, source: &str, names: bool) {
+        if names {
+            self.imports.insert(source.to_string());
+        } else {
+            self.step(Step::From(source.to_string()));
+        }
     }
 
     fn bind(&mut self, name: String, bound: Bound<'s, 'a>) {
@@ -259,11 +271,9 @@ fn view_of<'s, 'a>(program: &'s Program<'a>) -> Option<View<'s, 'a>> {
                     view.bind(local.name.to_string(), Bound::Import(source.to_string(), imported));
                 }
             }
-            // FIXME: a re-export that binds names is a use by whoever imports
-            // them, as an import that binds names is; adding or removing one of
-            // an undeclared module charges every test that loaded this file.
-            Statement::ExportFromDeclaration(it) => view.step(Step::From(it.source.value.as_str()?.to_string())),
-            Statement::ExportAllDeclaration(it) => view.step(Step::From(it.source.value.as_str()?.to_string())),
+            // The names a re-export gives are exports, compared as the interface.
+            Statement::ExportFromDeclaration(it) => view.from(it.source.value.as_str()?, !it.specifiers.is_empty()),
+            Statement::ExportAllDeclaration(it) => view.from(it.source.value.as_str()?, it.exported.is_some()),
             // An export list without a source runs nothing.
             Statement::ExportNamedDeclaration(_) => {}
             Statement::ExportDeclaration(it) => declaration(&mut view, &it.declaration),

@@ -69,6 +69,43 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
     expect(verdictOf(after, before)).toMatchObject({ kind: 'bodies', imported: ['./wrap'] });
   });
 
+  describe('a re-export', () => {
+    const before = "export { a } from './a.js';\n";
+
+    it.each([
+      ['a name', "export { b } from './b.js';\n", 'b'],
+      ['a renamed name', "export { c as b } from './b.js';\n", 'b'],
+      ['a namespace under a name', "export * as b from './b.js';\n", 'b'],
+    ])('of %s moves that export, and names the source for its package to answer', (_, line, name) => {
+      expect(verdictOf(before, before + line)).toMatchObject({
+        kind: 'values', names: [], exports: [name], gone: [], imported: ['./b.js'],
+      });
+      expect(verdictOf(before + line, before)).toMatchObject({
+        kind: 'values', names: [], exports: [name], gone: [name], imported: ['./b.js'],
+      });
+    });
+
+    it('taken from another module moves that export, and names both sources', () => {
+      expect(verdictOf(before, before.replace('./a.js', './b.js'))).toMatchObject({
+        kind: 'values', names: [], exports: ['a'], gone: [], imported: ['./a.js', './b.js'],
+      });
+    });
+
+    it('of one more name from the same module names no source', () => {
+      expect(verdictOf(before, before.replace('{ a }', '{ a, b }'))).toMatchObject({
+        kind: 'values', exports: ['b'], imported: [],
+      });
+    });
+
+    it.each([
+      ['every name, which the text does not list', "export * from './b.js';\n"],
+      ['no name, which is there for what loading it does', "export {} from './b.js';\n"],
+    ])('of %s is load', (_, line) => {
+      expect(verdictOf(before, before + line)?.kind).toBe('load');
+      expect(verdictOf(before + line, before)?.kind).toBe('load');
+    });
+  });
+
   describe('a specifier no text holds', () => {
     // The first holds a backslash and the second a lone surrogate: two modules
     // that Oxc's `display()` prints alike, as `\ud800`.
