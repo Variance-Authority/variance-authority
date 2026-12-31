@@ -143,8 +143,9 @@ export interface Docket {
    */
   readonly promotable: number;
   /**
-   * Those of {@link Docket.reviewable} that are {@link Docket.promotable} too, and
-   * none when the run keeps no baselines: `accept` then has nowhere to keep one.
+   * Those of {@link Docket.reviewable} that are {@link Docket.promotable} too.
+   * Retention does not decide it: where a history service is configured, `accept`
+   * records the approval for a run that keeps no baselines too.
    */
   readonly acceptable: number;
   readonly failed: readonly NotObserved[];
@@ -242,7 +243,7 @@ export function docketOf(report: CliRunReport): Docket {
     if (observation.verdict === 'new') fresh += 1;
     else {
       reviewable += 1;
-      if (promotes && report.retention === 'durable') acceptable += 1;
+      if (promotes) acceptable += 1;
     }
 
     const lead = observation.regions.find((region) => region.cause) ?? observation.regions[0];

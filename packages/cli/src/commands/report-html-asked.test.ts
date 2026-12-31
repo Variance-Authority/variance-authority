@@ -10,9 +10,12 @@ describe('what the page asks of its reader', () => {
     expect(before).toContain(ASKED);
   });
 
+  it('says to accept on a run that keeps no baselines, where accepting can still record the approval', () => {
+    expect(reportHtml(reportOf({ retention: 'ephemeral', observations: [CHANGED] }))).toContain(ASKED);
+  });
+
   it.each([
     ['did not reproduce alone', { observations: [{ ...CHANGED, alone: { reproduced: false, because: 'it follows another subject' } }] }],
-    ['was compared by a run that keeps no baselines', { retention: 'ephemeral' as const, observations: [CHANGED] }],
     [
       'did not reproduce alone, beside a new subject that can be accepted',
       {

@@ -123,8 +123,7 @@ export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH
 
 /**
  * The decision the page is opened for, in the pane so it scrolls away with it.
- * Accepting is named only where `accept` would keep a changed subject: a step
- * that is refused, or that keeps nothing, is not one to offer.
+ * Accepting is left out only where `accept` would refuse every changed subject.
  */
 function asked(docket: Docket): string {
   if (docket.reviewable === 0) return '';
