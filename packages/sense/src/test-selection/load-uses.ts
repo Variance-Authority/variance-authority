@@ -77,7 +77,7 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
     const asked = [...loaders.keys()].filter((file) => !tests.has(file) && ask.scope?.has(file) !== false);
     const read = loadSites(root, new Map(asked.map((one) => [one, record])));
     for (const file of asked) {
-      const sites = read.get(file) ?? { unread: MODULE_EXTENSIONS.includes(extname(file)) ? 'the checkout no longer holds it' : 'it is not JavaScript or TypeScript' };
+      const sites = read.get(file) ?? { unread: isModule(file) ? 'the checkout no longer holds it' : 'it is not JavaScript or TypeScript' };
       if ('unread' in sites) {
         unread.set(file, sites.unread);
         continue;
@@ -119,6 +119,11 @@ export function loadUses(root: string, ask: LoadAsk): LoadUses {
   };
 }
 
+/** Whether `file` is of a kind that imports and is read: a JSON file every test rests on loads nothing. */
+function isModule(file: string): boolean {
+  return MODULE_EXTENSIONS.includes(extname(file));
+}
+
 /** What one record says of every module's load, and the test files it names. */
 function loadersOf(coverage: TestCoverageView) {
   return {
@@ -134,7 +139,7 @@ function loadersOf(coverage: TestCoverageView) {
  */
 function setupModules(loadedBy: ReadonlyMap<string, ReadonlySet<string>>, { harness, relations }: LoadAsk): { readonly setup: ReadonlySet<string>; readonly unplaced: readonly string[] } {
   const loaded = new Set([...loadedBy.values()].flatMap((files) => [...files]));
-  const installed = hopsOver(new Map(harness.map((entry) => [entry, loaded])), { relations });
+  const installed = hopsOver(new Map(harness.filter(isModule).map((entry) => [entry, loaded])), { relations });
   const setup = new Set([...installed.hops.values()].flatMap((reached) => [...reached.keys()]));
   if (setup.size === 0) return { setup, unplaced: installed.unplaced };
   const imported = hopsOver(loadedBy, { relations });

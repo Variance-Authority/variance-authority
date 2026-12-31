@@ -61,6 +61,9 @@ beforeAll(async () => {
     }, {
       file: 'src/setup.ts', sourceDigest: digestString(SETUP), instrumented: true,
       blocks: [{ ordinal: 0, kind: 'module', digest: digestString('setup'), name: '', path: 'module', startLine: 1, endLine: 3, source: true, testFiles: tests, loadedBy: tests }],
+    }, {
+      file: 'src/page.vue', sourceDigest: digestString('<script>'), instrumented: true,
+      blocks: [{ ordinal: 0, kind: 'module', digest: digestString('page'), name: '', path: 'module', startLine: 1, endLine: 1, source: true, testFiles: tests, loadedBy: tests }],
     }],
   }, {
     index: encodeExecutionIndex({
@@ -102,7 +105,12 @@ describe('coverage --at-load', () => {
     const answer = await ask(['coverage', '--root', root, '--at-load', '--format', 'json']);
 
     expect(JSON.parse(answer.out)).toMatchObject({
-      atLoad: { uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }], setup: [], unread: [], unplaced: [] },
+      atLoad: {
+        uses: [{ file: 'src/clock.ts', line: 3, name: 'freeze', kind: 'call', from: './freeze', testFiles: 2 }],
+        setup: [{ file: 'src/setup.ts', line: 3, testFiles: 2 }, { file: 'src/setup.ts', line: 3, testFiles: 2, conditional: true }],
+        unread: [{ file: 'src/page.vue', why: 'it is not JavaScript or TypeScript' }],
+        unplaced: ['src/a.test.ts', 'src/b.test.ts'],
+      },
     });
   });
 
@@ -136,6 +144,12 @@ describe('the at-load lists', () => {
 
     expect(atLoadLines(loads)[0]).toBe('run as the setup loads: 1 in 1 file');
     expect(atLoadLines(loads).at(-1)).toBe('not read, so what they run as they load is not known: src/b.ts (it does not parse)');
+  });
+
+  it('names the files whose imports it could not walk', () => {
+    const loads = { uses: [use(1)], setup: [], unread: [], unplaced: ['a.test.ts', 'b.test.ts', 'c.test.ts', 'd.test.ts'] };
+
+    expect(atLoadLines(loads).at(-1)).toBe('not on the import graph, so what they import may stand in the wrong list: a.test.ts, b.test.ts, c.test.ts and 1 more: `--format json`');
   });
 
   it('says so when nothing ran', () => {

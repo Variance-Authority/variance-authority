@@ -1902,19 +1902,38 @@ every file under `fanIn`. For one file or line, `covering` names the tests.
 how many test files ran each before their first test:
 
 ```text
-run as an imported module loads: 118 in 61 files
-  at                                       test files            name           from
-  packages/core/src/format/drive.ts:124    1,101       called    freezeClockAt
-  packages/core/src/relate/beyond.ts:66    763         called    EDGE_KINDS.indexOf  ./graph.js
+run as an imported module loads: 90 in 46 files
+  at                                               test files                name                  from
+  packages/core/src/format/drive.ts:124            1,357       called        freezeClockAt
+  packages/core/src/relate/carried.ts:344          950         called        allowedKinds
+  packages/sense/src/test-selection/suites.ts:121  811         extended      OperatorError         ../operator.js
+  packages/sense/src/language.ts:169               697         called        languageOf
+  packages/sense/src/language.ts:170               697         maybe called  carriesCode
 ```
 
-`from` is the import the name came from, and is empty for the module's own. A
-static field and a computed class key run at load and are listed; an instance
-field, a function body and a callback that did not run are not. Calls to globals
-and to Node's own modules are left out. A function passed by name to another
-call is not seen as called. What only a setup file loaded is a second list. A
-module whose text has changed since the record, with no copy of the recorded
-text left, is named as not read.
+`from` is the import, `require` or `import()` the name came from, and is empty
+for the module's own. A static field, a decorator and a computed class key run
+at load and are listed; an instance field, a function body and a callback that
+did not run are not.
+
+`maybe` marks a use the record cannot confirm: one operand of `&&`, `||` or
+`??`, a branch of a conditional expression, a default value, an optional call.
+A record made with `mode: 'entries'` has no branches, so there every use inside
+an `if` is marked too. The test files are then those that ran the code around it.
+
+Not listed:
+
+- calls to globals and to Node's own modules;
+- a call of a built-in method that only reads its value, such as `map` or
+  `slice`, unless the value is an imported module;
+- a function passed by name to another call;
+- `new this()` and `this.make()` in a static part of a class;
+- a call through a name that is reassigned, chosen by a condition or bound by a loop.
+
+What only a setup file loaded is a second list. A setup or test file that is not
+on the import graph is named, since what it imports may stand in the wrong list.
+A module is named as not read when it is not JavaScript or TypeScript, or when
+its text has changed since the record and no copy of the recorded text is left.
 `--at-distance` does not narrow the lists, and `--format json` lists every row
 under `atLoad`.
 

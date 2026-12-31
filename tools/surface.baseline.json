@@ -3494,6 +3494,9 @@
         "FanInKind": "interface",
         "FileChange": "interface",
         "KindOverlap": "interface",
+        "LoadAsk": "interface",
+        "LoadUse": "interface",
+        "LoadUses": "interface",
         "NEAR_HOPS": "const",
         "OwnedFile": "interface",
         "RegionRun": "type",
@@ -3511,6 +3514,7 @@
         "coverageChange": "function",
         "coverageFanIn": "function",
         "earnedCoverage": "function",
+        "loadUses": "function",
         "testHops": "function",
         "textAsks": "function",
         "withoutTests": "function"

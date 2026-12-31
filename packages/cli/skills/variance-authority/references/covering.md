@@ -215,7 +215,8 @@ while they load, with the test files that ran each before their first test. Read
 it before you make an import cheaper or defer a value to its first use: the
 name, its line and the import it came from are on the row. What only the setup
 loaded is a second list, since it runs for every test file whatever that file
-imports.
+imports. `maybe` on a row means the record confirms the code around the use and
+not the use itself: read the line before you act on it.
 `--format json` lists every row under `atLoad`.
 
 `variance coverage --bridges` lists the files recorded calls fan into and out
