@@ -60,7 +60,8 @@ jobs:
     # suite. The cheapest failures there are, so they report while the suite is
     # still installing. The carry contract and the native crate's unit tests run
     # after them, for the reasons written at their steps. A merge group runs
-    # `queue` instead.
+    # `queue` instead. It waits for no job, so a crate nobody has compiled is
+    # compiled here beside `base`: waiting would hold every lint error back.
     if: github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
 
@@ -300,7 +301,11 @@ jobs:
     # product costs is read in its own job rather than after three hundred files.
     # A merge group times nothing: no group's change moves a bound the pull
     # requests in it did not already move.
-    if: github.event_name != 'merge_group'
+    #
+    # After `base`, for the native scanner it compiled. When `base` fails, this
+    # still runs and compiles its own.
+    needs: base
+    if: ${{ !cancelled() && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
 
     steps:
@@ -316,6 +321,9 @@ jobs:
         run: corepack enable && yarn install --immutable
 
       - uses: ./.github/actions/build
+        with:
+          native-key: ${{ needs.base.outputs.native-key }}
+          toolchain: ${{ needs.base.outputs.toolchain }}
 
       # The cost arguments, timed. Separate from the suite because the suite
       # instruments every product module it loads, and a bound on how long the
@@ -384,16 +392,9 @@ jobs:
       # Uploaded before the merge below replaces it: a later run of this pull
       # request and its merge group build this crate, not the merge's.
       - name: hand the native scanner on
-        uses: actions/upload-artifact@v7
+        uses: ./.github/actions/hand-on-native
         with:
-          name: ${{ steps.initial.outputs.native-artifact }}
-          path: |
-            packages/sense/npm/*/scan.node
-            packages/sense/npm/*/scan.node.tree
-            packages/sense/npm/*/variance.exe
-            packages/sense/npm/*/variance.exe.tree
-          if-no-files-found: error
-          retention-days: 30
+          artifact: ${{ steps.initial.outputs.native-artifact }}
 
       # What the line answers, read once and written where the jobs below are
       # handed it: the record, or the line's answer that it gave none. A miss is
@@ -519,6 +520,7 @@ jobs:
       # action names the artifact, since the jobs below download it with that
       # action; one that gives no name predates the naming and downloads
       # `variance-native`.
+      # Written out, not `hand-on-native`: the merge may predate that action.
       - name: hand the merge's native scanner on
         if: steps.merge.outputs.merged == 'true' && steps.scanner.outputs.native-artifact != steps.initial.outputs.native-artifact
         uses: actions/upload-artifact@v7
@@ -1019,6 +1021,8 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.record.outputs.handed == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
+      # To take the native scanner an earlier run compiled.
+      actions: read
       contents: write
 
     steps:
@@ -1113,8 +1117,6 @@ jobs:
       # compiling it again was most of this job's time whenever the crate
       # moved: four to ten minutes, against seconds to download.
       - uses: ./.github/actions/build
-        with:
-          borrow: 'true'
 
       - name: what to carry
         id: carry
@@ -1267,16 +1269,9 @@ jobs:
           retention-days: 30
 
       - name: hand the native scanner on
-        uses: actions/upload-artifact@v7
+        uses: ./.github/actions/hand-on-native
         with:
-          name: ${{ steps.build.outputs.native-artifact }}
-          path: |
-            packages/sense/npm/*/scan.node
-            packages/sense/npm/*/scan.node.tree
-            packages/sense/npm/*/variance.exe
-            packages/sense/npm/*/variance.exe.tree
-          if-no-files-found: error
-          retention-days: 30
+          artifact: ${{ steps.build.outputs.native-artifact }}
 
   queue:
     # A merge group's gate, and the only harness a group runs: lint and the
