@@ -12,6 +12,8 @@
 
 use std::collections::HashMap;
 
+use rayon::prelude::*;
+
 use crate::digest::of_string;
 use crate::git::Oid;
 use crate::world::World;
@@ -42,6 +44,7 @@ pub(crate) fn answers(world: &World, oid: impl Fn(&str) -> Option<Oid>, held: &H
         }
     }
     let reexports = world.rust_index();
-    let declared = files.iter().map(|file| (declares_key(file), of_string(&reexports.declares(world, file))));
-    declared.chain(state).collect()
+    let mut answers: Vec<(String, String)> = files.par_iter().map(|file| (declares_key(file), of_string(&reexports.declares(world, file)))).collect();
+    answers.extend(state);
+    answers
 }
