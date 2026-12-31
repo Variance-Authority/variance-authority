@@ -20,7 +20,6 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_parser::Parser;
 use oxc_semantic::{Semantic, SemanticBuilder};
 use oxc_syntax::symbol::SymbolId;
-use variance_sense_instrument::native::symbol_of;
 
 use crate::read::{dialect, Lines};
 
@@ -61,7 +60,7 @@ impl Handing<'_, '_> {
     /// The declaration where `value` is it, under a cast or not.
     fn hand(&mut self, value: &Expression<'_>) {
         let Expression::Identifier(it) = value.get_inner_expression() else { return };
-        let symbol = symbol_of(self.semantic.scoping(), it);
+        let symbol = it.reference_id.get().and_then(|at| self.semantic.scoping().get_reference(at).symbol_id());
         if symbol.is_some_and(|symbol| self.declared.contains(&symbol)) { self.found.insert(self.lines.at(it.span.start)); }
     }
 

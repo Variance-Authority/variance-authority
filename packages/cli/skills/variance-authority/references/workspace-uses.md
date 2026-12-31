@@ -27,13 +27,17 @@ written in place, that two or more files share. A function's arguments are
 counted by position: `2nd argument 2: .replace 2`. The counts say what is common
 here, not what is required: the signature says that.
 
+What is written between a component's tags counts as `children`.
+
 Not counted: a call in a story, in a test or in the file that declares the name;
-a call through a variable the name was copied to, or through a function it is
-handed to, as `createElement(Header, …)` is; a tagged template; a second name one
-import gives it by another export, as in `import Header, { Header as Top }`; a
-key an object in place computes or spreads; and a value that is not written in
-place, as `title={text}` counts `title` and no value. A file that changed since
-the index, or that does not parse, is counted apart and named as not read. A name no source file calls or renders has no such lines.
+a call through a variable the name was copied to, through `.call` or `.bind`, or
+through a function it is handed to, as `createElement(Header, …)` and
+`lazy(…)` are; `super(…)` in a class that extends it; a tagged template; a key
+an object in place computes or spreads; and a value that is not written in place,
+as `title={text}` counts `title` and no value. The lines count the files left out
+because they changed since the index or do not parse, and where that is every
+file, they say that how the name is written is not known.
+A name no source file calls or renders has no such lines.
 
 A published name that nothing imports is a different answer, not an empty list:
 

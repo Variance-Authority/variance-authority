@@ -14,7 +14,7 @@ use rayon::prelude::*;
 use crate::chain_lookup;
 use crate::help_called::{calls, Calls, Reached, Read, Slot};
 use crate::help_grep_collapse::plural;
-use crate::help_symbol_rows::Site;
+use crate::help_usage::{HeldBy, Holding};
 use crate::order::code_unit;
 use crate::parse_origin::checked_source;
 use crate::read_any::{language_of, Language};
@@ -29,12 +29,19 @@ struct Tally<'c> {
     keys: BTreeMap<&'c str, usize>,
 }
 
-/// The lines saying how the source files among `sites` write the name.
-/// None when no file read calls or renders it.
-pub(super) fn list_written(lines: &mut Vec<String>, asking: &Asking<'_>, sites: &[Site<'_>]) {
-    let read = read_calls(asking, sites);
+/// The lines saying how the source files that hold the name, as `held` says, write it.
+/// None when every one was read and none calls or renders it.
+pub(super) fn list_written(lines: &mut Vec<String>, asking: &Asking<'_>, held: &[Holding]) {
+    let read = read_calls(asking, held);
     let called: Vec<&Calls> = read.iter().flatten().filter(|calls| calls.any).collect();
-    if called.is_empty() { return }
+    let unread = read.iter().filter(|read| read.is_none()).count();
+    if called.is_empty() {
+        if unread > 0 {
+            let files = if unread == 1 { "1 source file that imports it writes".into() } else { format!("{unread} source files that import it write") };
+            lines.extend([format!("How the {files} it is not known: {} changed since the index or did not parse.", plural(unread, "it", "they")), String::new()]);
+        }
+        return;
+    }
     lines.push(match called.len() {
         1 => "How the 1 source file that imports it and calls or renders it writes it:".into(),
         count => format!("How the {count} source files that import it and call or render it write it:"),
@@ -47,20 +54,18 @@ pub(super) fn list_written(lines: &mut Vec<String>, asking: &Asking<'_>, sites: 
     if nothing > 0 { lines.push(format!("  {nothing} {} nothing to it.", plural(nothing, "passes", "pass"))); }
     let open = called.iter().filter(|calls| calls.open).count();
     if open > 0 { lines.push(format!("  {open} {} into it, so more may be set there.", plural(open, "spreads", "spread"))); }
-    let unread = read.iter().filter(|read| read.is_none()).count();
     if unread > 0 { lines.push(format!("  {unread} more changed since the index or did not parse, and {} not counted here.", plural(unread, "is", "are"))); }
     lines.push(String::new());
 }
 
-/// What each source file among `sites` writes; none for one that is not the text the index read, or does not parse.
-fn read_calls(asking: &Asking<'_>, sites: &[Site<'_>]) -> Vec<Option<Calls>> {
+/// What each script file of `held` writes; none for one that is not the text the index read, or does not parse.
+fn read_calls(asking: &Asking<'_>, held: &[Holding]) -> Vec<Option<Calls>> {
     let mut files: BTreeMap<&str, Reached<'_>> = BTreeMap::new();
-    for site in sites.iter().filter(|site| site.kind == "source" && site.certain() && !site.type_only && language_of(site.at) == Some(Language::Module)) {
-        let reached = files.entry(site.at).or_default();
-        let name = site.local.unwrap_or(asking.name);
-        match site.through {
-            Some((_, through)) => _ = reached.members.insert(Read { name, line: site.line, through }),
-            None => _ = reached.locals.insert(name),
+    for Holding { at, by, .. } in held.iter().filter(|held| language_of(&held.at) == Some(Language::Module)) {
+        let reached = files.entry(at).or_default();
+        match by {
+            HeldBy::Member { path, line, through } => _ = reached.members.insert(Read { path, line: *line, through: *through }),
+            HeldBy::Local(name) => _ = reached.locals.insert(name),
         }
     }
     let root = asking.root;

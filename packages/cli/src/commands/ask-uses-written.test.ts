@@ -28,16 +28,16 @@ const LIBRARY = {
     'export interface Props { title: string }\nexport const SIZE = 3;\nexport function Header(props: Props) {\n  return null;\n}\nexport function leave(to: string, options?: object): void {}\n',
 };
 
-async function uses(name: string): Promise<string> {
-  const { code, out, err } = await run(['ask', 'uses', '--name', name]);
+async function uses(name: string, file?: string): Promise<string> {
+  const { code, out, err } = await run(['ask', 'uses', '--name', name, ...(file === undefined ? [] : ['--file', file])]);
   expect(err).toBe('');
   expect(code).toBe(EXIT_CLEAN);
   return out;
 }
 
 /** The lines on how callers write the name: from their heading to the order line of the places. */
-async function written(name: string): Promise<string[]> {
-  const lines = (await uses(name)).split('\n');
+async function written(name: string, file?: string): Promise<string[]> {
+  const lines = (await uses(name, file)).split('\n');
   const from = lines.findIndex((line) => line.startsWith('How the '));
   return from === -1 ? [] : lines.slice(from, lines.findIndex((line) => line.startsWith('Path order')));
 }
@@ -146,6 +146,35 @@ describe('variance ask uses over what callers write', () => {
     expect(await written('leave')).toEqual(['How the 2 source files that import it and call or render it write it:', '  1st argument 2', '']);
   });
 
+  it('tells a name read off the module from the same name read off a namespace inside it', async () => {
+    checkout({
+      'packages/lib/src/index.ts': "export { leave } from './new.js';\nexport * as old from './old.js';\n",
+      'packages/lib/src/new.ts': 'export function leave(to: string): void {}\n',
+      'packages/lib/src/old.ts': 'export function leave(to: string, options?: string): void {}\n',
+      'apps/app/src/both.ts': "import * as lib from '@acme/lib';\nlib.leave('new'); lib.old.leave('old', 'second');\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(await written('leave', 'packages/lib/src/old.ts')).toEqual([
+      'How the 1 source file that imports it and calls or renders it writes it:',
+      '  1st argument 1',
+      '  2nd argument 1',
+      '',
+    ]);
+    expect(await written('leave', 'packages/lib/src/new.ts')).toEqual(['How the 1 source file that imports it and calls or renders it writes it:', '  1st argument 1', '']);
+  });
+
+  it('counts the calls under each name one import gives a declaration exported twice', async () => {
+    checkout({
+      'packages/lib/src/index.ts': "export { Header, Header as default } from './header.js';\n",
+      'packages/lib/src/header.tsx': 'export function Header(props: { title?: string; sticky?: boolean }) {\n  return null;\n}\n',
+      'apps/app/src/both.tsx': "import Header, { Header as Top } from '@acme/lib';\nexport const both = [<Header title=\"T\" />, <Top sticky />];\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    expect(await written('Header')).toEqual(['How the 1 source file that imports it and calls or renders it writes it:', '  sticky 1', '  title 1', '']);
+  });
+
   it('counts the values it leaves out of a long list', async () => {
     const values = Array.from({ length: 14 }, (_, at) => `leave('/${String(at).padStart(2, '0')}');\n`).join('');
     checkout({
@@ -173,5 +202,8 @@ describe('variance ask uses over what callers write', () => {
       '  1 more changed since the index or did not parse, and is not counted here.',
       '',
     ]);
+
+    writeFileSync(join(root, 'apps/app/src/one.ts'), "import { leave } from '@acme/lib';\nleave('/one', {});\n");
+    expect(await written('leave')).toEqual(['How the 2 source files that import it write it is not known: they changed since the index or did not parse.', '']);
   });
 });

@@ -7,7 +7,8 @@ use super::{calls, Calls, Reached, Read, Slot};
 /// What `line` writes, after an import of `greet`.
 fn read(line: &str) -> Calls {
     let source = format!("import {{ greet }} from 'lib'; import * as lib from 'lib';\n{line}\n");
-    let reached = Reached { locals: BTreeSet::from(["greet"]), members: BTreeSet::from([Read { name: "greet", line: 2, through: 1 }]) };
+    let path = ["greet".to_owned()];
+    let reached = Reached { locals: BTreeSet::from(["greet"]), members: BTreeSet::from([Read { path: &path, line: 2, through: 1 }]) };
     calls("a.tsx", &source, &reached).expect("the source parses")
 }
 
@@ -37,6 +38,7 @@ fn a_call_and_a_tag_are_read_however_they_are_written() {
         ("lib['greet'](undefined);", "1 undefined"),
         ("const { greet: hail } = lib; hail(1);", "1 1"),
         ("lib.greet(other.greet(1, 2));", "1"),
+        ("lib.greet(1); lib.old.greet(2, 3);", "1 1"),
         ("{ const lib = other; lib.greet(1, 2); } lib.greet(3);", "1 3"),
         ("greet(greet('inner'));", "1 \"inner\""),
     ] {

@@ -17,7 +17,7 @@ use oxc_parser::Parser;
 use oxc_semantic::{Scoping, Semantic, SemanticBuilder};
 use oxc_span::GetSpan;
 use oxc_syntax::symbol::SymbolId;
-use variance_sense_instrument::native::{bare, spelled_literal, symbol_of};
+use variance_sense_instrument::native::{bare, spelled_literal, spelled_string, symbol_of};
 
 use crate::members::read_off;
 use crate::read::{dialect, import_requests, Lines, Request};
@@ -50,9 +50,9 @@ pub(crate) struct Reached<'a> {
     pub members: BTreeSet<Read<'a>>,
 }
 
-/// A member the index says a file reads: its name, its line, and the line the module is asked for on.
+/// A member the index says a file reads: the names read off the module to reach it, its line, and the line the module is asked for on.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Read<'a> { pub name: &'a str, pub line: u32, pub through: u32 }
+pub(crate) struct Read<'a> { pub path: &'a [String], pub line: u32, pub through: u32 }
 
 /// What `source` writes where it calls or renders what `reached` names; `None` when it does not parse.
 pub(crate) fn calls(file: &str, source: &str, reached: &Reached<'_>) -> Option<Calls> {
@@ -62,7 +62,7 @@ pub(crate) fn calls(file: &str, source: &str, reached: &Reached<'_>) -> Option<C
     let semantic = SemanticBuilder::new().with_build_nodes(!reached.members.is_empty()).build(&parsed.program).semantic;
     let lines = Lines::new(source);
     let requests = import_requests(&parsed.module_record, &lines, |_| false);
-    let mut bound = imported(semantic.scoping(), &requests, &reached.locals);
+    let mut bound: HashSet<SymbolId> = reached.locals.iter().filter_map(|local| semantic.scoping().get_root_binding((*local).into())).collect();
     let members = if reached.members.is_empty() { HashSet::new() } else { member_offsets(&parsed.program, &semantic, &lines, &requests, &reached.members) };
     bound.extend(destructured(&semantic, &members));
     let mut calling = Calling { scoping: semantic.scoping(), bound, members, found: Calls::default() };
@@ -70,24 +70,10 @@ pub(crate) fn calls(file: &str, source: &str, reached: &Reached<'_>) -> Option<C
     Some(calling.found)
 }
 
-/// What the imports of the names `locals` bind, with every other alias the same statement gives one of those names.
-fn imported(scoping: &Scoping, requests: &[Request], locals: &BTreeSet<&str>) -> HashSet<SymbolId> {
-    requests.iter().filter(|request| !request.republishes).flat_map(|request| {
-        let taken: BTreeSet<&str> = request.bindings.iter().filter(|it| locals.contains(it.local.as_str())).map(|it| it.imported.as_str()).collect();
-        request.bindings.iter().filter(move |it| taken.contains(it.imported.as_str()))
-    }).filter_map(|binding| scoping.get_root_binding(binding.local.as_str().into())).collect()
-}
-
-/// Where each of `members` is written. One line may read a name off a module and off a value inside it: the module's own is meant.
+/// Where each of `members` is written.
 fn member_offsets(program: &Program<'_>, semantic: &Semantic<'_>, lines: &Lines, requests: &[Request], members: &BTreeSet<Read<'_>>) -> HashSet<u32> {
     let read = read_off(program, semantic.scoping(), lines, requests);
-    let of = |member: &Read<'_>, inside: bool| -> Vec<u32> {
-        read.iter().filter(|it| it.inside == inside && it.name == member.name && it.line == member.line && it.through_line == member.through).map(|it| it.at).collect()
-    };
-    members.iter().flat_map(|member| {
-        let own = of(member, false);
-        if own.is_empty() { of(member, true) } else { own }
-    }).collect()
+    read.iter().filter(|it| members.contains(&Read { path: &it.path, line: it.line, through: it.through_line })).map(|it| it.at).collect()
 }
 
 /// What the patterns that destructure one of `members` bind it to.
@@ -180,7 +166,7 @@ impl<'a> Visit<'a> for Calling<'_> {
                 match &attribute.value {
                     // An attribute with no value is `true`.
                     None => { self.found.slots.entry(slot).or_default().literals.insert("true".into()); }
-                    Some(JSXAttributeValue::StringLiteral(text)) => { self.found.slots.entry(slot).or_default().literals.extend(text.value.as_str().map(|text| serde_json::Value::from(text).to_string())); }
+                    Some(JSXAttributeValue::StringLiteral(text)) => { self.found.slots.entry(slot).or_default().literals.extend(text.value.as_str().map(spelled_string)); }
                     Some(JSXAttributeValue::ExpressionContainer(held)) => self.write(slot, held.expression.as_expression()),
                     Some(_) => self.write(slot, None),
                 }

@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use napi_derive::napi;
 
-use super::importers_walk::importers_from;
+use super::importers_walk::{importers_from, Taken};
 use super::NameUse;
 use crate::compact::Layer;
 use crate::help_in_file::{in_file, InFile};
@@ -43,6 +43,33 @@ pub struct Group {
     /// Every namespace a file passes one of its names on inside, by file in
     /// code units, then by name: `export * as shout` passes `greet` as `shout.greet`.
     pub namespaces: Vec<Namespace>,
+}
+
+/// How a source file holds a name for certain, as a value: the name its import
+/// binds, or where it reads the name off a module it holds.
+pub(crate) struct Holding {
+    pub at: String,
+    /// The specifier as written.
+    pub key: String,
+    pub by: HeldBy,
+}
+
+pub(crate) enum HeldBy {
+    Local(String),
+    /// The names read off the module, the last the name itself, the line, and the line the module is asked for on.
+    Member { path: Vec<String>, line: u32, through: u32 },
+}
+
+impl Holding {
+    fn of(one: &Taken) -> Option<Self> {
+        let Taken { taken: used, local, path, .. } = one;
+        if used.kind != "source" || used.r#type || used.whole || used.through_default { return None }
+        let by = match used.through {
+            Some(_) => HeldBy::Member { path: path.clone(), line: used.line, through: used.through_line },
+            None => HeldBy::Local(local.clone()),
+        };
+        Some(Self { at: used.at.clone(), key: used.key.clone(), by })
+    }
 }
 
 /// A namespace one file passes a name on inside: the name it exports the
@@ -82,6 +109,11 @@ pub struct Namespace {
 /// what it would answer alone, so the declarations of one name, each asked as
 /// its own group, are told apart in one walk, a default export among them.
 pub(crate) fn importers(owners: &crate::package_owners::Ownership, layers: &[Layer], asked: &[Vec<Asked>]) -> Importers {
+    importers_holding(owners, layers, asked).0
+}
+
+/// [`importers`], and how each source file holds the names of each group.
+pub(crate) fn importers_holding(owners: &crate::package_owners::Ownership, layers: &[Layer], asked: &[Vec<Asked>]) -> (Importers, Vec<Vec<Holding>>) {
     let mut origins: HashMap<String, HashMap<String, HashSet<usize>>> = HashMap::new();
     let mut by_name: HashMap<&str, Vec<String>> = HashMap::new();
     for (origin, group) in asked.iter().enumerate() {
@@ -95,7 +127,9 @@ pub(crate) fn importers(owners: &crate::package_owners::Ownership, layers: &[Lay
     let walked = importers_from(owners, layers, origins);
     let mut uses: Vec<Vec<NameUse>> = asked.iter().map(|_| Vec::new()).collect();
     let mut declared: HashMap<usize, HashSet<String>> = HashMap::new();
+    let mut holdings: Vec<Vec<Holding>> = asked.iter().map(|_| Vec::new()).collect();
     for mut taken in walked.taken {
+        holdings[taken.origin].extend(Holding::of(&taken));
         if !taken.implements.is_empty() {
             let members = declared.entry(taken.origin).or_insert_with(|| {
                 asked[taken.origin].iter().flat_map(|one| members_exported(layers, &one.file, &one.name)).map(|member| member.name).collect()
@@ -137,5 +171,5 @@ pub(crate) fn importers(owners: &crate::package_owners::Ownership, layers: &[Lay
             Group { uses, through, namespaces }
         })
         .collect();
-    Importers { groups, in_file }
+    (Importers { groups, in_file }, holdings)
 }

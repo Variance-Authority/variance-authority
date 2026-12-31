@@ -25,6 +25,8 @@ pub(crate) struct Taken {
     pub(crate) origin: usize,
     pub(crate) taken: NameUse,
     pub(crate) local: String,
+    /// The names read off the module to reach it, nearest first: for a binding, the name it takes.
+    pub(crate) path: Vec<String>,
     /// Each line of the binding's file that holds a method of a class that
     /// extends or implements it, with the method's name: an override only of a
     /// member the asked declaration declares, which the walk's origin names.
@@ -67,6 +69,12 @@ impl Want {
             Within::Path(path) => path.last().unwrap_or(&self.export),
             Within::Deep(name) => name,
         }
+    }
+
+    /// The names read off the module to reach it, nearest first.
+    fn path(&self) -> Vec<String> {
+        let within = match &self.within { Within::Path(path) => path.as_slice(), Within::Deep(name) => std::slice::from_ref(name) };
+        std::iter::once(&self.export).chain(within).cloned().collect()
     }
 
     /// The want `export * as namespace` makes of this one, kept a path while a
@@ -315,9 +323,10 @@ fn answered(names: &HashMap<Want, HashMap<usize, bool>>, mut taken: NameUse, loc
     for (want, origins, through_default) in asked {
         taken.name = want.asked().to_owned();
         taken.through_default = through_default;
+        let path = want.path();
         for (&origin, &typed) in origins {
             taken.r#type = written_type || typed;
-            found.push(Taken { origin, taken: taken.clone(), local: local.to_owned(), implements: implements.to_vec() });
+            found.push(Taken { origin, taken: taken.clone(), local: local.to_owned(), path: path.clone(), implements: implements.to_vec() });
         }
     }
     found
@@ -352,7 +361,7 @@ fn read_off(layer: &Layer, row: usize, request: usize, names: &HashMap<Want, Has
             .map(|within| text.text(parses.binding_within_name.at(within)).to_owned())
             .chain(std::iter::once(name.to_owned()))
             .collect();
-        let Some(origins) = names.get(&Want { export: binding.to_owned(), within: Within::Path(path) }) else { continue };
+        let Some((want, origins)) = names.get_key_value(&Want { export: binding.to_owned(), within: Within::Path(path) }) else { continue };
         // The binding the value comes through: the named import of `binding`,
         // the namespace import, or none, through an `import()`.
         let bound = parses
@@ -377,7 +386,7 @@ fn read_off(layer: &Layer, row: usize, request: usize, names: &HashMap<Want, Has
                 whole: false,
                 lines: None,
             };
-            found.push(Taken { origin, taken, local: String::new(), implements: Vec::new() });
+            found.push(Taken { origin, taken, local: String::new(), path: want.path(), implements: Vec::new() });
         }
     }
     found

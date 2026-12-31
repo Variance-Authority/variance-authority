@@ -113,14 +113,13 @@ pub struct BindingMember {
 /// what [`Member`] and [`BindingMember`] say of the name, and its offset.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ReadOff {
-    pub name: String,
+    /// The names read off the module to reach it, nearest first, the last the name itself.
+    pub path: Vec<String>,
     pub line: u32,
     /// The line of the request the module is held through.
     pub through_line: u32,
     /// Where the name starts; for one a pattern destructures, where its property does.
     pub at: u32,
-    /// Whether it is read off a value inside the module, as a [`BindingMember`] is.
-    pub inside: bool,
 }
 
 /// The loads a module calls for, and the names it reads off what it holds.
@@ -149,7 +148,15 @@ pub fn members_and_loads_in<'l>(program: &Program, scoping: &Scoping, lines: &'l
 pub fn read_off(program: &Program, scoping: &Scoping, lines: &Lines, requests: &[Request]) -> Vec<ReadOff> {
     let (found, loads) = walked(program, scoping, lines, requests);
     let asked: Vec<u32> = requests.iter().chain(&loads.dynamic).chain(&loads.required).chain(&loads.typed).map(|request| request.line).collect();
-    found.into_iter().map(|it| ReadOff { name: it.name, line: lines.at(it.at), through_line: asked[it.request as usize], at: it.at, inside: it.inside.is_some() }).collect()
+    found.into_iter().map(|it| {
+        let mut path = match it.inside {
+            Some(Chain { export, within }) => std::iter::once(export).chain(within).collect(),
+            None if it.off => vec!["default".to_owned()],
+            None => Vec::new(),
+        };
+        path.push(it.name);
+        ReadOff { path, line: lines.at(it.at), through_line: asked[it.request as usize], at: it.at }
+    }).collect()
 }
 
 /// A name read off what the request at `request` holds: off its `default` where `off`, or off a value `inside` it.

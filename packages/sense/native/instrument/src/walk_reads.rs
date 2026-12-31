@@ -202,24 +202,26 @@ impl<'a> Tests<'a> for Reads<'_> {
     }
 }
 
+/// A string as every value written out here spells it: as JSON.
+pub fn spelled_string(text: &str) -> String {
+    let mut out = String::new();
+    json_string(&mut out, text);
+    out
+}
+
 /// What a comparison compares with, as the values reader reads it: a number, a string as JSON, a boolean, `null`, or
 /// `undefined` where no binding of the program shadows it; none for anything else, or for a number JSON cannot hold,
 /// such as `1e999`. A comparison with none is no guard either side reads.
 pub fn spelled_literal(scoping: &Scoping, expression: &Expression) -> Option<String> {
-    let string = |text: &str| {
-        let mut out = String::new();
-        json_string(&mut out, text);
-        out
-    };
     match bare(expression) {
         Expression::NumericLiteral(it) => number(it.value),
         Expression::UnaryExpression(it) if it.operator == UnaryOperator::UnaryNegation => match bare(&it.argument) {
             Expression::NumericLiteral(it) => number(-it.value),
             _ => None,
         },
-        Expression::StringLiteral(it) => it.value.as_str().map(string),
+        Expression::StringLiteral(it) => it.value.as_str().map(spelled_string),
         Expression::TemplateLiteral(it) if it.expressions.is_empty() => {
-            it.quasis.first().and_then(|quasi| quasi.value.cooked.as_ref()).and_then(|text| text.as_str()).map(string)
+            it.quasis.first().and_then(|quasi| quasi.value.cooked.as_ref()).and_then(|text| text.as_str()).map(spelled_string)
         }
         Expression::BooleanLiteral(it) => Some(it.value.to_string()),
         Expression::NullLiteral(_) => Some("null".to_owned()),
