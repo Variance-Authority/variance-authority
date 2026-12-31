@@ -292,13 +292,16 @@ the change needs, and prints how many it kept. [Set up the CI workflow](cache.md
 A test file the record does not hold runs when it is changed or imports a
 changed file, and is left out otherwise. The same holds for the whole suite
 [before the first recorded run](selection-safety.md#before-the-first-recorded-run)
-and when the record cannot be used; the first line names the reason. A
-change to a file named in
+and when the record cannot be used; the first line names the reason.
+
+The run prints `declined:` and runs every file when the edit changed what
+`before` reaches: a file named in
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
-or under a directory named there, to a file or an installed package it imports,
-directly or through others, or to a `package.json` that could change how one of
-them loads prints `declined:` and runs every file. A package counts as changed
-when the lockfile resolves it differently.
+or under a directory named there, a file or an installed package it imports or
+names in `/// <depends>`, directly or through others, or a `package.json` that
+could change how one of them loads. A package counts as changed when the
+lockfile resolves it differently.
+
 [What a skipped test promises](selection-safety.md) lists each doubt, and the
 changed files that keep no test. If a test reads a fixture with `fs`, name it in
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs

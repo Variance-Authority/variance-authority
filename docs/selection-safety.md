@@ -100,10 +100,11 @@ and in an edit loop.
 
 Only a change to what `before` reaches runs every test file for the whole diff:
 a file named in `before` or under a directory named there, a file or an installed
-package it imports, directly or through others, or a `package.json` that could
-change how one of them loads. A package counts as changed when the lockfile
-resolves it differently. The first line then reads `skipping nothing: <why>.`,
-or `variance-authority: declined: <why>` through a runner's seam.
+package it imports or names in `/// <depends>`, directly or through others, or a
+`package.json` that could change how one of them loads. A package counts as
+changed when the lockfile resolves it differently. The first line then reads
+`skipping nothing: <why>.`, or `variance-authority: declined: <why>` through a
+runner's seam.
 
 In short: for each test and each part of a change, where the record cannot
 answer, imports do; where an older record can
