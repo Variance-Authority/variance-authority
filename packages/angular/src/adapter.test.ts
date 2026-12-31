@@ -243,6 +243,15 @@ describe('a @defer block', () => {
     expect(angularAdapter().settled(document.body, request).refusal(0).includes('freeze-clock')).toBe(timed);
   });
 
+  it('is found inside a shadow root', () => {
+    shop();
+    const anchor = document.querySelector('b')!.nextSibling!;
+    document.querySelector('app-card')!.attachShadow({ mode: 'open' }).append(anchor);
+    blocks = [{ state: 'loading', triggers: ['on idle'] }];
+
+    expect(angularAdapter().settled(document.body, request).pending).toBe(true);
+  });
+
   it('is read through the function Angular 20 and 21 publish', () => {
     shop();
     publish({ ɵgetControlFlowBlocks: undefined, ɵgetDeferBlocks: () => [{ state: 'loading' }] });
