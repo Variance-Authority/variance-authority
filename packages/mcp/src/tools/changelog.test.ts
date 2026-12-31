@@ -168,6 +168,18 @@ describe('previewing one shape', () => {
     expect(answer).toContain('story:jitter');
   });
 
+  it('gives the reason `accept` gives by name, for a subject it would refuse either way', () => {
+    const leak: ObservationRecord = {
+      ...OBSERVATIONS[2]!,
+      subject: 'story:leak',
+      alone: { reproduced: false, because: 'it follows another subject' },
+    };
+    const answer = changelog.run({ ...REPORT, observations: [leak] }, { shape: BRAND });
+
+    expect(answer).toContain('story:leak — it follows another subject. Accepting it would make the leak the baseline');
+    expect(answer).not.toContain('by name');
+  });
+
   it('refuses a shape this run has no region for, rather than reporting an empty update', () => {
     expect(changelog.run(REPORT, { shape: 'v1:deadbeef' })).toContain(
       'appears in no region of this run',
