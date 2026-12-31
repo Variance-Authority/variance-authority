@@ -34,7 +34,7 @@ pub(crate) struct World<'a> {
     texting: Option<Texting<'a>>,
     sorted: OnceLock<Vec<&'a str>>,
     python: OnceLock<crate::source_roots::SourceRoots>,
-    rust: OnceLock<crate::resolve_rust::Index>,
+    rust: OnceLock<crate::rust_reexports::Reexports>,
     swift: OnceLock<crate::resolve_swift::Index>,
     jvm: OnceLock<crate::resolve_jvm::Index>,
 }
@@ -75,8 +75,8 @@ impl<'a> World<'a> {
 
     /// The module tree the crates' `mod` lines declare, and the crates by name.
     /// Built on rayon, so `prewarm` builds it before any pool resolves through it.
-    pub(crate) fn rust_index(&self) -> &crate::resolve_rust::Index {
-        self.rust.get_or_init(|| crate::resolve_rust::Index::of(self))
+    pub(crate) fn rust_index(&self) -> &crate::rust_reexports::Reexports {
+        self.rust.get_or_init(|| crate::rust_reexports::Reexports::of(self))
     }
 
     /// The targets every `Package.swift` declares, by module name.
@@ -185,13 +185,13 @@ impl<'a> World<'a> {
     /// Where `request`, written in a `language` file at `file`, lands.
     /// Every file it reaches, the first of them the request's target. A resolver
     /// that knows where it looked puts those paths in `tried`.
-    pub(crate) fn resolve(&self, language: Language, file: &str, written: &str, item: bool, tried: &mut Vec<String>) -> Vec<String> {
+    pub(crate) fn resolve(&self, language: Language, file: &str, written: &str, item: bool, prefix: bool, tried: &mut Vec<String>) -> Vec<String> {
         let (Some(request), Some(from)) = (crate::specifier::request_of(written), self.importer(file)) else {
             return Vec::new();
         };
         match language {
             Language::Python => crate::resolve_python::resolve(self, from, request),
-            Language::Rust => crate::resolve_rust::resolve(self, from, request, item),
+            Language::Rust => crate::resolve_rust::resolve(self, from, request, item, prefix),
             Language::Swift => crate::resolve_swift::resolve(self, from, request),
             Language::Java | Language::Kotlin => crate::resolve_jvm::resolve(self, from, request, item, tried),
             _ => Vec::new(),

@@ -447,7 +447,7 @@ pub(super) fn resolve_all(
                             let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };
                             resolvers.resolve_from(root, &from, &request.value, listing, requests, &mut reached.candidates).into_iter().collect()
                         },
-                        _ => world.resolve(language, file, &request.value, request.item, &mut reached.candidates),
+                        _ => world.resolve(language, file, &request.value, request.item, request.prefix, &mut reached.candidates),
                     };
                     let mut landed = landed.into_iter();
                     reached.first.push(landed.next().unwrap_or_default());
