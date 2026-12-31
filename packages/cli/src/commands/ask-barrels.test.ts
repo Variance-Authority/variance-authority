@@ -72,7 +72,9 @@ describe('barrels no entry publishes', () => {
   });
 
   it('says a barrel declares side effects', async () => {
-    const said = paragraph(await barrels(EFFECTS), /^packages\/setup\/src\/parts\/index\.ts/u);
+    const out = await barrels(EFFECTS);
+    expect(out).toContain('no longer loads what else the barrel takes names from');
+    const said = paragraph(out, /^packages\/setup\/src\/parts\/index\.ts/u);
     expect(said).toContain('declares side effects');
     expect(said).toContain('packages/setup/src/use.ts:1  part → packages/setup/src/parts/part.ts');
   });

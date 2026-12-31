@@ -124,7 +124,7 @@ pub(crate) fn barrels(root: &str, index: &str, owners: &Ownership, layers: &[Lay
     let total = listed.len();
     let shown = &listed[asked.page.rows(total)];
     let offset = asked.surface.input("offset");
-    let mut said = vec![format!("{} internal to one package, most imported first. Each line is an import through the barrel, then the module to name instead. The index keeps no bare statement and no directive such as `'use client'`, so read a barrel before you name a module past it:", counted(total, "barrel", "barrels"))];
+    let mut said = vec![format!("{} internal to one package, most imported first. Each line is an import through the barrel, then the module to name instead, which no longer loads what else the barrel takes names from. The index keeps no bare statement and no directive such as `'use client'`, so read a barrel before you name a module past it:", counted(total, "barrel", "barrels"))];
     said.extend(left);
     said.extend(asked.page.above(total, &offset));
     said.extend(shown.iter().map(|(file, by)| paragraph(&checkout, file, by, asked)));
