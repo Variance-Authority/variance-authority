@@ -57,10 +57,8 @@ starts any of them, and print one line to stderr first:
 - `selected 12 of 340` — twelve test files run.
 - `selected none of 340, so none of them runs: the change reached none of
   them` — your edit reached no recorded test.
-- `declined:` and a reason — the edit changed a file named in `before` or
-  under a directory named there, a file or an installed package it imports,
-  directly or through others, or a `package.json` that could change how one of
-  them loads, and [every file runs](#when-the-record-cannot-answer).
+- `declined:` and a reason — the edit changed [what `before`
+  reaches](#when-the-record-cannot-answer), and every file runs.
 
 To check the wrap took, run `variance doctor --config variance.config.json`
 after one run. For each of the
