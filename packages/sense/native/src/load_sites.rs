@@ -29,7 +29,7 @@ use oxc_semantic::Semantic;
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::SymbolId;
-use variance_sense_instrument::native::{symbol_of, Block, Kind, LeftOut};
+use variance_sense_instrument::native::{in_chain, symbol_of, Block, Kind, LeftOut};
 
 use crate::block_owner::innermost_block;
 use crate::loads::{constant, Requires};
@@ -120,14 +120,6 @@ struct Loading<'s, 'a> {
     /// Inside what the code around it may pass over.
     conditional: bool,
     found: Vec<Found>,
-}
-
-/// Whether a call or a member is passed over when what it is made on is nullish: `a?.b()`, `a?.()`.
-fn passed_over(expression: &Expression) -> bool {
-    match expression.get_inner_expression() {
-        Expression::CallExpression(it) => it.optional || passed_over(&it.callee),
-        inner => inner.as_member_expression().is_some_and(|it| it.optional() || passed_over(it.object())),
-    }
 }
 
 impl Loading<'_, '_> {
@@ -297,7 +289,7 @@ impl<'a> Visit<'a> for Loading<'_, 'a> {
 
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
         let conditional = self.conditional;
-        self.conditional = conditional || it.optional || passed_over(&it.callee);
+        self.conditional = conditional || it.optional || in_chain(&it.callee);
         if self.requires.load(&it.callee).is_none() {
             self.site(&it.callee, it.span.start, "call");
         }
@@ -319,7 +311,7 @@ impl<'a> Visit<'a> for Loading<'_, 'a> {
 
     fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
         self.visit_expression(&it.object);
-        if it.optional || passed_over(&it.object) {
+        if it.optional || in_chain(&it.object) {
             self.guarded(|this| this.visit_expression(&it.expression));
         } else {
             self.visit_expression(&it.expression);
