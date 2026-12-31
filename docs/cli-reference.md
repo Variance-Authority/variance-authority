@@ -2247,9 +2247,10 @@ report server or account.
 It renders the same docket the pull-request body does: one entry per root
 cause, grouping every subject that cause reached, instead of one entry per
 subject. Causes come first, with `file:line`, and their collateral is counted
-and not listed. Each card shows the subject id in its heading, the changed
-region with its component and `file:line`, and the commands for that id already
-filled in, to copy out:
+and not listed. Each card shows the subject id in its heading, each changed
+component with the style properties that changed in it and their values before
+and after, the changed region with its component and `file:line`, and the
+commands for that id already filled in, to copy out:
 
 ```
 variance accept checkout/empty
@@ -2260,7 +2261,8 @@ A pixel-diff **region** — a bounding box of changed pixels — that the semant
 tier could not attribute to a component is marked *largest region, not a named
 cause*, so it is never read as an explanation. Coverage failures, meaning
 subjects the run could not observe at all, sit above the **findings**, so the
-page cannot look complete when it is not.
+page cannot look complete when it is not. An **Errors** section above the changes
+lists each logged error that fails the check, with the subjects that logged it.
 
 **Image paths are relative to the JSON report.** Keep the HTML beside it and
 preserve the image directory layout when copying or uploading the artifact.

@@ -9,6 +9,7 @@ import {
   carriedLine,
   methodLine,
   mixedAges,
+  movedWords,
   regionRole,
 } from '@variance-authority/report';
 import type {
@@ -173,6 +174,7 @@ function subject(entry: CliObservationRecord, placement: Placement): string {
     `<p class="because">${text(entry.because)}</p>` +
     toolbar +
     stage +
+    components(entry.moved) +
     regions(entry) +
     findings(entry) +
     commands(entry) +
@@ -234,6 +236,24 @@ function modesFor(
   else if (has.diff) modes.push('diff');
   if (modes.length === 0 && has.after) modes.push('trio');
   return modes;
+}
+
+/**
+ * The components whose hashes changed, and the declared values that did. Above
+ * the regions, as in the text answer: a region is a box of pixels, and this is
+ * the edit that drew it.
+ */
+function components(moved: ObservationRecord['moved']): string {
+  if (moved === undefined || moved.length === 0) return '';
+
+  const rows = moved.map(movedWords).map(
+    ({ role, component, what, changed }) =>
+      `<li><span class="mark ${role === 'cause' ? 'cause' : 'quiet'}">${role}</span>` +
+      `<code>${text(component)}</code><span class="where">${text(what)}</span>` +
+      (changed.length === 0 ? '' : `<p class="why">${text(changed.join('\n'))}</p>`) +
+      '</li>',
+  );
+  return `<p class="band-head">components</p><ul class="folds">${rows.join('')}</ul>`;
 }
 
 /**
