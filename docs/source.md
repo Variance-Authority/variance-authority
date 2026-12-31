@@ -120,16 +120,18 @@ path. Editing that path marks its importers; nothing continues from the far
 side, because there is no record there to continue from.
 
 An Angular component's own template and stylesheets are edge targets too. In a
-class decorated with the `Component` imported by name from `@angular/core`, or under an alias,
-each string in `templateUrl`, `styleUrl` and `styleUrls` is a request from the
+class decorated with the `Component` imported by name from `@angular/core`, or
+under an alias, each string in `templateUrl`, `styleUrl` and `styleUrls` is a request from the
 component's file, whether or not it opens with `./`, and records the edge an
 `import` of that path would. An edit to the template or the stylesheet reaches
-the component and the tests that import it. A value that is not a string, and
-options passed as a variable or a spread, are counted in the file's `unknown`
+the component and the tests that import it. A URL is not a file here. A value
+that is not a string, a computed key, and options passed as a variable or a
+spread are counted in the file's `unknown`
 sentence and not guessed. What the template itself
 uses is not read. A name the build produces from another file, such as a
-`button.css` compiled from `button.scss`, is no file here and goes to
-[`unresolved`](#unresolved-and-unknown).
+`button.css` compiled from `button.scss`, is no file here. It goes to
+[`unresolved`](#unresolved-and-unknown) and, as any relative path does, into the
+`unknown` sentence.
 
 `.json` is also tried during extensionless resolution, after every module and
 stylesheet extension: `./config` finds `src/config.json` when nothing else

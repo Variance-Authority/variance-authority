@@ -48,7 +48,7 @@ fn directive(content: &str) -> Option<Option<String>> {
 }
 
 /// A path as a request from the file that names it: a bare one would be a package's name.
-pub(crate) fn beside(path: &str) -> String {
+pub fn beside(path: &str) -> String {
     if path.starts_with("./") || path.starts_with("../") || path.starts_with('/') { path.to_owned() } else { format!("./{path}") }
 }
 

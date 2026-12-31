@@ -47,8 +47,8 @@ fn a_value_that_is_not_a_literal_is_counted_and_not_guessed() {
 
 #[test]
 fn options_that_are_not_written_out_are_counted() {
-    let source = format!("{IMPORT}@Component(options) class A {{}}\n@Component({{ ...base, styleUrl: './b.css' }}) class B {{}}\n@Component() class C {{}}\n");
-    assert_eq!(named(&source), (found(&[("./b.css", 3)]), Some("2 value(s) or option(s) of an Angular component that this cannot read".to_owned())));
+    let source = format!("{IMPORT}@Component(options) class A {{}}\n@Component({{ ...base, styleUrl: './b.css' }}) class B {{}}\n@Component() class C {{}}\n@Component({{ [key]: './d.html' }}) class D {{}}\n");
+    assert_eq!(named(&source), (found(&[("./b.css", 3)]), Some("3 value(s) or option(s) of an Angular component that this cannot read".to_owned())));
 }
 
 #[test]

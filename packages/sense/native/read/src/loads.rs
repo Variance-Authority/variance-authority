@@ -62,7 +62,7 @@ pub struct Loads<'l> {
     pub unread_globs: usize,
     /// The files the module's Angular components name, in the order the walk met them.
     pub files: Vec<Request>,
-    /// The files those components name by a value that is not a constant.
+    /// What those components write that this cannot read a file from, or rule one out.
     pub unread_files: usize,
     /// The references to Angular's `Component`.
     decorators: HashSet<ReferenceId>,
@@ -269,10 +269,7 @@ pub enum Base {
 
 impl Requires {
     pub fn of(program: &Program, scoping: &Scoping) -> Self {
-        let mut requires = Self::default();
-        for symbol in factories(program).filter_map(|local| local.symbol_id.get()) {
-            requires.made_by.extend(scoping.get_resolved_reference_ids(symbol));
-        }
+        let mut requires = Self { made_by: references(factories(program), scoping), made: HashMap::new() };
         if !requires.made_by.is_empty() {
             let mut bound = Bound { requires: &mut requires, scoping };
             bound.visit_program(program);
@@ -315,6 +312,11 @@ impl Requires {
 /// text alone, so a reader that has built no scope yet can ask whether it needs one.
 pub fn factories<'p>(program: &'p Program) -> impl Iterator<Item = &'p BindingIdentifier<'p>> {
     imported(program, &["node:module", "module"], "createRequire")
+}
+
+/// Every reference to one of `locals`.
+pub(crate) fn references<'p>(locals: impl Iterator<Item = &'p BindingIdentifier<'p>>, scoping: &Scoping) -> HashSet<ReferenceId> {
+    locals.filter_map(|local| local.symbol_id.get()).flat_map(|symbol| scoping.get_resolved_reference_ids(symbol).iter().copied()).collect()
 }
 
 /// The local names a module imports the value `name` of one of the modules `from` under.

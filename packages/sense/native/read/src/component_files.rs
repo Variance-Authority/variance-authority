@@ -5,7 +5,7 @@
 //! The decorator is the one bound to `Component` of `@angular/core`, resolved by
 //! scope, so another library's `Component` names no file here. A relative value
 //! is one from the component's own file, whether or not it opens with `./`. A
-//! value that is not a constant, or options not written out in the decorator,
+//! value that is not a constant, a computed key, or options not written out here,
 //! are counted and not guessed.
 
 use std::collections::HashSet;
@@ -14,14 +14,11 @@ use oxc_ast::ast::*;
 use oxc_semantic::Scoping;
 use oxc_syntax::reference::ReferenceId;
 
-use crate::loads::{constant, imported};
+use crate::loads::{constant, imported, references};
 
 /// The references to `Component` of `@angular/core`: empty in a module that imports none.
 pub fn decorators(program: &Program, scoping: &Scoping) -> HashSet<ReferenceId> {
-    imported(program, &["@angular/core"], "Component")
-        .filter_map(|local| local.symbol_id.get())
-        .flat_map(|symbol| scoping.get_resolved_reference_ids(symbol).iter().copied())
-        .collect()
+    references(imported(program, &["@angular/core"], "Component"), scoping)
 }
 
 /// Each file a class's `decorators` name, as `(value, start)`, and none for one no constant spells.
@@ -50,7 +47,8 @@ pub fn component_files<'c>(class: &'c Class, decorators: &HashSet<ReferenceId>) 
                     Expression::ArrayExpression(array) => files.extend(array.elements.iter().map(|element| element.as_expression().and_then(written))),
                     _ => files.push(None),
                 },
-                _ => {}
+                Some(_) => {}
+                None => files.push(None),
             }
         }
     }
