@@ -76,13 +76,13 @@ fn member_offsets(program: &Program<'_>, semantic: &Semantic<'_>, lines: &Lines,
     read.iter().filter(|it| members.contains(&Read { path: &it.path, line: it.line, specifier: &it.specifier, through: it.through_line })).map(|it| it.at).collect()
 }
 
-/// What the patterns that destructure one of `members` bind it to.
+/// What the patterns that destructure one of `members` bind it to, but for a binding written again: which value a call of it reaches is not known.
 fn destructured(semantic: &Semantic<'_>, members: &HashSet<u32>) -> Vec<SymbolId> {
     if members.is_empty() { return Vec::new() }
     semantic.nodes().iter().filter_map(|node| match node.kind() {
         AstKind::BindingProperty(it) if members.contains(&it.span.start) => it.value.get_binding_identifier()?.symbol_id.get(),
         _ => None,
-    }).collect()
+    }).filter(|symbol| !semantic.scoping().symbol_is_mutated(*symbol)).collect()
 }
 
 struct Calling<'s> {

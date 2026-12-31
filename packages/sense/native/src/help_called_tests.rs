@@ -37,6 +37,7 @@ fn a_call_and_a_tag_are_read_however_they_are_written() {
         ("const Greet = <lib.greet>\n  {/* nothing */}\n</lib.greet>;", ""),
         ("lib['greet'](undefined);", "1 undefined"),
         ("const { greet: hail } = lib; hail(1);", "1 1"),
+        ("let { greet: hail } = lib; hail = use; hail(1); lib.greet(2);", "1 2"),
         ("lib.greet(other.greet(1, 2));", "1"),
         ("lib.greet(1); lib.old.greet(2, 3);", "1 1"),
         ("{ const lib = other; lib.greet(1, 2); } lib.greet(3);", "1 3"),
