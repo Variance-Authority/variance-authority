@@ -177,7 +177,7 @@ border-bottom:1px solid #ffffff0a;font-size:11.5px}
 /* A divergence's parting: full width under the subjects it explains, and
    preformatted, because explainParting indents its own manifestation lines. */
 .folds .why{flex:0 0 100%;margin:.2rem 0 0;color:var(--quiet);
-font:11px/1.5 var(--mono);white-space:pre-wrap}
+font:11px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .ungrouped{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;font-size:11px;color:var(--quiet)}
 
 /* copy affordances */

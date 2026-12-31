@@ -154,7 +154,7 @@ function narrowNote(
   const list =
     held.length === 1 ? (held[0] as string) : `${held.slice(0, -1).join(', ')} and ${held.at(-1) as string}`;
   return (
-    '<p class="narrow-note">This screen shows each subject with its reason and images. ' +
+    '<p class="narrow-note">This screen shows each subject with its reason, images and changed components. ' +
     `A wider screen also shows ${text(list)}.</p>`
   );
 }
