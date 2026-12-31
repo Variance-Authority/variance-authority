@@ -1957,8 +1957,8 @@ module state that functions write: 2 in 1 file
 A write is an assignment, a change of a member, or a call of a method that
 changes an array, a `Map`, a `Set`, a `WeakMap` or a `WeakSet`, each with its
 line. The method counts only on a variable declared with that collection. What
-the top level of a module writes is not listed, and neither is a function the
-record does not hold. `--format json` lists every variable under `moduleState`.
+the top level of a module writes is not listed, and neither is a write by a
+function that is not in the record. `--format json` lists every variable under `moduleState`.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that
