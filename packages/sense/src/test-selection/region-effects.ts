@@ -13,6 +13,7 @@
  * `grow` says its effects were not read.
  */
 
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { extname, isAbsolute } from 'node:path';
 import { append } from '@variance-authority/core/append';
 import { readTexts } from '../checkout-texts.js';
@@ -40,6 +41,21 @@ export interface NativeRegionEffects {
   leftOut?(source: string, file: string): LeftOutLines | null;
   /** Each call, construction and `extends` a module evaluates as it loads (`native/src/load_sites.rs`), or `null` when it does not parse. */
   loadSites?(source: string, file: string): LoadSite[] | null;
+  /** Each change a module's functions make to its own top-level bindings (`native/src/module_writes.rs`), or `null` when it does not parse. */
+  moduleWrites?(source: string, file: string): ModuleWrite[] | null;
+}
+
+/** One change a function makes to a top-level binding of its module. */
+export interface ModuleWrite {
+  readonly binding: string;
+  /** The line the binding is declared on. */
+  readonly declared: number;
+  readonly line: number;
+  /** It gives the binding another value, changes a member of it, or calls a method that changes the collection it was made with. */
+  readonly kind: 'assign' | 'member' | 'method';
+  readonly method?: string;
+  /** The address of the function that makes it, as the record carries it. */
+  readonly address: string;
 }
 
 /** One use a module's text evaluates as it loads. */
@@ -120,12 +136,24 @@ export function loadSites(root: string, asked: ReadonlyMap<string, RecordOfRows 
   return everyFile(asked, readEach(root, asked, read));
 }
 
+/** Each file that was not read, with why, by file. */
+export function unreadFiles(unread: ReadonlyMap<string, string>): readonly { readonly file: string; readonly why: string }[] {
+  return [...unread].map(([file, why]) => ({ file, why })).sort((left, right) => codeUnitOrder(left.file, right.file));
+}
+
 /** `answers`, with why for each file of `asked` it does not hold. */
 function everyFile<T>(asked: ReadonlyMap<string, unknown>, answers: ReadonlyMap<string, T | { readonly unread: string }>): ReadonlyMap<string, T | { readonly unread: string }> {
   return new Map([...asked.keys()].map((file) => [
     file,
     answers.get(file) ?? { unread: MODULE_EXTENSIONS.includes(extname(file)) ? UNHELD : 'it is not JavaScript or TypeScript' },
   ]));
+}
+
+/** What the functions of each module of `asked` write to its own top-level bindings, in the text {@link regionEffects} reads, or why that text was not read. */
+export function moduleWrites(root: string, asked: ReadonlyMap<string, RecordOfRows | undefined>): ReadonlyMap<string, readonly ModuleWrite[] | { readonly unread: string }> {
+  const read = native()?.moduleWrites;
+  if (read === undefined) throw new Error(`reading what a module's functions write to it requires the Sense native addon: ${whyAbsent('moduleWrites')}`);
+  return everyFile(asked, readEach(root, asked, read));
 }
 
 /** Each module of `asked` as `read` reads it in the text its record ran over, or why that text was not read. */
