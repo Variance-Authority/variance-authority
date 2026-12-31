@@ -70,6 +70,24 @@ describe('the uses of one module in two suites', () => {
     expect(ask({ reaches: () => null }).setup).toEqual([]);
   });
 
+  it('says it could not read a file whose text has a region the record does not hold', async () => {
+    const snapshot = join(root, 'cut-otherwise.bin');
+    const tests = ['src/is.test.ts'];
+    await writeFile(snapshot, encodeTestCoverage({
+      version: 3,
+      instrumentation: 'fixture-instrumentation',
+      tests: tests.map((file) => ({ file, complete: true, preconditions: [] })),
+      modules: [{
+        file: FILE, sourceDigest: digestString(IS), instrumented: true,
+        blocks: [{ ordinal: 0, kind: 'module', digest: digestString('module'), name: '', path: 'cut-otherwise', startLine: 1, endLine: 2, source: true, testFiles: tests, loadedBy: tests }],
+      }],
+    }));
+
+    expect(ask({ records: [{ snapshot }] })).toEqual({
+      uses: [], unread: [{ file: FILE, why: 'its text has a region the record does not hold' }], unplaced: [],
+    });
+  });
+
   it('names no use of a file that is a test in another suite', async () => {
     const snapshot = join(root, 'names-it-a-test.bin');
     await writeFile(snapshot, encodeTestCoverage({
