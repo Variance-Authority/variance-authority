@@ -49,6 +49,7 @@ fn a_path_is_a_string_a_constant_of_the_module_or_one_it_imports_and_nothing_els
         ("paths.app.root", imported("paths", &["app", "root"])),
         ("START", imported("home", &[])),
         ("all.home", imported("*", &["home"])),
+        ("old.home", imported("*", &["home"])),
         ("made('x')", unread("its path is built by a call")),
         ("`/${HOME}`", unread("its path is a template with an expression in it")),
         ("OWN['user'].path", unread("its path is neither a string nor a constant")),
@@ -58,7 +59,7 @@ fn a_path_is_a_string_a_constant_of_the_module_or_one_it_imports_and_nothing_els
         ("nowhere", unread("`nowhere` is neither imported nor a `const` of this file")),
     ] {
         let entries = table(&format!(
-            "import {{ paths, home as START }} from './paths'; import * as all from './paths';
+            "import {{ paths, home as START }} from './paths'; import * as all from './paths'; import old = require('./paths');
              const HOME = '/home'; const OWN = {{ user: {{ path: '/user' }} }} as const; const OPEN = {{ home: '/', ...OWN }}; let moved = '/moved';
              createBrowserRouter([{{ path: {path} }}]);"
         ));

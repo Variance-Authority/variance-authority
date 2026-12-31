@@ -1,0 +1,21 @@
+name: hand-on-native
+description: Uploads the native scanner this job holds, for this run's other jobs and for later runs.
+
+inputs:
+  artifact:
+    description: The `native-artifact` the native or build action answered.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact }}
+        path: |
+          packages/sense/npm/*/scan.node
+          packages/sense/npm/*/scan.node.tree
+          packages/sense/npm/*/variance.exe
+          packages/sense/npm/*/variance.exe.tree
+        if-no-files-found: error
+        retention-days: 30

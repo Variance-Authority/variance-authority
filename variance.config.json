@@ -42,6 +42,8 @@
       "relations": false,
       "before": [
         ".github/actions/build/action.yml",
+        ".github/actions/hand-on-native/action.yml",
+        ".github/actions/native/action.yml",
         ".github/actions/variance/action.yml",
         ".github/actions/variance/post-comment.mjs",
         ".github/actions/variance/push-ref.sh",

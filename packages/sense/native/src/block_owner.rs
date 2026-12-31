@@ -18,14 +18,22 @@ pub(crate) fn innermost_block(blocks: &[Block], at: u32) -> Option<u32> {
 
 /// The function or closure block `at` is code of, itself when it is one, and the innermost loop between them: the
 /// cut's owners chain a block to those it is written in, so this walks as deep as the block is, not across the file.
-pub(crate) fn written_in(blocks: &[Block], mut at: u32) -> Option<(u32, Option<u32>)> {
+pub(crate) fn written_in(blocks: &[Block], at: u32) -> Option<(u32, Option<u32>)> {
     let mut body = None;
-    loop {
-        match blocks.get(at as usize)?.kind {
-            Kind::Function => return Some((at, body)),
-            Kind::Loop if body.is_none() => body = Some(at),
+    for around in around(blocks, at) {
+        match blocks[around as usize].kind {
+            Kind::Function => return Some((around, body)),
+            Kind::Loop if body.is_none() => body = Some(around),
             _ => {}
         }
-        at = blocks[at as usize].owner?;
     }
+    None
+}
+
+/// Block `at` and each block around it, up to its function or closure, or else the module.
+pub(crate) fn around(blocks: &[Block], at: u32) -> impl Iterator<Item = u32> + '_ {
+    std::iter::successors(blocks.get(at as usize).map(|_| at), |&at| match blocks[at as usize].kind {
+        Kind::Function => None,
+        _ => blocks[at as usize].owner,
+    })
 }

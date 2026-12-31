@@ -92,3 +92,8 @@ export function addressKey(address: string, seen: Map<string, number>): string {
   seen.set(address, nth);
   return `${address}\0${nth}`;
 }
+
+/** The address of a region among its module's: its name path and structural path, through {@link addressKey}. */
+export function regionAddress(name: string, path: string, seen: Map<string, number>): string {
+  return addressKey(`${name}\0${path}`, seen);
+}
