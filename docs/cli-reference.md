@@ -1175,7 +1175,9 @@ touches the function it sits in. A region that lost its cases with
 `edited: false` lost them to a change elsewhere, such as a caller that stopped
 calling it. A changed line that opens or closes a nested function, such as
 `xs.map((x) => {`, counts as an edit of the nested one. The function around it
-then carries no `edited`, because the line may be its edit too.
+then carries no `edited`, because the line may be its edit too. Nor
+does any region of a file git names as changed without showing its lines, such
+as one marked `-diff` in `.gitattributes`.
 
 A region is matched across the two through git's diff from the base's commit to
 your working tree: the diff carries each region at the base to the lines it
