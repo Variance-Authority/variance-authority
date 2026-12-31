@@ -14,6 +14,9 @@ inputs:
   borrow:
     description: Take the native scanner an earlier run compiled, when `main`'s cache has none. A job that holds `main`'s identity says `false`.
     default: 'true'
+  native-only:
+    description: Build the native scanner alone, for a job that only hands it on. Needs no install.
+    default: 'false'
 
 outputs:
   native-artifact:
@@ -205,10 +208,18 @@ runs:
 
     # build.mjs checks the restored binary's compiled-input stamp before skipping Cargo.
     - name: build
+      if: inputs.native-only != 'true'
       shell: bash
       run: yarn build
 
-    # The binary `yarn build` compiled, saved under the key restored above.
+    - name: build the native scanner alone
+      if: inputs.native-only == 'true'
+      shell: bash
+      run: |
+        node packages/sense/native/build.mjs
+        node packages/sense/native/build.mjs --cli
+
+    # The binary compiled above, saved under the key restored above.
     # Only a push to `main` writes it, and only what it compiled itself: the
     # key names the compiled inputs, so an entry is never replaced, and a
     # borrowed binary never enters the cache.

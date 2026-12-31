@@ -60,7 +60,8 @@ jobs:
     # suite. The cheapest failures there are, so they report while the suite is
     # still installing. The carry contract and the native crate's unit tests run
     # after them, for the reasons written at their steps. A merge group runs
-    # `queue` instead.
+    # `queue` instead. It waits for no job, so a crate nobody has compiled is
+    # compiled here beside `base`: waiting would hold every lint error back.
     if: github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
 
@@ -300,7 +301,11 @@ jobs:
     # product costs is read in its own job rather than after three hundred files.
     # A merge group times nothing: no group's change moves a bound the pull
     # requests in it did not already move.
-    if: github.event_name != 'merge_group'
+    #
+    # After `base`, for the native scanner it compiled. When `base` fails, this
+    # still runs and compiles its own.
+    needs: base
+    if: ${{ !cancelled() && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
 
     steps:
@@ -316,6 +321,9 @@ jobs:
         run: corepack enable && yarn install --immutable
 
       - uses: ./.github/actions/build
+        with:
+          native-key: ${{ needs.base.outputs.native-key }}
+          toolchain: ${{ needs.base.outputs.toolchain }}
 
       # The cost arguments, timed. Separate from the suite because the suite
       # instruments every product module it loads, and a bound on how long the
