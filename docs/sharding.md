@@ -344,7 +344,6 @@ jobs:
           since=()
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             since=(--since origin/main --at-distance 0- --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json")
-            mkdir -p "$RUNNER_TEMP/reading"
           fi
           shards=$(npx --no-install variance shards --suite unit --setup 90 --workers 8 "${since[@]}" --format json | jq -c .matrix)
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
