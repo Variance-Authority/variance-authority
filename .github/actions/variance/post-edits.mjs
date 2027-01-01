@@ -44,8 +44,11 @@ async function main() {
   const kept = new Set(own.map(({ path }) => path));
   // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
   const unplaced = [...wanted].filter(([path]) => !kept.has(path));
-  const added = unplaced.slice(0, Math.max(0, most - own.length));
-  const files = added.length === 0 ? [] : await all(`pulls/${pull.number}/files`);
+  const room = Math.max(0, most - own.length);
+  const files = new Map();
+  if (room > 0 && unplaced.length > 0) {
+    for (const file of await all(`pulls/${pull.number}/files`)) files.set(file.filename, file);
+  }
 
   // Read last: the diff above is this run's only if the branch has not moved since.
   if (!(await currentHead(pull.number, pull.head.sha))) {
@@ -58,14 +61,20 @@ async function main() {
       await attempt(path, () => request('PATCH', `pulls/comments/${id}`, { body }));
     }
   }
-  if (added.length < unplaced.length) {
-    note(`a pull request has these comments on at most ${most} files, so none was added on ${unplaced.slice(added.length).map(([path]) => path).join(', ')}`);
+  // A file GitHub cannot show a comment on takes no place from one it can.
+  const placeable = room === 0 ? unplaced : unplaced.filter(([path]) => files.has(path));
+  const outside = unplaced.filter((edit) => !placeable.includes(edit));
+  if (outside.length > 0) warn(`not in the pull request's diff, so without a comment: ${names(outside)}`);
+  if (placeable.length > room) {
+    note(`a pull request has these comments on at most ${most} files, so none was added on ${names(placeable.slice(room))}`);
   }
-  for (const [path, body] of added) {
-    const file = files.find(({ filename }) => filename === path);
-    if (file === undefined) warn(`${path} is not in the pull request's diff, so it has no comment`);
-    else await attempt(path, () => request('POST', `pulls/${pull.number}/comments`, { body, path, commit_id: pull.head.sha, ...placeOf(file.patch) }));
+  for (const [path, body] of placeable.slice(0, room)) {
+    await attempt(path, () => request('POST', `pulls/${pull.number}/comments`, { body, path, commit_id: pull.head.sha, ...placeOf(files.get(path).patch) }));
   }
+}
+
+function names(edits) {
+  return edits.map(([path]) => path).join(', ');
 }
 
 /** A comment that could not be written does not cost the others. A token that may not post ends the run in `refused`. */

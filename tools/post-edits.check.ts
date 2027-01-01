@@ -116,6 +116,13 @@ describe('post-edits places a comment', () => {
     expect(writes(pull)).toEqual([]);
   });
 
+  it('on the next file, when larger ones are not in the pull request', async () => {
+    const pull = await pullWith({ filename: 'd.css', patch: ONE_BLOCK });
+    await post(pull, ['a.css', 'b.css', 'c.css', 'd.css'].map((path) => edit(path, 'x')));
+
+    expect(pull.review).toMatchObject([{ path: 'd.css' }]);
+  });
+
   it.each([
     ['below it', 'src/a.css', 'apps/shop/src/a.css'],
     ['beside it', '../theme/a.css', 'apps/theme/a.css'],
