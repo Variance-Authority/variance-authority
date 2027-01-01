@@ -155,8 +155,9 @@ and whether a run has recorded it, read without fetching anything — this
 checkout's own record, the mainline's as last fetched, or the primary
 checkout's, with the file. A suite no run has recorded says what writes its
 first record: its runner's config wrapped by the seam's `withTestSelection`, or
-`variance job --suite <name>` for a `job`. Not recorded yet is the state before
-a first run, so it leaves the exit code alone.
+`variance job --suite <name>` for a `job`. A suite that has run only over
+uncommitted edits says so: a selection reads a record made at a commit, and a run
+with the edits committed writes it. Neither state changes the exit code.
 
 ### 4. Run, review, accept, rerun
 

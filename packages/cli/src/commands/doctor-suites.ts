@@ -2,7 +2,7 @@
 
 import type { RecordOrigin } from '@variance-authority/sense/mainline';
 import { asOperator } from '../as-operator.js';
-import { selectedRecordOf } from './mainline-selected.js';
+import { recordHeld, selectedRecordOf } from './mainline-selected.js';
 
 /**
  * Whether each declared suite has recorded, as this machine holds it. Only a
@@ -21,17 +21,21 @@ export interface SuiteReading {
   readonly file: string;
   /** Whose record that is; absent when no layer holds one. */
   readonly origin?: RecordOrigin;
+  /** No layer holds that record, and a run over uncommitted edits was kept beside where it would be. */
+  readonly uncommitted?: true;
 }
 
 /** The finding for the repository at `root`; absent when its root config declares no suite. */
 export async function suitesFinding(root: string): Promise<SuitesFinding | undefined> {
   const { declaredSuites } = await import('@variance-authority/sense/suites');
+  const { localRecordOf } = await import('@variance-authority/sense/commit-runs');
   const declared = asOperator(() => declaredSuites(root));
   if (declared === undefined) return undefined;
   const suites: SuiteReading[] = [];
   for (const suite of declared) {
     const record = await asOperator(() => selectedRecordOf(root, suite.name, suite));
-    suites.push({ name: suite.name, kind: suite.kind, ...record });
+    const uncommitted = record.origin === undefined && (await recordHeld(localRecordOf(record.file)));
+    suites.push({ name: suite.name, kind: suite.kind, ...record, ...(uncommitted ? { uncommitted } : {}) });
   }
   return { suites };
 }
@@ -46,11 +50,20 @@ export function formatSuites(finding: SuitesFinding): readonly string[] {
   const count = finding.suites.length;
   return [
     `suites: ${count} declared in the root variance.config.json`,
-    ...finding.suites.flatMap((suite) => [
-      `  ${suite.name} (${suite.kind}): ${suite.origin === undefined ? 'not recorded yet' : FROM[suite.origin]}`,
-      suite.origin === undefined ? `    ${writer(suite)} writes ${suite.file}` : `    ${suite.file}`,
-    ]),
+    ...finding.suites.flatMap((suite) => {
+      const [state, next] = standing(suite);
+      return [`  ${suite.name} (${suite.kind}): ${state}`, `    ${next}`];
+    }),
   ];
+}
+
+/** What is held of a suite, and its file or what writes it. */
+function standing(suite: SuiteReading): readonly [state: string, next: string] {
+  if (suite.origin !== undefined) return [FROM[suite.origin], suite.file];
+  if (suite.uncommitted) {
+    return ['recorded over uncommitted edits only', `a run with the edits committed writes ${suite.file}, the record a selection reads`];
+  }
+  return ['not recorded yet', `${writer(suite)} writes ${suite.file}`];
 }
 
 /** What writes a suite's first record. */
