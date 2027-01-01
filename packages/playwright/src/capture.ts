@@ -114,8 +114,8 @@ export async function captureSubject(
  * never photographed. Two, moving together, do not.
  *
  * `reusable` is false when the element path ran, which may photograph past the
- * viewport. That leaves Chromium's page with other default fonts until it
- * navigates, so `PagePool` navigates it before its next lease.
+ * viewport. That leaves Chromium's page with other default fonts, so `PagePool`
+ * clears or replaces it before its next lease.
  */
 export type SubjectCapture =
   | { readonly bytes: Buffer; readonly box: Box; readonly reusable: boolean }
