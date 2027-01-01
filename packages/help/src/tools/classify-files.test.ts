@@ -91,7 +91,7 @@ describe('the files a request spells', () => {
       read(`${mark.repeat(length)}b`);
       return performance.now() - started;
     };
-    // The fastest of each length, taken in turns, so a busy machine slows both or neither.
+    // The fastest of each length, taken in turns, so one slow moment does not decide the result.
     const rounds = Array.from({ length: 5 }, () => [took(20_000), took(80_000)] as const);
     const short = Math.min(...rounds.map(([time]) => time));
     const long = Math.min(...rounds.map(([, time]) => time));
