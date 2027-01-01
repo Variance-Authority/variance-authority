@@ -1,7 +1,7 @@
 # Visual review and its history
 
-Compares captures of a story, keeps what a person approved, and counts how often
-a story disagrees with itself.
+Compares captures of a story, keeps what was approved, and counts how often a
+story disagrees with itself.
 
 Keeps:
 
