@@ -18,8 +18,10 @@ export class PagePool {
   readonly #drive: (page: Page) => Promise<void>;
   /** Idle pages, per viewport key. A render takes one and puts it back. */
   readonly #idle = new Map<string, Page[]>();
+  /** Pages to clear or replace before they are leased again. */
+  readonly #stale = new WeakSet<Page>();
   /** Every context this pool opened, for {@link close}. */
-  readonly #contexts: BrowserContext[] = [];
+  readonly #contexts = new Set<BrowserContext>();
   #leased = 0;
   readonly #waiting: (() => void)[] = [];
 
@@ -45,8 +47,10 @@ export class PagePool {
    * which does not care what size the pages are; the key exists because a page's
    * viewport and scale factor cannot be changed without recreating its context.
    * A run at one viewport — the normal case — reuses the same pages forever.
+   *
+   * `release(false)` says the page may hold state `setContent` does not clear.
    */
-  async acquire(viewport: Viewport, closed: boolean): Promise<{ page: Page; release: () => void }> {
+  async acquire(viewport: Viewport, closed: boolean): Promise<{ page: Page; release: (reusable: boolean) => void }> {
     while (this.#leased >= this.#limit) {
       await new Promise<void>((resolve) => this.#waiting.push(resolve));
     }
@@ -56,17 +60,31 @@ export class PagePool {
 
     try {
       const free = this.#idle.get(key) ?? [];
-      const page = free.pop() ?? (await this.#open(viewport, closed));
+      let page = free.pop() ?? (await this.#open(viewport, closed));
       this.#idle.set(key, free);
+      // A capture past the viewport leaves Chromium resolving `monospace` to
+      // another font on this page, so the next picture would depend on this one.
+      // Navigating clears it in 2-3 ms, and a closed page began that way. An open
+      // one did not: from a navigated `about:blank` Chromium refuses `localhost`,
+      // so it is replaced, at about 30 ms.
+      if (this.#stale.delete(page)) {
+        if (closed) await page.goto('about:blank');
+        else {
+          this.#contexts.delete(page.context());
+          await page.context().close();
+          page = await this.#open(viewport, closed);
+        }
+      }
 
       let released = false;
       return {
         page,
-        release: () => {
+        release: (reusable) => {
           // Guarded because a double release would let two renders hold the same
           // page, which is the one thing this class exists to prevent.
           if (released) return;
           released = true;
+          if (!reusable) this.#stale.add(page);
           (this.#idle.get(key) ?? []).push(page);
           this.#leased -= 1;
           this.#waiting.shift()?.();
@@ -87,7 +105,7 @@ export class PagePool {
       ...this.#region,
       serviceWorkers: closed ? 'block' : 'allow',
     });
-    this.#contexts.push(context);
+    this.#contexts.add(context);
     const page = await context.newPage();
     await this.#drive(page);
     if (closed) {
@@ -114,6 +132,8 @@ export class PagePool {
    * the browser.
    */
   async close(): Promise<void> {
-    await Promise.all(this.#contexts.splice(0).map(async (context) => context.close()));
+    const contexts = [...this.#contexts];
+    this.#contexts.clear();
+    await Promise.all(contexts.map(async (context) => context.close()));
   }
 }

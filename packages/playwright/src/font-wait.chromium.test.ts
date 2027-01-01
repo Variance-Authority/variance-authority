@@ -56,6 +56,6 @@ describe.skipIf(!BROWSER_AVAILABLE)('waiting for fonts in a page', () => {
     await page.clock.runFor(15_000);
 
     expect(await waited).toMatch(/2 web font\(s\) had not loaded after 15000ms.*Slow from url\("http:\/\/fonts\.test\/one\.woff2"\).* or url\("http:\/\/fonts\.test\/two\.woff2"\)/);
-    release();
+    release(false);
   });
 });
