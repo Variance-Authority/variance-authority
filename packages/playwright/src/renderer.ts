@@ -155,19 +155,9 @@ export interface PlaywrightRendererOptions extends PageRegion {
   /**
    * How many documents may be painted at once. Defaults to 1.
    *
-   * Above 1 this renderer leases a *separate page* per render instead of sharing
-   * one per viewport, because `setContent` replaces a page's whole document —
-   * two concurrent renders into one page would paint each other's subject, which
-   * is the failure the harness has always warned about, arriving from the other
-   * direction.
-   *
-   * Pages, not browsers. A page costs a few MB against a browser's process, and
-   * the isolation a *render* needs is a document of its own, on a page
-   * `PagePool` hands over clean. Collection does **not** have that (ADR-0009),
-   * so the collector stays serial.
-   *
-   * Worth having because the raster tier is where a run's time is: ~65 ms to
-   * paint against ~7.5 ms to collect.
+   * Above 1 each render leases a page of its own from `PagePool`, because
+   * `setContent` replaces a page's whole document. Worth having because painting
+   * is where a run's time is: ~65 ms against ~7.5 ms to collect.
    */
   readonly concurrency?: number;
 }
