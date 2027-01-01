@@ -210,17 +210,18 @@ describe("the visual-review example's committed artifacts", () => {
     expect(quoted).toBeGreaterThan(3);
   });
 
-  it("states the button's region, its line and the comment's cause as the artifacts have them", async () => {
+  it("states the button's region, its line and the comment's causes as the artifacts have them", async () => {
     const [{ observations }, comment, path] = await Promise.all([
       artifact('run.json').then(JSON.parse),
       artifact('comment.md'),
       page('path-visual-review.md'),
     ]);
     const button = observations[0].regions.find((entry: { component: string }) => entry.component === 'ChooseButton');
-    const cause = comment.split('\n').find((line) => line.startsWith('Cause: '))!;
+    const causes = comment.split('\n').filter((line) => line.startsWith('Cause: '));
 
     expect(path).toContain(`${button.pixels}px at ${button.x},${button.y} ${button.width}×${button.height}`);
     expect(path).toContain(`You open \`plans.js\` at line ${button.file.split(':')[1]}`);
-    expect(path).toContain(`\`\`\`text\n${cause}\n\`\`\``);
+    expect(causes).toHaveLength(3);
+    expect(path).toContain(`\`\`\`text\n${causes.join('\n\n')}\n\`\`\``);
   });
 });

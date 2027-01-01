@@ -1,12 +1,12 @@
 import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CommentOptions } from './comment.js';
-import type { Docket } from './docket.js';
-import { code, count } from './comment-text.js';
-import type { Pictures } from './comment-images.js';
+import type { CauseEntry, Docket } from './docket.js';
+import { causeLabel, code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
+import { takePicture, type Pictured, type Pictures } from './comment-images.js';
 
 /**
- * The comment's first screen: the heading, the first thing to look at, and where
- * to go after looking.
+ * What the comment shows without expanding anything: the heading, the first few
+ * causes, and where to go after looking.
  *
  * Separate from `comment-blocks.ts` because this is the part read on a phone in
  * eight seconds, and every other block is either under the fold or qualifies it.
@@ -22,10 +22,10 @@ export function docketTitle(project: string): string {
 
 /**
  * What a reviewer reads before deciding whether to open anything: the count, the
- * leading cause, and where to go.
+ * first few causes, each with its picture, and where to go.
  *
- * Kept to lines a phone shows without scrolling, because that is where a
- * pull-request notification is opened. Everything that qualifies the count —
+ * The count and the largest cause come first, because a pull-request notification
+ * is opened on a phone. Everything that qualifies the count —
  * every cause, the collateral, what was skipped, what painted the images — is in
  * the fold under it, and stays there rather than being dropped: a reviewer who
  * wants the whole docket opens one element.
@@ -33,7 +33,7 @@ export function docketTitle(project: string): string {
 export function leadBlocks(
   docket: Docket,
   options: CommentOptions,
-  pictures: Pictures,
+  open: readonly OpenCause[],
 ): readonly string[] {
   const needing = docket.reviewable + docket.failed.length;
   // NEW is said apart from review, because it is a different reason to open the
@@ -66,46 +66,79 @@ export function leadBlocks(
           `${title} — this run cannot claim a clean result`;
 
   const lost = options.lostBaselines;
-  const subject = leadSubject(docket);
-  const picture = subject === undefined ? undefined : pictures(subject);
 
   return [
     heading,
     ...(lost === undefined ? [] : [lost]),
-    ...leadLine(docket, lost !== undefined),
-    ...(picture === undefined ? [] : [picture]),
+    ...openBlocks(docket, open),
+    ...(open.some(({ entry }) => entry.namedIn.length > 0) ? [] : withoutCauseLine(docket, lost !== undefined)),
     ...footerBlocks(options, docket.promotable > 0),
   ];
 }
 
-/** The subject pictured above the fold, absent when the run named no cause to lead with. */
-export function leadSubject(docket: Docket): string | undefined {
-  const [first] = docket.causes;
-  return first !== undefined && first.namedIn.length > 0 ? first.subjects[0] : undefined;
+/**
+ * Causes shown before anything is expanded. Each may cost a picture's height, and
+ * the report link stands under the last of them.
+ */
+const OPEN_CAUSES = 3;
+
+/** A cause shown in the open. */
+export interface OpenCause {
+  readonly entry: CauseEntry;
+  /** Absent when no subject that can show it has a picture that is not shown already. */
+  readonly pictured?: Pictured;
 }
 
 /**
- * The first cause, in the voice the docket gives it, or the first reason nothing
- * could be compared. With `lost`, the line above already says why a `new`
- * subject was not, so that reason is left to the fold.
- *
- * An entry the semantic tier did not name is left out rather than printed here:
- * "the largest region" is a size, and a size on the first line reads as a cause.
+ * The docket's first causes, each with a picture, whose subjects join `shown`.
+ * The docket ranks an entry the semantic tier named no cause for last, so one
+ * opens only where a named cause leaves room.
  */
-function leadLine(docket: Docket, lost: boolean): readonly string[] {
-  const [first] = docket.causes;
-  if (first !== undefined && first.namedIn.length > 0) {
-    const label = first.named ? code(first.label) : first.label;
-    const at = first.files[0] === undefined ? '' : ` at ${code(first.files[0])}`;
-    const more =
-      docket.causes.length > 1 ? `, and ${count(docket.causes.length - 1, 'more cause')}` : '';
-    return [`Cause: **${label}**${at}${more}`];
-  }
+export function openCauses(docket: Docket, pictures: Pictures, shown: Set<string>): readonly OpenCause[] {
+  return docket.causes.slice(0, OPEN_CAUSES).map((entry) => {
+    const pictured = takePicture(entry.shownBy, shown, pictures);
+    return pictured === undefined ? { entry } : { entry, pictured };
+  });
+}
+
+/** Each open cause as its line and its picture, then a count of those that are not open. */
+function openBlocks(docket: Docket, open: readonly OpenCause[]): readonly string[] {
+  const rest = docket.causes.slice(open.length);
+  const noun = rest.every(({ namedIn }) => namedIn.length > 0) ? 'more cause' : 'more change';
+
+  return [
+    ...open.flatMap((cause) => [openLine(cause), ...(cause.pictured === undefined ? [] : [cause.pictured.picture])]),
+    ...(rest.length > 0 ? [count(rest.length, noun)] : []),
+  ];
+}
+
+/**
+ * With no cause named, the line opens with what changed: the largest region is a
+ * size, and after "Cause:" it would be an attribution nobody made. The subject it
+ * names is the one pictured under it.
+ */
+function openLine({ entry, pictured }: OpenCause): string {
+  const label = causeLabel(entry);
+  const at = entry.files[0] === undefined ? '' : ` at ${code(entry.files[0])}`;
+  if (entry.namedIn.length > 0) return `Cause: ${label}${at}`;
+
+  const subjects =
+    pictured === undefined
+      ? entry.subjects
+      : [pictured.subject, ...entry.subjects.filter((subject) => subject !== pictured.subject)];
+  return `Changed: ${namedSubjects(subjects, 1)}, largest region${entry.named ? ' in' : ':'} ${label}${at}, ${NO_CAUSE_NAMED}`;
+}
+
+/**
+ * The first reason a subject could not be compared, when no named cause is open. With
+ * `lost`, the line above already says why a `new` subject was not, so that
+ * reason is left to the fold.
+ */
+function withoutCauseLine(docket: Docket, lost: boolean): readonly string[] {
   const group = docket.withoutCause.find(({ verdict }) => !lost || verdict !== 'new');
-  if (group !== undefined) {
-    return [`**${group.verdict}** — ${count(group.subjects.length, 'subject')}: ${group.because}`];
-  }
-  return [];
+  return group === undefined
+    ? []
+    : [`**${group.verdict}** — ${count(group.subjects.length, 'subject')}: ${group.because}`];
 }
 
 /**

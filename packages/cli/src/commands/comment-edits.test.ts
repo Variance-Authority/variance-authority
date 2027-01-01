@@ -92,6 +92,17 @@ describe('the comments for the edited files', () => {
     expect(comments[0]!.body.match(/<img/g)).toHaveLength(1);
   });
 
+  it('pictures a subject two edited files reach in the comment of each', () => {
+    const region = button.regions[0]!;
+    const both = changed('story:form--login', 'Button', {
+      regions: [region, { ...region, x: 40, component: 'Card', file: 'src/Card.tsx:12' }],
+    });
+    const { comments } = editsOf([both], walked([['src/Button.tsx', 'Button'], ['src/Card.tsx', 'Card']]));
+
+    expect(comments.map(({ path }) => path).sort()).toEqual(['src/Button.tsx', 'src/Card.tsx']);
+    for (const { body } of comments) expect(body).toContain('images/Button.change.png');
+  });
+
   it('writes every file, the largest first, and how many of them a pull request may hold', () => {
     const sizes = { One: 1, Two: 2, Three: 3, Four: 4 };
     const observations = Object.entries(sizes).flatMap(([name, many]) =>

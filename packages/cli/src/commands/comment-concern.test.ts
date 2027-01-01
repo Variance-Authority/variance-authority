@@ -27,6 +27,8 @@ function changed(subject: string, component: string): ObservationRecord {
 
 const button = changed('story:button--primary', 'Button');
 const clock = changed('story:clock--noon', 'Clock');
+/** With `button`, as many causes as the comment pictures in the open, so a change after them is pictured only by its concern. */
+const opened = [button, changed('story:input--empty', 'Input'), changed('story:link--plain', 'Link')];
 
 /** A diff of `tokens.css` that reaches `Button` and nothing `Clock` is made of. */
 const walked: ReachReport = {
@@ -76,7 +78,7 @@ describe('a change the pull request does not reach', () => {
   });
 
   it('is raised as a concern with its picture, and the reached change beside it is not', () => {
-    const concern = concernOf(bodyOf([button, clock], walked, 'https://img.test/run'));
+    const concern = concernOf(bodyOf([...opened, clock], walked, 'https://img.test/run'));
 
     expect(concern).toContain('`story:clock--noon`');
     expect(concern).toContain('https://img.test/run/Clock.change.png');
@@ -90,15 +92,16 @@ describe('a change the pull request does not reach', () => {
     expect(body.indexOf(HEADING)).toBeLessThan(body.indexOf('<details>'));
   });
 
-  it('does not repeat the picture the comment already leads with', () => {
-    const body = bodyOf([clock], walked, 'https://img.test/run');
+  it.each([['first', [clock]], ['second', [button, clock]]])('is named without its picture when its cause is the %s in the open', (_, observations) => {
+    const body = bodyOf(observations, walked, 'https://img.test/run');
 
     expect(concernOf(body)).toContain('`story:clock--noon`');
+    expect(concernOf(body)).not.toContain('<img ');
     expect(body.match(/Clock\.change\.png/g)).toHaveLength(1);
   });
 
   it('is pictured once, though the docket also lists its cause', () => {
-    const body = bodyOf([button, clock], walked, 'https://img.test/run');
+    const body = bodyOf([...opened, clock], walked, 'https://img.test/run');
 
     expect(body).toContain('**`Clock`**');
     expect(body.match(/Clock\.change\.png/g)).toHaveLength(1);
@@ -108,7 +111,7 @@ describe('a change the pull request does not reach', () => {
     const many = Array.from({ length: 5 }, (_, index) => changed(`story:clock--${index}`, `Clock${index}`));
     const { images: _, ...bare } = many[1]!;
     const subjects = Object.fromEntries(many.map(({ subject }) => [subject, walked.subjects!['story:clock--noon']!]));
-    const body = bodyOf([button, many[0]!, bare, ...many.slice(2)], { ...walked, subjects }, 'https://img.test/run');
+    const body = bodyOf([...opened, many[0]!, bare, ...many.slice(2)], { ...walked, subjects }, 'https://img.test/run');
 
     expect(concernOf(body).match(/story:clock--\d(?=`)|Clock\d\.change/g)).toEqual([
       'story:clock--0', 'Clock0.change',

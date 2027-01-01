@@ -78,12 +78,12 @@ describe('pictures in the comment, when the operator published the images', () =
     expect(cropped.length).toBeLessThan(whole.length);
   });
 
-  it('gives each further cause its picture in the fold, and does not repeat the first', () => {
+  it('gives the second cause its picture in the open, and the fold repeats neither', () => {
     const body = renderComment({ project: PROJECT, report: REPORT, imageRoot: ROOT });
-    const fold = body.slice(body.indexOf('<details>'));
+    const [open, fold] = body.split('<details>');
 
-    expect(fold).toContain('alt="story:&quot;quoted&quot;: before beside after, the change marked"');
-    expect(fold).not.toContain('story%253Atoggle');
+    expect(open).toContain('alt="story:&quot;quoted&quot;: before beside after, the change marked"');
+    expect(fold).not.toContain('<img ');
   });
 
   it.each([
@@ -107,7 +107,7 @@ describe('pictures in the comment, when the operator published the images', () =
     ]);
   });
 
-  it('pictures the largest region in the fold when the run named no cause to lead with', () => {
+  it('pictures the largest region in the open when the run named no cause', () => {
     const report: CliRunReport = {
       ...REPORT,
       observations: REPORT.observations.map((entry) => ({
@@ -118,7 +118,8 @@ describe('pictures in the comment, when the operator published the images', () =
     const body = renderComment({ project: PROJECT, report, imageRoot: ROOT });
 
     expect(body.match(/<img /g)).toHaveLength(2);
-    expect(body.indexOf('<img ')).toBeGreaterThan(body.indexOf('<details>'));
+    expect(body.lastIndexOf('<img ')).toBeLessThan(body.indexOf('<details>'));
+    expect(body).not.toContain('Cause: ');
   });
 
   it('falls back to the whole before and after when the change was not cropped', () => {

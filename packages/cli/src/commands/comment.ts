@@ -16,7 +16,7 @@ import {
 } from './comment-blocks.js';
 import { concernBlocks, concernOf } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
-import { leadBlocks, leadSubject } from './comment-lead.js';
+import { leadBlocks, openCauses } from './comment-lead.js';
 import { commentMarker } from './comment-marker.js';
 import { unstableBlocks } from './comment-unstable.js';
 import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
@@ -125,14 +125,15 @@ export function renderComment(options: CommentOptions): string {
 
   const limits: CommentLimits = { ...DEFAULT_LIMITS, ...options.limits };
   const pictures = picturesOf(report, options.imageRoot);
-  const lead = leadSubject(docket);
-  const concern = concernOf(report, docket, limits, pictures, lead);
-  const shownAbove = new Set([...(lead === undefined ? [] : [lead]), ...concern.pictured]);
+  // Filled from the top of the comment down, so a subject is pictured where it is first met.
+  const shown = new Set<string>();
+  const open = openCauses(docket, pictures, shown);
+  const concern = concernOf(report, docket, limits, pictures, shown);
 
   const blocks = [
     commentMarker(options.project),
-    ...leadBlocks(docket, options, pictures),
-    ...concernBlocks(concern, limits, pictures),
+    ...leadBlocks(docket, options, open),
+    ...concernBlocks(concern, limits),
     ...erroredBlocks(docket, limits),
     ...unstableBlocks(docket, limits),
     ...moveBlocks(docket, limits),
@@ -140,7 +141,7 @@ export function renderComment(options: CommentOptions): string {
     ...driftBlocks(report, limits),
     ...coverageBlocks(report, docket, limits),
     ...foldBlocks([
-      ...causeBlocks(docket, limits, pictures, shownAbove),
+      ...causeBlocks(docket, limits, pictures, open.length, shown),
       ...bulkBlocks(report, limits, options.runUrl !== undefined),
       ...withoutCauseBlocks(docket, limits),
       ...skippedBlocks(docket),
