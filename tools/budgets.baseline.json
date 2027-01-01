@@ -641,9 +641,6 @@
     13,
     12
   ],
-  "packages/cli/src/commands/run-select.ts overview": [
-    22
-  ],
   "packages/cli/src/commands/run.test.ts block": [
     6
   ],

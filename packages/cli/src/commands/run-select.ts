@@ -1,31 +1,14 @@
 /**
- * Everything the diff has to go and fetch before anything can be ruled out — or
- * explained.
+ * Everything a diff has to go and fetch before a subject can be ruled out or
+ * explained: the paths git named, the file graph, and the components each
+ * baseline recorded.
  *
- * The decisions themselves are pure functions next door: what to skip in
- * [`affected.ts`](./affected.ts), what the commit reaches in
- * [`reach.ts`](./reach.ts). This is the half with a store, a disk and a
- * subprocess in it. Splitting them is what makes the rules assertable without a
- * repository, a browser or a baseline — and it keeps every input to the
- * narrowing visible in one place, which matters more here than anywhere else in
- * the run: a missing input does not fail, it silently rules out subjects nobody
- * then looks at.
- *
- * ## Two flags, one gathering
- *
- * `--since` narrows and `--against` explains, and they need exactly the same
- * three things: the paths git named, the file graph, and the component list each
- * baseline recorded when it was painted. Fetching that twice would be two disk
- * walks for one answer, and — worse — would let the sentence a run prints about a
- * subject disagree with the reason it skipped one.
- *
- * ## Two grounds under `--since`, and the second one needs the diff itself
- *
- * The paths are enough to ask what a commit *could* have moved. They are not
- * enough to ask what it moved *at the line*, and that is the question the
- * execution journal answers — see [`journey.ts`](./journey.ts). It reads hunk
- * ranges, so `--since` fetches the diff text beside the file list when a journal
- * is there to read it against.
+ * `--since` narrows by them and `--against` explains by them, so they are
+ * gathered once: two readings could print a sentence that disagrees with the
+ * reason a subject was skipped. The rules are pure functions in
+ * [`affected.ts`](./affected.ts), [`reach.ts`](./reach.ts) and
+ * [`journey.ts`](./journey.ts). A missing input does not fail here: it silently
+ * rules out subjects nobody then looks at.
  */
 
 import { UNATTRIBUTED } from '@variance-authority/core/attribute';
