@@ -341,9 +341,10 @@ painted on another machine is compared.
 
 A verdict names the components and counts the pixels; a reviewer still asks to
 see it. Point `evidence` at a directory and every subject a person stops on --
-`changed` and `ignored` -- leaves a `.before.png`, an
-`.after.png` and a `.diff.png` behind, and the observation records where they
-were written.
+`changed` and `ignored` -- leaves the accepted image, an `.after.png` and a
+`.diff.png` behind, and the observation records where they were written. The
+accepted image keeps the format it is stored in: `.before.webp`, or
+`.before.png` for one accepted before kept images became WebP.
 
 The file name is the subject id percent-encoded, so the evidence for one subject
 sits in one flat directory even when its id reads like a path: `cart/empty`
