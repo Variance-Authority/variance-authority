@@ -147,13 +147,13 @@ describe('variance shards', () => {
     await expect(selectSuite({ root, since, ranAt, reading: hand })).rejects.toThrow('version 2');
   });
 
-  it('hands the reading into a folder it makes', async () => {
+  it('hands shards a reading in a folder it makes', async () => {
     const { root, since } = await unrecordedQueue();
     const hand = join(root, 'handed/readings/unit.json');
 
     await shardsOutput({ cwd: root, since, hand, format: 'json' });
 
-    expect(existsSync(hand)).toBe(true);
+    expect(await selectSuite({ root, since, reading: hand })).toMatchObject({ handed: true });
   });
 
   it('cannot hand off a tested plan without a readable HEAD', async () => {
