@@ -107,7 +107,7 @@ describe('pictures in the comment, when the operator published the images', () =
     ]);
   });
 
-  it('pictures the largest region in the fold when the run named no cause to lead with', () => {
+  it('pictures the largest region in the open when the run named no cause', () => {
     const report: CliRunReport = {
       ...REPORT,
       observations: REPORT.observations.map((entry) => ({
@@ -118,7 +118,8 @@ describe('pictures in the comment, when the operator published the images', () =
     const body = renderComment({ project: PROJECT, report, imageRoot: ROOT });
 
     expect(body.match(/<img /g)).toHaveLength(2);
-    expect(body.indexOf('<img ')).toBeGreaterThan(body.indexOf('<details>'));
+    expect(body.lastIndexOf('<img ')).toBeLessThan(body.indexOf('<details>'));
+    expect(body).not.toContain('Cause: ');
   });
 
   it('falls back to the whole before and after when the change was not cropped', () => {

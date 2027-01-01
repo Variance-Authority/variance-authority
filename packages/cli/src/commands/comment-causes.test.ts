@@ -19,6 +19,11 @@ function changed(subject: string, components: readonly string[], pixels = 100): 
   };
 }
 
+/** The same subject in a run whose semantic tier named no cause. */
+function unnamed(observation: ObservationRecord): ObservationRecord {
+  return { ...observation, regions: observation.regions.map((region) => ({ ...region, cause: false })) };
+}
+
 function bodyOf(observations: readonly ObservationRecord[], imageRoot: string | null = ROOT): string {
   const report: CliRunReport = {
     runVersion: 1,
@@ -111,12 +116,45 @@ describe('the causes a comment shows without expanding anything', () => {
     expect(body).toContain('\n\n1 more cause\n\n');
   });
 
-  it('keeps an entry no cause was named for out of the open, and counts it', () => {
-    const [first, second] = causes(2);
-    const ranked = { ...second!, regions: second!.regions.map((region) => ({ ...region, cause: false })) };
-    const body = bodyOf([first!, ranked]);
+  it('opens the largest change of a run that named no cause, and never calls it one', () => {
+    const body = bodyOf(causes(1).map(unnamed));
 
-    expect(read(body)).toEqual({ open: ['C1', 's1'], fold: ['C1', 'C2', 's2'] });
-    expect(body).toContain('\n\n1 more cause\n\n');
+    expect(body.slice(0, body.indexOf('<details>'))).toBe(
+      [
+        '<!-- variance-authority: pr-docket v2 project=case -->',
+        '## Visual variance in project `case` — 1 subject(s) need review',
+        'Changed: `s1`, largest region in **`C1`** at `src/C1.tsx:1`, no cause named',
+        '<img src="https://img.test/run/s1.change.png" alt="s1: before beside after, the change marked">',
+        '[Full report and images](https://ci.test/1)',
+        '',
+      ].join('\n\n'),
+    );
+    expect(read(body).fold).toEqual(['C1']);
+  });
+
+  it('opens three in all, the named causes first, and counts what is left as changes', () => {
+    const [first, ...rest] = causes(5);
+    const body = bodyOf([...rest.map(unnamed), first!]);
+
+    expect(read(body).open).toEqual(['C1', 's1', 'C2', 's2', 'C3', 's3']);
+    expect(body.match(/^Cause: /gm)).toHaveLength(1);
+    expect(body.match(/^Changed: /gm)).toHaveLength(2);
+    expect(body).toContain('\n\n2 more change(s)\n\n');
+    expect(read(body).fold).toEqual(['C1', 'C2', 'C3', 'C4', 's4', 'C5', 's5']);
+  });
+
+  it('names a subject and counts the others when one unnamed change reaches several', () => {
+    const body = bodyOf(['a', 'b', 'c'].map((subject, index) => unnamed(changed(subject, ['C1'], 90 - index))));
+
+    expect(body).toContain('Changed: `a` and 2 more, largest region in **`C1`** at `src/C1.tsx:1`, no cause named');
+  });
+
+  it('says where the largest region is when no component owns it', () => {
+    const observation = unnamed(changed('a', ['C1']));
+    const body = bodyOf([
+      { ...observation, regions: [{ x: 4, y: 4, width: 16, height: 16, pixels: 90, where: 'main', cause: false }] },
+    ]);
+
+    expect(body).toContain('Changed: `a`, largest region: **a region in main**, no cause named');
   });
 });

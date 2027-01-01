@@ -89,38 +89,44 @@ export interface OpenCause {
 }
 
 /**
- * The first causes, each with a picture, whose subjects join `shown`.
- *
- * An entry the semantic tier did not name stays in the fold: "the largest region"
- * is a size, and a size on the first screen reads as a cause. The docket ranks
- * those last, so what opens is always the docket's own beginning.
+ * The docket's first causes, each with a picture, whose subjects join `shown`.
+ * The docket ranks an entry the semantic tier named no cause for last, so one
+ * opens only where a named cause leaves room.
  */
 export function openCauses(docket: Docket, pictures: Pictures, shown: Set<string>): readonly OpenCause[] {
-  return docket.causes
-    .slice(0, OPEN_CAUSES)
-    .filter(({ namedIn }) => namedIn.length > 0)
-    .map((entry) => {
-      const picture = takePicture(entry.subjects, shown, pictures);
-      return picture === undefined ? { entry } : { entry, picture };
-    });
+  return docket.causes.slice(0, OPEN_CAUSES).map((entry) => {
+    const picture = takePicture(entry.subjects, shown, pictures);
+    return picture === undefined ? { entry } : { entry, picture };
+  });
 }
 
-/** Each open cause as its line and its picture, then a count of the causes that are not open. */
+/** Each open cause as its line and its picture, then a count of those that are not open. */
 function openBlocks(docket: Docket, open: readonly OpenCause[]): readonly string[] {
-  const rest = docket.causes.length - open.length;
+  const rest = docket.causes.slice(open.length);
+  const noun = rest.every(({ namedIn }) => namedIn.length > 0) ? 'more cause' : 'more change';
 
   return [
-    ...open.flatMap(({ entry, picture }) => {
-      const label = entry.named ? code(entry.label) : entry.label;
-      const at = entry.files[0] === undefined ? '' : ` at ${code(entry.files[0])}`;
-      return [`Cause: **${label}**${at}`, ...(picture === undefined ? [] : [picture])];
-    }),
-    ...(rest > 0 ? [count(rest, 'more cause')] : []),
+    ...open.flatMap(({ entry, picture }) => [openLine(entry), ...(picture === undefined ? [] : [picture])]),
+    ...(rest.length > 0 ? [count(rest.length, noun)] : []),
   ];
 }
 
 /**
- * The first reason nothing could be compared, when no cause was named. With
+ * With no cause named, the line opens with what changed: the largest region is a
+ * size, and after "Cause:" it would be an attribution nobody made.
+ */
+function openLine(entry: CauseEntry): string {
+  const label = `**${entry.named ? code(entry.label) : entry.label}**`;
+  const at = entry.files[0] === undefined ? '' : ` at ${code(entry.files[0])}`;
+  if (entry.namedIn.length > 0) return `Cause: ${label}${at}`;
+
+  const [first = '', ...others] = entry.subjects;
+  const more = others.length === 0 ? '' : ` and ${others.length} more`;
+  return `Changed: ${code(first)}${more}, largest region${entry.named ? ' in' : ':'} ${label}${at}, no cause named`;
+}
+
+/**
+ * The first reason nothing could be compared, when no entry is open. With
  * `lost`, the line above already says why a `new` subject was not, so that
  * reason is left to the fold.
  */

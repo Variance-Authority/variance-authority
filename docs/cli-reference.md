@@ -3641,9 +3641,11 @@ the shard that owns the subject and what placed it there, so two jobs that read
 different costs show it in their reports.
 
 `comment` renders the same report as a pull-request body. The open part holds
-the count, the first three named causes, the report link and how to accept, plus any
+the count, the first three causes, the report link and how to accept, plus any
 warning that changes whether the images can be trusted. Causes past the third are
-counted there. Every cause, the
+counted there. Named causes come first. A change the run named no cause for
+opens in the room they leave, and its line starts with `Changed:` instead of
+`Cause:`, then names the subject and where its largest region is. Every cause, the
 collateral count, what was skipped and what painted the images sit under one
 fold. It renders **nothing when the check is green** — an empty body, because a
 bot that comments on every clean pull request teaches the team to filter it out,
@@ -4495,7 +4497,7 @@ subject. Write why the baselines are missing and how to record them again, and l
 images that nobody compared with anything.
 
 `--image-root` puts pictures in the comment: one under each of the first three
-named causes, and each further cause's in the fold. A subject is pictured once,
+causes, and each further cause's in the fold. A subject is pictured once,
 so a further cause shows one not pictured yet, or no picture. The change is the
 `change.png` a run writes beside a subject's diff: each of the largest changed
 regions with the rows around it, before beside after, at one image pixel per
