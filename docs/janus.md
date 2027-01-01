@@ -11,7 +11,7 @@ request whose diff edits a test together with the code it tests.
 
 Take a basket whose empty total was `0`. A change makes it `undefined`, and
 edits the test to expect `undefined`. On the branch the suite is green. Roll the
-test file back to `main` and run it on the changed code:
+test file back to `origin/main` and run it on the changed code:
 
 ```bash
 variance janus --since origin/main --file src/price.test.js -- node --test src/price.test.js
