@@ -8,7 +8,7 @@
 // into its base, where other commits have moved the lines a comment goes on.
 // Without the file this run writes no comment on an edited file and leaves those
 // that are there, so a failure is a warning. A token that may not read it is one
-// only to a workflow that asked for the comments: it can have written none.
+// only to a workflow that asked for the comments.
 
 import { writeFileSync } from 'node:fs';
 import { event, forge, note, refused, warn } from './forge.mjs';

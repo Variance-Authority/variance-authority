@@ -2,7 +2,7 @@
 // and a walk of a list page by page. No SDK, for the reason `post-comment.mjs` gives.
 //
 // What a failure means is the caller's. A comment the token may not write is a
-// warning to the poster and a failed tick to `tick.mjs`, so `refused` and `fail`
+// line in the log to the poster and a failed tick to `tick.mjs`, so `refused` and `fail`
 // are parameters: without them, a failure throws.
 
 import { readFileSync } from 'node:fs';

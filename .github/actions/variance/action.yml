@@ -816,7 +816,7 @@ runs:
     # another use of this action in the job may have left, and never fails.
     - id: diff
       name: read the pull request's diff
-      if: ${{ inputs.comment == 'true' && (inputs.comment-on-edits == 'true' || (inputs.comment-on-edits == '' && inputs.against != '')) && inputs.image-ref-prefix != '' && steps.run.outputs.happened == 'true' }}
+      if: ${{ inputs.comment == 'true' && (inputs.comment-on-edits == 'true' || (inputs.comment-on-edits == '' && inputs.against != '' && inputs.reports == '')) && inputs.image-ref-prefix != '' && steps.run.outputs.happened == 'true' }}
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}

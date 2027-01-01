@@ -221,4 +221,16 @@ describe('post-edits on a later run', () => {
     expect(await post(pull, [edit('a.css', 'x')])).not.toContain('::warning::');
     expect(pull.review).toEqual([]);
   });
+
+  it('leaves an earlier comment when the token may no longer write, and warns a workflow that asked', async () => {
+    const pull = await pullWith(file);
+    await post(pull, [edit('a.css', 'x')]);
+    pull.readOnly = true;
+
+    expect(await post(pull, [edit('a.css', 'y')], 'head', { asked: 'true' })).toContain('::warning::');
+    const said = await post(pull, [edit('a.css', 'y')]);
+    expect(said).toContain('the comment on a.css was not written');
+    expect(said).not.toContain('::warning::');
+    expect(pull.review.map(({ body }) => body)).toEqual([edit('a.css', 'x').body]);
+  });
 });

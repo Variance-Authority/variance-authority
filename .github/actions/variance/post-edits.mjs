@@ -16,12 +16,16 @@ import { readFileSync } from 'node:fs';
 import { carries, event, forge, note, refused, warn } from './forge.mjs';
 
 const asked = process.env['VARIANCE_ON_EDITS'] === 'true';
+/** How a refused token is told. */
+const tell = asked ? warn : note;
+
+class Refused extends Error {}
 
 const { request, pages, currentHead } = forge({
   refused(method, url, status) {
     // One comment can be refused alone: deleted since it was listed, or written by another identity.
-    if (method === 'PATCH') throw new Error(`GitHub refused the edit (${status})`);
-    refused(asked ? warn : note)(method, url, status);
+    if (method === 'PATCH') throw new Refused(`GitHub refused the edit (${status})`);
+    refused(tell)(method, url, status);
   },
 });
 
@@ -115,7 +119,7 @@ async function attempt(path, write) {
     await write();
     return true;
   } catch (error) {
-    warn(`the comment on ${path} was not written: ${error.message}`);
+    (error instanceof Refused ? tell : warn)(`the comment on ${path} was not written: ${error.message}`);
     return false;
   }
 }

@@ -522,7 +522,9 @@ A later run edits its own comments. When it has nothing to say on a file any mor
 the comment there says that the change is no longer seen, had no picture or was not
 compared. When the run could not follow the diff, it says that nobody checked. When GitHub did
 not return the pull request's diff, or the images could not be published, the comments
-stay as they are, with a warning in the log. A comment stays on the line it was first put on.
+stay as they are, with a warning in the log. A token that may no longer read the
+diff or edit a comment is a warning only with `'true'`, and a plain line in the log
+without it. A comment stays on the line it was first put on.
 
 The comment in the conversation still holds the verdict, the box and the whole
 list. A job that merges `reports` writes none of these, for the reason above. Two

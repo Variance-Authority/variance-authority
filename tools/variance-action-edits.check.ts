@@ -196,6 +196,12 @@ describe('the action, commenting on the edited files', () => {
     expect(pull.review).toEqual([]);
   });
 
+  it('does not read the diff in a job that merges reports, which has no edits to comment on', async () => {
+    await commented({ inputs: { ...NEEDS, reports: 'one.json' } });
+
+    expect(pull.calls.filter((call) => call.includes('/files'))).toEqual([]);
+  });
+
   it.each(lacking)('warns about %s in a workflow that asked', async (_, job, said, arrange) => {
     arrange?.();
     const off = await commented({ ...job, inputs: { ...OFF, ...job.inputs } });
