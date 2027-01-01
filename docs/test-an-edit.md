@@ -52,7 +52,7 @@ and which take `variance select`'s printed list.
 
 Every wrapped run records, whether the variable is set or not. With it set,
 a runner that reads it drops the files the record proves your edit did not reach before it
-starts any of them, and print one line to stderr first:
+starts any of them, and prints one line to stderr first:
 
 - `selected 12 of 340` — twelve test files run.
 - `selected none of 340, so none of them runs: the change reached none of
@@ -60,11 +60,12 @@ starts any of them, and print one line to stderr first:
 - `declined:` and a reason — the edit changed [what `before`
   reaches](#when-the-record-cannot-answer), and every file runs.
 
-To check the wrap took, run `variance doctor --config variance.config.json`
-after one run. For each of the
-[`suites`](cli-reference.md#configuration) the repository's root
-`variance.config.json` declares, it names the record a run left and its file. A
-suite it still calls `not recorded yet` was not run through the wrap.
+To check the wrap took, name the suite under
+[`suites`](cli-reference.md#configuration) in a `variance.config.json` at the
+repository's root, such as `{ "suites": { "unit": { "kind": "unit" } } }`. Run
+your tests once, then `npx variance doctor`. For each suite the file declares,
+it names the record a run left and its file. A suite it still calls
+`not recorded yet` was not run through the wrap.
 
 Set and empty, the variable measures each test file from the commit a run last
 finished it at, which the record keeps per test file: a later run that ran only
