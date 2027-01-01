@@ -2,19 +2,19 @@ import {
   attributeRegions,
   bandsBetween,
   excludedBoxes,
-  isolateRegions,
   subtractRegions,
   type DiffRegion,
   type Isolation,
 } from '@variance-authority/core/attribute';
 import { mergeDiagnostics, type Pictured, type Raster } from '@variance-authority/core/format';
-import { absorbsEntirely, relaxes, fingerprintOfMask } from '@variance-authority/core/judge';
+import { absorbsEntirely, relaxes } from '@variance-authority/core/judge';
 import type { SemanticSnapshot } from '@variance-authority/core/format';
 import { compareRasters, regionChange, type ComparedPixels } from '@variance-authority/png';
 import { attributionOf } from './attribution.js';
 import { count, describeChange, forgiveness, reshaped, unjoined, unrecorded, type BeforeSide } from './because.js';
 import { unpackSnapshot } from './packed.js';
 import { frameDiagnostics } from './frame.js';
+import { byShape } from './shapes.js';
 import type { CompareInputs, IgnoredPixels, Observation } from './observation.js';
 
 /**
@@ -240,33 +240,23 @@ export async function decide(
     };
   }
 
-  const found = isolateRegions(subtraction.mask, {
-    ...(options.cell !== undefined ? { cell: options.cell } : {}),
-    ...(options.limit !== undefined ? { limit: options.limit } : {}),
-  });
-
-  const shapes = options.ignoreShapes ?? {};
-  const kept: DiffRegion[] = [];
+  const shapes = byShape(subtraction.mask, options);
   const prints = new Map<DiffRegion, string>();
-  let byShape = 0;
-
-  for (const region of found.regions) {
-    const fingerprint = fingerprintOfMask(subtraction.mask, region);
-    const rule = shapes[fingerprint];
-    if (rule === undefined) {
-      const change = regionChange(held.pixels!, comparison, region, boxes);
-      const read: DiffRegion = change === undefined ? region : { ...region, change };
-      prints.set(read, fingerprint);
-      kept.push(read);
-      continue;
-    }
-    byShape += region.pixels;
+  const kept = shapes.kept.map(({ region, fingerprint }): DiffRegion => {
+    const change = regionChange(held.pixels!, comparison, region, boxes);
+    const read: DiffRegion = change === undefined ? region : { ...region, change };
+    prints.set(read, fingerprint);
+    return read;
+  });
+  let shaped = 0;
+  for (const { region, rule } of shapes.absorbed) {
+    shaped += region.pixels;
     byRule[rule] = (byRule[rule] ?? 0) + region.pixels;
   }
 
-  const isolation: Isolation = { ...found, regions: kept };
-  const absorbed = subtraction.ignored + byShape;
-  const outstanding = remaining - byShape;
+  const isolation: Isolation = { ...shapes.found, regions: kept };
+  const absorbed = subtraction.ignored + shaped;
+  const outstanding = remaining - shaped;
 
   const ignoredHere =
     absorbed === 0 && boxes.length === 0 && Object.keys(byRule).length === 0

@@ -17,8 +17,8 @@
 
 // compass: variance-authority.adjudication
 
-export { againstAccepted } from './accepted.js';
-export type { AcceptedPair, ComparedNow } from './accepted.js';
+export type { AcceptedPair, FindAccepted } from './accepted.js';
+export type { AgainstBaselineOptions } from './observe.js';
 export { observePair, observeAgainstBaseline, observeRasters } from './observe.js';
 export { summarizeObservation } from './summarize.js';
 export { declaredIgnores } from './decide.js';

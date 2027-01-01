@@ -13,7 +13,7 @@
 
 import { dirname, join } from 'node:path';
 import type { Raster } from '@variance-authority/core/format';
-import { againstAccepted, type CompareInputs, type Observation } from '@variance-authority/observe';
+import type { FindAccepted } from '@variance-authority/observe';
 import type { BaselineKey, RasterStore } from '@variance-authority/raster';
 import type { Config } from '../config.js';
 import { pullOf, type HostRun } from '../host-run.js';
@@ -34,36 +34,37 @@ export function acceptedLayer(config: Config, run: HostRun): string | undefined 
   return apart(config, run)?.from;
 }
 
-/** The two pictures of each decision: what the base held then, and the drawing a person accepted over it. */
+/** What one pull request accepted: each decision is the drawing, and what the base held when it was accepted. */
 export interface AcceptedPairs {
-  readonly before: RasterStore;
-  readonly after: RasterStore;
+  readonly find: FindAccepted;
+  /** Replaces the whole decision, and what it was made over with it. `undefined` when the base had no baseline. */
+  keep(key: BaselineKey, before: Raster | undefined, after: Raster): Promise<void>;
 }
 
-/** That directory as stores, for `accept` to write each decision to and a run to judge by. */
+/** What the record of a baseline says when there was none, so an accept over nothing replaces one over a picture. */
+const NO_BASELINE = 'no baseline';
+
+/** That directory, for `accept` to write each decision to and a run to judge by. */
 export async function acceptedPairs(config: Config, run: HostRun): Promise<AcceptedPairs | undefined> {
   const kept = apart(config, run);
   if (kept === undefined) return undefined;
   const { records: _apart, ...baselines } = kept.baselines;
   const at = (side: string): Promise<RasterStore> =>
     storeFor({ ...config, baselines: { ...baselines, root: join(kept.from, side) } });
-  const [before, after] = await Promise.all([at('before'), at('after')]);
-  return { before, after };
-}
+  const [befores, afters] = await Promise.all([at('before'), at('after')]);
 
-/** Answer a difference with what this pull request accepted for the subject, when it accepted anything. */
-export async function judgedByAccepted(
-  observation: Observation,
-  key: BaselineKey,
-  drawn: Raster | null,
-  { store, accepted }: { readonly store: RasterStore; readonly accepted?: AcceptedPairs },
-  options: CompareInputs,
-): Promise<Observation> {
-  if (accepted === undefined || drawn === null) return observation;
-  if (observation.verdict !== 'changed' && observation.verdict !== 'new') return observation;
-  const after = (await accepted.after.find(key, drawn.identity))?.raster;
-  if (after === undefined) return observation;
-  const [before, base] = await Promise.all([accepted.before.find(key, drawn.identity), store.find(key, drawn.identity)]);
-  const pair = before === null ? { after } : { before: before.raster, after };
-  return againstAccepted(observation, pair, { before: base?.raster ?? null, after: drawn }, options);
+  return {
+    find: async (key, identity) => {
+      const after = (await afters.find(key, identity))?.raster;
+      const before = after && (await befores.find(key, after.identity))?.raster;
+      if (after === undefined || before === undefined) return undefined;
+      return before.documentDigest === NO_BASELINE ? { after } : { before, after };
+    },
+    // Both under the drawing's identity, whatever painted the baseline: a picture is found by it.
+    keep: async (key, before, after) => {
+      const over = before ?? { documentDigest: NO_BASELINE, missingFonts: [] };
+      await befores.put(key, { ...over, identity: after.identity });
+      await afters.put(key, after);
+    },
+  };
 }

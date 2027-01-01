@@ -133,6 +133,8 @@ export interface AcceptResult {
    * over a 300-subject run reads as though 298 were ignored for some reason.
    */
   readonly alreadyBaseline: number;
+  /** Subjects `--all` passed over because their difference was accepted earlier on this pull request. */
+  readonly alreadyAccepted: number;
   /** Ignored differences `--all` left as they are, because taking one replaces a baseline. */
   readonly ignoredLeft: number;
   /**
@@ -194,6 +196,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
   const accepted: Accepted[] = [];
   const refused: Refused[] = [];
   let alreadyBaseline = 0;
+  let alreadyAccepted = 0;
   let ignoredLeft = 0;
   let restamped = 0;
 
@@ -244,12 +247,13 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     // update that never happens.
     const promotion = promotionOf(observation);
 
-    if (promotion.kind === 'already-baseline') {
+    if (promotion.kind === 'already-baseline' || promotion.kind === 'already-accepted') {
       // Under `--all` this is the overwhelming majority and is not a finding.
       // Named explicitly, it is worth a sentence: the operator asked for
       // something that would do nothing, and silence would look like success.
-      if (options.all) alreadyBaseline += 1;
-      else refused.push({ subject: observation.subject, because: promotion.because });
+      if (!options.all) refused.push({ subject: observation.subject, because: promotion.because });
+      else if (promotion.kind === 'already-accepted') alreadyAccepted += 1;
+      else alreadyBaseline += 1;
       continue;
     }
 
@@ -298,9 +302,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       continue;
     }
     if (pairs !== undefined) {
-      const before = (await store.find(key, kept.identity))?.raster;
-      if (before !== undefined) await pairs.before.put(key, before);
-      await pairs.after.put(key, kept);
+      await pairs.keep(key, (await store.find(key, kept.identity))?.raster, kept);
     }
     accepted.push({ subject: observation.subject, verdict: observation.verdict, from: after });
   }
@@ -309,6 +311,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     accepted,
     refused,
     alreadyBaseline,
+    alreadyAccepted,
     ignoredLeft,
     restamped,
     ...(options.history === undefined
@@ -438,6 +441,7 @@ export function formatAcceptance(result: AcceptResult): string {
       (result.alreadyBaseline > 0
         ? `, ${result.alreadyBaseline} already the baseline`
         : '') +
+      (result.alreadyAccepted > 0 ? `, ${result.alreadyAccepted} already accepted on this pull request` : '') +
       (result.restamped > 0 ? `, ${result.restamped} unchanged and re-stamped` : '') +
       (result.refused.length > 0 ? `, refused ${result.refused.length}` : ''),
     ...result.accepted.map((entry) => `  [accepted] ${entry.subject} — ${entry.from}`),

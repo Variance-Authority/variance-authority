@@ -60,7 +60,7 @@ export interface Observation {
    * comparison found (ADR-0090).
    */
   readonly signals?: {
-    readonly document: 'unchanged' | 'changed';
+    readonly document?: 'unchanged' | 'changed';
     /**
      * Set when the two images were painted under different identities: `recipe`
      * when they differ in the recipe digests alone (`recipeOnly`), `machine` for

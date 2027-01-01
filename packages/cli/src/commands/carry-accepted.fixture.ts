@@ -49,6 +49,7 @@ export type Drawn = Readonly<Record<string, string>>;
 export function jobsIn(home: string) {
   const entries: { readonly scope: string; readonly key: string; readonly path: string; readonly at: string }[] = [];
   const work = join(home, 'work');
+  let saves = 0;
   const config = configIn(work);
 
   /** One job: restore, compare what the checkout draws, and on an accept, keep it. */
@@ -94,7 +95,7 @@ export function jobsIn(home: string) {
         }),
       });
       for (const { key, paths } of plan('save')) {
-        const at = join(home, 'cache', String(entries.length));
+        const at = join(home, 'cache', String(saves++));
         await cp(paths[0]!, at, { recursive: true });
         entries.push({ scope: host.ref!, key, path: paths[0]!, at });
       }

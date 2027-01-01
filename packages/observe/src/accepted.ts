@@ -1,10 +1,12 @@
 // compass: variance-authority.adjudication
 
 import { acceptedCovers, excludedBoxes, subtractRegions, type ChangeMask } from '@variance-authority/core/attribute';
-import type { Raster } from '@variance-authority/core/format';
-import { comparePixels, decode, pngjsDecoder, type DecodedImage } from '@variance-authority/png';
-import { reshaped } from './because.js';
+import type { Raster, RenderIdentity } from '@variance-authority/core/format';
+import { comparePixels, decode, pngjsDecoder, type ComparedPixels, type DecodedImage } from '@variance-authority/png';
+import type { BaselineKey } from '@variance-authority/raster';
+import { documentMoved, reshaped } from './because.js';
 import type { CompareInputs, Observation } from './observation.js';
+import { withoutShapes } from './shapes.js';
 
 /** What a person agreed to: this drawing, over this baseline. No baseline when the subject had none. */
 export interface AcceptedPair {
@@ -12,10 +14,15 @@ export interface AcceptedPair {
   readonly after: Raster;
 }
 
+/** Finds what a person accepted for a subject, when they accepted anything. */
+export type FindAccepted = (key: BaselineKey, identity: RenderIdentity) => Promise<AcceptedPair | undefined>;
+
 /** What the run compared: the stored baseline, `null` when there is none, and the drawing. */
-export interface ComparedNow {
+interface ComparedNow {
   readonly before: Raster | null;
   readonly after: Raster;
+  /** Both already decoded, when the comparison decoded them. */
+  readonly pixels?: ComparedPixels;
 }
 
 interface Difference {
@@ -24,18 +31,21 @@ interface Difference {
   readonly reshaped: boolean;
 }
 
+/** Whether a difference is one an accept can answer, asked before the accept is looked for. */
+export function answerable({ verdict, signals }: Observation): boolean {
+  return (verdict === 'changed' || verdict === 'new') && signals?.accessibility?.verdict !== 'changed';
+}
+
 /**
  * Answer a difference with the decision a person already made about it.
  *
  * An accept is a decision about a difference, never a baseline: it holds while
  * the baseline and the drawing are each what they were in every region it is
- * asked about. Two pictures with no accepted region in common say nothing about
- * each other. Once an image was resized or its rows moved, regions no longer
+ * asked about. Once an image was resized or its rows moved, regions no longer
  * line up, and the accept holds only while both pictures are whole what they were.
  *
  * Held, the subject is `ignored`; otherwise it keeps its verdict and says why it
- * is asked about again. Accessibility is never part of an accept, so a change
- * in it is always asked about.
+ * is asked about again. What is not {@link answerable} is returned as it was.
  */
 export async function againstAccepted(
   observation: Observation,
@@ -43,24 +53,22 @@ export async function againstAccepted(
   now: ComparedNow,
   options: CompareInputs = {},
 ): Promise<Observation> {
-  if (observation.verdict !== 'changed' && observation.verdict !== 'new') return observation;
-  if (observation.signals?.accessibility?.verdict === 'changed') return observation;
+  if (!answerable(observation)) return observation;
 
-  const difference = differences(options, now.after.identity.deviceScaleFactor);
+  const difference = differences(now, options);
   const base = now.before === null ? undefined : pair.before === undefined ? null : await difference(pair.before, now.before);
   const drawn = await difference(pair.after, now.after);
   const baseHeld = base === undefined || (base !== null && still(base));
   const drawnHeld = drawn !== null && still(drawn);
 
-  if (baseHeld && drawnHeld) return held(observation, pair, now);
+  if (baseHeld && drawnHeld) return held(observation, now);
 
-  if (base && drawn && observation.comparison !== undefined && !reshaped(observation.comparison)) {
+  const { comparison } = observation;
+  if (base && drawn && comparison !== undefined && !reshaped(comparison)) {
     const accepted = await difference(pair.before!, pair.after);
-    const shown = await difference(now.before!, now.after);
-    const all = [base, drawn, accepted, shown];
-    if (all.every((one): one is Difference => one !== null && !one.reshaped)) {
-      const moved = [base.mask, drawn.mask] as const;
-      if (acceptedCovers({ shown: shown!.mask, accepted: accepted!.mask, moved })) return held(observation, pair, now);
+    if ([base, drawn, accepted].every((one) => one !== null && !one.reshaped)) {
+      const shown = withoutShapes(subtractRegions(comparison.mask, boxesOf(now, options)).mask, options);
+      if (acceptedCovers({ shown, accepted: accepted!.mask, moved: [base.mask, drawn.mask] })) return held(observation, now);
     }
   }
 
@@ -69,11 +77,18 @@ export async function againstAccepted(
 
 const still = ({ mask, reshaped: moved }: Difference): boolean => mask.changed === 0 && !moved;
 
+const boxesOf = ({ after }: ComparedNow, { snapshot }: CompareInputs) =>
+  snapshot === undefined ? [] : excludedBoxes(snapshot, { scale: after.identity.deviceScaleFactor });
+
 /** The gate's own comparison, each image decoded once. `null` where only one side has a picture. */
-function differences(options: CompareInputs, scale: number) {
+function differences(now: ComparedNow, options: CompareInputs) {
   const decoder = options.decoder ?? pngjsDecoder;
-  const boxes = options.snapshot === undefined ? [] : excludedBoxes(options.snapshot, { scale });
+  const boxes = boxesOf(now, options);
   const pixels = new Map<string, Promise<DecodedImage>>();
+  if (now.pixels !== undefined) {
+    pixels.set(now.before!.bytes!, Promise.resolve(now.pixels.before));
+    pixels.set(now.after.bytes!, Promise.resolve(now.pixels.after));
+  }
   const read = (bytes: string): Promise<DecodedImage> => {
     const known = pixels.get(bytes) ?? Promise.resolve(decoder.decode(decode(bytes)));
     pixels.set(bytes, known);
@@ -91,15 +106,18 @@ function differences(options: CompareInputs, scale: number) {
   };
 }
 
-function held(observation: Observation, pair: AcceptedPair, now: ComparedNow): Observation {
+function held(observation: Observation, { before, after }: ComparedNow): Observation {
   const { isolation: _regions, moved: _moved, ...rest } = observation;
-  const document = pair.after.documentDigest === now.after.documentDigest ? ('unchanged' as const) : ('changed' as const);
   return {
     ...rest,
     verdict: 'ignored',
     because: 'the difference from the baseline was accepted on this pull request',
     regions: [],
-    signals: { document, ...observation.signals, accepted: true },
+    signals: {
+      ...(before === null ? {} : { document: documentMoved(before, after) }),
+      ...observation.signals,
+      accepted: true,
+    },
   };
 }
 

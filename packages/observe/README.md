@@ -234,7 +234,7 @@ this package.
 | `unchanged` | No changed pixels beyond the default policy's tolerance: antialiasing, and a colour change of up to 1%. `because` counts any pixels it forgave. | Continue without review. |
 | `changed` | Pixels or a supplied browser accessibility reading differ. `regions` gives as much attribution as the snapshot and source allow. | Present the evidence and require review. |
 | `new` | No baseline exists for this key. | Review and explicitly approve or reject. Not green. |
-| `ignored` | Pixels changed, and every one fell inside a declared exclusion or sensitivity. | Continue, and record that the green result rested on a rule. |
+| `ignored` | Pixels changed, and every one fell inside a declared exclusion or sensitivity, or `signals.accepted` says a person already accepted the difference, which `observeAgainstBaseline` learns from its `accepted` option. | Continue, and record that the green result rested on a rule or an earlier accept. |
 
 Any of the first two can carry a moved identity as its cause.
 `signals.identity` is `machine` when the two sides were painted by different

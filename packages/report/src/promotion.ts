@@ -48,6 +48,8 @@ export type Promotion =
       readonly from: string;
     }
   | { readonly kind: 'already-baseline'; readonly because: string }
+  /** Accepted on its pull request and not in the baseline, which only a merge moves. */
+  | { readonly kind: 'already-accepted'; readonly because: string }
   | { readonly kind: 'refused'; readonly because: string };
 
 /**
@@ -86,7 +88,7 @@ export function promotionOf(observation: ObservationRecord): Promotion {
 
   if (observation.signals?.accepted === true) {
     return {
-      kind: 'already-baseline',
+      kind: 'already-accepted',
       because: 'its difference is already accepted on this pull request; nothing to accept',
     };
   }

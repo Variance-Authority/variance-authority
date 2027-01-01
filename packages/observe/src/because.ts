@@ -1,4 +1,5 @@
 import type { AttributedRegion, Isolation } from '@variance-authority/core/attribute';
+import type { Raster } from '@variance-authority/core/format';
 import {
   DEFAULT_POLICY,
   isFaint,
@@ -108,6 +109,14 @@ export function forgiveness(comparison: RasterComparison, options: CompareInputs
     ` beyond the tolerance of the ${policy.id} policy, which forgave ${count(forgiven, 'pixel')}` +
     (reasons.length === 0 ? '' : ` ${reasons.join(' or ')}`)
   );
+}
+
+/** Whether two rasters were painted from different documents. */
+export function documentMoved(
+  before: Pick<Raster, 'documentDigest'>,
+  after: Pick<Raster, 'documentDigest'>,
+): 'unchanged' | 'changed' {
+  return before.documentDigest === after.documentDigest ? 'unchanged' : 'changed';
 }
 
 /**

@@ -125,7 +125,8 @@ describe('accept', () => {
   });
 
   it('writes nothing for an unchanged subject where a pull request keeps what it accepted', async () => {
-    const [base, before, after] = [recordingStore(), recordingStore(), recordingStore()];
+    const base = recordingStore();
+    const kept: unknown[] = [];
 
     const result = await accept({
       report: reportOf([
@@ -137,13 +138,13 @@ describe('accept', () => {
       ]),
       reportDir: '/repo/out',
       store: base.store,
-      pairs: { before: before.store, after: after.store },
+      pairs: { find: async () => undefined, keep: async (...pair) => void kept.push(pair) },
       subjects: [],
       all: true,
       read: async () => CANDIDATE,
     });
 
-    expect([base.puts, before.puts, after.puts]).toEqual([[], [], []]);
+    expect([base.puts, kept]).toEqual([[], []]);
     expect(result).toMatchObject({ accepted: [], restamped: 0, alreadyBaseline: 1 });
   });
 
@@ -289,11 +290,12 @@ describe('formatAcceptance', () => {
       accepted: [{ subject: 'fixture:a', verdict: 'changed', from: 'images/a.png' }],
       refused: [{ subject: 'fixture:b', because: 'no image' }],
       alreadyBaseline: 7,
+      alreadyAccepted: 2,
       ignoredLeft: 0,
       restamped: 0,
     });
 
-    expect(text).toContain('accepted 1 subject(s) (0 new, 1 replacing a baseline), 7 already the baseline, refused 1');
+    expect(text).toContain('accepted 1 subject(s) (0 new, 1 replacing a baseline), 7 already the baseline, 2 already accepted on this pull request, refused 1');
     expect(text).toContain('[accepted] fixture:a');
     expect(text).toContain('[refused]  fixture:b: no image');
   });

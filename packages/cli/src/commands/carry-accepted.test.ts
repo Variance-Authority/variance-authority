@@ -127,6 +127,16 @@ describe('an accepted subject the base had no baseline for', () => {
     await job(push(4), { [A]: '2', [B]: '0' }, true);
     expect(await because(pull(3, 5), { [A]: '1' })).toContain('it had no baseline then and has one now');
   });
+
+  it('is asked about when the base has a baseline again, whatever an earlier accept was given over', async () => {
+    await job(push(1), { [A]: '0.0' }, true);
+    await job(pull(3, 2), { [A]: '1.0' }, true);
+    job.evict('refs/heads/main');
+    expect(await said(pull(3, 3), { [A]: '2.0' }, true)).toEqual({ [A]: 'new' });
+
+    await job(push(4), { [A]: '0.0' }, true);
+    expect(await because(pull(3, 5), { [A]: '2.0' })).toContain('it had no baseline then and has one now');
+  });
 });
 
 describe('where a pull request keeps what it accepted', () => {

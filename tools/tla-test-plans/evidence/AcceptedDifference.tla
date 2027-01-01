@@ -7,7 +7,7 @@
 \*   separate places of one picture make each other ask again.
 \* Leaves out: when two pixels count as different (VisualEvidence), which pictures a run
 \*   restores, and whether the person was shown the baseline the accept is kept with.
-\* Held by: `againstAccepted` in `packages/observe/src/accepted.ts` and `accept`, through
+\* Held by: `observeAgainstBaseline` (`packages/observe/src/accepted.ts`) and `accept`, through
 \*   `packages/cli/src/commands/carry-accepted.tla.test.ts`, on real pictures and stores.
 EXTENDS Naturals, Sequences, FiniteSets, TLC, Json
 

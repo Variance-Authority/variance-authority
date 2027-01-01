@@ -184,6 +184,35 @@ export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {})
   };
 }
 
+/**
+ * The mask without the regions named, as {@link isolateRegions} found them in
+ * it at the same cell size. Cleared by the cells of each region, never by its
+ * box: another region can lie inside a ring.
+ */
+export function clearRegions(mask: ChangeMask, regions: readonly DiffRegion[], size: number = DEFAULT_CELL): ChangeMask {
+  if (regions.length === 0) return mask;
+  const cell = Math.max(1, Math.floor(size));
+  const grid = cellsOf([mask], cell);
+  const named = ({ x, y, width, height, pixels }: DiffRegion): string => [x, y, width, height, pixels].join();
+  const cleared = new Set(regions.map(named));
+  const data = Uint8Array.from(mask.data);
+  let { changed } = mask;
+
+  for (const cells of connected(grid)) {
+    const region = tighten(mask, cells, cell, grid.columns);
+    if (!cleared.has(named(region))) continue;
+    changed -= region.pixels;
+    for (const index of cells) {
+      const startX = (index % grid.columns) * cell;
+      const startY = Math.floor(index / grid.columns) * cell;
+      const endX = Math.min(startX + cell, mask.width);
+      const endY = Math.min(startY + cell, mask.height);
+      for (let y = startY; y < endY; y += 1) data.fill(0, y * mask.width + startX, y * mask.width + endX);
+    }
+  }
+  return { width: mask.width, height: mask.height, data, changed };
+}
+
 export interface Subtraction {
   /** The mask with the excluded boxes cleared. Never the same object. */
   readonly mask: ChangeMask;
