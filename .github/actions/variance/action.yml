@@ -111,6 +111,18 @@ inputs:
     required: false
     default: 'false'
 
+  against:
+    description: >-
+      A git ref, such as `origin/main`. The run then follows imports from the
+      source files changed since it, as `variance run --against` does, and the comment
+      raises as a concern each changed subject that no import path reaches. It
+      skips nothing: every subject is still observed. It needs `source.dirs` in
+      the config, a source index from an earlier `variance index` step and a
+      checkout with `fetch-depth: 0`. A merge of `reports` ignores it.
+      Empty by default, which checks nothing.
+    required: false
+    default: ''
+
   command:
     description: >-
       How to invoke the CLI. Split on whitespace, so `node packages/cli/dist/bin.js`
@@ -526,6 +538,7 @@ runs:
         # Not after an accept: there the 1 says the accept did not hold.
         VARIANCE_EXIT_ZERO_ON_CHANGES: ${{ inputs.exit-zero-on-changes == 'true' && steps.promote.outcome != 'success' }}
         VARIANCE_FLAKES: ${{ inputs.flakes }}
+        VARIANCE_AGAINST: ${{ inputs.against }}
         VARIANCE_REPORTS: ${{ inputs.reports }}
       run: |
         set -uo pipefail
@@ -538,6 +551,7 @@ runs:
         if [ "$VARIANCE_EXIT_ZERO_ON_CHANGES" = true ]; then args+=(--exit-zero-on-changes); fi
         # Only the run takes `--flakes`: `carry` and the accept refuse it.
         if [ "$VARIANCE_FLAKES" = true ]; then args+=(--flakes); fi
+        if [ -n "${VARIANCE_AGAINST:-}" ]; then args+=(--against "$VARIANCE_AGAINST"); fi
 
         # A merge: the shards' reports are the suite, and `report` over them is
         # its verdict. Each line is a path or a glob, expanded with no word

@@ -40,6 +40,7 @@
  */
 
 import type { ReactElement } from 'react';
+import { movedUnreached } from '@variance-authority/report';
 import type { BuildDetail, ReachView, SubjectView } from '../review-types.js';
 import { count, number } from './text.js';
 
@@ -96,9 +97,7 @@ export function outcomeOf(build: BuildDetail): OutcomeMap | null {
     return { file, arrivals, ...verdictOf(arrivals) };
   });
 
-  const unreached = build.subjects.filter(
-    (subject) => subject.verdict === 'changed' && reach.subjects?.[subject.subject]?.reached === false,
-  ).length;
+  const unreached = build.subjects.filter((subject) => movedUnreached(subject, reach)).length;
 
   return { edits, unreached };
 }

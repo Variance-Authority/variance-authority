@@ -32,6 +32,7 @@
 
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import type { Flakiness } from '@variance-authority/history';
+import { movedUnreached } from '@variance-authority/report';
 import type { BuildDetail, ReachView, SubjectView } from '../review-types.js';
 import type { ReviewClient } from './client.js';
 import { StabilityLine } from './history.js';
@@ -83,8 +84,10 @@ export function crossReach(
     const entry = placed?.[subject.subject];
     if (entry === undefined) {
       unplaced += 1;
+    } else if (movedUnreached(subject, reach)) {
+      unreachedMoved.push(subject);
     } else if (subject.verdict === 'changed') {
-      (entry.reached ? reachedMoved : unreachedMoved).push(subject);
+      reachedMoved.push(subject);
     } else if (subject.verdict === 'unchanged') {
       // `changed` and `unchanged` are the only verdicts describing a pair this
       // run actually compared in view. A new subject has no baseline to have
