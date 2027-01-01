@@ -1,7 +1,7 @@
 import { type ReachReport, movedUnreached } from '@variance-authority/report';
 import { cappedItems, code, count } from './comment-text.js';
 import type { CommentLimits } from './comment.js';
-import type { Pictures } from './comment-images.js';
+import { takePicture, type Pictures } from './comment-images.js';
 import type { Docket } from './docket.js';
 import type { CliRunReport } from './run-report.js';
 
@@ -11,8 +11,8 @@ export interface Concern {
   readonly unreached: readonly string[];
   /** The ref the walk read the edited files against. The caller chose it. */
   readonly against?: string;
-  /** The few of them pictured here. The lead's picture is already above. */
-  readonly pictured: readonly string[];
+  /** The picture of each of the few shown here. An open cause's picture is already above. */
+  readonly pictured: ReadonlyMap<string, string>;
   /** The sentence for changes nothing could be said about, when the walk refused. */
   readonly unchecked?: string;
 }
@@ -33,24 +33,25 @@ export function unreachedOf(report: CliRunReport, docket: Docket, reach: ReachRe
     .map(({ subject }) => subject);
 }
 
+/** Its pictures' subjects join `shown`. */
 export function concernOf(
   report: CliRunReport,
   docket: Docket,
   limits: CommentLimits,
   pictures: Pictures,
-  lead: string | undefined,
+  shown: Set<string>,
 ): Concern {
   const { reach } = report;
-  if (reach === undefined) return { unreached: [], pictured: [] };
+  if (reach === undefined) return { unreached: [], pictured: new Map() };
 
   if (reach.subjects === undefined) {
     const explained = explainedOf(docket);
     const changed = report.observations.filter(({ subject, verdict }) => verdict === 'changed' && !explained.has(subject)).length;
-    if (changed === 0) return { unreached: [], pictured: [] };
+    if (changed === 0) return { unreached: [], pictured: new Map() };
     const why = reach.whole === undefined ? '' : `: ${code(reach.whole)}`;
     return {
       unreached: [],
-      pictured: [],
+      pictured: new Map(),
       unchecked:
         `Whether the files changed since ${code(reach.against)} reach the ` +
         `${count(changed, 'changed subject')} was not checked${why}`,
@@ -58,10 +59,12 @@ export function concernOf(
   }
 
   const unreached = unreachedOf(report, docket, reach);
-  const pictured = unreached
-    .slice(0, limits.causes)
-    .filter((subject) => subject !== lead && pictures(subject) !== undefined)
-    .slice(0, limits.subjects);
+  const pictured = new Map<string, string>();
+  for (const subject of unreached.slice(0, limits.causes)) {
+    if (pictured.size >= limits.subjects) break;
+    const taken = takePicture([subject], shown, pictures);
+    if (taken !== undefined) pictured.set(subject, taken.picture);
+  }
   return { unreached, pictured, against: reach.against };
 }
 
@@ -70,7 +73,7 @@ export function concernOf(
  * is all the walk follows, so the claim stops there. A walk that refused the
  * diff says so: silence would read as everything traced.
  */
-export function concernBlocks(concern: Concern, limits: CommentLimits, pictures: Pictures): readonly string[] {
+export function concernBlocks(concern: Concern, limits: CommentLimits): readonly string[] {
   const { unreached, pictured, against, unchecked } = concern;
   if (unchecked !== undefined) return [unchecked];
   if (unreached.length === 0 || against === undefined) return [];
@@ -83,9 +86,10 @@ export function concernBlocks(concern: Concern, limits: CommentLimits, pictures:
         'accept: data, a font, a clock, a file read without an import, or an edited file the walk does not follow: ' +
         'one the suite\'s `ignore` names, or one outside the source index.',
       '',
-      ...cappedItems(unreached, limits.causes, (subject) =>
-        pictured.includes(subject) ? `- ${code(subject)}\n\n  ${pictures(subject)}\n` : `- ${code(subject)}`,
-      ),
+      ...cappedItems(unreached, limits.causes, (subject) => {
+        const picture = pictured.get(subject);
+        return picture === undefined ? `- ${code(subject)}` : `- ${code(subject)}\n\n  ${picture}\n`;
+      }),
     ].join('\n'),
   ];
 }

@@ -41,6 +41,24 @@ export function count(value: number, noun: string): string {
   return value === 1 ? `1 ${noun}` : `${value} ${noun}(s)`;
 }
 
+/** The first `limit` subjects by name, and a count of those it leaves out. */
+export function namedSubjects(subjects: readonly string[], limit: number): string {
+  const named = subjects.slice(0, limit).map(code).join(', ');
+  const rest = subjects.length - Math.min(subjects.length, limit);
+  return rest === 0 ? named : `${named} and ${count(rest, 'other subject')} not listed`;
+}
+
+/**
+ * An entry's label. Both kinds are inline code, because a place is built from the
+ * page's own accessible names, see {@link code}; only a component name is bold.
+ */
+export function causeLabel({ label, named }: { readonly label: string; readonly named: boolean }): string {
+  return named ? `**${code(label)}**` : code(label);
+}
+
+/** What a change says in place of a cause, above the fold and in it. */
+export const NO_CAUSE_NAMED = 'no cause named';
+
 /** The first `limit` entries as list items, and a last item counting those left to the run report. */
 export function cappedItems<T>(entries: readonly T[], limit: number, item: (entry: T) => string): readonly string[] {
   const hidden = entries.length - Math.min(entries.length, limit);
