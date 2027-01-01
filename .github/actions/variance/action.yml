@@ -877,6 +877,7 @@ runs:
         VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
         VARIANCE_HAPPENED: ${{ steps.run.outputs.happened }}
         VARIANCE_JOB: ${{ job.check_run_id }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
         VARIANCE_EDITS_ASKED: ${{ steps.edits.outputs.asked }}
         VARIANCE_PULL_DIFF: ${{ steps.diff.outputs.file }}
         VARIANCE_UNPUBLISHED: ${{ steps.images.outputs.unpublished }}
@@ -963,8 +964,7 @@ runs:
             --diff "$VARIANCE_PULL_DIFF" \
             ${reports[@]+"${reports[@]}"} > /dev/null; then
             rm -f "$edits"
-            said="the comments on the edited files could not be written; this CLI may be older than the action"
-            if [ "$VARIANCE_EDITS_ASKED" = true ]; then echo "::warning::$said"; else echo "$said"; fi
+            node "$VARIANCE_ACTION/asked.mjs" "the comments on the edited files could not be written; this CLI may be older than the action"
           fi
         fi
         # Last, because the poster runs on it: a marker says a body was rendered.
