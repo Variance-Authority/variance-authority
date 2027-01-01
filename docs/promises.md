@@ -136,7 +136,7 @@ Who signs off is not fully your choice yet. With its built-in sign-in,
 [Tribunal](tribunal-reference.md#review-invariants), our review service,
 [refuses a CI token](https://github.com/Variance-Authority/variance-authority/issues/3444).
 The checkbox that accepts a change in a pull request
-[ignores a bot](placement.md#who-accepts-a-change).
+[ignores a bot](https://github.com/Variance-Authority/variance-authority/issues/3446).
 
 ## What these checks do not show
 
