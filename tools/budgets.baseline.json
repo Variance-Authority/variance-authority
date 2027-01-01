@@ -428,9 +428,6 @@
   "packages/cli/src/commands/comment-images.ts docblock": [
     12
   ],
-  "packages/cli/src/commands/comment.ts overview": [
-    71
-  ],
   "packages/cli/src/commands/compose.ts block": [
     8
   ],
