@@ -80,8 +80,8 @@ that checks the promise, or a part of it. Some promises are checked by several, 
 Two of these pull against each other when nothing connects a changed file to a
 test. That is no evidence that a skip is safe, and running everything each time
 would make every pull request wait. We chose the shorter wait: the file is to be
-named, no test runs for it, and the full run on the main branch catches what was
-missed.
+named, no test runs for it, and the full run on the main branch shows what was
+missed only if a test fails there.
 
 [What a skipped test promises](selection-safety.md) explains how these work in a
 run, and lists the dependencies that no recording shows.
