@@ -2,10 +2,13 @@
 
 These are the promises [Variance Authority](README.md) makes about its answers:
 which tests it may skip, what it says when it does not know, and what an approval
-covers. Each one comes with what would break it. Each one is also linked to a
-model written in [TLA+](https://lamport.azurewebsites.net/tla/tla.html), a
-language for describing a system precisely enough for a program to check every
+covers. Each one comes with an example of what would break it. All but one are
+linked to a model written in [TLA+](https://lamport.azurewebsites.net/tla/tla.html),
+a language for describing a system precisely enough for a program to check every
 state it can be in.
+
+A promise says what we hold the product to. Where we know that it falls short,
+[this page says so](#where-the-product-falls-short-today).
 
 You can use this page to judge a tool whose mistakes are hard to see. A test that
 was skipped by mistake leaves the run green. So we write down what must be true,
@@ -34,14 +37,15 @@ Model checking completed. No error has been found.
 ```
 
 A check that never fails shows little. So the model also holds wrong versions of
-the plan. One of them makes an edited test fit the budget like any other test.
-TLC finds the case where that goes wrong. You write a new test file, and the plan
-runs another test, `near`, and leaves a third, `far`, for CI. Your new file is in
-neither list:
+the plan. One of them treats an edited test like any other: it has to be known
+to the plan, and it has to fit the budget. TLC finds a case where that goes wrong.
+You write a new test file that the plan has not heard of. The plan runs another
+test, `near`, and leaves a third, `far`, for CI. Your new file is in neither list
+(the output is shortened):
 
 ```text
 Error: Invariant EditsRun is violated.
-State 3: <Plan line 78, col 3 to line 81, col 61 of module BudgetAdmission>
+State 3: <Plan>
 state = [ edit |-> "new",
   collection |-> FALSE,
   runs |-> {"near"},
@@ -54,9 +58,10 @@ then [run against the real code](../packages/cli/src/commands/select-budget-cont
 and the answers must match. Every model below has wrong versions that must fail
 and cases that run against the real code.
 
-In the tables, a promise links to its full text, with the reason for it. The last
-column links to one model that checks it. Some promises are checked by several,
-all in [one folder](../tools/tla-test-plans/evidence).
+In the tables, a promise links to its full text, which is the one we hold to. The
+second column is one example of breaking it. The last column links to one model
+that checks the promise. Some promises are checked by several, all in
+[one folder](../tools/tla-test-plans/evidence).
 
 ## Choosing which tests run
 
@@ -69,7 +74,7 @@ all in [one folder](../tools/tla-test-plans/evidence).
 | [The best signal available answers](../tools/tla-test-plans/promises/the-best-signal-available.md) | There is no recorded run yet, and the whole suite runs although imports could have answered. | [SelectionHandover](../tools/tla-test-plans/evidence/SelectionHandover.tla) |
 | [A doubt adds no tests](../tools/tla-test-plans/promises/a-doubt-adds-no-tests.md) | A changed file that nothing connects to a test runs the whole suite. It should be named, and run no test. | [SelectionOutsideReach](../tools/tla-test-plans/evidence/SelectionOutsideReach.tla) |
 | [A pull request runs its own tests](../tools/tla-test-plans/promises/a-pull-request-runs-its-own-tests.md) | You edit a page of documentation, and a test runs because of a commit somebody else merged yesterday. | [OwnChange](../tools/tla-test-plans/evidence/OwnChange.tla) |
-| [The main branch stays green](../tools/tla-test-plans/promises/the-main-branch-stays-green.md) | The full run on the main branch breaks twice in the same way, because after the first time nobody declared the dependency that the tool could not see. | [StackedChange](../tools/tla-test-plans/evidence/StackedChange.tla) |
+| [The main branch stays green](../tools/tla-test-plans/promises/the-main-branch-stays-green.md) | The full run on the main branch breaks twice in the same way, because after the first time nobody declared the dependency that the tool could not see. | None yet |
 | [The budget bounds the rest](../tools/tla-test-plans/promises/the-budget-bounds-the-rest.md) | The test you edited is left out because it is slow, or another is left out and not named. | [BudgetAdmission](../tools/tla-test-plans/evidence/BudgetAdmission.tla) |
 
 [What a skipped test promises](selection-safety.md) explains how these work in a
@@ -104,6 +109,22 @@ run, and lists the dependencies that no recording shows.
 | [An approval holds for what was approved](../tools/tla-test-plans/promises/approval-holds-for-what-was-approved.md) | You approve one story, and another is marked as approved. | [RetainedApproval](../tools/tla-test-plans/evidence/RetainedApproval.tla) |
 | [A rate counts the runs that looked](../tools/tla-test-plans/promises/a-rate-counts-the-runs-that-looked.md) | A run never got to a story, and it counts as a run in which the story was stable. | [SweepHistory](../tools/tla-test-plans/evidence/SweepHistory.tla) |
 
+## Where the product falls short today
+
+These are open, and each breaks a promise above:
+
+- A test can be skipped although the change concerns it, when the changed file is
+  [a stylesheet imported by a file that was not recorded](https://github.com/Variance-Authority/variance-authority/issues/3414),
+  or [a module named like a config file and loaded by a path built at run time](https://github.com/Variance-Authority/variance-authority/issues/2974).
+- When nothing connects a changed file to a test, the output
+  [says that the change reached no test](https://github.com/Variance-Authority/variance-authority/issues/2973).
+  It should name the file as one it cannot answer for.
+- In a local run with a budget, a test file that no run has recorded yet can be
+  left out, and the output gives only a count of such files.
+
+Other known faults are in the
+[open bugs](https://github.com/Variance-Authority/variance-authority/issues?q=is%3Aissue%20is%3Aopen%20label%3Abug).
+
 ## What these checks do not show
 
 They do not prove that the product is correct.
@@ -113,6 +134,9 @@ They do not prove that the product is correct.
 - **A model covers one decision.** Each file says at the top what it leaves out.
   [Some steps of selection](selection-safety.md#some-of-the-safeguards-are-model-checked)
   have no model.
+- **Not every rule reaches the real code.** Some models run only a few of their
+  cases against it, and some rules are checked in the model alone. Each file says
+  what its run covers.
 - **A model can be wrong.** If the model and the code share the same mistake, the
   check passes.
 - **A model trusts its input.** A dependency that
