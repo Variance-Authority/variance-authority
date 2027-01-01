@@ -68,20 +68,22 @@ describe('whether a comment may be added, by what GitHub answers of the branch',
 
 describe('how a failure is said to a workflow that did not ask', () => {
   it.each([
-    ['a list the token may not read', { method: 'GET', status: 403 }, 'note'],
-    ['a list GitHub hides from the token', { method: 'GET', status: 404 }, 'note'],
-    ['a comment the token may not add', { method: 'POST', status: 403 }, 'note'],
-    ['a comment the token may not edit', { method: 'PATCH', status: 403 }, 'note'],
-    ['a comment deleted since it was listed', { method: 'PATCH', status: 404 }, 'warn'],
-    ['a place GitHub takes no comment on', { method: 'POST', status: 422 }, 'warn'],
-    ['GitHub down', { method: 'GET', status: 502 }, 'warn'],
-    ['a list cut short', {}, 'warn'],
-    ['a CLI older than the action', { help: 'variance comment [--body-file <path>]' }, 'note'],
-    ['a CLI that has the flag and failed', { help: 'variance comment [--edits-file <path> --diff <path>]' }, 'warn'],
-  ])('%s', (_, facts, level) => {
+    ['a list the token may not read', { method: 'GET', status: 403 }, 'note', false],
+    ['a list GitHub hides from the token', { method: 'GET', status: 404 }, 'note', false],
+    ['a comment the token may not add', { method: 'POST', status: 403 }, 'note', true],
+    ['a comment the token may not edit', { method: 'PATCH', status: 403 }, 'note', false],
+    ['a comment deleted since it was listed', { method: 'PATCH', status: 404 }, 'warn', false],
+    ['a comment GitHub hides the pull request of', { method: 'POST', status: 404 }, 'note', true],
+    ['a place GitHub takes no comment on', { method: 'POST', status: 422 }, 'warn', false],
+    ['GitHub down', { method: 'GET', status: 502 }, 'warn', false],
+    ['a list cut short', {}, 'warn', false],
+    ['a CLI older than the action', { help: 'variance comment [--body-file <path>]' }, 'note', false],
+    ['a CLI that has the flag and failed', { help: 'variance comment [--edits-file <path> --diff <path>]' }, 'warn', false],
+    ['a CLI that cannot print its help', { help: '' }, 'warn', false],
+  ])('%s', (_, facts, level, ends) => {
     const error = { ...facts, message: 'the reason' };
 
-    expect(failed(false, 'nothing was written', error).level).toBe(level);
-    expect(failed(true, 'nothing was written', error).level).toBe('warn');
+    expect(failed(false, 'nothing was written', error)).toMatchObject({ level, ends });
+    expect(failed(true, 'nothing was written', error)).toMatchObject({ level: 'warn', ends });
   });
 });

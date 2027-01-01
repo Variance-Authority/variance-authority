@@ -72,16 +72,18 @@ export function mayAdd(asked, branch, { data, errors = [] }) {
 
 /**
  * What a step that failed says. `error` is the failure as it came: GitHub's answer
- * to a request, with its `method` and `status`, or the CLI's, with
- * the `help` it prints. One the workflow's own setup causes is a warning only where it asked for the comments.
+ * to a request, with its `method` and `status`, or the CLI's, with the `help` it
+ * prints. One the workflow's own setup causes is a warning only where it asked for
+ * the comments. `ends` says no other comment can be added either.
  */
 export function failed(asked, what, error) {
   // 403 is a token without the right, and so is a 404, except on an edit: that comment is gone.
   const token = error.status === 403 || (error.status === 404 && error.method !== 'PATCH');
   // By its help: a CLI exits with the same code for a flag it does not know and for a defect of its own.
-  const older = error.help !== undefined && !error.help.includes('--edits-file');
+  // No help at all is a defect too.
+  const older = Boolean(error.help) && !error.help.includes('--edits-file');
   const why = older ? 'this CLI may be older than the action' : error.message;
-  return { level: token || older ? levelOf(asked) : 'warn', text: `${what}: ${why}` };
+  return { level: token || older ? levelOf(asked) : 'warn', text: `${what}: ${why}`, ends: token && error.method === 'POST' };
 }
 
 /** How a thing the workflow lacks is said: a warning to one that asked for what needs it, and a line in the log to any other. */

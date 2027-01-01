@@ -942,8 +942,8 @@ runs:
         # an earlier run left stay. Its own call, because the docket does not wait
         # on a CLI that can write these. There is a diff only where they are on.
         if [ -n "${VARIANCE_PULL_DIFF:-}" ] && [ -z "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
-          # shellcheck disable=SC2086
           wrote=0
+          # shellcheck disable=SC2086
           $VARIANCE_COMMAND comment \
             --config "$VARIANCE_CONFIG" \
             --image-root "$VARIANCE_IMAGE_ROOT" \

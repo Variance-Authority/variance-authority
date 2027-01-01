@@ -11,7 +11,7 @@
 
 import { readFileSync } from 'node:fs';
 import { asked, sayFailed } from './asked.mjs';
-import { CONVERSATIONS, mayAdd } from './edits-rule.mjs';
+import { CONVERSATIONS, failed, mayAdd } from './edits-rule.mjs';
 import { carries, event, forge, note, repositoryNamed, say } from './forge.mjs';
 
 const { request, graphql, pages, currentHead } = forge();
@@ -84,8 +84,9 @@ async function attempt(path, write) {
     await write();
     return true;
   } catch (error) {
-    if (error.method === 'POST' && (error.status === 403 || error.status === 404)) throw error;
-    sayFailed(`the comment on ${path} was not written`, error);
+    const answer = failed(asked, `the comment on ${path} was not written`, error);
+    if (answer.ends) throw error;
+    say(answer);
     return false;
   }
 }

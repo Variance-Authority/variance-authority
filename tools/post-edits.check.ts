@@ -222,6 +222,14 @@ describe('post-edits on a later run', () => {
     expect(pull.review).toEqual([]);
   });
 
+  it('asks once, however many files there are, when the token may not write', async () => {
+    const pull = await pullWith(file, 'b.css');
+    pull.readOnly = true;
+    await post(pull, [edit('a.css', 'x'), edit('b.css', 'x')]);
+
+    expect(pull.calls.filter((call) => call.startsWith('POST') && call.includes('/comments'))).toHaveLength(1);
+  });
+
   it('leaves an earlier comment when the token may no longer write, and warns a workflow that asked', async () => {
     const pull = await pullWith(file);
     await post(pull, [edit('a.css', 'x')]);
