@@ -414,8 +414,11 @@ export async function storeFor(config: Config): Promise<RasterStore> {
   }
 }
 
-/** The default artifact writer: bytes to a path, parents created. */
-export async function writeArtifactToDisk(path: string, bytes: Buffer): Promise<void> {
+/**
+ * The default artifact writer: bytes or text to a path, parents created. Written
+ * in place, unlike `settle`, whose rename cannot replace a `/dev/stdout`.
+ */
+export async function writeArtifactToDisk(path: string, bytes: Uint8Array | string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, bytes);
 }

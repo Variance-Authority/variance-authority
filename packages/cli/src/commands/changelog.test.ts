@@ -78,9 +78,9 @@ describe('which stores can be asked', () => {
 });
 
 describe('the message `accept` leaves for the workflow to commit', () => {
-  it('writes one a parser and a reviewer can both read', async () => {
+  it('writes one a parser and a reviewer can both read, in a folder it makes', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'variance-changelog-'));
-    const path = join(dir, 'message.txt');
+    const path = join(dir, 'notes', 'out', 'message.txt');
 
     const said = await writeAcceptMessage({
       report: report(),

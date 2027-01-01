@@ -1,4 +1,3 @@
-import { writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadConfig } from './config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, onGitHub, reported, sideJob, type ExitCode } from './exit.js';
@@ -307,7 +306,7 @@ export async function dispatch(
       // that reads text files expects, and an empty body stays empty because
       // the newline is only added to one that has content.
       const text = body === '' ? body : `${body}\n`;
-      if (parsed.bodyFile !== undefined) await writeFile(parsed.bodyFile, text, 'utf8');
+      if (parsed.bodyFile !== undefined) await (await import('./commands/resources.js')).writeArtifactToDisk(parsed.bodyFile, text);
       else streams.out(text);
 
       // `0` for "this rendered", not for "the run was clean". The verdict is
