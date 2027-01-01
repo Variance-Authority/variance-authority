@@ -1748,8 +1748,7 @@
   ],
   "packages/playwright/src/renderer.ts docblock": [
     20,
-    16,
-    13
+    16
   ],
   "packages/playwright/src/resources.ts docblock": [
     11
