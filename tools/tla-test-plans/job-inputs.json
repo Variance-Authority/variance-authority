@@ -1,0 +1,66 @@
+{
+  "model": "tools/tla-test-plans/evidence/JobInputs.tla",
+  "replays": [
+    "packages/cli/src/commands/job-inputs.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Export"
+  ],
+  "checks": [
+    {
+      "name": "job inputs",
+      "config": [
+        "CONSTANT Policy = \"contract\""
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/job-inputs.cases.json",
+        "count": 30
+      }
+    },
+    {
+      "name": "untracked-is-no-input",
+      "config": [
+        "CONSTANT Policy = \"untracked-is-no-input\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "root-lockfile",
+      "config": [
+        "CONSTANT Policy = \"root-lockfile\""
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "beside-only",
+      "config": [
+        "CONSTANT Policy = \"beside-only\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "first-lockfile",
+      "config": [
+        "CONSTANT Policy = \"first-lockfile\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "every-lockfile",
+      "config": [
+        "CONSTANT Policy = \"every-lockfile\""
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "run-unlocked",
+      "config": [
+        "CONSTANT Policy = \"run-unlocked\""
+      ],
+      "violates": "Accounted"
+    }
+  ]
+}

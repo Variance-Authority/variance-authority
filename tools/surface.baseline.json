@@ -4216,6 +4216,7 @@
         "Unreadable": "class",
         "changedPackages": "function",
         "compareInstallTo": "function",
+        "lockfilesNear": "function",
         "manifestMoved": "function",
         "packageNameOf": "function",
         "packageRelations": "function",

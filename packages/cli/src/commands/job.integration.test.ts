@@ -1,32 +1,19 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readJobWrites } from '@variance-authority/sense/job-record';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { runJob } from './job.js';
+import { recorder, traced } from './job-recorder.fixture.js';
 import { selectSuite } from './select-command.js';
 
 // `selectSuite` builds its own source index only outside CI, and these checkouts have no pipeline to publish one.
 vi.mock('ci-info', () => ({ isCI: false }));
 
 const git = (root: string, ...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-
-/** A recorder that copies `FAKE_TRACE` to where it was told to write, then runs the command. */
-const RECORDER = `#!/bin/sh
-out=
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -o) out=$2; shift 2 ;;
-    --) shift; break ;;
-    *) shift ;;
-  esac
-done
-cp "$FAKE_TRACE" "$out"
-exec "$@"
-`;
 
 const RECORDER_INSTALLED = spawnSync('strace', ['-V']).status === 0;
 
@@ -36,20 +23,6 @@ describe('recording a job', () => {
   const streams = { err: (text: string) => void notes.push(text) };
   const job = (...run: string[]) => runJob({ command: 'job', suite: 'build', run }, streams, root);
   const file = () => testCoverageFile(root, { suite: 'build' });
-
-  function recorder(script: string): void {
-    const bin = mkdtempSync(join(tmpdir(), 'va-job-bin-'));
-    writeFileSync(join(bin, 'strace'), script);
-    chmodSync(join(bin, 'strace'), 0o755);
-    vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH ?? ''}`);
-  }
-
-  function traced(...lines: string[]): void {
-    const trace = join(mkdtempSync(join(tmpdir(), 'va-job-trace-')), 'trace');
-    writeFileSync(trace, `${lines.join('\n')}\n`);
-    vi.stubEnv('FAKE_TRACE', trace);
-    recorder(RECORDER);
-  }
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'va-job-')));

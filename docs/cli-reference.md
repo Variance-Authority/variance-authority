@@ -3093,6 +3093,8 @@ and the log's fields.
 language the command and its children are written in. The suite it records is
 one row, so `variance select --suite <name>` selects the whole job from that
 record: a changed file the job read selects it, and a file it only wrote does not.
+A job that read an installed package is also selected by a change to
+[the lockfile that installed it](file-tracer.md#a-file-it-read-selects-the-job-a-file-it-wrote-does-not).
 
 ```json
 { "suites": { "site-job": { "kind": "job", "relations": false } } }

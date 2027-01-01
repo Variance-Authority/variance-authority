@@ -52,6 +52,54 @@ describe('landing a job', () => {
     expect((await row()).preconditions).toEqual([{ name: 'a.txt', digest: 'blob-a' }]);
   });
 
+  describe('after it read an installed package', () => {
+    const tracked = new Map([['yarn.lock', 'blob-root'], ['app/yarn.lock', 'blob-app'], ['app/a.txt', 'blob-a']]);
+    const inputs = async (path: string, over: Partial<JobStep> = {}) => {
+      await landJob(step({ tracked, trace: trace({ reads: [join(root, path)] }), ...over }));
+      return (await row()).preconditions.map(({ name }) => name);
+    };
+
+    it('states the lockfile beside the install', async () => {
+      expect(await inputs('node_modules/vue/index.js')).toEqual(['yarn.lock']);
+      expect((await row()).preconditions).toEqual([{ name: 'yarn.lock', digest: 'blob-root' }]);
+    });
+
+    it('states the lockfile of a nested install, and not the one at the root', async () => {
+      expect(await inputs('app/node_modules/vue/index.js')).toEqual(['app/yarn.lock']);
+    });
+
+    it('states the nearest lockfile above an install that has none beside it', async () => {
+      expect(await inputs('app/web/node_modules/vue/index.js')).toEqual(['app/yarn.lock']);
+      expect(await inputs('lib/node_modules/vue/index.js')).toContain('yarn.lock');
+    });
+
+    it('states every lockfile in the nearest folder that has one, and none above it', async () => {
+      const beside = new Map([['yarn.lock', 'blob-root'], ['app/package-lock.json', 'blob-lock'], ['app/npm-shrinkwrap.json', 'blob-wrap']]);
+      expect(await inputs('app/web/node_modules/vue/index.js', { tracked: beside })).toEqual(['app/npm-shrinkwrap.json', 'app/package-lock.json']);
+    });
+
+    it('asks by the install, where a package holds packages of its own', async () => {
+      expect(await inputs('node_modules/vue/node_modules/dep/index.js')).toEqual(['yarn.lock']);
+    });
+
+    it('states nothing where git tracks no lockfile, and holds the job whole', async () => {
+      expect(await inputs('node_modules/vue/index.js', { tracked: new Map([['a.txt', 'blob-a']]) })).toEqual([]);
+      expect((await row()).complete).toBe(true);
+    });
+
+    it('holds the job incomplete over a lockfile edited since the commit', async () => {
+      await inputs('node_modules/vue/index.js', { edited: new Set(['yarn.lock']) });
+      expect((await row()).complete).toBe(false);
+    });
+
+    it('states nothing for an install that an earlier step made', async () => {
+      mkdirSync(join(root, 'node_modules'));
+      writeFileSync(join(root, 'node_modules', 'made.js'), 'x');
+      await landJob(step({ tracked, trace: trace({ writes: [join(root, 'node_modules/made.js')] }) }));
+      expect(await inputs('node_modules/made.js')).toEqual([]);
+    });
+  });
+
   it('keeps what the job wrote by its name, inside the repository, and not what is gone', async () => {
     mkdirSync(join(root, 'dist'));
     writeFileSync(join(root, 'dist', 'out.js'), 'x');
