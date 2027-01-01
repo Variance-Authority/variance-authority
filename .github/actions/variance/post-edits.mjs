@@ -13,17 +13,13 @@
 // warning, and none is added where it would hold the merge.
 
 import { readFileSync } from 'node:fs';
-import { carries, event, forge, note, PER_PAGE, refused, warn } from './forge.mjs';
-
-const asked = process.env['VARIANCE_ON_EDITS'] === 'true';
+import { askedForEdits, carries, event, forge, note, refused, refusedUnasked, warn } from './forge.mjs';
 
 const { request, pages, currentHead } = forge({
   refused(method, url, status) {
     // One comment can be refused alone: deleted since it was listed, or written by another identity.
     if (method === 'PATCH') throw new Error(`GitHub refused the edit (${status})`);
-    if (asked) refused(method, url, status);
-    note(`no edited file is commented on: ${method} ${url} was refused (${status})`);
-    process.exit(0);
+    (askedForEdits ? refused : refusedUnasked)(method, url, status);
   },
 });
 
@@ -46,7 +42,7 @@ async function main() {
   const kept = new Set(own.map(({ path }) => path));
   // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
   let unplaced = [...wanted].filter(([path]) => !kept.has(path));
-  if (unplaced.length > 0 && !asked && (await holdsMerge(pull.base?.ref))) {
+  if (unplaced.length > 0 && !askedForEdits && (await holdsMerge(pull.base.ref))) {
     note(
       `${pull.base.ref} requires every conversation to be resolved before a merge, and each comment opens one, ` +
         "so none was added on an edited file; `comment-on-edits: 'true'` adds them",
@@ -76,26 +72,32 @@ async function main() {
 }
 
 /**
- * Whether GitHub says that `branch` takes no merge while a conversation is open,
- * by a ruleset or by branch protection, which answer in different APIs. A token
- * that may not ask is no answer, and the comments are posted.
+ * Whether `branch` takes no merge while a conversation is open, by branch
+ * protection or by a ruleset. When GitHub does not say, the comments are posted
+ * and the log says so.
  */
 async function holdsMerge(branch) {
-  if (branch === undefined) return false;
-  const { request: read, graphql } = forge();
   const [owner, name] = process.env['GITHUB_REPOSITORY'].split('/');
   const query =
-    'query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) ' +
-    '{ ref(qualifiedName: $ref) { refUpdateRule { requiresConversationResolution } } } }';
-  const answers = await Promise.allSettled([
-    read('GET', `rules/branches/${encodeURIComponent(branch)}?per_page=${PER_PAGE}`).then((rules) =>
-      rules.some(({ type, parameters }) => type === 'pull_request' && parameters?.required_review_thread_resolution === true),
-    ),
-    graphql(query, { owner, name, ref: `refs/heads/${branch}` }).then(
-      ({ data }) => data?.repository?.ref?.refUpdateRule?.requiresConversationResolution === true,
-    ),
-  ]);
-  return answers.some(({ value }) => value === true);
+    'query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $ref) { ' +
+    'refUpdateRule { requiresConversationResolution } ' +
+    'rules(first: 100) { nodes { parameters { ... on PullRequestParameters { requiredReviewThreadResolution } } } } } } }';
+  let unsaid;
+  try {
+    const { data, errors } = await forge().graphql(query, { owner, name, ref: `refs/heads/${branch}` });
+    const ref = data?.repository?.ref;
+    if (ref?.refUpdateRule?.requiresConversationResolution === true) return true;
+    if (ref?.rules?.nodes?.some((rule) => rule?.parameters?.requiredReviewThreadResolution === true)) return true;
+    if (ref && !errors?.length) return false;
+    unsaid = errors?.map(({ message }) => message).join('; ') || 'it knows no such branch';
+  } catch (error) {
+    unsaid = error.message;
+  }
+  note(
+    `GitHub did not say whether ${branch} requires conversations to be resolved before a merge (${unsaid}), ` +
+      "so the edited files are commented on; `comment-on-edits: 'false'` turns these comments off",
+  );
+  return false;
 }
 
 /** The place the CLI chose, as GitHub asks for it. */

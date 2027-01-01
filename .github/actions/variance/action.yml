@@ -853,7 +853,7 @@ runs:
         VARIANCE_PULL_DIFF: ${{ steps.diff.outputs.file }}
         VARIANCE_UNPUBLISHED: ${{ steps.images.outputs.unpublished }}
         VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
-        VARIANCE_AGAINST: ${{ inputs.against }}
+        VARIANCE_AGAINST: ${{ inputs.reports == '' && inputs.against || '' }}
       run: |
         set -euo pipefail
 
@@ -865,7 +865,7 @@ runs:
           echo "::warning::comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
         fi
         if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "$VARIANCE_AGAINST" ]; then
-          echo "::warning::comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main"
+          echo "::warning::comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main, on the job that renders"
         fi
 
         # No report is this run's, so the body says that and links the log. `v1`

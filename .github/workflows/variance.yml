@@ -650,9 +650,10 @@ jobs:
           yarn workspace @variance-authority/tribunal stories:record
           yarn workspace @variance-authority/tribunal build-storybook
 
-      # For `against` below, as in `variance`. The site's is made above.
+      # For `against` below, as in `variance`. The site's is made above, and
+      # again here where that step failed, since the site runs then too.
       - name: index the source
-        if: matrix.project == 'tribunal'
+        if: matrix.project == 'tribunal' || steps.reach.outcome == 'failure'
         shell: bash
         run: node packages/cli/dist/bin.js index
 

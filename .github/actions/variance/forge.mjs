@@ -45,6 +45,15 @@ export function refused(method, url, status) {
   process.exit(0);
 }
 
+/** Whether the workflow asked for the comments on the edited files, or has them because it has what they need. */
+export const askedForEdits = process.env['VARIANCE_ON_EDITS'] === 'true';
+
+/** `refused` for those comments where nobody asked: a line in the log and no warning. */
+export function refusedUnasked(method, url, status) {
+  note(`no edited file is commented on: ${method} ${url} was refused (${status})`);
+  process.exit(0);
+}
+
 /**
  * Whether a script of the action wrote `comment` under `marker`: every body it
  * writes starts with its marker. A person who quotes one has it further in.

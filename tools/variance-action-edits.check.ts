@@ -90,8 +90,8 @@ async function commented({ inputs = NEEDS, happened = 'true', lost = '', root = 
       ],
       notObserved: [],
       emptyStore: false,
-      // What `variance run --against` adds.
-      ...(inputs.against === '' ? {} : { reach: {
+      // What `variance run --against` adds, and a merge of reports does not.
+      ...(inputs.against === '' || inputs.reports !== undefined ? {} : { reach: {
         against: 'origin/main',
         changed: ['src/tokens.css'],
         components: [{ component: 'Button', trail: ['src/tokens.css', 'src/Button.tsx', 'Button'] }],
@@ -179,6 +179,7 @@ describe('the action, commenting on the edited files', () => {
   /** What a workflow can lack, and how the action names it to one that asked. */
   const lacking: readonly (readonly [string, Job, RegExp, (() => void)?])[] = [
     ['a ref to compare with', { inputs: { against: '' } }, /against/],
+    ['a run of its own, since it merges reports', { inputs: { reports: 'one.json' } }, /against/],
     ['a place for its images', { inputs: { 'image-ref-prefix': '' }, root: '' }, /image-ref-prefix/],
     ['a CLI that can write them', { older: true }, /older than the action/],
     ['a token that may read the diff', {}, /diff/, () => { pull.unreadable = true; }],
@@ -238,6 +239,7 @@ describe('the action, commenting on the edited files', () => {
     const { printed } = await commented();
 
     expect(pull.review).toHaveLength(1);
+    expect(printed).toMatch(/GitHub did not say.*Resource not accessible.*comment-on-edits: 'false'/);
     expect(warnings(printed)).toEqual([]);
   });
 

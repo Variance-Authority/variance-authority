@@ -506,8 +506,8 @@ A job that lacks one works as it does without these comments, with no warning.
 **Each comment opens a review conversation.** Where the base branch requires
 conversations to be resolved before merging, somebody has to resolve each one, so
 the action asks GitHub first. When the branch requires it, the log says so and no
-comment is added. When GitHub does not answer the job's token, the
-comments are added: set `'false'` if they hold your merges.
+comment is added. When GitHub does not say, the log says that
+and the comments are added: set `'false'` if they hold your merges.
 
 At most three files get one, those with the most changed subjects first. A file
 that has one keeps it, so once a pull request holds three of a project, a new file

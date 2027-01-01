@@ -578,8 +578,10 @@ to**. A reviewer who reads `tokens.css` sees there, before and after, a button
 that the edit reaches, how many subjects changed, and the imports that connect
 the two. At most three files get one.
 
-These comments are on by default. The workflow above lacks only what tells the
-run which files were edited and what imports them, so add that:
+These comments are on by default, in a job that publishes its pictures with
+`image-ref-prefix` and has `pull-requests: write`, as the workflow above does. It
+lacks only what tells the run which files were edited and what imports them, so
+add that:
 
 1. In `variance.config.json`, name the directories your components are in, from
    the top of the repository:

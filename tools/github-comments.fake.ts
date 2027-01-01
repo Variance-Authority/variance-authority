@@ -43,7 +43,7 @@ export interface Pull {
   unreadable?: boolean;
   /**
    * What makes the base branch hold a merge until every conversation is resolved.
-   * `unknown` refuses both questions, as GitHub does for a token that may not ask.
+   * `unknown` refuses the question, as GitHub does for a token that may not ask.
    */
   resolution?: 'ruleset' | 'protection' | 'unknown';
 }
@@ -70,17 +70,15 @@ export async function github(comments: Comment[] = []): Promise<Pull> {
     };
     if (pull.withheld === true && url.pathname.endsWith('/files')) return reply(500, { message: 'Server Error' });
     if (pull.unreadable === true && url.pathname.endsWith('/files')) return reply(403, { message: 'Resource not accessible by integration' });
-    if (url.pathname === `/repos/o/r/rules/branches/${encodeURIComponent(BASE)}`) {
-      if (pull.resolution === 'unknown') return reply(403, { message: 'Resource not accessible by integration' });
-      const required = pull.resolution === 'ruleset';
-      return reply(200, [{ type: 'deletion' }, { type: 'pull_request', parameters: { required_review_thread_resolution: required } }]);
-    }
     if (url.pathname === '/graphql') {
       // GraphQL answers a question it refuses with 200.
       if (pull.resolution === 'unknown') return reply(200, { data: null, errors: [{ message: 'Resource not accessible by integration' }] });
       const { variables } = JSON.parse(text) as { variables: { ref?: string } };
-      const rule = { requiresConversationResolution: pull.resolution === 'protection' };
-      return reply(200, { data: { repository: { ref: variables.ref === `refs/heads/${BASE}` ? { refUpdateRule: rule } : null } } });
+      const ref = {
+        refUpdateRule: pull.resolution === 'protection' ? { requiresConversationResolution: true } : null,
+        rules: { nodes: [{ parameters: null }, { parameters: { requiredReviewThreadResolution: pull.resolution === 'ruleset' } }] },
+      };
+      return reply(200, { data: { repository: { ref: variables.ref === `refs/heads/${BASE}` ? ref : null } } });
     }
     const listed = lists[url.pathname];
     if (method === 'GET' && listed !== undefined) {

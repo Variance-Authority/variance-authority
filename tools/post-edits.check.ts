@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeGithubs, github, type Pull, type ReviewComment } from './github-comments.fake.ts';
+import { BASE, closeGithubs, github, type Pull, type ReviewComment } from './github-comments.fake.ts';
 
 /**
  * The action's poster for the edited files: at most one review comment per file
@@ -45,7 +45,7 @@ async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ra
   const dir = await mkdtemp(join(tmpdir(), 'va-post-edits-'));
   made.push(dir);
   await writeFile(join(dir, 'edits.json'), JSON.stringify({ marker: MARKER, comments, gone: GONE, most: 3 }), 'utf8');
-  await writeFile(join(dir, 'event.json'), JSON.stringify(event ?? { pull_request: { number: 7, head: { sha: ran } } }), 'utf8');
+  await writeFile(join(dir, 'event.json'), JSON.stringify(event ?? { pull_request: { number: 7, head: { sha: ran }, base: { ref: BASE } } }), 'utf8');
   const child = spawn('node', [POSTER, join(dir, 'edits.json')], {
     env: {
       PATH: process.env['PATH'],
