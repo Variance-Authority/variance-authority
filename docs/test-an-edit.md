@@ -60,12 +60,12 @@ starts any of them, and prints one line to stderr first:
 - `declined:` and a reason — the edit changed [what `before`
   reaches](#when-the-record-cannot-answer), and every file runs.
 
-To check the wrap took, name the suite under
-[`suites`](cli-reference.md#configuration) in a `variance.config.json` at the
-repository's root, such as `{ "suites": { "unit": { "kind": "unit" } } }`. Run
-your tests once, then `variance doctor`. For each suite the file declares,
-it names the record a run left and its file. A suite it still calls
-`not recorded yet` was not run through the wrap.
+To check the wrap took, run your tests once without the variable, then ask about
+a source file they import: `variance covering --file src/total.ts` names the
+tests that ran it. `nothing is recorded` means that no run went through the
+wrap. In a repository that declares several
+[`suites`](cli-reference.md#configuration), `variance doctor` says which of them
+have a record.
 
 Set and empty, the variable measures each test file from the commit a run last
 finished it at, which the record keeps per test file: a later run that ran only
