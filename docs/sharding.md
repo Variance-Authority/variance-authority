@@ -142,13 +142,6 @@ jobs:
           path: ${{ runner.temp }}/base
           retention-days: 30
           if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'pull_request'
-        with:
-          name: variance-reading
-          path: ${{ runner.temp }}/reading
-          retention-days: 30
-          if-no-files-found: error
 
   test:
     needs: plan
