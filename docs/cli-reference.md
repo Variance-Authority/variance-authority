@@ -3426,54 +3426,8 @@ records fold into the one the next build is placed by, as
 [sharding](sharding.md#start-only-what-the-change-needs) shows.
 The plan reads the record once and hands it to the shards, so they place by one
 record however far your mainline moves, and a shard re-run days later takes
-the files it took. The example runs Vitest; under Jest the two runner lines are
-`npx jest --listTests` and `npx jest --shard`:
-
-```yaml
-# a pull_request workflow
-plan:
-  outputs:
-    shards: ${{ steps.count.outputs.shards }}
-  steps:
-    - id: count
-      run: |
-        set -o pipefail
-        npx --no-install variance carry hand "$RUNNER_TEMP/base"
-        npx --no-install variance index --fast-index
-        npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
-        mkdir -p "$RUNNER_TEMP/reading"
-        shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --at-distance 0- --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json" --format json | jq -c .matrix)
-        echo "shards=$shards" >> "$GITHUB_OUTPUT"
-    - uses: actions/upload-artifact@v7
-      with:
-        name: variance-base
-        path: ${{ runner.temp }}/base
-        retention-days: 30
-        if-no-files-found: error
-    - uses: actions/upload-artifact@v7
-      with:
-        name: variance-reading
-        path: ${{ runner.temp }}/reading
-        retention-days: 30
-        if-no-files-found: error
-test:
-  needs: plan
-  if: needs.plan.outputs.shards != '[]'
-  strategy:
-    matrix:
-      shard: ${{ fromJSON(needs.plan.outputs.shards) }}
-  steps:
-    - uses: actions/download-artifact@v8
-      with:
-        name: variance-base
-        path: ${{ runner.temp }}/base
-    - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
-    - uses: actions/download-artifact@v8
-      with:
-        name: variance-reading
-        path: ${{ runner.temp }}/reading
-    - run: VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json" npx vitest run --shard ${{ matrix.shard }}
-```
+the files it took. The sharding page prints the whole workflow under Vitest;
+under Jest its two runner lines are `npx jest --listTests` and `npx jest --shard`.
 
 ### `reach`: what a diff reaches, for a pipe
 
@@ -4322,6 +4276,7 @@ over the mainline's record, and `variance carry keep` keeps what this push
 ran, red or green:
 
 ```yaml
+# a pull_request workflow
 - id: carry
   run: npx --no-install variance carry restore --format github >> "$GITHUB_OUTPUT"
 # … restore suite-unit-path from suite-unit-key and suite-unit-restore-keys with actions/cache/restore, or read the share when the suite is shared …
@@ -4334,7 +4289,7 @@ ran, red or green:
 - id: take
   if: steps.carry.outputs.pushed-key != ''
   run: npx --no-install variance carry take --format github >> "$GITHUB_OUTPUT"
-- run: npx --no-install variance run --since "${{ steps.carry.outputs.base }}" --suite unit
+- run: VARIANCE_AUTHORITY_SINCE= npx vitest run # or your runner's own command
 - if: ${{ !cancelled() }}
   env:
     AGAINST: ${{ steps.take.outputs.against-unit }}
