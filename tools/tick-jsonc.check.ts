@@ -10,7 +10,7 @@ import { expect, it } from 'vitest';
  */
 it('the tick action reads a config as the CLI does', async () => {
   const built = readFileSync(new URL('../packages/sense/dist/jsonc-blanked.js', import.meta.url), 'utf8');
-  const code = built.replace(/^\/\/# sourceMappingURL=.*\n?/mu, '');
+  const code = built.replace(/^\/\/ compass:.*\n|^\/\/# sourceMappingURL=.*\n?/gmu, '');
   await expect(`// Written from packages/sense/src/jsonc-blanked.ts by tools/tick-jsonc.check.ts. Do not edit.\n${code}`)
     .toMatchFileSnapshot('../.github/actions/variance/tick/jsonc-blanked.mjs');
 });

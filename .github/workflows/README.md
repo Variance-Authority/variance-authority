@@ -384,7 +384,7 @@ unreviewed. The build stays on the deployment until something calls its
 retention sweep, `POST /review/sweep`.
 
 These accepts are made by a job, and they are the only ones in this repository
-that no person decides. The tick workflow refuses an edit a bot made, so
+that no person decides. The examples name no bot in `signOff`, so
 `VARIANCE_PUSH_TOKEN` is a fine-grained token held by a person with write
 access, and the example records each tick in that person's name. On
 `example-static-site` it is also allowed `actions: write`, for the dispatch. The expectations live in

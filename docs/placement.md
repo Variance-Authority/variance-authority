@@ -471,11 +471,12 @@ on:
 
 permissions:
   actions: write # the rerun
+  contents: read # the names in `signOff`
   pull-requests: write # the name, in the comment
 
 jobs:
   tick:
-    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.sender.type != 'Bot'
+    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && contains(github.event.comment.body, 'variance-tick')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -583,16 +584,6 @@ The name is the App's login, which ends in `[bot]`. The tick reads the list from
 the default branch, so a pull request cannot name the bot that accepts it. A tick
 by a bot you have not named accepts nothing, and the log of the tick's job says
 so.
-
-The tick workflow in [the whole job](#the-whole-job), which [Git](#git) uses too,
-skips every bot before it reads your list. To let yours through, change two lines
-of it:
-
-- In `if`, replace `github.event.sender.type != 'Bot'` with
-  `contains(github.event.comment.body, 'variance-tick')`, which starts the job
-  only for a comment that holds the box.
-- Under `permissions`, add `contents: read`, which a private repository needs for
-  the job to read the list.
 
 The bot ticks the box by editing the comment: on the line that holds
 `variance-tick`, it changes `- [ ]` to `- [x]` and leaves the rest as it is. Its
