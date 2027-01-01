@@ -50,6 +50,7 @@ async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ra
     env: {
       PATH: process.env['PATH'],
       GITHUB_API_URL: pull.url,
+      GITHUB_GRAPHQL_URL: `${pull.url}/graphql`,
       GITHUB_EVENT_PATH: join(dir, 'event.json'),
       GITHUB_REPOSITORY: 'o/r',
       GITHUB_TOKEN: 'token',
@@ -73,7 +74,8 @@ async function pullWith(...files: readonly string[]): Promise<Pull> {
   return pull;
 }
 
-const writes = ({ calls }: Pull) => calls.filter((call) => !call.startsWith('GET'));
+/** What the run changed on GitHub. A GraphQL query is a read, though it is sent as a POST. */
+const writes = ({ calls }: Pull) => calls.filter((call) => !call.startsWith('GET') && call !== 'POST /graphql');
 
 describe('post-edits places a comment', () => {
   it.each<[string, On | undefined, Partial<ReviewComment>]>([
