@@ -127,7 +127,8 @@ async function publishOnLine(
   // The mainline's source index rides its record, for a checkout another release's index would make read every file.
   // What fails in the index is said beside the record, which publishes without it.
   const index = run.line.kind === 'mainline' && place.share?.sourceIndex === true
-    ? await sourceIndexEntryOf(root, at).catch((error: unknown) => ({ unpublished: messageOf(error) }))
+    // Git compresses each piece against the versions it holds, which a compressed piece defeats.
+    ? await sourceIndexEntryOf(root, at, undefined, place.share.kind === 'git' ? undefined : 'zstd').catch((error: unknown) => ({ unpublished: messageOf(error) }))
     : undefined;
   const carried = index !== undefined && 'entry' in index ? index : undefined;
   const beside = [...(carried === undefined ? [] : [carried.entry]), ...(map.entry === undefined ? [] : [map.entry])];

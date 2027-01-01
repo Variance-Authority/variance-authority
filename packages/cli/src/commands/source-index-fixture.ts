@@ -52,16 +52,22 @@ export async function asOlderRelease(path: string): Promise<void> {
 
 /**
  * CI on `main` under `home`: `variance index`, then the whole suite's record
- * published by `share --suite` to a directory share, which carries the index
- * when `opted`. `indexed` runs between the index and the publish.
+ * published by `share --suite` to `to`, a directory share unless another is
+ * named, which carries the index when `opted`. `indexed` runs between the index
+ * and the publish.
  */
-export async function ciPublished(home: string, opted: boolean, indexed: (ci: string) => Promise<void> = async () => undefined) {
+export async function ciPublished(
+  home: string,
+  opted: boolean,
+  indexed: (ci: string) => Promise<void> = async () => undefined,
+  to: { readonly kind: string; readonly root?: string } = { kind: 'directory', root: join(home, 'share') },
+) {
   const { origin, ci } = await originAndCi(home);
   for (const [file, text] of Object.entries(SOURCES)) {
     await mkdir(join(ci, file, '..'), { recursive: true });
     await writeFile(join(ci, file), text);
   }
-  const share = { kind: 'directory', root: join(home, 'share'), mainlines: ['main'], ...(opted ? { sourceIndex: true } : {}) };
+  const share = { ...to, mainlines: ['main'], ...(opted ? { sourceIndex: true } : {}) };
   await writeFile(join(ci, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } }, share }));
   await git(ci, 'add', '-A');
   await git(ci, 'commit', '--quiet', '-m', 'first');
