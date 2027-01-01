@@ -33,6 +33,7 @@ function walked(trails: readonly (readonly string[])[]): ReachReport {
     changed: [...new Set(trails.map(([edit]) => edit!))],
     components: trails.map((trail) => ({ component: trail.at(-1)!, trail })),
     subjects: {},
+    directory: '',
   };
 }
 
@@ -160,11 +161,17 @@ describe('the comments for the edited files', () => {
       ['below', 'src/a.css', 'apps/shop/src/a.css'],
       ['beside', '../theme/a.css', 'apps/theme/a.css'],
     ])('finds a file %s the run\'s directory under the name it has from the top of the repository', (_, walk, path) => {
-      const report = reportOf([button], walked([[walk, 'Button']]));
+      const report = reportOf([button], { ...walked([[walk, 'Button']]), directory: 'apps/shop' });
       const diff = at(path, '@@ -1 +1 @@', '-a', '+b');
-      const { comments } = editCommentsOf({ project: 'p', report, imageRoot: 'https://host.test/raw', diff, from: 'apps/shop/' });
+      const { comments } = editCommentsOf({ project: 'p', report, imageRoot: 'https://host.test/raw', diff });
 
       expect(comments).toMatchObject([{ path, on: { side: 'new', start: 1, end: 1 } }]);
+    });
+
+    it('comments on no file when the run did not record where it stood in the repository', () => {
+      const { directory: _, ...reach } = walked([TOKENS]);
+
+      expect(editsOf([button], reach).comments).toEqual([]);
     });
 
     it.each([

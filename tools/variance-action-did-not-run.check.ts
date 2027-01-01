@@ -68,7 +68,7 @@ async function comment(job: Job): Promise<string> {
   };
   const inputs: Record<string, string> = { comment: 'true', command, config: 'variance.config.json', 'github-token': 'token' };
   const { printed } = await runSteps({
-    ids: ['promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post'],
+    ids: ['here', 'promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post'],
     job: { inputs, checkRun: CHECK_RUN },
     outputs,
     cwd: at,

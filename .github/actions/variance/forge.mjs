@@ -5,6 +5,8 @@
 // warning to the poster and a failed tick to `tick.mjs`, so `refused` and `fail`
 // are parameters: without them, a failure throws.
 
+import { readFileSync } from 'node:fs';
+
 const API_VERSION = '2022-11-28';
 
 export const PER_PAGE = 100;
@@ -50,6 +52,9 @@ export function refused(method, url, status) {
 export function carries(comment, marker) {
   return typeof comment?.body === 'string' && comment.body.startsWith(marker);
 }
+
+/** The event the workflow run answers, as GitHub wrote it. */
+export const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
 const thrown = (message) => {
   throw new Error(message);

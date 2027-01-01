@@ -8,13 +8,13 @@
 // into its base, where other commits have moved the lines a comment goes on.
 // Without the file the comments go on whole files, so a failure is a warning.
 
-import { readFileSync, writeFileSync } from 'node:fs';
-import { forge, warn } from './forge.mjs';
+import { writeFileSync } from 'node:fs';
+import { event, forge, warn } from './forge.mjs';
 
 const { pages } = forge();
 
 try {
-  const { pull_request: pull } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+  const { pull_request: pull } = event();
   if (pull !== undefined) {
     let diff = '';
     for await (const page of pages(`pulls/${pull.number}/files`)) {

@@ -87,6 +87,7 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
         changed: ['src/tokens.css'],
         components: [{ component: 'Button', trail: ['src/tokens.css', 'src/Button.tsx', 'Button'] }],
         subjects: { 'cart/empty': { reached: true, through: ['Button'], because: 'Button' } },
+        directory: directory === '.' ? '' : directory,
       },
     }),
   );
@@ -94,7 +95,7 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
   const { command, env } = await pullRequestJob(at, pull, { run: 1, refuses: older ? '--edits-file' : undefined });
   await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head } } }));
   return runSteps({
-    ids: ['diff', 'render', 'post'],
+    ids: ['here', 'diff', 'render', 'post'],
     job: { checkRun: '4242', inputs: { command, config: CONFIG, 'github-token': 'token', 'working-directory': directory, ...inputs } },
     outputs: {
       run: { happened },

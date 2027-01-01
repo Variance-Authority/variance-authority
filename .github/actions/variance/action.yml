@@ -352,6 +352,18 @@ runs:
         fi
         exit "$refused"
 
+    # In a container job `github.action_path` is the runner's host path; the
+    # container mounts the same tree elsewhere. `GITHUB_WORKSPACE` is the
+    # mounted spelling and `github.workspace` the host's, so the prefix swap
+    # is a no-op on a job that runs on the host.
+    - id: here
+      name: find this action's scripts
+      shell: bash
+      run: |
+        here="${{ github.action_path }}"
+        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
+        echo "path=$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}" >> "$GITHUB_OUTPUT"
+
     # Before the run, because the baselines have to be in place before it
     # compares. A config the parser refuses stops here, with the CLI's message.
     - id: carry
@@ -428,16 +440,13 @@ runs:
         VARIANCE_COMMAND: ${{ inputs.command }}
         VARIANCE_CONFIG: ${{ inputs.config }}
         VARIANCE_TICK_JOB: ${{ job.check_run_id }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
       run: |
         set -euo pipefail
 
-        # The host-to-container swap the poster's step explains.
-        here="${{ github.action_path }}"
-        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
-        here="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}"
         # shellcheck disable=SC2086
         marker=$($VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --marker)
-        node "$here/tick/tick.mjs" read --marker "$marker"
+        node "$VARIANCE_ACTION/tick/tick.mjs" read --marker "$marker"
 
     # Before the accept, so nothing is accepted that could not then be committed:
     # a comment would name an accept the branch never got.
@@ -754,6 +763,7 @@ runs:
         VARIANCE_PROJECT: ${{ steps.carry.outputs.project }}
         VARIANCE_BRANCH: ${{ github.head_ref }}
         VARIANCE_REPORTS: ${{ inputs.reports }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
       run: |
         set -uo pipefail
         skip() { echo "::warning::the comment shows no images: $1"; exit 0; }
@@ -783,15 +793,10 @@ runs:
         # flag is a clean run as often as not.
         [ -s "$paths" ] || exit 0
 
-        # In a container job `github.action_path` is the runner's host path; the
-        # container mounts the same tree elsewhere, as in the post below.
-        action="${{ github.action_path }}"
-        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
-        action="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${action#"$host_root"}"
         # `|| pushed=$?`: GitHub runs the step under errexit, which a failing
         # assignment would end before the status is read.
         pushed=0
-        commit="$(bash "$action/push-ref.sh" "$here" "$paths" "$VARIANCE_IMAGE_REF" "variance: images for $VARIANCE_IMAGE_REF")" || pushed=$?
+        commit="$(bash "$VARIANCE_ACTION/push-ref.sh" "$here" "$paths" "$VARIANCE_IMAGE_REF" "variance: images for $VARIANCE_IMAGE_REF")" || pushed=$?
         # An earlier run's comments on the edited files stay: the pictures are
         # missing because of the push, and not because the change is gone.
         [ "$pushed" = 0 ] || echo "unpublished=true" >> "$GITHUB_OUTPUT"
@@ -811,14 +816,11 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
       run: |
-        # The container's path to this action, as in the post below.
-        here="${{ github.action_path }}"
-        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
-        here="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}"
         file="$RUNNER_TEMP/variance-pull.diff"
         rm -f "$file"
-        node "$here/pull-diff.mjs" "$file"
+        node "$VARIANCE_ACTION/pull-diff.mjs" "$file"
         if [ -f "$file" ]; then echo "file=$file" >> "$GITHUB_OUTPUT"; fi
 
     # A run that did not happen gets a comment too: a 2, a crash, or an earlier
@@ -940,21 +942,15 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         VARIANCE_MARKER: ${{ steps.render.outputs.marker }}
         VARIANCE_ADOPT_UNKEYED: ${{ inputs.adopt-unkeyed-comment }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
       run: |
-        # In a container job `github.action_path` is the runner's host path; the
-        # container mounts the same tree elsewhere. `GITHUB_WORKSPACE` is the
-        # mounted spelling and `github.workspace` the host's, so the prefix swap
-        # is a no-op on a job that runs on the host.
-        here="${{ github.action_path }}"
-        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
-        here="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}"
-        node "$here/post-comment.mjs" \
+        node "$VARIANCE_ACTION/post-comment.mjs" \
           --body-file "$RUNNER_TEMP/variance-comment.md" \
           --cleared-file "$RUNNER_TEMP/variance-cleared.md" \
           --marker "$VARIANCE_MARKER" \
           --adopt-unkeyed "$VARIANCE_ADOPT_UNKEYED"
         if [ -f "$RUNNER_TEMP/variance-edits.json" ]; then
-          node "$here/post-edits.mjs" "$RUNNER_TEMP/variance-edits.json"
+          node "$VARIANCE_ACTION/post-edits.mjs" "$RUNNER_TEMP/variance-edits.json"
         fi
 
     # The suite index composed from every shard's part, and what each subject

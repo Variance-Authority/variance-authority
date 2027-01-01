@@ -17,9 +17,9 @@
 //   node tick.mjs read --marker <string>
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { carries, forge, note, PER_PAGE, warn } from '../forge.mjs';
+import { carries, event, forge, note, PER_PAGE, warn } from '../forge.mjs';
 import { BOX, box, boxIn } from './box.mjs';
 
 /** Seconds between two looks at a run still going. */
@@ -37,8 +37,6 @@ function fail(message) {
 }
 
 const { request, graphql, pages, currentHead } = forge();
-
-const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
 /**
  * Why this event is not a person ticking the box of a bot's comment, if it is not.

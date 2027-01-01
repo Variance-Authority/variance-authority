@@ -203,6 +203,7 @@ export async function selectionFor(
       : reachOf({
           against: explains.ref,
           changed: explains.changed,
+          ...(options.against?.directory === undefined ? {} : { directory: options.against.directory }),
           relations,
           roots: config.source.dirs,
           baselines,

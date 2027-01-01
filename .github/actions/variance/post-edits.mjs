@@ -9,7 +9,7 @@
 // the check: what cannot be posted is a warning.
 
 import { readFileSync } from 'node:fs';
-import { carries, forge, note, refused, warn } from './forge.mjs';
+import { carries, event, forge, note, refused, warn } from './forge.mjs';
 
 const { request, pages, currentHead } = forge({
   refused(method, url, status) {
@@ -27,7 +27,7 @@ try {
 
 async function main() {
   const { marker, comments, gone, most } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-  const { pull_request: pull } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+  const { pull_request: pull } = event();
   if (pull?.head?.sha === undefined) return note('this event names no pull request commit, so no edited file is commented on');
 
   const wanted = new Map(comments.map(({ path, ...comment }) => [path, comment]));

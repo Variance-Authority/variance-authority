@@ -15,3 +15,4 @@ The action no longer overwrites a person's comment that quotes its hidden marker
 
 `@variance-authority/report` exports `reachedByEdit`, the components each
 changed file leads to, with their chains.
+`report.reach.directory` holds the run's directory from the top of the repository.

@@ -57,14 +57,14 @@ export function editCommentsOf(
   options: Pick<CommentOptions, 'project' | 'report' | 'imageRoot'> & {
     /** The pull request's own diff. */
     readonly diff?: string;
-    /** The run's directory, from the top of the repository: the walk names files from there. */
-    readonly from?: string;
   },
 ): EditComments {
   const { project, report, imageRoot } = options;
   const marker = editsMarker(project);
   const { reach } = report;
-  if (reach === undefined || reach.subjects === undefined) {
+  const directory = reach?.directory;
+  // Without the directory, no path of the walk can be told in the pull request's terms.
+  if (reach?.subjects === undefined || directory === undefined) {
     return { marker, comments: [], gone: `${marker}\nA later run did not check which edited files reach what changed.`, most: FILES };
   }
 
@@ -79,7 +79,7 @@ export function editCommentsOf(
     .sort((a, b) => b.subjects.size - a.subjects.size);
 
   const comments = files.map(({ path: walked, causes, picture }): EditComment => {
-    const path = posix.join(options.from ?? '', walked);
+    const path = posix.join(directory, walked);
     const body = [
       `${marker}\nThis edit reaches ${causes.length === 1 ? 'a component' : 'components'} that changed in ${code(project)}.`,
       picture,

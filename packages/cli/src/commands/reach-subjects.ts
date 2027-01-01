@@ -44,6 +44,9 @@ export interface ReachInput {
    */
   readonly movedExports?: MovedExports;
 
+  /** The run's directory, from the top of the repository the diff is of. */
+  readonly directory?: string;
+
   /** The suite's `ignore` globs, read as the run's selector reads them. */
   readonly ignore?: readonly string[];
 
@@ -71,6 +74,7 @@ export interface ReachInput {
  */
 export function reachOf(input: ReachInput): ReachReport {
   const { against, changed, relations, roots, baselines } = input;
+  const directory = input.directory === undefined ? {} : { directory: input.directory };
   const walk = affectedComponents(
     relations,
     changed,
@@ -86,6 +90,7 @@ export function reachOf(input: ReachInput): ReachReport {
     return {
       against,
       changed,
+      ...directory,
       components: [],
       whole: walk.whole,
       ...(walk.unscanned === undefined ? {} : { unscanned: walk.unscanned }),
@@ -125,6 +130,7 @@ export function reachOf(input: ReachInput): ReachReport {
   return {
     against,
     changed,
+    ...directory,
     components: walk.components,
     subjects,
   };

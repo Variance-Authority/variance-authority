@@ -311,8 +311,6 @@ export async function dispatch(
       if (parsed.editsFile !== undefined) {
         const edits = (await import('./commands/comment-edits.js')).editCommentsOf({
           ...pictured,
-          // Only a walk names files, and only it needs a checkout.
-          ...(report.reach !== undefined ? { from: (await import('./commands/since.js')).gitIn(process.cwd())('rev-parse', '--show-prefix').trim() } : {}),
           ...(parsed.diff !== undefined ? { diff: await readFile(parsed.diff, 'utf8') } : {}),
         });
         await writeFile(parsed.editsFile, `${JSON.stringify(edits, null, 2)}\n`, 'utf8');

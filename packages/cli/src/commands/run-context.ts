@@ -247,6 +247,8 @@ export interface RunOptions {
    */
   readonly against?: {
     readonly changed: readonly string[];
+    /** The run's directory from the top of the repository the diff is of; absent outside it. */
+    readonly directory?: string;
     readonly ref: string;
     /** What that diff did to the install, read the same way `since` reads it. */
     readonly install?: InstallDiff;

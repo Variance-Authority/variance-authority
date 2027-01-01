@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { installDiff, installDiffs } from './installed.js';
-import { changedSince, commitPoint, diffPoint, diffSince } from './since.js';
+import { changedSince, commitPoint, diffPoint, diffSince, directorySince } from './since.js';
 
 /**
  * The join between the two ways a file gets named, which is where this quietly
@@ -43,7 +43,7 @@ function commit(at: string, files: Readonly<Record<string, string>>, message: st
 }
 
 describe('what a diff touched, named the way the run names files', () => {
-  it('answers a package inside a monorepo in that package s own terms', () => {
+  it('answers a package inside a monorepo in that package s own terms', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-since-'));
     repo(root);
     commit(root, { 'pkg/src/Button.tsx': 'export const Button = 1;\n' }, 'first');
@@ -53,7 +53,8 @@ describe('what a diff touched, named the way the run names files', () => {
 
     // `pkg/src/Button.tsx` is what git says and it is a path this run's file
     // graph has never heard of: the graph was built from `src`, relative to here.
-    return expect(changedSince('HEAD~1', ['src'])).resolves.toEqual(['src/Button.tsx']);
+    expect(await changedSince('HEAD~1', ['src'])).toEqual(['src/Button.tsx']);
+    expect(await directorySince(['src'])).toBe('pkg');
   });
 
   it('reads the checkout the source is actually in, not the one above it', async () => {
@@ -73,8 +74,11 @@ describe('what a diff touched, named the way the run names files', () => {
     process.chdir(root);
 
     expect(await changedSince('HEAD~1', ['app/src'])).toEqual(['app/src/ui/button.tsx']);
+    // The run stands above that checkout, so no directory in it is the run's.
+    expect(await directorySince(['app/src'])).toBeUndefined();
     // And the outer repository, asked the same question, has nothing to say.
     expect(await changedSince('HEAD', [])).toEqual([]);
+    expect(await directorySince([])).toBe('');
   });
 
   it('measures from the merge base to the working tree, uncommitted edits included', async () => {

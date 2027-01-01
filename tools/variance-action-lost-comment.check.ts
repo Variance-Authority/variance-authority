@@ -77,7 +77,7 @@ async function checked({ recorded, older = false }: Checked): Promise<{ body: st
   const { command, env } = await pullRequestJob(at, pull, { run: 0, refuses: older ? '--lost-baselines' : undefined });
 
   const { printed, status } = await runSteps({
-    ids: ['carry', 'run', 'gone', 'render', 'post', 'verdict'],
+    ids: ['here', 'carry', 'run', 'gone', 'render', 'post', 'verdict'],
     job: {
       inputs: { comment: 'true', command, config: CONFIG, 'github-token': 'token', 'to-accept': 'tick the box below' },
       github: { base_ref: 'main', event_name: 'pull_request', 'event.pull_request.base.sha': base, 'event.repository.default_branch': 'main' },

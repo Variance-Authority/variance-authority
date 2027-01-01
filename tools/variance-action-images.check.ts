@@ -187,13 +187,8 @@ describe('the images the comment shows', () => {
     await writeFile(join(report, 'unnamed.png'), 'png');
     const origin = join(at, 'origin.git');
     execFileSync('git', ['init', '--quiet', '--bare', origin]);
-    // Two levels under the checkout, as a runner's workspace sits under the folder that holds the actions.
-    const workspace = join(ROOT, 'work', 'repository');
-    const run = publishStep()
-      .replaceAll('${{ github.action_path }}', dirname(ACTION))
-      .replaceAll('${{ github.workspace }}', workspace);
     await writeFile(join(at, 'output'), '');
-    const printed = execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', run], {
+    const printed = execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', publishStep()], {
       encoding: 'utf8',
       stdio: 'pipe',
       env: {
@@ -202,7 +197,7 @@ describe('the images the comment shows', () => {
         GITHUB_SERVER_URL: `file://${at}`,
         GITHUB_REPOSITORY: repository,
         GITHUB_OUTPUT: join(at, 'output'),
-        GITHUB_WORKSPACE: workspace,
+        VARIANCE_ACTION: dirname(ACTION),
         VARIANCE_REPORT: join(report, 'report.json'),
         VARIANCE_IMAGE_REF_PREFIX: 'refs/variance',
         VARIANCE_PROJECT: 'web',

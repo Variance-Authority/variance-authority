@@ -50,7 +50,7 @@ export interface ReachedComponent {
 
   /**
    * The shortest chain from a seed to this component: seed first, component
-   * last, every step a repository-relative path but the last.
+   * last, every step but the last a path from the run's directory.
    *
    * Shortest because the traversal is breadth-first, so the explanation printed
    * is the shortest true one rather than whichever a stack happened to unwind.
@@ -96,8 +96,15 @@ export interface ReachReport {
   /** The ref the diff was taken against, in the operator's own words. */
   readonly against: string;
 
-  /** Repository-relative paths the diff named. */
+  /** The paths the diff named, from the run's directory. */
   readonly changed: readonly string[];
+
+  /**
+   * The run's directory from the top of the repository the diff is of, empty at
+   * the top: what turns a path here into the one a pull request names. Absent
+   * when the run stood outside that repository, and in an older report.
+   */
+  readonly directory?: string;
 
   /**
    * Components the diff reaches, sorted by name.

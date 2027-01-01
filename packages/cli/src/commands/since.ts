@@ -102,6 +102,18 @@ export function spelledFrom(here: string, repository: string): (file: string) =>
   return (file) => relative(from, join(repository, file)).split(sep).join('/');
 }
 
+/**
+ * The run's directory from the top of the repository {@link changedSince} asks, empty at the top: what turns a path
+ * of that list back into git's. `undefined` when the run stands outside that repository, as over a checkout nested in it.
+ */
+export async function directorySince(roots: readonly string[] = []): Promise<string | undefined> {
+  const here = process.cwd();
+  const repository = await topLevel(roots[0] === undefined ? here : join(here, roots[0]));
+  if (repository === undefined) return undefined;
+  const directory = relative(repository, realpathSync(here)).split(sep).join('/');
+  return directory === '..' || directory.startsWith('../') ? undefined : directory;
+}
+
 /** Where git runs, and the snapshot's store, when the diff reads its tree. */
 type Reading = { readonly cwd?: string; readonly env?: Readonly<Record<string, string>> };
 

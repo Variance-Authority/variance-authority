@@ -42,7 +42,7 @@
 //     --adopt-unkeyed <true|false> [--cleared-file <path>] [--pr <number>]
 
 import { appendFileSync, readFileSync } from 'node:fs';
-import { carries, forge, note, refused } from './forge.mjs';
+import { carries, event, forge, note, refused } from './forge.mjs';
 
 /** The marker every docket carried before markers named the config's `project`. */
 const UNKEYED = '<!-- variance-authority: pr-docket v1 -->';
@@ -179,14 +179,14 @@ function pullRequestNumber() {
   const path = process.env['GITHUB_EVENT_PATH'];
   if (path === undefined || path === '') return undefined;
 
-  let event;
+  let payload;
   try {
-    event = JSON.parse(readFileSync(path, 'utf8'));
+    payload = event();
   } catch (error) {
     fail(`cannot read the event payload ${path}: ${messageOf(error)}`);
   }
 
-  const number = event?.pull_request?.number ?? event?.issue?.number;
+  const number = payload?.pull_request?.number ?? payload?.issue?.number;
   return typeof number === 'number' ? number : undefined;
 }
 
