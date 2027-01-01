@@ -94,7 +94,7 @@ together, and that can hide a change of behaviour. [Janus](../janus.md) runs the
 test file from the main branch on your new code:
 
 ```bash
-variance janus --since main --file src/price.test.js -- node --test src/price.test.js
+variance janus --since origin/main --file src/price.test.js -- node --test src/price.test.js
 ```
 
 A failure means that behaviour changed, and you decide whether that was the
