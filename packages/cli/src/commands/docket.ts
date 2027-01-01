@@ -7,6 +7,7 @@ import {
   elementWord,
   isUnstable,
   promotionOf,
+  regionRole,
   unstableOf,
 } from '@variance-authority/report';
 import { errorsOf } from '../exit.js';
@@ -64,7 +65,7 @@ export interface CauseEntry {
   readonly pixels: number;
 }
 
-/** Everything that moved without being the thing that was edited. Counted, never listed. */
+/** The components that moved without being the thing that was edited. Counted, never listed. */
 export interface Collateral {
   readonly regions: number;
   readonly pixels: number;
@@ -73,6 +74,13 @@ export interface Collateral {
   /** Regions the run itself found and chose not to record, from `truncated`. */
   readonly unrecorded: number;
   readonly unrecordedPixels: number;
+}
+
+/** Regions beside a subject's lead that no component owns, so nothing says whether an edit there moved them. */
+export interface Unattributed {
+  readonly regions: number;
+  readonly pixels: number;
+  readonly subjects: number;
 }
 
 /** Subjects with a verdict but no region to point at, grouped by the reason. */
@@ -124,6 +132,7 @@ export interface Docket {
   /** Largest first; empty when every subject was painted under its baseline's identity. */
   readonly moves: readonly Move[];
   readonly collateral: Collateral;
+  readonly unattributed: Unattributed;
   readonly withoutCause: readonly Group[];
   /**
    * Observations a person has to decide about.
@@ -214,6 +223,9 @@ export function docketOf(report: CliRunReport): Docket {
   let acceptable = 0;
   let collateralRegions = 0;
   let collateralPixels = 0;
+  const unattributedSubjects = new Set<string>();
+  let unattributedRegions = 0;
+  let unattributedPixels = 0;
   let unrecorded = 0;
   let unrecordedPixels = 0;
 
@@ -303,11 +315,14 @@ export function docketOf(report: CliRunReport): Docket {
 
     for (const region of observation.regions) {
       if (region.cause || region === lead) continue;
+      if (regionRole(region) !== 'collateral') {
+        unattributedRegions += 1;
+        unattributedPixels += region.pixels;
+        unattributedSubjects.add(observation.subject);
+        continue;
+      }
       collateralRegions += 1;
       collateralPixels += region.pixels;
-      // Components, not keys. `keyOf` falls back to a path so that regions group
-      // at all, and counting those made "in 1 component(s)" appear over a page
-      // that has none.
       if (region.component !== undefined) collateralComponents.add(region.component);
       collateralSubjects.add(observation.subject);
     }
@@ -355,6 +370,11 @@ export function docketOf(report: CliRunReport): Docket {
       subjects: collateralSubjects.size,
       unrecorded,
       unrecordedPixels,
+    },
+    unattributed: {
+      regions: unattributedRegions,
+      pixels: unattributedPixels,
+      subjects: unattributedSubjects.size,
     },
     withoutCause: byReason(withoutRegion).map(({ label, because, subjects }) => ({
       verdict: label,

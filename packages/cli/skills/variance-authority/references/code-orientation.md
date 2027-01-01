@@ -143,6 +143,27 @@ For importers of a known name inside one area, through re-exports too, cross
 variance ask discover --imports src/currency/codes.ts#CURRENCY_CODES --path '^src/currency/' --limit 6
 ```
 
+To shorten the way to a name behind internal barrels, ask which files
+export only names they take from other files, and what each import through them
+would name instead:
+
+```bash
+variance ask barrels --from src/pricing
+```
+
+It lists rewrites and makes none. The file it names is the first on the way that
+declares something, loads a module for itself, or is named by its package's
+`sideEffects`. The index keeps no bare statement such as `globalThis.ready = true`
+and no directive such as `'use client'`, so a barrel on the way that holds only
+one of those is passed over: read it before you follow the rewrite. A barrel a package entry publishes, or another
+package imports, is left out and counted: it is the package's boundary. One git marks generated
+or a fixture package holds is left out too. A listed barrel says so when its
+package declares an entry that leads to no source file, since it may be
+published after all, when the package's `sideEffects` names it, and when it
+loads a module for itself, since removing it then changes what loads. An import the index does not hold, such as a mock's path string or
+one in a kind of file it does not parse, is not listed.
+A barrel with importers is not a defect by itself.
+
 Keep the full `uses` inventory when changing a name's contract; use
 `discover` to select related code while orienting. A loader naming a transform as a path string creates no
 import edge: ask scoped `grep` for that string. For a data-shape change, inspect

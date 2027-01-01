@@ -56,7 +56,7 @@ export const entrypoint: Tool<Help> = {
       },
       subpath: {
         type: 'string',
-        description: "Optional. The entrypoint subpath, e.g. './file'; '.' when not said.",
+        description: "The entrypoint subpath, e.g. './file'; '.' when not said.",
       },
     },
     required: ['package'],

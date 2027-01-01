@@ -351,8 +351,8 @@ describe('report over the shards it is given', () => {
     });
   });
 
-  it("renders one docket for every shard, under the project's marker once, naming the change a shard saw", async () => {
-    const body = join(home, 'docket.md');
+  it("renders one docket for every shard, under the project's marker once, naming the change a shard saw, in a folder it makes", async () => {
+    const body = join(home, 'notes', 'out', 'docket.md');
     const shards = [await shard(1, 3), await shard(2, 3, IDS[1]), await shard(3, 3)];
 
     expect(await report(shards, 'comment', '--body-file', body)).toEqual({ code: 0, err: '' });

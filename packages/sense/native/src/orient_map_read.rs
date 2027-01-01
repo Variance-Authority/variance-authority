@@ -190,7 +190,7 @@ pub(crate) fn read(
 /// package-entry inputs have been checked by the publisher. Returns the
 /// reading and the state an update starts from (`orient_map_state.rs`).
 pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl FnOnce() -> HashSet<String>, entrypoints: &[Entrypoint]) -> (Read, State) {
-    let Start { owners, mut crossings, entries, records, shown, by_name, .. } = start;
+    let Start { owners, mut crossings, entries, unfollowed, records, shown, by_name, .. } = start;
     let by_path = ByPath::new();
     let (manifests, shown) = crate::orient_map_inputs::numbered(owners.packages, &shown, &by_name);
 
@@ -225,6 +225,7 @@ pub(crate) fn finish<'a>(layers: &'a [Layer<'a>], start: Start<'a>, made: impl F
         loads,
         leaves: leaves.keys,
         entries,
+        unfollowed,
         entrypoints: entrypoints.to_vec(),
         roles: Default::default(),
         test: Vec::new(),

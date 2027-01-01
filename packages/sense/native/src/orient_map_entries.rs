@@ -38,6 +38,8 @@ use crate::orient_map_inputs::Notes;
 /// what that read when the notes are taken.
 pub(crate) struct Declared {
     pub(crate) entries: Vec<usize>,
+    /// Whether it offers code that led to no counted file (`code_offered`).
+    pub(crate) unfollowed: bool,
     pub(crate) reads: Option<crate::orient_map_inputs::Reads>,
 }
 
@@ -49,7 +51,7 @@ pub(crate) struct Declared {
 /// over the listing the scan used, under the default conditions; `None` for a
 /// package `asked` leaves out, which is not resolved.
 pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str, usize>, owner: &[u32], notes: &Notes, asked: impl Fn(usize) -> bool + Sync) -> Vec<Option<Declared>> {
-    let unresolved = |at: usize, package: &Package| asked(at).then(|| Declared { entries: Vec::new(), reads: notes.reads(&package.directory, None) });
+    let unresolved = |at: usize, package: &Package| asked(at).then(|| Declared { entries: Vec::new(), unfollowed: false, reads: notes.reads(&package.directory, None) });
     if packages.iter().all(|package| package.offers.is_empty()) {
         return packages.iter().enumerate().map(|(at, package)| unresolved(at, package)).collect();
     }
@@ -79,20 +81,37 @@ pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str
                 .filter(|target| !target.starts_with('/'))
                 .map(|target| beside(target))
                 .partition(|target| target.contains('*'));
-            let mut entries: Vec<usize> = targets.iter().filter_map(|target| reaches(target)).filter(|&file| owner[file] as usize == at).collect();
+            let mut unfollowed = false;
+            let mut entries = Vec::new();
+            for target in &targets {
+                match reaches(target) {
+                    Some(file) if owner[file] as usize == at => entries.push(file),
+                    Some(_) => {}
+                    None => unfollowed |= code_offered(target),
+                }
+            }
             let prefix = if package.directory.is_empty() { String::new() } else { format!("{}/", package.directory) };
-            for pattern in patterns.iter().filter_map(|pattern| pattern.split_once('*')).filter(|(_, tail)| !tail.contains('*')) {
+            for (offered, pattern) in patterns.iter().filter_map(|offered| Some((offered, offered.split_once('*')?))).filter(|(_, (_, tail))| !tail.contains('*')) {
+                let before = entries.len();
                 entries.extend(owned[at].iter().copied().filter(|&file| {
                     let Some(inside) = path_of[file].strip_prefix(&prefix) else { return false };
                     substitutions(inside, pattern.1).any(|x| reaches(&format!("{}{x}{}", pattern.0, pattern.1)) == Some(file))
                 }));
+                unfollowed |= entries.len() == before && code_offered(offered);
             }
             entries.sort_unstable();
             entries.dedup();
             drop(resolvers);
-            Some(Declared { entries, reads: notes.reads(&package.directory, seen.as_deref()) })
+            Some(Declared { entries, unfollowed, reads: notes.reads(&package.directory, seen.as_deref()) })
         })
         .collect()
+}
+
+/// Whether an offered path may name code: it ends as a module does, or in no
+/// extension, which a runtime completes. `package.json` or a stylesheet is
+/// offered too, and leads to no source file by being none.
+fn code_offered(target: &str) -> bool {
+    crate::journeys_graph::code(target) || stem(target).len() == target.len()
 }
 
 /// `path` with its last segment's extension cut off.

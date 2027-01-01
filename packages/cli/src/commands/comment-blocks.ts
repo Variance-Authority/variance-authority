@@ -2,7 +2,7 @@ import { clusterChanges, NOT_WHOLE, type Change } from '@variance-authority/repo
 import { ERRORS_HOLD } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
-import type { CauseEntry, Collateral, Docket } from './docket.js';
+import type { CauseEntry, Docket } from './docket.js';
 import { cappedItems, code, count } from './comment-text.js';
 import type { Pictures } from './comment-images.js';
 import { leadSubject } from './comment-lead.js';
@@ -147,7 +147,7 @@ export function causeBlocks(
             `(${hidden.reduce((sum, entry) => sum + entry.pixels, 0)}px) in the run report.`,
         ];
 
-  return ['### Causes', items.join('\n\n'), ...omitted, ...collateralBlocks(docket.collateral)];
+  return ['### Causes', items.join('\n\n'), ...omitted, ...collateralBlocks(docket)];
 }
 
 function causeItem(
@@ -218,20 +218,21 @@ function locationLine(
 }
 
 /** Collateral is counted and not listed: displacement is not an edit, and a line each would bury the causes. */
-function collateralBlocks(collateral: Collateral): readonly string[] {
+function collateralBlocks({ collateral, unattributed }: Docket): readonly string[] {
   const lines: string[] = [];
 
   if (collateral.regions > 0) {
-    // The component clause is dropped rather than printed as zero: a tree with no
-    // provenance has no components, and "in 0 component(s)" invites the reader to
-    // go looking for the ones that were counted.
-    const within =
-      collateral.components > 0 ? `in ${count(collateral.components, 'component')} ` : '';
-
     lines.push(
       `Collateral: ${count(collateral.regions, 'further region')} ` +
-        `(${collateral.pixels}px) ${within}` +
+        `(${collateral.pixels}px) in ${count(collateral.components, 'component')} ` +
         `across ${count(collateral.subjects, 'subject')} moved with the changes above.`,
+    );
+  }
+
+  if (unattributed.regions > 0) {
+    lines.push(
+      `Not attributed: ${count(unattributed.regions, 'further region')} (${unattributed.pixels}px) ` +
+        `across ${count(unattributed.subjects, 'subject')}, in no component this run could name.`,
     );
   }
 

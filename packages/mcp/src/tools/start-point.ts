@@ -227,12 +227,12 @@ export const START_POINT_SCHEMA = {
   from: {
     oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
     description:
-      'Optional. Repo paths: `src/a.ts` a file, `src/x/*` its own files, `src/x/` all under it. ' +
+      'Repo paths: `src/a.ts` a file, `src/x/*` its own files, `src/x/` all under it. ' +
       'Scope: what it imports, at any depth.',
   },
   to: {
     oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
     description:
-      'Optional. Paths as `from`. Scope: what imports it, at any depth; beside `from`, not intersected.',
+      'Paths as `from`. Scope: what imports it, at any depth; beside `from`, not intersected.',
   },
 } as const;

@@ -4388,7 +4388,9 @@ from the change goes with the record. A shard that runs every file then starts
 the nearest first with no index of its own. `hand` says so for each suite, or
 why it hands no distance. Keep `<dir>` outside the checkout, or ignored by git:
 files git lists there count as changed, so the shards find another change and
-pass over the distances. A shard that selects still builds its index.
+pass over the distances. A shard that selects needs no index either: it reads
+the change from the plan's [reading](sharding.md#start-only-what-the-change-needs),
+and the distances too when that was made with `--at-distance 0-`.
 
 `hand` refuses a `<dir>` that holds files.
 `receive` stops the job when `<dir>` holds no manifest, or holds a record that

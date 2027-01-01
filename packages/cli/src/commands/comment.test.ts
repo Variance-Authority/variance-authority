@@ -149,8 +149,9 @@ describe('renderComment', () => {
 
     expect(body).not.toContain('`0/1`');
     expect(body).toContain('a region at 32,123 (478\u00d7114)');
-    expect(body).toContain('1 further region (503px) across 1 subject');
-    expect(body).not.toContain('component(s)');
+    // No component owns the second region, so nothing says the first one moved it.
+    expect(body).toContain('1 further region (503px) across 1 subject, in no component');
+    expect(body).not.toContain('Collateral');
   });
 
   it('names the component, the file, and the landmark for each cause', () => {

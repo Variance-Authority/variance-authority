@@ -18,6 +18,8 @@ pub(crate) struct Start<'a> {
     pub(crate) owners: crate::package_owners::Owners<'a>,
     pub(crate) crossings: Vec<Crossing<'a>>,
     pub(crate) entries: Vec<Vec<usize>>,
+    /// Whether each package offers code that led to no file (`Declared::unfollowed`).
+    pub(crate) unfollowed: Vec<bool>,
     /// What each package's entries read, in the order of `by_name`; empty when nothing is noted.
     pub(crate) reads: Vec<Reads>,
     pub(crate) records: u32,
@@ -48,9 +50,14 @@ pub(crate) fn start<'a>(root: &str, layers: &'a [Layer<'a>], paths: &'a [String]
     let offering: Vec<_> = by_name.iter().map(|&owner| &owners.packages[owner as usize]).collect();
     let owner_of_file: Vec<u32> = crossings.iter().map(|file| file.owner).collect();
     let declared = crate::orient_map_entries::declared(root, &offering, &counted, &owner_of_file, notes, |_| true);
-    let (entries, reads): (Vec<_>, Vec<_>) = declared.into_iter().map(|declared| declared.expect("every package asked")).map(|declared| (declared.entries, declared.reads)).unzip();
-    let reads = reads.into_iter().flatten().collect();
-    Start { owners, crossings, entries, reads, records, order, shown, by_name, index }
+    let (mut entries, mut unfollowed, mut reads) = (Vec::new(), Vec::new(), Vec::new());
+    for declared in declared {
+        let declared = declared.expect("every package asked");
+        entries.push(declared.entries);
+        unfollowed.push(declared.unfollowed);
+        reads.extend(declared.reads);
+    }
+    Start { owners, crossings, entries, unfollowed, reads, records, order, shown, by_name, index }
 }
 
 /// The packages in code-unit order of the name each is shown by: the order

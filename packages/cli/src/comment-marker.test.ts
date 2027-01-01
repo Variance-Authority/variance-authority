@@ -141,7 +141,7 @@ describe('comment --edits-file', () => {
     const diff = join(at, 'pull.diff');
     const file = 'apps/shop/src/tokens.css';
     await writeFile(diff, `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -10,1 +10,1 @@\n-a\n+b\n`);
-    return { config, edits: join(at, 'edits.json'), diff };
+    return { config, edits: join(at, 'made', 'edits.json'), diff };
   }
 
   it('writes the comment for the edited file, on the line the given diff changed', async () => {

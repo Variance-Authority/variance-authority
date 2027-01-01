@@ -41,6 +41,8 @@ pub(crate) struct Graph {
     pub(crate) leaves: Vec<String>,
     /// Each package's entries as its manifest offers them, by position.
     pub(crate) entries: Vec<Vec<usize>>,
+    /// Whether each package offers code that leads to no file here, by position.
+    pub(crate) unfollowed: Vec<bool>,
     /// The roots the root config's `entrypoints` declares (`orient_map_roles.rs`).
     pub(crate) entrypoints: Vec<Entrypoint>,
     /// Derived: each file's role, the tests' side, where shipped code starts, what catalogs show.
@@ -271,6 +273,7 @@ fn encode(to: &mut Out, state: &State) {
     to.list(&graph.loads, |to, loads| numbers(to, loads));
     texts(to, &graph.leaves);
     to.list(&graph.entries, |to, entries| positions(to, entries));
+    to.list(&graph.unfollowed, |to, &unfollowed| to.u8(u8::from(unfollowed)));
     positions(to, &graph.roots);
     positions(to, &graph.catalogued);
     to.list(&graph.entrypoints, |to, entrypoint| { to.str(&entrypoint.directory); texts(to, &entrypoint.patterns); });
@@ -308,6 +311,7 @@ fn decode(from: &mut In) -> Option<State> {
     let loads = from.list(read_numbers)?;
     let leaves = read_texts(from)?;
     let entries = from.list(read_positions)?;
+    let unfollowed = from.list(|from| from.u8().map(|unfollowed| unfollowed != 0))?;
     let roots = read_positions(from)?;
     let catalogued = read_positions(from)?;
     let entrypoints = from.list(|from| Some(Entrypoint { directory: from.string()?, patterns: read_texts(from)? }))?;
@@ -338,6 +342,7 @@ fn decode(from: &mut In) -> Option<State> {
         loads,
         leaves,
         entries,
+        unfollowed,
         entrypoints,
         roles,
         roots,
