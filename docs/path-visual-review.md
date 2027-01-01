@@ -143,7 +143,9 @@ Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`, and 2 more
 When the run was given a ref to read the diff from, with `variance run --against`,
 the comment also raises each changed subject that no import path leads to from
 the edited files. Its cause may be outside the diff, or in an edited file the
-walk does not follow, so look for the reason before you accept it.
+walk does not follow, so look for the reason before you accept it. On GitHub, the
+action also puts the picture [on the edited file](placement.md#see-the-change-on-the-edited-file)
+that the change leads back to, in the pull request's diff.
 
 The example's [`comment.md`](../examples/visual-review-case/artifacts/comment.md)
 is that comment for the run, and the

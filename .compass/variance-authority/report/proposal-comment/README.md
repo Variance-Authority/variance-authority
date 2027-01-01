@@ -6,7 +6,7 @@
 
 Renders the **docket** as one comment per project on a change proposal, found
 by a marker in its own body that names the project, and rewritten in place.
-Where the operator asks, it also renders a comment for each edited file the
+Unless the operator turns it off, it also renders a comment for each edited file the
 changes lead back to, which repeats part of the docket, and says how many of them
 a proposal may hold.
 

@@ -3,13 +3,14 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { closeGithubs, github, type Pull } from './github-comments.fake.ts';
+import { BASE, closeGithubs, github, type Pull } from './github-comments.fake.ts';
 import { pullRequestJob } from './variance-action-pull-request.ts';
 import { runSteps } from './variance-action-steps.ts';
 
 /**
- * The action comments on the edited files when it is asked to, and no check
- * ever fails for it: the docket already holds what those comments say.
+ * The action comments on the edited files unless it is told not to, and no check
+ * ever fails for it: the docket already holds what those comments say. A job that
+ * did not ask and lacks what the comments need is told nothing about them.
  *
  * The steps run over a report with a walk in it, with the built CLI, against a
  * local GitHub that keeps the pull request in memory.
@@ -19,6 +20,11 @@ const CONFIG = 'variance.config.json';
 
 /** The edit as the pull request shows it. The checkout is a merge, where other commits can have moved the line. */
 const PATCH = '@@ -10,1 +10,1 @@\n-a\n+b';
+
+/** What the comments need of a workflow. */
+const NEEDS = { against: 'origin/main', 'image-ref-prefix': 'refs/variance/project' };
+const ASKED = { ...NEEDS, 'comment-on-edits': 'true' };
+const OFF = { ...NEEDS, 'comment-on-edits': 'false' };
 
 let at = '';
 let pull: Pull;
@@ -50,7 +56,7 @@ interface Job {
   readonly files?: number;
 }
 
-async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-prefix': 'refs/variance/project' }, happened = 'true', lost = '', root = 'https://github.test/raw/abc', unpublished = '', older = false, directory = '.', files = 1 }: Job = {}) {
+async function commented({ inputs = NEEDS, happened = 'true', lost = '', root = 'https://github.test/raw/abc', unpublished = '', older = false, directory = '.', files = 1 }: Job = {}) {
   await mkdir(join(at, directory), { recursive: true });
   await writeFile(
     join(at, directory, CONFIG),
@@ -84,18 +90,19 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
       ],
       notObserved: [],
       emptyStore: false,
-      reach: {
+      // What `variance run --against` adds.
+      ...(inputs.against === '' ? {} : { reach: {
         against: 'origin/main',
         changed: ['src/tokens.css'],
         components: [{ component: 'Button', trail: ['src/tokens.css', 'src/Button.tsx', 'Button'] }],
         subjects: { 'cart/empty': { reached: true, through: ['Button'], because: 'Button' } },
         directory: directory === '.' ? '' : directory,
-      },
+      } }),
     }),
   );
   spawnSync('git', ['init', '--quiet', at]);
   const { command, env } = await pullRequestJob(at, pull, { run: 1, refuses: older ? '--edits-file' : undefined });
-  await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head }, changed_files: files } }));
+  await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head }, base: { ref: BASE }, changed_files: files } }));
   return runSteps({
     ids: ['here', 'diff', 'render', 'post'],
     job: { checkRun: '4242', inputs: { command, config: CONFIG, 'github-token': 'token', 'working-directory': directory, ...inputs } },
@@ -109,7 +116,10 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
   });
 }
 
-describe('the action, asked to comment on the edited files', () => {
+/** The annotations a job printed. */
+const warnings = (printed: string) => printed.split('\n').filter((line) => line.startsWith('::warning::'));
+
+describe('the action, commenting on the edited files', () => {
   it('puts what the run found on the edited line, with its picture', async () => {
     const { status } = await commented();
 
@@ -154,7 +164,7 @@ describe('the action, asked to comment on the edited files', () => {
   });
 
   it.each<[string, Job]>([
-    ['nobody asked', { inputs: {} }],
+    ['the workflow turned them off', { inputs: OFF }],
     ['the run did not happen', { happened: 'false' }],
     ['there were no baselines to compare with', { lost: 'the cache is gone' }],
   ])('writes the docket alone when %s, whatever an earlier use in the job left', async (_, job) => {
@@ -166,13 +176,69 @@ describe('the action, asked to comment on the edited files', () => {
     expect(pull.review).toEqual([]);
   });
 
-  it('says why it comments on no file when no image was published', async () => {
-    const { status, printed } = await commented({ inputs: { 'comment-on-edits': 'true' }, root: '' });
+  /** What a workflow can lack, and how the action names it to one that asked. */
+  const lacking: readonly (readonly [string, Job, RegExp, (() => void)?])[] = [
+    ['a ref to compare with', { inputs: { against: '' } }, /against/],
+    ['a place for its images', { inputs: { 'image-ref-prefix': '' }, root: '' }, /image-ref-prefix/],
+    ['a CLI that can write them', { older: true }, /older than the action/],
+    ['a token that may read the diff', {}, /diff/, () => { pull.unreadable = true; }],
+    ['a token that may write a review comment', {}, /refused/, () => { pull.readOnly = true; }],
+  ];
+
+  it.each(lacking)('says nothing about %s to a workflow that did not ask', async (_, job, __, arrange) => {
+    arrange?.();
+    const off = await commented({ ...job, inputs: { ...OFF, ...job.inputs } });
+    const unset = await commented({ ...job, inputs: { ...NEEDS, ...job.inputs } });
+
+    expect(unset.status).toBe(0);
+    expect(warnings(unset.printed)).toEqual(warnings(off.printed));
+    expect(pull.review).toEqual([]);
+  });
+
+  it.each(lacking)('warns about %s in a workflow that asked', async (_, job, said, arrange) => {
+    arrange?.();
+    const off = await commented({ ...job, inputs: { ...OFF, ...job.inputs } });
+    const { status, printed } = await commented({ ...job, inputs: { ...ASKED, ...job.inputs } });
 
     expect(status).toBe(0);
-    expect(printed).toMatch(/::warning::.*image-ref-prefix/);
-    expect(pull.comments).toHaveLength(1);
+    expect(warnings(printed).length).toBeGreaterThan(warnings(off.printed).length);
+    expect(warnings(printed).join('\n')).toMatch(said);
     expect(pull.review).toEqual([]);
+  });
+
+  describe.each(['ruleset', 'protection'] as const)('where a branch %s holds a merge until conversations are resolved', (resolution) => {
+    it('adds none to a workflow that did not ask, and says why', async () => {
+      pull.resolution = resolution;
+      const { status, printed } = await commented();
+
+      expect(status).toBe(0);
+      expect(pull.review).toEqual([]);
+      expect(printed).toMatch(/conversation.*comment-on-edits/);
+      expect(warnings(printed)).toEqual([]);
+    });
+
+    it('adds them to one that asked', async () => {
+      pull.resolution = resolution;
+      await commented({ inputs: ASKED });
+
+      expect(pull.review).toHaveLength(1);
+    });
+  });
+
+  it('keeps a comment it already has up to date there', async () => {
+    await commented({ root: 'https://github.test/raw/one' });
+    pull.resolution = 'ruleset';
+    await commented({ root: 'https://github.test/raw/two' });
+
+    expect(pull.review.map(({ body }) => body)).toEqual([expect.stringContaining('raw/two')]);
+  });
+
+  it('comments when GitHub does not say whether conversations hold the merge', async () => {
+    pull.resolution = 'unknown';
+    const { printed } = await commented();
+
+    expect(pull.review).toHaveLength(1);
+    expect(warnings(printed)).toEqual([]);
   });
 
   it('leaves an earlier comment as it is when the images could not be published', async () => {
@@ -181,14 +247,5 @@ describe('the action, asked to comment on the edited files', () => {
     await commented({ root: '', unpublished: 'true' });
 
     expect(pull.review.map(({ body }) => body)).toEqual([before]);
-  });
-
-  it('warns on a CLI older than the action, and writes the docket', async () => {
-    const { status, printed } = await commented({ older: true });
-
-    expect(status).toBe(0);
-    expect(printed).toContain('::warning::');
-    expect(pull.comments).toHaveLength(1);
-    expect(pull.review).toEqual([]);
   });
 });

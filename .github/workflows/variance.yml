@@ -243,11 +243,13 @@ jobs:
       # holds pointers, and the committed store's first step asserts that. The
       # token is `VARIANCE_PUSH_TOKEN` only on a dispatch with `accept`, so the
       # commit-back starts the run that checks it; `GITHUB_TOKEN` otherwise,
-      # since no other run pushes to a branch.
+      # since no other run pushes to a branch. Two commits deep: the merge's
+      # first parent is the base, and the run reads the change against it.
       - uses: actions/checkout@v7
         with:
           token: ${{ (inputs.accept && secrets.VARIANCE_PUSH_TOKEN) || github.token }}
           lfs: false
+          fetch-depth: 2
 
       # The CI image runs as a user that does not own the checkout, and
       # git refuses a directory it does not trust. Everything after this asks
@@ -281,6 +283,12 @@ jobs:
         name: build the Storybook this run observes
         shell: bash
         run: yarn workspace @variance-authority/case-storybook build-storybook
+
+      # A run with `against` follows the edited files to what they draw through
+      # the source index, which CI refuses to build on demand.
+      - name: index the source
+        shell: bash
+        run: node packages/cli/dist/bin.js index
 
       # The gate, on every run. The action restores the store the config says
       # the host cache carries, and on a run that accepts, it promotes what it
@@ -325,6 +333,12 @@ jobs:
           # `images-cleanup` below. A pull request from a fork gets a read-only
           # token, and its comment arrives without pictures.
           image-ref-prefix: ${{ env.VARIANCE_IMAGES }}
+
+          # What the pull request changed, so each difference is led back to the
+          # edit and the edited file gets a comment with the picture. `lfs` below
+          # photographs the same stories, so it has none: every comment would
+          # come twice.
+          against: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
           # The step the comment cannot take for the reviewer, in this
           # repository's words; the header says what a push to `main` promotes.
@@ -538,13 +552,13 @@ jobs:
 
     steps:
       # Nothing after this authenticates to git, and the install and the builds
-      # run code from the pull request, so the token is not left on disk. The
-      # site's row takes the merge commit's parents too: the first is the base,
-      # and the change is read against it.
+      # run code from the pull request, so the token is not left on disk. Two
+      # commits deep: the merge's first parent is the base, and the change is
+      # read against it.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.project == 'site' && 2 || 1 }}
+          fetch-depth: 2
 
       # The CI image runs as a user that does not own the checkout, and
       # git refuses a directory it does not trust. Everything after this asks
@@ -636,6 +650,12 @@ jobs:
           yarn workspace @variance-authority/tribunal stories:record
           yarn workspace @variance-authority/tribunal build-storybook
 
+      # For `against` below, as in `variance`. The site's is made above.
+      - name: index the source
+        if: matrix.project == 'tribunal'
+        shell: bash
+        run: node packages/cli/dist/bin.js index
+
       # The build a recorded run of the site needs. It fails where a file cannot
       # be probed, where none is, and where a file of the site is marked whole
       # (`@~`) for want of a map to place its probes by. Neither the install nor
@@ -704,6 +724,7 @@ jobs:
           accept: ${{ github.event_name == 'push' || inputs.accept }}
           report-page: 'true'
           image-ref-prefix: ${{ env.VARIANCE_IMAGES }}
+          against: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
           # The second sentence is there for `tribunal`, which shares its name
           # with the service: `publish` below sends that service what `main`
           # rendered, and it accepts nothing.

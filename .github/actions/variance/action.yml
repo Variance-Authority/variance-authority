@@ -147,16 +147,18 @@ inputs:
 
   comment-on-edits:
     description: >-
-      `'true'` also comments on the edited files the changes lead back to, in the
-      pull request's diff: the picture, the component, how many subjects changed
-      and the imports between. At most three files, those with the most changed
-      subjects first. A later run edits its comments, and a file that has one keeps
-      it. It needs `comment`, a run that reads the diff, with `against`,
-      and `image-ref-prefix`, since a file with no picture to show gets none. Each comment opens a conversation, so where the
-      repository requires conversations to be resolved before merging, somebody
-      has to resolve it. Off unless set.
+      Comment on the edited files the changes lead back to, in the pull request's
+      diff: the picture, the component, how many subjects changed and the imports
+      between. At most three files, those with the most changed subjects first. A
+      later run edits its comments, and a file that has one keeps it. On by
+      default where the job has what it needs: `comment`, `against`,
+      `image-ref-prefix` and a token that may write to the pull request. A job
+      that lacks one gets no comment and no warning. Each comment opens a
+      conversation, so the default adds none where GitHub says the base branch
+      requires conversations to be resolved before merging. `'true'` adds them
+      there too, and warns about what the job lacks. `'false'` turns them off.
     required: false
-    default: 'false'
+    default: ''
 
   adopt-unkeyed-comment:
     description: >-
@@ -814,11 +816,12 @@ runs:
     # another use of this action in the job may have left, and never fails.
     - id: diff
       name: read the pull request's diff
-      if: ${{ inputs.comment == 'true' && inputs.comment-on-edits == 'true' && inputs.image-ref-prefix != '' && steps.run.outputs.happened == 'true' }}
+      if: ${{ inputs.comment == 'true' && (inputs.comment-on-edits == 'true' || (inputs.comment-on-edits == '' && inputs.against != '')) && inputs.image-ref-prefix != '' && steps.run.outputs.happened == 'true' }}
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         VARIANCE_ACTION: ${{ steps.here.outputs.path }}
+        VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
       run: |
         file="$RUNNER_TEMP/variance-pull.diff"
         rm -f "$file"
@@ -850,6 +853,7 @@ runs:
         VARIANCE_PULL_DIFF: ${{ steps.diff.outputs.file }}
         VARIANCE_UNPUBLISHED: ${{ steps.images.outputs.unpublished }}
         VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
+        VARIANCE_AGAINST: ${{ inputs.against }}
       run: |
         set -euo pipefail
 
@@ -859,6 +863,9 @@ runs:
         rm -f "$edits"
         if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "$VARIANCE_IMAGE_REF_PREFIX" ]; then
           echo "::warning::comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
+        fi
+        if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "$VARIANCE_AGAINST" ]; then
+          echo "::warning::comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main"
         fi
 
         # No report is this run's, so the body says that and links the log. `v1`
@@ -926,8 +933,8 @@ runs:
         # one that could not publish its pictures has none to show there, and one
         # that could not read the diff has no line to put them on, so the comments
         # an earlier run left stay. Its own call, because the docket does not wait
-        # on a CLI that can write these.
-        if [ "$VARIANCE_ON_EDITS" = true ] && [ -n "${VARIANCE_PULL_DIFF:-}" ] && [ -z "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
+        # on a CLI that can write these. There is a diff only where they are on.
+        if [ -n "${VARIANCE_PULL_DIFF:-}" ] && [ -z "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
           # shellcheck disable=SC2086
           if ! $VARIANCE_COMMAND comment \
             --config "$VARIANCE_CONFIG" \
@@ -936,7 +943,8 @@ runs:
             --diff "$VARIANCE_PULL_DIFF" \
             ${reports[@]+"${reports[@]}"} > /dev/null; then
             rm -f "$edits"
-            echo "::warning::the comments on the edited files could not be written; this CLI may be older than the action"
+            said="the comments on the edited files could not be written; this CLI may be older than the action"
+            if [ "$VARIANCE_ON_EDITS" = true ]; then echo "::warning::$said"; else echo "$said"; fi
           fi
         fi
         # Last, because the poster runs on it: a marker says a body was rendered.
@@ -954,6 +962,7 @@ runs:
         VARIANCE_MARKER: ${{ steps.render.outputs.marker }}
         VARIANCE_ADOPT_UNKEYED: ${{ inputs.adopt-unkeyed-comment }}
         VARIANCE_ACTION: ${{ steps.here.outputs.path }}
+        VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
       run: |
         node "$VARIANCE_ACTION/post-comment.mjs" \
           --body-file "$RUNNER_TEMP/variance-comment.md" \

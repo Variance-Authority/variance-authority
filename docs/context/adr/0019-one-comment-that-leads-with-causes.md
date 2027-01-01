@@ -31,14 +31,15 @@ every project's docket, would need one job to wait for all the others before it
 could render. The pictures a comment shows are pushed per project too, so one
 project's push cannot replace what another's comment links.
 
-**Amended 2027-01-01: where the operator asks, up to three review comments repeat
-part of it on the edited files.** The project's one comment in the conversation
+**Amended 2027-01-01: up to three review comments repeat part of it on the edited
+files.** The project's one comment in the conversation
 alone holds the verdict, the box and the whole list. A review comment says which
 changed components an edited file reaches, with a picture, and is found by a
 marker that names the project and by the file it is on, so a later run edits it. Three is
-the most a project has on a pull request over all its runs, unless two of them overlap. It is off by
-default, because each one opens a conversation, and a repository that requires
-them resolved would hold the merge on it. It sits on a line only when the file
+the most a project has on a pull request over all its runs, unless two of them overlap. It is on by
+default where the run followed the diff and published its pictures. Each one opens
+a conversation, so unless the operator asks, none is added where the forge says the
+base branch requires conversations resolved, which would hold the merge on it. It sits on a line only when the file
 has one changed block, because the walk knows no line. `variance comment` chooses
 that line too, from the pull request's diff, which the action fetches for it. In three public projects,
 taking each commit and each story file it changed as one case, the nearest edited

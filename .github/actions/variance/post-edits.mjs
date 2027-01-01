@@ -7,15 +7,23 @@
 // The CLI chose every file and line in it. This only decides what the pull
 // request still needs. The docket holds all that is said here, so nothing fails
 // the check: what cannot be posted is a warning.
+//
+// `VARIANCE_ON_EDITS` is the action's `comment-on-edits`. Unless it is `true`
+// nobody asked for these comments, so a token that may not write them is no
+// warning, and none is added where it would hold the merge.
 
 import { readFileSync } from 'node:fs';
-import { carries, event, forge, note, refused, warn } from './forge.mjs';
+import { carries, event, forge, note, PER_PAGE, refused, warn } from './forge.mjs';
+
+const asked = process.env['VARIANCE_ON_EDITS'] === 'true';
 
 const { request, pages, currentHead } = forge({
   refused(method, url, status) {
     // One comment can be refused alone: deleted since it was listed, or written by another identity.
     if (method === 'PATCH') throw new Error(`GitHub refused the edit (${status})`);
-    refused(method, url, status);
+    if (asked) refused(method, url, status);
+    note(`no edited file is commented on: ${method} ${url} was refused (${status})`);
+    process.exit(0);
   },
 });
 
@@ -37,7 +45,14 @@ async function main() {
   );
   const kept = new Set(own.map(({ path }) => path));
   // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
-  const unplaced = [...wanted].filter(([path]) => !kept.has(path));
+  let unplaced = [...wanted].filter(([path]) => !kept.has(path));
+  if (unplaced.length > 0 && !asked && (await holdsMerge(pull.base?.ref))) {
+    note(
+      `${pull.base.ref} requires every conversation to be resolved before a merge, and each comment opens one, ` +
+        "so none was added on an edited file; `comment-on-edits: 'true'` adds them",
+    );
+    unplaced = [];
+  }
 
   // Read last: the lines in that file are this run's only if the branch has not moved since.
   if (!(await currentHead(pull.number, pull.head.sha))) {
@@ -58,6 +73,29 @@ async function main() {
     else if (await attempt(path, () => request('POST', `pulls/${pull.number}/comments`, { body, path, commit_id: pull.head.sha, ...placeOf(on) }))) room -= 1;
   }
   if (left.length > 0) note(`a pull request has these comments on at most ${most} files, so none was added on ${left.join(', ')}`);
+}
+
+/**
+ * Whether GitHub says that `branch` takes no merge while a conversation is open,
+ * by a ruleset or by branch protection, which answer in different APIs. A token
+ * that may not ask is no answer, and the comments are posted.
+ */
+async function holdsMerge(branch) {
+  if (branch === undefined) return false;
+  const { request: read, graphql } = forge();
+  const [owner, name] = process.env['GITHUB_REPOSITORY'].split('/');
+  const query =
+    'query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) ' +
+    '{ ref(qualifiedName: $ref) { refUpdateRule { requiresConversationResolution } } } }';
+  const answers = await Promise.allSettled([
+    read('GET', `rules/branches/${encodeURIComponent(branch)}?per_page=${PER_PAGE}`).then((rules) =>
+      rules.some(({ type, parameters }) => type === 'pull_request' && parameters?.required_review_thread_resolution === true),
+    ),
+    graphql(query, { owner, name, ref: `refs/heads/${branch}` }).then(
+      ({ data }) => data?.repository?.ref?.refUpdateRule?.requiresConversationResolution === true,
+    ),
+  ]);
+  return answers.some(({ value }) => value === true);
 }
 
 /** The place the CLI chose, as GitHub asks for it. */

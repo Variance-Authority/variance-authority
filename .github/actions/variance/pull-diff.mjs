@@ -7,12 +7,22 @@
 // From GitHub and not from git: the checkout is usually the pull request merged
 // into its base, where other commits have moved the lines a comment goes on.
 // Without the file this run writes no comment on an edited file and leaves those
-// that are there, so a failure is a warning.
+// that are there, so a failure is a warning. A token that may not read it is one
+// only to a workflow that asked for the comments: it can have written none.
 
 import { writeFileSync } from 'node:fs';
-import { event, forge, warn } from './forge.mjs';
+import { event, forge, note, warn } from './forge.mjs';
 
-const { pages } = forge();
+const { pages } = forge(
+  process.env['VARIANCE_ON_EDITS'] === 'true'
+    ? {}
+    : {
+        refused(method, url, status) {
+          note(`no edited file is commented on: ${method} ${url} was refused (${status})`);
+          process.exit(0);
+        },
+      },
+);
 
 try {
   const { pull_request: pull } = event();

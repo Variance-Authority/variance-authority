@@ -27,6 +27,7 @@ export async function pullRequestJob(at: string, pull: Pull, { run, refuses }: C
     env: {
       PATH: process.env['PATH'],
       GITHUB_API_URL: pull.url,
+      GITHUB_GRAPHQL_URL: `${pull.url}/graphql`,
       GITHUB_EVENT_PATH: join(at, 'event.json'),
       GITHUB_OUTPUT: join(at, 'output'),
       GITHUB_REPOSITORY: 'o/r',

@@ -55,6 +55,16 @@ leave out `image-ref-prefix` and the workflow that deletes the pictures: the
 comment keeps the report link and the way to accept. Images in git need the
 write anyway, for the commit.
 
+The action also comments on the edited files a change leads back to, in the pull
+request's diff, with the picture. It is on by default, and posts only in a job
+that gives it `against`, which needs a `variance index` step before the action,
+`source.dirs` in the config, and `image-ref-prefix`. Add them as
+[the edited file](https://variance-authority.dev/docs/placement#see-the-change-on-the-edited-file)
+shows, and tell the person that `comment-on-edits: 'false'` turns these comments
+off. Each one opens a review conversation: where the base branch requires
+conversations to be resolved, none is added unless the person chooses
+`comment-on-edits: 'true'`.
+
 A repository that publishes packages also needs
 [the cache kept out of its release](https://variance-authority.dev/docs/placement#keep-the-cache-out-of-your-release)
 when the store is in the cache.
@@ -82,6 +92,7 @@ part of the comment is missing, fix the setup before you report it done:
 | a comment with no box | `tick-to-accept` is off. Or the base branch's baselines are gone from the cache: the comment says so, and names the run that records them again |
 | a tick that does nothing | the tick workflow is not on the default branch, the person has no write access, it was a bot that `signOff` in the default branch's `variance.config.json` does not name, the tick workflow is an older copy whose `if` skips every bot, a push came after the comment, or `github-token` is a person's token, not a bot's |
 | a comment with no pictures | `image-ref-prefix` is unset, or the job has no `contents: write` |
+| no comment on an edited file | `against`, `source.dirs`, `variance index` or `image-ref-prefix` is missing; set `comment-on-edits: 'true'` for one run, and the log warns about a missing input. Or the log says that the base branch requires conversations to be resolved, or the edited file is outside `source.dirs`, or no edited file leads to what changed |
 | images committed, and no new check | `VARIANCE_PUSH_TOKEN` is unset, and GitHub holds the run for a commit pushed with `GITHUB_TOKEN`: somebody with write access presses **Approve workflows to run** on the pull request, or the secret is set |
 | with the box, the base branch has no baselines | the run on `main` has not finished: re-run the check after it. Or the cache entry expired: dispatch the workflow on `main` with **accept** ticked, then re-run. Never do that with images in git, where it pushes to `main` |
 

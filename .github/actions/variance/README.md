@@ -480,16 +480,34 @@ which files the shards followed.
 
 ## Commenting on the edited files
 
-With `comment` on and `against` set, `comment-on-edits: 'true'` also puts a comment in the pull
-request's diff, on the edited file a change leads back to. It shows the picture,
-the component, how many subjects changed, and the imports from the file to the
-component:
+The action also puts a comment in the pull request's diff, on the edited file a
+change leads back to. It shows the picture, the component, how many subjects
+changed, and the imports from the file to the component. It is on by default, in
+a job that has all of these:
+
+- `comment`, which is on unless you turn it off
+- `against`, with [the index and the config it needs](#flagging-a-change-this-pull-request-does-not-explain)
+- `image-ref-prefix`, since a file with no picture to show gets no comment
+- a token with `pull-requests: write`, which a pull request from a fork does not have
 
 ```yaml
       against: origin/${{ github.base_ref || github.ref_name }}
-      image-ref-prefix: refs/variance/project # required: no picture, no comment
-      comment-on-edits: 'true'
+      image-ref-prefix: refs/variance/project
 ```
+
+A job that lacks one works as it does without these comments, with no warning.
+
+| `comment-on-edits` | |
+|---|---|
+| not set | comments where the job has what they need, and adds none where conversations must be resolved before merging |
+| `'true'` | comments there too, and warns in the log about what the job lacks |
+| `'false'` | writes none |
+
+**Each comment opens a review conversation.** Where the base branch requires
+conversations to be resolved before merging, somebody has to resolve each one, so
+the action asks GitHub first. When the branch requires it, the log says so and no
+comment is added. When GitHub does not answer the job's token, the
+comments are added: set `'false'` if they hold your merges.
 
 At most three files get one, those with the most changed subjects first. A file
 that has one keeps it, so once a pull request holds three of a project, a new file
@@ -505,11 +523,11 @@ the comment there says that the change is no longer seen, had no picture or was 
 compared. When the run could not follow the diff, it says that nobody checked. When GitHub did
 not return the pull request's diff, or the images could not be published, the comments
 stay as they are, with a warning in the log. A comment stays on the line it was first put on.
-Each comment opens a review conversation. Where the repository requires conversations
-to be resolved before merging, somebody has to resolve each one, so the input is
-off unless you set it. The comment in the conversation still holds the verdict,
-the box and the whole list. A job that merges `reports` writes none, for the
-reason above.
+
+The comment in the conversation still holds the verdict, the box and the whole
+list. A job that merges `reports` writes none of these, for the reason above. Two
+jobs that photograph the same subjects under two project names each write their
+own, so give `against` to one of them.
 
 ## Accepting with a tick
 

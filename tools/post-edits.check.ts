@@ -36,10 +36,12 @@ const edit = (path: string, text: string, on?: On) => ({ path, body: `${MARKER}\
 
 interface Run {
   readonly event?: object;
+  /** The action's `comment-on-edits`, which is empty when the workflow does not set it. */
+  readonly asked?: string;
 }
 
 /** One run at `ran`, the commit the event named. Resolves to what it printed. */
-async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', { event }: Run = {}): Promise<string> {
+async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', { event, asked = '' }: Run = {}): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'va-post-edits-'));
   made.push(dir);
   await writeFile(join(dir, 'edits.json'), JSON.stringify({ marker: MARKER, comments, gone: GONE, most: 3 }), 'utf8');
@@ -51,6 +53,7 @@ async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ra
       GITHUB_EVENT_PATH: join(dir, 'event.json'),
       GITHUB_REPOSITORY: 'o/r',
       GITHUB_TOKEN: 'token',
+      VARIANCE_ON_EDITS: asked,
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -208,11 +211,12 @@ describe('post-edits on a later run', () => {
     ]);
   });
 
-  it('warns and stops when the token may not write', async () => {
+  it('stops when the token may not write, and warns a workflow that asked', async () => {
     const pull = await pullWith(file);
     pull.readOnly = true;
 
-    expect(await post(pull, [edit('a.css', 'x')])).toContain('::warning::');
+    expect(await post(pull, [edit('a.css', 'x')], 'head', { asked: 'true' })).toContain('::warning::');
+    expect(await post(pull, [edit('a.css', 'x')])).not.toContain('::warning::');
     expect(pull.review).toEqual([]);
   });
 });
