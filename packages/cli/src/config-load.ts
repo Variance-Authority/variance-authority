@@ -20,6 +20,7 @@ import { said } from './here.js';
 import { parseConfig, parseOptionalSettings, type Config } from './config.js';
 import { knownSettings, RENDER_SETTINGS } from './config-settings.js';
 import { checkCarriers } from './config-placement.js';
+import { parseSignOff } from './config-sign-off.js';
 
 /**
  * Read and validate a config file.
@@ -102,6 +103,7 @@ export const ROOT_ONLY = {
   typescript: 'where every scan looks for it; this file is not that one, so declare it there',
   conventions: 'where `variance ask orient --roles` looks for it; this file is not that one, so set it there',
   daemon: 'so that every folder of the repository has one answer; this file is not that one, so set it there',
+  signOff: 'where a tick looks for it; this file is not that one, so declare it there',
 } as const;
 
 /**
@@ -149,6 +151,9 @@ function rootAnswers(
     );
   }
   daemonIn(root); // Refused here too, whichever command reads the file.
+  if (root?.value['signOff'] !== undefined) {
+    parseSignOff(root.value['signOff'], { source: said(root.file), baseDir: dirname(root.file) });
+  }
   return { cacheRoot, atRoot, suites };
 }
 

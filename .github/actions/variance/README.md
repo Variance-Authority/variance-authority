@@ -487,7 +487,9 @@ second workflow, which reads none of the pull request's code.
 [The whole job](https://variance-authority.dev/docs/placement#the-whole-job)
 prints it.
 
-The person needs write access, and the box must go from unticked to ticked on the
+A person needs write access, a bot needs
+[`signOff` to name it](https://variance-authority.dev/docs/placement#let-a-bot-sign-off)
+in the default branch's `variance.config.json`, and the box must go from unticked to ticked on the
 head the pull request is still at. Anything else accepts nothing and says why in
 that job's log. The tick waits for a run still going, then reruns it: the rerun
 renders that commit again and accepts what it renders, as `accept: true` would.

@@ -274,7 +274,7 @@ paths on D1 and R2.
 
 ## Who accepts a change
 
-A red run needs a person to look. Accepting what they saw writes a new baseline
+A red run needs somebody to look. Accepting what they saw writes a new baseline
 into the baseline root, the directory `baselines.root` names, or into the
 service. So where the baselines live decides who accepts and how. There are three
 arrangements, and each puts the approval somewhere else:
@@ -328,11 +328,12 @@ restore the newest baselines saved on `main`, then lay the accepted ones over
 them. A subject you accepted there compares against what you accepted, and every
 other subject against `main`.
 
-Only a reviewer with write access counts, and the accepting run's log names them.
-The box belongs to the head it was written for, so a push brings a new one, and a
-box ticked after a push accepts nothing. The tick arrives as an edit of the
-comment, outside the pull request's check, so it needs a second workflow, which
-[the whole job](#the-whole-job) prints.
+A person needs write access to accept, and a bot needs
+[the project to name it](#let-a-bot-sign-off). The accepting run's log names
+whoever ticked. The box belongs to the head it was written for, so a push brings
+a new one, and a box ticked after a push accepts nothing. The tick arrives as an
+edit of the comment, outside the pull request's check, so it needs a second
+workflow, which [the whole job](#the-whole-job) prints.
 
 Merging is the second accept. A push to `main` accepts what `main` renders,
 whether the pull request's check was green, red, unfinished, or never run because
@@ -567,6 +568,33 @@ gets a warning instead, because that branch may never have recorded a store.
 
 For a [served route](start-routes.md#run-it-in-ci), replace `npm run
 build-storybook` with the step that builds or starts what the collector reads.
+
+#### Let a bot sign off
+
+A change needs somebody to sign it off, and you decide who. An agent or a CI job
+can do it alone once you name its GitHub App in the `variance.config.json` at the
+root of the repository:
+
+```json
+{ "signOff": ["acme-reviewer[bot]"] }
+```
+
+The name is the App's login as GitHub shows it beside a comment. The tick reads
+the list from the default branch, so a pull request cannot name the bot that
+accepts it. A bot you have not named accepts nothing, whatever access it has, and
+the log of the tick's job says so.
+
+The tick workflow in [the whole job](#the-whole-job) skips every bot before it
+reads your list. To let yours through, change two lines of it:
+
+- In `if`, replace `github.event.sender.type != 'Bot'` with
+  `contains(github.event.comment.body, 'variance-tick')`, which starts the job
+  only for a comment that holds the box.
+- Under `permissions`, add `contents: read`, which a private repository needs for
+  the job to read the list.
+
+The bot ticks the box by editing the comment with its own App token. GitHub starts
+no workflow for an edit made with `GITHUB_TOKEN`.
 
 #### Keep the cache out of your release
 

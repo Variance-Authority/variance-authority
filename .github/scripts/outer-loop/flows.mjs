@@ -45,8 +45,8 @@ export const FLOWS = {
       selected: 'variance-authority: selected 1 of 2',
     },
     accept: 'tick',
-    // The tick workflow answers only a person's edit: the action's tick refuses
-    // an edit a bot made, so a GitHub App's token ticks and nothing runs.
+    // The tick workflow answers only a person's edit: the example names no bot in
+    // `signOff`, so a GitHub App's token ticks and nothing runs.
     untouched:
       "the tick workflow answers a person's edit, and refuses a bot's. Set VARIANCE_PUSH_TOKEN " +
       'here to a fine-grained token a person with write access on Variance-Authority/example-storybook holds',
