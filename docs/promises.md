@@ -133,7 +133,7 @@ are in the
 so read that list before you rely on a skip.
 
 Who signs off is not fully your choice yet. With its built-in sign-in,
-[Tribunal](tribunal-reference.md#review-invariants), our review service,
+[Tribunal](../packages/tribunal/README.md), our review service,
 [refuses a CI token](https://github.com/Variance-Authority/variance-authority/issues/3444).
 The checkbox that accepts a change in a pull request
 [ignores a bot](https://github.com/Variance-Authority/variance-authority/issues/3446).
