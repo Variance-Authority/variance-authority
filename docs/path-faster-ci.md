@@ -13,6 +13,9 @@ before its first run. [Reuse a suite record](#reuse-a-suite-record-from-a-fresh-
 This page orders the steps and links the page that owns each one; read a step's
 page when you reach it.
 
+To have a coding agent measure your CI first and propose which step to start
+with, [give it this prompt](agent-faster-ci.md).
+
 ## 1. Split the suite across CI jobs by time
 
 `--shard k/n` normally deals out test files by count, so one shard gets the slow
@@ -47,6 +50,8 @@ share instead.
 
 To see what it would leave out of your own pull requests while the whole suite
 still runs, [try it before it skips anything](selection-safety.md#try-it-before-it-skips-anything).
+The trial needs the whole suite in one job, so run it before you split the suite,
+or in a job of its own that is not split.
 
 ## 3. Let the next push run only what it changed
 

@@ -58,6 +58,7 @@ export const NAVIGATION = [
     purpose: "How-to",
     items: [
       { href: "/docs/path-faster-ci", label: "Make CI faster" },
+      { href: "/docs/agent-faster-ci", label: "Have an agent make CI faster" },
       { href: "/docs/path-visual-review", label: "Review a visual change" },
       { href: "/docs/path-code-review", label: "Review a pull request" },
       { href: "/docs/path-lean-suite", label: "Keep a test suite lean" },

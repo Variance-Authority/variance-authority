@@ -5,11 +5,9 @@ site owns the order of the steps and links the page for each; it describes the
 latest release. Below, each path names the references that cover its steps.
 
 - **Make CI faster** ([path](https://variance-authority.dev/docs/path-faster-ci)):
-  shard by recorded time ([combine CI shard records](test-selection.md#combine-ci-shard-records)),
-  select on a pull request ([selection wiring](selection-wiring.md)),
-  carry the record to the next push (the same reference), then
+  [measure the wait, report and stop](faster-ci.md), then do what the owner
+  chose, with the reference its table names. The path's last step is
   [test an edit in a loop](test-selection.md#test-an-edit-in-a-loop).
-  All four start from the record main publishes.
 - **Review a visual change** ([path](https://variance-authority.dev/docs/path-visual-review)):
   [check an edit](check-an-edit.md), then [ask a run](ask-a-run.md).
 - **Review a pull request** ([path](https://variance-authority.dev/docs/path-code-review)):
