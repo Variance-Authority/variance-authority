@@ -156,8 +156,8 @@ are wherever the workflow put them:
   artifact, when the action's `report-page` is set. It is uploaded unzipped, and
   `gh run download` fails on it: `not a valid zip file`. List the run's artifacts
   with
-  `gh api 'repos/{owner}/{repo}/actions/runs/<run-id>/artifacts' --jq '.artifacts[] | "\(.id) \(.created_at) \(.name)"'`,
-  then save the page, the newest one where a rerun left two, with
+  `gh api --paginate 'repos/{owner}/{repo}/actions/runs/<run-id>/artifacts' --jq '.artifacts[] | "\(.id) \(.created_at) \(.name)"'`,
+  then save the page by the id in its row, the newest where a rerun left two, with
   `gh api 'repos/{owner}/{repo}/actions/artifacts/<id>/zip' > report.html`.
 
 | Key | Ends in | What it is |
