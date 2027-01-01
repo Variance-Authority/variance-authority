@@ -18,7 +18,7 @@ import { entry, journeysPath } from './journeys.js';
 import { readPublishedSources } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { isTestPath } from './test-path.js';
-import { recordWalked } from './test-selection/local-view-read.js';
+import { walkedFrom } from './test-selection/local-view-read.js';
 import { valueExports } from './value-exports.js';
 
 /** One file that calls were observed crossing, from two or more files into two or more. */
@@ -59,21 +59,27 @@ export interface Bridges {
   readonly missed: readonly { readonly suite?: string; readonly reason: string }[];
 }
 
+/** One suite's commits' recording as the caller selected it, or the only one there is. Where none is there, the local one is read. */
+export interface BridgesRecord {
+  readonly suite?: string;
+  readonly recording: string;
+}
+
 /**
- * The bridges in the recordings of `suites`, whose journeys `variance index`
- * prepared, over the import graph `relations`. An undeclared suite is `undefined`. Only a call a case was observed making is counted,
+ * The bridges in `records`, whose journeys `variance index` prepared, over the
+ * import graph `relations`. Only a call a case was observed making is counted,
  * a test file is never a side, and no case is joined with another: two that
  * each went half the way crossed nothing. With `within`, only its files are
  * named; the calls counted for them are still every call.
  */
-export async function coverageBridges(root: string, suites: readonly (string | undefined)[], relations: Relations, within?: ReadonlySet<string>): Promise<Bridges> {
+export async function coverageBridges(root: string, records: readonly BridgesRecord[], relations: Relations, within?: ReadonlySet<string>): Promise<Bridges> {
   const index = sourceIndexPath(root);
   const own = new Crossings();
   const barrels = new Crossings();
   const missed: { suite?: string; reason: string }[] = [];
   let cases = 0;
-  for (const suite of suites) {
-    const seen = entry('journeysBridges')(index, recordWalked(root, { suite }).file, journeysPath(index, suite));
+  for (const { suite, recording } of records) {
+    const seen = entry('journeysBridges')(index, walkedFrom(root, recording, { suite }), journeysPath(index, suite));
     if (typeof seen.notPrepared === 'string') {
       missed.push({ ...(suite === undefined ? {} : { suite }), reason: seen.notPrepared });
       continue;

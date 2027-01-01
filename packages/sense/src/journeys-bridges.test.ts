@@ -103,7 +103,7 @@ async function recorded(sources: Readonly<Record<string, Source>>, cases: readon
   await prepareJourneys(root);
 }
 
-const bridges = () => coverageBridges(root, [undefined], relations);
+const bridges = () => coverageBridges(root, [{ recording: testCoverageFile(root) }], relations);
 
 beforeEach(() => {
   process.env['XDG_CACHE_HOME'] = mkdtempSync(join(tmpdir(), 'va-bridges-cache-'));
@@ -339,5 +339,16 @@ describe('files recorded calls fan into and out of', () => {
 
     expect({ own, barrels }).toEqual({ own: [], barrels: [] });
     expect(missed).toEqual([{ reason: expect.any(String) as string }]);
+  });
+
+  it('names no file and says why when the recording selected is not the one the journeys were prepared from', async () => {
+    await recorded({ 'src/a.ts': { functions: { a: ['1', [0]] } } }, ['a']);
+    const selected = join(root, 'another-mainline.bin');
+    writeFileSync(selected, encodeTestCoverage({ version: 3, instrumentation: 'another', tests: [], modules: [] }));
+
+    const { own, barrels, missed } = await coverageBridges(root, [{ recording: selected }], relations);
+
+    expect({ own, barrels }).toEqual({ own: [], barrels: [] });
+    expect(missed).toEqual([{ reason: 'the recording changed after they were prepared' }]);
   });
 });
