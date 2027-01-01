@@ -385,14 +385,9 @@ describe('the run a tick restarted', () => {
     expect(out).toContain('could not read the docket');
   });
 
-  it('accepts nothing on a re-run with no record for the attempt before it', async () => {
-    const repo = await github({ comment: { id: 9, body: record(1), user: { type: 'Bot' } } });
-
-    expect((await tick(repo, read, pull, env(3))).outputs).not.toContain('accept<<');
-  });
-
-  it('accepts nothing on a record of another head, another run, a comment no bot wrote, or one that only quotes the docket', async () => {
+  it('accepts nothing on a record of another attempt, another head, another run, a comment no bot wrote, or one that only quotes the docket', async () => {
     for (const comment of [
+      { id: 9, body: record(2), user: { type: 'Bot' } },
       { id: 9, body: record(1, OLD), user: { type: 'Bot' } },
       { id: 9, body: record(1, HEAD, 78), user: { type: 'Bot' } },
       { id: 9, body: record(1), user: { type: 'User' } },
