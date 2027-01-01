@@ -11,7 +11,7 @@ use crate::help_handed::handed_on;
 use crate::help_in_file::{local_names, InFile};
 use crate::help_symbol_rows::Site;
 use crate::order::code_unit;
-use crate::read_any::{language_of, Language};
+use crate::read_any::holds_script;
 
 use super::consumer::checked_source;
 use super::{list, unrun, Asking};
@@ -45,7 +45,7 @@ pub(super) fn list_own(lines: &mut Vec<String>, asking: &Asking<'_>, at: &str, d
 pub(super) fn list_exported(lines: &mut Vec<String>, asking: &Asking<'_>, at: &str, exported: &Exported<'_>, uses: &[InFile]) {
     list_own(lines, asking, at, "declares", uses);
     let own = lines_in(uses, at);
-    if exported.sourced || own.is_empty() || language_of(at) != Some(Language::Module) { return }
+    if exported.sourced || own.is_empty() || !holds_script(at) { return }
     let source = match checked_source(asking, at) {
         Ok(source) => source,
         Err(why) => {

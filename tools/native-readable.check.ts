@@ -38,7 +38,7 @@ function listed(source: string, name: string): readonly string[] {
 const tables: Record<string, readonly string[]> = {
   Module: listed(read('src/read.ts'), 'MODULE_EXTENSIONS'),
   ...Object.fromEntries(
-    ['Style', 'Python', 'Rust', 'Java', 'Kotlin', 'Swift'].map((language) => [
+    ['Style', 'Component', 'Python', 'Rust', 'Java', 'Kotlin', 'Swift'].map((language) => [
       language,
       listed(read('src/language.ts'), `${language.toUpperCase()}_EXTENSIONS`),
     ]),

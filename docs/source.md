@@ -98,23 +98,36 @@ that package through the workspace's member list, as
 
 ### Extensions
 
-The scan opens two sets of extensions and no others. Everything else on disk is
+The scan opens three sets of extensions and no others. Everything else on disk is
 a file it can point at but never reads:
 
 | Set | Extensions | Read for its own requests |
 |---|---|---|
 | Module dialects | `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
 | Stylesheets | `.css`, `.scss`, `.sass`, `.less` | Yes |
-| Everything else | `.vue`, `.svelte`, `.astro`, `.mdx`, `.json`, `.md`, `.html`, images, fonts | No |
+| Single-file components | `.vue`, `.svelte` | Yes, in their script and style blocks |
+| Everything else | `.astro`, `.mdx`, `.json`, `.md`, `.html`, images, fonts | No |
 
-A file under `dirs` with one of the first two sets gets a record. A file with
+A file under `dirs` with one of the first three sets gets a record. A file with
 any other extension gets none, so a walk starts from it only when a file with a
-record names it. If your components
-live in single-file `.vue` or `.svelte` modules, the scan never learns what they
-import, so a change to a file one of them uses does not reach it.
+record names it.
+
+In a `.vue` or `.svelte` file the scan reads every `<script>` block as the
+language its `lang` names, and every `<style>` block as a stylesheet. In a
+`.vue` file, either block may take its text from another file with `src`, which
+records an edge to that file. Lines are counted in the whole file, not in the
+block. The markup is not read, nor is the `src` of a `<template>`. So a component
+used without an import in a script, as an auto-import plugin allows, records no
+edge, and neither does an `import()` written in the markup: a change to either
+does not reach the file that uses it.
+
+The `default` export a compiler gives a Svelte component, or a Vue one with
+`<script setup>`, is written in no script, so `variance ask uses --name Card`
+does not find `Card.svelte`. Look for the imports of the file instead:
+`variance ask grep --query Card.svelte --from src`.
 
 Such a file can still be an edge target. The edge kind follows the target, not
-the syntax that imports it, so `import './App.vue'`, `import './icon.svg'` and
+the syntax that imports it, so `import './Page.astro'`, `import './icon.svg'` and
 `import data from './data.json'` each record an `asset` edge to a repository
 path. Editing that path marks its importers; nothing continues from the far
 side, because there is no record there to continue from.
@@ -601,8 +614,9 @@ edge lands. See [Workspace packages](#workspace-packages).
 **Large files become unknown.** The one-mebibyte cap prevents generated
 barrels and bundles from consuming a scan's memory budget.
 
-**Framework file formats and bundler-only aliases are not read yet.**
-Single-file `.vue` and `.svelte` components get no record, and an
+**Templates and bundler-only aliases are not read.**
+The markup of a `.vue` or `.svelte` file is skipped, a file in another framework
+format such as `.astro` or `.mdx` gets no record, and an
 alias only a bundler's configuration declares does not resolve. Each leaves an
 edge out of the graph without marking any file unknown, so `variance reach`
 leaves out a test that reaches a changed file only through that edge;

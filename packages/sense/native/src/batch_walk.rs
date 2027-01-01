@@ -59,6 +59,8 @@ pub(crate) struct Reached {
     pub more: Vec<(u32, String)>,
     /// Alias paths and missing package implementations that could change the file's answers.
     pub candidates: Vec<String>,
+    /// The same for what a stylesheet's rules looked up, which a component's script did not ask for.
+    pub styled: Vec<String>,
     /// Directories a glob searched, where any name appearing could change the file's answers, and what a Rust path was answered from (`rust_witness.rs`).
     pub listed: Vec<String>,
 }
@@ -436,9 +438,10 @@ pub(super) fn resolve_all(
                 let runtime = ResolutionKind::Runtime.for_file();
                 let compiler = ResolutionKind::Type.for_file();
                 for (index, request) in held.requests.iter().enumerate() {
+                    let language = language.asking(request.kind);
                     let landed: Vec<String> = match language {
                         Language::Style => {
-                            resolvers.resolve_style(root, &from, &request.value, listing, &mut reached.candidates).into_iter().collect()
+                            resolvers.resolve_style(root, &from, &request.value, listing, &mut reached.styled).into_iter().collect()
                         },
                         Language::Module if request.glob => {
                             crate::resolve_glob::bounded(world, file, &request.value, &mut reached.listed)
@@ -453,8 +456,10 @@ pub(super) fn resolve_all(
                     reached.first.push(landed.next().unwrap_or_default());
                     reached.more.extend(landed.map(|file| (index as u32, file)));
                 }
-                reached.candidates.sort_unstable();
-                reached.candidates.dedup();
+                for candidates in [&mut reached.candidates, &mut reached.styled] {
+                    candidates.sort_unstable();
+                    candidates.dedup();
+                }
                 reached.listed.sort_unstable();
                 reached.listed.dedup();
                 reached

@@ -306,9 +306,10 @@ name first, in any of those languages, then each container that declares it as
 a member, with the member's `file:line`, and points to `uses`. A dotted name,
 `Tree.has`, asks for the member `has` of `Tree` alone.
 
-Framework file formats and bundler-only aliases are not read yet: a Vue or
-Svelte single-file component is not indexed, so nothing it declares or imports
-is answered; and an import through an alias declared only in a bundler's
+The template of a Vue or Svelte single-file component and bundler-only aliases
+are not read: the component's script and style blocks are indexed, so a name it
+uses only in its markup, without importing it, is not answered; and an import
+through an alias declared only in a bundler's
 configuration resolves to no file.
 [The source scan's limits](source.md#limits) say what each
 leaves out.

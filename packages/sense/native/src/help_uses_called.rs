@@ -17,7 +17,7 @@ use crate::help_grep_collapse::plural;
 use crate::help_usage::{HeldBy, Holding};
 use crate::order::code_unit;
 use crate::parse_origin::checked_source;
-use crate::read_any::{language_of, Language};
+use crate::read_any::holds_script;
 
 use super::{more_line, Asking};
 
@@ -61,7 +61,7 @@ pub(super) fn list_written(lines: &mut Vec<String>, asking: &Asking<'_>, held: &
 /// What each script file of `held` writes; none for one that is not the text the index read, or does not parse.
 fn read_calls(asking: &Asking<'_>, held: &[Holding]) -> Vec<Option<Calls>> {
     let mut files: BTreeMap<&str, Reached<'_>> = BTreeMap::new();
-    for Holding { at, key, by } in held.iter().filter(|held| language_of(&held.at) == Some(Language::Module)) {
+    for Holding { at, key, by } in held.iter().filter(|held| holds_script(&held.at)) {
         let reached = files.entry(at).or_default();
         match by {
             HeldBy::Member { path, line, through } => _ = reached.members.insert(Read { path, line: *line, specifier: key, through: *through }),

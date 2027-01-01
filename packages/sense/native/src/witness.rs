@@ -52,7 +52,7 @@ pub fn witnesses_of<'a>(
     listed: impl IntoIterator<Item = &'a str>,
 ) -> Vec<String> {
     let directory = parent(file);
-    let stems = matches!(language, Language::Module | Language::Style);
+    let stems = language.takes_resolvers();
     let named = |at: &str| -> String {
         if stems && !at.is_empty() { stem_key(&parent(at), basename(at)) } else { parent(at) }
     };

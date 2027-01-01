@@ -30,7 +30,7 @@ use crate::batch::Slice;
 use crate::compact::{Layer, ParseView};
 use crate::index::placed_segment;
 use crate::read::Read;
-use crate::read_any::{language_of, Language};
+use crate::read_any::language_of;
 use crate::witness::remember_workspaces;
 use crate::record::{built, Indexed, Settling};
 
@@ -136,7 +136,7 @@ pub(super) fn settled(slice: Slice, settling: &Settling, runs: &Runs) -> Vec<Row
         .zip(targets.par_iter())
         .map(|(((file, identity), (read, _, outcome)), targets)| {
             let mut indexed = built(file, identity, read, *outcome, targets, settling);
-            if outcome.parsed() && matches!(language_of(file), Some(Language::Module | Language::Style))
+            if outcome.parsed() && language_of(file).is_some_and(|language| language.takes_resolvers())
                 && !read.requests.is_empty()
             {
                 remember_workspaces(file, &mut indexed.witnesses);
