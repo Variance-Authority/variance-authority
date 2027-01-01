@@ -4557,9 +4557,9 @@ file `images/story%3Abutton.before.png` is asked for as
 deletes when the pull request closes.
 
 `--edits-file <path>` also writes the comments for the edited files, as JSON, for
-a poster that can comment on a diff. `comments` holds at most three, one per
-edited file that `run --against` followed to a changed component: a `body`, and
-the `path` from the directory the run was in. Every body starts with `marker`,
+a poster that can comment on a diff. `comments` holds one per edited
+file that `run --against` followed to a changed component, the file with the most
+changed subjects first: a `body`, and the `path` from the directory the run was in. Every body starts with `marker`,
 which names the project. A poster edits the comment on that file that starts with
 it, or posts one, and gives any other that starts with it the body in `gone`. It
 posts no more once the pull request holds `most` of them. A file with no picture to

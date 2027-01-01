@@ -391,11 +391,12 @@ describe('the run a tick restarted', () => {
     expect((await tick(repo, read, pull, env(3))).outputs).not.toContain('accept<<');
   });
 
-  it('accepts nothing on a record of another head, another run, or a comment no bot wrote', async () => {
+  it('accepts nothing on a record of another head, another run, a comment no bot wrote, or one that only quotes the docket', async () => {
     for (const comment of [
       { id: 9, body: record(1, OLD), user: { type: 'Bot' } },
       { id: 9, body: record(1, HEAD, 78), user: { type: 'Bot' } },
       { id: 9, body: record(1), user: { type: 'User' } },
+      { id: 9, body: `A bot quotes it:\n\n${record(1)}`, user: { type: 'Bot' } },
     ]) {
       const repo = await github({ comment });
 

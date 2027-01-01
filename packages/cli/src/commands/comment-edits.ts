@@ -7,7 +7,11 @@ import { cappedItems, code, count } from './comment-text.js';
 import { type CauseEntry, docketOf } from './docket.js';
 import type { CliRunReport } from './run-report.js';
 
-/** Comments a project may have on one pull request's files. Each one is a conversation in the review. */
+/**
+ * Comments a project may have on one pull request's files. Each one is a
+ * conversation in the review. The poster holds to it, since only the pull
+ * request says which files have one.
+ */
 const FILES = 3;
 
 /** One review comment: the edited file it belongs on, and what it says there. */
@@ -21,6 +25,7 @@ export interface EditComment {
 export interface EditComments {
   /** The first line of every body here. With the file a comment is on, it finds that comment on the next run. */
   readonly marker: string;
+  /** One per file, the most changed subjects first. They can be more than `most`. */
   readonly comments: readonly EditComment[];
   /** The body for an earlier comment of this project whose file `comments` does not hold. */
   readonly gone: string;
@@ -61,7 +66,7 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
     })
     .sort((a, b) => b.subjects.size - a.subjects.size);
 
-  const comments = files.slice(0, FILES).map(({ path, causes, picture }): EditComment => {
+  const comments = files.map(({ path, causes, picture }): EditComment => {
     const body = [
       `${marker}\nThis edit reaches ${causes.length === 1 ? 'a component' : 'components'} that changed in ${code(project)}.`,
       picture,
@@ -79,8 +84,8 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
     marker,
     comments,
     gone:
-      `${marker}\nNo longer seen here: in a later run, what this edit reaches did not differ, was not among the ` +
-      "largest changes, had no picture, or was not compared. The pull request's conversation holds the whole list.",
+      `${marker}\nNo longer seen here: in a later run, what this edit reaches did not differ, had no picture, ` +
+      "or was not compared. The pull request's conversation holds the whole list.",
     most: FILES,
   };
 }

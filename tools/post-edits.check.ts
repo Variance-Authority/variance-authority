@@ -194,6 +194,19 @@ describe('post-edits on a later run', () => {
     expect(pull.review).toHaveLength(3);
   });
 
+  it('keeps what it says of a change still there, when larger ones arrive', async () => {
+    const files = ['a.css', 'b.css', 'c.css', 'd.css', 'e.css'];
+    const pull = await pullWith(...files.map((filename) => ({ filename, patch: ONE_BLOCK })));
+    const said = await post(pull, files.map((path) => edit(path, 'x')));
+    expect(pull.review.map(({ path }) => path)).toEqual(['a.css', 'b.css', 'c.css']);
+    expect(said).toContain('at most 3 files, so none was added on d.css, e.css');
+
+    await post(pull, [...files].reverse().map((path) => edit(path, 'y')));
+    expect(pull.review.map(({ path, body }) => [path, body])).toEqual(
+      ['a.css', 'b.css', 'c.css'].map((path) => [path, edit(path, 'y').body]),
+    );
+  });
+
   it('leaves another project, a reply and a person alone', async () => {
     const pull = await pullWith(file);
     const at = { path: 'a.css', commit_id: 'head' };

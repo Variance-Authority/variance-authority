@@ -59,7 +59,7 @@ async function main() {
     }
   }
   if (added.length < unplaced.length) {
-    note(`this pull request already has comments on ${own.length} files, so none was added on ${unplaced.slice(added.length).map(([path]) => path).join(', ')}`);
+    note(`a pull request has these comments on at most ${most} files, so none was added on ${unplaced.slice(added.length).map(([path]) => path).join(', ')}`);
   }
   for (const [path, body] of added) {
     const file = files.find(({ filename }) => filename === path);

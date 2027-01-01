@@ -19,7 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { carries, forge, PER_PAGE } from '../forge.mjs';
+import { carries, forge, note, PER_PAGE, warn } from '../forge.mjs';
 import { BOX, box, boxIn } from './box.mjs';
 
 /** Seconds between two looks at a run still going. */
@@ -30,9 +30,6 @@ const RECORD = /<!-- variance-accepted by=([A-Za-z0-9_-]+) head=([0-9a-f]{40}) r
 
 const record = (by, head, run, attempt) =>
   `Accepted by ${by} on \`${head.slice(0, 7)}\`; the check is running again. <!-- variance-accepted by=${by} head=${head} run=${run} attempt=${attempt} -->`;
-
-const note = (message) => console.log(`variance: ${message}`);
-const warn = (message) => console.log(`::warning::variance: ${message}`);
 
 function fail(message) {
   console.log(`::error::variance: ${message}`);

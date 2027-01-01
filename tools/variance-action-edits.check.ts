@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -39,11 +39,14 @@ interface Job {
   readonly root?: string;
   /** The CLI is older than the action, so it has no such flag. */
   readonly older?: boolean;
+  /** The folder the project is in, from the top of the checkout. */
+  readonly directory?: string;
 }
 
-async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-prefix': 'refs/variance/project' }, happened = 'true', lost = '', root = 'https://github.test/raw/abc', older = false }: Job = {}) {
+async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-prefix': 'refs/variance/project' }, happened = 'true', lost = '', root = 'https://github.test/raw/abc', older = false, directory = '.' }: Job = {}) {
+  await mkdir(join(at, directory), { recursive: true });
   await writeFile(
-    join(at, CONFIG),
+    join(at, directory, CONFIG),
     JSON.stringify({
       project: 'shop',
       profile: 'chromium',
@@ -56,7 +59,7 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
     }),
   );
   await writeFile(
-    join(at, 'report.json'),
+    join(at, directory, 'report.json'),
     JSON.stringify({
       runVersion: 1,
       at: '2026-08-01T10:00:00.000Z',
@@ -87,7 +90,7 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
   await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head } } }));
   return runSteps({
     ids: ['render', 'post'],
-    job: { checkRun: '4242', inputs: { command, config: CONFIG, 'github-token': 'token', ...inputs } },
+    job: { checkRun: '4242', inputs: { command, config: CONFIG, 'github-token': 'token', 'working-directory': directory, ...inputs } },
     outputs: {
       run: { happened },
       gone: { lost },
@@ -106,6 +109,13 @@ describe('the action, asked to comment on the edited files', () => {
     expect(pull.review).toMatchObject([{ path: 'src/tokens.css', line: 1, side: 'RIGHT' }]);
     expect(pull.review[0]!.body).toContain('`src/tokens.css` → `src/Button.tsx` → `Button`');
     expect(pull.review[0]!.body).toContain('https://github.test/raw/abc/');
+  });
+
+  it('finds the edited file of a project in a folder of the repository', async () => {
+    pull.files = [{ filename: 'apps/shop/src/tokens.css', patch: '@@ -1,1 +1,1 @@\n-a\n+b' }];
+    await commented({ directory: 'apps/shop' });
+
+    expect(pull.review).toMatchObject([{ path: 'apps/shop/src/tokens.css', line: 1 }]);
   });
 
   it.each<[string, Job]>([

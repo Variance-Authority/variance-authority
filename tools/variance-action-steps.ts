@@ -24,6 +24,7 @@ export interface Step {
   readonly with?: Readonly<Record<string, string>>;
   readonly env?: Readonly<Record<string, string>>;
   readonly 'continue-on-error'?: boolean;
+  readonly 'working-directory'?: string;
 }
 
 export interface Action {
@@ -150,7 +151,8 @@ export async function runSteps({ ids, job, outputs, cwd, env, before }: StepsOfJ
     if (failed && !/(?:success|cancelled|always|failure)\(\)/u.test(condition)) continue;
     if (evaluate(condition) !== true) continue;
     await writeFile(env.GITHUB_OUTPUT, '');
-    const ran = await runScript(runBlock(id), { cwd, env: { ...env, ...envOf(step, evaluate) } });
+    const within = String(evaluate(step['working-directory'] ?? "'.'"));
+    const ran = await runScript(runBlock(id), { cwd: join(cwd, within), env: { ...env, ...envOf(step, evaluate) } });
     status = ran.status;
     printed += ran.printed;
     if (status !== 0) failed = true;

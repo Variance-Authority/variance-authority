@@ -1,5 +1,5 @@
 // The GitHub API as the action's scripts speak it: one request, one GraphQL query,
-// and one walk of a list. No SDK, for the reason `post-comment.mjs` gives.
+// and a walk of a list page by page. No SDK, for the reason `post-comment.mjs` gives.
 //
 // What a failure means is the caller's. A comment the token may not write is a
 // warning to the poster and a failed tick to `tick.mjs`, so `refused` and `fail`

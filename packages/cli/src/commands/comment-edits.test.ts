@@ -91,14 +91,15 @@ describe('the comments for the edited files', () => {
     expect(comments[0]!.body.match(/<img/g)).toHaveLength(1);
   });
 
-  it('writes the three largest files and leaves a fourth to the conversation', () => {
+  it('writes every file, the largest first, and how many of them a pull request may hold', () => {
     const sizes = { One: 1, Two: 2, Three: 3, Four: 4 };
     const observations = Object.entries(sizes).flatMap(([name, many]) =>
       Array.from({ length: many }, (_, at) => changed(`story:${name}--${at}`, name)),
     );
     const edits = editsOf(observations, walked(Object.keys(sizes).map((name) => [`src/${name}.tsx`, name])));
 
-    expect(edits.comments.map(({ path }) => path)).toEqual(['src/Four.tsx', 'src/Three.tsx', 'src/Two.tsx']);
+    expect(edits.comments.map(({ path }) => path)).toEqual(['src/Four.tsx', 'src/Three.tsx', 'src/Two.tsx', 'src/One.tsx']);
+    expect(edits.most).toBe(3);
     expect(edits.gone).toContain('conversation holds the whole list');
   });
 
