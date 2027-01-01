@@ -125,6 +125,15 @@ describe('taking a region out', () => {
     expect(without([ring])).toEqual(mask(['.......', '.......', '...#...', '.......', '.......']));
   });
 
+  it('tells what another mask holds in its cells, not in its box', () => {
+    const { found, holds } = separateRegions(mask(RING), { cell: 1 });
+    const ring = found.regions.find(({ width }) => width === 7)!;
+    const only = (row: number, line: string) => mask(RING.map((_, at) => (at === row ? line : '.......')));
+
+    expect(holds(ring, only(2, '...#...'))).toBe(false);
+    expect(holds(ring, only(2, '......#'))).toBe(true);
+  });
+
   it('is the identity when nothing is named', () => {
     const before = mask(RING);
     expect(separateRegions(before).without([])).toBe(before);

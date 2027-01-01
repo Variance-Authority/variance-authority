@@ -1,11 +1,12 @@
 // compass: variance-authority.adjudication
 
-import { acceptedCovers, excludedBoxes, subtractRegions, type ChangeMask } from '@variance-authority/core/attribute';
+import { separateRegions, type ChangeMask } from '@variance-authority/core/attribute';
 import type { Raster, RenderIdentity } from '@variance-authority/core/format';
-import { comparePixels, decode, pngjsDecoder, type ComparedPixels, type DecodedImage } from '@variance-authority/png';
+import { decode, pngjsDecoder, type ComparedPixels, type DecodedImage, type PngDecoder } from '@variance-authority/png';
 import type { BaselineKey } from '@variance-authority/raster';
 import { documentMoved, reshaped } from './because.js';
 import { accessibilityBetween } from './decide.js';
+import { differenceBetween } from './difference.js';
 import type { CompareInputs, Observation } from './observation.js';
 import { documentMovedUnpainted } from './unpictured.js';
 
@@ -48,7 +49,7 @@ export function answerable({ verdict }: Observation): boolean {
  * line up only while both pictures are whole what they were.
  *
  * Held, the subject is `ignored`; otherwise it keeps its verdict and says why it
- * is asked about again. What is not {@link answerable} is returned as it was.
+ * is asked about again. Asked only of what is {@link answerable}.
  */
 export async function againstAccepted(
   observation: Observation,
@@ -56,7 +57,6 @@ export async function againstAccepted(
   now: ComparedNow,
   options: CompareInputs = {},
 ): Promise<Observation> {
-  if (!answerable(observation)) return observation;
   const why = treesMoved(observation, pair, now) ?? (await pictureMoved(observation, pair, now, options));
   if (why === undefined) return held(observation, now);
   return {
@@ -104,7 +104,7 @@ async function pictureMoved(
     const lined = moved.length === 0 ? accepted?.reshaped === reshaped(comparison) : !accepted?.reshaped && !reshaped(comparison);
     if (accepted !== null && lined) {
       const sides = { shown, accepted: accepted.mask, moved: moved.map((side) => side!.mask) };
-      if (acceptedCovers(sides, options.cell)) return undefined;
+      if (covers(sides, options.cell)) return undefined;
     }
   }
 
@@ -116,33 +116,65 @@ async function pictureMoved(
 /** Two sides that are one picture, or paint nothing and are one document. */
 const SAME: Difference = { mask: { width: 0, height: 0, data: new Uint8Array(0), changed: 0 }, reshaped: false };
 
-const boxesOf = ({ after }: ComparedNow, { snapshot }: CompareInputs) =>
-  snapshot === undefined ? [] : excludedBoxes(snapshot, { scale: after.identity.deviceScaleFactor });
-
 /** The gate's own comparison, each image decoded once. `null` where only one side has a picture. */
-function differences(now: ComparedNow, options: CompareInputs) {
-  const decoder = options.decoder ?? pngjsDecoder;
-  const boxes = boxesOf(now, options);
-  const pixels = new Map<string, Promise<DecodedImage>>();
-  if (now.pixels !== undefined) {
-    pixels.set(now.before!.bytes!, Promise.resolve(now.pixels.before));
-    pixels.set(now.after.bytes!, Promise.resolve(now.pixels.after));
-  }
-  const read = (bytes: string): Promise<DecodedImage> => {
-    const known = pixels.get(bytes) ?? Promise.resolve(decoder.decode(decode(bytes)));
-    pixels.set(bytes, known);
-    return known;
-  };
-
+function differences(now: ComparedNow, { keep: _keep, ...options }: CompareInputs) {
+  const decoder = decodingOnce(now, options.decoder ?? pngjsDecoder);
   return async (left: Raster, right: Raster): Promise<Difference | null> => {
     if (left.bytes === undefined || right.bytes === undefined) {
       return left.bytes === right.bytes && documentMovedUnpainted(left, right) === 'unchanged' ? SAME : null;
     }
     if (left.bytes === right.bytes) return SAME;
-    const [one, two] = await Promise.all([read(left.bytes), read(right.bytes)]);
-    const comparison = comparePixels(one, two, options.compare);
-    return { mask: subtractRegions(comparison.mask, boxes).mask, reshaped: reshaped(comparison) };
+    const { subtraction, reshaped } = await differenceBetween(left, right, { ...options, decoder });
+    return { mask: subtraction.mask, reshaped };
   };
+}
+
+/** A decoder that keeps what it decoded, and starts with what the comparison did. */
+function decodingOnce({ before, after, pixels }: ComparedNow, decoder: PngDecoder): PngDecoder {
+  const known: { readonly bytes: Buffer; readonly image: Promise<DecodedImage> }[] =
+    pixels === undefined
+      ? []
+      : [
+          { bytes: decode(before!.bytes!), image: Promise.resolve(pixels.before) },
+          { bytes: decode(after.bytes!), image: Promise.resolve(pixels.after) },
+        ];
+  return {
+    decode: (bytes) => {
+      const found = known.find((each) => each.bytes.equals(bytes));
+      if (found !== undefined) return found.image;
+      const image = decoder.decode(bytes);
+      known.push({ bytes, image });
+      return image;
+    },
+  };
+}
+
+/** Comparisons among four pictures of one size: the base and the drawing, when accepted and now. */
+interface AcceptedDifference {
+  /** The base now against the drawing now: what the gate would ask about. */
+  readonly shown: ChangeMask;
+  /** The base against the drawing a person accepted over it. */
+  readonly accepted: ChangeMask;
+  /** How the base, and how the drawing, moved since. A side that did not move is left out. */
+  readonly moved: readonly ChangeMask[];
+}
+
+/**
+ * Whether everything shown is what was accepted, judged by region: one passes
+ * when it holds an accepted place and nothing that moved since. A place nobody
+ * accepted is asked about even where neither side moved, because two drifts too
+ * small to report can add up to one that is. All the masks are of one size: a
+ * resized picture is asked about before this.
+ */
+function covers({ shown, accepted, moved }: AcceptedDifference, cell: number | undefined): boolean {
+  const { width, height } = shown;
+  const data = shown.data.map((grade, at) => grade || accepted.data[at]!);
+  const either = { width, height, data, changed: shown.changed + accepted.changed };
+  // Every region: one past the limit would pass unjudged.
+  const { found, holds } = separateRegions(either, { limit: Infinity, ...(cell === undefined ? {} : { cell }) });
+  return found.regions.every(
+    (region) => !holds(region, shown) || (holds(region, accepted) && !moved.some((side) => holds(region, side))),
+  );
 }
 
 function held(observation: Observation, { before, after }: ComparedNow): Observation {

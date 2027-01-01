@@ -292,3 +292,14 @@ which then says which question would have seen the test.
    came, and answers with what to do and the line to say. The author names that
    file in the design, and the `alignment` agent asks it of each new `if`,
    `catch` or `[ ]` in an action that reads more than one input. #3461.
+43. **When a second step must ask what an existing step works out inline, is that
+   answer first given a name both steps call?** Whether an accept still holds
+   needs what the gate already knew: what differs between two pictures, outside
+   the places the project ignores. The gate worked that out in the middle of its
+   verdict, so the accept put the same parts together again beside it, over a
+   comparison that pairs rows differently. Its own rule then went to `core`, next
+   to the grid it read, and became public with one caller. One function now
+   compares two pictures for both, and the rule stands where it is asked. The
+   author asks it in the design, of each question the new step puts to evidence,
+   and the `alignment` agent of each new function whose calls another function
+   already makes in the same order. #3470.

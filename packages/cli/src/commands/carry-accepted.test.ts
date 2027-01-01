@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -175,6 +175,10 @@ describe('where a pull request keeps what it accepted', () => {
       await writeFile(join(layer, record!), text);
       expect(await pairs.find({ subject: A }, identity)).toBeUndefined();
     }
+    // A disk that refuses is no answer about the accept, so the run stops on it.
+    await rm(join(layer, record!));
+    await mkdir(join(layer, record!));
+    await expect(pairs.find({ subject: A }, identity)).rejects.toThrow('EISDIR');
   });
 
   it('says so when a host names no run to keep the accepts under', () => {

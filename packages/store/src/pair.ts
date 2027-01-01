@@ -337,13 +337,3 @@ export async function replacePair(places: Places, record: string, images: Readon
   }
   await writeFile(`${places.record}.json`, record, 'utf8');
 }
-
-/** Copy the pair at `from` over the one at `to`, as it is: whether it is whole is the lookup's to say. */
-export async function copyPair(from: Places, to: Places): Promise<void> {
-  const images = new Map<KeptAs, Uint8Array>();
-  for (const as of KEPT) {
-    const bytes = await orAbsent(() => readFile(imageOf(from, as)), imageOf(from, as));
-    if (bytes !== null) images.set(as, bytes);
-  }
-  await replacePair(to, await readFile(`${from.record}.json`, 'utf8'), images);
-}

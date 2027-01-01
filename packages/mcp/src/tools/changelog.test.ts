@@ -100,6 +100,19 @@ describe('reading the record before writing it', () => {
     expect(answer).toContain('1 subject(s) did not change and are re-stamped; they record nothing.');
   });
 
+  it('records nothing for a subject whose difference was already accepted, and says so', () => {
+    const settled: ObservationRecord = {
+      subject: 'story:settled', verdict: 'ignored', because: 'accepted on this pull request', changedPixels: 4, regions: [],
+      images: { after: '.variance/candidates/story:settled.png' },
+      signals: { accepted: 'changed' },
+    };
+    const answer = changelog.run({ ...REPORT, observations: [button('story:button-a'), settled] }, {});
+
+    expect(answer).toContain('across 1 subject(s)');
+    expect(answer).not.toContain('story:settled');
+    expect(answer).toContain('1 subject(s) already accepted on this pull request; nothing to record.');
+  });
+
   it('answers in the lines the commit will carry, not a summary of them', () => {
     const answer = changelog.run(REPORT, {});
 

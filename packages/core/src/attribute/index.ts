@@ -28,9 +28,6 @@ export type {
   Subtraction,
 } from './mask.js';
 
-export { acceptedCovers } from './accepted.js';
-export type { AcceptedDifference } from './accepted.js';
-
 export { attributeRegions, rankRegions } from './region.js';
 export type { AttributedRegion, AttributionOptions, RankedRegion } from './region.js';
 

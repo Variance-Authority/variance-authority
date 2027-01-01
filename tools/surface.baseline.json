@@ -566,7 +566,6 @@
         "weaker": "function"
       },
       "./attribute": {
-        "AcceptedDifference": "interface",
         "AttributedRegion": "interface",
         "Attribution": "interface",
         "AttributionOptions": "interface",
@@ -634,7 +633,6 @@
         "UnstableLocation": "interface",
         "UnstableProperty": "interface",
         "ValueChange": "interface",
-        "acceptedCovers": "function",
         "alsoCovering": "function",
         "attributeMovement": "function",
         "attributeRegions": "function",

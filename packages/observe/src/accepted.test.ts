@@ -30,6 +30,18 @@ function drawn(blocks: string): Raster {
   return { documentDigest: blocks, identity: IDENTITY, missingFonts: [], bytes, width: png.width, height: png.height };
 }
 
+/** A 96×32 white picture with these 8 px cells black, by column and row. */
+function cells(...black: readonly (readonly [number, number])[]): Raster {
+  const png = new PNG({ width: 96, height: 32 });
+  png.data.fill(255);
+  for (const [column, row] of black) {
+    for (let y = row * 8; y < row * 8 + 8; y += 1) {
+      for (let x = column * 8; x < column * 8 + 8; x += 1) png.data.set([0, 0, 0, 255], (y * 96 + x) * 4);
+    }
+  }
+  return { documentDigest: JSON.stringify(black), identity: IDENTITY, missingFonts: [], bytes: PNG.sync.write(png).toString('base64'), width: 96, height: 32 };
+}
+
 /** The run a person's accept is read by: this baseline, or none, against this drawing. */
 async function asked(
   pair: AcceptedPair,
@@ -75,6 +87,36 @@ describe('a difference a person accepted earlier', () => {
     expect((await asked(pair, drawn('01'), drawn('11'))).verdict).toBe('ignored');
     // At this grid the two places are one, here and in the report.
     expect((await asked(pair, drawn('01'), drawn('11'), { cell: 64 })).verdict).toBe('changed');
+  });
+
+  it('stays settled for the rest when the baseline takes in a part of it', async () => {
+    expect((await asked({ before: drawn('00'), after: drawn('11') }, drawn('10'), drawn('11'))).verdict).toBe('ignored');
+  });
+
+  it('joins places at the cell size the project compares with', async () => {
+    const accepted = { before: cells(), after: cells([1, 1]) };
+    const now = [cells([3, 1]), cells([1, 1], [3, 1])] as const;
+
+    expect((await asked(accepted, ...now)).verdict).toBe('ignored');
+    expect((await asked(accepted, ...now, { cell: 32 })).verdict).toBe('changed');
+  });
+
+  it('is asked about again when the baseline moves at the far end of a place it covers', async () => {
+    const place = cells([1, 1], [2, 1], [3, 1]);
+
+    expect((await asked({ before: cells(), after: place }, cells([3, 1]), place)).verdict).toBe('changed');
+  });
+
+  it('stays settled when the baseline moves inside a ring it covers, and touches none of it', async () => {
+    const ring = [0, 1, 2, 3].flatMap((y) => [0, 1, 2, 3, 4].filter((x) => y % 3 === 0 || x % 4 === 0).map((x) => [x, y] as const));
+
+    expect((await asked({ before: cells(), after: cells(...ring) }, cells([2, 1]), cells(...ring, [2, 1]))).verdict).toBe('ignored');
+  });
+
+  it('judges every place, past the number a report lists', async () => {
+    const accepted = { before: cells(), after: cells([1, 1], [4, 1]) };
+
+    expect((await asked(accepted, cells(), cells([1, 1], [4, 1], [8, 1]), { limit: 1 })).verdict).toBe('changed');
   });
 
   it('stays settled when what moved beside it is a shape the project ignores', async () => {
