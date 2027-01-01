@@ -14,8 +14,8 @@
 // comments as a person; a GitHub App comments as itself. A rule keyed on any of
 // those silently starts duplicating the day an operator changes the credential,
 // and duplication is the exact failure this file exists to prevent. The cost is
-// real and worth stating: anyone who can comment on the pull request can paste
-// the marker into a comment of their own, and this will then rewrite theirs
+// real and worth stating: anyone who can comment on the pull request can start a
+// comment of their own with the marker, and this will then rewrite theirs
 // instead of posting its own. That trades a spoofable comment body for a
 // guaranteed-correct one, on a surface where the docket's contents are already
 // public and the check's verdict comes from an exit code this cannot touch.
@@ -42,7 +42,7 @@
 //     --adopt-unkeyed <true|false> [--cleared-file <path>] [--pr <number>]
 
 import { appendFileSync, readFileSync } from 'node:fs';
-import { forge, note, refused } from './forge.mjs';
+import { carries, forge, note, refused } from './forge.mjs';
 
 /** The marker every docket carried before markers named the config's `project`. */
 const UNKEYED = '<!-- variance-authority: pr-docket v1 -->';
@@ -134,10 +134,6 @@ async function findOwnComment() {
     if (options.adoptUnkeyed) adoptable ??= comments.find((comment) => carries(comment, UNKEYED));
   }
   return adoptable;
-}
-
-function carries(comment, marker) {
-  return typeof comment?.body === 'string' && comment.body.includes(marker);
 }
 
 async function post(text) {

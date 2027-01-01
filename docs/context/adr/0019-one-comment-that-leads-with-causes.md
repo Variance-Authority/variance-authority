@@ -35,7 +35,8 @@ project's push cannot replace what another's comment links.
 part of it on the edited files.** The project's one comment in the conversation
 alone holds the verdict, the box and the whole list. A review comment says which
 changed components an edited file reaches, with a picture, and is found by a
-marker that names the project and by the file it is on, so a later run edits it. It is off by
+marker that names the project and by the file it is on, so a later run edits it. Three is
+the most a project has on a pull request over all its runs. It is off by
 default, because each one opens a conversation, and a repository that requires
 them resolved would hold the merge on it. It sits on a line only when the file
 has one changed block, because the walk knows no line. In three public projects,

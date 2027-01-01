@@ -4561,7 +4561,9 @@ a poster that can comment on a diff. `comments` holds at most three, one per
 edited file that `run --against` followed to a changed component: a `body`, and
 the `path` from the directory the run was in. Every body starts with `marker`,
 which names the project. A poster edits the comment on that file that starts with
-it, or posts one, and gives any other that starts with it the body in `gone`. The
+it, or posts one, and gives any other that starts with it the body in `gone`. It
+posts no more once the pull request holds `most` of them. A file with no picture to
+show is left out, so `--image-root` is needed. The
 composite action does this with `comment-on-edits: 'true'`.
 
 ## Integration troubleshooting

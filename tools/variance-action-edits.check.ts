@@ -35,11 +35,13 @@ interface Job {
   readonly inputs?: Readonly<Record<string, string>>;
   readonly happened?: string;
   readonly lost?: string;
+  /** Where the images were published; empty when they were not. */
+  readonly root?: string;
   /** The CLI is older than the action, so it has no such flag. */
   readonly older?: boolean;
 }
 
-async function commented({ inputs = { 'comment-on-edits': 'true' }, happened = 'true', lost = '', older = false }: Job = {}) {
+async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-prefix': 'refs/variance/project' }, happened = 'true', lost = '', root = 'https://github.test/raw/abc', older = false }: Job = {}) {
   await writeFile(
     join(at, CONFIG),
     JSON.stringify({
@@ -89,7 +91,7 @@ async function commented({ inputs = { 'comment-on-edits': 'true' }, happened = '
     outputs: {
       run: { happened },
       gone: { lost },
-      images: { root: 'https://github.test/raw/abc' },
+      images: { root },
     },
     cwd: at,
     env,
@@ -115,6 +117,15 @@ describe('the action, asked to comment on the edited files', () => {
     const { status } = await commented(job);
 
     expect(status).toBe(0);
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.review).toEqual([]);
+  });
+
+  it('says why it comments on no file when no image was published', async () => {
+    const { status, printed } = await commented({ inputs: { 'comment-on-edits': 'true' }, root: '' });
+
+    expect(status).toBe(0);
+    expect(printed).toMatch(/::warning::.*image-ref-prefix/);
     expect(pull.comments).toHaveLength(1);
     expect(pull.review).toEqual([]);
   });

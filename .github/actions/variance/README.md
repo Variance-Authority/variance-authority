@@ -487,11 +487,13 @@ component:
 
 ```yaml
       against: origin/${{ github.base_ref || github.ref_name }}
-      image-ref-prefix: refs/variance/project # the pictures
+      image-ref-prefix: refs/variance/project # required: no picture, no comment
       comment-on-edits: 'true'
 ```
 
-At most three files get one, those with the most changed subjects. The comment is
+At most three files get one, those with the most changed subjects. A pull request
+never holds more than three of a project, counting those of earlier runs, so once
+it has three a new file is left to the comment in the conversation. The comment is
 on the changed lines when the file has one changed block, and on the whole file
 when it has more, since the run knows which file an import starts at and not
 which line. It says that the edit reaches the component, not that it caused the
@@ -500,7 +502,7 @@ imports has the comment.
 
 A later run edits its own comments. When it has nothing to say on a file any more,
 the comment there says that the change is no longer seen, or was not among the
-largest, or was not compared. A comment stays on the line it was first put on.
+largest, had no picture, or was not compared. A comment stays on the line it was first put on.
 Each comment opens a review conversation. Where the repository requires conversations
 to be resolved before merging, somebody has to resolve each one, so the input is
 off unless you set it. The comment in the conversation still holds the verdict,

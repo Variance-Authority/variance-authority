@@ -40,7 +40,7 @@ interface Run {
 async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', { event, from = '' }: Run = {}): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'va-post-edits-'));
   made.push(dir);
-  await writeFile(join(dir, 'edits.json'), JSON.stringify({ marker: MARKER, comments, gone: GONE }), 'utf8');
+  await writeFile(join(dir, 'edits.json'), JSON.stringify({ marker: MARKER, comments, gone: GONE, most: 3 }), 'utf8');
   await writeFile(join(dir, 'event.json'), JSON.stringify(event ?? { pull_request: { number: 7, head: { sha: ran } } }), 'utf8');
   spawnSync('git', ['init', '--quiet', dir]);
   await mkdir(join(dir, from), { recursive: true });
@@ -175,6 +175,23 @@ describe('post-edits on a later run', () => {
 
     await post(pull, [edit('a.css', 'x')]);
     expect(pull.review.map(({ body }) => body)).toEqual([edit('a.css', 'x').body]);
+  });
+
+  it('never holds more than three, however the files change from run to run, and says which got none', async () => {
+    const files = ['a.css', 'b.css', 'c.css', 'd.css', 'e.css'];
+    const pull = await pullWith(...files.map((filename) => ({ filename, patch: ONE_BLOCK })));
+    await post(pull, [edit('a.css', 'x'), edit('b.css', 'x')]);
+    const said = await post(pull, [edit('c.css', 'y'), edit('d.css', 'y'), edit('a.css', 'y')]);
+
+    expect(pull.review.map(({ path, body }) => [path, body])).toEqual([
+      ['a.css', edit('a.css', 'y').body],
+      ['b.css', GONE],
+      ['c.css', edit('c.css', 'y').body],
+    ]);
+    expect(said).toContain('d.css');
+
+    await post(pull, [edit('e.css', 'z')]);
+    expect(pull.review).toHaveLength(3);
   });
 
   it('leaves another project, a reply and a person alone', async () => {

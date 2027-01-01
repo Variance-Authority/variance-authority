@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { forge, note, refused, warn } from './forge.mjs';
+import { carries, forge, note, refused, warn } from './forge.mjs';
 
 const { request, pages, currentHead } = forge({
   refused(method, url, status) {
@@ -29,7 +29,7 @@ try {
 }
 
 async function main() {
-  const { marker, comments, gone } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  const { marker, comments, gone, most } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
   const { pull_request: pull } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   if (pull?.head?.sha === undefined) return note('this event names no pull request commit, so no edited file is commented on');
 
@@ -37,12 +37,14 @@ async function main() {
   const trusted = `safe.directory=${process.env.GITHUB_WORKSPACE ?? ''}`;
   const from = execFileSync('git', ['-c', trusted, 'rev-parse', '--show-prefix'], { encoding: 'utf8' }).trim();
   const wanted = new Map(comments.map(({ path, body }) => [posix.join(from, path), body]));
-  // Ours starts with the marker. A person who quotes one has it further in, and a reply is always a person's.
+  // A reply is always a person's, whatever it starts with.
   const own = (await all(`pulls/${pull.number}/comments`)).filter(
-    (comment) => comment.in_reply_to_id === undefined && comment.body.startsWith(marker),
+    (comment) => comment.in_reply_to_id === undefined && carries(comment, marker),
   );
   const kept = new Set(own.map(({ path }) => path));
-  const added = [...wanted].filter(([path]) => !kept.has(path));
+  // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
+  const unplaced = [...wanted].filter(([path]) => !kept.has(path));
+  const added = unplaced.slice(0, Math.max(0, most - own.length));
   const files = added.length === 0 ? [] : await all(`pulls/${pull.number}/files`);
 
   // Read last: the diff above is this run's only if the branch has not moved since.
@@ -55,6 +57,9 @@ async function main() {
     if (body.trim() !== before.replaceAll('\r\n', '\n').trim()) {
       await attempt(path, () => request('PATCH', `pulls/comments/${id}`, { body }));
     }
+  }
+  if (added.length < unplaced.length) {
+    note(`this pull request already has comments on ${own.length} files, so none was added on ${unplaced.slice(added.length).map(([path]) => path).join(', ')}`);
   }
   for (const [path, body] of added) {
     const file = files.find(({ filename }) => filename === path);

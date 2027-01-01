@@ -43,6 +43,14 @@ export function refused(method, url, status) {
   process.exit(0);
 }
 
+/**
+ * Whether a script of the action wrote `comment` under `marker`: every body it
+ * writes starts with its marker. A person who quotes one has it further in.
+ */
+export function carries(comment, marker) {
+  return typeof comment?.body === 'string' && comment.body.startsWith(marker);
+}
+
 const thrown = (message) => {
   throw new Error(message);
 };

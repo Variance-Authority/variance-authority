@@ -73,7 +73,7 @@ describe('the comments for the edited files', () => {
     const largest = changed('story:button--wide', 'Button', { regions: [{ ...region, cause: false }] });
     const report = reportOf([button, largest], walked([TOKENS]));
     const [cause] = docketOf(report).causes;
-    const { comments } = editCommentsOf({ project: 'storybook-case', report });
+    const { comments } = editCommentsOf({ project: 'storybook-case', report, imageRoot: 'https://host.test/raw/abc' });
 
     expect(cause).toMatchObject({ label: 'Button', subjects: [button.subject, largest.subject], namedIn: [button.subject] });
     expect(comments[0]!.body).toContain('`Button` changed in 1 subject:');
@@ -151,9 +151,13 @@ describe('the comments for the edited files', () => {
     expect(comments[0]!.body).not.toContain(commentMarker('storybook-case'));
   });
 
-  it('carries no picture when the images were published nowhere', () => {
-    const { comments } = editCommentsOf({ project: 'p', report: reportOf([button], walked([TOKENS])) });
+  it('leaves out a file with no picture to show, and does not say its change is gone', () => {
+    const unpictured = changed('story:clock--noon', 'Clock', { images: {} });
+    const walk = walked([TOKENS, ['src/Clock.tsx', 'Clock']]);
 
-    expect(comments[0]!.body).not.toContain('<img');
+    expect(editsOf([button, unpictured], walk).comments.map(({ path }) => path)).toEqual(['src/tokens.css']);
+    expect(editsOf([unpictured], walk).gone).toContain('had no picture');
+    // Nothing was published, so no subject has one.
+    expect(editCommentsOf({ project: 'p', report: reportOf([button], walk) }).comments).toEqual([]);
   });
 });

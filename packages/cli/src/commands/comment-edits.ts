@@ -7,7 +7,7 @@ import { cappedItems, code, count } from './comment-text.js';
 import { type CauseEntry, docketOf } from './docket.js';
 import type { CliRunReport } from './run-report.js';
 
-/** Edited files that get a comment of their own. Each one is a conversation in the review. */
+/** Comments a project may have on one pull request's files. Each one is a conversation in the review. */
 const FILES = 3;
 
 /** One review comment: the edited file it belongs on, and what it says there. */
@@ -24,6 +24,8 @@ export interface EditComments {
   readonly comments: readonly EditComment[];
   /** The body for an earlier comment of this project whose file `comments` does not hold. */
   readonly gone: string;
+  /** How many this project may have on the pull request, with those of earlier runs. */
+  readonly most: number;
 }
 
 /** A cause of the docket that a chain leads to. */
@@ -38,25 +40,31 @@ interface Reached extends Pick<CauseEntry, 'label' | 'subjects'> {
  * the largest region, and a chain that starts at a file of the diff. The chain
  * is the shortest one, so the file is the nearest edit. Another edit can reach
  * the component too, which is why the text never calls this one the cause.
+ *
+ * A file with no picture to show is left out: beside the edit is where the
+ * picture is worth a conversation, and the docket says the rest.
  */
 export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report' | 'imageRoot'>): EditComments {
   const { project, report, imageRoot } = options;
   const marker = editsMarker(project);
   const { reach } = report;
   if (reach === undefined || reach.subjects === undefined) {
-    return { marker, comments: [], gone: `${marker}\nA later run did not check which edited files reach what changed.` };
+    return { marker, comments: [], gone: `${marker}\nA later run did not check which edited files reach what changed.`, most: FILES };
   }
 
   const pictures = picturesOf(report, imageRoot);
   const files = [...byFile(report, reach)]
-    .map(([path, causes]) => ({ path, causes, subjects: new Set(causes.flatMap(({ subjects }) => subjects)) }))
+    .flatMap(([path, causes]) => {
+      const subjects = new Set(causes.flatMap(({ subjects: within }) => within));
+      const picture = [...subjects].map(pictures).find((found) => found !== undefined);
+      return picture === undefined ? [] : [{ path, causes, subjects, picture }];
+    })
     .sort((a, b) => b.subjects.size - a.subjects.size);
 
-  const comments = files.slice(0, FILES).map(({ path, causes, subjects }): EditComment => {
-    const picture = [...subjects].map(pictures).find((found) => found !== undefined);
+  const comments = files.slice(0, FILES).map(({ path, causes, picture }): EditComment => {
     const body = [
       `${marker}\nThis edit reaches ${causes.length === 1 ? 'a component' : 'components'} that changed in ${code(project)}.`,
-      ...(picture === undefined ? [] : [picture]),
+      picture,
       cappedItems(
         causes,
         DEFAULT_LIMITS.causes,
@@ -72,7 +80,8 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
     comments,
     gone:
       `${marker}\nNo longer seen here: in a later run, what this edit reaches did not differ, was not among the ` +
-      "largest changes, or was not compared. The pull request's conversation holds the whole list.",
+      "largest changes, had no picture, or was not compared. The pull request's conversation holds the whole list.",
+    most: FILES,
   };
 }
 

@@ -150,9 +150,9 @@ inputs:
       `'true'` also comments on the edited files the changes lead back to, in the
       pull request's diff: the picture, the component, how many subjects changed
       and the imports between. At most three files, those with the most changed
-      subjects, and a later run edits its comments rather than add to them. It
-      needs `comment`, and a run that reads the diff, with `against`; pictures
-      need `image-ref-prefix`. Each comment opens a conversation, so where the
+      subjects. A later run edits its comments, and a pull request never holds more
+      than three. It needs `comment`, a run that reads the diff, with `against`,
+      and `image-ref-prefix`, since a file with no picture to show gets none. Each comment opens a conversation, so where the
       repository requires conversations to be resolved before merging, somebody
       has to resolve it. Off unless set.
     required: false
@@ -822,6 +822,7 @@ runs:
         VARIANCE_HAPPENED: ${{ steps.run.outputs.happened }}
         VARIANCE_JOB: ${{ job.check_run_id }}
         VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
+        VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
       run: |
         set -euo pipefail
 
@@ -829,6 +830,9 @@ runs:
         # action in the job may have left one.
         edits="$RUNNER_TEMP/variance-edits.json"
         rm -f "$edits"
+        if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "$VARIANCE_IMAGE_REF_PREFIX" ]; then
+          echo "::warning::comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
+        fi
 
         # No report is this run's, so the body says that and links the log. `v1`
         # moves ahead of the CLI a lockfile holds, and the check is already red,
