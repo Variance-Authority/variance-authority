@@ -416,7 +416,8 @@ function keyOf(region: RegionRecord): string {
 
 /** An entry's label, from the first subject that can speak for it, and every subject it is true of. */
 function labelled({ labels, namedIn }: CauseAccumulator): Label & Pick<CauseEntry, 'shownBy'> {
-  const speaking = [...labels].filter(([subject]) => namedIn.length === 0 || namedIn.includes(subject));
+  const named = new Set(namedIn);
+  const speaking = [...labels].filter(([subject]) => named.size === 0 || named.has(subject));
   const [, first] = speaking[0]!;
   return { ...first, shownBy: speaking.filter(([, { label }]) => label === first.label).map(([subject]) => subject) };
 }
