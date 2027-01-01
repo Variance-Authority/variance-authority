@@ -822,21 +822,22 @@ runs:
       if: ${{ inputs.comment == 'true' && (inputs.comment-on-edits == 'true' || inputs.comment-on-edits == '') }}
       shell: bash
       env:
-        VARIANCE_ASKED: ${{ inputs.comment-on-edits == 'true' }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
+        VARIANCE_EDITS_ASKED: ${{ inputs.comment-on-edits == 'true' }}
         VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
         VARIANCE_AGAINST: ${{ inputs.against }}
         VARIANCE_REPORTS: ${{ inputs.reports }}
       run: |
-        echo "asked=$VARIANCE_ASKED" >> "$GITHUB_OUTPUT"
+        echo "asked=$VARIANCE_EDITS_ASKED" >> "$GITHUB_OUTPUT"
         on=true
         if [ -z "$VARIANCE_IMAGE_REF_PREFIX" ]; then
           on=false
-          [ "$VARIANCE_ASKED" != true ] || echo "::warning::comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
+          node "$VARIANCE_ACTION/tell-edits.mjs" "comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
         fi
         # A merge of reports follows no edits, whatever `against` says.
         if [ -z "$VARIANCE_AGAINST" ] || [ -n "$VARIANCE_REPORTS" ]; then
-          [ "$VARIANCE_ASKED" = true ] || on=false
-          [ "$VARIANCE_ASKED" != true ] || echo "::warning::comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main, on the job that renders"
+          [ "$VARIANCE_EDITS_ASKED" = true ] || on=false
+          node "$VARIANCE_ACTION/tell-edits.mjs" "comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main, on the job that renders"
         fi
         echo "on=$on" >> "$GITHUB_OUTPUT"
 
