@@ -1,12 +1,13 @@
 import { EXIT_CLEAN, exitFor } from '../exit.js';
-import type { CommentOptions } from './comment.js';
-import type { Docket } from './docket.js';
+import { FOLD_TITLE } from './comment-blocks.js';
+import type { CommentLimits, CommentOptions } from './comment.js';
+import type { CauseEntry, Docket } from './docket.js';
 import { code, count } from './comment-text.js';
 import type { Pictures } from './comment-images.js';
 
 /**
- * The comment's first screen: the heading, the first thing to look at, and where
- * to go after looking.
+ * What the comment shows without expanding anything: the heading, the first few
+ * causes, and where to go after looking.
  *
  * Separate from `comment-blocks.ts` because this is the part read on a phone in
  * eight seconds, and every other block is either under the fold or qualifies it.
@@ -22,10 +23,10 @@ export function docketTitle(project: string): string {
 
 /**
  * What a reviewer reads before deciding whether to open anything: the count, the
- * leading cause, and where to go.
+ * first few causes, each with its picture, and where to go.
  *
- * Kept to lines a phone shows without scrolling, because that is where a
- * pull-request notification is opened. Everything that qualifies the count —
+ * The count and the largest cause come first, because a pull-request notification
+ * is opened on a phone. Everything that qualifies the count —
  * every cause, the collateral, what was skipped, what painted the images — is in
  * the fold under it, and stays there rather than being dropped: a reviewer who
  * wants the whole docket opens one element.
@@ -33,6 +34,7 @@ export function docketTitle(project: string): string {
 export function leadBlocks(
   docket: Docket,
   options: CommentOptions,
+  open: readonly OpenCause[],
   pictures: Pictures,
 ): readonly string[] {
   const needing = docket.reviewable + docket.failed.length;
@@ -66,46 +68,75 @@ export function leadBlocks(
           `${title} — this run cannot claim a clean result`;
 
   const lost = options.lostBaselines;
-  const subject = leadSubject(docket);
-  const picture = subject === undefined ? undefined : pictures(subject);
 
   return [
     heading,
     ...(lost === undefined ? [] : [lost]),
-    ...leadLine(docket, lost !== undefined),
-    ...(picture === undefined ? [] : [picture]),
+    ...(open.length > 0 ? openBlocks(docket, open, pictures) : withoutCauseLine(docket, lost !== undefined)),
     ...footerBlocks(options, docket.promotable > 0),
   ];
 }
 
-/** The subject pictured above the fold, absent when the run named no cause to lead with. */
-export function leadSubject(docket: Docket): string | undefined {
-  const [first] = docket.causes;
-  return first !== undefined && first.namedIn.length > 0 ? first.subjects[0] : undefined;
+/** A cause shown in the open, and the subject that pictures it. */
+export interface OpenCause {
+  readonly entry: CauseEntry;
+  /** Absent when an earlier cause already pictures every subject this one reaches. */
+  readonly subject?: string;
 }
 
 /**
- * The first cause, in the voice the docket gives it, or the first reason nothing
- * could be compared. With `lost`, the line above already says why a `new`
- * subject was not, so that reason is left to the fold.
+ * The first causes, each with a subject no earlier one took, so that no picture
+ * is shown twice.
  *
- * An entry the semantic tier did not name is left out rather than printed here:
- * "the largest region" is a size, and a size on the first line reads as a cause.
+ * An entry the semantic tier did not name stays in the fold: "the largest region"
+ * is a size, and a size on the first screen reads as a cause. The docket ranks
+ * those last, so what opens is always the docket's own beginning.
  */
-function leadLine(docket: Docket, lost: boolean): readonly string[] {
-  const [first] = docket.causes;
-  if (first !== undefined && first.namedIn.length > 0) {
-    const label = first.named ? code(first.label) : first.label;
-    const at = first.files[0] === undefined ? '' : ` at ${code(first.files[0])}`;
-    const more =
-      docket.causes.length > 1 ? `, and ${count(docket.causes.length - 1, 'more cause')}` : '';
-    return [`Cause: **${label}**${at}${more}`];
-  }
+export function openCauses(docket: Docket, limits: CommentLimits): readonly OpenCause[] {
+  const taken = new Set<string>();
+  return docket.causes
+    .slice(0, limits.open)
+    .filter(({ namedIn }) => namedIn.length > 0)
+    .map((entry) => {
+      const subject = entry.subjects.find((candidate) => !taken.has(candidate));
+      if (subject === undefined) return { entry };
+      taken.add(subject);
+      return { entry, subject };
+    });
+}
+
+/**
+ * Each open cause as its line and its picture. The first line counts every other
+ * cause; once several are open, the last counts only those left in the fold.
+ */
+function openBlocks(docket: Docket, open: readonly OpenCause[], pictures: Pictures): readonly string[] {
+  const others = docket.causes.length - 1;
+  const folded = docket.causes.length - open.length;
+
+  return [
+    ...open.flatMap(({ entry, subject }, index) => {
+      const label = entry.named ? code(entry.label) : entry.label;
+      const at = entry.files[0] === undefined ? '' : ` at ${code(entry.files[0])}`;
+      const more = index === 0 && others > 0 ? `, and ${count(others, 'more cause')}` : '';
+      const picture = subject === undefined ? undefined : pictures(subject);
+      return [`Cause: **${label}**${at}${more}`, ...(picture === undefined ? [] : [picture])];
+    }),
+    ...(open.length > 1 && folded > 0
+      ? [`${count(folded, 'more cause')} not shown here, under **${FOLD_TITLE}**.`]
+      : []),
+  ];
+}
+
+/**
+ * The first reason nothing could be compared, when no cause was named. With
+ * `lost`, the line above already says why a `new` subject was not, so that
+ * reason is left to the fold.
+ */
+function withoutCauseLine(docket: Docket, lost: boolean): readonly string[] {
   const group = docket.withoutCause.find(({ verdict }) => !lost || verdict !== 'new');
-  if (group !== undefined) {
-    return [`**${group.verdict}** — ${count(group.subjects.length, 'subject')}: ${group.because}`];
-  }
-  return [];
+  return group === undefined
+    ? []
+    : [`**${group.verdict}** — ${count(group.subjects.length, 'subject')}: ${group.because}`];
 }
 
 /**

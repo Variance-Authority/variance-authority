@@ -130,14 +130,20 @@ button from the two that did not change without a selector.
 [From a pixel to a line](attribution.md) owns how each hop is made.
 
 The pull request hears the largest cause first. `variance comment` writes a
-comment that leads with it and its line, and shows the change image under it.
-Under the fold it lists each cause that has a changed region, with its line: the
-button and the rules too, and not `Plans`, which has none. It counts the
-collateral regions in one line, and any other region that no component owns in
-another. The lead reads:
+comment that opens with the first three causes, each with its line and a change
+image under it, and counts any others. A subject is pictured once, so causes in
+one subject share its image. Under the fold the comment lists each cause that
+has a changed region, with its line: the button and the rules too, and not
+`Plans`, which has none. It counts the collateral regions in one line, and any
+other region that no component owns in another. In this run all three causes are
+in one subject, so its image stands under the first. Their lines read:
 
 ```text
 Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`, and 2 more cause(s)
+
+Cause: **`ChooseButton`** at `examples/visual-review-case/src/plans.js:64`
+
+Cause: **`PlanCard`** at `examples/visual-review-case/src/plans.js:91`
 ```
 
 When the run was given a ref to read the diff from, with `variance run --against`,

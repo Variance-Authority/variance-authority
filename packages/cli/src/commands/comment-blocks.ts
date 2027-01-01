@@ -5,7 +5,6 @@ import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
 import { cappedItems, code, count } from './comment-text.js';
 import type { Pictures } from './comment-images.js';
-import { leadSubject } from './comment-lead.js';
 
 /**
  * The docket rendered: every block of the comment body, and every limit it
@@ -23,6 +22,9 @@ import { leadSubject } from './comment-lead.js';
  * artifact a human actually looks at.
  */
 
+/** What a reviewer clicks to open the rest, and what the open part calls it. */
+export const FOLD_TITLE = 'Causes, coverage and what painted the images';
+
 /**
  * Everything the lead summarised, inside one element a reviewer opens on purpose.
  *
@@ -31,7 +33,7 @@ import { leadSubject } from './comment-lead.js';
  * body while taking it out of the first screen.
  */
 export function foldBlocks(inner: readonly string[]): readonly string[] {
-  return ['<details><summary>Causes, coverage and what painted the images</summary>', ...inner, '</details>'];
+  return [`<details><summary>${FOLD_TITLE}</summary>`, ...inner, '</details>'];
 }
 
 /** Which run this is and what painted it, which the reviewer needs only when a render is in doubt. */
@@ -118,6 +120,7 @@ export function causeBlocks(
   docket: Docket,
   limits: CommentLimits,
   pictures: Pictures,
+  open: number,
   shownAbove: ReadonlySet<string>,
 ): readonly string[] {
   if (docket.causes.length === 0) return [];
@@ -125,13 +128,12 @@ export function causeBlocks(
   const shown = docket.causes.slice(0, limits.causes);
   const hidden = docket.causes.slice(limits.causes);
 
-  // The first entry has its picture above the fold when the lead shows one, and a
-  // subject is pictured once in the whole comment.
-  const lead = leadSubject(docket);
+  // The first `open` entries were shown above the fold, and a subject is pictured
+  // once in the whole comment.
   const pictured = new Set(shownAbove);
   const items = shown.map((entry, index) => {
     const example =
-      index === 0 && lead !== undefined
+      index < open
         ? undefined
         : entry.subjects.find((subject) => !pictured.has(subject));
     if (example !== undefined) pictured.add(example);

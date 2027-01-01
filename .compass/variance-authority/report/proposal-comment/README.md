@@ -93,8 +93,8 @@ itself.
 - `packages/cli/src/commands/comment.ts` — `renderComment`, `DEFAULT_LIMITS`
 - `packages/cli/src/commands/comment-marker.ts` — `commentMarker`, and the two
   bodies that need no report: `clearedComment`, `didNotRunComment`
-- `packages/cli/src/commands/comment-lead.ts` — the first screen: heading, lead
-  cause, and accept only when `promotionOf` would promote a subject
+- `packages/cli/src/commands/comment-lead.ts` — the part read without
+  expanding: heading, the first few causes, and accept only when `promotionOf` would promote a subject
 - `packages/cli/src/commands/comment-concern.ts` — the changed subjects `reach`
   leads to from no changed file
 - `packages/cli/src/commands/comment-edits.ts` — the comments for the edited

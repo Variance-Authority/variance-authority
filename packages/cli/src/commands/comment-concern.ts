@@ -11,7 +11,7 @@ export interface Concern {
   readonly unreached: readonly string[];
   /** The ref the walk read the edited files against. The caller chose it. */
   readonly against?: string;
-  /** The few of them pictured here. The lead's picture is already above. */
+  /** The few of them pictured here. An open cause's picture is already above. */
   readonly pictured: readonly string[];
   /** The sentence for changes nothing could be said about, when the walk refused. */
   readonly unchecked?: string;
@@ -38,7 +38,7 @@ export function concernOf(
   docket: Docket,
   limits: CommentLimits,
   pictures: Pictures,
-  lead: string | undefined,
+  shownAbove: ReadonlySet<string>,
 ): Concern {
   const { reach } = report;
   if (reach === undefined) return { unreached: [], pictured: [] };
@@ -60,7 +60,7 @@ export function concernOf(
   const unreached = unreachedOf(report, docket, reach);
   const pictured = unreached
     .slice(0, limits.causes)
-    .filter((subject) => subject !== lead && pictures(subject) !== undefined)
+    .filter((subject) => !shownAbove.has(subject) && pictures(subject) !== undefined)
     .slice(0, limits.subjects);
   return { unreached, pictured, against: reach.against };
 }

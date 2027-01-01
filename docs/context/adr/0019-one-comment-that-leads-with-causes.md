@@ -49,6 +49,17 @@ So it says an edit *reaches* a component, never that it caused the change.
 reaching 300 subjects is one review item with a count, never 300 lines. Each
 entry names the component, the file, and how much it displaced.
 
+**Amended 2027-01-01: the first three named causes are open, each with one
+picture.** Asked by the owner, 2027-01-01: several image diffs are visible
+without expanding anything when a change has several causes, and never dozens.
+One open cause left the pictures of the others behind a click. Each open cause
+may cost a picture of height, and the report link stands under the last of them, so the
+number is small; three is also how many pictures the block of changes with no
+import path shows, which bounds the open part at six. The rest are counted there
+and listed in the fold. A subject is pictured once, where it is first met, and a
+cause whose subjects are all pictured above is named without a picture. An entry
+the run named no cause for never opens.
+
 **The action renders nothing itself.** The body comes from `variance comment` —
 the same binary the exit code comes from — so the docket on a pull request and
 the output of `report` cannot describe one run differently. The alternative was

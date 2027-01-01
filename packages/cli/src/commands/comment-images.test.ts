@@ -78,12 +78,12 @@ describe('pictures in the comment, when the operator published the images', () =
     expect(cropped.length).toBeLessThan(whole.length);
   });
 
-  it('gives each further cause its picture in the fold, and does not repeat the first', () => {
+  it('gives the second cause its picture in the open, and the fold repeats neither', () => {
     const body = renderComment({ project: PROJECT, report: REPORT, imageRoot: ROOT });
-    const fold = body.slice(body.indexOf('<details>'));
+    const [open, fold] = body.split('<details>');
 
-    expect(fold).toContain('alt="story:&quot;quoted&quot;: before beside after, the change marked"');
-    expect(fold).not.toContain('story%253Atoggle');
+    expect(open).toContain('alt="story:&quot;quoted&quot;: before beside after, the change marked"');
+    expect(fold).not.toContain('<img ');
   });
 
   it.each([
