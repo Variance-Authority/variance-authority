@@ -1,5 +1,5 @@
 import { said } from '../here.js';
-import { writeArtifactToDisk } from '../write-artifact.js';
+import { writeArtifactToDisk } from './resources.js';
 import {
   changelogOf,
   isRecorded,

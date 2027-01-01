@@ -1,5 +1,6 @@
 import { said } from '../here.js';
-import { join } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { HistoryStore } from '@variance-authority/history';
 import type { PngDecoder } from '@variance-authority/png';
 import type { Change } from '@variance-authority/sense/change';
@@ -411,6 +412,15 @@ export async function storeFor(config: Config): Promise<RasterStore> {
       });
     }
   }
+}
+
+/**
+ * The default artifact writer: bytes or text to a path, parents created. Written
+ * in place, unlike `settle`, whose rename cannot replace a `/dev/stdout`.
+ */
+export async function writeArtifactToDisk(path: string, bytes: Uint8Array | string): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, bytes);
 }
 
 export function messageOf(error: unknown): string {

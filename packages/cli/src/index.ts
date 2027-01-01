@@ -68,8 +68,7 @@ export { planList, planStorybook } from './commands/plan.js';
 export { readCliRunReport, writeCliRunReport } from './commands/run-report.js';
 export { recordOf } from './commands/record.js';
 export { settle } from '@variance-authority/raster';
-export { storeFor } from './commands/resources.js';
-export { writeArtifactToDisk } from './write-artifact.js';
+export { storeFor, writeArtifactToDisk } from './commands/resources.js';
 export type { CliRunReport } from './commands/run-report.js';
 export type {
   Collected,
