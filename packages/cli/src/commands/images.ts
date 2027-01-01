@@ -119,15 +119,6 @@ export async function images(
     Buffer.from(`${JSON.stringify({ ...raster, bytes: undefined }, null, 2)}\n`, 'utf8'),
   );
 
-  const record = relative(reportDir, `${base}.after.json`);
-
-  // No picture, so the sidecar is the candidate. `accept` promotes it as one:
-  // refusing here on the ground that there is no PNG would leave a subject the
-  // run *did* observe — it reached a document verdict without a camera — with no
-  // way ever to become a baseline, and a tier where nothing can be accepted is
-  // not a tier.
-  if (!pictured(raster)) return { images: { record } };
-
   // `changed` and `ignored` are the two verdicts a person looks at, so they are
   // the two that get a pair.
   //
@@ -143,19 +134,34 @@ export async function images(
   // What it costs: an ignored subject now pays a baseline read, a diff render and
   // two more uploads, the same as a changed one. That is the price of the
   // evidence, and a suite where it is a large price is a suite ignoring a lot.
-  if (key === null || (observation.verdict !== 'changed' && observation.verdict !== 'ignored')) {
-    return { images: { record, after: relative(reportDir, `${base}.after.png`) } };
-  }
-
-  // The baseline's *bytes*, looked up here rather than handed in, and this is
+  //
+  // The baseline's *bytes* are looked up here rather than handed in, and this is
   // the only place in a run that wants them. Once the settlement query stopped
   // reading images there was no full lookup left to reuse, and reinstating one
   // for every subject in order to serve the few that write a diff would have
-  // given back exactly what `describe` was adopted to save.
-  //
-  // After the verdict check on purpose: `unchanged` and `new`
+  // given back exactly what `describe` was adopted to save. `unchanged` and `new`
   // never write a `before.png`, so for them this read would be pure waste.
-  const stored = (await deps.store.find(key, renderer.identityFor(document)))?.raster;
+  const reviewed = observation.verdict === 'changed' || observation.verdict === 'ignored';
+  const stored =
+    key === null || !reviewed ? undefined : (await deps.store.find(key, renderer.identityFor(document)))?.raster;
+
+  // An accept on a pull request is a decision over this baseline, so the run
+  // leaves it whole: by then the store can hold another. Bytes included, since
+  // one file cannot be half of two baselines.
+  const keeps = deps.accepted !== undefined && stored !== undefined;
+  if (keeps) await deps.writeArtifact(`${base}.before.json`, Buffer.from(JSON.stringify(stored), 'utf8'));
+  const records = {
+    record: relative(reportDir, `${base}.after.json`),
+    ...(keeps ? { baseline: relative(reportDir, `${base}.before.json`) } : {}),
+  };
+
+  // No picture, so the sidecar is the candidate. `accept` promotes it as one:
+  // refusing here on the ground that there is no PNG would leave a subject the
+  // run *did* observe — it reached a document verdict without a camera — with no
+  // way ever to become a baseline, and a tier where nothing can be accepted is
+  // not a tier.
+  if (!pictured(raster)) return { images: records };
+
   // A baseline that occupies no pixels is not a `before` anybody can look at, and
   // subtracting it is not defined. The candidate alone is the evidence, and the
   // observation's sentence already says the subject gained its pixels.
@@ -164,7 +170,7 @@ export async function images(
     // No `before` means nothing to subtract from, so a diff image would be the
     // candidate itself painted red. Omitted rather than written, and its absence
     // is visible in the record, which lists exactly the images that exist.
-    return { images: { record, after: relative(reportDir, `${base}.after.png`) } };
+    return { images: { ...records, after: relative(reportDir, `${base}.after.png`) } };
   }
 
   // Named for the format the store kept it in: a baseline accepted since kept
@@ -195,7 +201,7 @@ export async function images(
 
   return {
     images: {
-      record,
+      ...records,
       before: relative(reportDir, beforePath),
       after: relative(reportDir, `${base}.after.png`),
       diff: relative(reportDir, `${base}.diff.png`),

@@ -95,7 +95,12 @@ export async function observePair(
 
 /** What a comparison with a stored baseline takes beside what every observation does. */
 export interface AgainstBaselineOptions extends ObserveOptions {
-  /** What a person already accepted for the subject. Asked only about a difference an accept can answer. */
+  /**
+   * What a person already accepted for the subject. Asked only about a difference
+   * an accept can answer. The `variance run` command supplies it; the Playwright
+   * and Vitest fixtures compare through `observeCaptureAgainstBaseline`, which
+   * takes none yet, so a difference accepted there is asked about again.
+   */
   readonly accepted?: FindAccepted;
 }
 

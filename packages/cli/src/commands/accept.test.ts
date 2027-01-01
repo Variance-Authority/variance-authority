@@ -148,6 +148,43 @@ describe('accept', () => {
     expect(result).toMatchObject({ accepted: [], restamped: 0, alreadyBaseline: 1 });
   });
 
+  describe('on a pull request that keeps what it accepted', () => {
+    const compared = { ...CANDIDATE, documentDigest: 'sha256-compared' as typeof CANDIDATE.documentDigest };
+    const acceptOver = async (entry: Parameters<typeof observation>[0]) => {
+      const kept: unknown[] = [];
+      const { store } = recordingStore();
+      const result = await accept({
+        report: reportOf([observation(entry)]),
+        reportDir: '/repo/out',
+        // What the store holds by now is not what the run compared with.
+        store: { ...store, find: async () => ({ raster: CANDIDATE, comparable: true, storedUnder: CANDIDATE.identity }) },
+        pairs: { find: async () => undefined, keep: async (...pair) => void kept.push(pair) },
+        subjects: ['fixture:a'],
+        all: false,
+        read: async (path) => (path === '/repo/out/images/a.before.json' ? compared : CANDIDATE),
+      });
+      return { kept, result };
+    };
+
+    it('keeps the baseline the run compared with, whatever the store holds by now', async () => {
+      const { kept } = await acceptOver({ images: { after: 'images/a.after.png', baseline: 'images/a.before.json' } });
+      expect(kept).toEqual([[{ subject: 'fixture:a' }, compared, KEPT]]);
+    });
+
+    it('keeps no baseline for a new subject, even when the store has one by now', async () => {
+      const { kept } = await acceptOver({ verdict: 'new', images: { after: 'images/a.after.png' } });
+      expect(kept).toEqual([[{ subject: 'fixture:a' }, undefined, KEPT]]);
+    });
+
+    it('refuses a changed subject whose run did not keep the baseline', async () => {
+      const { kept, result } = await acceptOver({ images: { after: 'images/a.after.png' } });
+      expect(kept).toEqual([]);
+      expect(result.refused).toEqual([
+        { subject: 'fixture:a', because: expect.stringContaining('did not keep the baseline it compared with') },
+      ]);
+    });
+  });
+
   it('re-stamps an unchanged subject whose baseline kept no snapshot, so its nodes are recorded', async () => {
     const { store, puts } = recordingStore();
 

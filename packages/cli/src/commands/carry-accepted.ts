@@ -20,6 +20,7 @@ import type { Config } from '../config.js';
 import { pullOf, type HostRun } from '../host-run.js';
 import { projectSegment } from '../project-segment.js';
 import { settle } from '../settle.js';
+import type { CliObservationRecord } from './run-report.js';
 
 /** Where this run's pull request keeps what it accepted, or `undefined` when it keeps nothing apart. */
 export function acceptedLayer(config: Config, run: HostRun): string | undefined {
@@ -51,6 +52,18 @@ export function acceptedPairs(config: Config, run: HostRun): AcceptedPairs | und
     keep: async (key, before, after) =>
       settle(fileOf(layer, key, after.identity), Buffer.from(JSON.stringify({ before: before ?? null, after }))),
   };
+}
+
+/** What an accept is made over: the baseline its run compared with, as the run left it. The store can hold another by now. */
+export async function comparedBaseline(
+  { verdict, images }: CliObservationRecord,
+  read: (image: string) => Promise<Raster>,
+): Promise<Raster | undefined> {
+  if (verdict === 'new') return undefined;
+  if (images?.baseline === undefined) {
+    throw new Error('this run did not keep the baseline it compared with, so there is no difference to accept: run it again');
+  }
+  return await read(images.baseline);
 }
 
 /** One decision, one file: what it was made over can never be another decision's. A renderer that moved asks again. */

@@ -6,7 +6,7 @@ import type { RasterStore } from '@variance-authority/raster';
 import { promotionOf, replacesBaseline, selectByShape, whyNotWhole } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { type CliObservationRecord, type CliRunReport, readCliRunReport } from './run-report.js';
-import type { AcceptedPairs } from './carry-accepted.js';
+import { comparedBaseline, type AcceptedPairs } from './carry-accepted.js';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /**
@@ -293,8 +293,8 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       ...(address === undefined ? {} : { address }),
     };
     const kept = await keptRaster(raster);
-    const { pairs, store } = options;
-    if (pairs === undefined) await store.put(key, kept);
+    const { pairs } = options;
+    if (pairs === undefined) await options.store.put(key, kept);
     if (observation.verdict === 'unchanged') {
       // A record brought up to date is the base's to write, and nobody decided anything here.
       if (pairs === undefined) restamped += 1;
@@ -302,7 +302,12 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       continue;
     }
     if (pairs !== undefined) {
-      await pairs.keep(key, (await store.find(key, kept.identity))?.raster, kept);
+      try {
+        await pairs.keep(key, await comparedBaseline(observation, (image) => options.read(resolve(options.reportDir, image))), kept);
+      } catch (error) {
+        refused.push({ subject: observation.subject, because: messageOf(error) });
+        continue;
+      }
     }
     accepted.push({ subject: observation.subject, verdict: observation.verdict, from: after });
   }

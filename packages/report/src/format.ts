@@ -485,5 +485,7 @@ export interface ObservationRecord {
      * Never an image; a reader painting the record must use `after`.
      */
     readonly record?: string;
+    /** The whole baseline this run compared with, for an accept on a pull request to keep. Never an image. */
+    readonly baseline?: string;
   };
 }

@@ -332,8 +332,8 @@ was not observed fails that second comparison even right after an accept. The
 check is then red and names it, and the accept is saved all the same, so one such
 subject costs no other subject its accept.
 
-An accept turns this pull request's check green and changes no baseline. Only a
-push to `main` does that. The entry holds two pictures of each subject you
+An accept turns this pull request's check green and changes no baseline. What
+`main` compares with changes when `main` itself is drawn and saved. The entry holds two pictures of each subject you
 accepted: the baseline it was compared with, and the one you accepted. A later
 run compares every subject with the newest baseline saved on `main`, and where
 one differs, it asks whether you already accepted that difference:
@@ -342,7 +342,8 @@ one differs, it asks whether you already accepted that difference:
 | --- | --- |
 | Nothing moved | Stays green. |
 | Another pull request changed the same picture on `main` somewhere else, and your branch has taken `main` in | Stays green. |
-| `main` changed the picture inside the part you accepted, or right at its edge | Asks again. |
+| `main` changed the picture inside the part you accepted | Asks again. |
+| `main` changed it right at the edge of that part | Asks again until your branch has taken `main` in. |
 | Your branch draws something you did not accept | Asks again. |
 | The picture's size changed on `main` or on your branch | Asks again, because a place in one picture is no longer known to be the same place in the other. |
 | `main` stored its first picture of the subject, and it differs from yours | Asks again. |

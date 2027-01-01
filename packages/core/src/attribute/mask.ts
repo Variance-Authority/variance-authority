@@ -110,8 +110,12 @@ export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {})
   return separateRegions(mask, options).found;
 }
 
-/** {@link isolateRegions}, for a caller that goes on to take regions out or to look at another mask by them. */
-export function separateRegions(mask: ChangeMask, options: IsolationOptions = {}): SeparatedRegions {
+/**
+ * {@link isolateRegions}, for a caller that goes on to take regions out or to look at another mask by them.
+ * `also` is a second mask of the same size: a region is then a place where either of the two changed.
+ */
+export function separateRegions(one: ChangeMask, options: IsolationOptions = {}, also?: ChangeMask): SeparatedRegions {
+  const mask = also === undefined ? one : either(one, also);
   const cell = Math.max(1, Math.floor(options.cell ?? DEFAULT_CELL));
   const limit = options.limit ?? DEFAULT_LIMIT;
 
@@ -205,6 +209,13 @@ export function separateRegions(mask: ChangeMask, options: IsolationOptions = {}
   };
 }
 
+/** Two masks of one size as one: changed where either is, each pixel counted once. */
+function either(one: ChangeMask, two: ChangeMask): ChangeMask {
+  const data = one.data.map((grade, at) => Math.max(grade, two.data[at]!));
+  return { width: one.width, height: one.height, data, changed: data.reduce((sum, grade) => sum + (grade === 0 ? 0 : 1), 0) };
+}
+
+/** What is left of a comparison once the places a project ignores are out, and what each of them took. */
 export interface Subtraction {
   /** The mask with the excluded boxes cleared. Never the same object. */
   readonly mask: ChangeMask;

@@ -168,11 +168,9 @@ interface AcceptedDifference {
  * about before this.
  */
 function covers({ shown, accepted, moved }: AcceptedDifference, cell: number | undefined): boolean {
-  const { width, height } = shown;
-  const data = shown.data.map((grade, at) => grade || accepted.data[at]!);
-  const either = { width, height, data, changed: shown.changed + accepted.changed };
   // Every region: one past the limit would pass unjudged.
-  const { found, cellsOf } = separateRegions(either, { limit: Infinity, ...(cell === undefined ? {} : { cell }) });
+  const options = { limit: Infinity, ...(cell === undefined ? {} : { cell }) };
+  const { found, cellsOf } = separateRegions(shown, options, accepted);
   return found.regions.every((region) => {
     const showing = [...cellsOf(region, shown)];
     if (showing.length === 0) return true;

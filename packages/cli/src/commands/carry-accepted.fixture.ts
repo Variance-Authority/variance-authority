@@ -92,7 +92,7 @@ export function jobsIn(home: string) {
         includeChanged: true,
         read: async (path) => ({
           ...(JSON.parse(file(path.replace(/\.png$/, '.json')).toString('utf8')) as Raster),
-          bytes: file(path).toString('base64'),
+          ...(path.endsWith('.png') ? { bytes: file(path).toString('base64') } : {}),
         }),
       });
       for (const { key, paths } of plan('save')) {
