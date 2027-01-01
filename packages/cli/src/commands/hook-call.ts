@@ -9,6 +9,7 @@
  */
 
 import { isAbsolute, join, resolve } from 'node:path';
+import { EXTENDED, namesIn, PATH, pathOf, type Searched, searchedBy } from './hook-search.js';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -41,6 +42,8 @@ export interface Call {
   /** How many characters of output the agent is given when nothing replaces them. */
   readonly before: number;
   readonly read?: FileRead;
+  /** The names the call searched for, when it searched for any. */
+  readonly searched?: readonly Searched[];
   /** What the host takes to show `text` in place of the output. */
   readonly replacedBy: (text: string) => string;
 }
@@ -85,26 +88,34 @@ export function callOf(payload: unknown, home: string): Call | undefined {
         all: file['startLine'] === 1 && Number(file['numLines']) >= Number(file['totalLines']) - 1,
         unchanged,
       },
-      replacedBy: (text) => shown({ ...response, file: { ...file, content: text, numLines: text.split('\n').length } }),
+      replacedBy: (text) => shown({ updatedToolOutput: { ...response, file: { ...file, content: text, numLines: text.split('\n').length } } }),
     };
   }
   const stdout = textOf(response['stdout']);
-  const command = textOf(input['command']) ?? '';
-  const paths = wholeFileOf(command, cwd, home);
+  const { command, dirs } = standing(textOf(input['command']) ?? '', cwd, home);
+  const searched = tool === 'Grep' ? grepped(input, cwd) : searchedBy(command, dirs);
+  const paths = wholeFileOf(command, dirs);
   const printed = (kept: string): Printed => ({
-    kept: /\b(?:cat\s+-n|nl\s+-ba)\s/.test(command) ? kept.replace(/^[ \t]*\d+\t/gm, '') : kept,
+    kept: /^(?:cat\s+-n|nl\s+-ba)\s/.test(command) ? kept.replace(/^[ \t]*\d+\t/gm, '') : kept,
     cut: response['persistedOutputPath'] !== undefined,
   });
   return {
     ...call,
-    before: stdout?.length ?? 0,
+    before: (stdout ?? textOf(response['content']))?.length ?? 0,
+    ...(searched.length === 0 ? {} : { searched }),
     ...(stdout === undefined || paths === undefined ? {} : { read: { paths, whole: true, all: true, unchanged: false, printed: printed(stdout) } }),
     replacedBy: (text) => {
       // The host keeps a long output in a file and names it: the text that replaces it is not in that file.
       const { persistedOutputPath: _path, persistedOutputSize: _size, ...rest } = response;
-      return shown({ ...rest, stdout: text });
+      return shown({ updatedToolOutput: { ...rest, stdout: text } });
     },
   };
+}
+
+/** What the host's own search tool was asked for. */
+function grepped(input: Fields, cwd: string): readonly Searched[] {
+  const places = [resolve(cwd, textOf(input['path']) ?? '.')];
+  return namesIn(textOf(input['pattern']) ?? '', EXTENDED).map((name) => ({ name, places }));
 }
 
 /** Whether `text`, a file's, is what a shell printed: all of it, or its beginning when the host kept no more. */
@@ -118,22 +129,36 @@ function comparable(text: string): string {
   return text.replace(/\r\n/g, '\n').trim();
 }
 
-function shown(output: Fields): string {
-  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: output } });
+/** What the host takes to show `text` beside the output, which stays as it was. */
+export function besides(text: string): string {
+  return shown({ additionalContext: text });
+}
+
+function shown(answer: Fields): string {
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', ...answer } });
 }
 
 /**
- * Where the one file a shell command prints whole may be, or nothing when it
- * does anything else. The host reports the directory as the command left it, or
- * as it was when the host puts it back, so a relative `cd` is read both ways.
+ * A command without the one `cd` it may open with, and where the rest may have
+ * run. The host reports the directory as the command left it, or as it was when
+ * the host puts it back, so a relative `cd` is read both ways.
  */
-function wholeFileOf(command: string, cwd: string, home: string): FileRead['paths'] | undefined {
+function standing(command: string, cwd: string, home: string): { readonly command: string; readonly dirs: readonly [string, ...string[]] } {
   const moved = /^\s*cd\s+(~(?=[\s/])|(?=[^~-]))([^\s;&|<>$`'"\\*?~]*)\s*&&\s*/.exec(command);
-  const found = /^(?:cat(?:\s+-n)?|nl\s+-ba)\s+(?:"([^"$`\\]+)"|'([^']+)'|([^\s;&|<>$`'"\\*?(){}~-][^\s;&|<>$`'"\\*?(){}]*))\s*$/.exec(command.slice(moved?.[0].length ?? 0).trimStart());
-  const path = found?.[1] ?? found?.[2] ?? found?.[3];
-  if (path === undefined) return undefined;
-  if (moved === null) return [resolve(cwd, path)];
+  const rest = command.slice(moved?.[0].length ?? 0).trimStart();
+  if (moved === null) return { command: rest, dirs: [cwd] };
   const to = moved[1] === '~' ? join(home, moved[2] as string) : (moved[2] as string);
-  const [stayed, left] = [resolve(cwd, path), resolve(cwd, to, path)];
-  return isAbsolute(to) || stayed === left ? [left] : [stayed, left];
+  return { command: rest, dirs: isAbsolute(to) ? [to] : [cwd, resolve(cwd, to)] };
+}
+
+/** A command that prints one whole file and does nothing else. */
+const WHOLE = new RegExp(`^(?:cat(?:\\s+-n)?|nl\\s+-ba)\\s+(?:${PATH})\\s*$`);
+
+/** Where the one file a shell command prints whole may be, or nothing when it does anything else. */
+function wholeFileOf(command: string, [dir, moved = dir]: readonly [string, ...string[]]): FileRead['paths'] | undefined {
+  const found = WHOLE.exec(command);
+  if (found === null) return undefined;
+  const path = pathOf(found);
+  const [stayed, left] = [resolve(dir, path), resolve(moved, path)];
+  return stayed === left ? [left] : [stayed, left];
 }

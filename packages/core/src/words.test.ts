@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import words from './words.cjs';
 
-const { lineWordsOf, wordsOf } = words;
+const { isIdentifier, lineWordsOf, wordsOf } = words;
 
 /**
  * A question handed to `intersection` is one argument on the command line and
@@ -50,5 +50,9 @@ describe('a question typed as one argument is split as a shell splits it', () =>
   it('keeps an operator in a word of one command, and ends a word at it in a shell line', () => {
     expect(wordsOf(`a;b|'c;d'`)).toEqual(['a;b|c;d']);
     expect(lineWordsOf(`a;b|'c;d'`)).toEqual(['a', 'b', 'c;d']);
+  });
+
+  it.each([['one', true], ['$one', true], ['größe', true], ['1one', false], ['a.b', false], ['', false]])('says whether %s is an identifier: %s', (word, is) => {
+    expect(isIdentifier(word)).toBe(is);
   });
 });

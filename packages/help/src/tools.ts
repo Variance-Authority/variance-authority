@@ -177,6 +177,7 @@ export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';
 export { regionPlace } from './tools/test-composition-format.js';
 export { answerSearch, searchQuestionOf } from './tools/search.js';
+export { usesListed } from './tools/uses.js';
 export { searchIndexOf } from './snapshot.js';
 export type {
   ExportedMatch,

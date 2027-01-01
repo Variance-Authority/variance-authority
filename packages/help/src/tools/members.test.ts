@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { Use } from '@variance-authority/package/help';
-import { type Members, membersStop } from './members.js';
+import { memberName, type Members, membersStop } from './members.js';
 
 const declared = (at: string, by = 'Props'): Use => ({ at, line: 3, by, kind: 'property', type: false });
 const named = (...sites: readonly Use[]): Members => ({
   member: 'size',
   declared: sites,
   used: sites.map((site) => ({ declared: site, uses: [] })),
+});
+
+describe('a name asked for', () => {
+  it.each([
+    ['Tree.chainsTo', { member: 'chainsTo', on: 'Tree' }],
+    ['a.b.größe', { member: 'größe', on: 'a.b' }],
+    ['chainsTo', { member: 'chainsTo' }],
+    ['src/tax.ts', { member: 'src/tax.ts' }],
+    ['@acme/kit', { member: '@acme/kit' }],
+  ])('takes a dotted name apart only when every part is an identifier: %s', (name, parts) => {
+    expect(memberName(name)).toEqual(parts);
+  });
 });
 
 describe('a member answer says which languages its members were not read from', () => {

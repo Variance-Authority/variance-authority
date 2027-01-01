@@ -1,5 +1,6 @@
 import type { FileSet, Tool, ToolInvocation } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
+import type { Headline } from '@variance-authority/sense/names';
 import { fileSetOf, foundAnswer, saidLimit, usesRestsOn } from './native-answer.js';
 
 /**
@@ -123,16 +124,19 @@ export const uses: Tool<Help> = {
     return foundAnswer('uses', help, invocation, input, saidLimit(input, invocation)).text;
   },
 
-  files: usesFiles,
+  files: usesListed,
 };
 
 /**
  * Every file importing the name, at each line that does, or every file
- * declaring it as a member, read as `run` reads them; an index that did not
- * read leaves the imports within the package unread.
+ * declaring it as a member, read as `run` reads them, with the line that counts
+ * the places importing it and whether any does: absent when no file exports or
+ * imports the name. An index that did not read leaves the imports within the
+ * package unread.
  */
-function usesFiles(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): FileSet {
-  return fileSetOf(foundAnswer('uses', help, invocation, input, saidLimit(input, invocation)));
+export function usesListed(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): FileSet & { readonly headline?: Headline } {
+  const answer = foundAnswer('uses', help, invocation, input, saidLimit(input, invocation));
+  return { ...fileSetOf(answer), ...(answer.headline == null ? {} : { headline: answer.headline }) };
 }
 
 /**

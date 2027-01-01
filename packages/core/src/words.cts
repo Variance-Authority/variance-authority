@@ -54,4 +54,9 @@ function lineWordsOf(line: string): readonly string[] {
   return split(line, /[\s`;&|()<>]/);
 }
 
-export = { lineWordsOf, wordsOf };
+/** Whether `word` is one JavaScript identifier, in any script. */
+function isIdentifier(word: string): boolean {
+  return /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u.test(word);
+}
+
+export = { isIdentifier, lineWordsOf, wordsOf };

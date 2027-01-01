@@ -1274,7 +1274,8 @@
         "testCompositionTool": "const",
         "unfound": "function",
         "unmergedOf": "function",
-        "uses": "const"
+        "uses": "const",
+        "usesListed": "function"
       }
     }
   },
@@ -3833,6 +3834,7 @@
         "EncodedStore": "interface",
         "ExportedDeclaration": "interface",
         "Grepped": "interface",
+        "Headline": "interface",
         "HelpEncoded": "interface",
         "HelpEntry": "interface",
         "HelpPublish": "interface",

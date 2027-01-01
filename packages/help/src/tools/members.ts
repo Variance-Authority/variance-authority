@@ -25,6 +25,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+import { isIdentifier } from '@variance-authority/core/words';
 import type { Use } from '@variance-authority/package/help';
 import {
   LANGUAGES,
@@ -60,10 +61,6 @@ export interface Members {
 /** Whether a container is told by what it is, having no name to write. */
 export const isUnnamedContainer = (by: string): boolean => /^a (?:type literal|class)$/u.test(by);
 
-/** Identifiers joined by dots: the only names that write a container's member. */
-const MEMBER_PATH = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*(?:\.[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*)+$/u;
-
-
 /**
  * The member a name asks for and the container it is on: `Tree.chainsTo` is
  * `chainsTo` on `Tree`, read off the last dot as written, never resolved. A
@@ -71,7 +68,7 @@ const MEMBER_PATH = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*(?:\.[\p{ID
  * itself.
  */
 export function memberName(name: string): { readonly member: string; readonly on?: string } {
-  if (!MEMBER_PATH.test(name)) return { member: name };
+  if (!name.includes('.') || !name.split('.').every(isIdentifier)) return { member: name };
   const dot = name.lastIndexOf('.');
   return { member: name.slice(dot + 1), on: name.slice(0, dot) };
 }

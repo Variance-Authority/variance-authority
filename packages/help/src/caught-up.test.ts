@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { Help } from '@variance-authority/package/help';
@@ -65,6 +65,15 @@ describe('outlived', () => {
     const help = await readWorkspace(root);
     expect(await outlived('docs_symbol', help, { name: 'taxOf' }, { root }, after(help))).toBe(false);
     edit(root);
+    expect(await outlived('docs_symbol', help, { name: 'taxOf' }, { root }, after(help))).toBe(true);
+  });
+
+  it('says so when a file written long before the generation was moved into the place of one the answer rests on', async () => {
+    const root = await fixture.published();
+    const help = await readWorkspace(root);
+    writeFileSync(join(root, 'draft'), '// taxOf is gone\n');
+    utimesSync(join(root, 'draft'), 1, 1);
+    renameSync(join(root, 'draft'), join(root, 'packages/kit/src/tax.ts'));
     expect(await outlived('docs_symbol', help, { name: 'taxOf' }, { root }, after(help))).toBe(true);
   });
 

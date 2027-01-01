@@ -273,7 +273,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `doctor` | prints what this machine can observe, before a run, not after one, and whether each declared suite has recorded; `--baselines` asks only what the baseline store holds, with no browser opened, and exits 2 on a checkout of git-LFS pointers git-lfs cannot fetch here |
 | `init` | writes a `variance.config.json` that explains its settings ([above](#2-add-varianceconfigjson)) |
 | `prune` | removes the cache entries whose checkout, worktree, process or commit is gone, now |
-| `hook` | gives an agent the skeleton of a large source file in place of its text, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
+| `hook` | gives an agent the skeleton of a large source file in place of its text, and a note beside a search for a declared name, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
 | `culprit` | says why a run on a branch went red: a flake, the order of the tests, the environment, or the one commit that broke them |
 | `trial` | runs your test command with every test and keeps what test selection would have skipped, then reports what it would have missed ([below](#trial-what-selection-would-have-skipped)) |
@@ -3081,9 +3081,15 @@ than 10,000 bytes, the agent receives a skeleton instead: each declaration with
 its line range and signature, the functions and long blocks inside it, and what
 it uses. The agent reads the range it needs, or repeats the call for the text.
 
+When the call is one plain `rg`, `grep` or `git grep`, or the host's `Grep`
+tool, and searched for a name, the lines it printed stay, and the agent also
+receives where the name is declared, how many places import
+it, and the `variance ask` commands that say more. That needs the index
+`variance index` publishes, and a file changed since gets no note.
+
 It is off until you add it to your agent's settings, and no command adds it for
 you. It writes one line per call it can read to a log on this machine, so you can
-see whether the skeletons were enough. [The hook
+see whether the skeletons were enough and which names were noted. [The hook
 reference](../packages/cli/skills/variance-authority/references/hook.md) holds the settings
 and the log's fields.
 

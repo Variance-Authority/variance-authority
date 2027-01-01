@@ -30,8 +30,8 @@ const PRINTED: ReadonlyMap<string, Printed> = new Map<string, Printed>([
 /**
  * Whether the files an answer rests on changed after the generation it comes
  * from began its read, so that it goes to {@link caughtUp} to be asked again:
- * a file gone, or an mtime after that read began, as `movedSince` in sense
- * compares one. A refresh limited to a list, made during the request that began
+ * a file gone, or written or moved into place after that read began. A move
+ * keeps the time of the write, so the later of mtime and ctime is compared. A refresh limited to a list, made during the request that began
  * at `started`, keeps the time of the read it refreshed and is taken at its word,
  * so it is not looked at; any other generation is, the one read whole during the
  * request as well. A question its tool refuses rests on what it rested on in
@@ -60,7 +60,7 @@ export async function outlived(
   if (files === undefined) return false;
   // A file saved during the read may be in the generation or not, so it counts:
   // the cost of counting one that is is a read, whose later time ends the question.
-  const changed = await Promise.all(files.map((file) => stat(join(invocation.root, file)).then((held) => writtenSince(held.mtimeMs, since), () => true)));
+  const changed = await Promise.all(files.map((file) => stat(join(invocation.root, file)).then((held) => writtenSince(Math.max(held.mtimeMs, held.ctimeMs), since), () => true)));
   return changed.includes(true);
 }
 
