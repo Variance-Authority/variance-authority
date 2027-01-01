@@ -2,12 +2,13 @@ import {
   attributeRegions,
   bandsBetween,
   excludedBoxes,
+  separateRegions,
   type ChangeMask,
   type DiffRegion,
   type Isolation,
 } from '@variance-authority/core/attribute';
 import { mergeDiagnostics, type Pictured, type Raster } from '@variance-authority/core/format';
-import { absorbsEntirely, relaxes } from '@variance-authority/core/judge';
+import { absorbsEntirely, relaxes, fingerprintOfMask } from '@variance-authority/core/judge';
 import type { SemanticSnapshot } from '@variance-authority/core/format';
 import { regionChange, type ComparedPixels } from '@variance-authority/png';
 import { attributionOf } from './attribution.js';
@@ -15,7 +16,6 @@ import { count, describeChange, forgiveness, unjoined, unrecorded, type BeforeSi
 import { differenceBetween } from './difference.js';
 import { unpackSnapshot } from './packed.js';
 import { frameDiagnostics } from './frame.js';
-import { byShape } from './shapes.js';
 import type { CompareInputs, IgnoredPixels, Observation } from './observation.js';
 
 /**
@@ -233,23 +233,35 @@ export async function decide(
     };
   }
 
-  const shapes = byShape(subtraction.mask, options);
-  const prints = new Map<DiffRegion, string>();
-  const kept = shapes.kept.map(({ region, fingerprint }): DiffRegion => {
-    const change = regionChange(held.pixels!, comparison, region, boxes);
-    const read: DiffRegion = change === undefined ? region : { ...region, change };
-    prints.set(read, fingerprint);
-    return read;
+  const { found, without } = separateRegions(subtraction.mask, {
+    ...(options.cell !== undefined ? { cell: options.cell } : {}),
+    ...(options.limit !== undefined ? { limit: options.limit } : {}),
   });
-  let shaped = 0;
-  for (const { region, rule } of shapes.absorbed) {
-    shaped += region.pixels;
+
+  const shapes = options.ignoreShapes ?? {};
+  const kept: DiffRegion[] = [];
+  const named: DiffRegion[] = [];
+  const prints = new Map<DiffRegion, string>();
+  let byShape = 0;
+
+  for (const region of found.regions) {
+    const fingerprint = fingerprintOfMask(subtraction.mask, region);
+    const rule = shapes[fingerprint];
+    if (rule === undefined) {
+      const change = regionChange(held.pixels!, comparison, region, boxes);
+      const read: DiffRegion = change === undefined ? region : { ...region, change };
+      prints.set(read, fingerprint);
+      kept.push(read);
+      continue;
+    }
+    named.push(region);
+    byShape += region.pixels;
     byRule[rule] = (byRule[rule] ?? 0) + region.pixels;
   }
 
-  const isolation: Isolation = { ...shapes.found, regions: kept };
-  const absorbed = subtraction.ignored + shaped;
-  const outstanding = remaining - shaped;
+  const isolation: Isolation = { ...found, regions: kept };
+  const absorbed = subtraction.ignored + byShape;
+  const outstanding = remaining - byShape;
 
   const ignoredHere =
     absorbed === 0 && boxes.length === 0 && Object.keys(byRule).length === 0
@@ -285,7 +297,7 @@ export async function decide(
     };
   }
 
-  options.outstanding?.(shapes.outstanding);
+  options.outstanding?.(() => without(named));
 
   // Every surviving region carries its own fingerprint, so writing a shape-scoped
   // ignore is copying a digest out of the report rather than deriving one.

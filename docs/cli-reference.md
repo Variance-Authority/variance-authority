@@ -3823,7 +3823,7 @@ owns its own collector, renderer, storage, or review surface:
 - `accept` receives the report directory as `reportDir`, the baseline `store`,
   and a candidate `read` function. `all` selects every observation and evaluates
   promotion eligibility for each one; individual candidates can still be refused.
-  `pairs` is two stores, `before` and `after`. With it an accept writes no
+  `pairs` holds a pull request's own accepts. With it an accept writes no
   baseline: it keeps the baseline each subject was compared with and the picture
   accepted over it, which is how a pull request keeps its own accepts.
   Explicit subjects make the intended scope clear. `shapes` selects a fingerprint only when it is
