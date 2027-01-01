@@ -27,12 +27,14 @@ async function sourceIndexEntryName(): Promise<string> {
 /**
  * The index at `root` as an entry at `commit`, its pieces its images, and the
  * bytes of one image when the share asks for it; or why it is not published.
- * `piece` is the most bytes one image holds.
+ * `piece` is the most bytes one image holds, and `codec` how each is
+ * compressed: none for a share that compresses what it stores.
  */
 export async function sourceIndexEntryOf(
   root: string,
   at: { readonly commit: string; readonly head?: string },
   piece?: number,
+  codec?: 'zstd',
 ): Promise<{ readonly entry: ShareEntry; readonly image: (digest: string) => Promise<Uint8Array> } | { readonly unpublished: string }> {
   const {
     sourceIndexPath,
@@ -48,7 +50,7 @@ export async function sourceIndexEntryOf(
   if (written !== SOURCE_INDEX_VERSION) {
     return { unpublished: `the source index at ${path} was written in format version ${String(written)}, and this release writes ${String(SOURCE_INDEX_VERSION)}` };
   }
-  const carried = await carriedSourceIndex(chain, piece);
+  const carried = await carriedSourceIndex(chain, piece, codec);
   const entry: ShareEntry = {
     name: await sourceIndexEntryName(),
     commit: at.commit,

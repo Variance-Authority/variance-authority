@@ -11,7 +11,7 @@
  * run report, one record per suite, the suite index. They are entries rather
  * than one bundle because they arrive from different jobs, and a publish replaces
  * only what it carries. It also holds the **images** its entries name, by digest,
- * because an image does not compress and costs nothing to keep once.
+ * each once and as it was given: a publisher compresses what needs it.
  *
  * Nothing here collapses a failure into a miss. A reader has to be told whether
  * nothing was published, it lacks the credentials, the store could not be

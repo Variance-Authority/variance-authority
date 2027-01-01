@@ -12,7 +12,7 @@ import {
 } from '@variance-authority/sense/source-index';
 import { readPublishedSources, type SourceFetch, updateSourceIndex } from '@variance-authority/sense/published';
 import { indexOutput } from './index-command.js';
-import { cloneOf, git } from './mainline-fixture.js';
+import { cloneOf, git, GIT_SHARE } from './mainline-fixture.js';
 import { suiteBase } from './suite-base.js';
 import { OLDER, SOURCES, asOlderRelease, ciPublished, coldRecords as coldRecordsUnder } from './source-index-fixture.js';
 import { fetchFromMainline } from './source-index-share.js';
@@ -55,6 +55,10 @@ async function stderrOf<T>(run: () => Promise<T>): Promise<{ readonly out: T; re
   });
   const out = await run().finally(() => stderr.mockRestore());
   return { out, lines };
+}
+
+function sum(lengths: readonly number[]): number {
+  return lengths.reduce((total, length) => total + length, 0);
 }
 
 /** What the updates over the index at `path` left of the indexes they fetched: each places its own beside it. */
@@ -153,7 +157,7 @@ describe('`variance index` over an index another release wrote', () => {
   });
 
   it('publishes an index whose segment is past what Node reads whole, as images no larger than a piece', async () => {
-    const { written, unpublished } = await mainlinePublished(true, async (ci) => {
+    const { ci, written, unpublished } = await mainlinePublished(true, async (ci) => {
       const chain = await sourceIndexChain(sourceIndexPath(ci));
       // Sparse: the length a large repository's segment reaches, without writing it.
       await truncate(chain?.segments[0]?.path ?? '', 2 ** 31);
@@ -163,6 +167,30 @@ describe('`variance index` over an index another release wrote', () => {
     expect(written).toEqual(['suite-v1/unit', `source-index-v${String(SOURCE_INDEX_VERSION)}`]);
     const images = join(home, 'share', 'images');
     for (const image of await readdir(images)) expect((await stat(join(images, image))).size).toBeLessThanOrEqual(SOURCE_INDEX_PIECE);
+    // Zeros compress to almost nothing, so how the segment was cut is what its names count.
+    const { segments } = JSON.parse(await readFile(`${sourceIndexPath(ci)}.pieces`, 'utf8')) as { segments: Record<string, string[]> };
+    expect(Object.values(segments)[0]).toHaveLength(2 ** 31 / SOURCE_INDEX_PIECE);
+  });
+
+  it('keeps the index in a directory share in fewer bytes than it has on disk', async () => {
+    const { ci } = await mainlinePublished(true);
+
+    const images = join(home, 'share', 'images');
+    const sizes = await Promise.all((await readdir(images)).map(async (image) => (await stat(join(images, image))).size));
+    const { segments } = (await sourceIndexChain(sourceIndexPath(ci)))!;
+    expect(sizes).toHaveLength(segments.length);
+    expect(sum(sizes)).toBeLessThan(sum(segments.map(({ length }) => length)));
+  });
+
+  it('gives a git share the index as it is on disk, which git compresses against the versions it holds', async () => {
+    const { ci, origin, written } = await ciPublished(home, true, undefined, GIT_SHARE);
+
+    expect(written).toContain(`source-index-v${String(SOURCE_INDEX_VERSION)}`);
+    const { segments } = (await sourceIndexChain(sourceIndexPath(ci)))!;
+    for (const { path } of segments) {
+      // Each is under one piece long, so the piece is the file.
+      expect(await git(origin, 'cat-file', '-t', await git(ci, 'hash-object', '--no-filters', path))).toBe('blob');
+    }
   });
 
   it('starts from a sibling checkout of this release that fits, and drops the download without waiting on it', async () => {

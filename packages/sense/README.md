@@ -1813,9 +1813,11 @@ whose it was as `fetched`, and the placed copy is removed.
 `carriedSourceIndex(chain)` carries a chain from `sourceIndexChain` as bytes
 that name its manifest and each segment's pieces of `SOURCE_INDEX_PIECE` bytes
 by their SHA-256, the names of those pieces once in `pieces`, and `piece(name)`
-to read one. A segment never changes under its digest, so the names of its
-pieces are kept beside the chain, and a carry hashes only the segments no carry
-before it hashed. `placeSourceIndex(into, bytes, piece, held)` places such an index from
+to read one. `carriedSourceIndex(chain, SOURCE_INDEX_PIECE, 'zstd')` carries
+each piece compressed, for a share that stores what it is sent as it is, and the
+bytes say so to `placeSourceIndex`. A segment never changes under its digest, so
+the names of its pieces are kept beside the chain, and a carry hashes only the
+segments no carry before it hashed the same way. `placeSourceIndex(into, bytes, piece, held)` places such an index from
 those bytes and a reader of each piece by name; no segment is held whole, and
 one whose length or digest is not its own leaves nothing placed; a segment the
 chain at `held` keeps under the same name, at the length the manifest names, is
