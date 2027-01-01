@@ -153,6 +153,8 @@ function Because({ subject }: { readonly subject: SubjectView }): ReactElement |
           asserted on {green.level} · <code>{green.rule}</code> absorbed {green.bands.join(', ')}
         </span>
       );
+    case 'accepted':
+      return <span className="va-mark va-ignored">accepted on this pull request</span>;
     case 'unsaid':
       return (
         <span className="va-note">

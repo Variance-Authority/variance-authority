@@ -121,6 +121,14 @@ describe('the same difference again is a claim, and needs two shapes to make it'
 
     expect(shiftOf(now, then)).toBe('again');
   });
+
+  it('reads a difference a person accepted as a difference, not as one a rule absorbed', () => {
+    const accepted = subject({ verdict: 'ignored', signals: { document: 'changed', accepted: true } });
+
+    expect(shiftOf(accepted, subject({ verdict: 'unchanged' }))).toBe('first');
+    expect(shiftOf(subject({ verdict: 'unchanged' }), accepted)).toBe('settled');
+    expect(shiftOf(subject({ verdict: 'ignored' }), accepted)).toBe('absorbed');
+  });
 });
 
 describe('a verdict that describes no comparison is never placed on the axis', () => {

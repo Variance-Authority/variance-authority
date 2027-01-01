@@ -358,6 +358,7 @@ export interface GreenSubject {
   readonly relaxed?:
     | { readonly rule: string; readonly level: string; readonly bands: readonly string[] }
     | undefined;
+  readonly signals?: { readonly accepted?: true } | undefined;
 }
 
 /**
@@ -370,6 +371,8 @@ export interface GreenSubject {
  *   not asserted on.
  * - `absorbed` — it differed, and every differing pixel fell inside an excluded
  *   subtree. The rules that took them are named.
+ * - `accepted` — it differed, and a person had already accepted that difference
+ *   on this pull request.
  * - `unsaid` — it is `ignored` and the record does not say what did it.
  */
 export type Green =
@@ -382,6 +385,7 @@ export type Green =
       readonly bands: readonly string[];
     }
   | { readonly kind: 'absorbed'; readonly rules: readonly string[]; readonly pixels: number }
+  | { readonly kind: 'accepted' }
   | { readonly kind: 'unsaid' };
 
 /**
@@ -403,6 +407,8 @@ export function greenBecause(entry: GreenSubject): Green {
     const boxes = entry.ignored?.boxes ?? 0;
     return boxes === 0 ? { kind: 'measured' } : { kind: 'masked', boxes };
   }
+
+  if (entry.signals?.accepted === true) return { kind: 'accepted' };
 
   if (entry.relaxed !== undefined) {
     const { rule, level, bands } = entry.relaxed;

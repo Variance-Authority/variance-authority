@@ -84,6 +84,13 @@ export function promotionOf(observation: ObservationRecord): Promotion {
     };
   }
 
+  if (observation.signals?.accepted === true) {
+    return {
+      kind: 'already-baseline',
+      because: 'its difference is already accepted on this pull request; nothing to accept',
+    };
+  }
+
   if (observation.alone?.reproduced === false) {
     return {
       kind: 'refused',

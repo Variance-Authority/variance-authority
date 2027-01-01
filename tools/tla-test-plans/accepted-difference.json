@@ -1,0 +1,60 @@
+{
+  "model": "tools/tla-test-plans/evidence/AcceptedDifference.tla",
+  "replays": [
+    "packages/cli/src/commands/carry-accepted.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded"
+  ],
+  "checks": [
+    {
+      "name": "contract",
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "INVARIANTS Accounted Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/accepted-difference.cases.json",
+        "count": 59
+      }
+    },
+    {
+      "name": "accept-is-the-baseline",
+      "config": [
+        "CONSTANT Policy = \"accept-is-the-baseline\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "dropped-when-main-moved",
+      "config": [
+        "CONSTANT Policy = \"dropped-when-main-moved\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "place-by-place",
+      "config": [
+        "CONSTANT Policy = \"place-by-place\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "drawing-only",
+      "config": [
+        "CONSTANT Policy = \"drawing-only\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "places-line-up",
+      "config": [
+        "CONSTANT Policy = \"places-line-up\""
+      ],
+      "violates": "Grounded"
+    }
+  ]
+}

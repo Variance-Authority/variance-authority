@@ -129,6 +129,7 @@ column is what the step says when it does not know.
 | Visual history | [sweep-history-read](../../tools/tla-test-plans/sweep-history-read.json) | comparing figures on one page | every count is from one version of the record | none: a read answers whole |
 | Visual review | [visual-evidence](../../tools/tla-test-plans/visual-evidence.json) | approving a change from its signals | the document changed, and the pixels did not | none: it asks only about the signals it was given |
 | Visual review | [retained-approval](../../tools/tla-test-plans/retained-approval.json) | passing a build on an earlier approval | this image was approved for this subject and renderer | none: another renderer is answered as incomparable |
+| Visual review | [accepted-difference](../../tools/tla-test-plans/accepted-difference.json) | asking a person about a change accepted earlier on this pull request | this difference from `main`'s picture was accepted, or was not and this moved | none: the run holds every picture it judges |
 
 ## Walk an edge down to a run
 

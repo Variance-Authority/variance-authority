@@ -313,6 +313,14 @@ function Absorbing({
       </>
     );
   }
+  if (green.kind === 'accepted') {
+    return (
+      <>
+        <span className="va-mark va-ignored">accepted on this pull request</span>
+        {was}
+      </>
+    );
+  }
   if (green.kind === 'absorbed') {
     return (
       <>

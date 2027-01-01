@@ -219,7 +219,7 @@ export async function images(
  * it produces a record with no `images`, which `accept` later refuses by name
  * rather than by re-rendering.
  */
-async function candidateRaster(
+export async function candidateRaster(
   store: RasterStore,
   document: RenderDocument,
   renderer: Renderer,

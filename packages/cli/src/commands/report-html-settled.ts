@@ -86,6 +86,8 @@ function because(entry: CliObservationRecord): string {
         `<span class="why">asserted on ${text(green.level)}; ` +
         `<code>${text(green.rule)}</code> absorbed ${text(green.bands.join(', '))}</span>`
       );
+    case 'accepted':
+      return '<span class="why">accepted on this pull request</span>';
     case 'unsaid':
       return '<span class="why unsaid">the run did not record which rule absorbed it</span>';
     default:

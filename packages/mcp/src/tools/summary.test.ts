@@ -119,3 +119,15 @@ describe('the summary', () => {
     expect(summaryOf([fresh])).toContain('[new] page/a: no baseline');
   });
 });
+
+it('names the differences a person accepted on this pull request, and explains one as theirs', () => {
+  const report: RunReport = {
+    ...REPORT,
+    observations: ['a', 'b'].map((name) => ({
+      subject: `page/${name}`, verdict: 'ignored', because, changedPixels: 4, regions: [], signals: { document: 'changed', accepted: true },
+    })),
+  };
+
+  expect(toolByName('variance_summary')!.run(report, {})).toContain('2 differ from the baseline as accepted on this pull request: page/a, page/b');
+  expect(toolByName('variance_explain_verdict')!.run(report, { subject: 'page/a' })).toContain('a person already accepted that');
+});

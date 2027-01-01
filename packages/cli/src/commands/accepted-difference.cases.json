@@ -1,0 +1,769 @@
+[
+  {
+    "question": {
+      "accepted": "00.0.1",
+      "before": "00.0",
+      "draws": "00.0.1",
+      "name": "accepted 00.0.1 over 00.0; main holds 00.0.1; draws 00.0.1",
+      "now": "00.0.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "00.0.1",
+      "before": "00.0",
+      "draws": "00.0.1",
+      "name": "accepted 00.0.1 over 00.0; main holds 00.0; draws 00.0.1",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "question": {
+      "accepted": "00.0.1",
+      "before": "00.0",
+      "draws": "00.0.1",
+      "name": "accepted 00.0.1 over 00.0; main holds 10.0; draws 00.0.1",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "00.0.1",
+      "before": "00.0",
+      "draws": "10.0.1",
+      "name": "accepted 00.0.1 over 00.0; main holds 00.0.1; draws 10.0.1",
+      "now": "00.0.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "00.0.1",
+      "before": "00.0",
+      "draws": "10.0.1",
+      "name": "accepted 00.0.1 over 00.0; main holds 00.0; draws 10.0.1",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "00.0.1",
+      "before": "00.0",
+      "draws": "10.0.1",
+      "name": "accepted 00.0.1 over 00.0; main holds 10.0; draws 10.0.1",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "00.0",
+      "name": "accepted 10.0 over 00.0; main holds 00.0; draws 00.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "00.0",
+      "name": "accepted 10.0 over 00.0; main holds 00.1; draws 00.0",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "00.0",
+      "name": "accepted 10.0 over 00.0; main holds 01.0; draws 00.0",
+      "now": "01.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "00.1",
+      "name": "accepted 10.0 over 00.0; main holds 00.1; draws 00.1",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "01.0",
+      "name": "accepted 10.0 over 00.0; main holds 01.0; draws 01.0",
+      "now": "01.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 10.0 over 00.0; main holds 00.0.1; draws 10.0",
+      "now": "00.0.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 10.0 over 00.0; main holds 00.0; draws 10.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 10.0 over 00.0; main holds 00.1; draws 10.0",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 10.0 over 00.0; main holds 01.0; draws 10.0",
+      "now": "01.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 10.0 over 00.0; main holds 10.0; draws 10.0",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 10.0 over 00.0; main holds 20.0; draws 10.0",
+      "now": "20.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 10.0 over 00.0; main holds none; draws 10.0",
+      "now": "none",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.0.1",
+      "name": "accepted 10.0 over 00.0; main holds 00.0.1; draws 10.0.1",
+      "now": "00.0.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "10.1",
+      "name": "accepted 10.0 over 00.0; main holds 00.1; draws 10.1",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "11.0",
+      "name": "accepted 10.0 over 00.0; main holds 01.0; draws 11.0",
+      "now": "01.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "20.0",
+      "name": "accepted 10.0 over 00.0; main holds 00.0; draws 20.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "20.0",
+      "name": "accepted 10.0 over 00.0; main holds 00.1; draws 20.0",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "20.0",
+      "name": "accepted 10.0 over 00.0; main holds 01.0; draws 20.0",
+      "now": "01.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "20.0",
+      "name": "accepted 10.0 over 00.0; main holds 10.0; draws 20.0",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "20.0",
+      "name": "accepted 10.0 over 00.0; main holds 20.0; draws 20.0",
+      "now": "20.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "00.0",
+      "draws": "20.0",
+      "name": "accepted 10.0 over 00.0; main holds none; draws 20.0",
+      "now": "none",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "new"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "none",
+      "draws": "10.0",
+      "name": "accepted 10.0 over none; main holds 00.0; draws 10.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "none",
+      "draws": "10.0",
+      "name": "accepted 10.0 over none; main holds 10.0; draws 10.0",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "none",
+      "draws": "10.0",
+      "name": "accepted 10.0 over none; main holds 20.0; draws 10.0",
+      "now": "20.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "none",
+      "draws": "10.0",
+      "name": "accepted 10.0 over none; main holds none; draws 10.0",
+      "now": "none",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "none",
+      "draws": "20.0",
+      "name": "accepted 10.0 over none; main holds 00.0; draws 20.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "none",
+      "draws": "20.0",
+      "name": "accepted 10.0 over none; main holds 10.0; draws 20.0",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "none",
+      "draws": "20.0",
+      "name": "accepted 10.0 over none; main holds 20.0; draws 20.0",
+      "now": "20.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "10.0",
+      "before": "none",
+      "draws": "20.0",
+      "name": "accepted 10.0 over none; main holds none; draws 20.0",
+      "now": "none",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "new"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "00.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.0; draws 00.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "00.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 00.0",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "00.1",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 00.1",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "01.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.0; draws 01.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "01.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 01.0",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "01.0",
+      "name": "accepted 11.0 over 00.0; main holds 01.0; draws 01.0",
+      "now": "01.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "01.1",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 01.1",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.0; draws 10.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 10.0",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 11.0 over 00.0; main holds 10.0; draws 10.0",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "10.0",
+      "name": "accepted 11.0 over 00.0; main holds 20.0; draws 10.0",
+      "now": "20.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "10.1",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 10.1",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "11.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.0; draws 11.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "11.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 11.0",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "11.0",
+      "name": "accepted 11.0 over 00.0; main holds 01.0; draws 11.0",
+      "now": "01.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "11.0",
+      "name": "accepted 11.0 over 00.0; main holds 10.0; draws 11.0",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "11.0",
+      "name": "accepted 11.0 over 00.0; main holds 20.0; draws 11.0",
+      "now": "20.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "11.1",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 11.1",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "accepted"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "20.0",
+      "name": "accepted 11.0 over 00.0; main holds 20.0; draws 20.0",
+      "now": "20.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "unchanged"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "21.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.0; draws 21.0",
+      "now": "00.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "21.0",
+      "name": "accepted 11.0 over 00.0; main holds 00.1; draws 21.0",
+      "now": "00.1",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "21.0",
+      "name": "accepted 11.0 over 00.0; main holds 01.0; draws 21.0",
+      "now": "01.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "21.0",
+      "name": "accepted 11.0 over 00.0; main holds 10.0; draws 21.0",
+      "now": "10.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  },
+  {
+    "question": {
+      "accepted": "11.0",
+      "before": "00.0",
+      "draws": "21.0",
+      "name": "accepted 11.0 over 00.0; main holds 20.0; draws 21.0",
+      "now": "20.0",
+      "subject": "fixture:a"
+    },
+    "answers": {
+      "verdict": "changed"
+    }
+  }
+]

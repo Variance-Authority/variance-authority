@@ -157,7 +157,7 @@ export function ledgerOf(
       )
       .map((entry) => entry.rule),
     fullyIgnored: observations
-      .filter((observation) => observation.verdict === 'ignored')
+      .filter((observation) => observation.verdict === 'ignored' && observation.signals?.accepted !== true)
       .map((observation) => observation.subject),
     totalPixels: summarized.reduce((sum, entry) => sum + entry.pixels, 0),
     vocabulary: [...vocabulary].sort(),

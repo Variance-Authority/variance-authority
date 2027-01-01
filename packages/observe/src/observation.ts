@@ -100,6 +100,8 @@ export interface Observation {
      * an unchanged baseline that carries it, which is the move.
      */
     readonly relocated?: { readonly from: string; readonly to: string };
+    /** Set when the difference is one a person already accepted on this pull request, so nobody is asked again. */
+    readonly accepted?: true;
   };
 
   /**

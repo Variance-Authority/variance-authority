@@ -9,7 +9,7 @@ import { collectorOf, configOf, documentFor, painter } from './run-fixture.js';
 import { runCommand } from './run-command.js';
 import { scratch } from './select-tested.fixture.js';
 
-/** The commands as a pull request's job runs them: `accept` keeps the layer, and a later `run` reads it. */
+/** The commands as a pull request's job runs them: `accept` keeps the pair, and a later `run` reads it. */
 
 const home = scratch();
 
@@ -22,7 +22,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('compares with what an earlier job accepted, when only that and not its store is restored', async () => {
+it('reads what an earlier job accepted, when only that and not its store is restored', async () => {
   const root = home();
   const config = {
     ...configOf({ baselines: { kind: 'directory', root: join(root, 'baselines'), carry: 'actions-cache' } }),
@@ -55,10 +55,10 @@ it('compares with what an earlier job accepted, when only that and not its store
   );
   expect(await main(['accept', '--config', join(root, 'variance.config.json'), '--all'], streams)).toBe(0);
 
-  const layer = join(root, 'accepted', config.project, 'pr-3');
-  expect((await readdir(layer, { recursive: true })).some((file) => file.endsWith('.json'))).toBe(true);
+  const kept = join(root, 'accepted', config.project, 'pr-3');
+  expect((await readdir(kept, { recursive: true })).some((file) => file.endsWith('.json'))).toBe(true);
 
-  // The next job: a machine that holds the layer and nothing else.
+  // The next job: a machine that holds what was accepted and nothing else.
   const next = join(root, 'next');
   const moved = { ...config, baselines: { ...config.baselines!, root: join(next, 'baselines') }, report: join(next, 'run.json'), images: join(next, 'images') };
   await mkdir(dirname(moved.report), { recursive: true });
@@ -74,9 +74,9 @@ it('compares with what an earlier job accepted, when only that and not its store
   };
 
   const covered = await again(['fixture:a']);
-  expect(covered).toMatchObject({ emptyStore: false, verdicts: ['unchanged'] });
-  expect(covered.printed).toContain('1 baseline accepted on this pull request, laid over the restored ones from ');
+  expect(covered).toMatchObject({ emptyStore: false, verdicts: ['ignored'] });
+  expect(covered.printed).toContain('1 differ from the baseline as accepted on this pull request: fixture:a');
   // The base's baselines are missing, and the accept does not hide it from the others.
-  expect(await again(['fixture:a', 'fixture:b'])).toMatchObject({ emptyStore: true, verdicts: ['unchanged', 'new'] });
+  expect(await again(['fixture:a', 'fixture:b'])).toMatchObject({ emptyStore: true, verdicts: ['ignored', 'new'] });
   expect(await again([])).toMatchObject({ emptyStore: true, verdicts: [] });
 });

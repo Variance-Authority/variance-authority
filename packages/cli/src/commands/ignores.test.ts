@@ -48,6 +48,12 @@ describe('a rule that is doing its job', () => {
   it('names the subjects that went green because nobody looked', () => {
     expect(ledgerOf([CLOCK], report)!.fullyIgnored).toEqual(['a', 'b']);
   });
+
+  it('leaves out a subject a person accepted, which no rule hid', () => {
+    const accepted = { ...observation('c', 'ignored'), signals: { document: 'changed' as const, accepted: true as const } };
+
+    expect(ledgerOf([CLOCK], [...report, accepted])!.fullyIgnored).toEqual(['a', 'b']);
+  });
 });
 
 describe('a rule that has stopped earning its place', () => {

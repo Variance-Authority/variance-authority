@@ -105,28 +105,36 @@ function compared(subject: SubjectView): boolean {
   );
 }
 
+/** The verdict on the pictures alone. An accepted difference is `ignored`, and no rule absorbed it: it did change. */
+export function differenceOf(subject: SubjectView): SubjectView['verdict'] {
+  return subject.signals?.accepted === true ? 'changed' : subject.verdict;
+}
+
 function shiftOf(now: SubjectView, earlier: SubjectView | undefined): Shift {
   if (earlier === undefined) return 'new';
   if (!compared(now)) return 'uncompared';
   if (!compared(earlier)) return 'unplaced';
 
+  const here = differenceOf(now);
+  const there = differenceOf(earlier);
+
   // A declaration standing over both runs is bookkeeping; one that arrived
   // between them is a rule that has just taken a subject out of review, and the
   // subject it took is named. That is the moment a mask starts covering
   // something, and it is visible exactly once — here.
-  if (now.verdict === 'ignored') return earlier.verdict === 'ignored' ? 'declared' : 'absorbed';
+  if (here === 'ignored') return there === 'ignored' ? 'declared' : 'absorbed';
 
   // The other direction. A subject a rule absorbed there and nothing absorbs
   // here either stopped differing — which is `settled`, and true whether or not
   // a rule was watching — or is being reported, which is the rule failing to
   // cover what it was written for.
-  if (earlier.verdict === 'ignored') return now.verdict === 'unchanged' ? 'settled' : 'unmasked';
+  if (there === 'ignored') return here === 'unchanged' ? 'settled' : 'unmasked';
 
-  if (now.verdict === 'unchanged') return earlier.verdict === 'unchanged' ? 'held' : 'settled';
-  if (earlier.verdict === 'unchanged') return 'first';
+  if (here === 'unchanged') return there === 'unchanged' ? 'held' : 'settled';
+  if (there === 'unchanged') return 'first';
 
-  const here = shapeOf(now);
-  const there = shapeOf(earlier);
-  if (here === undefined || there === undefined) return 'unsaid';
-  return here === there ? 'again' : 'differently';
+  const shape = shapeOf(now);
+  const shapeThere = shapeOf(earlier);
+  if (shape === undefined || shapeThere === undefined) return 'unsaid';
+  return shape === shapeThere ? 'again' : 'differently';
 }

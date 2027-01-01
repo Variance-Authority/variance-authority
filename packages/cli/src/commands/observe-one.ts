@@ -14,7 +14,8 @@ import { alone } from './alone.js';
 import type { Collected, PlannedSubject } from './collector.js';
 import { keyFor } from './plan.js';
 import { liveIgnores, scopedTo } from './ignores.js';
-import { images } from './images.js';
+import { judgedByAccepted } from './carry-accepted.js';
+import { candidateRaster, images } from './images.js';
 import {
   dated,
   diagnosticsOf,
@@ -222,7 +223,7 @@ export async function observeOne(
 
   // The pair the comparison decoded, for the pictures `images` draws from it.
   let compared: ComparedPixels | undefined;
-  const observation = await located(
+  const observed = await located(
     await observeAgainstBaseline(collected.document, key, {
       ...observeOptions,
       keep: (pixels) => {
@@ -232,6 +233,10 @@ export async function observeOne(
     collected,
     context,
   );
+  const observation =
+    deps.accepted === undefined
+      ? observed
+      : await judgedByAccepted(observed, key, await candidateRaster(deps.store, collected.document, renderer), deps, observeOptions);
   const pictures = await timeOn(context.steps, 'write', async () =>
     images(id, observation, collected.document, renderer, config, deps, key, collected.snapshot, marks, compared),
   );

@@ -118,7 +118,7 @@ export async function dispatch(
     }
 
     case 'accept': {
-      const [{ accept, formatAcceptance, readCandidate, reportToPromoteFrom }, { historyFor, storeFor }, { acceptedStore }, { hostRunOf }] = await Promise.all([
+      const [{ accept, formatAcceptance, readCandidate, reportToPromoteFrom }, { historyFor, storeFor }, { acceptedPairs }, { hostRunOf }] = await Promise.all([
         import('./commands/accept.js'),
         import('./commands/resources.js'),
         import('./commands/carry-accepted.js'),
@@ -126,12 +126,12 @@ export async function dispatch(
       ]);
       const report = await reportToPromoteFrom(config.report);
       const acceptHistory = await historyFor(config);
-      const layer = await acceptedStore(config, hostRunOf(process.env));
+      const pairs = await acceptedPairs(config, hostRunOf(process.env));
       const result = await accept({
         report,
         reportDir: dirname(config.report),
         store: await storeFor(config),
-        ...(layer === undefined ? {} : { layer }),
+        ...(pairs === undefined ? {} : { pairs }),
         subjects: parsed.subjects,
         all: parsed.all,
         includeChanged: parsed.includeChanged,

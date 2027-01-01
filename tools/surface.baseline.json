@@ -566,6 +566,7 @@
         "weaker": "function"
       },
       "./attribute": {
+        "AcceptedDifference": "interface",
         "AttributedRegion": "interface",
         "Attribution": "interface",
         "AttributionOptions": "interface",
@@ -633,6 +634,7 @@
         "UnstableLocation": "interface",
         "UnstableProperty": "interface",
         "ValueChange": "interface",
+        "acceptedCovers": "function",
         "alsoCovering": "function",
         "attributeMovement": "function",
         "attributeRegions": "function",
@@ -1748,12 +1750,15 @@
     },
     "names": {
       ".": {
+        "AcceptedPair": "interface",
         "CompareInputs": "interface",
+        "ComparedNow": "interface",
         "IgnoredPixels": "interface",
         "Observation": "interface",
         "ObserveCaptureOptions": "interface",
         "ObserveOptions": "interface",
         "RasterVerdict": "type",
+        "againstAccepted": "function",
         "declaredIgnores": "function",
         "observeAgainstBaseline": "function",
         "observeCaptureAgainstBaseline": "function",
@@ -4696,13 +4701,11 @@
         "ImageReader": "type",
         "KEPT": "const",
         "KeptAs": "type",
-        "Laid": "interface",
         "RenderCacheBound": "interface",
         "RenderCacheSwept": "interface",
         "createDurableStore": "function",
         "familyOf": "function",
         "isKeptImage": "function",
-        "layBaselines": "function",
         "parseBaselinePath": "function",
         "renderCacheIn": "function",
         "sweepRenderCache": "function"

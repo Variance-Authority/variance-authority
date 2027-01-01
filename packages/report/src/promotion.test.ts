@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { greenBecause } from './declarations.js';
 import type { ObservationRecord } from './format.js';
 import { promotionOf, selectByShape, whyNotWhole } from './promotion.js';
 
@@ -46,6 +47,13 @@ describe('what may become a baseline', () => {
     // change are the ordinary case, and printing them as failures buries the
     // handful that are.
     expect(promotion.kind).toBe('already-baseline');
+  });
+
+  it('has nothing to accept in a difference already accepted on this pull request', () => {
+    const entry = { ...changed('story:a'), verdict: 'ignored' as const, signals: { document: 'changed' as const, accepted: true as const } };
+
+    expect(promotionOf(entry)).toMatchObject({ kind: 'already-baseline', because: expect.stringContaining('already accepted') });
+    expect(greenBecause(entry)).toEqual({ kind: 'accepted' });
   });
 
   it('asks about instability before it asks about the verdict', () => {

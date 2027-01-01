@@ -87,34 +87,35 @@ export interface Isolation {
 const DEFAULT_CELL = 8;
 const DEFAULT_LIMIT = 32;
 
-/**
- * Cluster a change mask into regions.
- *
- * Connected components are computed on a coarse grid rather than on the pixels
- * themselves. That is a performance decision and a semantic one at once: the
- * coarse pass is one linear sweep instead of a merge over thousands of glyph-edge
- * fragments, and it produces the grouping a reader would have produced by eye.
- * Bounding boxes are then tightened back onto the actual changed pixels, so a
- * region's coordinates are exact even though its *membership* was decided coarsely.
- */
-export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {}): Isolation {
-  const cell = Math.max(1, Math.floor(options.cell ?? DEFAULT_CELL));
-  const limit = options.limit ?? DEFAULT_LIMIT;
+/** A mask at cell size: which cells hold a changed pixel. */
+export interface CellGrid {
+  readonly columns: number;
+  readonly rows: number;
+  readonly occupied: Uint8Array;
+}
 
-  const columns = Math.ceil(mask.width / cell);
-  const rows = Math.ceil(mask.height / cell);
+/** The cells in which any of `masks` holds a changed pixel. The masks share one size. */
+export function cellsOf(masks: readonly [ChangeMask, ...ChangeMask[]], cell: number = DEFAULT_CELL): CellGrid {
+  const { width, height } = masks[0];
+  const columns = Math.ceil(width / cell);
+  const rows = Math.ceil(height / cell);
   const occupied = new Uint8Array(columns * rows);
-
-  for (let y = 0; y < mask.height; y += 1) {
-    const rowOffset = y * mask.width;
-    const gridRow = ((y / cell) | 0) * columns;
-    for (let x = 0; x < mask.width; x += 1) {
-      if (mask.data[rowOffset + x] !== 0) occupied[gridRow + ((x / cell) | 0)] = 1;
+  for (const { data } of masks) {
+    for (let y = 0; y < height; y += 1) {
+      const rowOffset = y * width;
+      const gridRow = ((y / cell) | 0) * columns;
+      for (let x = 0; x < width; x += 1) {
+        if (data[rowOffset + x] !== 0) occupied[gridRow + ((x / cell) | 0)] = 1;
+      }
     }
   }
+  return { columns, rows, occupied };
+}
 
+/** The grid's occupied cells grouped into regions: two cells that touch, corners included, are one. */
+export function connected({ columns, rows, occupied }: CellGrid): number[][] {
   const seen = new Uint8Array(occupied.length);
-  const found: DiffRegion[] = [];
+  const found: number[][] = [];
 
   for (let index = 0; index < occupied.length; index += 1) {
     if (occupied[index] === 0 || seen[index] !== 0) continue;
@@ -147,8 +148,28 @@ export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {})
       }
     }
 
-    found.push(tighten(mask, cells, cell, columns));
+    found.push(cells);
   }
+
+  return found;
+}
+
+/**
+ * Cluster a change mask into regions.
+ *
+ * Connected components are computed on a coarse grid rather than on the pixels
+ * themselves. That is a performance decision and a semantic one at once: the
+ * coarse pass is one linear sweep instead of a merge over thousands of glyph-edge
+ * fragments, and it produces the grouping a reader would have produced by eye.
+ * Bounding boxes are then tightened back onto the actual changed pixels, so a
+ * region's coordinates are exact even though its *membership* was decided coarsely.
+ */
+export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {}): Isolation {
+  const cell = Math.max(1, Math.floor(options.cell ?? DEFAULT_CELL));
+  const limit = options.limit ?? DEFAULT_LIMIT;
+
+  const grid = cellsOf([mask], cell);
+  const found = connected(grid).map((cells) => tighten(mask, cells, cell, grid.columns));
 
   // The cap drops the faintest first, so a small strong region outlives a large faint one.
   found.sort((a, b) => b.grade - a.grade || b.pixels - a.pixels || a.y - b.y || a.x - b.x);

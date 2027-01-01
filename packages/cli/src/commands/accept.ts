@@ -4,9 +4,9 @@ import type { Raster } from '@variance-authority/core/format';
 import type { HistoryStore } from '@variance-authority/history';
 import type { RasterStore } from '@variance-authority/raster';
 import { promotionOf, replacesBaseline, selectByShape, whyNotWhole } from '@variance-authority/report';
-import { familyOf } from '@variance-authority/store/durable';
 import { OperatorError } from '../exit.js';
 import { type CliObservationRecord, type CliRunReport, readCliRunReport } from './run-report.js';
+import type { AcceptedPairs } from './carry-accepted.js';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /**
@@ -62,12 +62,10 @@ export interface AcceptOptions {
   readonly reportDir: string;
   readonly store: RasterStore;
   /**
-   * Where a pull request keeps the subjects accepted on it: see
-   * `carry-accepted.ts`. A restamped baseline goes there only over one already
-   * there: nobody decided any other here, and it would hide the subject's next
-   * change on the base.
+   * Where a pull request keeps what was accepted on it: see `carry-accepted.ts`.
+   * With it an accept writes no baseline: only the base's own run does.
    */
-  readonly layer?: RasterStore;
+  readonly pairs?: AcceptedPairs;
   /** Subject ids named on the command line. Ignored when {@link all} is set. */
   readonly subjects: readonly string[];
   /** Every subject with no baseline yet. Refuses a run that has a changed one. */
@@ -291,18 +289,20 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       ...(address === undefined ? {} : { address }),
     };
     const kept = await keptRaster(raster);
-    await options.store.put(key, kept);
+    const { pairs, store } = options;
+    if (pairs === undefined) await store.put(key, kept);
     if (observation.verdict === 'unchanged') {
-      restamped += 1;
-      // One accepted here earlier is laid over the store again, and its old record would undo this.
-      // A lookup answers with another engine's record too, which this image does not replace.
-      const { layer } = options;
-      const earlier = (await layer?.describe(key, kept.identity))?.storedUnder;
-      if (earlier !== undefined && familyOf(earlier.engine) === familyOf(kept.identity.engine)) await layer!.put(key, kept);
-    } else {
-      await options.layer?.put(key, kept);
-      accepted.push({ subject: observation.subject, verdict: observation.verdict, from: after });
+      // A record brought up to date is the base's to write, and nobody decided anything here.
+      if (pairs === undefined) restamped += 1;
+      else alreadyBaseline += 1;
+      continue;
     }
+    if (pairs !== undefined) {
+      const before = (await store.find(key, kept.identity))?.raster;
+      if (before !== undefined) await pairs.before.put(key, before);
+      await pairs.after.put(key, kept);
+    }
+    accepted.push({ subject: observation.subject, verdict: observation.verdict, from: after });
   }
 
   return {

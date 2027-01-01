@@ -4256,9 +4256,10 @@ merged another branch that has since landed.
 A key is `variance-<file>:<branch>:<commit>`. The branch is the one a pull
 request targets, so a pull request restores what its target saved. What a pull
 request accepted has the key `variance-<project>-accepted:pr-<number>:<commit>`,
-and only that pull request restores it. `variance run` lays it over the restored
-baselines, so an accepted subject compares against what was accepted and every
-other subject against the newest baseline of the branch. A save appends the run id, because the Actions cache
+and only that pull request restores it. It is no baseline: `variance run` compares
+every subject with the newest baseline of the branch, and reports one that differs
+as `ignored` where the difference is the one accepted. [The CI
+cache](placement.md#the-ci-cache) lists when it asks again. A save appends the run id, because the Actions cache
 never overwrites a key. A restore falls back to the newest key on the branch,
 then to the newest key on each other mainline. So a pull request into a branch
 that saves nothing, for example the base of a stacked pull request, restores

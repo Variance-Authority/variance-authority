@@ -110,13 +110,14 @@ describe('whether the store held nothing', () => {
     expect(await said(createDurableStore(root))).toBe(true);
   });
 
-  it('is what it held before the accepted baselines were laid over it', async () => {
-    const store = storeAnswering(null);
-    const over = (overAny?: boolean) => ({ store, laid: { laid: 1, ...(overAny === undefined ? {} : { overAny }) } });
+  it('is false over nothing when this pull request accepted all the run drew', async () => {
+    const store = { ...storeAnswering(null), holdsAny: async () => false };
+    const accepted = { before: store, after: store };
 
-    expect(await storeWasEmpty(over(true), [{ verdict: 'new' }])).toBe(false);
-    expect(await storeWasEmpty(over(false), [{ verdict: 'new' }])).toBe(true);
-    expect(await storeWasEmpty(over(), [{ verdict: 'new' }])).toBeUndefined();
+    expect(await storeWasEmpty({ store, accepted }, [{ verdict: 'ignored' }])).toBe(false);
+    expect(await storeWasEmpty({ store, accepted }, [{ verdict: 'ignored' }, { verdict: 'new' }])).toBe(true);
+    expect(await storeWasEmpty({ store, accepted }, [])).toBe(true);
+    expect(await storeWasEmpty({ store }, [{ verdict: 'ignored' }])).toBe(true);
   });
 
   it('is absent when the store cannot say', async () => {

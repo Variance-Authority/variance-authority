@@ -546,6 +546,9 @@ in the default branch's `variance.config.json`, and the box must go from unticke
 head the pull request is still at. Anything else accepts nothing and says why in
 that job's log. The tick waits for a run still going, then reruns it: the rerun
 renders that commit again and accepts what it renders, as `accept: true` would.
+The accept holds on that pull request and changes no baseline.
+[The CI cache](https://variance-authority.dev/docs/placement#the-ci-cache) lists
+when a later run asks again.
 The approval row names whoever ticked where a history is kept, as `by`. The rerun's
 intent ends `accepted: ticked by @them`, and its log names them. The comment says
 `Accepted by` with their name when the rerun accepted something and nothing is left
