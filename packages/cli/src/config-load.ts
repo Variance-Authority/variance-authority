@@ -14,13 +14,12 @@ import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
 import { cacheRootFor, repositoryRoot } from '@variance-authority/sense/cache-root';
 import { CACHE_CONFIG, jsoncOf, rootConfig } from '@variance-authority/sense/record-location';
 import { ConfigError } from './config-error.js';
-import { messageOf, optionalFlag, type ParseOptions } from './config-values.js';
+import { messageOf, optionalFlag, strings, type ParseOptions } from './config-values.js';
 import { OperatorError } from './exit.js';
 import { said } from './here.js';
 import { parseConfig, parseOptionalSettings, type Config } from './config.js';
 import { knownSettings, RENDER_SETTINGS } from './config-settings.js';
 import { checkCarriers } from './config-placement.js';
-import { checkSignOff } from './config-sign-off.js';
 
 /**
  * Read and validate a config file.
@@ -151,8 +150,8 @@ function rootAnswers(
     );
   }
   daemonIn(root); // Refused here too, whichever command reads the file.
-  if (root?.value['signOff'] !== undefined) {
-    checkSignOff(root.value['signOff'], { source: said(root.file), baseDir: dirname(root.file) });
+  if (root?.value['signOff'] !== undefined) { // Nothing here uses the list: the tick reads it.
+    strings(root.value['signOff'], 'signOff', { source: said(root.file), baseDir: dirname(root.file) });
   }
   return { cacheRoot, atRoot, suites };
 }

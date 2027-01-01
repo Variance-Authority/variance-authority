@@ -249,7 +249,7 @@
     },
     "signOff": {
       "type": "array",
-      "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]+\\[bot\\]$" },
+      "items": { "type": "string", "pattern": "\\S" },
       "description": "The bots whose tick of the box in the pull request's comment accepts a change, each by its GitHub login, such as `acme-reviewer[bot]`. A person with write access is never listed: their tick accepts already. Without it, no bot's tick accepts. The tick reads it from the default branch, so a pull request cannot name the bot that accepts it. Read only from the variance.config.json at the repository root."
     },
     "conventions": {

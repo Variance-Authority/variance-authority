@@ -193,7 +193,7 @@ restores that store and compares against it.
 That promotes every candidate the run produced — both the subjects nobody has
 ever reviewed and the subjects whose component just changed — so a job that ran
 it on a schedule would promote the regression it was added to catch. That is why every accept is a
-person's act: a tick, a dispatch, or a merge or push to `main`, each made by
+person's act, and this repository names no bot in `signOff`: a tick, a dispatch, or a merge or push to `main`, each made by
 somebody who could read the report first.
 
 ## Accepting a change on a pull request

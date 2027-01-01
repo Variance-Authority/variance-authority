@@ -14,7 +14,7 @@ export async function signOffBots(graphql) {
   const unread = (why) => new Error(`could not read \`signOff\` from variance.config.json on the default branch: ${why}`);
 
   const file = await onDefaultBranch(graphql, 'variance.config.json', '... on Blob { text }').catch((error) => {
-    throw unread(`${error.message}; the job needs \`contents: read\``);
+    throw unread(`${error.message}; in a private repository the job needs \`contents: read\``);
   });
   if (!file) return [];
 

@@ -22,7 +22,8 @@ jobs:
     if: >-
       github.event.issue.pull_request &&
       github.event.comment.user.type == 'Bot' &&
-      contains(github.event.comment.body, 'variance-tick')
+      contains(github.event.comment.body, 'variance-tick') &&
+      contains(github.event.comment.body, '- [x]')
     runs-on: ubuntu-latest
     # Most of this is the wait for the run a tick reruns to finish.
     timeout-minutes: 60

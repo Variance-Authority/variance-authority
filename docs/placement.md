@@ -476,7 +476,7 @@ permissions:
 
 jobs:
   tick:
-    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && contains(github.event.comment.body, 'variance-tick')
+    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && contains(github.event.comment.body, 'variance-tick') && contains(github.event.comment.body, '- [x]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -580,10 +580,12 @@ root of the repository:
 { "signOff": ["acme-reviewer[bot]"] }
 ```
 
-The name is the App's login, which ends in `[bot]`. The tick reads the list from
-the default branch, so a pull request cannot name the bot that accepts it. A tick
-by a bot you have not named accepts nothing, and the log of the tick's job says
-so.
+The name is the bot's login on GitHub, which for most Apps ends in `[bot]`. The
+tick reads the list from the default branch, so a pull request cannot name the bot
+that accepts it. A tick by a bot you have not named accepts nothing, and the log
+of the tick's job says so. If your copy of the tick workflow tests
+`github.event.sender.type`, it skips every bot: take `if` and `permissions` from
+[the whole job](#the-whole-job) again.
 
 The bot ticks the box by editing the comment: on the line that holds
 `variance-tick`, it changes `- [ ]` to `- [x]` and leaves the rest as it is. Its

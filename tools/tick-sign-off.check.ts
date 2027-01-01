@@ -31,6 +31,13 @@ describe('a tick by a bot', () => {
     expect(outputs).toContain('ticked by @acme-reviewer[bot]');
   });
 
+  it('accepts for a bot GitHub gives no `[bot]` in its login, such as its own coding agent', async () => {
+    const copilot = { login: 'Copilot', type: 'Bot' };
+    const repo = await github({ configs: { HEAD: JSON.stringify({ signOff: ['Copilot'] }) }, permission: 'none' });
+
+    expect((await tick(repo, ['answer'], edited(repo, docket(' '), copilot))).out).toContain('accepted by @Copilot');
+  });
+
   it('is found in a config with comments and trailing commas, as the CLI reads one', async () => {
     const repo = await github({
       configs: { HEAD: `\uFEFF{\n  // who signs off\n  "$schema": "https://x.test/a.json", # a note\n  "signOff": [/* ours */ "${BOT.login}",],\n}\n` },

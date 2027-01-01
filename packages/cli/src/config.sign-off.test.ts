@@ -36,7 +36,7 @@ async function configAt(folder: string, config: object): Promise<string> {
 }
 
 describe('the signOff field', () => {
-  it.each([[[]], [['acme-reviewer[bot]', 'other[bot]']]])('takes %j at the root, whether or not the file renders', async (signOff) => {
+  it.each([[[]], [['acme-reviewer[bot]', 'Copilot']]])('takes %j at the root, whether or not the file renders', async (signOff) => {
     await expect(loadRenderless(await configAt(root, { signOff }))).resolves.toBeDefined();
     await expect(loadConfig(await configAt(root, { ...RENDERS, signOff }))).resolves.toBeDefined();
   });
@@ -44,7 +44,6 @@ describe('the signOff field', () => {
   it.each([
     ['one name and no list', 'acme-reviewer[bot]', 'signOff'],
     ['a list of something else', [7], 'signOff[0]'],
-    ['a name that is no bot\'s', ['acme-reviewer[bot]', 'ana'], 'signOff[1]'],
   ])('is refused when it is %s, from below the root too', async (_, signOff, field) => {
     const refused = expect.objectContaining({ field }) as Error;
     await expect(loadRenderless(await configAt(root, { signOff }))).rejects.toThrow(refused);

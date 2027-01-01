@@ -80,7 +80,7 @@ part of the comment is missing, fix the setup before you report it done:
 |---|---|
 | red, and no comment | exit `2`: the run did not happen, and the job's log says why. Or `github-token` is not passed, the job has no `pull-requests: write`, or the pull request is from a fork |
 | a comment with no box | `tick-to-accept` is off. Or the base branch's baselines are gone from the cache: the comment says so, and names the run that records them again |
-| a tick that does nothing | the tick workflow is not on the default branch, the person has no write access, it was a bot that `signOff` in the default branch's `variance.config.json` does not name, a push came after the comment, or `github-token` is a person's token, not a bot's |
+| a tick that does nothing | the tick workflow is not on the default branch, the person has no write access, it was a bot that `signOff` in the default branch's `variance.config.json` does not name, the tick workflow is an older copy whose `if` skips every bot, a push came after the comment, or `github-token` is a person's token, not a bot's |
 | a comment with no pictures | `image-ref-prefix` is unset, or the job has no `contents: write` |
 | images committed, and no new check | `VARIANCE_PUSH_TOKEN` is unset, and GitHub holds the run for a commit pushed with `GITHUB_TOKEN`: somebody with write access presses **Approve workflows to run** on the pull request, or the secret is set |
 | with the box, the base branch has no baselines | the run on `main` has not finished: re-run the check after it. Or the cache entry expired: dispatch the workflow on `main` with **accept** ticked, then re-run. Never do that with images in git, where it pushes to `main` |
