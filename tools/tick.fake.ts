@@ -1,11 +1,10 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { commentMarker } from '@variance-authority/cli';
 import { afterEach } from 'vitest';
+import { closeServers, served } from './served.fake.js';
 
 /**
  * A local GitHub holding one pull request, one comment and one run, and the tick
@@ -51,10 +50,9 @@ export interface Repo {
 }
 
 const made: string[] = [];
-const servers: Server[] = [];
 
 afterEach(async () => {
-  for (const server of servers.splice(0)) await new Promise((done) => server.close(done));
+  await closeServers();
   for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
@@ -73,67 +71,53 @@ export async function github(overrides: Partial<Repo> = {}): Promise<Repo> {
     url: '',
     ...overrides,
   };
-  const server = createServer((request, response) => {
-    let text = '';
-    request.on('data', (chunk: Buffer) => {
-      text += chunk.toString('utf8');
-    });
-    request.on('end', () => {
-      const url = new URL(request.url ?? '/', 'http://localhost');
-      const path = url.pathname;
-      repo.calls.push(`${request.method} ${path}`);
-      const reply = (status: number, payload?: unknown) => {
-        response.writeHead(status, { 'content-type': 'application/json' });
-        response.end(payload === undefined ? undefined : JSON.stringify(payload));
-      };
-      if (path === '/graphql') {
-        const { workflows } = repo;
-        const [ref = '', file] = (JSON.parse(text) as { variables: { at: string } }).variables.at.split(':');
-        if (workflows === 'down') return reply(502, { message: 'Bad Gateway' });
-        if (workflows === 'refused') {
-          return reply(200, { data: { repository: { object: null } }, errors: [{ message: 'Resource not accessible by integration' }] });
-        }
-        if (workflows === 'unreadable') return reply(200, { data: { repository: { head: null, object: null } } });
-        const entries = Object.entries(workflows ?? {}).map(([name, body]) => ({ name, object: { text: body } }));
-        const config = repo.configs[ref];
-        const object = file === 'variance.config.json' ? config !== undefined && { text: config } : workflows && { entries };
-        return reply(200, { data: { repository: { head: { oid: OLD }, object: object || null } } });
+  repo.url = await served(({ method, url, text }, reply) => {
+    const path = url.pathname;
+    repo.calls.push(`${method} ${path}`);
+    if (path === '/graphql') {
+      const { workflows } = repo;
+      const [ref = '', file] = (JSON.parse(text) as { variables: { at: string } }).variables.at.split(':');
+      if (workflows === 'down') return reply(502, { message: 'Bad Gateway' });
+      if (workflows === 'refused') {
+        return reply(200, { data: { repository: { object: null } }, errors: [{ message: 'Resource not accessible by integration' }] });
       }
-      if (path === '/repos/o/r/pulls/7') return reply(200, { state: repo.state, head: { sha: repo.head } });
-      if (path.startsWith('/repos/o/r/collaborators/')) return reply(200, { permission: repo.permission });
-      if (path === `/repos/o/r/actions/jobs/${JOB}` && request.method === 'GET') return reply(200, { run_id: RUN, name: 'gate (tribunal)' });
-      if (path === `/repos/o/r/actions/runs/${RUN}/jobs`) {
-        if (repo.crowded && url.searchParams.get('page') !== '2') {
-          return reply(200, { jobs: Array.from({ length: 100 }, (_, id) => ({ id, name: `gate (${id})` })) });
-        }
-        return reply(200, { jobs: [{ id: 1, name: 'gate (site)' }, { id: repo.latestJob, name: 'gate (tribunal)' }] });
+      if (workflows === 'unreadable') return reply(200, { data: { repository: { head: null, object: null } } });
+      const entries = Object.entries(workflows ?? {}).map(([name, body]) => ({ name, object: { text: body } }));
+      const config = repo.configs[ref];
+      const object = file === 'variance.config.json' ? config !== undefined && { text: config } : workflows && { entries };
+      return reply(200, { data: { repository: { head: { oid: OLD }, object: object || null } } });
+    }
+    if (path === '/repos/o/r/pulls/7') return reply(200, { state: repo.state, head: { sha: repo.head } });
+    if (path.startsWith('/repos/o/r/collaborators/')) return reply(200, { permission: repo.permission });
+    if (path === `/repos/o/r/actions/jobs/${JOB}` && method === 'GET') return reply(200, { run_id: RUN, name: 'gate (tribunal)' });
+    if (path === `/repos/o/r/actions/runs/${RUN}/jobs`) {
+      if (repo.crowded && url.searchParams.get('page') !== '2') {
+        return reply(200, { jobs: Array.from({ length: 100 }, (_, id) => ({ id, name: `gate (${id})` })) });
       }
-      if (path === `/repos/o/r/actions/runs/${RUN}`) {
-        if (repo.pushed) repo.head = repo.pushed;
-        const status = repo.statuses.length > 1 ? repo.statuses.shift() : repo.statuses[0];
-        return reply(200, { status, run_attempt: repo.attempt });
+      return reply(200, { jobs: [{ id: 1, name: 'gate (site)' }, { id: repo.latestJob, name: 'gate (tribunal)' }] });
+    }
+    if (path === `/repos/o/r/actions/runs/${RUN}`) {
+      if (repo.pushed) repo.head = repo.pushed;
+      const status = repo.statuses.length > 1 ? repo.statuses.shift() : repo.statuses[0];
+      return reply(200, { status, run_attempt: repo.attempt });
+    }
+    if (path === `/repos/o/r/actions/jobs/${repo.latestJob}/rerun`) {
+      if (repo.refusals) {
+        repo.refusals -= 1;
+        return reply(403, { message: 'This workflow is already running' });
       }
-      if (path === `/repos/o/r/actions/jobs/${repo.latestJob}/rerun`) {
-        if (repo.refusals) {
-          repo.refusals -= 1;
-          return reply(403, { message: 'This workflow is already running' });
-        }
-        return reply(201, {});
-      }
-      if (path === '/repos/o/r/issues/7/comments' && repo.endless) {
-        return reply(200, Array.from({ length: 100 }, (_, id) => ({ id, body: 'a reviewer said something', user: { type: 'User' } })));
-      }
-      if (path === '/repos/o/r/issues/7/comments') return reply(200, [{ id: 1, body: 'a reviewer said something', user: { type: 'User' } }, repo.comment]);
-      if (path === '/repos/o/r/issues/comments/9') {
-        if (request.method === 'PATCH') repo.comment.body = (JSON.parse(text) as { body: string }).body;
-        return reply(200, repo.comment);
-      }
-      return reply(404, { message: 'Not Found' });
-    });
+      return reply(201, {});
+    }
+    if (path === '/repos/o/r/issues/7/comments' && repo.endless) {
+      return reply(200, Array.from({ length: 100 }, (_, id) => ({ id, body: 'a reviewer said something', user: { type: 'User' } })));
+    }
+    if (path === '/repos/o/r/issues/7/comments') return reply(200, [{ id: 1, body: 'a reviewer said something', user: { type: 'User' } }, repo.comment]);
+    if (path === '/repos/o/r/issues/comments/9') {
+      if (method === 'PATCH') repo.comment.body = (JSON.parse(text) as { body: string }).body;
+      return reply(200, repo.comment);
+    }
+    return reply(404, { message: 'Not Found' });
   });
-  servers.push(server);
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  repo.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return repo;
 }
 
