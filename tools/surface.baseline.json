@@ -3822,7 +3822,6 @@
       "./names": {
         "Alias": "interface",
         "AreasAsked": "interface",
-        "BINDING": "const",
         "CODE_EXTENSIONS": "const",
         "ClassifiedAreas": "interface",
         "ClassifiedNames": "interface",

@@ -9,7 +9,7 @@ export { classifiedAreas, type AreasAsked, type ClassifiedAreas, type RankedArea
 export { classifyNames, type ClassifiedNames } from '../classify-names.js';
 export { conditionDefinitions, type ConditionDefinition, type ConditionDefinitions } from '../condition-definitions.js';
 export {
-  BINDING, askedNamesOf, declaredDescribedOf, declaredLooseOf, declaredOf, declaredTermsOf, nameTermsOf, type DeclaredName,
+  askedNamesOf, declaredDescribedOf, declaredLooseOf, declaredOf, declaredTermsOf, nameTermsOf, type DeclaredName,
   type DeclaredNames, type DescribedFile,
 } from '../declared-names.js';
 export {
