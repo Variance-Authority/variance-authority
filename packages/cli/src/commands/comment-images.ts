@@ -1,3 +1,4 @@
+import type { CauseEntry } from './docket.js';
 import type { CliRunReport } from './run-report.js';
 import { urlOfPath } from './url-of-path.js';
 
@@ -39,6 +40,24 @@ export function picturesOf(report: CliRunReport, imageRoot: string | undefined):
   };
 }
 
+/** A picture, and the subject it is of. */
+export interface Pictured {
+  readonly subject: string;
+  readonly picture: string;
+}
+
+/**
+ * The picture one cause gets. Only a subject the cause was named in can show it:
+ * in the others its region is the largest, which may not be what this cause did.
+ */
+export function takeCausePicture(
+  { namedIn, subjects }: CauseEntry,
+  shown: Set<string>,
+  pictures: Pictures,
+): Pictured | undefined {
+  return takePicture(namedIn.length > 0 ? namedIn : subjects, shown, pictures);
+}
+
 /**
  * The picture of the first subject that has one and that nothing above shows, or
  * nothing. The subject joins `shown`, so the comment never pictures it again.
@@ -47,12 +66,12 @@ export function takePicture(
   subjects: readonly string[],
   shown: Set<string>,
   pictures: Pictures,
-): string | undefined {
+): Pictured | undefined {
   for (const subject of subjects) {
     const picture = shown.has(subject) ? undefined : pictures(subject);
     if (picture === undefined) continue;
     shown.add(subject);
-    return picture;
+    return { subject, picture };
   }
   return undefined;
 }

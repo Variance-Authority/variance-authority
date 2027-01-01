@@ -62,8 +62,8 @@ export function concernOf(
   const pictured = new Map<string, string>();
   for (const subject of unreached.slice(0, limits.causes)) {
     if (pictured.size >= limits.subjects) break;
-    const picture = takePicture([subject], shown, pictures);
-    if (picture !== undefined) pictured.set(subject, picture);
+    const taken = takePicture([subject], shown, pictures);
+    if (taken !== undefined) pictured.set(subject, taken.picture);
   }
   return { unreached, pictured, against: reach.against };
 }

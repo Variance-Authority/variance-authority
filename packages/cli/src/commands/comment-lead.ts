@@ -1,8 +1,8 @@
 import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CommentOptions } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
-import { code, count } from './comment-text.js';
-import { takePicture, type Pictures } from './comment-images.js';
+import { code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
+import { takeCausePicture, type Pictured, type Pictures } from './comment-images.js';
 
 /**
  * What the comment shows without expanding anything: the heading, the first few
@@ -70,7 +70,8 @@ export function leadBlocks(
   return [
     heading,
     ...(lost === undefined ? [] : [lost]),
-    ...(open.length > 0 ? openBlocks(docket, open) : withoutCauseLine(docket, lost !== undefined)),
+    ...openBlocks(docket, open),
+    ...(open.some(({ entry }) => entry.namedIn.length > 0) ? [] : withoutCauseLine(docket, lost !== undefined)),
     ...footerBlocks(options, docket.promotable > 0),
   ];
 }
@@ -84,8 +85,8 @@ const OPEN_CAUSES = 3;
 /** A cause shown in the open. */
 export interface OpenCause {
   readonly entry: CauseEntry;
-  /** Absent when no subject it reaches has a picture that is not shown already. */
-  readonly picture?: string;
+  /** Absent when no subject that can show it has a picture that is not shown already. */
+  readonly pictured?: Pictured;
 }
 
 /**
@@ -95,8 +96,8 @@ export interface OpenCause {
  */
 export function openCauses(docket: Docket, pictures: Pictures, shown: Set<string>): readonly OpenCause[] {
   return docket.causes.slice(0, OPEN_CAUSES).map((entry) => {
-    const picture = takePicture(entry.subjects, shown, pictures);
-    return picture === undefined ? { entry } : { entry, picture };
+    const pictured = takeCausePicture(entry, shown, pictures);
+    return pictured === undefined ? { entry } : { entry, pictured };
   });
 }
 
@@ -106,27 +107,30 @@ function openBlocks(docket: Docket, open: readonly OpenCause[]): readonly string
   const noun = rest.every(({ namedIn }) => namedIn.length > 0) ? 'more cause' : 'more change';
 
   return [
-    ...open.flatMap(({ entry, picture }) => [openLine(entry), ...(picture === undefined ? [] : [picture])]),
+    ...open.flatMap((cause) => [openLine(cause), ...(cause.pictured === undefined ? [] : [cause.pictured.picture])]),
     ...(rest.length > 0 ? [count(rest.length, noun)] : []),
   ];
 }
 
 /**
  * With no cause named, the line opens with what changed: the largest region is a
- * size, and after "Cause:" it would be an attribution nobody made.
+ * size, and after "Cause:" it would be an attribution nobody made. The subject it
+ * names is the one pictured under it.
  */
-function openLine(entry: CauseEntry): string {
+function openLine({ entry, pictured }: OpenCause): string {
   const label = `**${entry.named ? code(entry.label) : entry.label}**`;
   const at = entry.files[0] === undefined ? '' : ` at ${code(entry.files[0])}`;
   if (entry.namedIn.length > 0) return `Cause: ${label}${at}`;
 
-  const [first = '', ...others] = entry.subjects;
-  const more = others.length === 0 ? '' : ` and ${others.length} more`;
-  return `Changed: ${code(first)}${more}, largest region${entry.named ? ' in' : ':'} ${label}${at}, no cause named`;
+  const subjects =
+    pictured === undefined
+      ? entry.subjects
+      : [pictured.subject, ...entry.subjects.filter((subject) => subject !== pictured.subject)];
+  return `Changed: ${namedSubjects(subjects, 1)}, largest region${entry.named ? ' in' : ':'} ${label}${at}, ${NO_CAUSE_NAMED}`;
 }
 
 /**
- * The first reason nothing could be compared, when no entry is open. With
+ * The first reason a subject could not be compared, when no named cause is open. With
  * `lost`, the line above already says why a `new` subject was not, so that
  * reason is left to the fold.
  */

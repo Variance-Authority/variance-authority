@@ -146,7 +146,26 @@ describe('the causes a comment shows without expanding anything', () => {
   it('names a subject and counts the others when one unnamed change reaches several', () => {
     const body = bodyOf(['a', 'b', 'c'].map((subject, index) => unnamed(changed(subject, ['C1'], 90 - index))));
 
-    expect(body).toContain('Changed: `a` and 2 more, largest region in **`C1`** at `src/C1.tsx:1`, no cause named');
+    expect(body).toContain('Changed: `a` and 2 other subject(s) not listed, largest region in **`C1`** at `src/C1.tsx:1`, no cause named');
+  });
+
+  it('pictures a cause only with a subject it was named in', () => {
+    const largestOnly = unnamed(changed('a', ['C1'], 900));
+    const named = changed('b', ['C1'], 100);
+
+    expect(read(bodyOf([largestOnly, named])).open).toEqual(['C1', 'b']);
+
+    // Three causes that reach more subjects open first, which leaves this one in the fold.
+    const wider = ['C2', 'C3', 'C4'].flatMap((name) => ['x', 'y', 'z'].map((at) => changed(`${at}${name}`, [name])));
+    expect(read(bodyOf([...wider, largestOnly, named])).fold).toEqual(['C2', 'C3', 'C4', 'C1', 'b']);
+  });
+
+  it('names the subject it pictures when one unnamed change reaches several', () => {
+    const { images: _none, ...imageless } = unnamed(changed('a', ['C1'], 90));
+    const body = bodyOf([imageless, unnamed(changed('b', ['C1'], 80))]);
+
+    expect(body).toContain('Changed: `b` and 1 other subject not listed, largest region in **`C1`**');
+    expect(read(body).open).toEqual(['C1', 'b']);
   });
 
   it('says where the largest region is when no component owns it', () => {
@@ -156,5 +175,17 @@ describe('the causes a comment shows without expanding anything', () => {
     ]);
 
     expect(body).toContain('Changed: `a`, largest region: **a region in main**, no cause named');
+  });
+
+  it('still says why a subject could not be compared when the open changes name no cause', () => {
+    const refused: ObservationRecord = {
+      subject: 'b', verdict: 'incomparable', because: 'painted by another browser', regions: [],
+    };
+    const open = (observations: readonly ObservationRecord[]) => bodyOf(observations).split('<details>')[0];
+
+    expect(open([unnamed(changed('a', ['C1'])), refused])).toContain(
+      '\n\n**incomparable** — 1 subject: painted by another browser\n\n[Full report',
+    );
+    expect(open([changed('a', ['C1']), refused])).not.toContain('incomparable');
   });
 });
