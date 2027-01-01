@@ -94,7 +94,7 @@ npm exec -- variance-authority-help search viewport --from packages/app/
 
 The verbs each take the same arguments as the tool of the same name below:
 `packages`, `classify`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`,
-`intersection`, `orient`, `slowest-tests`, `retried-tests`, `not-run`, `journey-map`, `test-composition`, `test-claims`, `containment`, `concurrent`, `stack`, `gaps`. An entrypoint is
+`intersection`, `orient`, `slowest-tests`, `retried-tests`, `not-run`, `journey-map`, `test-composition`, `test-claims`, `containment`, `concurrent`, `stack`, `barrels`, `gaps`. An entrypoint is
 one import specifier a package's `exports` map opens — `@scope/pkg` and
 `@scope/pkg/deep` are two of them. Add `--root <dir>` when you are not standing
 in the repository you are asking about.
@@ -200,6 +200,7 @@ and the rows on a page are reordered by that label.
 | `concurrent` / `docs_concurrent` | optionally the files you plan to change (`files`), each `<path>[:<first>-<last>]`, in place of this checkout's diff, and the window (`since`, such as `4h`, default `2h`) | from `git worktree list`, `git diff` and the remote branches' logs: every other worktree and remote branch that moved within the window and whose change shares a file with the files named or this checkout's change, each once with the lines both changed or changed next to each other in this change's merge-base numbers and the other files both changed, the count of changes that share nothing, and how many worktrees and remote branches moved before the window; with nothing named and nothing changed, that there is nothing to compare and how to name files |. Measured from the mainline `variance` selects, so this package alone refuses it and names `variance ask concurrent`
 | `landed` / `docs_landed` | files or folders, or one file's lines, optionally the first day (`after`) | from `git log` on the mainline: the first-parent commits that touched them over the window, two weeks unless `after` says, the lines several changed and the exported names those lines declare. Measured from the mainline `variance` selects, so this package alone refuses it and names `variance ask landed` |
 | `stack` / `docs_stack` | a file or folder | every third-party package that location can already use: its role, how the owning manifest declares it, its version, how many times the code imports it, and each agent skill it ships in `skills/<name>/SKILL.md`, with the file to read. [Use the packages your project already installed](https://variance-authority.dev/docs/tech-stack) |
+| `barrels` / `docs_barrels` | optionally one barrel or a folder (`from`), and how many to list (`limit`, `offset`) | the files that export only names they take from other files, most imported first, without the ones a package entry publishes, another package imports, git marks generated or a fixture package holds, which are counted; under each, every import through it with the file to name instead and the name it has there: the first on the way that declares something, loads a module for itself or is named by its package's `sideEffects`, however many re-exports stand before it; and whether the barrel may be published by an entry that leads to no source file, is named by its package's `sideEffects`, or loads a module for itself. It changes no file |
 | `gaps` / `docs_gaps` | nothing | names other packages import that carry no documentation |
 
 `packages` needs no argument and returns one row per specifier, then an
@@ -405,7 +406,7 @@ npm exec -- variance-authority-help .
 
 The tools are named `docs_packages`, `docs_classify`, `docs_entrypoint`, `docs_symbol`,
 `docs_uses`, `docs_search`, `docs_grep`, `docs_discover`, `docs_intersection`, `docs_orient`, `docs_slowest_tests`, `docs_retried_tests`, `docs_not_run`,
-`docs_journey_map`, `docs_test_composition`, `docs_test_claims`, `docs_containment`, `docs_concurrent`, `docs_landed`, `docs_stack` and `docs_gaps`, and they answer in the same
+`docs_journey_map`, `docs_test_composition`, `docs_test_claims`, `docs_containment`, `docs_concurrent`, `docs_landed`, `docs_stack`, `docs_barrels` and `docs_gaps`, and they answer in the same
 words as the verbs above. `docs_classify` and `docs_orient` without files need
 the code map that `variance index` builds. See [workspace setup](https://variance-authority.dev/agents/workspace-api#add-the-mcp-server)
 to check the tools your client sees. A project with `variance.config.json`

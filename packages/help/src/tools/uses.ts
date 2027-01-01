@@ -100,20 +100,20 @@ export const uses: Tool<Help> = {
     type: 'object',
     properties: {
       name: { type: 'string', description: 'The name, matched exactly; `Container.member` for a member.' },
-      package: { type: 'string', description: 'Optional. Answer only from this package, by name or specifier.' },
+      package: { type: 'string', description: 'Answer only from this package, by name or specifier.' },
       from: {
         type: 'string',
         description:
-          'Optional. The file you are in, from the workspace root: sites sharing more leading path segments with it come first. ' +
+          'The file you are in, from the workspace root: sites sharing more leading path segments with it come first. ' +
           'It orders sites, removes none and walks no imports.',
       },
       file: {
         type: 'string',
         description:
-          'Optional. The file declaring the name, or one passing it on, from the workspace root, to answer for that declaration alone.',
+          'The file declaring the name, or one passing it on, from the workspace root, to answer for that declaration alone.',
       },
       consumer: { type: 'string', description: 'Exact workspace-relative path of one importing file.' },
-      limit: { type: 'integer', description: `Optional. Sites of each kind, the rest counted; ${SHOWN} when not said.` },
+      limit: { type: 'integer', description: `Sites of each kind, the rest counted; ${SHOWN} when not said.` },
     },
     required: ['name'],
     additionalProperties: false,

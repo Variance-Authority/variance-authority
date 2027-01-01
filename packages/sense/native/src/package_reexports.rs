@@ -16,6 +16,8 @@ pub(crate) struct Passed<'a> {
     pub imported: &'a str,
     pub exported: Option<&'a str>,
     pub type_only: bool,
+    /// The line it is written on.
+    pub line: u32,
 }
 
 /// What the republishing requests of the parse at `row` pass on, read from its
@@ -61,6 +63,7 @@ impl<'a> Republished<'a> {
                 imported: text.optional(parses.export_imported.at(export)).unwrap_or("*"),
                 exported: text.optional(parses.export_exported.at(export)),
                 type_only: parses.export_type[export] == 1,
+                line: parses.export_line.at(export),
             })
             .collect()
     }

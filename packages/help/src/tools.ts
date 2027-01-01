@@ -5,6 +5,7 @@ import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { snapshotLine } from '@variance-authority/sense/source-index';
 import { operatorError } from './operator.js';
 import { workspaceGeneration } from './snapshot.js';
+import { barrels } from './tools/barrels.js';
 import { classify } from './tools/classify.js';
 import { concurrent } from './tools/concurrent.js';
 import { containment } from './tools/containment.js';
@@ -85,7 +86,7 @@ export const FROM_MAINLINE: readonly Tool<unknown>[] = [concurrent, landed];
  * `HELP_TOOLS` is this order with `docs_intersection`, which crosses them.
  */
 const ALONE: readonly Tool<Help>[] =
-  [packages, classify, entrypoint, symbol, uses, search, grep, discover, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, stack, gaps];
+  [packages, classify, entrypoint, symbol, uses, search, grep, discover, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, stack, barrels, gaps];
 
 /** Every question above, crossed; built over the list so a question that joins it can be an operand. */
 const intersection = intersectionOf<Help>(ALONE);
@@ -149,7 +150,7 @@ const intersection = intersectionOf<Help>(ALONE);
  * told a name is undocumented is the agent best placed to write the paragraph.
  */
 export const HELP_TOOLS: readonly Tool<Help>[] =
-  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, landed, stack, gaps];
+  [packages, classify, entrypoint, symbol, uses, search, grep, discover, intersection, orient, slowestTests, retriedTests, notRun, journeyMapTool, testCompositionTool, testClaimsTool, containment, concurrent, landed, stack, barrels, gaps];
 
 
 export const SERVER_NAME = 'variance-authority-help';
@@ -168,7 +169,7 @@ export const HELP: Served<Help> = {
  */
 export const UNCOMPARED_HELP: Served<Help> = { ...HELP, tools: HELP_TOOLS.map((tool) => dated(tool, true)) };
 
-export { classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, landed, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
+export { barrels, classify, concurrent, containment, discover, entrypoint, gaps, grep, intersection, journeyMapTool, landed, notRun, orient, packages, retriedTests, search, slowestTests, stack, symbol, testClaimsTool, testCompositionTool, uses };
 export { concurrentOf, formatConcurrent, plannedIn, sinceIn, unmergedOf, type UnmergedSaid } from './tools/concurrent.js';
 export { containmentOf, formatContainment, packageChanges, type Containment } from './tools/containment.js';
 export { landedOf, type Landed } from './tools/landed.js';

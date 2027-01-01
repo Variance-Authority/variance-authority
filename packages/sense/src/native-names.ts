@@ -1,5 +1,5 @@
 /**
- * `symbol`, `uses` and `gaps` answered by the addon, with the same reading the
+ * `symbol`, `uses`, `barrels` and `gaps` answered by the addon, with the same reading the
  * standalone executable answers them with, over the help store a tool holds.
  */
 
@@ -108,4 +108,21 @@ export function routesReached(root: string, files: readonly string[], limit: num
 /** `answer` over the index of `root`, opened once for the question. */
 function answered(root: string, answer: (opened: OpenedIndex) => NameAnswer | null): NameAnswer | undefined {
   return asOneQuestion(() => onIndex(sourceIndexPath(root), answer) ?? undefined);
+}
+
+/** The barrels to list: a page of them, and the barrel or folder to answer for alone. */
+export interface BarrelsAsked {
+  readonly offset: number;
+  readonly limit: number;
+  readonly from?: string;
+  /** The words a question starts with in a shell; a wire host has none. */
+  readonly shell?: string;
+}
+
+/**
+ * The barrels no package entry publishes in the checkout at `root`, each import through one beside the module that
+ * holds the name; `undefined` when no source index is published.
+ */
+export function answerBarrels(root: string, asked: BarrelsAsked): string | undefined {
+  return asOneQuestion(() => onIndex(sourceIndexPath(root), (opened) => entry('answerBarrels')(root, opened, asked.offset, asked.limit, asked.from ?? null, asked.shell ?? null))) ?? undefined;
 }

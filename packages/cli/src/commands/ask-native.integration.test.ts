@@ -22,6 +22,8 @@ it.each([
   { question: ['packages', '--limit', '1'], contains: '1 more not shown; `--offset` 1 shows the next 1.' },
   { question: ['packages', '--limit=1', '--offset=1'], contains: 'Rows 2–2 of 2.' },
   { question: ['gaps'], contains: 'a package boundary' },
+  { question: ['barrels'], contains: 'hello → packages/lib/src/greet.ts as greet' },
+  { question: ['barrels', '--limit', '1'], contains: '1 more not shown; `--offset` 1 shows the next 1.' },
   { question: ['entrypoint', '--package', '@acme/lib'], contains: '@acme/lib — 2 names' },
   { question: ['entrypoint', '--package', '@acme/lib/src/internal/math'], contains: 'By name, most imported first:' },
   { question: ['entrypoint', '--package', '@acme/tools-only'], contains: 'opens no main entry' },

@@ -112,15 +112,16 @@ fn module_of(walk: Walk) -> Option<(Place, String)> {
 impl Modules for Reexports {
     type File = Place;
     type Declaration = ();
+    type Line = ();
 
-    fn exports(&self, at: &Place, name: &str) -> Exports<Place, ()> {
+    fn exports(&self, at: &Place, name: &str) -> Exports<Place, (), ()> {
         if self.declares_item(at, name) {
             return Exports::Own(Bound::Declared(()));
         }
         let none = Passes { named: None, stars: Vec::new() };
         let Some(passed) = self.passed.get(&at.file).filter(|_| at.inline.is_empty()) else { return Exports::Passes(none) };
         let mut named = passed.named.iter().filter(|(exported, _)| exported == name).map(|(_, to)| to);
-        let stars: Vec<_> = passed.stars.iter().cloned().map(Some).collect();
+        let stars: Vec<_> = passed.stars.iter().cloned().map(|star| (Some(star), ())).collect();
         // Beside a module `name` a line that gives the name brings an item,
         // wherever it leads: it cannot bring a second module of that name.
         // Elsewhere one that names a module is followed to what stands beside it.
@@ -131,7 +132,7 @@ impl Modules for Reexports {
         match (named.next(), named.next()) {
             _ if passed.beyond => Exports::Own(Bound::Declared(())),
             (None, _) if stars.is_empty() || name != "default" => Exports::Passes(Passes { named: None, stars }),
-            (Some(Some(to)), None) if stars.is_empty() && !self.modules.declares_module(&at.file, name) => Exports::Passes(Passes { named: Some(Some(to.clone())), stars }),
+            (Some(Some(to)), None) if stars.is_empty() && !self.modules.declares_module(&at.file, name) => Exports::Passes(Passes { named: Some((Some(to.clone()), ())), stars }),
             _ => Exports::Own(Bound::Declared(())),
         }
     }

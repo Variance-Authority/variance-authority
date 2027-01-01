@@ -32,7 +32,7 @@ const NONE: u32 = u32::MAX;
 /// In `Scratch::enters`: the ways that leave the importer's package enter different ones, or a file in none.
 const PARTED: u32 = u32::MAX - 1;
 
-/// The file graph by path id: what each file imports on load and lazily, and whether it is a barrel.
+/// The file graph by path id: what each file imports on load and lazily, and whether every load edge is a re-export.
 pub(crate) struct FileGraph {
     imports: Vec<(u32, u32)>,
     lazy: Vec<(u32, u32)>,

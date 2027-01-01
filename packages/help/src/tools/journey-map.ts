@@ -35,10 +35,10 @@ export const journeyMapTool: Tool<unknown> = {
   inputSchema: {
     type: 'object',
     properties: {
-      file: { type: 'string', description: 'The file to map around, from the root of the checkout or of the file system.' },
+      file: { type: 'string', description: 'The file to map around, from the root or absolute.' },
       query: {
         type: 'string',
-        description: 'Optional. Words of the task; keeps the tests whose file or name holds any. With none, every test that ran the file.',
+        description: 'Words of the task; keeps the tests whose file or name holds any. With none, every test that ran the file.',
       },
     },
     required: ['file'],

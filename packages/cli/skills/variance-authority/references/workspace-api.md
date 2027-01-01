@@ -1,8 +1,8 @@
 # What a workspace publishes, and where a name is used
 
-Ten questions read a workspace's manifests and source: `packages`,
-`classify`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`
-and `gaps`. Each answer reads from a workspace generation and names its UTC
+Eleven questions read a workspace's manifests and source: `packages`,
+`classify`, `entrypoint`, `symbol`, `uses`, `search`, `grep`, `discover`, `intersection`,
+`barrels` and `gaps`. Each answer reads from a workspace generation and names its UTC
 time. They describe source, not a build or a generated site, and they need no
 run and no config. For where a file
 sits and what runs it, read [orient](orient.md).
@@ -167,6 +167,10 @@ Read [discover](workspace-discover.md) for its arguments and answer contract.
 ### `intersection`
 
 Read [intersection](workspace-intersection.md) for its arguments and answer contract.
+
+### `barrels`
+
+Read [code orientation](code-orientation.md) for when to ask it and what its answer leaves out.
 
 ### `gaps`
 

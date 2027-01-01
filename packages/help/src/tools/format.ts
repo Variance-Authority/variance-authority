@@ -91,7 +91,7 @@ export function section(lines: string[], ...block: readonly string[]): void {
 }
 
 /** Where a recording tool's answer comes from, said by each in the same words. */
-export const RECORDING = 'Reads the recording a test run with test selection published';
+export const RECORDING = 'Reads the latest recording';
 
 /** A run of lines as it is said: `12`, or `12-14`. */
 export const span = ({ start, end }: { readonly start: number; readonly end: number }): string =>

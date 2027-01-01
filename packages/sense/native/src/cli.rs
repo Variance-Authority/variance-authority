@@ -8,6 +8,7 @@ use std::path::Path;
 
 
 use crate::help_grep_answer::{self, Roots, Said};
+use crate::help::help_barrels_answer;
 use crate::help_page::Page;
 use crate::help_package_answer;
 use crate::help::help_search::asked_names;
@@ -69,7 +70,14 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
         });
     }
     let question = match args.as_slice() {
-        ["ask", "packages", rest @ ..] => Question::Packages(page_args(rest)?),
+        ["ask", "packages", rest @ ..] => match page_args(rest)? {
+            (page, None) => Question::Packages(page),
+            _ => return None,
+        },
+        ["ask", "barrels", rest @ ..] => {
+            let (page, from) = page_args(rest)?;
+            Question::Barrels(page, from)
+        }
         ["ask", "gaps"] => Question::Gaps,
         ["ask", "entrypoint", rest @ ..] => {
             let (package, subpath) = entrypoint_args(rest)?;
@@ -108,6 +116,11 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
     };
     let text = match question {
         Question::Packages(page) => Ok(help_package_answer::packages(&mut file, &page)?),
+        Question::Barrels(page, from) => {
+            let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
+            let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
+            help_barrels_answer::barrels(root_text, index.to_str()?, &owners, chain.layers(), &help_barrels_answer::Asked { page, from, surface: Surface(Some(CLI)) })
+        }
         Question::Gaps => Ok(crate::help_gaps_answer::gaps(&mut file)?),
         Question::Entrypoint(package, subpath) => help_package_answer::names(&mut file, package, subpath)?,
         Question::Discover(request) => {
@@ -180,6 +193,7 @@ pub fn snapshot_line(at: &str, compared: bool, why: Option<&str>) -> String {
 
 enum Question<'a> {
     Packages(Page),
+    Barrels(Page, Option<&'a str>),
     Gaps,
     Entrypoint(&'a str, Option<&'a str>),
     Discover(discover::Request<'a>),
@@ -189,9 +203,10 @@ enum Question<'a> {
     Search(QueryRequest<'a>),
 }
 
-/// The page `ask packages` said: `--limit` and `--offset`, each once; any other flag is the Node dispatcher's to refuse.
-fn page_args(args: &[&str]) -> Option<Page> {
-    let (mut offset, mut limit) = (None, None);
+/// The page a list of the checkout is asked for, `--limit` and `--offset`, and the `--from` that narrows it, each once;
+/// any other flag is the Node dispatcher's to refuse.
+fn page_args<'a>(args: &[&'a str]) -> Option<(Page, Option<&'a str>)> {
+    let (mut offset, mut limit, mut from) = (None, None, None);
     let mut args = args.iter().copied();
     while let Some(flag) = args.next() {
         let (flag, value) = match flag.split_once('=') {
@@ -201,10 +216,11 @@ fn page_args(args: &[&str]) -> Option<Page> {
         match flag {
             "--offset" if offset.is_none() => offset = Some(value.parse().ok()?),
             "--limit" if limit.is_none() => limit = Some(value.parse().ok().filter(|value| *value > 0)?),
+            "--from" if from.is_none() => from = Some(value),
             _ => return None,
         }
     }
-    Some(Page { offset: offset.unwrap_or(0), limit: limit.unwrap_or(help_package_answer::SHOWN) })
+    Some((Page { offset: offset.unwrap_or(0), limit: limit.unwrap_or(help_package_answer::SHOWN) }, from))
 }
 
 fn entrypoint_args<'a>(args: &[&'a str]) -> Option<(&'a str, Option<&'a str>)> {

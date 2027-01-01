@@ -35,6 +35,35 @@ fn a_package_added_updates_the_map_in_part_and_equals_a_fresh_fold() {
     as_fresh(&scanned, &root, &index);
 }
 
+/// The directories of the packages the kept map says offer code that leads to no file.
+fn unfollowed(index: &str) -> Vec<String> {
+    let (_, state) = crate::orient_map_state::kept(index).unwrap();
+    assert_eq!(state.graph.unfollowed.len(), state.manifests.len());
+    state.manifests.iter().zip(&state.graph.unfollowed).filter(|(_, unfollowed)| **unfollowed).map(|(package, _)| package.directory.clone()).collect()
+}
+
+#[test]
+fn an_entry_that_leads_to_no_file_stays_with_its_package_when_one_is_added_before_it() {
+    let (fixture, root, index, _) = listed("pkg-unfollowed");
+    let base = base(&index);
+    let scanned = wrote(&fixture, &root, "packages/ui/ui2/package.json", r#"{"name": "@t/ui-2", "exports": {".": "./src/index.ts", "./inner": "./dist/inner.js", "./*.css": "./dist/*.css"}}"#);
+    in_part(&scanned, &root, &index);
+    assert_eq!(unfollowed(&index), ["packages/ui/ui2"]);
+    as_fresh(&scanned, &root, &index);
+
+    wrote(&fixture, &root, "packages/ui/added/src/index.ts", "export const make = 1;\n");
+    let scanned = wrote(&fixture, &root, "packages/ui/added/package.json", r#"{"name": "@t/added"}"#);
+    update(&index, &base, &[Put { path: "packages/ui/added/src/index.ts".to_owned(), ..member(0, "n0", 10) }]);
+    in_part(&scanned, &root, &index);
+    assert_eq!(unfollowed(&index), ["packages/ui/ui2"]);
+    as_fresh(&scanned, &root, &index);
+
+    let scanned = wrote(&fixture, &root, "packages/ui/ui2/package.json", r#"{"name": "@t/ui-2", "exports": {".": "./src/index.ts", "./*.css": "./dist/*.css"}}"#);
+    in_part(&scanned, &root, &index);
+    assert_eq!(unfollowed(&index), Vec::<String>::new());
+    as_fresh(&scanned, &root, &index);
+}
+
 #[test]
 fn a_package_deleted_updates_the_map_in_part_and_equals_a_fresh_fold() {
     let (fixture, root, index, _) = listed("pkg-deleted");
