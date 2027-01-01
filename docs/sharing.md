@@ -1394,7 +1394,11 @@ received.
         run: npx --no-install variance carry merge "$COMMIT" --on-conflict stay --format github >> "$GITHUB_OUTPUT"
       - if: steps.merge.outputs.merged == 'true'
         run: npm ci
-      - run: npx vitest run
+      - run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            export VARIANCE_AUTHORITY_SINCE=
+          fi
+          npx vitest run
 ```
 
 `carry merge` stands the checkout on the head merged into that commit, reading

@@ -3426,8 +3426,8 @@ records fold into the one the next build is placed by, as
 [sharding](sharding.md#start-only-what-the-change-needs) shows.
 The plan reads the record once and hands it to the shards, so they place by one
 record however far your mainline moves, and a shard re-run days later takes
-the files it took. That page prints the whole workflow under Vitest; under Jest
-its two runner lines are `npx jest --listTests` and `npx jest --shard`.
+the files it took. The sharding page prints the whole workflow under Vitest;
+under Jest its two runner lines are `npx jest --listTests` and `npx jest --shard`.
 
 ### `reach`: what a diff reaches, for a pipe
 
@@ -4388,8 +4388,7 @@ from the change goes with the record. A shard that runs every file then starts
 the nearest first with no index of its own. `hand` says so for each suite, or
 why it hands no distance. Keep `<dir>` outside the checkout, or ignored by git:
 files git lists there count as changed, so the shards find another change and
-pass over the distances. A shard that selects still builds its index, unless the
-plan also handed it its [reading](sharding.md#start-only-what-the-change-needs).
+pass over the distances. A shard that selects still builds its index.
 
 `hand` refuses a `<dir>` that holds files.
 `receive` stops the job when `<dir>` holds no manifest, or holds a record that
