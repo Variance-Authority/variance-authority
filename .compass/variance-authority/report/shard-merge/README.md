@@ -54,7 +54,10 @@ section is the run's subjects compared to each other, and the split is exactly
 what destroys it, so it is dropped out loud in the warnings rather than omitted.
 The ignore ledger is recomputed over the merged observations rather than summed,
 because a rule is dead when it absorbed nothing anywhere and no shard is in a
-position to say so.
+position to say so. What the diff reaches is answered per subject and is joined,
+as long as every shard walked one diff; a shard that refused it, walked another
+or walked none makes the merged answer a refusal, since a subject with no row
+reads as one whose baseline names no component.
 
 The suite index is the exception that is composed rather than dropped: each
 shard writes its part, and `variance share` and `variance collect merge` fold
@@ -72,7 +75,7 @@ published index as it was and writes the composed one beside it as incomplete.
 ## Implementation coordinates
 
 - `packages/cli/src/commands/merge.ts` — `mergeReports`, `agree`, `coverageOf`,
-  `ignoresOf`, `unmergeable`
+  `ignoresOf`, `reachOf`, `unmergeable`
 - `packages/cli/src/commands/run-report.ts` — `shardFilterBecause`, `isShardFilter`
 - `packages/cli/src/commands/suite-part.ts` — `encodeSuitePart`, `openSuitePart`,
   `missingShards`, `composeSuiteIndex`

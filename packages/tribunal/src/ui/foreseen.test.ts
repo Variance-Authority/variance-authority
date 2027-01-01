@@ -103,11 +103,24 @@ describe('what the diff implied, against what moved', () => {
   });
 
   it('names the changed subjects the commit does not reach', () => {
+    const reach = build().reach!;
     const loose = build({
       subjects: [...build().subjects, subject('route/checkout@1280', 'changed')],
+      reach: {
+        ...reach,
+        subjects: { ...reach.subjects, 'route/checkout@1280': { reached: false, through: [], because: '' } },
+      },
     });
 
     expect(unforeseen(loose)).toEqual(['route/checkout@1280']);
+  });
+
+  it('answers nothing, rather than an empty list, when a changed subject has no row in the reach', () => {
+    const unknown = build({
+      subjects: [...build().subjects, subject('route/checkout@1280', 'changed')],
+    });
+
+    expect(unforeseen(unknown)).toBeNull();
   });
 
   it('answers an empty list when the commit reaches everything that moved', () => {

@@ -116,8 +116,8 @@ export interface ReachReport {
    * — that the commit was understood and reaches none of them — and those two
    * support opposite decisions.
    *
-   * A subject whose baseline recorded no component list is simply not a key: the
-   * run does not know what it is made of, so it cannot say what reaches it.
+   * A subject whose baseline names no component is simply not a key: the run does
+   * not know what it is made of, so it cannot say what reaches it.
    */
   readonly subjects?: Readonly<Record<string, SubjectReach>>;
 
@@ -138,4 +138,15 @@ export interface ReachReport {
    * operator's own statement of where renders come from.
    */
   readonly unscanned?: readonly string[];
+}
+
+/**
+ * Whether this subject changed and the walk found nothing in the diff that
+ * reaches it. A subject with no row is unknown, and is not one.
+ */
+export function movedUnreached(
+  observed: { readonly subject: string; readonly verdict: string },
+  reach: Pick<ReachReport, 'subjects'>,
+): boolean {
+  return observed.verdict === 'changed' && reach.subjects?.[observed.subject]?.reached === false;
 }

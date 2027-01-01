@@ -14,9 +14,9 @@ import {
   warningBlocks,
   withoutCauseBlocks,
 } from './comment-blocks.js';
-import { concernBlocks } from './comment-concern.js';
+import { concernBlocks, concernOf } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
-import { leadBlocks } from './comment-lead.js';
+import { leadBlocks, leadSubject } from './comment-lead.js';
 import { commentMarker } from './comment-marker.js';
 import { unstableBlocks } from './comment-unstable.js';
 import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
@@ -119,18 +119,20 @@ export interface CommentOptions {
 export function renderComment(options: CommentOptions): string {
   const { report } = options;
 
-  // The single decision point. See the note above: the comment's existence and
-  // the check's colour are the same question, asked once.
+  // The comment's existence and the check's colour are one question, asked once.
   const docket = docketOf(report);
   if (exitFor(report) === EXIT_CLEAN && docket.fresh === 0 && options.lostBaselines === undefined) return '';
 
   const limits: CommentLimits = { ...DEFAULT_LIMITS, ...options.limits };
   const pictures = picturesOf(report, options.imageRoot);
+  const lead = leadSubject(docket);
+  const concern = concernOf(report, docket, limits, lead);
+  const shownAbove = new Set([...(lead === undefined ? [] : [lead]), ...concern.pictured]);
 
   const blocks = [
     commentMarker(options.project),
     ...leadBlocks(docket, options, pictures),
-    ...concernBlocks(report, docket, limits, pictures),
+    ...concernBlocks(concern, limits, pictures),
     ...erroredBlocks(docket, limits),
     ...unstableBlocks(docket, limits),
     ...moveBlocks(docket, limits),
@@ -138,7 +140,7 @@ export function renderComment(options: CommentOptions): string {
     ...driftBlocks(report, limits),
     ...coverageBlocks(report, docket, limits),
     ...foldBlocks([
-      ...causeBlocks(docket, limits, pictures),
+      ...causeBlocks(docket, limits, pictures, shownAbove),
       ...bulkBlocks(report, limits, options.runUrl !== undefined),
       ...withoutCauseBlocks(docket, limits),
       ...skippedBlocks(docket),

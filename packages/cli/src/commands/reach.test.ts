@@ -1,3 +1,4 @@
+import { UNATTRIBUTED } from '@variance-authority/core/attribute';
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
 import { reachOf } from './reach-subjects.js';
@@ -92,6 +93,35 @@ describe('the chain from a changed file to a component', () => {
     // and `false` here would be the sentence "this commit cannot have moved it" —
     // which is exactly the claim a reviewer would use to dismiss a real change.
     expect(reach.subjects).toEqual({});
+  });
+
+  it.each([
+    ['only nodes no component owns', [UNATTRIBUTED]],
+    ['an empty list', []],
+  ])('says nothing about a subject whose baseline recorded %s', (_, components) => {
+    const reach = reachOf({
+      against: 'main',
+      changed: ['src/ds/tokens.css'],
+      relations: GRAPH,
+      roots: ROOTS,
+      baselines: baselines([['page:plain', components]]),
+    });
+
+    expect(reach.subjects).toEqual({});
+  });
+
+  it('counts the components a baseline names, and not the nodes none of them owns', () => {
+    const reach = reachOf({
+      against: 'main',
+      changed: ['src/ds/tokens.css'],
+      relations: GRAPH,
+      roots: ROOTS,
+      baselines: baselines([['story:clock', [UNATTRIBUTED, 'Clock']]]),
+    });
+
+    expect(reach.subjects?.['story:clock']?.because).toBe(
+      'its baseline records 1 component and this diff reaches none of them',
+    );
   });
 });
 

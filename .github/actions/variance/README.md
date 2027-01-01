@@ -472,7 +472,11 @@ The run reads `ignore` when the config declares one suite. The concern means tha
 no import leads to the change, and no more: a file the component reads by path at
 run time is not followed. An unstable subject, and one painted by another
 renderer, raise none, since the comment already explains both. Neither does one
-whose baseline recorded no components. A merge of `reports` ignores `against`.
+whose baseline recorded no components.
+
+Under a suite split across jobs, give `against` to each job that observes. The
+job that merges their `reports` takes the answer from them, and says the changes
+were not checked when one of them has none or read another diff.
 
 ## Accepting with a tick
 

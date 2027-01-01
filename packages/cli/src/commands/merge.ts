@@ -4,6 +4,7 @@ import type {
   LexiconField,
   LexiconReport,
   NotObserved,
+  ReachReport,
   SubjectLexicon,
 } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
@@ -52,7 +53,8 @@ import { ledgerOf } from './ignores.js';
  * other*, and the split is exactly what destroys it. It is dropped, out loud —
  * see `unmergeable`. The lexicon is the other kind: every name a subject carried,
  * per subject, and a subject is in exactly one shard. It is carried — see
- * `lexiconOf` — under the fields every shard read.
+ * `lexiconOf` — under the fields every shard read. So is what the diff
+ * reaches, per subject — see `reachOf`.
  */
 
 /** How a merged report begins the entry for a subject every shard left to another. */
@@ -107,7 +109,34 @@ export function mergeReports(shards: readonly Shard[]): CliRunReport {
     ...warningsOf(shards, unmergeable(shards)),
     ...ignoresOf(shards),
     ...lexiconOf(shards),
+    ...reachOf(shards),
   };
+}
+
+/**
+ * What the diff reaches, as every shard answered it for its own subjects.
+ *
+ * One walk of one diff, so a shard that refused it, walked another or walked
+ * none leaves the suite's answer unknown, and `whole` says which shard. Rows from
+ * the rest would leave the others' subjects reading as ones no baseline describes.
+ */
+function reachOf(shards: readonly Shard[]): { reach?: ReachReport } {
+  const first = shards.find(({ report }) => report.reach !== undefined);
+  const walk = first?.report.reach;
+  if (first === undefined || walk === undefined) return {};
+  const { against, changed } = walk;
+  const unknown = (whole: string) => ({ reach: { against, changed, components: [], whole } });
+
+  const silent = shards.find(({ report }) => report.reach === undefined);
+  if (silent !== undefined) return unknown(`${silent.path} walked no diff, and ${first.path} did`);
+  const other = differing(shards, ({ report }) => JSON.stringify([report.reach!.against, report.reach!.changed]));
+  if (other !== undefined) return unknown(`${shards[0]!.path} and ${other.path} walked different diffs`);
+
+  const refusal = shards.find(({ report }) => report.reach!.subjects === undefined)?.report.reach;
+  if (refusal !== undefined) return { reach: refusal };
+
+  const subjects = Object.fromEntries(shards.flatMap(({ report }) => Object.entries(report.reach!.subjects!)));
+  return { reach: { ...walk, subjects } };
 }
 
 /**

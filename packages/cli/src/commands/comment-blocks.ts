@@ -118,6 +118,7 @@ export function causeBlocks(
   docket: Docket,
   limits: CommentLimits,
   pictures: Pictures,
+  shownAbove: ReadonlySet<string>,
 ): readonly string[] {
   if (docket.causes.length === 0) return [];
 
@@ -125,9 +126,9 @@ export function causeBlocks(
   const hidden = docket.causes.slice(limits.causes);
 
   // The first entry has its picture above the fold when the lead shows one, and a
-  // subject several causes reached is pictured once.
+  // subject is pictured once in the whole comment.
   const lead = leadSubject(docket);
-  const pictured = new Set(lead === undefined ? [] : [lead]);
+  const pictured = new Set(shownAbove);
   const items = shown.map((entry, index) => {
     const example =
       index === 0 && lead !== undefined

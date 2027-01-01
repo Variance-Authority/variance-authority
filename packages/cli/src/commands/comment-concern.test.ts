@@ -90,6 +90,13 @@ describe('a change the pull request does not reach', () => {
     expect(body.match(/Clock\.change\.png/g)).toHaveLength(1);
   });
 
+  it('is pictured once, though the docket also lists its cause', () => {
+    const body = bodyOf([button, clock], walked, 'https://img.test/run');
+
+    expect(body).toContain('**`Clock`**');
+    expect(body.match(/Clock\.change\.png/g)).toHaveLength(1);
+  });
+
   it('shows a few pictures, names the rest, and counts what it does not name', () => {
     const many = Array.from({ length: 25 }, (_, index) => changed(`story:clock--${index}`, 'Clock'));
     const subjects = Object.fromEntries(many.map(({ subject }) => [subject, walked.subjects!['story:clock--noon']!]));
