@@ -17,9 +17,9 @@
 //   node tick.mjs read --marker <string>
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { forge, PER_PAGE } from '../forge.mjs';
+import { carries, event, forge, note, PER_PAGE, warn } from '../forge.mjs';
 import { BOX, box, boxIn } from './box.mjs';
 import { onDefaultBranch } from './default-branch.mjs';
 import { signOffBots } from './sign-off.mjs';
@@ -33,17 +33,12 @@ const RECORD = /<!-- variance-accepted by=([A-Za-z0-9_-]+(?:\[bot\])?) head=([0-
 const record = (by, head, run, attempt) =>
   `Accepted by ${by} on \`${head.slice(0, 7)}\`; the check is running again. <!-- variance-accepted by=${by} head=${head} run=${run} attempt=${attempt} -->`;
 
-const note = (message) => console.log(`variance: ${message}`);
-const warn = (message) => console.log(`::warning::variance: ${message}`);
-
 function fail(message) {
   console.log(`::error::variance: ${message}`);
   process.exit(2);
 }
 
-const { request, graphql, commentPages } = forge();
-
-const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+const { request, graphql, pages, currentHead } = forge();
 
 /**
  * Why this event is not the box of a bot's comment being ticked, if it is not.
@@ -60,11 +55,6 @@ function notATick({ action, changes, comment, issue }) {
   if (!before || !after || before.head !== after.head || before.job !== after.job) return 'no box changed';
   if (before.ticked || !after.ticked) return 'the box did not go from unticked to ticked';
   return undefined;
-}
-
-async function currentHead(number, head) {
-  const pull = await request('GET', `pulls/${number}`);
-  return pull.state === 'open' && pull.head.sha === head;
 }
 
 /** The run once it has stopped, since a rerun is refused while it goes. The job's `timeout-minutes` bounds this. */
@@ -153,9 +143,9 @@ async function answer() {
 async function tickedBy(number, head, marker) {
   const run = process.env.GITHUB_RUN_ID;
   const attempt = String(Number(process.env.GITHUB_RUN_ATTEMPT) - 1);
-  for await (const comments of commentPages(number)) {
+  for await (const comments of pages(`issues/${number}/comments`)) {
     for (const comment of comments) {
-      if (comment.user?.type !== 'Bot' || !comment.body?.includes(marker)) continue;
+      if (comment.user?.type !== 'Bot' || !carries(comment, marker)) continue;
       const found = RECORD.exec(comment.body);
       if (found && found[2] === head && found[3] === run && found[4] === attempt) return found[1];
     }

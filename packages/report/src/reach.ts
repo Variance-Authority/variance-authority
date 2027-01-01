@@ -50,7 +50,7 @@ export interface ReachedComponent {
 
   /**
    * The shortest chain from a seed to this component: seed first, component
-   * last, every step a repository-relative path but the last.
+   * last, every step but the last a path from the run's directory.
    *
    * Shortest because the traversal is breadth-first, so the explanation printed
    * is the shortest true one rather than whichever a stack happened to unwind.
@@ -96,8 +96,15 @@ export interface ReachReport {
   /** The ref the diff was taken against, in the operator's own words. */
   readonly against: string;
 
-  /** Repository-relative paths the diff named. */
+  /** The paths the diff named, from the run's directory. */
   readonly changed: readonly string[];
+
+  /**
+   * The run's directory from the top of the repository the diff is of, empty at
+   * the top: what turns a path here into the one a pull request names. Absent
+   * when the run stood outside that repository, and in an older report.
+   */
+  readonly directory?: string;
 
   /**
    * Components the diff reaches, sorted by name.
@@ -149,4 +156,20 @@ export function movedUnreached(
   reach: Pick<ReachReport, 'subjects'>,
 ): boolean {
   return observed.verdict === 'changed' && reach.subjects?.[observed.subject]?.reached === false;
+}
+
+/** The components each changed file leads to, by the file their chain starts at. A file that leads to none has no entry. */
+export function reachedByEdit(
+  reach: Pick<ReachReport, 'changed' | 'components'>,
+): ReadonlyMap<string, readonly ReachedComponent[]> {
+  const changed = new Set(reach.changed);
+  const files = new Map<string, ReachedComponent[]>();
+  for (const each of reach.components) {
+    const [head] = each.trail;
+    if (head === undefined || !changed.has(head)) continue;
+    const mine = files.get(head);
+    if (mine === undefined) files.set(head, [each]);
+    else mine.push(each);
+  }
+  return files;
 }

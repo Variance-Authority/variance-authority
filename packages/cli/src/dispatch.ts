@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadConfig } from './config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, onGitHub, reported, sideJob, type ExitCode } from './exit.js';
@@ -288,13 +289,12 @@ export async function dispatch(
         return EXIT_CLEAN;
       }
       const report = await (await import('./commands/report-read.js')).reportsFor(parsed.reports, config);
+      const pictured = { project: config.project, report, ...(parsed.imageRoot !== undefined ? { imageRoot: parsed.imageRoot } : {}) };
       const body = (await import('./commands/comment.js')).renderComment({
-        project: config.project,
-        report,
+        ...pictured,
         ...(parsed.runUrl !== undefined ? { runUrl: parsed.runUrl } : {}),
         ...(parsed.toAccept !== undefined ? { toAccept: parsed.toAccept } : {}),
         ...(parsed.lostBaselines !== undefined ? { lostBaselines: parsed.lostBaselines } : {}),
-        ...(parsed.imageRoot !== undefined ? { imageRoot: parsed.imageRoot } : {}),
       });
 
       // An empty file, never a missing one. The poster has to tell "nothing
@@ -308,6 +308,13 @@ export async function dispatch(
       const text = body === '' ? body : `${body}\n`;
       if (parsed.bodyFile !== undefined) await (await import('./commands/resources.js')).writeArtifactToDisk(parsed.bodyFile, text);
       else streams.out(text);
+      if (parsed.editsFile !== undefined && parsed.diff !== undefined) {
+        const edits = (await import('./commands/comment-edits.js')).editCommentsOf({
+          ...pictured,
+          diff: await readFile(parsed.diff, 'utf8'),
+        });
+        await (await import('./commands/resources.js')).writeArtifactToDisk(parsed.editsFile, `${JSON.stringify(edits, null, 2)}\n`);
+      }
 
       // `0` for "this rendered", not for "the run was clean". The verdict is
       // `run`'s and the workflow already has it; a second opinion here could

@@ -68,7 +68,7 @@ async function comment(job: Job): Promise<string> {
   };
   const inputs: Record<string, string> = { comment: 'true', command, config: 'variance.config.json', 'github-token': 'token' };
   const { printed } = await runSteps({
-    ids: ['promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post'],
+    ids: ['here', 'promote', ...(job.run === undefined ? [] : ['run']), 'render', 'post'],
     job: { inputs, checkRun: CHECK_RUN },
     outputs,
     cwd: at,
@@ -76,7 +76,8 @@ async function comment(job: Job): Promise<string> {
     before: async (id) => {
       // What the accept left is what the gate's run compares against.
       if (id === 'run' && job.tickedBy !== undefined) await reported('unchanged');
-      if (job.failed === true && id === (job.run === undefined ? 'promote' : 'render')) return 'failed';
+      // Refused inputs fail the job before any other step.
+      if (job.failed === true && id === (job.run === undefined ? 'here' : 'render')) return 'failed';
     },
   });
   return printed;

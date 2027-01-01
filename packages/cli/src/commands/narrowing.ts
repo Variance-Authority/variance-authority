@@ -10,7 +10,7 @@
 import type { Relations } from '@variance-authority/core/relate';
 import { installDiff, type InstallDiff } from './installed.js';
 import type { MovedExports } from './reach.js';
-import { changedSince, diffPoint, diffSince, indexPosition, movedSince } from './since.js';
+import { changedSince, diffPoint, diffSince, directorySince, indexPosition, movedSince } from './since.js';
 
 /** What a run was asked to narrow by, before any of it has been resolved. */
 export interface NarrowingRequest {
@@ -45,6 +45,7 @@ export async function narrowingFor(
   readonly against?: {
     readonly ref: string;
     readonly changed: readonly string[];
+    readonly directory?: string;
     readonly install?: InstallDiff;
     readonly movedExports?: MovedExports;
   };
@@ -77,6 +78,7 @@ export async function narrowingFor(
           ...(movedExports === undefined ? {} : { movedExports }),
           ...(diff === undefined ? {} : { diff }),
         };
+  const directory = againstRef === undefined ? undefined : await directorySince(dirs);
   const against =
     againstRef === undefined
       ? undefined
@@ -84,6 +86,7 @@ export async function narrowingFor(
         ? {
             ref: againstRef,
             changed: since.changed,
+            ...(directory === undefined ? {} : { directory }),
             ...(installed === undefined ? {} : { install: installed }),
             ...(movedExports === undefined ? {} : { movedExports }),
           }
@@ -98,6 +101,7 @@ export async function narrowingFor(
             return {
               ref: againstRef,
               changed,
+              ...(directory === undefined ? {} : { directory }),
               ...(read === undefined ? {} : { install: read }),
               ...(still === undefined ? {} : { movedExports: still }),
             };

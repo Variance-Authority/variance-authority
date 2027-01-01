@@ -38,11 +38,19 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     expect(parseArgs(['comment', '--lost-baselines', ''])).not.toHaveProperty('lostBaselines');
   });
 
+  it('takes --edits-file and --diff together, and refuses one without the other', () => {
+    expect(parseArgs(['comment', '--edits-file', 'e.json', '--diff', 'p.diff'])).toMatchObject({ editsFile: 'e.json', diff: 'p.diff' });
+    expect(refusal(['comment', '--edits-file', 'e.json'])).toContain('add --diff');
+    expect(refusal(['comment', '--edits-file', 'e.json', '--diff', ''])).toContain('add --diff');
+    expect(refusal(['comment', '--diff', 'p.diff'])).toContain('add --edits-file');
+    expect(parseArgs(['comment', '--edits-file', '', '--diff', ''])).toEqual(parseArgs(['comment']));
+  });
+
   it.each([
     ['--marker', 'takes no other flag'],
     ['--cleared', 'takes --by alone'],
   ])('refuses every other flag and a report beside %s, which reads the config alone', (print, why) => {
-    for (const beside of ['a.json', '--did-not-run', '--body-file=out.md', '--run-url=u', '--to-accept=x', '--lost-baselines=x', '--image-root=y']) {
+    for (const beside of ['a.json', '--did-not-run', '--body-file=out.md', '--run-url=u', '--to-accept=x', '--lost-baselines=x', '--image-root=y', '--edits-file=e.json', '--diff=p.diff']) {
       expect(refusal(['comment', print, ...beside.split('=')])).toContain(why);
     }
   });
@@ -60,7 +68,7 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
       print: 'did-not-run',
       runUrl: 'https://ci/1',
     });
-    for (const beside of ['a.json', '--cleared', '--marker', '--body-file=out.md', '--to-accept=x', '--lost-baselines=x', '--image-root=y']) {
+    for (const beside of ['a.json', '--cleared', '--marker', '--body-file=out.md', '--to-accept=x', '--lost-baselines=x', '--image-root=y', '--edits-file=e.json', '--diff=p.diff']) {
       expect(refusal(['comment', '--did-not-run', ...beside.split('=')])).toMatch(/--run-url alone|--by alone|takes no other flag/);
     }
   });

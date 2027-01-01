@@ -33,6 +33,7 @@
  * answer from reading as a whole one.
  */
 
+import { reachedByEdit } from '@variance-authority/report';
 import type { BuildDetail, MovementView } from '../review-types.js';
 import type { Origin } from './grouping.js';
 
@@ -160,9 +161,10 @@ function filesInCommit(build: BuildDetail): ReadonlyMap<string, string> {
   const changed = new Set(build.reach?.changed ?? []);
   const found = new Map<string, string>();
 
-  for (const entry of build.reach?.components ?? []) {
-    const head = entry.trail[0];
-    if (head !== undefined && changed.has(head)) found.set(entry.component, head);
+  if (build.reach !== null) {
+    for (const [file, components] of reachedByEdit(build.reach)) {
+      for (const { component } of components) found.set(component, file);
+    }
   }
   for (const cause of build.causes) {
     if (cause.file !== undefined && changed.has(cause.file)) found.set(cause.component, cause.file);

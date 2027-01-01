@@ -97,6 +97,16 @@ describe('post-comment', () => {
     ]);
   });
 
+  it.each([['its own marker', TRIBUNAL], ['the marker it may adopt', OLD]])("leaves a person's quote of %s alone, and posts beside it", async (_, marker) => {
+    const quote = { id: 1, body: `> ${marker}\n\nIs this right?` };
+    const pull = await github([{ ...quote }]);
+
+    await poster(pull, docket(TRIBUNAL, 'first'), ['--marker', TRIBUNAL, '--adopt-unkeyed', 'true']);
+
+    expect(pull.comments).toHaveLength(2);
+    expect(pull.comments[0]).toEqual(quote);
+  });
+
   it('says what the comment held is still in the run when the token cannot write', async () => {
     const pull = await github();
     pull.readOnly = true;

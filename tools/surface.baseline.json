@@ -2729,6 +2729,7 @@
         "parseCommitMessage": "function",
         "parseRoot": "function",
         "promotionOf": "function",
+        "reachedByEdit": "function",
         "regionRole": "function",
         "renderCommitMessage": "function",
         "replacesBaseline": "function",

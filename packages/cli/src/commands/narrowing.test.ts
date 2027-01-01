@@ -61,6 +61,12 @@ describe('the refs a run narrows by', () => {
     expect(narrowing.against?.changed).toEqual(['src/a.ts', 'src/b.ts']);
   });
 
+  it.each([['the same ref', 'main'], ['another ref', 'older']])('says where in the repository it stands when `--against` names %s as `--since`', async (_, against) => {
+    process.chdir(join(root, 'src'));
+
+    expect((await narrowingFor({ since: 'main', against }, [])).against?.directory).toBe('src');
+  });
+
   it('reads the graph once for both refs, and by it charges a file whole when what it newly names loads a declared module', async () => {
     commit({
       'package.json': '{ "sideEffects": ["./src/paint.ts"] }\n',

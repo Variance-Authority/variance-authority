@@ -1,4 +1,4 @@
-import { movedUnreached } from '@variance-authority/report';
+import { type ReachReport, movedUnreached } from '@variance-authority/report';
 import { cappedItems, code, count } from './comment-text.js';
 import type { CommentLimits } from './comment.js';
 import type { Pictures } from './comment-images.js';
@@ -17,6 +17,22 @@ export interface Concern {
   readonly unchecked?: string;
 }
 
+/** Subjects no edit has to answer for: unstable moves with nothing changed, and a moved identity has its own block. */
+export function explainedOf(docket: Docket): ReadonlySet<string> {
+  return new Set([
+    ...docket.unstable.map(({ subject }) => subject),
+    ...docket.moves.flatMap(({ changed }) => changed),
+  ]);
+}
+
+/** The changed subjects the walk found no import path to, and nothing else explains. */
+export function unreachedOf(report: CliRunReport, docket: Docket, reach: ReachReport): readonly string[] {
+  const explained = explainedOf(docket);
+  return report.observations
+    .filter((entry) => !explained.has(entry.subject) && movedUnreached(entry, reach))
+    .map(({ subject }) => subject);
+}
+
 export function concernOf(
   report: CliRunReport,
   docket: Docket,
@@ -27,15 +43,9 @@ export function concernOf(
   const { reach } = report;
   if (reach === undefined) return { unreached: [], pictured: [] };
 
-  // Unstable moves with nothing changed, and a moved identity has its own block.
-  const explained = new Set([
-    ...docket.unstable.map(({ subject }) => subject),
-    ...docket.moves.flatMap(({ changed }) => changed),
-  ]);
-  const asked = report.observations.filter(({ subject }) => !explained.has(subject));
-
   if (reach.subjects === undefined) {
-    const changed = asked.filter(({ verdict }) => verdict === 'changed').length;
+    const explained = explainedOf(docket);
+    const changed = report.observations.filter(({ subject, verdict }) => verdict === 'changed' && !explained.has(subject)).length;
     if (changed === 0) return { unreached: [], pictured: [] };
     const why = reach.whole === undefined ? '' : `: ${code(reach.whole)}`;
     return {
@@ -47,7 +57,7 @@ export function concernOf(
     };
   }
 
-  const unreached = asked.filter((entry) => movedUnreached(entry, reach)).map(({ subject }) => subject);
+  const unreached = unreachedOf(report, docket, reach);
   const pictured = unreached
     .slice(0, limits.causes)
     .filter((subject) => subject !== lead && pictures(subject) !== undefined)

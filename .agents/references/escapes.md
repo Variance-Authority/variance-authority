@@ -252,3 +252,30 @@ which then says which question would have seen the test.
    walk now holds both tests. The author asks it of each condition a change adds
    to a command's file, and the `alignment` agent of each new `filter` or `if`
    there that reads what a mechanism returned. #3402.
+39. **When a feature is split between two programs, does each answer sit in the
+   half that already has its reader?** A comment on an edited file goes on the
+   line that changed. The action's poster was given that choice because it was
+   the half that fetched the pull request's diff, and it cannot load the CLI,
+   so it grew a second reader of patches, and a second join of a path to the
+   top of the repository. The reason given for keeping them was that the CLI
+   could not see that diff. An input can be carried: the action now fetches the
+   diff and hands it over, the CLI chooses the line, and the poster posts what
+   it is given. The author asks it before writing a parser in a script, and the
+   `alignment` agent of each "this side cannot load it" a body cites. #3440.
+40. **When a step gains a second output, can the first still be made without
+   it?** The action asked one CLI call for both the conversation comment and the
+   comments on the edited files. A CLI that lacked the new flag then refused
+   both, so the action ran the old call again as a fallback, and the older
+   comment had two paths. Each output now has its own call, and the new one
+   failing is a warning. The author asks it before adding a flag to a call that
+   already makes something, and the `alignment` agent of each `elif !` or `||`
+   that repeats a command with fewer flags. #3440.
+41. **Is an input the step could not read handled as if it were empty?** When
+   GitHub did not return the pull request's diff, the comments on the edited
+   files went on the whole file, the place meant for a file with several changed
+   blocks. A posted comment keeps its place, so one failed request would have
+   fixed it there for every later run. The flag was optional and its absence
+   read as an empty diff. It is now required, and a run without the diff leaves
+   the comments as they are. The author asks it of every `?? ''` and `?? []` on
+   an input somebody else fetches, and the `alignment` agent of each optional
+   flag whose absence only makes the answer worse. #3440.

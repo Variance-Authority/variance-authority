@@ -40,7 +40,7 @@
  */
 
 import type { ReactElement } from 'react';
-import { movedUnreached } from '@variance-authority/report';
+import { movedUnreached, reachedByEdit } from '@variance-authority/report';
 import type { BuildDetail, ReachView, SubjectView } from '../review-types.js';
 import { count, number } from './text.js';
 
@@ -86,9 +86,9 @@ export function outcomeOf(build: BuildDetail): OutcomeMap | null {
   if (reach === null || reach.whole !== undefined || reach.subjects === undefined) return null;
 
   const drawn = rendersOf(build.subjects, reach);
+  const reached = reachedByEdit(reach);
   const edits = reach.changed.map((file) => {
-    const arrivals = reach.components
-      .filter((component) => component.trail[0] === file)
+    const arrivals = (reached.get(file) ?? [])
       .map((component): Arrival => ({
         component: component.component,
         trail: component.trail,

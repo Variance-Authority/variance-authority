@@ -145,6 +145,19 @@ inputs:
     required: false
     default: 'true'
 
+  comment-on-edits:
+    description: >-
+      `'true'` also comments on the edited files the changes lead back to, in the
+      pull request's diff: the picture, the component, how many subjects changed
+      and the imports between. At most three files, those with the most changed
+      subjects first. A later run edits its comments, and a file that has one keeps
+      it. It needs `comment`, a run that reads the diff, with `against`,
+      and `image-ref-prefix`, since a file with no picture to show gets none. Each comment opens a conversation, so where the
+      repository requires conversations to be resolved before merging, somebody
+      has to resolve it. Off unless set.
+    required: false
+    default: 'false'
+
   adopt-unkeyed-comment:
     description: >-
       Take over the docket this job posted before the marker named the config's
@@ -339,6 +352,20 @@ runs:
         fi
         exit "$refused"
 
+    # In a container job `github.action_path` is the runner's host path; the
+    # container mounts the same tree elsewhere. `GITHUB_WORKSPACE` is the
+    # mounted spelling and `github.workspace` the host's, so the prefix swap
+    # is a no-op on a job that runs on the host. After a failure too, because
+    # the comment that says the run did not happen is posted from here.
+    - id: here
+      name: find this action's scripts
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        here="${{ github.action_path }}"
+        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
+        echo "path=$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}" >> "$GITHUB_OUTPUT"
+
     # Before the run, because the baselines have to be in place before it
     # compares. A config the parser refuses stops here, with the CLI's message.
     - id: carry
@@ -415,16 +442,13 @@ runs:
         VARIANCE_COMMAND: ${{ inputs.command }}
         VARIANCE_CONFIG: ${{ inputs.config }}
         VARIANCE_TICK_JOB: ${{ job.check_run_id }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
       run: |
         set -euo pipefail
 
-        # The host-to-container swap the poster's step explains.
-        here="${{ github.action_path }}"
-        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
-        here="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}"
         # shellcheck disable=SC2086
         marker=$($VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --marker)
-        node "$here/tick/tick.mjs" read --marker "$marker"
+        node "$VARIANCE_ACTION/tick/tick.mjs" read --marker "$marker"
 
     # Before the accept, so nothing is accepted that could not then be committed:
     # a comment would name an accept the branch never got.
@@ -741,6 +765,7 @@ runs:
         VARIANCE_PROJECT: ${{ steps.carry.outputs.project }}
         VARIANCE_BRANCH: ${{ github.head_ref }}
         VARIANCE_REPORTS: ${{ inputs.reports }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
       run: |
         set -uo pipefail
         skip() { echo "::warning::the comment shows no images: $1"; exit 0; }
@@ -770,15 +795,13 @@ runs:
         # flag is a clean run as often as not.
         [ -s "$paths" ] || exit 0
 
-        # In a container job `github.action_path` is the runner's host path; the
-        # container mounts the same tree elsewhere, as in the post below.
-        action="${{ github.action_path }}"
-        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
-        action="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${action#"$host_root"}"
         # `|| pushed=$?`: GitHub runs the step under errexit, which a failing
         # assignment would end before the status is read.
         pushed=0
-        commit="$(bash "$action/push-ref.sh" "$here" "$paths" "$VARIANCE_IMAGE_REF" "variance: images for $VARIANCE_IMAGE_REF")" || pushed=$?
+        commit="$(bash "$VARIANCE_ACTION/push-ref.sh" "$here" "$paths" "$VARIANCE_IMAGE_REF" "variance: images for $VARIANCE_IMAGE_REF")" || pushed=$?
+        # An earlier run's comments on the edited files stay: the pictures are
+        # missing because of the push, and not because the change is gone.
+        [ "$pushed" = 0 ] || echo "unpublished=true" >> "$GITHUB_OUTPUT"
         case $pushed in
           0) ;;
           2) skip "pushing $VARIANCE_IMAGE_REF was refused, which a fork's read-only token does" ;;
@@ -786,6 +809,21 @@ runs:
         esac
 
         echo "root=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/$commit" >> "$GITHUB_OUTPUT"
+
+    # The lines the comments on the edited files go on. The step removes what
+    # another use of this action in the job may have left, and never fails.
+    - id: diff
+      name: read the pull request's diff
+      if: ${{ inputs.comment == 'true' && inputs.comment-on-edits == 'true' && inputs.image-ref-prefix != '' && steps.run.outputs.happened == 'true' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
+      run: |
+        file="$RUNNER_TEMP/variance-pull.diff"
+        rm -f "$file"
+        node "$VARIANCE_ACTION/pull-diff.mjs" "$file"
+        if [ -f "$file" ]; then echo "file=$file" >> "$GITHUB_OUTPUT"; fi
 
     # A run that did not happen gets a comment too: a 2, a crash, or an earlier
     # step of this action that failed, which is why the condition names a status
@@ -808,8 +846,20 @@ runs:
         VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
         VARIANCE_HAPPENED: ${{ steps.run.outputs.happened }}
         VARIANCE_JOB: ${{ job.check_run_id }}
+        VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
+        VARIANCE_PULL_DIFF: ${{ steps.diff.outputs.file }}
+        VARIANCE_UNPUBLISHED: ${{ steps.images.outputs.unpublished }}
+        VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
       run: |
         set -euo pipefail
+
+        # The poster posts this file when it is there, and another use of this
+        # action in the job may have left one.
+        edits="$RUNNER_TEMP/variance-edits.json"
+        rm -f "$edits"
+        if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "$VARIANCE_IMAGE_REF_PREFIX" ]; then
+          echo "::warning::comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
+        fi
 
         # No report is this run's, so the body says that and links the log. `v1`
         # moves ahead of the CLI a lockfile holds, and the check is already red,
@@ -872,6 +922,23 @@ runs:
         if [ -z "${VARIANCE_LOST:-}" ] || ! docket --lost-baselines "$VARIANCE_LOST"; then
           docket --to-accept "$to_accept"
         fi
+        # A run with no baselines to compare with knows nothing about the edits,
+        # one that could not publish its pictures has none to show there, and one
+        # that could not read the diff has no line to put them on, so the comments
+        # an earlier run left stay. Its own call, because the docket does not wait
+        # on a CLI that can write these.
+        if [ "$VARIANCE_ON_EDITS" = true ] && [ -n "${VARIANCE_PULL_DIFF:-}" ] && [ -z "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
+          # shellcheck disable=SC2086
+          if ! $VARIANCE_COMMAND comment \
+            --config "$VARIANCE_CONFIG" \
+            --image-root "$VARIANCE_IMAGE_ROOT" \
+            --edits-file "$edits" \
+            --diff "$VARIANCE_PULL_DIFF" \
+            ${reports[@]+"${reports[@]}"} > /dev/null; then
+            rm -f "$edits"
+            echo "::warning::the comments on the edited files could not be written; this CLI may be older than the action"
+          fi
+        fi
         # Last, because the poster runs on it: a marker says a body was rendered.
         echo "marker=$marker" >> "$GITHUB_OUTPUT"
 
@@ -886,19 +953,16 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         VARIANCE_MARKER: ${{ steps.render.outputs.marker }}
         VARIANCE_ADOPT_UNKEYED: ${{ inputs.adopt-unkeyed-comment }}
+        VARIANCE_ACTION: ${{ steps.here.outputs.path }}
       run: |
-        # In a container job `github.action_path` is the runner's host path; the
-        # container mounts the same tree elsewhere. `GITHUB_WORKSPACE` is the
-        # mounted spelling and `github.workspace` the host's, so the prefix swap
-        # is a no-op on a job that runs on the host.
-        here="${{ github.action_path }}"
-        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
-        here="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}"
-        node "$here/post-comment.mjs" \
+        node "$VARIANCE_ACTION/post-comment.mjs" \
           --body-file "$RUNNER_TEMP/variance-comment.md" \
           --cleared-file "$RUNNER_TEMP/variance-cleared.md" \
           --marker "$VARIANCE_MARKER" \
           --adopt-unkeyed "$VARIANCE_ADOPT_UNKEYED"
+        if [ -f "$RUNNER_TEMP/variance-edits.json" ]; then
+          node "$VARIANCE_ACTION/post-edits.mjs" "$RUNNER_TEMP/variance-edits.json"
+        fi
 
     # The suite index composed from every shard's part, and what each subject
     # cost, published once for the build, so the next build's shards balance on

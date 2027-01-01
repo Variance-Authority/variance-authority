@@ -478,6 +478,39 @@ explains both. Neither does one whose baseline recorded no components.
 A job that merges `reports` raises no concern: the merged report does not hold
 which files the shards followed.
 
+## Commenting on the edited files
+
+With `comment` on and `against` set, `comment-on-edits: 'true'` also puts a comment in the pull
+request's diff, on the edited file a change leads back to. It shows the picture,
+the component, how many subjects changed, and the imports from the file to the
+component:
+
+```yaml
+      against: origin/${{ github.base_ref || github.ref_name }}
+      image-ref-prefix: refs/variance/project # required: no picture, no comment
+      comment-on-edits: 'true'
+```
+
+At most three files get one, those with the most changed subjects first. A file
+that has one keeps it, so once a pull request holds three of a project, a new file
+is left to the comment in the conversation. The comment is
+on the changed lines when the file has one changed block, and on the whole file
+when it has more, since the run knows which file an import starts at and not
+which line. It says that the edit reaches the component, not that it caused the
+change: when several edited files reach it, the one with the shortest chain of
+imports has the comment.
+
+A later run edits its own comments. When it has nothing to say on a file any more,
+the comment there says that the change is no longer seen, had no picture or was not
+compared. When the run could not follow the diff, it says that nobody checked. When GitHub did
+not return the pull request's diff, or the images could not be published, the comments
+stay as they are, with a warning in the log. A comment stays on the line it was first put on.
+Each comment opens a review conversation. Where the repository requires conversations
+to be resolved before merging, somebody has to resolve each one, so the input is
+off unless you set it. The comment in the conversation still holds the verdict,
+the box and the whole list. A job that merges `reports` writes none, for the
+reason above.
+
 ## Accepting with a tick
 
 `tick-to-accept: 'true'` puts a box in the comment, under `to-accept`. A reviewer

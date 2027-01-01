@@ -14,6 +14,11 @@ export function commentMarker(project: string): string {
   return `<!-- variance-authority: pr-docket v2 project=${projectSegment(project)} -->`;
 }
 
+/** {@link commentMarker} for the comments on the edited files. They share one, and the file each is on tells them apart. */
+export function editsMarker(project: string): string {
+  return `<!-- variance-authority: pr-edit v1 project=${projectSegment(project)} -->`;
+}
+
 /**
  * What replaces a docket once a later run finds nothing to review.
  *

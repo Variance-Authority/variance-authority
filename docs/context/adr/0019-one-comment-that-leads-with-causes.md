@@ -31,6 +31,20 @@ every project's docket, would need one job to wait for all the others before it
 could render. The pictures a comment shows are pushed per project too, so one
 project's push cannot replace what another's comment links.
 
+**Amended 2027-01-01: where the operator asks, up to three review comments repeat
+part of it on the edited files.** The project's one comment in the conversation
+alone holds the verdict, the box and the whole list. A review comment says which
+changed components an edited file reaches, with a picture, and is found by a
+marker that names the project and by the file it is on, so a later run edits it. Three is
+the most a project has on a pull request over all its runs, unless two of them overlap. It is off by
+default, because each one opens a conversation, and a repository that requires
+them resolved would hold the merge on it. It sits on a line only when the file
+has one changed block, because the walk knows no line. `variance comment` chooses
+that line too, from the pull request's diff, which the action fetches for it. In three public projects,
+taking each commit and each story file it changed as one case, the nearest edited
+file was the cause in 84 of 124.
+So it says an edit *reaches* a component, never that it caused the change.
+
 **The comment leads with causes and counts collateral.** One token change
 reaching 300 subjects is one review item with a count, never 300 lines. Each
 entry names the component, the file, and how much it displaced.

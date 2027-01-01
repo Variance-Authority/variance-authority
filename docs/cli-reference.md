@@ -249,7 +249,7 @@ variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] 
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
-variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--lost-baselines <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
+variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--lost-baselines <text>] [--image-root <url>] [--edits-file <path> --diff <path>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
 ```
 
 | command | what it does |
@@ -4513,6 +4513,20 @@ file `images/story%3Abutton.before.png` is asked for as
 `https://github.com/<owner>/<repo>/raw/<sha>`, and the composite action's
 `image-ref-prefix` input publishes one, which `Variance-Authority/action/images`
 deletes when the pull request closes.
+
+`--edits-file <path>` with `--diff <path>`, the pull request's own diff, also
+writes the comments for the edited files, as JSON, for a poster that can comment on a diff. `comments` holds one per edited
+file that `run --against` followed to a changed component, the file with the most
+changed subjects first: a `body`, and the `path` from the top of the repository. A file with one changed block in the diff also
+has `on`: the `start` and `end` line of that block, and the `side` of the diff
+that numbers them, `new`, or `old` when the block only removes lines. A comment without `on`
+goes on the whole file. Take the diff from the pull request and not from a CI checkout,
+which is often a merge whose lines have moved. Every body starts with `marker`,
+which names the project. A poster edits the comment on that file that starts with
+it, or posts one, and gives any other that starts with it the body in `gone`. It
+posts no more once the pull request holds `most` of them. A file with no picture to
+show is left out, so `--image-root` is needed. The
+composite action does this with `comment-on-edits: 'true'`.
 
 ## Integration troubleshooting
 

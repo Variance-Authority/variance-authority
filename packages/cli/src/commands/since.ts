@@ -73,9 +73,7 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
   const here = process.cwd();
 
   try {
-    const asked = roots[0] === undefined ? here : join(here, roots[0]);
-    const repository = await topLevel(asked);
-    if (repository === undefined) throw new Error(`${asked} is not in a git checkout`);
+    const repository = await repositoryOf(here, roots);
     const base = await mergeBase(run, ref, repository);
     return await changedFrom(here, repository, base);
   } catch (error) {
@@ -86,6 +84,14 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
         '(a shallow CI clone needs every commit: `fetch-depth: 0` with `filter: tree:0`).',
     );
   }
+}
+
+/** The top of the checkout that holds the first of `roots`, or `here` when none is named. */
+async function repositoryOf(here: string, roots: readonly string[]): Promise<string> {
+  const asked = roots[0] === undefined ? here : join(here, roots[0]);
+  const repository = await topLevel(asked);
+  if (repository === undefined) throw new Error(`${asked} is not in a git checkout`);
+  return repository;
 }
 
 /**
@@ -100,6 +106,17 @@ export async function changedFrom(here: string, repository: string, base: string
 export function spelledFrom(here: string, repository: string): (file: string) => string {
   const from = realpathSync(here);
   return (file) => relative(from, join(repository, file)).split(sep).join('/');
+}
+
+/**
+ * The run's directory from the top of the repository {@link changedSince} asks, empty at the top: what turns a path
+ * of that list back into git's. `undefined` when the run stands outside that repository, as over a checkout nested in it.
+ */
+export async function directorySince(roots: readonly string[] = []): Promise<string | undefined> {
+  const here = process.cwd();
+  const repository = await repositoryOf(here, roots);
+  const directory = relative(repository, realpathSync(here)).split(sep).join('/');
+  return directory === '..' || directory.startsWith('../') ? undefined : directory;
 }
 
 /** Where git runs, and the snapshot's store, when the diff reads its tree. */
