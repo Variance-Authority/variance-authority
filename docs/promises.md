@@ -2,7 +2,8 @@
 
 These are the promises [Variance Authority](README.md) makes about its answers:
 which tests it may skip, what it says when it does not know, and what an approval
-covers. Each one comes with an example of what would break it. Each is
+covers. [Who approves](#who-signs-off) is your decision. Each promise comes with
+an example of what would break it. Each is
 linked to a model written in [TLA+](https://lamport.azurewebsites.net/tla/tla.html),
 a language for describing a system precisely enough for a program to check every
 state it can be in.
@@ -114,6 +115,8 @@ run, and lists the dependencies that no recording shows.
 | [Each signal speaks for itself](../tools/tla-test-plans/promises/each-signal-speaks-for-itself.md) | The pixels did not change, so the review says accessibility did not change either. | [VisualEvidence](../tools/tla-test-plans/evidence/VisualEvidence.tla) |
 | [An approval holds for what was approved](../tools/tla-test-plans/promises/approval-holds-for-what-was-approved.md) | You approve the image of one component, and another is marked as approved. | [RetainedApproval](../tools/tla-test-plans/evidence/RetainedApproval.tla) |
 | [A rate counts the runs that looked](../tools/tla-test-plans/promises/a-rate-counts-the-runs-that-looked.md) | A run never got to a component, and it counts as a run in which the component looked the same. | [SweepHistory](../tools/tla-test-plans/evidence/SweepHistory.tla) |
+
+### Who signs off
 
 Our part is to detect a change, report it and not let it pass unnoticed. A change
 waits for a sign-off, and who gives it is your decision: a person, CI or an agent.
