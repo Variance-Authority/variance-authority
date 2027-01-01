@@ -77,7 +77,7 @@ Use only the rows your numbers show. Start with the largest share of the chain.
 | What you measured | Likely cause | Project to propose | How to run it |
 |---|---|---|---|
 | Waiting, installing or building takes longer than the tests | Too few machines, a missing cache, or repeated work | Fix that first, in the CI configuration; where jobs wait for a machine, more shards make it worse | needs no `variance` |
-| One shard ends long after the others | Files are dealt out by count | [Split the suite by recorded time](https://variance-authority.dev/docs/sharding) | [combine CI shard records](test-selection.md#combine-ci-shard-records) |
+| One shard ends long after the others | Files are dealt out by count | [Split the suite by recorded time](https://variance-authority.dev/docs/sharding) | [publish main's record](selection-wiring.md#publish-the-mainlines-record), which holds the times, then [combine CI shard records](test-selection.md#combine-ci-shard-records) |
 | A small change runs the whole suite | Nothing chooses the tests | [Try selection while every test still runs](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything) | [selection wiring](selection-wiring.md), then [`variance trial`](test-selection.md#from-the-command-line) |
 | Tests are already selected, and a second push takes as long as the first | Each push is compared with main, not with the push before it | [Select from the last push](https://variance-authority.dev/docs/selecting#a-pull-requests-next-push) | [selection wiring](selection-wiring.md) |
 | A few test files take most of the test time | Each loads or renders more than it checks | [Make one test cost less](https://variance-authority.dev/docs/optimize-a-test) | [distill](distill.md) |
@@ -96,8 +96,8 @@ Write at most two pages, in this order:
 1. **The answer**: one sentence with the wait today and what causes most of it.
 2. **The numbers** from step 1, each with the command or run it came from.
 3. **The projects**, largest gain first. For each: the delay it removes, the
-   time you expect to gain, the work, which failures CI could
-   then miss, and whether it needs Variance Authority installed.
+   time you expect to gain, the work, which failures CI could then miss, and
+   whether it needs Variance Authority installed.
 4. **What to leave alone**, and why.
 5. **What you could not measure.** Say so rather than estimate it.
 6. **The first three projects** you recommend, and a question: which should I do?
