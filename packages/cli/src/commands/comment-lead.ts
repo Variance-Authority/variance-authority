@@ -1,9 +1,8 @@
 import { EXIT_CLEAN, exitFor } from '../exit.js';
-import { FOLD_TITLE } from './comment-blocks.js';
-import type { CommentLimits, CommentOptions } from './comment.js';
+import type { CommentOptions } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
 import { code, count } from './comment-text.js';
-import type { Pictures } from './comment-images.js';
+import { takePicture, type Pictures } from './comment-images.js';
 
 /**
  * What the comment shows without expanding anything: the heading, the first few
@@ -35,7 +34,6 @@ export function leadBlocks(
   docket: Docket,
   options: CommentOptions,
   open: readonly OpenCause[],
-  pictures: Pictures,
 ): readonly string[] {
   const needing = docket.reviewable + docket.failed.length;
   // NEW is said apart from review, because it is a different reason to open the
@@ -72,57 +70,52 @@ export function leadBlocks(
   return [
     heading,
     ...(lost === undefined ? [] : [lost]),
-    ...(open.length > 0 ? openBlocks(docket, open, pictures) : withoutCauseLine(docket, lost !== undefined)),
+    ...(open.length > 0 ? openBlocks(docket, open) : withoutCauseLine(docket, lost !== undefined)),
     ...footerBlocks(options, docket.promotable > 0),
   ];
 }
 
-/** A cause shown in the open, and the subject that pictures it. */
+/**
+ * Causes shown before anything is expanded. Each may cost a picture's height, and
+ * the report link stands under the last of them.
+ */
+const OPEN_CAUSES = 3;
+
+/** A cause shown in the open. */
 export interface OpenCause {
   readonly entry: CauseEntry;
-  /** Absent when an earlier cause already pictures every subject this one reaches. */
-  readonly subject?: string;
+  /** Absent when no subject it reaches has a picture that is not shown already. */
+  readonly picture?: string;
 }
 
 /**
- * The first causes, each with a subject no earlier one took, so that no picture
- * is shown twice.
+ * The first causes, each with a picture, whose subjects join `shown`.
  *
  * An entry the semantic tier did not name stays in the fold: "the largest region"
  * is a size, and a size on the first screen reads as a cause. The docket ranks
  * those last, so what opens is always the docket's own beginning.
  */
-export function openCauses(docket: Docket, limits: CommentLimits): readonly OpenCause[] {
-  const taken = new Set<string>();
+export function openCauses(docket: Docket, pictures: Pictures, shown: Set<string>): readonly OpenCause[] {
   return docket.causes
-    .slice(0, limits.open)
+    .slice(0, OPEN_CAUSES)
     .filter(({ namedIn }) => namedIn.length > 0)
     .map((entry) => {
-      const subject = entry.subjects.find((candidate) => !taken.has(candidate));
-      if (subject === undefined) return { entry };
-      taken.add(subject);
-      return { entry, subject };
+      const picture = takePicture(entry.subjects, shown, pictures);
+      return picture === undefined ? { entry } : { entry, picture };
     });
 }
 
-/**
- * Each open cause as its line and its picture, and a count of those left in the
- * fold: on the line of a lone open cause, and under the last of several.
- */
-function openBlocks(docket: Docket, open: readonly OpenCause[], pictures: Pictures): readonly string[] {
-  const folded = docket.causes.length - open.length;
+/** Each open cause as its line and its picture, then a count of the causes that are not open. */
+function openBlocks(docket: Docket, open: readonly OpenCause[]): readonly string[] {
+  const rest = docket.causes.length - open.length;
 
   return [
-    ...open.flatMap(({ entry, subject }) => {
+    ...open.flatMap(({ entry, picture }) => {
       const label = entry.named ? code(entry.label) : entry.label;
       const at = entry.files[0] === undefined ? '' : ` at ${code(entry.files[0])}`;
-      const more = open.length === 1 && folded > 0 ? `, and ${count(folded, 'more cause')}` : '';
-      const picture = subject === undefined ? undefined : pictures(subject);
-      return [`Cause: **${label}**${at}${more}`, ...(picture === undefined ? [] : [picture])];
+      return [`Cause: **${label}**${at}`, ...(picture === undefined ? [] : [picture])];
     }),
-    ...(open.length > 1 && folded > 0
-      ? [`${count(folded, 'more cause')} not shown here, under **${FOLD_TITLE}**.`]
-      : []),
+    ...(rest > 0 ? [count(rest, 'more cause')] : []),
   ];
 }
 

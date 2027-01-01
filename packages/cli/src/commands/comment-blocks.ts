@@ -4,7 +4,7 @@ import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
 import { cappedItems, code, count } from './comment-text.js';
-import type { Pictures } from './comment-images.js';
+import { takePicture, type Pictures } from './comment-images.js';
 
 /**
  * The docket rendered: every block of the comment body, and every limit it
@@ -22,9 +22,6 @@ import type { Pictures } from './comment-images.js';
  * artifact a human actually looks at.
  */
 
-/** What a reviewer clicks to open the rest, and what the open part calls it. */
-export const FOLD_TITLE = 'Causes, coverage and what painted the images';
-
 /**
  * Everything the lead summarised, inside one element a reviewer opens on purpose.
  *
@@ -33,7 +30,7 @@ export const FOLD_TITLE = 'Causes, coverage and what painted the images';
  * body while taking it out of the first screen.
  */
 export function foldBlocks(inner: readonly string[]): readonly string[] {
-  return [`<details><summary>${FOLD_TITLE}</summary>`, ...inner, '</details>'];
+  return ['<details><summary>Causes, coverage and what painted the images</summary>', ...inner, '</details>'];
 }
 
 /** Which run this is and what painted it, which the reviewer needs only when a render is in doubt. */
@@ -132,12 +129,8 @@ export function causeBlocks(
   // once in the whole comment.
   const pictured = new Set(shownAbove);
   const items = shown.map((entry, index) => {
-    const example =
-      index < open
-        ? undefined
-        : entry.subjects.find((subject) => !pictured.has(subject));
-    if (example !== undefined) pictured.add(example);
-    return causeItem(entry, index + 1, limits, example === undefined ? undefined : pictures(example));
+    const picture = index < open ? undefined : takePicture(entry.subjects, pictured, pictures);
+    return causeItem(entry, index + 1, limits, picture);
   });
 
   const omitted =

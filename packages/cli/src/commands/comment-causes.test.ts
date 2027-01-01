@@ -75,7 +75,7 @@ describe('the causes a comment shows without expanding anything', () => {
 
     expect(read(body).open).toEqual(['C1', 's1', 'C2', 's2', 'C3', 's3']);
     expect(body.slice(0, body.indexOf('<details>'))).toContain(
-      '9 more cause(s) not shown here, under **Causes, coverage and what painted the images**.',
+      '\n\n9 more cause(s)\n\n',
     );
     expect(body.match(/more cause/g)).toHaveLength(1);
     expect(read(body).fold.slice(0, 5)).toEqual(['C1', 'C2', 'C3', 'C4', 's4']);
@@ -89,11 +89,26 @@ describe('the causes a comment shows without expanding anything', () => {
     });
   });
 
+  it('pictures a cause, open or folded, with a subject that has an image', () => {
+    const imageless = (subject: string, component: string, pixels: number): ObservationRecord => {
+      const { images: _none, ...rest } = changed(subject, [component], pixels);
+      return rest;
+    };
+    const body = bodyOf([
+      imageless('a', 'C1', 900), changed('b', ['C1'], 890),
+      changed('s2', ['C2'], 700), changed('t2', ['C2'], 690),
+      changed('s3', ['C3'], 500), changed('t3', ['C3'], 490),
+      imageless('c', 'C4', 90), changed('d', ['C4'], 80),
+    ]);
+
+    expect(read(body)).toEqual({ open: ['C1', 'b', 'C2', 's2', 'C3', 's3'], fold: ['C1', 'C2', 'C3', 'C4', 'd'] });
+  });
+
   it('names the causes when no image was published', () => {
     const body = bodyOf(causes(4), null);
 
     expect(read(body).open).toEqual(['C1', 'C2', 'C3']);
-    expect(body).toContain('1 more cause not shown here');
+    expect(body).toContain('\n\n1 more cause\n\n');
   });
 
   it('keeps an entry no cause was named for out of the open, and counts it', () => {
@@ -102,6 +117,6 @@ describe('the causes a comment shows without expanding anything', () => {
     const body = bodyOf([first!, ranked]);
 
     expect(read(body)).toEqual({ open: ['C1', 's1'], fold: ['C1', 'C2', 's2'] });
-    expect(body).toContain('Cause: **`C1`** at `src/C1.tsx:1`, and 1 more cause\n');
+    expect(body).toContain('\n\n1 more cause\n\n');
   });
 });

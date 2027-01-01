@@ -40,6 +40,24 @@ export function picturesOf(report: CliRunReport, imageRoot: string | undefined):
 }
 
 /**
+ * The picture of the first subject that has one and that nothing above shows, or
+ * nothing. The subject joins `shown`, so the comment never pictures it again.
+ */
+export function takePicture(
+  subjects: readonly string[],
+  shown: Set<string>,
+  pictures: Pictures,
+): string | undefined {
+  for (const subject of subjects) {
+    const picture = shown.has(subject) ? undefined : pictures(subject);
+    if (picture === undefined) continue;
+    shown.add(subject);
+    return picture;
+  }
+  return undefined;
+}
+
+/**
  * One `<img>`, its path joined to the root as a URL by {@link urlOfPath}.
  *
  * The subject id reaches the `alt` text from the collector, so it is escaped.

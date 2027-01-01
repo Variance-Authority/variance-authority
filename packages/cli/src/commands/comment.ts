@@ -37,15 +37,11 @@ import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
  * `characters` is GitHub's own limit on an issue-comment body. Exceeding it does
  * not truncate the comment, it rejects the request — so the choice is between
  * cutting the body here with a statement of what was cut, and delivering nothing
- * at all. The others are judgement. `open` is small because each open cause may
- * cost a picture of height, and the report link stands under the last of them;
- * for the rest: past roughly twenty docket entries a
+ * at all. The other three are judgement: past roughly twenty docket entries a
  * reviewer is scrolling, and a docket nobody reaches the end of is the unreadable
  * output this format exists to replace.
  */
 export interface CommentLimits {
-  /** Causes shown, each with its picture, before anything is expanded. */
-  readonly open: number;
   /** Docket entries listed before the rest are counted. */
   readonly causes: number;
   /** Subject ids named inside one entry before the rest are counted. */
@@ -59,7 +55,6 @@ export interface CommentLimits {
 }
 
 export const DEFAULT_LIMITS: CommentLimits = {
-  open: 3,
   causes: 20,
   subjects: 3,
   notObserved: 20,
@@ -130,14 +125,14 @@ export function renderComment(options: CommentOptions): string {
 
   const limits: CommentLimits = { ...DEFAULT_LIMITS, ...options.limits };
   const pictures = picturesOf(report, options.imageRoot);
-  const open = openCauses(docket, limits);
-  const openSubjects = new Set(open.flatMap(({ subject }) => subject ?? []));
+  const openSubjects = new Set<string>();
+  const open = openCauses(docket, pictures, openSubjects);
   const concern = concernOf(report, docket, limits, pictures, openSubjects);
   const shownAbove = new Set([...openSubjects, ...concern.pictured]);
 
   const blocks = [
     commentMarker(options.project),
-    ...leadBlocks(docket, options, open, pictures),
+    ...leadBlocks(docket, options, open),
     ...concernBlocks(concern, limits, pictures),
     ...erroredBlocks(docket, limits),
     ...unstableBlocks(docket, limits),

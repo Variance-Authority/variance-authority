@@ -57,7 +57,8 @@ may cost a picture of height, and the report link stands under the last of them,
 number is small; three is also how many pictures the block of changes with no
 import path shows, which bounds the open part at six. The rest are counted there
 and listed in the fold. A subject is pictured once, where it is first met, and a
-cause whose subjects are all pictured above is named without a picture. An entry
+cause with no picture left to show, because its subjects are pictured above or
+have none, is named without one. An entry
 the run named no cause for never opens.
 
 **The action renders nothing itself.** The body comes from `variance comment` —

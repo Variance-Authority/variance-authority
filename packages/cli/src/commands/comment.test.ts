@@ -84,7 +84,6 @@ function tokenChange(subjects: number): CliRunReport {
 describe('renderComment', () => {
   it('publishes the default bounds used when no limits are supplied', () => {
     expect(PUBLIC_DEFAULT_LIMITS).toEqual({
-      open: 3,
       causes: 20,
       subjects: 3,
       notObserved: 20,
