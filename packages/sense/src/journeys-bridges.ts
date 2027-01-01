@@ -18,6 +18,7 @@ import { entry, journeysPath } from './journeys.js';
 import { readPublishedSources } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { isTestPath } from './test-path.js';
+import { walkedFrom } from './test-selection/local-view-read.js';
 import { valueExports } from './value-exports.js';
 
 /** One file that calls were observed crossing, from two or more files into two or more. */
@@ -58,7 +59,7 @@ export interface Bridges {
   readonly missed: readonly { readonly suite?: string; readonly reason: string }[];
 }
 
-/** One suite's recording, or the only one there is. */
+/** One suite's commits' recording as the caller selected it, or the only one there is. Where none is there, the local one is read. */
 export interface BridgesRecord {
   readonly suite?: string;
   readonly recording: string;
@@ -78,7 +79,7 @@ export async function coverageBridges(root: string, records: readonly BridgesRec
   const missed: { suite?: string; reason: string }[] = [];
   let cases = 0;
   for (const { suite, recording } of records) {
-    const seen = entry('journeysBridges')(index, recording, journeysPath(index, suite));
+    const seen = entry('journeysBridges')(index, walkedFrom(root, recording, { suite }), journeysPath(index, suite));
     if (typeof seen.notPrepared === 'string') {
       missed.push({ ...(suite === undefined ? {} : { suite }), reason: seen.notPrepared });
       continue;
