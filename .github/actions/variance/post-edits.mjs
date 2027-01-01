@@ -33,7 +33,9 @@ async function main() {
   const { pull_request: pull } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   if (pull?.head?.sha === undefined) return note('this event names no pull request commit, so no edited file is commented on');
 
-  const from = execFileSync('git', ['rev-parse', '--show-prefix'], { encoding: 'utf8' }).trim();
+  // In a `container:` job the checkout is another user's, and git reads it only when told to trust it.
+  const trusted = `safe.directory=${process.env.GITHUB_WORKSPACE ?? ''}`;
+  const from = execFileSync('git', ['-c', trusted, 'rev-parse', '--show-prefix'], { encoding: 'utf8' }).trim();
   const wanted = new Map(comments.map(({ path, body }) => [posix.join(from, path), body]));
   // Ours starts with the marker. A person who quotes one has it further in, and a reply is always a person's.
   const own = (await all(`pulls/${pull.number}/comments`)).filter(
