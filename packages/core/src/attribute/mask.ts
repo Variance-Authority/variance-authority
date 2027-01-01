@@ -211,6 +211,9 @@ export function separateRegions(one: ChangeMask, options: IsolationOptions = {},
 
 /** Two masks of one size as one: changed where either is, each pixel counted once. */
 function either(one: ChangeMask, two: ChangeMask): ChangeMask {
+  if (one.width !== two.width || one.height !== two.height) {
+    throw new RangeError(`two masks of one picture have one size, not ${one.width}×${one.height} and ${two.width}×${two.height}`);
+  }
   const data = one.data.map((grade, at) => Math.max(grade, two.data[at]!));
   return { width: one.width, height: one.height, data, changed: data.reduce((sum, grade) => sum + (grade === 0 ? 0 : 1), 0) };
 }

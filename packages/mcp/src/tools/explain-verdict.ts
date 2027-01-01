@@ -65,7 +65,9 @@ export const explain: Tool = {
         return `${observation.subject} was compared and did not change: ${observation.because}`;
       case 'ignored':
         if (observation.signals?.accepted !== undefined) {
-          return `${observation.subject} differs from its baseline, and a person already accepted that on this pull request.`;
+          return observation.signals.accepted === 'new'
+            ? `${observation.subject} has no baseline yet, and a person already accepted it on this pull request.`
+            : `${observation.subject} differs from its baseline, and a person already accepted that on this pull request.`;
         }
         return [
           observation.because,

@@ -176,6 +176,15 @@ describe('a difference a person accepted earlier', () => {
     expect(answer.because).toContain(`the accessibility tree of ${where} has changed since`);
   });
 
+  it('is asked about when the picture changes after only what is read aloud was accepted', async () => {
+    const heard = { before: read(drawn('00'), 'Save'), after: read(drawn('00'), 'Store') };
+
+    const answer = await asked(heard, heard.before, drawn('10'), { accessibility: reading('Store') });
+
+    expect(answer.verdict).toBe('changed');
+    expect(answer.because).toContain('the subject is now drawn differently');
+  });
+
   it('is settled for a subject that paints nothing, while only markup its components leave out moved', async () => {
     const empty = { before: unpainted('<i id="1">', 'one'), after: unpainted('<b>', 'two') };
 

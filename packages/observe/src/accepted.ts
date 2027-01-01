@@ -102,7 +102,8 @@ async function pictureMoved(
   } else if (moved.every((side) => side !== null && !side.reshaped)) {
     const accepted = await difference(pair.before!, pair.after);
     const lined = moved.length === 0 ? accepted?.reshaped === reshaped(comparison) : !accepted?.reshaped && !reshaped(comparison);
-    if (accepted !== null && lined) {
+    // Two identical pictures agreed to no place, so nothing shown was accepted.
+    if (accepted !== null && accepted !== SAME && lined) {
       const sides = { shown, accepted: accepted.mask, moved: moved.map((side) => side!.mask) };
       if (covers(sides, options.cell)) return undefined;
     }

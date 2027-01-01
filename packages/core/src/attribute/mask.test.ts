@@ -134,6 +134,16 @@ describe('taking a region out', () => {
     expect([...cellsOf(ring, only(2, '#.....#'))]).toEqual([14, 20]);
   });
 
+  it('joins what either of two masks changed, and counts a pixel both changed once', () => {
+    const { found } = separateRegions(mask(['##..']), { cell: 1 }, mask(['.##.']));
+
+    expect(found.regions.map((region) => region.pixels)).toEqual([3]);
+  });
+
+  it('refuses a second mask of another size, which would hide what the first one holds', () => {
+    expect(() => separateRegions(mask(['##..']), {}, mask(['#']))).toThrow('4×1 and 1×1');
+  });
+
   it('is the identity when nothing is named', () => {
     const before = mask(RING);
     expect(separateRegions(before).without([])).toBe(before);

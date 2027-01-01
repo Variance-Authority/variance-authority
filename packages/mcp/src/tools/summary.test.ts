@@ -131,3 +131,14 @@ it('names the differences a person accepted on this pull request, and explains o
   expect(toolByName('variance_summary')!.run(report, {})).toContain('2 differ from the baseline as accepted on this pull request: page/a, page/b');
   expect(toolByName('variance_explain_verdict')!.run(report, { subject: 'page/a' })).toContain('a person already accepted that');
 });
+
+it('explains an accepted new subject without naming a baseline it never had', () => {
+  const report: RunReport = {
+    ...REPORT,
+    observations: [{ subject: 'page/a', verdict: 'ignored', because, regions: [], signals: { accepted: 'new' } }],
+  };
+
+  expect(toolByName('variance_explain_verdict')!.run(report, { subject: 'page/a' })).toBe(
+    'page/a has no baseline yet, and a person already accepted it on this pull request.',
+  );
+});
