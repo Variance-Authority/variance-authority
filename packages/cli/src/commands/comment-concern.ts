@@ -9,6 +9,8 @@ import type { CliRunReport } from './run-report.js';
 export interface Concern {
   /** Changed subjects no import path leads to. */
   readonly unreached: readonly string[];
+  /** The ref the walk read the edited files against. The caller chose it. */
+  readonly against?: string;
   /** The few of them pictured here. The lead's picture is already above. */
   readonly pictured: readonly string[];
   /** The sentence for changes nothing could be said about, when the walk refused. */
@@ -39,7 +41,9 @@ export function concernOf(
     return {
       unreached: [],
       pictured: [],
-      unchecked: `Whether this pull request reaches the ${count(changed, 'changed subject')} was not checked${why}`,
+      unchecked:
+        `Whether the files changed since ${code(reach.against)} reach the ` +
+        `${count(changed, 'changed subject')} was not checked${why}`,
     };
   }
 
@@ -48,24 +52,24 @@ export function concernOf(
     .slice(0, limits.causes)
     .filter((subject) => subject !== lead && pictures(subject) !== undefined)
     .slice(0, limits.subjects);
-  return { unreached, pictured };
+  return { unreached, pictured, against: reach.against };
 }
 
 /**
- * The changed subjects no import path leads to from this pull request. An import
+ * The changed subjects no import path leads to from the edited files. An import
  * is all the walk follows, so the claim stops there. A walk that refused the
  * diff says so: silence would read as everything traced.
  */
 export function concernBlocks(concern: Concern, limits: CommentLimits, pictures: Pictures): readonly string[] {
-  const { unreached, pictured, unchecked } = concern;
+  const { unreached, pictured, against, unchecked } = concern;
   if (unchecked !== undefined) return [unchecked];
-  if (unreached.length === 0) return [];
+  if (unreached.length === 0 || against === undefined) return [];
 
   return [
-    '### No import path from this pull request',
+    '### No import path from the edited files',
     [
       `${count(unreached.length, 'subject')} changed, and the run found no import path from the files ` +
-        'this pull request edits to the components the baseline records. Find what moved it before you ' +
+        `changed since ${code(against)} to the components the baseline records. Find what moved it before you ` +
         'accept: data, a font, a clock, a file read without an import, or an edited file the walk does not follow: ' +
         'one the suite\'s `ignore` names, or one outside the source index.',
       '',

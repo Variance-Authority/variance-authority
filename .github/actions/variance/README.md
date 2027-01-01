@@ -436,8 +436,8 @@ What a sweep finds and how a flake rate is counted from it is in
 A picture can change for a reason that is not in the diff: a clock, a font, data
 from a server. `against` names a git ref, and the run follows imports from the
 files changed since it. A changed subject made only of components those imports do
-not reach is raised near the top of the comment, as *No import path from this
-pull request*, with its picture. Every subject is still observed.
+not reach is raised near the top of the comment, as *No import path from the
+edited files*, with its picture. Every subject is still observed.
 
 ```yaml
 steps:

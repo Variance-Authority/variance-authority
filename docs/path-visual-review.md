@@ -141,8 +141,8 @@ Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`, and 2 more
 
 When the run was given a ref to read the diff from, with `variance run --against`,
 the comment also raises each changed subject that no import path leads to from
-the edited files. That change came from somewhere else, so look for its reason
-before you accept it.
+the edited files. Its cause may be outside the diff, or in an edited file the
+walk does not follow, so look for the reason before you accept it.
 
 The example's [`comment.md`](../examples/visual-review-case/artifacts/comment.md)
 is that comment for the run, and the

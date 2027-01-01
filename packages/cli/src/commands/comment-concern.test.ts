@@ -12,7 +12,7 @@ const IDENTITY: RenderIdentity = {
   fonts: ['ui-sans-serif/400/normal/sha256-case-system-stack'],
 };
 
-const HEADING = '### No import path from this pull request';
+const HEADING = '### No import path from the edited files';
 
 function changed(subject: string, component: string): ObservationRecord {
   return {
@@ -68,6 +68,13 @@ function concernOf(body: string): string {
 }
 
 describe('a change the pull request does not reach', () => {
+  it('names the ref the edited files were read against, which need not be the base of the pull request', () => {
+    const body = bodyOf([button, clock], { ...walked, against: 'v1.2.0' });
+
+    expect(concernOf(body)).toContain('since `v1.2.0`');
+    expect(body).not.toContain('this pull request');
+  });
+
   it('is raised as a concern with its picture, and the reached change beside it is not', () => {
     const concern = concernOf(bodyOf([button, clock], walked, 'https://img.test/run'));
 
@@ -165,6 +172,7 @@ describe('a diff whose reach is not known', () => {
 
     expect(body).toContain('not checked');
     expect(body).toContain(refused.whole);
+    expect(body).toContain('since `origin/main`');
     expect(body).not.toContain(HEADING);
   });
 
