@@ -2,12 +2,12 @@
 
 A coding agent can measure where your CI spends its time, name the cause of each
 delay, and stop with a short report of projects, each one a change that would
-shorten the wait. You choose which it does, and where one
-would skip tests, every test still runs until a trial shows what skipping would
-miss.
+shorten the wait. You choose which it does. Where one would skip
+tests, every test still runs until a trial shows what skipping would miss.
 
-Start the agent in your repository with this prompt. The report needs no
-installation:
+Start the agent in your repository with this prompt. On
+GitHub Actions it needs the [GitHub CLI](https://cli.github.com/) signed in, and
+nothing of ours installed:
 
 ```text
 Read https://raw.githubusercontent.com/Variance-Authority/variance-authority/main/packages/cli/skills/variance-authority/references/faster-ci.md
@@ -34,8 +34,8 @@ nothing until I have chosen from your report.
    time it should gain, the work, and which failures CI could then miss.
 3. **What to leave alone**, and what the agent could not measure.
 
-Some projects change only the CI configuration. Others use
-Variance Authority, and the report says which.
+Some projects change only the CI configuration. Others use Variance
+Authority, and the report says which.
 
 ## What happens after you choose
 
