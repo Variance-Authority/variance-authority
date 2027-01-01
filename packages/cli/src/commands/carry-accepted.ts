@@ -61,12 +61,13 @@ function fileOf(layer: string, { subject, label, project }: BaselineKey, identit
 
 /** A record as a decision, or nothing where either side cannot be read: an accept that cannot be judged asks again. */
 function decisionFrom(text: string): AcceptedPair | undefined {
-  let record: { readonly before?: unknown; readonly after?: unknown };
+  let record: { readonly before?: unknown; readonly after?: unknown } | null;
   try {
     record = JSON.parse(text) as typeof record;
   } catch {
     return undefined;
   }
+  if (record === null) return undefined;
   const { before, after } = record;
   const drawing = rasterFrom(after) ?? sidecarFrom(after);
   if (drawing === null) return undefined;

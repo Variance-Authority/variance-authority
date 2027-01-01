@@ -171,8 +171,10 @@ describe('where a pull request keeps what it accepted', () => {
     const layer = acceptedLayer(config, pull(3, 1))!;
     const [record, ...others] = await readdir(layer);
     expect(others).toEqual([]);
-    await writeFile(join(layer, record!), '{"before":null,');
-    expect(await pairs.find({ subject: A }, identity)).toBeUndefined();
+    for (const text of ['{"before":null,', 'null', '[]', '{}']) {
+      await writeFile(join(layer, record!), text);
+      expect(await pairs.find({ subject: A }, identity)).toBeUndefined();
+    }
   });
 
   it('says so when a host names no run to keep the accepts under', () => {

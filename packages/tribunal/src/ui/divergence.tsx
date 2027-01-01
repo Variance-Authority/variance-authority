@@ -273,6 +273,9 @@ function ShiftRow({
         <span className="va-note va-num">{briefly(now)}, reported</span>
       ) : null}
       {shifted.shift === 'absorbed' ? <Absorbing now={now} earlier={earlier} /> : null}
+      {now?.signals?.accepted === undefined ? null : (
+        <span className="va-mark va-ignored">accepted on this pull request</span>
+      )}
     </li>
   );
 }
@@ -313,14 +316,6 @@ function Absorbing({
       </>
     );
   }
-  if (green.kind === 'accepted') {
-    return (
-      <>
-        <span className="va-mark va-ignored">accepted on this pull request</span>
-        {was}
-      </>
-    );
-  }
   if (green.kind === 'absorbed') {
     return (
       <>
@@ -348,6 +343,9 @@ function Standing({
 }): ReactElement {
   const decision = earlier?.decision;
   if (decision === undefined || decision === null) {
+    if (earlier?.signals?.accepted !== undefined) {
+      return <span className="va-mark va-ignored">accepted in {against}</span>;
+    }
     return <span className="va-note">undecided in {against}</span>;
   }
   return (

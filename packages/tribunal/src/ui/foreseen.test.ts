@@ -110,6 +110,12 @@ describe('what the diff implied, against what moved', () => {
     expect(unforeseen(loose)).toEqual(['route/checkout@1280']);
   });
 
+  it('names one a person accepted: it moved, and the commit still does not reach it', () => {
+    const accepted = { ...subject('route/checkout@1280', 'ignored'), signals: { document: 'changed' as const, accepted: 'changed' as const } };
+
+    expect(unforeseen(build({ subjects: [...build().subjects, accepted] }))).toEqual(['route/checkout@1280']);
+  });
+
   it('answers an empty list when the commit reaches everything that moved', () => {
     // Which is a claim, not an absence: nothing escaped what you edited.
     expect(unforeseen(build())).toEqual([]);

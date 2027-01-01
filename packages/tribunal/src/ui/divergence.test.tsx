@@ -235,6 +235,18 @@ describe('what the earlier run decided is part of the finding', () => {
     expect(markup).toContain('undecided in build 5');
   });
 
+  it('says a difference was accepted, in whichever of the two runs it was', async () => {
+    const accepted = subject({ verdict: 'ignored', signals: { document: 'changed', accepted: 'changed' }, regions: shaped('v1:aaa') });
+
+    const here = await mount(clientThat(async () => build('5', [subject({ regions: shaped('v1:aaa') })])), build('6', [accepted]));
+    expect(here).toContain('accepted on this pull request');
+    expect(here).toContain('undecided in build 5');
+
+    const there = await mount(clientThat(async () => build('5', [accepted])), now);
+    expect(there).toContain('accepted in build 5');
+    expect(there).not.toContain('undecided');
+  });
+
   it('carries an earlier approval onto the row, because an identical difference then means it never landed', async () => {
     const markup = await mount(
       clientThat(async () =>

@@ -100,10 +100,10 @@ export function ledgerOf(
   );
 
   for (const observation of observations) {
-    // `new` compared nothing, so nothing could be absorbed.
+    // `new` compared nothing, accepted or not, so nothing could be absorbed.
     // Counting them would make an untested rule indistinguishable from a stale
     // one — see `IgnoreUsage.comparedIn`.
-    const compared = COMPARED.includes(observation.verdict);
+    const compared = COMPARED.includes(observation.verdict) && observation.signals?.accepted !== 'new';
 
     for (const [id, pixels] of Object.entries(observation.ignored?.byRule ?? {})) {
       const entry = usage.get(id);

@@ -105,7 +105,7 @@ export function unforeseen(build: BuildDetail): readonly string[] | null {
   if (per === undefined) return null;
 
   return build.subjects
-    .filter((each) => each.verdict === 'changed' && per[each.subject]?.reached !== true)
+    .filter((each) => differenceOf(each) === 'changed' && per[each.subject]?.reached !== true)
     .map((each) => each.subject)
     .sort();
 }
