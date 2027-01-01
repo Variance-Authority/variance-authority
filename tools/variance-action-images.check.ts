@@ -222,10 +222,10 @@ describe('the images the comment shows', () => {
     expect(output).toBe(`root=file://${at}/origin/raw/${commit}\n`);
   });
 
-  it('warns and links nothing when the push is refused, as a fork\'s token is', async () => {
+  it('warns, says so and links nothing when the push is refused, as a fork\'s token is', async () => {
     const { output, printed } = await published('elsewhere');
 
     expect(printed).toContain('::warning');
-    expect(output).toBe('');
+    expect(output).toBe('unpublished=true\n');
   });
 });
