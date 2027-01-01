@@ -16,10 +16,9 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, deferrableImports, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type DeferrableImports, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, deferrableImports, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type CountedSuite, type CoverageCount, type DeferrableImports, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
 import { keepsCases } from '@variance-authority/sense/cases';
@@ -189,7 +188,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const loaded = new Set<string>();
   /** The records counted, with the commit each was cut at. */
   const cuts: LoadAsk['records'][number][] = [];
-  const recordings: BridgesRecord[] = [];
+  const withRecord: (string | undefined)[] = [];
   const fetches: string[] = [];
   for (const one of counted) {
     const named = one === undefined ? {} : { suite: one.name, kind: one.kind };
@@ -204,8 +203,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       suites.push(named);
       continue;
     }
-    // Journeys are prepared from the commits' record wherever there is one, and are read against no other.
-    recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: existsSync(held) ? held : from });
+    withRecord.push(one?.name);
     // Only the modules in scope are read: what the suite loads outside it is named, never counted.
     const { index, files } = await readWithin(from, scope);
     for (const file of files) loaded.add(file);
@@ -283,7 +281,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
         tree: await imports!.tree(), relations: imports!.relations, limit: NAMED_IMPORTS, ...(scope === undefined ? {} : { scope }),
       }),
     } : {}),
-    ...(request.bridges === true ? { bridges: await coverageBridges(request.root, recordings, imports!.relations, scope) } : {}),
+    ...(request.bridges === true ? { bridges: await coverageBridges(request.root, withRecord, imports!.relations, scope) } : {}),
     ...(request.sessions === undefined ? {} : { sessions: await coverageSessions(request.root, request.sessions, request.served, records) }),
     ...(band === undefined ? {} : {
       atDistance: {

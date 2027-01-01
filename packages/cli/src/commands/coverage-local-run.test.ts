@@ -94,4 +94,14 @@ describe('coverage after a test ran over uncommitted edits', () => {
 
     expect(await json('--root', at, '--bridges')).toMatchObject({ count: { run: 3 }, bridges: { missed: [] } });
   });
+
+  it('reads the bridges of a suite that has run only over uncommitted edits', async () => {
+    const { at, recorded } = await charged();
+    await runBeforeCommitting(at, recorded);
+    await withoutTheCommits(at);
+    await updateSourceIndex(at);
+    await prepareJourneys(at);
+
+    expect(await json('--root', at, '--bridges')).toMatchObject({ count: { run: 1 }, bridges: { cases: 1, missed: [] } });
+  });
 });

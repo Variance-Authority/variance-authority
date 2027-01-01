@@ -14,7 +14,7 @@ export {
   coverageAtDistance, testHops, type CoverageAtDistance, type TestHops,
 } from '../test-selection/coverage-distance.js';
 export { deferrableImports, type DeferrableAsk, type DeferrableImport, type DeferrableImports } from '../test-selection/deferrable-imports.js';
-export { coverageBridges, type Bridge, type Bridges, type BridgesRecord } from '../journeys-bridges.js';
+export { coverageBridges, type Bridge, type Bridges } from '../journeys-bridges.js';
 export { earnedCoverage, type EarnedCount, type EarnedCoverage } from '../test-selection/coverage-earned.js';
 export { coverageFanIn, type FanIn, type FanInFile, type FanInKind } from '../test-selection/coverage-fan-in.js';
 export { NEAR_HOPS, coverageByOwner, withoutTests, type OwnedFile } from '../test-selection/coverage-owner.js';

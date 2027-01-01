@@ -103,7 +103,7 @@ async function recorded(sources: Readonly<Record<string, Source>>, cases: readon
   await prepareJourneys(root);
 }
 
-const bridges = () => coverageBridges(root, [{ recording: testCoverageFile(root) }], relations);
+const bridges = () => coverageBridges(root, [undefined], relations);
 
 beforeEach(() => {
   process.env['XDG_CACHE_HOME'] = mkdtempSync(join(tmpdir(), 'va-bridges-cache-'));

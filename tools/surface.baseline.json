@@ -3541,7 +3541,6 @@
       "./coverage-count": {
         "Bridge": "interface",
         "Bridges": "interface",
-        "BridgesRecord": "interface",
         "CountedSuite": "interface",
         "CoverageAtDistance": "interface",
         "CoverageCount": "interface",
