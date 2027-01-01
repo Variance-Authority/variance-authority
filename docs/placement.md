@@ -570,6 +570,45 @@ gets a warning instead, because that branch may never have recorded a store.
 For a [served route](start-routes.md#run-it-in-ci), replace `npm run
 build-storybook` with the step that builds or starts what the collector reads.
 
+#### See the change on the edited file
+
+The comment in the conversation lists what changed. The run can also put a
+picture in the pull request's diff, **on the edited file the change leads back
+to**. A reviewer who reads `tokens.css` sees there, before and after, a button
+that the edit reaches, how many subjects changed, and the imports that connect
+the two. At most three files get one.
+
+These comments are on by default, in a job that publishes its pictures with
+`image-ref-prefix` and has `pull-requests: write`, as the workflow above does. It
+lacks only what tells the run which files were edited and what imports them, so
+add that:
+
+1. In `variance.config.json`, name the directories your components are in, from
+   the top of the repository:
+
+   ```json
+   "source": { "dirs": ["src"] }
+   ```
+
+2. In `variance.yml`, write the [source index](source-index.md) before the
+   action, and give the action the branch to compare with:
+
+   ```yaml
+         - run: npx --no-install variance index
+         - uses: Variance-Authority/action@v1
+           with:
+             # the inputs above, and:
+             against: origin/${{ github.base_ref || github.ref_name }}
+   ```
+
+Every subject is still compared. To turn the comments off and keep the rest, set
+`comment-on-edits: 'false'` on the action.
+
+Each comment opens a review conversation. Where GitHub says the base branch
+requires conversations to be resolved before merging, none is added unless you
+set `comment-on-edits: 'true'`. The action's README lists [what each comment says
+and when none is written](https://github.com/Variance-Authority/action#commenting-on-the-edited-files).
+
 #### Let a bot sign off
 
 A change needs somebody to sign it off, and you decide who. An agent or a CI job

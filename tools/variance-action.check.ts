@@ -229,7 +229,7 @@ describe('the docket a tick needs', () => {
           VARIANCE_IMAGE_ROOT: '',
           VARIANCE_TO_ACCEPT: 'tick the box below.',
           VARIANCE_TICK_BOX: box,
-          VARIANCE_ON_EDITS: 'false',
+          VARIANCE_EDITS_ASKED: 'false',
           GITHUB_OUTPUT: join(at, 'output'),
           RUNNER_TEMP: at,
         },

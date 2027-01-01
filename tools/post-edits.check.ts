@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeGithubs, github, type Pull, type ReviewComment } from './github-comments.fake.ts';
+import { BASE, closeGithubs, github, type Pull, type ReviewComment } from './github-comments.fake.ts';
 
 /**
  * The action's poster for the edited files: at most one review comment per file
@@ -36,21 +36,25 @@ const edit = (path: string, text: string, on?: On) => ({ path, body: `${MARKER}\
 
 interface Run {
   readonly event?: object;
+  /** `true` where the workflow set `comment-on-edits: 'true'`. */
+  readonly asked?: string;
 }
 
 /** One run at `ran`, the commit the event named. Resolves to what it printed. */
-async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', { event }: Run = {}): Promise<string> {
+async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', { event, asked = '' }: Run = {}): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'va-post-edits-'));
   made.push(dir);
   await writeFile(join(dir, 'edits.json'), JSON.stringify({ marker: MARKER, comments, gone: GONE, most: 3 }), 'utf8');
-  await writeFile(join(dir, 'event.json'), JSON.stringify(event ?? { pull_request: { number: 7, head: { sha: ran } } }), 'utf8');
+  await writeFile(join(dir, 'event.json'), JSON.stringify(event ?? { pull_request: { number: 7, head: { sha: ran }, base: { ref: BASE } } }), 'utf8');
   const child = spawn('node', [POSTER, join(dir, 'edits.json')], {
     env: {
       PATH: process.env['PATH'],
       GITHUB_API_URL: pull.url,
+      GITHUB_GRAPHQL_URL: `${pull.url}/graphql`,
       GITHUB_EVENT_PATH: join(dir, 'event.json'),
       GITHUB_REPOSITORY: 'o/r',
       GITHUB_TOKEN: 'token',
+      VARIANCE_EDITS_ASKED: asked,
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -70,7 +74,8 @@ async function pullWith(...files: readonly string[]): Promise<Pull> {
   return pull;
 }
 
-const writes = ({ calls }: Pull) => calls.filter((call) => !call.startsWith('GET'));
+/** What the run changed on GitHub. A GraphQL query is a read, though it is sent as a POST. */
+const writes = ({ calls }: Pull) => calls.filter((call) => !call.startsWith('GET') && call !== 'POST /graphql');
 
 describe('post-edits places a comment', () => {
   it.each<[string, On | undefined, Partial<ReviewComment>]>([
@@ -208,11 +213,32 @@ describe('post-edits on a later run', () => {
     ]);
   });
 
-  it('warns and stops when the token may not write', async () => {
+  it('stops when the token may not write, and warns a workflow that asked', async () => {
     const pull = await pullWith(file);
     pull.readOnly = true;
 
-    expect(await post(pull, [edit('a.css', 'x')])).toContain('::warning::');
+    expect(await post(pull, [edit('a.css', 'x')], 'head', { asked: 'true' })).toContain('::warning::');
+    expect(await post(pull, [edit('a.css', 'x')])).not.toContain('::warning::');
     expect(pull.review).toEqual([]);
+  });
+
+  it('asks once, however many files there are, when the token may not write', async () => {
+    const pull = await pullWith(file, 'b.css');
+    pull.readOnly = true;
+    await post(pull, [edit('a.css', 'x'), edit('b.css', 'x')]);
+
+    expect(pull.calls.filter((call) => call.startsWith('POST') && call.includes('/comments'))).toHaveLength(1);
+  });
+
+  it('leaves an earlier comment when the token may no longer write, and warns a workflow that asked', async () => {
+    const pull = await pullWith(file);
+    await post(pull, [edit('a.css', 'x')]);
+    pull.readOnly = true;
+
+    expect(await post(pull, [edit('a.css', 'y')], 'head', { asked: 'true' })).toContain('::warning::');
+    const said = await post(pull, [edit('a.css', 'y')]);
+    expect(said).toContain('the comment on a.css was not written');
+    expect(said).not.toContain('::warning::');
+    expect(pull.review.map(({ body }) => body)).toEqual([edit('a.css', 'x').body]);
   });
 });

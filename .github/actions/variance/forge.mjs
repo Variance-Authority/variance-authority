@@ -45,6 +45,9 @@ export function refused(method, url, status) {
   process.exit(0);
 }
 
+/** Say a line whose level was decided elsewhere. */
+export const say = ({ level, text }) => ({ note, warn })[level](text);
+
 /**
  * Whether a script of the action wrote `comment` under `marker`: every body it
  * writes starts with its marker. A person who quotes one has it further in.
@@ -56,8 +59,15 @@ export function carries(comment, marker) {
 /** The event the workflow run answers, as GitHub wrote it. */
 export const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
-const thrown = (message) => {
-  throw new Error(message);
+/** The repository the run is for, as a GraphQL query names it. */
+export const repositoryNamed = () => {
+  const [owner, name] = process.env['GITHUB_REPOSITORY'].split('/');
+  return { owner, name };
+};
+
+/** `answer` is the request's `method` and the `status` it got, for a caller that tells failures apart. */
+const thrown = (message, answer) => {
+  throw Object.assign(new Error(message), answer);
 };
 
 export function forge({ refused, fail = thrown } = {}) {
@@ -85,7 +95,7 @@ export function forge({ refused, fail = thrown } = {}) {
     if (refused && (response.status === 403 || response.status === 404)) {
       return refused(method, url, response.status);
     }
-    if (!response.ok) fail(`${method} ${url} failed: ${response.status} ${await response.text()}`);
+    if (!response.ok) fail(`${method} ${url} failed: ${response.status} ${await response.text()}`, { method, status: response.status });
 
     const text = await response.text();
     return text === '' ? undefined : JSON.parse(text);

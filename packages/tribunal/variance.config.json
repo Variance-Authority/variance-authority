@@ -12,6 +12,7 @@
   "baselines": { "kind": "directory", "root": ".variance/baselines", "carry": "actions-cache" },
   "report": { "path": ".variance/run.json" },
   "images": ".variance/images",
+  "source": { "dirs": ["packages/tribunal/src", "packages/tribunal/stories"] },
   "review": {
     "endpoint": "https://tribunal.variance-authority.dev",
     "token": { "github-actions": { "audience": "https://tribunal.variance-authority.dev" } }

@@ -4530,7 +4530,8 @@ which names the project. A poster edits the comment on that file that starts wit
 it, or posts one, and gives any other that starts with it the body in `gone`. It
 posts no more once the pull request holds `most` of them. A file with no picture to
 show is left out, so `--image-root` is needed. The
-composite action does this with `comment-on-edits: 'true'`.
+composite action [posts them by default](https://github.com/Variance-Authority/action#commenting-on-the-edited-files)
+where the job has what they need.
 
 ## Integration troubleshooting
 

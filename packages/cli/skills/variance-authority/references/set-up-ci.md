@@ -55,6 +55,15 @@ leave out `image-ref-prefix` and the workflow that deletes the pictures: the
 comment keeps the report link and the way to accept. Images in git need the
 write anyway, for the commit.
 
+The action also comments on the edited files a change leads back to, in the pull
+request's diff, with the picture. It is on by default, and posts only in a job
+that gives it `against`, which needs a `variance index` step before the action,
+`source.dirs` in the config, and `image-ref-prefix`. Add them as
+[the edited file](https://variance-authority.dev/docs/placement#see-the-change-on-the-edited-file)
+shows, and tell the person that `comment-on-edits: 'false'` turns these comments
+off. [The action's README](https://github.com/Variance-Authority/action#commenting-on-the-edited-files)
+says when none is written.
+
 A repository that publishes packages also needs
 [the cache kept out of its release](https://variance-authority.dev/docs/placement#keep-the-cache-out-of-your-release)
 when the store is in the cache.

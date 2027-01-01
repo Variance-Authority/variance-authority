@@ -13,5 +13,6 @@
   "fonts": ["ui-sans-serif/400/normal/sha256-case-system-stack"],
   "report": { "path": ".variance/run.json", "carry": "share" },
   "images": ".variance/images",
+  "source": { "dirs": ["cases/storybook-case/src"] },
   "share": { "kind": "git" }
 }
