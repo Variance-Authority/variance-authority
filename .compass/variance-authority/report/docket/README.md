@@ -19,7 +19,8 @@ In: the artifact, from [`run report`](../run-report/README.md).
 Out: causes keyed by component rather than by **subject**, each carrying the
 files, the places and the subjects it was named in; a **cluster** of collateral
 reduced to counts, including the regions the run itself found and chose not to
-record; the subjects with a **verdict** but no region to point at, grouped by
+record; the regions no component owns, counted apart because nothing says an edit
+moved them; the subjects with a **verdict** but no region to point at, grouped by
 the reason; the count of observations a person actually has to decide about; and
 the subjects nobody looked at.
 
@@ -48,7 +49,7 @@ needs deciding, because **ignored** is a decision the operator already made.
 
 ## Implementation coordinates
 
-- `packages/cli/src/commands/docket.ts` — `docketOf`, `CauseEntry`, `Collateral`, `Group`, `Docket`
+- `packages/cli/src/commands/docket.ts` — `docketOf`, `CauseEntry`, `Collateral`, `Unattributed`, `Group`, `Docket`
 
 ## Diagram
 

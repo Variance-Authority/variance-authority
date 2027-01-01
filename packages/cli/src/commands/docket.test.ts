@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RenderIdentity } from '@variance-authority/core/format';
-import type { ObservationRecord } from '@variance-authority/report';
+import type { ObservationRecord, RegionRecord } from '@variance-authority/report';
 import { docketOf } from './docket.js';
 
 const IDENTITY: RenderIdentity = {
@@ -38,10 +38,11 @@ describe('the moves of an avalanche', () => {
 });
 
 describe('a subject with several causes', () => {
+  const unowned = (pixels: number) => ({ x: 0, y: 0, width: 10, height: 10, pixels, cause: false });
   const region = (component: string, pixels: number, cause: boolean) => ({
-    x: 0, y: 0, width: 10, height: 10, pixels, component, file: `src/${component}.tsx:1`, cause,
+    ...unowned(pixels), component, file: `src/${component}.tsx:1`, cause,
   });
-  const docketOver = (...regions: ReturnType<typeof region>[]) =>
+  const docketOver = (...regions: RegionRecord[]) =>
     docketOf({
       runVersion: 1,
       at: '2026-08-01T10:00:00.000Z',
@@ -76,5 +77,12 @@ describe('a subject with several causes', () => {
 
     expect(docket.causes.map(({ label, namedIn }) => [label, namedIn])).toEqual([['Notice', 0]]);
     expect(docket.collateral).toMatchObject({ regions: 1, pixels: 300 });
+  });
+
+  it('counts a region no component owns apart from the collateral beside it', () => {
+    const docket = docketOver(region('Notice', 900, true), region('Price', 300, false), unowned(200));
+
+    expect(docket.collateral).toMatchObject({ regions: 1, pixels: 300, components: 1, subjects: 1 });
+    expect(docket.unattributed).toEqual({ regions: 1, pixels: 200, subjects: 1 });
   });
 });
