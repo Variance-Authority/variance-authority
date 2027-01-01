@@ -20,7 +20,7 @@ import { said } from './here.js';
 import { parseConfig, parseOptionalSettings, type Config } from './config.js';
 import { knownSettings, RENDER_SETTINGS } from './config-settings.js';
 import { checkCarriers } from './config-placement.js';
-import { parseSignOff } from './config-sign-off.js';
+import { checkSignOff } from './config-sign-off.js';
 
 /**
  * Read and validate a config file.
@@ -152,7 +152,7 @@ function rootAnswers(
   }
   daemonIn(root); // Refused here too, whichever command reads the file.
   if (root?.value['signOff'] !== undefined) {
-    parseSignOff(root.value['signOff'], { source: said(root.file), baseDir: dirname(root.file) });
+    checkSignOff(root.value['signOff'], { source: said(root.file), baseDir: dirname(root.file) });
   }
   return { cacheRoot, atRoot, suites };
 }

@@ -302,7 +302,7 @@ they identify what was actually promoted. [Review the selection](ignores.md#acce
 before accepting it.
 
 `--by <name>` writes who accepted on each approval row, as `by`, where a history
-is kept. It is for a caller that knows; the action passes the person who ticked.
+is kept. It is for a caller that knows; the action passes whoever ticked.
 
 `serve` and `ask` share their questions with `@variance-authority/mcp` and
 `@variance-authority/help`, so an agent can ask what changed, in which

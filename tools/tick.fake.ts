@@ -88,15 +88,16 @@ export async function github(overrides: Partial<Repo> = {}): Promise<Repo> {
       };
       if (path === '/graphql') {
         const { workflows } = repo;
-        const ref = /"([^"]+):variance\.config\.json"/.exec((JSON.parse(text) as { query: string }).query)?.[1];
-        const config = ref === undefined || repo.configs[ref] === undefined ? null : { text: repo.configs[ref] };
+        const [ref = '', file] = (JSON.parse(text) as { variables: { at: string } }).variables.at.split(':');
         if (workflows === 'down') return reply(502, { message: 'Bad Gateway' });
         if (workflows === 'refused') {
           return reply(200, { data: { repository: { object: null } }, errors: [{ message: 'Resource not accessible by integration' }] });
         }
         if (workflows === 'unreadable') return reply(200, { data: { repository: { head: null, object: null } } });
         const entries = Object.entries(workflows ?? {}).map(([name, body]) => ({ name, object: { text: body } }));
-        return reply(200, { data: { repository: { head: { oid: OLD }, object: workflows && { entries }, config } } });
+        const config = repo.configs[ref];
+        const object = file === 'variance.config.json' ? config !== undefined && { text: config } : workflows && { entries };
+        return reply(200, { data: { repository: { head: { oid: OLD }, object: object || null } } });
       }
       if (path === '/repos/o/r/pulls/7') return reply(200, { state: repo.state, head: { sha: repo.head } });
       if (path.startsWith('/repos/o/r/collaborators/')) return reply(200, { permission: repo.permission });

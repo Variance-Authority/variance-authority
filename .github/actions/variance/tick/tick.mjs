@@ -21,6 +21,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { forge, PER_PAGE } from '../forge.mjs';
 import { BOX, box, boxIn } from './box.mjs';
+import { onDefaultBranch } from './default-branch.mjs';
 import { signOffBots } from './sign-off.mjs';
 
 /** Seconds between two looks at a run still going. */
@@ -162,14 +163,7 @@ async function tickedBy(number, head, marker) {
   return undefined;
 }
 
-const WORKFLOWS = `query ($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    head: object(expression: "HEAD") { oid }
-    object(expression: "HEAD:.github/workflows") {
-      ... on Tree { entries { name object { ... on Blob { text } } } }
-    }
-  }
-}`;
+const WORKFLOWS = '... on Tree { entries { name object { ... on Blob { text } } } }';
 
 const UNANSWERED =
   'When this check ran, the default branch had no workflow that listens for the tick. ' +
@@ -182,14 +176,11 @@ const UNANSWERED =
  *
  * A workflow that names `issue_comment` counts as listening, whatever it does,
  * since it may answer through a workflow it calls. So does one whose text GitHub
- * does not give. A query that fails throws, and so does a token that sees no
- * commit there: not knowing is not an absence.
+ * does not give.
  */
 async function nobodyListens() {
-  const [owner, name] = process.env.GITHUB_REPOSITORY.split('/');
-  const { data, errors } = await graphql(WORKFLOWS, { owner, name });
-  if (errors || !data.repository.head) throw new Error(`GitHub answered ${JSON.stringify(errors ?? data)}`);
-  const files = (data.repository.object?.entries ?? []).filter((entry) => /\.ya?ml$/.test(entry.name));
+  const folder = await onDefaultBranch(graphql, '.github/workflows', WORKFLOWS);
+  const files = (folder?.entries ?? []).filter((entry) => /\.ya?ml$/.test(entry.name));
   return files.every((file) => file.object?.text?.includes('issue_comment') === false);
 }
 

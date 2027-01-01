@@ -6,19 +6,12 @@
 
 // compass: variance-authority.reach
 
+import { blankedJsonc } from './jsonc-blanked.js';
 import { OperatorError } from './operator.js';
-
-/** A string, matched first so that nothing inside one is taken for a comment or a comma, or a comment. One left open is no comment, so its slash is refused. */
-const STRING_OR_COMMENT = /"(?:[^"\\]|\\.)*"?|(?:\/\/|#)[^\n]*|\/\*[^]*?\*\//gsu;
-/** Two commas in a row are matched as one, and kept: the second is the error, and no trailing comma. */
-const STRING_OR_TRAILING_COMMA = /"(?:[^"\\]|\\.)*"?|,\s*,|,(?=\s*[}\]])/gsu;
 
 /** The value `text` holds, or a refusal that opens with `file`, the line and the column. */
 export function jsoncOf(file: string, text: string): unknown {
-  // Blanked, never cut, so that a position in what is parsed is a position in the file.
-  const plain = text.replace(/^\uFEFF/u, '')
-    .replace(STRING_OR_COMMENT, (one) => one.startsWith('"') ? one : one.replace(/[^\n]/g, ' '))
-    .replace(STRING_OR_TRAILING_COMMA, (one) => one === ',' ? ' ' : one);
+  const plain = blankedJsonc(text);
   try {
     return JSON.parse(plain);
   } catch (error) {

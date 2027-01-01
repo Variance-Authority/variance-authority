@@ -579,10 +579,10 @@ root of the repository:
 { "signOff": ["acme-reviewer[bot]"] }
 ```
 
-The name is the App's login as GitHub shows it beside a comment. The tick reads
-the list from the default branch, so a pull request cannot name the bot that
-accepts it. A bot you have not named accepts nothing, whatever access it has, and
-the log of the tick's job says so.
+The name is the App's login, which ends in `[bot]`. The tick reads the list from
+the default branch, so a pull request cannot name the bot that accepts it. A tick
+by a bot you have not named accepts nothing, and the log of the tick's job says
+so.
 
 The tick workflow in [the whole job](#the-whole-job) skips every bot before it
 reads your list. To let yours through, change two lines of it:
@@ -593,8 +593,10 @@ reads your list. To let yours through, change two lines of it:
 - Under `permissions`, add `contents: read`, which a private repository needs for
   the job to read the list.
 
-The bot ticks the box by editing the comment with its own App token. GitHub starts
-no workflow for an edit made with `GITHUB_TOKEN`.
+The bot ticks the box by editing the comment: on the line that holds
+`variance-tick`, it changes `- [ ]` to `- [x]` and leaves the rest as it is. Its
+App needs write permission on pull requests, and the edit has to use the App's own
+token. GitHub starts no workflow for an edit made with `GITHUB_TOKEN`.
 
 #### Keep the cache out of your release
 
