@@ -61,7 +61,7 @@ export function unexplainedBecause(
   evidence: Evidence,
 ): string {
   if (evidence.changed === undefined) {
-    return 'nothing was asked about what changed, so nothing here explains it — run with `--against` to reach the first rung';
+    return 'this run was not told what changed, so it cannot name an edit as the cause — run `variance run --against <ref>` with the commit to compare to';
   }
 
   const unexplained = 'no file, token or ancestor explains it, and';

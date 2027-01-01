@@ -45,7 +45,7 @@ describe.each([
   it('offers the shape for the subject `accept` keeps, and counts only that one', () => {
     const html = reportHtml(reportOf({ observations: [CHANGED, REFUSED] }));
 
-    expect(html).toContain('>1<em>/2</em>');
+    expect(html).toContain('>1<em> of 2 subjects can be accepted with this change</em>');
     expect(html).toContain(`variance accept --shape ${CHANGED.regions[0]!.fingerprint}`);
     expect(html).toContain('variance accept story:toggle');
     expect(html).not.toContain('variance accept story:refused');

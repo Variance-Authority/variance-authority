@@ -5,6 +5,17 @@ import type { CliRunReport } from './run-report.js';
 /** The page as the reader gets it, its pieces joined. */
 export const reportHtml = (report: CliRunReport): string => [...pieces(report)].join('');
 
+/** What somebody reads on a page: its style, script and tags dropped, and spaces collapsed. */
+export const seen = (html: string): string =>
+  html
+    .replace(/<(style|script)\b.*?<\/\1>/gsu, ' ')
+    .replace(/<[^>]*>/gu, ' ')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+    .replace(/\s+/gu, ' ')
+    .trim();
+
 export const IDENTITY: RenderIdentity = {
   renderer: 'playwright-chromium',
   engine: 'chromium@131',

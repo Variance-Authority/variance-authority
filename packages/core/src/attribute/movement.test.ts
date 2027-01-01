@@ -363,7 +363,9 @@ describe('attributing a movement', () => {
     // is still worth a second reading — but the sentence says why it is there.
     const attribution = attributeMovement(moved, composition, {});
 
-    expect(attribution.movements[0]?.because).toContain('--against');
+    expect(attribution.movements[0]?.because).toBe(
+      'this run was not told what changed, so it cannot name an edit as the cause — run `variance run --against <ref>` with the commit to compare to',
+    );
   });
 
   it('separates a subject already proven unstable from one nobody read twice', () => {

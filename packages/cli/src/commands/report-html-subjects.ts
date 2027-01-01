@@ -1,3 +1,4 @@
+import { plural } from '@variance-authority/help/tools';
 import { isFaint } from '@variance-authority/raster';
 import {
   AGE_WHY,
@@ -76,7 +77,7 @@ export function presentationImpact(observations: readonly ObservationRecord[]): 
   if (entries.length === 0) return '';
   return section(
     'Presentation impact',
-    `${entries.length} subject${entries.length === 1 ? '' : 's'}`,
+    plural(entries.length, 'subject'),
     `<ul class="findings presentation">${entries.join('')}</ul>`,
   );
 }
@@ -154,7 +155,7 @@ function subject(entry: CliObservationRecord, placement: Placement): string {
           .map(
             (mode, index) =>
               `<button type="button" data-mode="${text(mode)}"${index === 0 ? ' class="on"' : ''}>` +
-              `${text(mode)}<kbd>${index + 1}</kbd></button>`,
+              `${text(mode === 'trio' ? 'before · diff · after' : mode)}<kbd>${index + 1}</kbd></button>`,
           )
           .join('') +
         '<span class="grow"></span>' +
