@@ -34,6 +34,9 @@ shorten the wait. Where tests would be skipped, it first runs
 [a trial](selection-safety.md#try-it-before-it-skips-anything) in which every
 test still runs.
 
+[Make CI faster](path-faster-ci.md) explains the steps if you would rather do
+them yourself.
+
 ## With Variance Authority installed
 
 The same [instructions](../packages/cli/skills/variance-authority/references/faster-ci.md)
@@ -45,6 +48,3 @@ and how long it took. If your project has it, with
 Use the variance-authority skill to make this repository's CI faster. Change
 nothing until I have chosen from your report.
 ```
-
-[Make CI faster](path-faster-ci.md) explains the steps if you would rather do
-them yourself.
