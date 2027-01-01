@@ -3477,9 +3477,9 @@ test:
 
 `select` answers a journal about a suite this tool recorded. `reach` answers the
 import graph about a checkout it has never run anything in, and its languages
-are JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. It does not
-yet read framework file formats or bundler-only aliases: not a Vue or Svelte
-single-file component, and not an alias declared only in a bundler's
+are JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift,
+with the script and style blocks of Vue and Svelte single-file components. It
+does not read a component's template, or an alias declared only in a bundler's
 configuration.
 [The source scan's
 limits](source.md#limits) say what each leaves

@@ -25,7 +25,7 @@ use crate::help_member_uses::{DESTRUCTURE, READ};
 use crate::help_name_reads::name_reads;
 use crate::help_origin::{declaration_exported, Parsed};
 use crate::member_declarations::{A_CLASS, A_TYPE_LITERAL};
-use crate::read_any::{language_of, Language};
+use crate::read_any::holds_script;
 
 /// The JavaScript uses of `exports`: a section per package and name, and none
 /// where [`ToJavaScript::sought`] looks for none.
@@ -73,7 +73,7 @@ fn uses_of(asking: &Asking<'_>, home: &str, name: &str) -> Vec<String> {
 
 /// Whether the member is on an interface or a type of `home`, as the type of its addon is.
 fn declares_export(asking: &Asking<'_>, home: &str, member: &Member) -> bool {
-    member.by == home && language_of(&member.at) == Some(Language::Module) && !on_class(asking, member)
+    member.by == home && holds_script(&member.at) && !on_class(asking, member)
 }
 
 /// Whether a class declares the member: a class is written in JavaScript, and is no addon's.
@@ -115,7 +115,7 @@ impl<'m> Indexed<'m> {
 /// each file that holds the name and was not read.
 fn sites(asking: &Asking<'_>, home: &str, name: &str, indexed: &Indexed<'_>) -> (Vec<(String, u32, &'static str)>, Vec<String>) {
     let files: Vec<String> = live_records(asking.layers).into_iter().map(|(file, _)| file)
-        .filter(|file| language_of(file) == Some(Language::Module) && asking.owners.package_of(file) == home)
+        .filter(|file| holds_script(file) && asking.owners.package_of(file) == home)
         .map(str::to_owned).collect();
     let held = match Reader::new(Path::new(asking.root), STORE_CROSSOVER).exact(name, &files) {
         Ok(found) => found.lines,

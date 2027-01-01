@@ -97,8 +97,8 @@ or [through MCP](agent-workflows.md). This works before you record a single test
   what they left out. You narrow the question or, where the command has a limit
   you can set, raise it.
 - It searches JavaScript, TypeScript, stylesheets, Python, Rust, Java, Kotlin
-  and Swift in [one index](polyglot.md). Vue and Svelte single-file components are
-  not indexed.
+  and Swift in [one index](polyglot.md). In Vue and Svelte single-file components
+  it reads the script and style blocks, not the template.
 - A list of uses can be incomplete, for example when code is loaded by a name
   worked out while it runs. Treat it as a place to start, not as proof that
   nothing else uses the code.

@@ -23,7 +23,9 @@ import { narrowByExecution } from './file-readers.js';
  * `floor.test.js` loads `bounds.ts` and reads something else. `unit.test.js`
  * reads `unit` from `limits.ts`, which counts as moved: a file with no row
  * moves every name it exports. `mocked.test.js` imports `LIMIT` from a mock of
- * `relay.js`, so its run never loads the relay.
+ * `relay.js`, so its run never loads the relay. `badge.test.js` renders
+ * `Badge.vue`, whose script imports `LIMIT` and whose template alone reads it:
+ * the parser reads the script, and what the script says is not the whole file.
  */
 
 const execute = promisify(execFile);
@@ -85,8 +87,9 @@ describe('an importer with no row that cannot be read', () => {
       sourceAt,
     });
     expect(narrowing.readings).toEqual([{ file: limits, verdict: 'values', names: ['LIMIT'] }]);
-    expect(narrowing.entered).toEqual(tests('limit', 'unit'));
-    expect(narrowing.because[0]?.via).toContainEqual({ kind: 'reader', name: 'LIMIT', file: limits, reader: named('lib/relay.js') });
+    expect(narrowing.entered).toEqual(tests('badge', 'limit', 'unit'));
+    const readers = narrowing.because.flatMap((because) => because.via.filter((via) => via.kind === 'reader').map((via) => via.reader));
+    expect(readers).toEqual(expect.arrayContaining([named('lib/Badge.vue'), named('lib/relay.js')]));
   });
 
   it('leaves out a test that mocked it', async () => {

@@ -4,13 +4,16 @@ use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Program, Statement};
+use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use oxc_syntax::module_record::{ExportExportName, ExportImportName, ExportLocalName, ImportImportName, ModuleRecord};
 use serde::Serialize;
+use variance_sense_instrument::native;
 
 use crate::declarations::declarations;
 use crate::declared_role::DeclaredRoles;
+use crate::language::{language_of, Language};
 use crate::harvest::{Harvest, SourceSymbol, TextSpan};
 use crate::help_member_uses::{member_uses_in, MemberUse};
 use crate::help_own_uses::{own_uses_in, OwnUse};
@@ -79,7 +82,16 @@ struct ImportGroup {
     bindings: Vec<Binding>,
 }
 
-pub use variance_sense_instrument::native::{parser, parser_or};
+/// The parser of the module code in a file as it is on disk, or nothing for a
+/// file that holds none. Offsets in the tree are offsets in `source`.
+pub fn parser<'a>(allocator: &'a Allocator, file: &str, source: &'a str) -> Option<Parser<'a>> {
+    crate::component::parser(allocator, file, source).or_else(|| native::parser(allocator, file, source))
+}
+
+/// [`parser`], reading a file that holds no module code as `otherwise`.
+pub fn parser_or<'a>(allocator: &'a Allocator, file: &str, source: &'a str, otherwise: SourceType) -> Parser<'a> {
+    crate::component::parser(allocator, file, source).unwrap_or_else(|| native::parser_or(allocator, file, source, otherwise))
+}
 
 /// One module's `Parsed` value, from OXC's native module record.
 pub fn read_module(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
@@ -89,16 +101,23 @@ pub fn read_module(file: &str, source: &str, allocator: &Allocator, symbols: boo
 /// [`read_module`]'s value and the tree it was read from, for a caller that asks
 /// the tree what the module record does not hold, so the file is parsed once.
 pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allocator, symbols: bool) -> (Read, Program<'a>) {
-    let parsed = parser_or(allocator, file, source, SourceType::tsx()).parse();
+    read_parsed(file, source, parser_or(allocator, file, source, SourceType::tsx()), symbols)
+}
+
+/// [`read_module_and_tree`], from the parser its caller chose.
+pub(crate) fn read_parsed<'a>(file: &str, source: &str, parser: Parser<'a>, symbols: bool) -> (Read, Program<'a>) {
+    let parsed = parser.parse();
     let source_type = parsed.program.source_type;
     let record = &parsed.module_record;
     let lines = Lines::new(source);
     let mut harvest = Harvest::new(&parsed.program, source, &lines, symbols);
     // A module's own top level is its alone; a script's is global, or handed
     // out through `module.exports`, and `export =` hands out what it names,
-    // neither of which the record holds.
+    // neither of which the record holds. A component's script is a module
+    // whatever it holds.
     let assigned = parsed.program.body.iter().any(|statement| crate::assigned_object::handed_out(statement).is_some());
-    if record.has_module_syntax && !assigned {
+    let module = record.has_module_syntax || language_of(file) == Some(Language::Component);
+    if module && !assigned {
         for symbol in &mut harvest.symbols {
             symbol.reach = Some("file");
         }
@@ -387,7 +406,7 @@ pub fn import_requests(record: &ModuleRecord, lines: &Lines, erased: impl Fn(u32
     requests
 }
 
-fn static_request(value: String, kind: Kind, bindings: Vec<Binding>, line: u32, republishes: bool) -> Request {
+pub(crate) fn static_request(value: String, kind: Kind, bindings: Vec<Binding>, line: u32, republishes: bool) -> Request {
     Request { value, kind, bindings, line, republishes, guessed: false, item: false, binds: false, prefix: false, glob: false }
 }
 

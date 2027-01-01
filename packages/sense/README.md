@@ -1961,7 +1961,8 @@ fn main() {
 ```
 
 The name picks the language by its extension: JavaScript and TypeScript, CSS,
-Sass and Less, Python, Rust, Java, Kotlin and Swift. For any other name
+Sass and Less, Python, Rust, Java, Kotlin and Swift, and the script and style
+blocks of a `.vue` or `.svelte` file. For any other name
 `read_source` returns `None`.
 It opens no file and resolves nothing: a request is what the text asks for, and
 one marked `guessed` may lead nowhere, as `shop.tax` does when `tax` is a

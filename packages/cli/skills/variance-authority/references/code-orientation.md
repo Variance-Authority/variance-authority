@@ -5,16 +5,17 @@ Choose one question from the skill's
 the most concrete input the task supplies.
 
 The source is the files the index parses — JavaScript and TypeScript,
-stylesheets, Python, Rust, Java, Kotlin and Swift — and any other file one of
+stylesheets, Python, Rust, Java, Kotlin and Swift, and the script and style
+blocks of Vue and Svelte single-file components — and any other file one of
 them imports. `symbol`, `uses` and `search` answer from the declarations in the
 first; `grep` searches both, along the imports from its start point. A YAML,
 JSON, Markdown or shell file nothing imports is outside the source, and an empty
 answer says nothing about it: search it with `rg` or `git grep` alongside
 `variance`, not after `variance` comes back empty.
 
-Framework file formats and bundler-only aliases are not read yet. A Vue or
-Svelte single-file component is not parsed, so nothing it declares or imports is
-answered: search it with `rg` too. An import through an
+The template of a Vue or Svelte single-file component is not read, so a component
+used only in markup, without an import, is not listed as a use: search for it
+with `rg` too. An import through an
 alias declared only in a bundler's configuration, such as webpack's or Vite's
 `resolve.alias`, resolves to no file. [The source scan's
 limits](https://variance-authority.dev/docs/source#limits) say what each leaves

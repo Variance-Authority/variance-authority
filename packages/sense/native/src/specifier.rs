@@ -56,7 +56,7 @@ pub(crate) fn is_relative_in(language: crate::read_any::Language, request: &str)
             request.contains('/') || request.contains('.') || matches!(first, "self" | "super" | "crate")
         }
         Language::Java | Language::Kotlin | Language::Swift => false,
-        Language::Module | Language::Style => is_relative(request),
+        Language::Module | Language::Style | Language::Component => is_relative(request),
     }
 }
 
