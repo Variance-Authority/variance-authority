@@ -12,9 +12,15 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { carries, forge, note, refused, warn } from './forge.mjs';
+import { forge, note, refused, warn } from './forge.mjs';
 
-const { request, pages, currentHead } = forge({ refused });
+const { request, pages, currentHead } = forge({
+  refused(method, url, status) {
+    // One comment can be refused alone: deleted since it was listed, or written by another identity.
+    if (method === 'PATCH') throw new Error(`GitHub refused the edit (${status})`);
+    refused(method, url, status);
+  },
+});
 
 try {
   await main();
@@ -29,9 +35,9 @@ async function main() {
 
   const from = execFileSync('git', ['rev-parse', '--show-prefix'], { encoding: 'utf8' }).trim();
   const wanted = new Map(comments.map(({ path, body }) => [posix.join(from, path), body]));
-  // A reply that starts as ours does is a person's.
+  // Ours starts with the marker. A person who quotes one has it further in, and a reply is always a person's.
   const own = (await all(`pulls/${pull.number}/comments`)).filter(
-    (comment) => comment.in_reply_to_id === undefined && carries(comment, marker),
+    (comment) => comment.in_reply_to_id === undefined && comment.body.startsWith(marker),
   );
   const kept = new Set(own.map(({ path }) => path));
   const added = [...wanted].filter(([path]) => !kept.has(path));
@@ -55,7 +61,7 @@ async function main() {
   }
 }
 
-/** One comment GitHub refuses does not cost the others. */
+/** A comment that could not be written does not cost the others. A token that may not post ends the run in `refused`. */
 async function attempt(path, write) {
   try {
     await write();

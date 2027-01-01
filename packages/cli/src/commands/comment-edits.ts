@@ -1,6 +1,6 @@
-import { type ReachReport, movedUnreached } from '@variance-authority/report';
+import { type ReachReport, trailsFromEdits } from '@variance-authority/report';
 import { DEFAULT_LIMITS, type CommentOptions } from './comment.js';
-import { explainedOf } from './comment-concern.js';
+import { explainedOf, unreachedOf } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
 import { editsMarker } from './comment-marker.js';
 import { cappedItems, code, count } from './comment-text.js';
@@ -78,21 +78,14 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
 
 /** The docket's causes a chain leads to, under the edited file it starts at, most subjects first, then in the docket's order. */
 function byFile(report: CliRunReport, reach: ReachReport): ReadonlyMap<string, readonly Reached[]> {
-  const edited = new Set(reach.changed);
-  const trails = new Map(reach.components.map(({ component, trail }) => [component, trail]));
+  const trails = trailsFromEdits(reach);
   const docket = docketOf(report);
-  const explained = explainedOf(docket);
-  // `CauseEntry.namedIn` counts the subjects with a cause region. The others are under the entry by area alone.
-  const traced = new Set(
-    report.observations
-      .filter((entry) => entry.regions.some(({ cause }) => cause) && !explained.has(entry.subject) && !movedUnreached(entry, reach))
-      .map(({ subject }) => subject),
-  );
+  const answered = new Set([...explainedOf(docket), ...unreachedOf(report, docket, reach)]);
 
-  const reached = docket.causes.flatMap(({ label, named, subjects }): Reached[] => {
+  const reached = docket.causes.flatMap(({ label, named, namedIn }): Reached[] => {
     const trail = named ? trails.get(label) : undefined;
-    const within = subjects.filter((subject) => traced.has(subject));
-    return trail === undefined || !edited.has(trail[0]!) || within.length === 0 ? [] : [{ label, trail, subjects: within }];
+    const subjects = namedIn.filter((subject) => !answered.has(subject));
+    return trail === undefined || subjects.length === 0 ? [] : [{ label, trail, subjects }];
   });
 
   const files = new Map<string, Reached[]>();

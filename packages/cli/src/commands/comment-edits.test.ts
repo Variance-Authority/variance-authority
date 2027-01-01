@@ -75,7 +75,7 @@ describe('the comments for the edited files', () => {
     const [cause] = docketOf(report).causes;
     const { comments } = editCommentsOf({ project: 'storybook-case', report });
 
-    expect(cause).toMatchObject({ label: 'Button', subjects: [button.subject, largest.subject], namedIn: 1 });
+    expect(cause).toMatchObject({ label: 'Button', subjects: [button.subject, largest.subject], namedIn: [button.subject] });
     expect(comments[0]!.body).toContain('`Button` changed in 1 subject:');
   });
 

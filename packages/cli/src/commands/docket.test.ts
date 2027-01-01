@@ -63,9 +63,9 @@ describe('a subject with several causes', () => {
     );
 
     expect(docket.causes.map(({ label, files, subjects, namedIn, pixels }) => ({ label, files, subjects, namedIn, pixels }))).toEqual([
-      { label: 'Notice', files: ['src/Notice.tsx:1'], subjects: ['plans'], namedIn: 1, pixels: 900 },
-      { label: 'Button', files: ['src/Button.tsx:1'], subjects: ['plans'], namedIn: 1, pixels: 300 },
-      { label: 'Card', files: ['src/Card.tsx:1'], subjects: ['plans'], namedIn: 1, pixels: 90 },
+      { label: 'Notice', files: ['src/Notice.tsx:1'], subjects: ['plans'], namedIn: ['plans'], pixels: 900 },
+      { label: 'Button', files: ['src/Button.tsx:1'], subjects: ['plans'], namedIn: ['plans'], pixels: 300 },
+      { label: 'Card', files: ['src/Card.tsx:1'], subjects: ['plans'], namedIn: ['plans'], pixels: 90 },
     ]);
     expect(docket.collateral).toMatchObject({ regions: 1, pixels: 700, components: 1, subjects: 1 });
     expect(docket.reviewable).toBe(1);
@@ -74,7 +74,7 @@ describe('a subject with several causes', () => {
   it('takes the largest region alone when the run marked none as a cause', () => {
     const docket = docketOver(region('Notice', 900, false), region('Button', 300, false));
 
-    expect(docket.causes.map(({ label, namedIn }) => [label, namedIn])).toEqual([['Notice', 0]]);
+    expect(docket.causes.map(({ label, namedIn }) => [label, namedIn])).toEqual([['Notice', []]]);
     expect(docket.collateral).toMatchObject({ regions: 1, pixels: 300 });
   });
 });

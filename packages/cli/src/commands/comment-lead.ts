@@ -81,7 +81,7 @@ export function leadBlocks(
 /** The subject pictured above the fold, absent when the run named no cause to lead with. */
 export function leadSubject(docket: Docket): string | undefined {
   const [first] = docket.causes;
-  return first !== undefined && first.namedIn > 0 ? first.subjects[0] : undefined;
+  return first !== undefined && first.namedIn.length > 0 ? first.subjects[0] : undefined;
 }
 
 /**
@@ -94,7 +94,7 @@ export function leadSubject(docket: Docket): string | undefined {
  */
 function leadLine(docket: Docket, lost: boolean): readonly string[] {
   const [first] = docket.causes;
-  if (first !== undefined && first.namedIn > 0) {
+  if (first !== undefined && first.namedIn.length > 0) {
     const label = first.named ? code(first.label) : first.label;
     const at = first.files[0] === undefined ? '' : ` at ${code(first.files[0])}`;
     const more =

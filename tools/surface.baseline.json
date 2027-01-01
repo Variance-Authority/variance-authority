@@ -2736,6 +2736,7 @@
         "sensitivityShare": "function",
         "sensitivityState": "function",
         "sensitivityTotals": "function",
+        "trailsFromEdits": "function",
         "unstableOf": "function",
         "whyNotWhole": "function"
       },

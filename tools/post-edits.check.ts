@@ -200,6 +200,18 @@ describe('post-edits on a later run', () => {
     expect(pull.review).toHaveLength(101);
   });
 
+  it('writes the others when GitHub refuses the edit of one', async () => {
+    const pull = await pullWith(file, { filename: 'b.css', patch: ONE_BLOCK });
+    await post(pull, [edit('a.css', 'x')]);
+    pull.locked = [pull.review[0]!.id];
+
+    expect(await post(pull, [edit('a.css', 'y'), edit('b.css', 'y')])).toContain('the comment on a.css was not written');
+    expect(pull.review.map(({ path, body }) => [path, body])).toEqual([
+      ['a.css', `${MARKER}\nx`],
+      ['b.css', `${MARKER}\ny`],
+    ]);
+  });
+
   it('warns and stops when the token may not write', async () => {
     const pull = await pullWith(file);
     pull.readOnly = true;

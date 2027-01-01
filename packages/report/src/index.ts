@@ -70,7 +70,7 @@ export type {
   ReachedComponent,
   SubjectReach,
 } from './reach.js';
-export { movedUnreached } from './reach.js';
+export { movedUnreached, trailsFromEdits } from './reach.js';
 
 export {
   absorbedBands,

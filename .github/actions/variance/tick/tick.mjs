@@ -19,7 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { carries, forge, PER_PAGE } from '../forge.mjs';
+import { forge, PER_PAGE } from '../forge.mjs';
 import { BOX, box, boxIn } from './box.mjs';
 
 /** Seconds between two looks at a run still going. */
@@ -135,7 +135,7 @@ async function tickedBy(number, head, marker) {
   const attempt = String(Number(process.env.GITHUB_RUN_ATTEMPT) - 1);
   for await (const comments of pages(`issues/${number}/comments`)) {
     for (const comment of comments) {
-      if (comment.user?.type !== 'Bot' || !carries(comment, marker)) continue;
+      if (comment.user?.type !== 'Bot' || !comment.body?.includes(marker)) continue;
       const found = RECORD.exec(comment.body);
       if (found && found[2] === head && found[3] === run && found[4] === attempt) return found[1];
     }

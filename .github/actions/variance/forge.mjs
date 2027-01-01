@@ -43,11 +43,6 @@ export function refused(method, url, status) {
   process.exit(0);
 }
 
-/** Whether a poster with `marker` wrote `comment`: on the first line, since a person who quotes one has it further in. */
-export function carries(comment, marker) {
-  return typeof comment?.body === 'string' && comment.body.startsWith(marker);
-}
-
 const thrown = (message) => {
   throw new Error(message);
 };

@@ -150,3 +150,15 @@ export function movedUnreached(
 ): boolean {
   return observed.verdict === 'changed' && reach.subjects?.[observed.subject]?.reached === false;
 }
+
+/** The chain to each component whose chain starts at a changed file, by component. */
+export function trailsFromEdits(
+  reach: Pick<ReachReport, 'changed' | 'components'>,
+): ReadonlyMap<string, ReachedComponent['trail']> {
+  const changed = new Set(reach.changed);
+  return new Map(
+    reach.components
+      .filter(({ trail: [head] }) => head !== undefined && changed.has(head))
+      .map(({ component, trail }) => [component, trail]),
+  );
+}

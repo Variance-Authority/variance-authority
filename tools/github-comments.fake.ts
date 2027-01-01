@@ -35,6 +35,8 @@ export interface Pull {
   url: string;
   /** Answers every write 403, as GitHub answers a fork's read-only token. */
   readOnly?: boolean;
+  /** Comments listed and then refused an edit: deleted in between, or another identity's. */
+  locked?: number[];
 }
 
 /** A comment as GitHub answers with it: the address beside what was stored. */
@@ -89,7 +91,7 @@ export async function github(comments: Comment[] = []): Promise<Pull> {
       const patched = /^\/repos\/o\/r\/(issues|pulls)\/comments\/(\d+)$/.exec(url.pathname);
       const kept: Comment[] = patched?.[1] === 'pulls' ? pull.review : pull.comments;
       const target = kept.find((comment) => comment.id === Number(patched?.[2]));
-      if (request.method === 'PATCH' && target !== undefined) {
+      if (request.method === 'PATCH' && target !== undefined && pull.locked?.includes(target.id) !== true) {
         target.body = (JSON.parse(text) as { body: string }).body;
         return reply(200, addressed(target));
       }

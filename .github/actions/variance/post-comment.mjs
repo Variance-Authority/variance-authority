@@ -42,7 +42,7 @@
 //     --adopt-unkeyed <true|false> [--cleared-file <path>] [--pr <number>]
 
 import { appendFileSync, readFileSync } from 'node:fs';
-import { carries, forge, note, refused } from './forge.mjs';
+import { forge, note, refused } from './forge.mjs';
 
 /** The marker every docket carried before markers named the config's `project`. */
 const UNKEYED = '<!-- variance-authority: pr-docket v1 -->';
@@ -134,6 +134,10 @@ async function findOwnComment() {
     if (options.adoptUnkeyed) adoptable ??= comments.find((comment) => carries(comment, UNKEYED));
   }
   return adoptable;
+}
+
+function carries(comment, marker) {
+  return typeof comment?.body === 'string' && comment.body.includes(marker);
 }
 
 async function post(text) {

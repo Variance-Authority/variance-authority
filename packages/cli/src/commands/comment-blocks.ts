@@ -157,16 +157,16 @@ function causeItem(
   picture: string | undefined,
 ): string {
   const reach =
-    entry.namedIn === 0
+    entry.namedIn.length === 0
       ? // Stated in a different voice, because it is a different claim. Area
         // ranks the displaced above the displacer, so this is "the biggest thing
         // that moved", and calling it the cause would be a confident attribution
         // nobody made.
         `largest region in ${count(entry.subjects.length, 'subject')}, ` +
         `${entry.pixels}px; no cause named, ranked by area`
-      : entry.namedIn === entry.subjects.length
+      : entry.namedIn.length === entry.subjects.length
         ? `the cause in ${count(entry.subjects.length, 'subject')}, ${entry.pixels}px`
-        : `the cause in ${entry.namedIn} of ${count(entry.subjects.length, 'subject')}, ` +
+        : `the cause in ${entry.namedIn.length} of ${count(entry.subjects.length, 'subject')}, ` +
           `${entry.pixels}px — in the rest it is the largest region, ranked by area`;
 
   const place = [

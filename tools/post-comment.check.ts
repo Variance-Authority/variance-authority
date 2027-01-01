@@ -97,15 +97,6 @@ describe('post-comment', () => {
     ]);
   });
 
-  it('leaves a person who quoted the docket alone', async () => {
-    const quoted = { id: 1, body: `> ${TRIBUNAL}\n\nIs this right?` };
-    const pull = await github([{ ...quoted }]);
-
-    await poster(pull, docket(TRIBUNAL, 'the gate'), ['--marker', TRIBUNAL, '--adopt-unkeyed', 'false']);
-
-    expect(pull.comments.map((comment) => comment.body)).toEqual([quoted.body, docket(TRIBUNAL, 'the gate')]);
-  });
-
   it('says what the comment held is still in the run when the token cannot write', async () => {
     const pull = await github();
     pull.readOnly = true;

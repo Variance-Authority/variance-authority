@@ -54,13 +54,13 @@ export interface CauseEntry {
   /**
    * Subjects in which the semantic tier actually named this a cause.
    *
-   * Below `subjects.length` when some of those entries were picked by area
-   * instead, and `0` when none were. Kept as a count rather than a flag because
+   * Fewer than `subjects` when some of those entries were picked by area
+   * instead, and empty when none were. Kept as a list rather than a flag because
    * the two are different claims — "this is the edit" and "this is the largest
    * thing that moved" — and printing the second in the voice of the first is
    * exactly the confident wrong attribution this repository refuses elsewhere.
    */
-  readonly namedIn: number;
+  readonly namedIn: readonly string[];
   readonly pixels: number;
 }
 
@@ -182,7 +182,7 @@ interface CauseAccumulator {
   /** The cause's own component's, and every other component's: the words, by the whole change, since they cut a long name. */
   readonly elements: { readonly own: Map<string, string>; readonly other: Map<string, string> };
   readonly subjects: string[];
-  namedIn: number;
+  readonly namedIn: string[];
   pixels: number;
 }
 
@@ -275,7 +275,7 @@ export function docketOf(report: CliRunReport): Docket {
         wheres: new Set<string>(),
         elements: { own: new Map<string, string>(), other: new Map<string, string>() },
         subjects: [],
-        namedIn: 0,
+        namedIn: [],
         pixels: 0,
       };
       causes.set(key, entry);
@@ -286,7 +286,7 @@ export function docketOf(report: CliRunReport): Docket {
     }
     for (const entry of reached) {
       entry.subjects.push(observation.subject);
-      if (lead.cause) entry.namedIn += 1;
+      if (lead.cause) entry.namedIn.push(observation.subject);
     }
 
     // An element is listed once: under its own component's cause, or under the
@@ -335,7 +335,7 @@ export function docketOf(report: CliRunReport): Docket {
     // small region in two hundred.
     .sort(
       (a, b) =>
-        Number(b.namedIn > 0) - Number(a.namedIn > 0) ||
+        Number(b.namedIn.length > 0) - Number(a.namedIn.length > 0) ||
         b.subjects.length - a.subjects.length ||
         b.pixels - a.pixels,
     );

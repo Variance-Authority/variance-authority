@@ -130,13 +130,13 @@ export function text(value: string): string {
  * hovers it, and the one who has read it forty times sees a shape.
  */
 export function qualifier(entry: CauseEntry): string {
-  if (entry.namedIn === 0) {
+  if (entry.namedIn.length === 0) {
     return '<span class="mark area" title="No component was named a cause here. Ranked by area, which gets the ordering wrong as often as not.">by area</span>';
   }
-  if (entry.namedIn < entry.subjects.length) {
+  if (entry.namedIn.length < entry.subjects.length) {
     return (
-      `<span class="mark part" title="Named a cause in ${entry.namedIn} of ${entry.subjects.length} subjects; the rest were ranked by area.">` +
-      `named ${entry.namedIn}/${entry.subjects.length}</span>`
+      `<span class="mark part" title="Named a cause in ${entry.namedIn.length} of ${entry.subjects.length} subjects; the rest were ranked by area.">` +
+      `named ${entry.namedIn.length}/${entry.subjects.length}</span>`
     );
   }
   return '';
