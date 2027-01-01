@@ -56,7 +56,7 @@ state = [ edit |-> "new",
 The model is not the product, so the cases TLC lists from the right version are
 then [run against the real code](../packages/cli/src/commands/select-budget-contract.tla.test.ts),
 and the answers must match. Every model below has wrong versions that must fail
-and cases that run against the real code.
+and at least some cases that run against the real code.
 
 In the tables, a promise links to its full text, which is the one we hold to. The
 second column is one example of breaking it. The last column links to one model
@@ -74,8 +74,14 @@ that checks the promise. Some promises are checked by several, all in
 | [The best signal available answers](../tools/tla-test-plans/promises/the-best-signal-available.md) | There is no recorded run yet, and the whole suite runs although imports could have answered. | [SelectionHandover](../tools/tla-test-plans/evidence/SelectionHandover.tla) |
 | [A doubt adds no tests](../tools/tla-test-plans/promises/a-doubt-adds-no-tests.md) | A changed file that nothing connects to a test runs the whole suite. It should be named, and run no test. | [SelectionOutsideReach](../tools/tla-test-plans/evidence/SelectionOutsideReach.tla) |
 | [A pull request runs its own tests](../tools/tla-test-plans/promises/a-pull-request-runs-its-own-tests.md) | You edit a page of documentation, and a test runs because of a commit somebody else merged yesterday. | [OwnChange](../tools/tla-test-plans/evidence/OwnChange.tla) |
-| [The main branch stays green](../tools/tla-test-plans/promises/the-main-branch-stays-green.md) | The full run on the main branch breaks twice in the same way, because after the first time nobody declared the dependency that the tool could not see. | None yet |
+| [The main branch stays green](../tools/tla-test-plans/promises/the-main-branch-stays-green.md) | The full run on the main branch breaks twice in the same way, because after the first time nobody added the dependency that the tool could not see to the test setup. | None yet |
 | [The budget bounds the rest](../tools/tla-test-plans/promises/the-budget-bounds-the-rest.md) | The test you edited is left out because it is slow, or another is left out and not named. | [BudgetAdmission](../tools/tla-test-plans/evidence/BudgetAdmission.tla) |
+
+Two of these pull against each other when nothing connects a changed file to a
+test. That is no evidence that a skip is safe, and running everything each time
+would make every pull request wait. We chose the shorter wait: the file is to be
+named, no test runs for it, and the full run on the main branch catches what was
+missed.
 
 [What a skipped test promises](selection-safety.md) explains how these work in a
 run, and lists the dependencies that no recording shows.
@@ -97,17 +103,17 @@ run, and lists the dependencies that no recording shows.
 | [Every file has one place](../tools/tla-test-plans/promises/every-file-has-one-place.md) | A test file falls between two parallel jobs, runs in neither, and the build is green. | [ShardSelection](../tools/tla-test-plans/evidence/ShardSelection.tla) |
 | [Only parts of one run are joined](../tools/tla-test-plans/promises/parts-of-one-run.md) | Two jobs split the files by different timings, and their results are joined as one run. | [ShardFold](../tools/tla-test-plans/evidence/ShardFold.tla) |
 | [The merge queue is fast](../tools/tla-test-plans/promises/the-merge-queue-is-fast.md) | Your pull request passed, the main branch changed other code, and the queue runs your tests again. | [QueueReuse](../tools/tla-test-plans/evidence/QueueReuse.tla) |
-| [A break comes with its revert](../tools/tla-test-plans/promises/a-break-comes-with-its-revert.md) | A test that fails only sometimes gets a sound merge blamed, and a revert of it is opened. | [MainlineRevert](../tools/tla-test-plans/evidence/MainlineRevert.tla) |
+| [A break comes with its revert](../tools/tla-test-plans/promises/a-break-comes-with-its-revert.md) | The main branch fails because of an unreliable test, and the tool opens a revert of a merge that did nothing wrong. | [MainlineRevert](../tools/tla-test-plans/evidence/MainlineRevert.tla) |
 
 ## Checking tests and reviewing images
 
 | Promise | It is broken when | Model |
 | --- | --- | --- |
 | [Entering is not checking](../tools/tla-test-plans/promises/entering-is-not-checking.md) | A test is said to protect a function because it calls it, and the function can be broken with every test green. | [TestGrowth](../tools/tla-test-plans/evidence/TestGrowth.tla) |
-| [Wait only for a shared place](../tools/tla-test-plans/promises/wait-only-for-a-shared-place.md) | Runs that could not disturb each other wait in line, and the answer comes late. | [ProvesServedText](../tools/tla-test-plans/evidence/ProvesServedText.tla) |
+| [Wait only for a shared place](../tools/tla-test-plans/promises/wait-only-for-a-shared-place.md) | To check your tests, the tool breaks the code in several ways, and tries them one after another although they could run at once. | [ProvesServedText](../tools/tla-test-plans/evidence/ProvesServedText.tla) |
 | [Each signal speaks for itself](../tools/tla-test-plans/promises/each-signal-speaks-for-itself.md) | The pixels did not change, so the review says accessibility did not change either. | [VisualEvidence](../tools/tla-test-plans/evidence/VisualEvidence.tla) |
-| [An approval holds for what was approved](../tools/tla-test-plans/promises/approval-holds-for-what-was-approved.md) | You approve one story, and another is marked as approved. | [RetainedApproval](../tools/tla-test-plans/evidence/RetainedApproval.tla) |
-| [A rate counts the runs that looked](../tools/tla-test-plans/promises/a-rate-counts-the-runs-that-looked.md) | A run never got to a story, and it counts as a run in which the story was stable. | [SweepHistory](../tools/tla-test-plans/evidence/SweepHistory.tla) |
+| [An approval holds for what was approved](../tools/tla-test-plans/promises/approval-holds-for-what-was-approved.md) | You approve the image of one component, and another is marked as approved. | [RetainedApproval](../tools/tla-test-plans/evidence/RetainedApproval.tla) |
+| [A rate counts the runs that looked](../tools/tla-test-plans/promises/a-rate-counts-the-runs-that-looked.md) | A run never got to a component, and it counts as a run in which the component looked the same. | [SweepHistory](../tools/tla-test-plans/evidence/SweepHistory.tla) |
 
 ## Where the product falls short today
 
@@ -119,8 +125,9 @@ These are open, and each breaks a promise above:
 - When nothing connects a changed file to a test, the output
   [says that the change reached no test](https://github.com/Variance-Authority/variance-authority/issues/2973).
   It should name the file as one it cannot answer for.
-- In a local run with a budget, a test file that no run has recorded yet can be
-  left out, and the output gives only a count of such files.
+- In a local run with a budget, a test file that you did not edit and that no run
+  has recorded yet can be left out, and the output gives only a count of such
+  files.
 
 Other known faults are in the
 [open bugs](https://github.com/Variance-Authority/variance-authority/issues?q=is%3Aissue%20is%3Aopen%20label%3Abug).
