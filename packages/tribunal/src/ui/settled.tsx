@@ -136,7 +136,7 @@ export function Settled({
  * over this subject and caught nothing. One run of that is ordinary; it is the
  * count in the ledger below, run after run, that turns it into a finding.
  */
-function Because({ subject }: { readonly subject: SubjectView }): ReactElement | null {
+export function Because({ subject }: { readonly subject: SubjectView }): ReactElement | null {
   const green: Green = greenBecause(subject);
 
   switch (green.kind) {

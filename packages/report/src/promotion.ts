@@ -1,4 +1,5 @@
 import { restamps } from '@variance-authority/core/judge';
+import { greenBecause } from './declarations.js';
 import type { ObservationRecord } from './format.js';
 import { isUnstable } from './unstable.js';
 
@@ -86,7 +87,7 @@ export function promotionOf(observation: ObservationRecord): Promotion {
     };
   }
 
-  if (observation.signals?.accepted !== undefined) {
+  if (greenBecause(observation).kind === 'accepted') {
     return {
       kind: 'already-accepted',
       because: 'its difference is already accepted on this pull request; nothing to accept',

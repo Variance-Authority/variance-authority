@@ -102,8 +102,10 @@ which then says which question would have seen the test.
    read the first alike and divide the files by count; one shard reading the
    second alone would divide them differently and drop a file. Name each reader
    of the answer and what it does with it, and give a new case its own answer
-   where one of them would do wrong. The alignment reviewer asks it of every
-   diff that widens an answer. #3078.
+   where one of them would do wrong. One function tells the cases apart, and
+   every reader asks it: an accepted difference became `ignored` beside a field
+   that five surfaces each read for themselves, #3470. The alignment reviewer
+   asks it of every diff that widens an answer. #3078.
 22. **When a change removes a state or an option from a shared function, does
    every caller lose it in the same change?** `covering` stopped tracking
    disabled code while `review` and `grow` still passed it to the

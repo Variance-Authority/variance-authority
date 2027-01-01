@@ -1,4 +1,4 @@
-import { NO_RECORD, arrivalLine, carriedLine, isUnstable, unstableOf } from '@variance-authority/report';
+import { NO_RECORD, arrivalLine, carriedLine, greenBecause, isUnstable, unstableOf } from '@variance-authority/report';
 import type { FlakinessRecord, NotObserved, RunReport } from '@variance-authority/report';
 import { presentationSummary } from '../presentation.js';
 import { askedToAccept } from './images.js';
@@ -131,7 +131,7 @@ export const summarize: Tool = {
 
 /** The `ignored` subjects a person decided about rather than a rule, by name: a reader checks that they meant these. */
 function accepted(report: RunReport): readonly string[] {
-  const names = report.observations.filter(({ signals }) => signals?.accepted !== undefined).map(({ subject }) => subject);
+  const names = report.observations.filter((each) => greenBecause(each).kind === 'accepted').map(({ subject }) => subject);
   if (names.length === 0) return [];
   const rest = names.length - ACCEPTED_NAMED;
   return [

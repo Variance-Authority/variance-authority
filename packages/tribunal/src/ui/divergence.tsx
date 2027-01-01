@@ -26,6 +26,7 @@ import { greenBecause } from '@variance-authority/report';
 import type { BuildDetail, SubjectView } from '../review-types.js';
 import type { ReviewClient } from './client.js';
 import { useCrossing, type Crossing } from './crossing.js';
+import { Because } from './settled.js';
 import type { Divergence, Shift, Shifted } from './shift.js';
 import { briefly, count, number, when } from './text.js';
 
@@ -273,9 +274,7 @@ function ShiftRow({
         <span className="va-note va-num">{briefly(now)}, reported</span>
       ) : null}
       {shifted.shift === 'absorbed' ? <Absorbing now={now} earlier={earlier} /> : null}
-      {now?.signals?.accepted === undefined ? null : (
-        <span className="va-mark va-ignored">accepted on this pull request</span>
-      )}
+      {now !== undefined && greenBecause(now).kind === 'accepted' ? <Because subject={now} /> : null}
     </li>
   );
 }
@@ -343,7 +342,7 @@ function Standing({
 }): ReactElement {
   const decision = earlier?.decision;
   if (decision === undefined || decision === null) {
-    if (earlier?.signals?.accepted !== undefined) {
+    if (earlier !== undefined && greenBecause(earlier).kind === 'accepted') {
       return <span className="va-mark va-ignored">accepted in {against}</span>;
     }
     return <span className="va-note">undecided in {against}</span>;

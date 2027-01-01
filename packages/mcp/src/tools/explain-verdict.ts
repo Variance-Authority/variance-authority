@@ -1,4 +1,4 @@
-import type { NotObserved } from '@variance-authority/report';
+import { greenBecause, type NotObserved } from '@variance-authority/report';
 import { subjectOf, unobserved } from './subject.js';
 import type { Tool } from './tool.js';
 
@@ -63,9 +63,10 @@ export const explain: Tool = {
         ].join('\n');
       case 'unchanged':
         return `${observation.subject} was compared and did not change: ${observation.because}`;
-      case 'ignored':
-        if (observation.signals?.accepted !== undefined) {
-          return observation.signals.accepted === 'new'
+      case 'ignored': {
+        const green = greenBecause(observation);
+        if (green.kind === 'accepted') {
+          return green.was === 'new'
             ? `${observation.subject} has no baseline yet, and a person already accepted it on this pull request.`
             : `${observation.subject} differs from its baseline, and a person already accepted that on this pull request.`;
         }
@@ -77,6 +78,7 @@ export const explain: Tool = {
             'configuration decision, not a fact about the code: if the change should have ' +
             'been caught, the ignore is too wide.',
         ].join('\n');
+      }
       case 'changed': {
         const moved = observation.signals?.moved ?? [];
         if (moved.length === 0) {
