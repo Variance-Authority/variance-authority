@@ -36,7 +36,7 @@ const edit = (path: string, text: string, on?: On) => ({ path, body: `${MARKER}\
 
 interface Run {
   readonly event?: object;
-  /** The action's `comment-on-edits`, which is empty when the workflow does not set it. */
+  /** `true` where the workflow set `comment-on-edits: 'true'`. */
   readonly asked?: string;
 }
 
@@ -54,7 +54,7 @@ async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ra
       GITHUB_EVENT_PATH: join(dir, 'event.json'),
       GITHUB_REPOSITORY: 'o/r',
       GITHUB_TOKEN: 'token',
-      VARIANCE_ON_EDITS: asked,
+      VARIANCE_EDITS_ASKED: asked,
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

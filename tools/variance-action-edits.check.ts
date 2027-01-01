@@ -104,7 +104,7 @@ async function commented({ inputs = NEEDS, happened = 'true', lost = '', root = 
   const { command, env } = await pullRequestJob(at, pull, { run: 1, refuses: older ? '--edits-file' : undefined });
   await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head }, base: { ref: BASE }, changed_files: files } }));
   return runSteps({
-    ids: ['here', 'diff', 'render', 'post'],
+    ids: ['here', 'edits', 'diff', 'render', 'post'],
     job: { checkRun: '4242', inputs: { command, config: CONFIG, 'github-token': 'token', 'working-directory': directory, ...inputs } },
     outputs: {
       run: { happened },
@@ -182,7 +182,7 @@ describe('the action, commenting on the edited files', () => {
     ['a run of its own, since it merges reports', { inputs: { reports: 'one.json' } }, /against/],
     ['a place for its images', { inputs: { 'image-ref-prefix': '' }, root: '' }, /image-ref-prefix/],
     ['a CLI that can write them', { older: true }, /older than the action/],
-    ['a token that may read the diff', {}, /diff/, () => { pull.unreadable = true; }],
+    ['a token that may read the diff', {}, /pulls\/7\/files.* was refused/, () => { pull.unreadable = true; }],
     ['a token that may write a review comment', {}, /refused/, () => { pull.readOnly = true; }],
   ];
 

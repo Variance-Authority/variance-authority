@@ -11,9 +11,10 @@
 // only to a workflow that asked for the comments.
 
 import { writeFileSync } from 'node:fs';
-import { event, forge, note, refused, warn } from './forge.mjs';
+import { tell } from './asked.mjs';
+import { event, forge, refused, warn } from './forge.mjs';
 
-const { pages } = forge(process.env['VARIANCE_ON_EDITS'] === 'true' ? {} : { refused: refused(note) });
+const { pages } = forge({ refused: refused(tell) });
 
 try {
   const { pull_request: pull } = event();

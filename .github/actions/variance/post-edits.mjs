@@ -8,16 +8,12 @@
 // request still needs. The docket holds all that is said here, so nothing fails
 // the check: what cannot be posted is a warning.
 //
-// `VARIANCE_ON_EDITS` is the action's `comment-on-edits`. Unless it is `true`
-// nobody asked for these comments, so a token that may not write them is no
+// Where nobody asked for these comments, a token that may not write them is no
 // warning, and none is added where it would hold the merge.
 
 import { readFileSync } from 'node:fs';
+import { asked, tell } from './asked.mjs';
 import { carries, event, forge, note, refused, warn } from './forge.mjs';
-
-const asked = process.env['VARIANCE_ON_EDITS'] === 'true';
-/** How a refused token is told. */
-const tell = asked ? warn : note;
 
 class Refused extends Error {}
 

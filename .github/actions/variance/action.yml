@@ -812,16 +812,44 @@ runs:
 
         echo "root=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/$commit" >> "$GITHUB_OUTPUT"
 
+    # Whether the edited files are commented on, decided here once for the steps
+    # below. `asked` says the workflow set the input, so what stands in the way is
+    # a warning. Nobody asked where it is unset, so there it is a line in the log.
+    # Asked and without a run that follows the edits, the steps still go on: they
+    # bring the comments an earlier run left up to date.
+    - id: edits
+      name: decide whether to comment on the edited files
+      if: ${{ inputs.comment == 'true' && (inputs.comment-on-edits == 'true' || inputs.comment-on-edits == '') }}
+      shell: bash
+      env:
+        VARIANCE_ASKED: ${{ inputs.comment-on-edits == 'true' }}
+        VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
+        VARIANCE_AGAINST: ${{ inputs.against }}
+        VARIANCE_REPORTS: ${{ inputs.reports }}
+      run: |
+        echo "asked=$VARIANCE_ASKED" >> "$GITHUB_OUTPUT"
+        on=true
+        if [ -z "$VARIANCE_IMAGE_REF_PREFIX" ]; then
+          on=false
+          [ "$VARIANCE_ASKED" != true ] || echo "::warning::comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
+        fi
+        # A merge of reports follows no edits, whatever `against` says.
+        if [ -z "$VARIANCE_AGAINST" ] || [ -n "$VARIANCE_REPORTS" ]; then
+          [ "$VARIANCE_ASKED" = true ] || on=false
+          [ "$VARIANCE_ASKED" != true ] || echo "::warning::comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main, on the job that renders"
+        fi
+        echo "on=$on" >> "$GITHUB_OUTPUT"
+
     # The lines the comments on the edited files go on. The step removes what
     # another use of this action in the job may have left, and never fails.
     - id: diff
       name: read the pull request's diff
-      if: ${{ inputs.comment == 'true' && (inputs.comment-on-edits == 'true' || (inputs.comment-on-edits == '' && inputs.against != '' && inputs.reports == '')) && inputs.image-ref-prefix != '' && steps.run.outputs.happened == 'true' }}
+      if: ${{ steps.edits.outputs.on == 'true' && steps.run.outputs.happened == 'true' }}
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         VARIANCE_ACTION: ${{ steps.here.outputs.path }}
-        VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
+        VARIANCE_EDITS_ASKED: ${{ steps.edits.outputs.asked }}
       run: |
         file="$RUNNER_TEMP/variance-pull.diff"
         rm -f "$file"
@@ -849,11 +877,9 @@ runs:
         VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
         VARIANCE_HAPPENED: ${{ steps.run.outputs.happened }}
         VARIANCE_JOB: ${{ job.check_run_id }}
-        VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
+        VARIANCE_EDITS_ASKED: ${{ steps.edits.outputs.asked }}
         VARIANCE_PULL_DIFF: ${{ steps.diff.outputs.file }}
         VARIANCE_UNPUBLISHED: ${{ steps.images.outputs.unpublished }}
-        VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
-        VARIANCE_AGAINST: ${{ inputs.reports == '' && inputs.against || '' }}
       run: |
         set -euo pipefail
 
@@ -861,12 +887,6 @@ runs:
         # action in the job may have left one.
         edits="$RUNNER_TEMP/variance-edits.json"
         rm -f "$edits"
-        if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "$VARIANCE_IMAGE_REF_PREFIX" ]; then
-          echo "::warning::comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
-        fi
-        if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "$VARIANCE_AGAINST" ]; then
-          echo "::warning::comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main, on the job that renders"
-        fi
 
         # No report is this run's, so the body says that and links the log. `v1`
         # moves ahead of the CLI a lockfile holds, and the check is already red,
@@ -944,7 +964,7 @@ runs:
             ${reports[@]+"${reports[@]}"} > /dev/null; then
             rm -f "$edits"
             said="the comments on the edited files could not be written; this CLI may be older than the action"
-            if [ "$VARIANCE_ON_EDITS" = true ]; then echo "::warning::$said"; else echo "$said"; fi
+            if [ "$VARIANCE_EDITS_ASKED" = true ]; then echo "::warning::$said"; else echo "$said"; fi
           fi
         fi
         # Last, because the poster runs on it: a marker says a body was rendered.
@@ -962,7 +982,7 @@ runs:
         VARIANCE_MARKER: ${{ steps.render.outputs.marker }}
         VARIANCE_ADOPT_UNKEYED: ${{ inputs.adopt-unkeyed-comment }}
         VARIANCE_ACTION: ${{ steps.here.outputs.path }}
-        VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
+        VARIANCE_EDITS_ASKED: ${{ steps.edits.outputs.asked }}
       run: |
         node "$VARIANCE_ACTION/post-comment.mjs" \
           --body-file "$RUNNER_TEMP/variance-comment.md" \
