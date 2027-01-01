@@ -106,18 +106,17 @@ export function openCauses(docket: Docket, limits: CommentLimits): readonly Open
 }
 
 /**
- * Each open cause as its line and its picture. The first line counts every other
- * cause; once several are open, the last counts only those left in the fold.
+ * Each open cause as its line and its picture, and a count of those left in the
+ * fold: on the line of a lone open cause, and under the last of several.
  */
 function openBlocks(docket: Docket, open: readonly OpenCause[], pictures: Pictures): readonly string[] {
-  const others = docket.causes.length - 1;
   const folded = docket.causes.length - open.length;
 
   return [
-    ...open.flatMap(({ entry, subject }, index) => {
+    ...open.flatMap(({ entry, subject }) => {
       const label = entry.named ? code(entry.label) : entry.label;
       const at = entry.files[0] === undefined ? '' : ` at ${code(entry.files[0])}`;
-      const more = index === 0 && others > 0 ? `, and ${count(others, 'more cause')}` : '';
+      const more = open.length === 1 && folded > 0 ? `, and ${count(folded, 'more cause')}` : '';
       const picture = subject === undefined ? undefined : pictures(subject);
       return [`Cause: **${label}**${at}${more}`, ...(picture === undefined ? [] : [picture])];
     }),

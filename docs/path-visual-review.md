@@ -131,15 +131,16 @@ button from the two that did not change without a selector.
 
 The pull request hears the largest cause first. `variance comment` writes a
 comment that opens with the first three causes, each with its line and a change
-image under it, and counts any others. A subject is pictured once, so causes in
-one subject share its image. Under the fold the comment lists each cause that
-has a changed region, with its line: the button and the rules too, and not
-`Plans`, which has none. It counts the collateral regions in one line, and any
-other region that no component owns in another. In this run all three causes are
-in one subject, so its image stands under the first. Their lines read:
+image under it, and counts the causes it leaves under the fold. A subject is
+pictured once, so causes in one subject share its image. Under the fold the
+comment lists each cause that has a changed region, with its line: the button
+and the rules too, and not `Plans`, which has none. It counts the collateral
+regions in one line, and any other region that no component owns in another. In
+this run all three causes are in one subject, so its image stands under the
+first. Their lines read:
 
 ```text
-Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`, and 2 more cause(s)
+Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`
 
 Cause: **`ChooseButton`** at `examples/visual-review-case/src/plans.js:64`
 

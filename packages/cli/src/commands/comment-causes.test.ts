@@ -66,7 +66,7 @@ describe('the causes a comment shows without expanding anything', () => {
 
     expect(read(body)).toEqual({ open: ['C1', 's1', 'C2', 's2', 'C3', 's3'], fold: ['C1', 'C2', 'C3'] });
     expect(body).toContain('Cause: **`C2`** at `src/C2.tsx:1`');
-    expect(body).not.toContain('not shown here');
+    expect(body).not.toContain('more cause');
     expect(body.indexOf('s3.change.png')).toBeLessThan(body.indexOf('[Full report and images]'));
   });
 
@@ -77,6 +77,7 @@ describe('the causes a comment shows without expanding anything', () => {
     expect(body.slice(0, body.indexOf('<details>'))).toContain(
       '9 more cause(s) not shown here, under **Causes, coverage and what painted the images**.',
     );
+    expect(body.match(/more cause/g)).toHaveLength(1);
     expect(read(body).fold.slice(0, 5)).toEqual(['C1', 'C2', 'C3', 'C4', 's4']);
     expect(read(body).fold.at(-1)).toBe('s12');
   });

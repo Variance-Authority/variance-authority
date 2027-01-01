@@ -2,7 +2,7 @@
 
 ## Visual variance in project `visual-review-case` — 1 subject(s) need review
 
-Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`, and 2 more cause(s)
+Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`
 
 <img src="https://raw.githubusercontent.com/Variance-Authority/variance-authority/main/examples/visual-review-case/artifacts/images/pricing-plans.change.png" alt="pricing-plans: before beside after, the change marked">
 
