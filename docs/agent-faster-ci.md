@@ -14,7 +14,7 @@ in this repository. Change nothing until I have chosen from your report.
 ```
 
 The rest of this page is written to the agent. The report needs no installation.
-Some of the projects it can propose need [Variance Authority](README.md), which
+Some of the projects it can propose use [Variance Authority](README.md), which
 records the code each test runs and how long it took; the table in step 2 marks
 them.
 
@@ -30,21 +30,26 @@ your workflow's file name in place of `check.yml`:
 
 ```bash
 gh run list --workflow check.yml --event pull_request --status success --limit 50 \
-  --json startedAt,updatedAt --jq 'map((.updatedAt|fromdate)-(.startedAt|fromdate))
-  | sort | "\(length) runs: median \(.[length/2|floor]/60|floor) min, slowest tenth from \(.[length*0.9|floor]/60|floor) min"'
+  --json databaseId,createdAt,updatedAt --jq 'map({id: .databaseId, min: (((.updatedAt|fromdate)-(.createdAt|fromdate))/60|floor)})
+  | sort_by(.min) | "\(length) runs", "median \(.[length/2|floor] | "\(.min) min, run \(.id)")", "slowest tenth from \(.[length*0.9|floor] | "\(.min) min, run \(.id)")"'
 ```
 
 On Variance Authority's own repository it printed:
 
 ```text
-50 runs: median 10 min, slowest tenth from 19 min
+50 runs
+median 10 min, run 53059949272
+slowest tenth from 19 min, run 53044445791
 ```
 
-For one run near the median and one from the slowest tenth, list how long each
-job waited for a machine, and its steps of ten seconds or more:
+The time runs from the first attempt to the end of the last one. If several
+workflows are required to merge, measure each; the slowest decides the wait.
+
+For each of the two runs it names, list how long every job waited for a machine,
+and its steps of ten seconds or more:
 
 ```bash
-gh api "repos/{owner}/{repo}/actions/runs/<run id>/jobs?per_page=100" --jq '.jobs[]
+gh api --paginate "repos/{owner}/{repo}/actions/runs/<run id>/jobs?per_page=100" --jq '.jobs[]
   | select(.conclusion != "skipped")
   | "\(.name): waited \((.started_at|fromdate)-(.created_at|fromdate))s",
     (.steps[] | select(.completed_at and .started_at)
@@ -72,21 +77,17 @@ On another CI, take the same numbers from its API or its pages. Write down:
 - the slowest test files, from the runner's own report or log.
 
 If the project already records its tests with Variance Authority, the record
-has the last two:
+names [the slowest test files](agent-cli.md#find-the-tests-close-to-their-limit):
 
 ```bash
 npm exec -- variance ask slowest-tests
-npm exec -- variance ask retried-tests
 ```
-
-[Find the tests close to their limit](agent-cli.md#find-the-tests-close-to-their-limit)
-explains the first answer.
 
 ## 2. Match each delay to its cause
 
 Use only the rows your numbers show. Start with the largest share of the chain.
 
-| What you measured | Likely cause | Project to propose | Needs Variance Authority |
+| What you measured | Likely cause | Project to propose | The linked page uses Variance Authority |
 |---|---|---|---|
 | Waiting, installing or building takes longer than the tests | Too few machines, a missing cache, or repeated work | Fix that first, in the CI configuration | no |
 | One shard ends long after the others | Files are dealt out by count | [Split the suite by recorded time](sharding.md) | yes |
@@ -96,9 +97,11 @@ Use only the rows your numbers show. Start with the largest share of the chain.
 | Runs pass after a restart | A flaky test | [Find out why a test failed](path-test-failure.md) | yes |
 | The merge queue repeats the pull request's run | The queue runs every test | [Merge many changes a day](path-many-merges.md) | yes |
 
-[Supported frameworks](supported-frameworks.md#record-which-tests-ran-each-line)
-lists the package each test runner needs. Check that the project's runner is
-there before you propose a row marked yes.
+Not every test runner can do every row. Before you propose one marked yes, find
+the project's runner in [what each runner
+does](supported-frameworks.md#what-each-runner-does) and read the column for that
+ability. Splitting by recorded time, for example, works for Vitest, Jest,
+Playwright and Storybook, and not for Rstest or pytest.
 
 ## 3. Report, then stop
 
@@ -120,17 +123,21 @@ the answer.
 
 ## 4. Do one chosen project at a time
 
-Open one pull request for each project, and follow the page the table links.
+Open one pull request for each project, follow the page the table links, and
+leave the merge to the owner.
 These rules hold for all of them:
 
 - **Measure the same way after.** Once the change is merged and 50 pull request
   runs include it, run the commands from step 1 again and report both numbers.
-  Before that, compare single runs and call the result provisional. If the wait did not get
-  shorter, say so and propose to undo the change.
-- **Compare selection before it skips.** A trial runs every test and notes what
-  selection would have skipped. Report how many failing runs it saw as well as
-  how many failures selection would have missed. No misses in a
-  few failures proves little.
+  Before that, compare single runs and call the result provisional. If the wait
+  did not get shorter, say so and propose to undo the change.
+- **Compare selection before it skips.** In
+  [a trial](selection-safety.md#try-it-before-it-skips-anything) every test still
+  runs, and the report names the failures selection would have missed and how
+  many failing runs it was counted over. A trial needs the suite in one job, so
+  finish it before you split that suite.
+- **Keep the names of required checks.** A job that is split or renamed can leave
+  a required check that never reports, and nothing merges.
 - **Keep a complete run on the main branch.** It
   [finds what a skipped test hid](selection-safety.md#the-whole-run-on-main-catches-what-a-skip-hid).
 - **Do not delete a test because another one runs the same lines.** Break the
