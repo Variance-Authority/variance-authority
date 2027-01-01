@@ -2,7 +2,7 @@ import { posix } from 'node:path';
 import { type ReachReport, reachedByEdit } from '@variance-authority/report';
 import { DEFAULT_LIMITS, type CommentOptions } from './comment.js';
 import { explainedOf, unreachedOf } from './comment-concern.js';
-import { picturesOf } from './comment-images.js';
+import { picturesOf, takePicture } from './comment-images.js';
 import { editsMarker } from './comment-marker.js';
 import { cappedItems, code, count } from './comment-text.js';
 import { blocksOf, type ChangedBlock } from './diff-blocks.js';
@@ -73,7 +73,7 @@ export function editCommentsOf(
   const files = byFile(report, reach)
     .flatMap(([path, causes]) => {
       const subjects = new Set(causes.flatMap(({ subjects: within }) => within));
-      const picture = [...subjects].map(pictures).find((found) => found !== undefined);
+      const picture = takePicture([...subjects], new Set(), pictures)?.picture;
       return picture === undefined ? [] : [{ path, causes, subjects, picture }];
     })
     .sort((a, b) => b.subjects.size - a.subjects.size);
