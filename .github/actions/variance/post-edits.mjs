@@ -46,7 +46,7 @@ async function main() {
   // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
   let unplaced = [...wanted].filter(([path]) => !kept.has(path));
   if (unplaced.length > 0) {
-    const { add, say } = await mayAdd(asked, pull.base.ref, conversations);
+    const { add, say } = mayAdd(asked, pull.base.ref, await conversations(pull.base.ref));
     if (say !== undefined) note(say);
     if (!add) unplaced = [];
   }

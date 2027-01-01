@@ -156,7 +156,7 @@ inputs:
       that lacks one gets no comment and no warning. Each comment opens a
       conversation, so the default adds none where GitHub says the base branch
       requires conversations to be resolved before merging. `'true'` adds them
-      there too, and warns about what the job lacks. `'false'` turns them off.
+      there too, and where `comment` is on warns about what else the job lacks. `'false'` turns them off.
     required: false
     default: ''
 

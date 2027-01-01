@@ -500,7 +500,7 @@ A job that lacks one works as it does without these comments, with no warning.
 | `comment-on-edits` | |
 |---|---|
 | not set | comments where the job has what they need, and adds none where conversations must be resolved before merging |
-| `'true'` | comments there too, and warns in the log about what the job lacks |
+| `'true'` | comments there too, and where `comment` is on warns in the log about what else the job lacks |
 | `'false'` | writes none |
 
 **Each comment opens a review conversation.** Where the base branch requires

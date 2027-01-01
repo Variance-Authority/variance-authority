@@ -30,13 +30,11 @@ export function fromInputs({ commentOnEdits, imageRefPrefix, against, reports })
 
 /**
  * Whether a comment may be added to a pull request into `branch`. Each opens a
- * conversation, so a workflow that did not ask gets none where a merge waits for
- * those, and GitHub is asked only for such a workflow. `conversations` reads that
- * for a branch: `required`, or why GitHub did not say, `unsaid`.
+ * conversation, so a workflow that did not ask gets none where `required` says a
+ * merge waits for those. `unsaid` is why GitHub did not say.
  */
-export async function mayAdd(asked, branch, conversations) {
+export function mayAdd(asked, branch, { required, unsaid }) {
   if (asked) return { add: true };
-  const { required, unsaid } = await conversations(branch);
   if (required) {
     return {
       add: false,
