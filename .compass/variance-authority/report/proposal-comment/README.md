@@ -24,7 +24,7 @@ cause, then coverage — or the empty string. For a run that did not happen, a b
 that says so and links the job. Where the operator asks, it carries a
 box, and a tick in it reaches [`promotion`](../../retention/promotion/README.md)
 through the [forge](../../../externals/code-forge.md). The comments for the
-edited files go out as data, each with its file and its marker, because only the
+edited files go out as data, each with its file, under one marker, because only the
 poster knows the lines the host will take a comment on.
 
 ## Depends on

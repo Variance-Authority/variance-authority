@@ -4556,12 +4556,11 @@ deletes when the pull request closes.
 
 `--edits-file <path>` also writes the comments for the edited files, as JSON, for
 a poster that can comment on a diff. `comments` holds at most three, one per
-edited file that `run --against` followed to a changed component: the `path`, a
-`body`, and the `marker` on the body's first line. `family` is what every marker
-of this project starts with. A poster edits the comment that starts with the
-marker, or posts one, and keeps the marker line of any other in the family and
-replaces the rest with `gone`. The composite action does this with
-`comment-on-edits: 'true'`.
+edited file that `run --against` followed to a changed component: a `body`, and
+the `path` from the directory the run was in. Every body starts with `marker`,
+which names the project. A poster edits the comment on that file that starts with
+it, or posts one, and gives any other that starts with it the body in `gone`. The
+composite action does this with `comment-on-edits: 'true'`.
 
 ## Integration troubleshooting
 

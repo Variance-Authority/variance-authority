@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -15,8 +15,8 @@ import { closeGithubs, github, type Pull, type ReviewComment } from './github-co
  */
 
 const POSTER = join(resolve(import.meta.dirname, '..'), '.github/actions/variance/post-edits.mjs');
-const FAMILY = '<!-- variance-authority: pr-edit v1 project=storybook-case file=';
-const GONE = 'No longer seen here.';
+const MARKER = '<!-- variance-authority: pr-edit v1 project=storybook-case -->';
+const GONE = `${MARKER}\nNo longer seen here.`;
 
 const ONE_BLOCK = '@@ -1,4 +1,5 @@\n :root {\n-  --gap: 4px;\n+  --gap: 8px;\n+  --pad: 2px;\n }';
 const TWO_BLOCKS = '@@ -1,5 +1,5 @@\n-a\n+b\n same\n same\n-c\n+d';
@@ -28,16 +28,24 @@ afterEach(async () => {
   for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-const marker = (path: string) => `${FAMILY}${encodeURIComponent(path)} -->`;
-const edit = (path: string, text: string) => ({ path, marker: marker(path), body: `${marker(path)}\n${text}` });
+const edit = (path: string, text: string) => ({ path, body: `${MARKER}\n${text}` });
+
+interface Run {
+  readonly event?: object;
+  /** The directory of the checkout the run was in, which is what its paths start at. */
+  readonly from?: string;
+}
 
 /** One run at `ran`, the commit the event named. Resolves to what it printed. */
-async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', event?: object): Promise<string> {
+async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', { event, from = '' }: Run = {}): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'va-post-edits-'));
   made.push(dir);
-  await writeFile(join(dir, 'edits.json'), JSON.stringify({ family: FAMILY, comments, gone: GONE }), 'utf8');
+  await writeFile(join(dir, 'edits.json'), JSON.stringify({ marker: MARKER, comments, gone: GONE }), 'utf8');
   await writeFile(join(dir, 'event.json'), JSON.stringify(event ?? { pull_request: { number: 7, head: { sha: ran } } }), 'utf8');
+  spawnSync('git', ['init', '--quiet', dir]);
+  await mkdir(join(dir, from), { recursive: true });
   const child = spawn('node', [POSTER, join(dir, 'edits.json')], {
+    cwd: join(dir, from),
     env: {
       PATH: process.env['PATH'],
       GITHUB_API_URL: pull.url,
@@ -108,6 +116,25 @@ describe('post-edits places a comment', () => {
     expect(writes(pull)).toEqual([]);
   });
 
+  it.each([
+    ['below it', 'src/a.css', 'apps/shop/src/a.css'],
+    ['beside it', '../theme/a.css', 'apps/theme/a.css'],
+  ])('on the file GitHub names from the root, when the run was in a folder and the file is %s', async (_, path, filename) => {
+    const pull = await pullWith({ filename: 'src/a.css', patch: ONE_BLOCK }, { filename, patch: ONE_BLOCK });
+    await post(pull, [edit(path, 'x')], 'head', { from: 'apps/shop' });
+    await post(pull, [edit(path, 'y')], 'head', { from: 'apps/shop' });
+
+    expect(pull.review).toMatchObject([{ path: filename, body: edit(path, 'y').body }]);
+  });
+
+  it('nowhere, when the pull request is closed', async () => {
+    const pull = await pullWith({ filename: 'a.css', patch: ONE_BLOCK });
+    pull.state = 'closed';
+    await post(pull, [edit('a.css', 'x')]);
+
+    expect(writes(pull)).toEqual([]);
+  });
+
   it('nowhere, and changes nothing, when the branch has left the commit the run read', async () => {
     const pull = await pullWith({ filename: 'a.css', patch: ONE_BLOCK });
     await post(pull, [edit('a.css', 'x')]);
@@ -120,7 +147,7 @@ describe('post-edits places a comment', () => {
 
   it('nowhere, when the event names no pull request commit', async () => {
     const pull = await pullWith({ filename: 'a.css', patch: ONE_BLOCK });
-    await post(pull, [edit('a.css', 'x')], 'head', { issue: { number: 7 } });
+    await post(pull, [edit('a.css', 'x')], 'head', { event: { issue: { number: 7 } } });
 
     expect(pull.calls).toEqual([]);
   });
@@ -144,7 +171,7 @@ describe('post-edits on a later run', () => {
     const pull = await pullWith(file);
     await post(pull, [edit('a.css', 'x')]);
     await post(pull, []);
-    expect(pull.review.map(({ body }) => body)).toEqual([`${marker('a.css')}\n${GONE}`]);
+    expect(pull.review.map(({ body }) => body)).toEqual([GONE]);
 
     await post(pull, [edit('a.css', 'x')]);
     expect(pull.review.map(({ body }) => body)).toEqual([edit('a.css', 'x').body]);
@@ -154,9 +181,9 @@ describe('post-edits on a later run', () => {
     const pull = await pullWith(file);
     const at = { path: 'a.css', commit_id: 'head' };
     const others: ReviewComment[] = [
-      { id: 1, ...at, body: `${marker('a.css').replace('storybook-case', 'tribunal')}\nx` },
-      { id: 2, ...at, body: `${marker('a.css')}\na reply that starts as ours does`, in_reply_to_id: 9 },
-      { id: 3, ...at, body: `> ${marker('a.css')}\n\nIs this right?` },
+      { id: 1, ...at, body: `${MARKER.replace('storybook-case', 'tribunal')}\nx` },
+      { id: 2, ...at, body: `${MARKER}\na reply that starts as ours does`, in_reply_to_id: 9 },
+      { id: 3, ...at, body: `> ${MARKER}\n\nIs this right?` },
     ];
     pull.review = structuredClone(others);
     await post(pull, []);

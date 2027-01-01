@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,11 +11,10 @@ import { runSteps } from './variance-action-steps.ts';
  * The action comments on the edited files when it is asked to, and no check
  * ever fails for it: the docket already holds what those comments say.
  *
- * The step runs over a report with a walk in it, with the built CLI, against a
+ * The steps run over a report with a walk in it, with the built CLI, against a
  * local GitHub that keeps the pull request in memory.
  */
 
-const STEP = 'comment on the edited files';
 const CONFIG = 'variance.config.json';
 
 let at = '';
@@ -75,20 +75,20 @@ async function commented({ inputs = { 'comment-on-edits': 'true' }, happened = '
       reach: {
         against: 'origin/main',
         changed: ['src/tokens.css'],
-        components: [{ component: 'Button', trail: ['src/tokens.css', 'src/Button.tsx'] }],
+        components: [{ component: 'Button', trail: ['src/tokens.css', 'src/Button.tsx', 'Button'] }],
         subjects: { 'cart/empty': { reached: true, through: ['Button'], because: 'Button' } },
       },
     }),
   );
+  spawnSync('git', ['init', '--quiet', at]);
   const { command, env } = await pullRequestJob(at, pull, { run: 1, refuses: older ? '--edits-file' : undefined });
   await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head } } }));
   return runSteps({
-    ids: [STEP],
-    job: { inputs: { command, config: CONFIG, 'github-token': 'token', ...inputs } },
+    ids: ['render', 'post'],
+    job: { checkRun: '4242', inputs: { command, config: CONFIG, 'github-token': 'token', ...inputs } },
     outputs: {
       run: { happened },
       gone: { lost },
-      render: { marker: '<!-- docket -->' },
       images: { root: 'https://github.test/raw/abc' },
     },
     cwd: at,
@@ -102,7 +102,7 @@ describe('the action, asked to comment on the edited files', () => {
 
     expect(status).toBe(0);
     expect(pull.review).toMatchObject([{ path: 'src/tokens.css', line: 1, side: 'RIGHT' }]);
-    expect(pull.review[0]!.body).toContain('`src/tokens.css` → `src/Button.tsx`');
+    expect(pull.review[0]!.body).toContain('`src/tokens.css` → `src/Button.tsx` → `Button`');
     expect(pull.review[0]!.body).toContain('https://github.test/raw/abc/');
   });
 
@@ -110,17 +110,21 @@ describe('the action, asked to comment on the edited files', () => {
     ['nobody asked', { inputs: {} }],
     ['the run did not happen', { happened: 'false' }],
     ['there were no baselines to compare with', { lost: 'the cache is gone' }],
-  ])('asks GitHub nothing when %s', async (_, job) => {
-    await commented(job);
+  ])('writes the docket alone when %s, whatever an earlier use in the job left', async (_, job) => {
+    await writeFile(join(at, 'variance-edits.json'), JSON.stringify({ marker: '<!-- x -->', comments: [{ path: 'src/tokens.css', body: 'x' }], gone: '' }));
+    const { status } = await commented(job);
 
-    expect(pull.calls).toEqual([]);
+    expect(status).toBe(0);
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.review).toEqual([]);
   });
 
-  it('warns on a CLI older than the action, and the check goes on', async () => {
+  it('warns on a CLI older than the action, and writes the docket', async () => {
     const { status, printed } = await commented({ older: true });
 
     expect(status).toBe(0);
     expect(printed).toContain('::warning::');
-    expect(pull.calls).toEqual([]);
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.review).toEqual([]);
   });
 });

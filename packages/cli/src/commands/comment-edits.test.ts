@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RenderIdentity } from '@variance-authority/core/format';
 import type { ObservationRecord, ReachReport } from '@variance-authority/report';
 import { commentMarker } from './comment-marker.js';
+import { docketOf } from './docket.js';
 import { editCommentsOf, type EditComments } from './comment-edits.js';
 import type { CliRunReport } from './run-report.js';
 
@@ -35,8 +36,8 @@ function walked(trails: readonly (readonly string[])[]): ReachReport {
   };
 }
 
-function editsOf(observations: readonly ObservationRecord[], reach?: ReachReport, imageRoot = 'https://host.test/raw/abc'): EditComments {
-  const report: CliRunReport = {
+function reportOf(observations: readonly ObservationRecord[], reach?: ReachReport): CliRunReport {
+  return {
     runVersion: 1,
     at: '2027-01-01T00:38:09.543Z',
     identity: IDENTITY,
@@ -45,7 +46,10 @@ function editsOf(observations: readonly ObservationRecord[], reach?: ReachReport
     notObserved: [],
     ...(reach === undefined ? {} : { reach }),
   };
-  return editCommentsOf({ project: 'storybook-case', report, imageRoot });
+}
+
+function editsOf(observations: readonly ObservationRecord[], reach?: ReachReport): EditComments {
+  return editCommentsOf({ project: 'storybook-case', report: reportOf(observations, reach), imageRoot: 'https://host.test/raw/abc' });
 }
 
 const TOKENS = ['src/tokens.css', 'src/Button.tsx', 'Button'];
@@ -53,14 +57,26 @@ const button = changed('story:button--primary', 'Button');
 
 describe('the comments for the edited files', () => {
   it('names the component, its subjects and the chain from the edit, over the picture', () => {
-    const { comments } = editsOf([button, changed('story:button--ghost', 'Button')], walked([TOKENS]));
+    const { comments, marker } = editsOf([button, changed('story:button--ghost', 'Button')], walked([TOKENS]));
 
     expect(comments.map(({ path }) => path)).toEqual(['src/tokens.css']);
-    const [{ body, marker }] = comments as [EditComments['comments'][number]];
+    const [{ body }] = comments as [EditComments['comments'][number]];
     expect(body.startsWith(`${marker}\n`)).toBe(true);
     expect(body).toContain('<img src="https://host.test/raw/abc/images/Button.change.png"');
     expect(body).toContain('`Button` changed in 2 subject(s)');
     expect(body).toContain('`src/tokens.css` → `src/Button.tsx` → `Button`');
+  });
+
+  it('counts the subjects the conversation names the component in', () => {
+    const region = button.regions[0]!;
+    // Nothing named a cause here, so the docket holds it under Button by area alone.
+    const largest = changed('story:button--wide', 'Button', { regions: [{ ...region, cause: false }] });
+    const report = reportOf([button, largest], walked([TOKENS]));
+    const [cause] = docketOf(report).causes;
+    const { comments } = editCommentsOf({ project: 'storybook-case', report });
+
+    expect(cause).toMatchObject({ label: 'Button', subjects: [button.subject, largest.subject], namedIn: 1 });
+    expect(comments[0]!.body).toContain('`Button` changed in 1 subject:');
   });
 
   it('puts two components reached from one file in one comment, with one picture', () => {
@@ -123,22 +139,20 @@ describe('the comments for the edited files', () => {
     const edits = editsOf(unexplained, walked([TOKENS]));
 
     expect(edits.comments).toEqual([]);
-    expect(edits.gone).toContain('No longer seen');
+    // One of them is unstable, so a later run may not say that the change went away.
+    expect(edits.gone).toContain('or was not compared');
   });
 
-  it('marks each comment for its project and file, apart from the docket', () => {
-    const { comments, family } = editsOf([button], walked([TOKENS]));
+  it('marks every body for its project, apart from the docket', () => {
+    const { comments, gone, marker } = editsOf([button], walked([TOKENS]));
 
-    expect(comments[0]!.marker).toBe(`${family}src%2Ftokens%2Ecss -->`);
-    expect(family).toContain('project=storybook-case ');
+    expect(marker).toContain('project=storybook-case ');
+    expect(gone.startsWith(`${marker}\n`)).toBe(true);
     expect(comments[0]!.body).not.toContain(commentMarker('storybook-case'));
   });
 
   it('carries no picture when the images were published nowhere', () => {
-    const { comments } = editCommentsOf({
-      project: 'p',
-      report: { runVersion: 1, at: '', identity: IDENTITY, retention: 'durable', observations: [button], notObserved: [], reach: walked([TOKENS]) },
-    });
+    const { comments } = editCommentsOf({ project: 'p', report: reportOf([button], walked([TOKENS])) });
 
     expect(comments[0]!.body).not.toContain('<img');
   });

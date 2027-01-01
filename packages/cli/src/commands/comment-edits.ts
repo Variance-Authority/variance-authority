@@ -2,9 +2,9 @@ import { type ReachReport, movedUnreached } from '@variance-authority/report';
 import { DEFAULT_LIMITS, type CommentOptions } from './comment.js';
 import { explainedOf } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
+import { editsMarker } from './comment-marker.js';
 import { cappedItems, clampComment, code, count } from './comment-text.js';
-import { docketOf } from './docket.js';
-import { projectSegment } from '../project-segment.js';
+import { type CauseEntry, docketOf } from './docket.js';
 import type { CliRunReport } from './run-report.js';
 
 /** Edited files that get a comment of their own. Each one is a conversation in the review. */
@@ -12,27 +12,23 @@ const FILES = 3;
 
 /** One review comment: the edited file it belongs on, and what it says there. */
 export interface EditComment {
-  /** Repository-relative, as the walk names it. */
+  /** As the walk names it: from the directory the run was in, which need not be the top of the repository. */
   readonly path: string;
-  /** The first line of `body`, which the poster finds this comment by on the next run. */
-  readonly marker: string;
   readonly body: string;
 }
 
 /** What a poster needs to bring a pull request's review comments up to this run. */
 export interface EditComments {
-  /** What every marker of this project starts with, and no other project's does. */
-  readonly family: string;
+  /** The first line of every body here. With the file a comment is on, it finds that comment on the next run. */
+  readonly marker: string;
   readonly comments: readonly EditComment[];
-  /** What replaces the text of an earlier comment of this project that `comments` does not hold. */
+  /** The body for an earlier comment of this project whose file `comments` does not hold. */
   readonly gone: string;
 }
 
-interface Reached {
-  readonly component: string;
+/** A cause of the docket that a chain leads to. */
+interface Reached extends Pick<CauseEntry, 'label' | 'subjects' | 'pixels'> {
   readonly trail: readonly string[];
-  readonly subjects: Set<string>;
-  pixels: number;
 }
 
 /**
@@ -45,67 +41,66 @@ interface Reached {
  */
 export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report' | 'imageRoot'>): EditComments {
   const { project, report, imageRoot } = options;
-  const family = `<!-- variance-authority: pr-edit v1 project=${projectSegment(project)} file=`;
+  const marker = editsMarker(project);
   const { reach } = report;
   if (reach === undefined || reach.subjects === undefined) {
-    return { family, comments: [], gone: 'A later run did not check which edited files reach what changed.' };
+    return { marker, comments: [], gone: `${marker}\nA later run did not check which edited files reach what changed.` };
   }
 
   const pictures = picturesOf(report, imageRoot);
   const files = [...byFile(report, reach)]
-    .map(([path, components]) => ({ path, components, subjects: new Set(components.flatMap((entry) => [...entry.subjects])) }))
-    .sort((a, b) => b.subjects.size - a.subjects.size || pixelsOf(b.components) - pixelsOf(a.components));
+    .map(([path, causes]) => ({ path, causes, subjects: new Set(causes.flatMap(({ subjects }) => subjects)) }))
+    .sort((a, b) => b.subjects.size - a.subjects.size || pixelsOf(b.causes) - pixelsOf(a.causes));
 
-  const comments = files.slice(0, FILES).map(({ path, components, subjects }): EditComment => {
-    const marker = `${family}${projectSegment(path)} -->`;
+  const comments = files.slice(0, FILES).map(({ path, causes, subjects }): EditComment => {
     const picture = [...subjects].map(pictures).find((found) => found !== undefined);
     const body = [
-      `${marker}\nThis edit reaches ${components.length === 1 ? 'a component' : 'components'} that changed in ${code(project)}.`,
+      `${marker}\nThis edit reaches ${causes.length === 1 ? 'a component' : 'components'} that changed in ${code(project)}.`,
       ...(picture === undefined ? [] : [picture]),
       cappedItems(
-        components,
+        causes,
         DEFAULT_LIMITS.causes,
-        ({ component, trail, subjects: within }) =>
-          `- ${code(component)} changed in ${count(within.size, 'subject')}: ${trail.map(code).join(' → ')}`,
+        ({ label, trail, subjects: within }) =>
+          `- ${code(label)} changed in ${count(within.length, 'subject')}: ${trail.map(code).join(' → ')}`,
       ).join('\n'),
     ].join('\n\n');
-    return { path, marker, body: clampComment(body, DEFAULT_LIMITS.characters, () => '\n\nThe run report holds the rest.') };
+    return { path, body: clampComment(body, DEFAULT_LIMITS.characters, () => '\n\nThe run report holds the rest.') };
   });
 
   return {
-    family,
+    marker,
     comments,
-    gone: "No longer seen here: in a later run the largest changes lead to other edits, or to none. The pull request's conversation holds the whole list.",
+    gone:
+      `${marker}\nNo longer seen here: in a later run, what this edit reaches did not differ, was not among the ` +
+      "largest changes, or was not compared. The pull request's conversation holds the whole list.",
   };
 }
 
-/** The changed components a chain leads to, under the edited file it starts at, most subjects first. */
+/** The docket's causes a chain leads to, under the edited file it starts at, most subjects first. */
 function byFile(report: CliRunReport, reach: ReachReport): ReadonlyMap<string, readonly Reached[]> {
   const edited = new Set(reach.changed);
-  const reached = new Map<string, Reached>();
-  for (const { component, trail } of reach.components) {
-    if (edited.has(trail[0]!)) reached.set(component, { component, trail, subjects: new Set(), pixels: 0 });
-  }
+  const trails = new Map(reach.components.map(({ component, trail }) => [component, trail]));
+  const docket = docketOf(report);
+  const explained = explainedOf(docket);
+  // `CauseEntry.namedIn` counts the subjects with a cause region. The others are under the entry by area alone.
+  const traced = new Set(
+    report.observations
+      .filter((entry) => entry.regions.some(({ cause }) => cause) && !explained.has(entry.subject) && !movedUnreached(entry, reach))
+      .map(({ subject }) => subject),
+  );
 
-  const explained = explainedOf(docketOf(report));
-  for (const observation of report.observations) {
-    const { subject, verdict, regions } = observation;
-    if (verdict !== 'changed' || explained.has(subject) || movedUnreached(observation, reach)) continue;
-    for (const { cause, component, pixels } of regions) {
-      const entry = cause && component !== undefined ? reached.get(component) : undefined;
-      if (entry === undefined) continue;
-      entry.subjects.add(subject);
-      entry.pixels += pixels;
-    }
-  }
+  const reached = docket.causes.flatMap(({ label, named, subjects, pixels }): Reached[] => {
+    const trail = named ? trails.get(label) : undefined;
+    const within = subjects.filter((subject) => traced.has(subject));
+    return trail === undefined || !edited.has(trail[0]!) || within.length === 0 ? [] : [{ label, trail, subjects: within, pixels }];
+  });
 
   const files = new Map<string, Reached[]>();
-  for (const entry of [...reached.values()].sort((a, b) => b.subjects.size - a.subjects.size || b.pixels - a.pixels)) {
-    if (entry.subjects.size === 0) continue;
+  for (const entry of reached.sort((a, b) => b.subjects.length - a.subjects.length || b.pixels - a.pixels)) {
     const [path] = entry.trail as [string];
     files.set(path, [...(files.get(path) ?? []), entry]);
   }
   return files;
 }
 
-const pixelsOf = (components: readonly Reached[]): number => components.reduce((sum, { pixels }) => sum + pixels, 0);
+const pixelsOf = (causes: readonly Reached[]): number => causes.reduce((sum, { pixels }) => sum + pixels, 0);

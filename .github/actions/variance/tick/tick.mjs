@@ -19,7 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { forge, PER_PAGE } from '../forge.mjs';
+import { carries, forge, PER_PAGE } from '../forge.mjs';
 import { BOX, box, boxIn } from './box.mjs';
 
 /** Seconds between two looks at a run still going. */
@@ -39,7 +39,7 @@ function fail(message) {
   process.exit(2);
 }
 
-const { request, graphql, pages } = forge();
+const { request, graphql, pages, currentHead } = forge();
 
 const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
@@ -59,11 +59,6 @@ function notATick({ action, changes, comment, issue, sender }) {
   if (!before || !after || before.head !== after.head || before.job !== after.job) return 'no box changed';
   if (before.ticked || !after.ticked) return 'the box did not go from unticked to ticked';
   return undefined;
-}
-
-async function currentHead(number, head) {
-  const pull = await request('GET', `pulls/${number}`);
-  return pull.state === 'open' && pull.head.sha === head;
 }
 
 /** The run once it has stopped, since a rerun is refused while it goes. The job's `timeout-minutes` bounds this. */
@@ -140,7 +135,7 @@ async function tickedBy(number, head, marker) {
   const attempt = String(Number(process.env.GITHUB_RUN_ATTEMPT) - 1);
   for await (const comments of pages(`issues/${number}/comments`)) {
     for (const comment of comments) {
-      if (comment.user?.type !== 'Bot' || !comment.body?.includes(marker)) continue;
+      if (comment.user?.type !== 'Bot' || !carries(comment, marker)) continue;
       const found = RECORD.exec(comment.body);
       if (found && found[2] === head && found[3] === run && found[4] === attempt) return found[1];
     }

@@ -4,14 +4,17 @@
 //
 //   node post-edits.mjs <file `variance comment --edits-file` wrote>
 //
-// The docket holds all of it, so nothing here fails the check: what cannot be
-// posted is a warning. Who wrote a comment is read from its first line, as
-// `post-comment.mjs` does and for its reasons.
+// Run from the directory the run was in, because the paths in that file start
+// there and GitHub's start at the top of the repository. The docket holds all
+// that is said here, so nothing fails the check: what cannot be posted is a
+// warning.
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { forge, note, refused, warn } from './forge.mjs';
+import { posix } from 'node:path';
+import { carries, forge, note, refused, warn } from './forge.mjs';
 
-const { request, pages } = forge({ refused });
+const { request, pages, currentHead } = forge({ refused });
 
 try {
   await main();
@@ -20,33 +23,35 @@ try {
 }
 
 async function main() {
-  const { family, comments, gone } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  const { marker, comments, gone } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
   const { pull_request: pull } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   if (pull?.head?.sha === undefined) return note('this event names no pull request commit, so no edited file is commented on');
 
+  const from = execFileSync('git', ['rev-parse', '--show-prefix'], { encoding: 'utf8' }).trim();
+  const wanted = new Map(comments.map(({ path, body }) => [posix.join(from, path), body]));
+  // A reply that starts as ours does is a person's.
   const own = (await all(`pulls/${pull.number}/comments`)).filter(
-    (comment) => comment.in_reply_to_id === undefined && comment.body?.startsWith(family),
+    (comment) => comment.in_reply_to_id === undefined && carries(comment, marker),
   );
-  const markerOf = (comment) => comment.body.split(/\r?\n/, 1)[0];
-  const kept = new Set(own.map(markerOf));
-  const added = comments.filter(({ marker }) => !kept.has(marker));
+  const kept = new Set(own.map(({ path }) => path));
+  const added = [...wanted].filter(([path]) => !kept.has(path));
   const files = added.length === 0 ? [] : await all(`pulls/${pull.number}/files`);
 
   // Read last: the diff above is this run's only if the branch has not moved since.
-  const { head } = await request('GET', `pulls/${pull.number}`);
-  if (head.sha !== pull.head.sha) return note(`the pull request has moved past ${pull.head.sha}, so its next run comments on the edited files`);
+  if (!(await currentHead(pull.number, pull.head.sha))) {
+    return note(`the pull request is closed or has moved past ${pull.head.sha}, so this run comments on no edited file`);
+  }
 
-  const wanted = new Map(comments.map(({ marker, body }) => [marker, body]));
-  for (const comment of own) {
-    const body = wanted.get(markerOf(comment)) ?? `${markerOf(comment)}\n${gone}`;
-    if (body.trim() !== comment.body.replaceAll('\r\n', '\n').trim()) {
-      await attempt(comment.path, () => request('PATCH', `pulls/comments/${comment.id}`, { body }));
+  for (const { id, path, body: before } of own) {
+    const body = wanted.get(path) ?? gone;
+    if (body.trim() !== before.replaceAll('\r\n', '\n').trim()) {
+      await attempt(path, () => request('PATCH', `pulls/comments/${id}`, { body }));
     }
   }
-  for (const { path, body } of added) {
+  for (const [path, body] of added) {
     const file = files.find(({ filename }) => filename === path);
     if (file === undefined) warn(`${path} is not in the pull request's diff, so it has no comment`);
-    else await attempt(path, () => request('POST', `pulls/${pull.number}/comments`, { body, path, commit_id: head.sha, ...placeOf(file.patch) }));
+    else await attempt(path, () => request('POST', `pulls/${pull.number}/comments`, { body, path, commit_id: pull.head.sha, ...placeOf(file.patch) }));
   }
 }
 

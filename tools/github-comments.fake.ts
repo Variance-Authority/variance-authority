@@ -26,6 +26,7 @@ export interface Pull {
   comments: Comment[];
   /** What a reviewer wrote on the diff, apart from the conversation above. */
   review: ReviewComment[];
+  state: 'open' | 'closed';
   /** The commit the branch is at now. */
   head: string;
   /** The diff. A file too large to show has no `patch`. */
@@ -48,7 +49,7 @@ export async function closeGithubs(): Promise<void> {
 
 /** A GitHub that knows one pull request, number 7, and the comments on it. */
 export async function github(comments: Comment[] = []): Promise<Pull> {
-  const pull: Pull = { comments, review: [], head: 'head', files: [], calls: [], url: '' };
+  const pull: Pull = { comments, review: [], state: 'open', head: 'head', files: [], calls: [], url: '' };
   let next = 100;
   const server = createServer((request, response) => {
     let text = '';
@@ -73,7 +74,7 @@ export async function github(comments: Comment[] = []): Promise<Pull> {
         const size = Number(url.searchParams.get('per_page') ?? '30');
         return reply(200, listed.slice((page - 1) * size, page * size));
       }
-      if (request.method === 'GET' && url.pathname === '/repos/o/r/pulls/7') return reply(200, { head: { sha: pull.head } });
+      if (request.method === 'GET' && url.pathname === '/repos/o/r/pulls/7') return reply(200, { state: pull.state, head: { sha: pull.head } });
       if (pull.readOnly === true) return reply(403, { message: 'Resource not accessible by integration' });
       if (request.method === 'POST' && url.pathname === '/repos/o/r/issues/7/comments') {
         const created = { id: next++, body: (JSON.parse(text) as { body: string }).body };

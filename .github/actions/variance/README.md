@@ -480,7 +480,7 @@ which files the shards followed.
 
 ## Commenting on the edited files
 
-With `against` set, `comment-on-edits: 'true'` also puts a comment in the pull
+With `comment` on and `against` set, `comment-on-edits: 'true'` also puts a comment in the pull
 request's diff, on the edited file a change leads back to. It shows the picture,
 the component, how many subjects changed, and the imports from the file to the
 component:
@@ -498,8 +498,10 @@ which line. It says that the edit reaches the component, not that it caused the
 change: when several edited files reach it, the one with the shortest chain of
 imports has the comment.
 
-A later run edits its own comments, and says so in one whose change is gone. Each
-comment opens a review conversation. Where the repository requires conversations
+A later run edits its own comments. When it has nothing to say on a file any more,
+the comment there says that the change is no longer seen, or was not among the
+largest, or was not compared. A comment stays on the line it was first put on.
+Each comment opens a review conversation. Where the repository requires conversations
 to be resolved before merging, somebody has to resolve each one, so the input is
 off unless you set it. The comment in the conversation still holds the verdict,
 the box and the whole list. A job that merges `reports` writes none, for the
