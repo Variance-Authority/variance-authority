@@ -46,9 +46,11 @@ interface Job {
   readonly older?: boolean;
   /** The folder the project is in, from the top of the checkout. */
   readonly directory?: string;
+  /** How many files the pull request changes, which can be more than GitHub lists. */
+  readonly files?: number;
 }
 
-async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-prefix': 'refs/variance/project' }, happened = 'true', lost = '', root = 'https://github.test/raw/abc', unpublished = '', older = false, directory = '.' }: Job = {}) {
+async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-prefix': 'refs/variance/project' }, happened = 'true', lost = '', root = 'https://github.test/raw/abc', unpublished = '', older = false, directory = '.', files = 1 }: Job = {}) {
   await mkdir(join(at, directory), { recursive: true });
   await writeFile(
     join(at, directory, CONFIG),
@@ -93,7 +95,7 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
   );
   spawnSync('git', ['init', '--quiet', at]);
   const { command, env } = await pullRequestJob(at, pull, { run: 1, refuses: older ? '--edits-file' : undefined });
-  await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head } } }));
+  await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head }, changed_files: files } }));
   return runSteps({
     ids: ['here', 'diff', 'render', 'post'],
     job: { checkRun: '4242', inputs: { command, config: CONFIG, 'github-token': 'token', 'working-directory': directory, ...inputs } },
@@ -141,6 +143,14 @@ describe('the action, asked to comment on the edited files', () => {
 
     expect(before).toHaveLength(1);
     expect(pull.review).toEqual(before);
+  });
+
+  it('adds no comment when GitHub lists fewer files than the pull request changes', async () => {
+    const { status, printed } = await commented({ files: 3001 });
+
+    expect(status).toBe(0);
+    expect(printed).toMatch(/::warning::.*1 of the 3001/);
+    expect(pull.review).toEqual([]);
   });
 
   it.each<[string, Job]>([

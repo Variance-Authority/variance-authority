@@ -18,12 +18,16 @@ try {
   const { pull_request: pull } = event();
   if (pull !== undefined) {
     let diff = '';
+    let listed = 0;
     for await (const page of pages(`pulls/${pull.number}/files`)) {
+      listed += page.length;
       // A file too large to show has no patch. Both sides take the new name, which is the one a comment is put on.
       for (const { filename, patch } of page) {
         if (patch !== undefined) diff += `diff --git a/${filename} b/${filename}\n--- a/${filename}\n+++ b/${filename}\n${patch}\n`;
       }
     }
+    // GitHub lists 3000 files at most, and a file it left out is not a file without lines.
+    if (listed < pull.changed_files) throw new Error(`GitHub listed ${listed} of the ${pull.changed_files} files it changes`);
     writeFileSync(process.argv[2], diff);
   }
 } catch (error) {

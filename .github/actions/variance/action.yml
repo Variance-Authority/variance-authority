@@ -355,9 +355,11 @@ runs:
     # In a container job `github.action_path` is the runner's host path; the
     # container mounts the same tree elsewhere. `GITHUB_WORKSPACE` is the
     # mounted spelling and `github.workspace` the host's, so the prefix swap
-    # is a no-op on a job that runs on the host.
+    # is a no-op on a job that runs on the host. After a failure too, because
+    # the comment that says the run did not happen is posted from here.
     - id: here
       name: find this action's scripts
+      if: ${{ !cancelled() }}
       shell: bash
       run: |
         here="${{ github.action_path }}"
