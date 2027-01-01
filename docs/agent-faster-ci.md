@@ -30,20 +30,21 @@ your workflow's file name in place of `check.yml`:
 
 ```bash
 gh run list --workflow check.yml --event pull_request --status success --limit 50 \
-  --json databaseId,createdAt,updatedAt --jq 'map({id: .databaseId, min: (((.updatedAt|fromdate)-(.createdAt|fromdate))/60|floor)})
+  --json databaseId,attempt,createdAt,updatedAt --jq 'map(select(.attempt == 1) | {id: .databaseId, min: (((.updatedAt|fromdate)-(.createdAt|fromdate))/60|floor)})
   | sort_by(.min) | "\(length) runs", "median \(.[length/2|floor] | "\(.min) min, run \(.id)")", "slowest tenth from \(.[length*0.9|floor] | "\(.min) min, run \(.id)")"'
 ```
 
 On Variance Authority's own repository it printed:
 
 ```text
-50 runs
+49 runs
 median 10 min, run 53059949272
 slowest tenth from 19 min, run 53044445791
 ```
 
-The time runs from the first attempt to the end of the last one. If several
-workflows are required to merge, measure each; the slowest decides the wait.
+Restarted runs are left out, because their time includes the wait for a person to
+restart them. If several workflows are required to merge, measure each. A push
+waits for its slowest one, which need not be the same one every time.
 
 For each of the two runs it names, list how long every job waited for a machine,
 and its steps of ten seconds or more:
@@ -57,19 +58,22 @@ gh api --paginate "repos/{owner}/{repo}/actions/runs/<run id>/jobs?per_page=100"
     | select(.s >= 10) | "  \(.s)s \(.name)")'
 ```
 
-If a run was restarted, this lists its last attempt only, and a wait can come out
-negative. Read the earlier ones from `actions/runs/<run id>/attempts/<n>/jobs`.
-
 Follow `needs` in the workflow to find the chain of jobs that decides when the
 run ends. A job outside that chain costs machine time, but making it faster
 does not shorten the wait.
 
-Then count the runs that failed, were started again and passed:
+Then count the runs that passed only after somebody started them again, and list
+them:
 
 ```bash
-gh run list --workflow check.yml --event pull_request --limit 200 --json attempt,conclusion \
-  --jq '"\(map(select(.attempt > 1 and .conclusion == "success")) | length) of \(length) runs passed after a restart"'
+gh run list --workflow check.yml --event pull_request --status completed --limit 200 \
+  --json databaseId,attempt,conclusion \
+  --jq '"\(map(select(.attempt > 1 and .conclusion == "success")) | length) of \(length) runs passed after a restart",
+    (.[] | select(.attempt > 1 and .conclusion == "success") | "  run \(.databaseId)")'
 ```
+
+A restart does not say why the first attempt failed. Before you blame a test, read
+what failed in it with `gh run view <run id> --attempt 1 --log-failed`.
 
 On another CI, take the same numbers from its API or its pages. Write down:
 
@@ -97,7 +101,7 @@ Use only the rows your numbers show. Start with the largest share of the chain.
 | A small change runs the whole suite | Nothing chooses the tests | [Try selection while every test still runs](selection-safety.md#try-it-before-it-skips-anything) | yes |
 | Tests are already selected, and a second push takes as long as the first | Each push is compared with main, not with the push before it | [Select from the last push](selecting.md#a-pull-requests-next-push) | yes |
 | A few test files take most of the test time | Each loads or renders more than it checks | [Make one test cost less](optimize-a-test.md) | yes |
-| Runs pass after a restart | A flaky test | [Find out why a test failed](path-test-failure.md) | yes |
+| A test fails, and passes after a restart with no change | A flaky test | [Find out why a test failed](path-test-failure.md) | yes |
 | The merge queue repeats the pull request's run | The queue runs every test | [Merge many changes a day](path-many-merges.md) | yes |
 
 Not every test runner can do every row. Before you propose one marked yes, find
