@@ -212,8 +212,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   runner's input.
 - **`reach` needs no recording**, and reads JavaScript, TypeScript, Python,
   Rust, Java, Kotlin and Swift. It does not yet read framework file formats or
-  bundler-only aliases: not a Vue or Svelte single-file component, not the files
-  an Angular component names in `templateUrl` and `styleUrls`, and not an alias
+  bundler-only aliases: not a Vue or Svelte single-file component, and not an alias
   declared only in a bundler's configuration. [The source scan's
   limits](https://variance-authority.dev/docs/source#limits) say what each
   leaves out. It prints a run list, so a reading that cannot produce one exits

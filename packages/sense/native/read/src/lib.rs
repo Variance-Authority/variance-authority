@@ -25,6 +25,7 @@
 
 #![deny(clippy::all)]
 
+mod component_files;
 mod declarations;
 mod depends;
 mod nested;
@@ -32,6 +33,8 @@ mod read_rows;
 mod span_text;
 mod top_level;
 
+#[doc(hidden)]
+pub use depends::beside;
 #[doc(hidden)]
 pub use nested::is_function;
 

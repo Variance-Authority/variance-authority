@@ -242,3 +242,13 @@ which then says which question would have seen the test.
    counts them, a few lines that lose nothing by construction. The author asks
    it before writing a rule in a caller the task did not name, and the `occam`
    agent of each mechanism that answers more than the case that was lost. #3389.
+38. **Does the change extend a condition that stands in a shell, because the
+   condition was already there?** `variance reach` chose the files it walks from
+   by their extension, in the command's own file. A template an Angular
+   component names had to be walked too, and the change added a second test, of
+   the graph, beside the first. The walk already refuses over what the graph
+   lacks, so which files start it was the walk's to say, and the old filter had
+   been read as a decision about where that belongs. One function beside the
+   walk now holds both tests. The author asks it of each condition a change adds
+   to a command's file, and the `alignment` agent of each new `filter` or `if`
+   there that reads what a mechanism returned. #3402.

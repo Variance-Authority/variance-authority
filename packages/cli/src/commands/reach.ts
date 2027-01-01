@@ -303,6 +303,24 @@ function seedsOf(
   return { affected, seeded, source, chains };
 }
 
+/** A diff's files, told apart by whether the walk has anything to start from. */
+export interface WalkedFrom {
+  /** Those a reader opens, held by the graph or not: one it lacks is a gap {@link affectedFiles} refuses over. */
+  readonly readable: readonly string[];
+  /** Those, then the ones no reader opens that an edge names, such as a component's template. */
+  readonly walked: readonly string[];
+  /** Those no reader opens and no edge names. */
+  readonly unread: readonly string[];
+}
+
+/** Which of `changed` a file walk starts from. */
+export function walkedFrom(relations: Relations, changed: readonly string[], opens: (file: string) => boolean): WalkedFrom {
+  const readable = changed.filter(opens);
+  const others = changed.filter((file) => !opens(file));
+  const named = others.filter((file) => idOf(relations, 'file', file) !== undefined);
+  return { readable, walked: [...readable, ...named], unread: others.filter((file) => !named.includes(file)) };
+}
+
 /** What the file walk found, when it could answer. */
 export interface AffectedFiles {
   /** Every file the diff affects, the changed files among them, sorted. */

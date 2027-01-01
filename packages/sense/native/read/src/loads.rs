@@ -23,6 +23,9 @@
 //! match, eagerly or behind an `import()` each. Which files those could be is the
 //! tree's to say, so each pattern is a request of its own, marked `glob`.
 //!
+//! An Angular component names its template and its stylesheets in its decorator,
+//! and [`component_files`](crate::component_files) says which those are.
+//!
 //! This holds what one walk finds and walks nothing itself: the walk in
 //! [`members`](crate::members) drives it, because a name read through an
 //! `import()` or a `require` needs that call's request, and one walk answers
@@ -35,7 +38,10 @@ use oxc_ast_visit::{walk, Visit};
 use oxc_semantic::Scoping;
 use oxc_syntax::reference::ReferenceId;
 
+use crate::component_files::{component_files, decorators};
+use crate::depends::beside;
 use crate::read::{Kind, Lines, Request};
+use crate::style::is_external;
 
 pub struct Loads<'l> {
     lines: &'l Lines,
@@ -54,6 +60,12 @@ pub struct Loads<'l> {
     pub globs: Vec<Request>,
     /// The `import.meta.glob` calls with a pattern or an option that is not read.
     pub unread_globs: usize,
+    /// The files the module's Angular components name, in the order the walk met them.
+    pub files: Vec<Request>,
+    /// What those components write that this cannot read a file from, or rule one out.
+    pub unread_files: usize,
+    /// The references to Angular's `Component`.
+    decorators: HashSet<ReferenceId>,
     /// Each `import()` met so far, by its start offset, and its index in `dynamic`.
     met: HashMap<u32, Option<u32>>,
     /// Each `require` call met so far, by its start offset, and its index in `required`.
@@ -62,8 +74,8 @@ pub struct Loads<'l> {
 }
 
 impl<'l> Loads<'l> {
-    pub fn new(lines: &'l Lines, requires: Requires) -> Self {
-        Self { lines, dynamic: Vec::new(), unread_dynamic: 0, required: Vec::new(), unread_required: 0, typed: Vec::new(), unread_typed: 0, globs: Vec::new(), unread_globs: 0, met: HashMap::new(), called: HashMap::new(), requires }
+    pub fn of(lines: &'l Lines, program: &Program, scoping: &Scoping) -> Self {
+        Self { lines, dynamic: Vec::new(), unread_dynamic: 0, required: Vec::new(), unread_required: 0, typed: Vec::new(), unread_typed: 0, globs: Vec::new(), unread_globs: 0, files: Vec::new(), unread_files: 0, decorators: decorators(program, scoping), met: HashMap::new(), called: HashMap::new(), requires: Requires::of(program, scoping) }
     }
 
     /// The index in `dynamic` of the request this call makes, read once however
@@ -165,6 +177,20 @@ impl<'l> Loads<'l> {
         }
     }
 
+    /// The requests a class's `@Component` makes, one a file it names.
+    pub fn component(&mut self, it: &Class) {
+        if self.decorators.is_empty() {
+            return;
+        }
+        for file in component_files(it, &self.decorators) {
+            match file {
+                Some((value, _)) if value.is_empty() || is_external(value) => {}
+                Some((value, at)) => self.files.push(self.request(&beside(value), Kind::Imports, at)),
+                None => self.unread_files += 1,
+            }
+        }
+    }
+
     fn request(&self, value: &str, kind: Kind, at: u32) -> Request {
         Request { value: value.to_owned(), kind, bindings: Vec::new(), line: self.lines.at(at), republishes: false, guessed: false, item: false, binds: false, prefix: false, glob: false }
     }
@@ -243,10 +269,7 @@ pub enum Base {
 
 impl Requires {
     pub fn of(program: &Program, scoping: &Scoping) -> Self {
-        let mut requires = Self::default();
-        for symbol in factories(program).filter_map(|local| local.symbol_id.get()) {
-            requires.made_by.extend(scoping.get_resolved_reference_ids(symbol));
-        }
+        let mut requires = Self { made_by: references(factories(program), scoping), made: HashMap::new() };
         if !requires.made_by.is_empty() {
             let mut bound = Bound { requires: &mut requires, scoping };
             bound.visit_program(program);
@@ -288,11 +311,21 @@ impl Requires {
 /// The local names a module imports Node's `createRequire` under, read off its
 /// text alone, so a reader that has built no scope yet can ask whether it needs one.
 pub fn factories<'p>(program: &'p Program) -> impl Iterator<Item = &'p BindingIdentifier<'p>> {
-    program.body.iter().filter_map(|statement| match statement {
-        Statement::ImportDeclaration(it) if it.import_kind.is_value() && matches!(it.source.value.as_str(), Some("node:module" | "module")) => it.specifiers.as_ref(),
+    imported(program, &["node:module", "module"], "createRequire")
+}
+
+/// Every reference to one of `locals`.
+pub(crate) fn references<'p>(locals: impl Iterator<Item = &'p BindingIdentifier<'p>>, scoping: &Scoping) -> HashSet<ReferenceId> {
+    locals.filter_map(|local| local.symbol_id.get()).flat_map(|symbol| scoping.get_resolved_reference_ids(symbol).iter().copied()).collect()
+}
+
+/// The local names a module imports the value `name` of one of the modules `from` under.
+pub(crate) fn imported<'p>(program: &'p Program, from: &'static [&'static str], name: &'static str) -> impl Iterator<Item = &'p BindingIdentifier<'p>> {
+    program.body.iter().filter_map(move |statement| match statement {
+        Statement::ImportDeclaration(it) if it.import_kind.is_value() && it.source.value.as_str().is_some_and(|source| from.contains(&source)) => it.specifiers.as_ref(),
         _ => None,
-    }).flatten().filter_map(|specifier| match specifier {
-        ImportDeclarationSpecifier::ImportSpecifier(it) if it.import_kind.is_value() && it.imported.name() == "createRequire" => Some(&it.local),
+    }).flatten().filter_map(move |specifier| match specifier {
+        ImportDeclarationSpecifier::ImportSpecifier(it) if it.import_kind.is_value() && it.imported.name() == name => Some(&it.local),
         _ => None,
     })
 }

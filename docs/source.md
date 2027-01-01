@@ -108,7 +108,8 @@ a file it can point at but never reads:
 | Everything else | `.vue`, `.svelte`, `.astro`, `.mdx`, `.json`, `.md`, `.html`, images, fonts | No |
 
 A file under `dirs` with one of the first two sets gets a record. A file with
-any other extension gets none and is never a traversal seed. If your components
+any other extension gets none, so a walk starts from it only when a file with a
+record names it. If your components
 live in single-file `.vue` or `.svelte` modules, the scan never learns what they
 import, so a change to a file one of them uses does not reach it.
 
@@ -118,10 +119,19 @@ the syntax that imports it, so `import './App.vue'`, `import './icon.svg'` and
 path. Editing that path marks its importers; nothing continues from the far
 side, because there is no record there to continue from.
 
-An Angular component's own template and stylesheets get no edge at all.
-`templateUrl`, `styleUrl` and `styleUrls` are strings in a decorator, not
-requests, so the scan does not link those files to the component, and an edit
-to one does not reach the component or the tests that import it.
+An Angular component's own template and stylesheets are edge targets too. In a
+class decorated with the `Component` imported by name from `@angular/core`, or
+under an alias, each string in `templateUrl`, `styleUrl` and `styleUrls` is a request from the
+component's file, whether or not it opens with `./`, and records the edge an
+`import` of that path would. An edit to the template or the stylesheet reaches
+the component and the tests that import it. A URL is not a file here. A value
+that is not a string, a computed key, and options passed as a variable or a
+spread are counted in the file's `unknown`
+sentence and not guessed. What the template itself
+uses is not read. A name the build produces from another file, such as a
+`button.css` compiled from `button.scss`, is no file here. It goes to
+[`unresolved`](#unresolved-and-unknown) and, as any relative path does, into the
+`unknown` sentence.
 
 `.json` is also tried during extensionless resolution, after every module and
 stylesheet extension: `./config` finds `src/config.json` when nothing else
@@ -357,7 +367,7 @@ produces byte-stable graph input across machines.
 | `digest` | Content digest when one is available. |
 | `edges` | Resolved outgoing targets with their edge kinds, deduplicated and sorted. |
 | `declares` | [Component names](#component-declarations) declared by this file. Test, spec, story and declaration files are not component declarations. |
-| `unresolved` | Specifiers that produced no repository file, preserved as written. |
+| `unresolved` | Specifiers that produced no repository file, preserved as written, except that a path an Angular component or a `/// <depends>` names without `./` is given one. |
 | `unknown` | Sentence explaining why outgoing edges could not be enumerated completely. |
 
 An unreadable file still receives a record, with the edges that could be read
@@ -592,8 +602,7 @@ edge lands. See [Workspace packages](#workspace-packages).
 barrels and bundles from consuming a scan's memory budget.
 
 **Framework file formats and bundler-only aliases are not read yet.**
-Single-file `.vue` and `.svelte` components get no record, the files an Angular
-component names in `templateUrl` and `styleUrls` are not linked to it, and an
+Single-file `.vue` and `.svelte` components get no record, and an
 alias only a bundler's configuration declares does not resolve. Each leaves an
 edge out of the graph without marking any file unknown, so `variance reach`
 leaves out a test that reaches a changed file only through that edge;

@@ -141,6 +141,11 @@ impl<'a> Visit<'a> for Walker<'_, '_> {
         }
     }
 
+    fn visit_class(&mut self, it: &Class<'a>) {
+        self.loads.component(it);
+        walk::walk_class(self, it);
+    }
+
     fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
         if let Some(index) = self.loads.import(it) {
             if !self.followed.contains(&it.span.start) {

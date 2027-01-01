@@ -1,0 +1,65 @@
+//! The files an Angular component names beside itself: `templateUrl`, `styleUrl`
+//! and `styleUrls` in its class's `@Component` decorator, which Angular's
+//! compiler reads as part of the component.
+//!
+//! The decorator is the one bound to `Component` of `@angular/core`, resolved by
+//! scope, so another library's `Component` names no file here. A relative value
+//! is one from the component's own file, whether or not it opens with `./`. A
+//! value that is not a constant, a computed key, or options not written out here,
+//! are counted and not guessed.
+
+use std::collections::HashSet;
+
+use oxc_ast::ast::*;
+use oxc_semantic::Scoping;
+use oxc_syntax::reference::ReferenceId;
+
+use crate::loads::{constant, imported, references};
+
+/// The references to `Component` of `@angular/core`: empty in a module that imports none.
+pub fn decorators(program: &Program, scoping: &Scoping) -> HashSet<ReferenceId> {
+    references(imported(program, &["@angular/core"], "Component"), scoping)
+}
+
+/// Each file a class's `decorators` name, as `(value, start)`, and none for one no constant spells.
+pub fn component_files<'c>(class: &'c Class, decorators: &HashSet<ReferenceId>) -> Vec<Option<(&'c str, u32)>> {
+    let mut files = Vec::new();
+    for decorator in &class.decorators {
+        let Expression::CallExpression(call) = &decorator.expression else { continue };
+        let Expression::Identifier(callee) = &call.callee else { continue };
+        if !callee.reference_id.get().is_some_and(|id| decorators.contains(&id)) {
+            continue;
+        }
+        let Some(options) = call.arguments.first() else { continue };
+        let Some(Expression::ObjectExpression(options)) = options.as_expression().map(Expression::get_inner_expression) else {
+            files.push(None);
+            continue;
+        };
+        for property in &options.properties {
+            let ObjectPropertyKind::ObjectProperty(property) = property else {
+                files.push(None);
+                continue;
+            };
+            let value = property.value.get_inner_expression();
+            match property.key.static_name().as_ref().and_then(|name| name.as_str()) {
+                Some("templateUrl" | "styleUrl") => files.push(written(value)),
+                Some("styleUrls") => match value {
+                    Expression::ArrayExpression(array) => files.extend(array.elements.iter().map(|element| element.as_expression().and_then(written))),
+                    _ => files.push(None),
+                },
+                Some(_) => {}
+                None => files.push(None),
+            }
+        }
+    }
+    files
+}
+
+fn written<'c>(expression: &'c Expression) -> Option<(&'c str, u32)> {
+    let expression = expression.get_inner_expression();
+    Some((constant(expression)?, oxc_span::GetSpan::span(expression).start))
+}
+
+#[cfg(test)]
+#[path = "component_files_tests.rs"]
+mod tests;

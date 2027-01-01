@@ -190,8 +190,7 @@ The syntax says almost everything, and the work is in resolution instead:
 
 Framework file formats and bundler-only aliases are not read yet. A Vue or
 Svelte single-file component is not indexed, so what it imports is not in the
-graph. The template and stylesheet files an Angular component names in
-`templateUrl` and `styleUrls` are not linked to it. An import alias declared
+graph. An import alias declared
 only in a bundler's configuration, such as webpack's or Vite's `resolve.alias`,
 does not resolve. [The
 source scan](source.md#limits) says what each one leaves out.
@@ -268,7 +267,7 @@ every changed file that runs differently is among the files it reaches. The walk
 cannot stand behind a list in four cases:
 
 - nothing changed since the ref
-- nothing changed that any reader handles
+- nothing changed that any reader handles, or that a file it reads names
 - every changed file runs what it ran before
 - a changed source file the scan never reached
 
@@ -280,9 +279,9 @@ looks like a fast green build.
 **It will not hide what it could not read.** Two kinds of file are named on
 stderr:
 
-- **A changed path in no language this build reads is taken out of the walk** —
-  a lockfile, a Dockerfile, a workflow — and named on stderr rather than
-  dropped.
+- **A changed path in no language this build reads, and that no file it reads
+  names, is taken out of the walk** — a lockfile, a Dockerfile, a workflow — and
+  named on stderr rather than dropped.
 - **A file whose own edges could not be enumerated is walked from as though it
   had changed** — a parse error, a missing grammar, a computed import, a macro,
   a name resolved by reflection — and a sentence on stderr says which file and

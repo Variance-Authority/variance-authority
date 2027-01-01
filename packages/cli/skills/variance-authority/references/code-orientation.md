@@ -14,8 +14,7 @@ answer says nothing about it: search it with `rg` or `git grep` alongside
 
 Framework file formats and bundler-only aliases are not read yet. A Vue or
 Svelte single-file component is not parsed, so nothing it declares or imports is
-answered: search it with `rg` too. The files an Angular component names in
-`templateUrl` and `styleUrls` are not linked to it, and an import through an
+answered: search it with `rg` too. An import through an
 alias declared only in a bundler's configuration, such as webpack's or Vite's
 `resolve.alias`, resolves to no file. [The source scan's
 limits](https://variance-authority.dev/docs/source#limits) say what each leaves
