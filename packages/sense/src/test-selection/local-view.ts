@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 /**
  * The commits' record with the runs over uncommitted edits laid over it, for a
- * reader of what tests ran (`variance covering`, `variance review`).
+ * reader of what tests ran (`variance covering`, `coverage` and `review`).
  *
  * The two records are kept apart because a selection needs them apart. A
  * reader asks one question of both: a test whose last run read the text on disk
