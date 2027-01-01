@@ -6,6 +6,8 @@
 
 Renders the **docket** as one comment per project on a change proposal, found
 by a marker in its own body that names the project, and rewritten in place.
+Where the operator asks, it also renders up to three comments for the edited
+files the changes lead back to, which repeat part of the docket.
 
 ## Bounded context
 
@@ -21,7 +23,9 @@ Out: a markdown body leading with the changes the diff does not reach, then
 cause, then coverage — or the empty string. For a run that did not happen, a body
 that says so and links the job. Where the operator asks, it carries a
 box, and a tick in it reaches [`promotion`](../../retention/promotion/README.md)
-through the [forge](../../../externals/code-forge.md).
+through the [forge](../../../externals/code-forge.md). The comments for the
+edited files go out as data, each with its file and its marker, because only the
+poster knows the lines the host will take a comment on.
 
 ## Depends on
 
@@ -48,6 +52,10 @@ comparison in front of them. A change the diff does not reach looks like any
 other change, and the walk in the artifact's `reach` is what tells them apart:
 it is raised as a concern that claims a missing import path and nothing more,
 and a walk that refused says so instead.
+
+A comment on an edited file says that the edit reaches a changed component, and
+never that it caused the change, because another edit can reach it too. The
+verdict, the box and the whole list stay in the one comment of the conversation.
 
 The docket exists exactly when the check is red over a report, and one function
 decides both. Two bodies stand in its place, each read from the config alone: a
@@ -87,6 +95,8 @@ itself.
   cause, and accept only when `promotionOf` would promote a subject
 - `packages/cli/src/commands/comment-concern.ts` — the changed subjects `reach`
   leads to from no changed file
+- `packages/cli/src/commands/comment-edits.ts` — the comments for the edited
+  files, posted by `.github/actions/variance/post-edits.mjs`
 - `packages/cli/src/commands/comment-unstable.ts` — the subjects that disagreed
   with themselves, from `unstableOf`
 - `packages/cli/src/commands/comment-blocks.ts` — the blocks and the clamps

@@ -289,13 +289,12 @@ export async function dispatch(
         return EXIT_CLEAN;
       }
       const report = await (await import('./commands/report-read.js')).reportsFor(parsed.reports, config);
+      const pictured = { project: config.project, report, ...(parsed.imageRoot !== undefined ? { imageRoot: parsed.imageRoot } : {}) };
       const body = (await import('./commands/comment.js')).renderComment({
-        project: config.project,
-        report,
+        ...pictured,
         ...(parsed.runUrl !== undefined ? { runUrl: parsed.runUrl } : {}),
         ...(parsed.toAccept !== undefined ? { toAccept: parsed.toAccept } : {}),
         ...(parsed.lostBaselines !== undefined ? { lostBaselines: parsed.lostBaselines } : {}),
-        ...(parsed.imageRoot !== undefined ? { imageRoot: parsed.imageRoot } : {}),
       });
 
       // An empty file, never a missing one. The poster has to tell "nothing
@@ -309,6 +308,10 @@ export async function dispatch(
       const text = body === '' ? body : `${body}\n`;
       if (parsed.bodyFile !== undefined) await writeFile(parsed.bodyFile, text, 'utf8');
       else streams.out(text);
+      if (parsed.editsFile !== undefined) {
+        const edits = (await import('./commands/comment-edits.js')).editCommentsOf(pictured);
+        await writeFile(parsed.editsFile, `${JSON.stringify(edits, null, 2)}\n`, 'utf8');
+      }
 
       // `0` for "this rendered", not for "the run was clean". The verdict is
       // `run`'s and the workflow already has it; a second opinion here could

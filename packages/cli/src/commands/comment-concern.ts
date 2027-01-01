@@ -17,6 +17,14 @@ export interface Concern {
   readonly unchecked?: string;
 }
 
+/** Subjects no edit has to answer for: unstable moves with nothing changed, and a moved identity has its own block. */
+export function explainedOf(docket: Docket): ReadonlySet<string> {
+  return new Set([
+    ...docket.unstable.map(({ subject }) => subject),
+    ...docket.moves.flatMap(({ changed }) => changed),
+  ]);
+}
+
 export function concernOf(
   report: CliRunReport,
   docket: Docket,
@@ -27,11 +35,7 @@ export function concernOf(
   const { reach } = report;
   if (reach === undefined) return { unreached: [], pictured: [] };
 
-  // Unstable moves with nothing changed, and a moved identity has its own block.
-  const explained = new Set([
-    ...docket.unstable.map(({ subject }) => subject),
-    ...docket.moves.flatMap(({ changed }) => changed),
-  ]);
+  const explained = explainedOf(docket);
   const asked = report.observations.filter(({ subject }) => !explained.has(subject));
 
   if (reach.subjects === undefined) {

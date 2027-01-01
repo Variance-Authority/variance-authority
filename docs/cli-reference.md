@@ -247,7 +247,7 @@ variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] 
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
-variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--lost-baselines <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
+variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--lost-baselines <text>] [--image-root <url>] [--edits-file <path>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
 ```
 
 | command | what it does |
@@ -4553,6 +4553,15 @@ file `images/story%3Abutton.before.png` is asked for as
 `https://github.com/<owner>/<repo>/raw/<sha>`, and the composite action's
 `image-ref-prefix` input publishes one, which `Variance-Authority/action/images`
 deletes when the pull request closes.
+
+`--edits-file <path>` also writes the comments for the edited files, as JSON, for
+a poster that can comment on a diff. `comments` holds at most three, one per
+edited file that `run --against` followed to a changed component: the `path`, a
+`body`, and the `marker` on the body's first line. `family` is what every marker
+of this project starts with. A poster edits the comment that starts with the
+marker, or posts one, and keeps the marker line of any other in the family and
+replaces the rest with `gone`. The composite action does this with
+`comment-on-edits: 'true'`.
 
 ## Integration troubleshooting
 

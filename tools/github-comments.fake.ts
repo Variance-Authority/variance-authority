@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 /**
  * A GitHub that keeps one pull request's comments in memory, for the checks
- * that post to it: the poster on its own, and the action's steps around it.
+ * that post to it: the posters on their own, and the action's steps around them.
  */
 
 export interface Comment {
@@ -11,8 +11,25 @@ export interface Comment {
   body: string;
 }
 
+/** A review comment: where it was put, as the request that made it said. */
+export interface ReviewComment extends Comment {
+  path: string;
+  commit_id: string;
+  line?: number;
+  start_line?: number;
+  side?: string;
+  subject_type?: string;
+  in_reply_to_id?: number;
+}
+
 export interface Pull {
   comments: Comment[];
+  /** What a reviewer wrote on the diff, apart from the conversation above. */
+  review: ReviewComment[];
+  /** The commit the branch is at now. */
+  head: string;
+  /** The diff. A file too large to show has no `patch`. */
+  files: { filename: string; patch?: string }[];
   calls: string[];
   url: string;
   /** Answers every write 403, as GitHub answers a fork's read-only token. */
@@ -31,7 +48,7 @@ export async function closeGithubs(): Promise<void> {
 
 /** A GitHub that knows one pull request, number 7, and the comments on it. */
 export async function github(comments: Comment[] = []): Promise<Pull> {
-  const pull: Pull = { comments, calls: [], url: '' };
+  const pull: Pull = { comments, review: [], head: 'head', files: [], calls: [], url: '' };
   let next = 100;
   const server = createServer((request, response) => {
     let text = '';
@@ -45,19 +62,32 @@ export async function github(comments: Comment[] = []): Promise<Pull> {
         response.writeHead(status, { 'content-type': 'application/json' });
         response.end(payload === undefined ? undefined : JSON.stringify(payload));
       };
-      if (request.method === 'GET' && url.pathname === '/repos/o/r/issues/7/comments') {
+      const lists: Record<string, readonly unknown[]> = {
+        '/repos/o/r/issues/7/comments': pull.comments.map(addressed),
+        '/repos/o/r/pulls/7/comments': pull.review,
+        '/repos/o/r/pulls/7/files': pull.files,
+      };
+      const listed = lists[url.pathname];
+      if (request.method === 'GET' && listed !== undefined) {
         const page = Number(url.searchParams.get('page') ?? '1');
         const size = Number(url.searchParams.get('per_page') ?? '30');
-        return reply(200, pull.comments.slice((page - 1) * size, page * size).map(addressed));
+        return reply(200, listed.slice((page - 1) * size, page * size));
       }
+      if (request.method === 'GET' && url.pathname === '/repos/o/r/pulls/7') return reply(200, { head: { sha: pull.head } });
       if (pull.readOnly === true) return reply(403, { message: 'Resource not accessible by integration' });
       if (request.method === 'POST' && url.pathname === '/repos/o/r/issues/7/comments') {
         const created = { id: next++, body: (JSON.parse(text) as { body: string }).body };
         pull.comments.push(created);
         return reply(201, addressed(created));
       }
-      const patched = /^\/repos\/o\/r\/issues\/comments\/(\d+)$/.exec(url.pathname);
-      const target = pull.comments.find((comment) => comment.id === Number(patched?.[1]));
+      if (request.method === 'POST' && url.pathname === '/repos/o/r/pulls/7/comments') {
+        const created = { id: next++, ...(JSON.parse(text) as Omit<ReviewComment, 'id'>) };
+        pull.review.push(created);
+        return reply(201, created);
+      }
+      const patched = /^\/repos\/o\/r\/(issues|pulls)\/comments\/(\d+)$/.exec(url.pathname);
+      const kept: Comment[] = patched?.[1] === 'pulls' ? pull.review : pull.comments;
+      const target = kept.find((comment) => comment.id === Number(patched?.[2]));
       if (request.method === 'PATCH' && target !== undefined) {
         target.body = (JSON.parse(text) as { body: string }).body;
         return reply(200, addressed(target));

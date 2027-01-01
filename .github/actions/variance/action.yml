@@ -145,6 +145,19 @@ inputs:
     required: false
     default: 'true'
 
+  comment-on-edits:
+    description: >-
+      `'true'` also comments on the edited files the changes lead back to, in the
+      pull request's diff: the picture, the component, how many subjects changed
+      and the imports between. At most three files, those with the most changed
+      subjects, and a later run edits its comments rather than add to them. It
+      needs a run that reads the diff, with `against`, and pictures
+      need `image-ref-prefix`. Each comment opens a conversation, so where the
+      repository requires conversations to be resolved before merging, somebody
+      has to resolve it. Off unless set.
+    required: false
+    default: 'false'
+
   adopt-unkeyed-comment:
     description: >-
       Take over the docket this job posted before the marker named the config's
@@ -899,6 +912,36 @@ runs:
           --cleared-file "$RUNNER_TEMP/variance-cleared.md" \
           --marker "$VARIANCE_MARKER" \
           --adopt-unkeyed "$VARIANCE_ADOPT_UNKEYED"
+
+    # The docket above already says all of this, so nothing here fails the check.
+    # A run that did not happen, or had no baselines to compare with, knows
+    # nothing about the edits, and the comments of the run before it stay.
+    - name: comment on the edited files
+      if: ${{ inputs.comment-on-edits == 'true' && steps.render.outputs.marker != '' && steps.run.outputs.happened == 'true' && steps.gone.outputs.lost == '' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        VARIANCE_COMMAND: ${{ inputs.command }}
+        VARIANCE_CONFIG: ${{ inputs.config }}
+        VARIANCE_IMAGE_ROOT: ${{ steps.images.outputs.root }}
+        VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
+      run: |
+        set -uo pipefail
+        reports=()
+        while IFS= read -r line; do [ -z "$line" ] || reports+=("$line"); done <<< "${VARIANCE_REPORTS:-}"
+        edits="$RUNNER_TEMP/variance-edits.json"
+        # shellcheck disable=SC2086
+        if ! $VARIANCE_COMMAND comment --config "$VARIANCE_CONFIG" --edits-file "$edits" \
+          --image-root "$VARIANCE_IMAGE_ROOT" ${reports[@]+"${reports[@]}"} > /dev/null; then
+          echo "::warning::the comments on the edited files could not be written; this CLI may be older than the action"
+          exit 0
+        fi
+        # The prefix swap of the post above.
+        here="${{ github.action_path }}"
+        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
+        here="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}"
+        node "$here/post-edits.mjs" "$edits"
 
     # The suite index composed from every shard's part, and what each subject
     # cost, published once for the build, so the next build's shards balance on

@@ -42,7 +42,7 @@
 //     --adopt-unkeyed <true|false> [--cleared-file <path>] [--pr <number>]
 
 import { appendFileSync, readFileSync } from 'node:fs';
-import { forge } from './forge.mjs';
+import { forge, note, refused } from './forge.mjs';
 
 /** The marker every docket carried before markers named the config's `project`. */
 const UNKEYED = '<!-- variance-authority: pr-docket v1 -->';
@@ -85,7 +85,7 @@ if (pull === undefined) {
   process.exit(0);
 }
 
-const { request, commentPages } = forge({ refused, fail });
+const { request, pages } = forge({ refused, fail });
 const existing = await findOwnComment();
 
 if (body.trim() === '') {
@@ -128,7 +128,7 @@ if (existing === undefined) {
  */
 async function findOwnComment() {
   let adoptable;
-  for await (const comments of commentPages(pull)) {
+  for await (const comments of pages(`issues/${pull}/comments`)) {
     const found = comments.find((comment) => carries(comment, options.marker));
     if (found !== undefined) return found;
     if (options.adoptUnkeyed) adoptable ??= comments.find((comment) => carries(comment, UNKEYED));
@@ -157,21 +157,6 @@ function handOver(comment) {
   const output = process.env['GITHUB_OUTPUT'];
   if (output === undefined || output === '' || typeof comment?.html_url !== 'string') return;
   appendFileSync(output, `comment-url=${comment.html_url}\n`);
-}
-
-/** Almost always a token that cannot write here. */
-function refused(method, url, status) {
-  // The usual cause is a `pull_request` run from a fork, which gets a read-only
-  // token by design. Warned rather than failed: a verdict still reaches the pull
-  // request as the check's exit code, a review stays in the step summary, and
-  // turning an unfixable permission fact into a red build teaches contributors
-  // that this check is noise. This action does not use `pull_request_target`,
-  // which would hand a writable token to code from the fork.
-  warn(
-    `${method} ${url} was refused (${status}). The token cannot write here. ` +
-      'A `pull_request` run from a fork gets a read-only token; what the comment would have said is still in the run.',
-  );
-  process.exit(0);
 }
 
 /** What `variance comment --cleared` rendered: a clean run may only clear with its words. */
@@ -248,18 +233,7 @@ function parseArgs(argv) {
   };
 }
 
-function note(message) {
-  process.stdout.write(`variance: ${message}\n`);
-}
-
-function warn(message) {
-  process.stdout.write(`::warning::variance: ${message}\n`);
-}
-
-// Annotations go to stdout. The runner's command parser is documented against a
-// step's standard output, and an `::error::` written to stderr is at best an
-// undocumented convenience — a message that renders as an annotation on one
-// runner version and as grey log text on the next is a message nobody sees.
+/** An annotation goes to stdout, as `warn` in `forge.mjs` says. */
 function fail(message) {
   process.stdout.write(`::error::variance: ${message}\n`);
   process.exit(2);

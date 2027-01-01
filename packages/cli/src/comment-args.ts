@@ -20,6 +20,8 @@ export interface ParsedComment {
   readonly lostBaselines?: string;
   /** `--image-root`: the URL the report's image paths resolve against, where the operator published them. */
   readonly imageRoot?: string;
+  /** `--edits-file`: where the comments for the edited files are written, as JSON. */
+  readonly editsFile?: string;
   /** The one text asked for in place of the docket, read from the config and no report. */
   readonly print?: CommentPrint;
   /** `--by`: who accepted what the docket asked about, named where `--cleared` replaces it. */
@@ -36,6 +38,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
   const toAccept = flags.values.get('--to-accept') || undefined;
   const lostBaselines = flags.values.get('--lost-baselines') || undefined;
   const imageRoot = flags.values.get('--image-root') || undefined;
+  const editsFile = flags.values.get('--edits-file') || undefined;
   const by = flags.values.get('--by') || undefined;
   const reports = flags.positionals.map((path) => resolve(path));
 
@@ -51,6 +54,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
       ...(toAccept !== undefined ? ['--to-accept'] : []),
       ...(lostBaselines !== undefined ? ['--lost-baselines'] : []),
       ...(imageRoot !== undefined ? ['--image-root'] : []),
+      ...(editsFile !== undefined ? ['--edits-file'] : []),
       ...(reports.length > 0 ? ['a report'] : []),
     ];
     if (beside.length > 0) {
@@ -73,6 +77,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
     ...(toAccept !== undefined ? { toAccept } : {}),
     ...(lostBaselines !== undefined ? { lostBaselines } : {}),
     ...(imageRoot !== undefined ? { imageRoot } : {}),
+    ...(editsFile !== undefined ? { editsFile } : {}),
     reports,
   };
 }

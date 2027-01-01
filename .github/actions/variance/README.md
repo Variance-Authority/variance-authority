@@ -478,6 +478,33 @@ explains both. Neither does one whose baseline recorded no components.
 A job that merges `reports` raises no concern: the merged report does not hold
 which files the shards followed.
 
+## Commenting on the edited files
+
+With `against` set, `comment-on-edits: 'true'` also puts a comment in the pull
+request's diff, on the edited file a change leads back to. It shows the picture,
+the component, how many subjects changed, and the imports from the file to the
+component:
+
+```yaml
+      against: origin/${{ github.base_ref || github.ref_name }}
+      image-ref-prefix: refs/variance/project # the pictures
+      comment-on-edits: 'true'
+```
+
+At most three files get one, those with the most changed subjects. The comment is
+on the changed lines when the file has one changed block, and on the whole file
+when it has more, since the run knows which file an import starts at and not
+which line. It says that the edit reaches the component, not that it caused the
+change: when several edited files reach it, the one with the shortest chain of
+imports has the comment.
+
+A later run edits its own comments, and says so in one whose change is gone. Each
+comment opens a review conversation. Where the repository requires conversations
+to be resolved before merging, somebody has to resolve each one, so the input is
+off unless you set it. The comment in the conversation still holds the verdict,
+the box and the whole list. A job that merges `reports` writes none, for the
+reason above.
+
 ## Accepting with a tick
 
 `tick-to-accept: 'true'` puts a box in the comment, under `to-accept`. A reviewer

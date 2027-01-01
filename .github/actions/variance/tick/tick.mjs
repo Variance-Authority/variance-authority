@@ -39,7 +39,7 @@ function fail(message) {
   process.exit(2);
 }
 
-const { request, graphql, commentPages } = forge();
+const { request, graphql, pages } = forge();
 
 const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
@@ -138,7 +138,7 @@ async function answer() {
 async function tickedBy(number, head, marker) {
   const run = process.env.GITHUB_RUN_ID;
   const attempt = String(Number(process.env.GITHUB_RUN_ATTEMPT) - 1);
-  for await (const comments of commentPages(number)) {
+  for await (const comments of pages(`issues/${number}/comments`)) {
     for (const comment of comments) {
       if (comment.user?.type !== 'Bot' || !comment.body?.includes(marker)) continue;
       const found = RECORD.exec(comment.body);

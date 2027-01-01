@@ -1,5 +1,5 @@
 // The GitHub API as the action's scripts speak it: one request, one GraphQL query,
-// and one walk of a pull request's comments. No SDK, for the reason `post-comment.mjs` gives.
+// and one walk of a list. No SDK, for the reason `post-comment.mjs` gives.
 //
 // What a failure means is the caller's. A comment the token may not write is a
 // warning to the poster and a failed tick to `tick.mjs`, so `refused` and `fail`
@@ -10,7 +10,7 @@ const API_VERSION = '2022-11-28';
 export const PER_PAGE = 100;
 
 /**
- * Pages of comments this will read before refusing to guess.
+ * Pages of a list this will read before refusing to guess.
  *
  * A pull request with more than five thousand comments is pathological, and the
  * important part is what happens at the boundary: this stops and says so rather
@@ -18,6 +18,33 @@ export const PER_PAGE = 100;
  * a tick, which is the silent-failure shape the whole design is arranged against.
  */
 const MAX_PAGES = 50;
+
+export function note(message) {
+  process.stdout.write(`variance: ${message}\n`);
+}
+
+// Annotations go to stdout. The runner's command parser is documented against a
+// step's standard output, and one written to stderr is at best an undocumented
+// convenience: a message that renders as an annotation on one runner version and
+// as grey log text on the next is a message nobody sees.
+export function warn(message) {
+  process.stdout.write(`::warning::variance: ${message}\n`);
+}
+
+/** `refused` for a poster: almost always a token that cannot write here. */
+export function refused(method, url, status) {
+  // The usual cause is a `pull_request` run from a fork, which gets a read-only
+  // token by design. Warned rather than failed: a verdict still reaches the pull
+  // request as the check's exit code, a review stays in the step summary, and
+  // turning an unfixable permission fact into a red build teaches contributors
+  // that this check is noise. This action does not use `pull_request_target`,
+  // which would hand a writable token to code from the fork.
+  warn(
+    `${method} ${url} was refused (${status}). The token cannot write here. ` +
+      'A `pull_request` run from a fork gets a read-only token; what the comment would have said is still in the run.',
+  );
+  process.exit(0);
+}
 
 const thrown = (message) => {
   throw new Error(message);
@@ -60,19 +87,16 @@ export function forge({ refused, fail = thrown } = {}) {
   const graphql = (query, variables) =>
     send('POST', process.env['GITHUB_GRAPHQL_URL'] ?? 'https://api.github.com/graphql', { query, variables });
 
-  /** Every page of `pull`'s comments, or a failure: never an early "that was all". */
-  async function* commentPages(pull) {
+  /** Every page of the list at `path`, or a failure: never an early "that was all". */
+  async function* pages(path) {
     for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const comments = await request('GET', `issues/${pull}/comments?per_page=${PER_PAGE}&page=${page}`);
-      if (!Array.isArray(comments)) fail(`the comments endpoint returned ${typeof comments}, not a list`);
-      yield comments;
-      if (comments.length < PER_PAGE) return;
+      const entries = await request('GET', `${path}?per_page=${PER_PAGE}&page=${page}`);
+      if (!Array.isArray(entries)) fail(`${path} returned ${typeof entries}, not a list`);
+      yield entries;
+      if (entries.length < PER_PAGE) return;
     }
-    fail(
-      `this pull request has more than ${MAX_PAGES * PER_PAGE} comments and no marker was found ` +
-        'in them. Refusing to conclude that there is no such comment.',
-    );
+    fail(`${path} holds more than ${MAX_PAGES * PER_PAGE} entries. Refusing to conclude that what was looked for is not there.`);
   }
 
-  return { request, graphql, commentPages };
+  return { request, graphql, pages };
 }
