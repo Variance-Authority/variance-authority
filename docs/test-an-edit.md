@@ -61,11 +61,11 @@ starts any of them, and prints one line to stderr first:
   reaches](#when-the-record-cannot-answer), and every file runs.
 
 To check the wrap took, run your tests once without the variable, then ask about
-a source file they import: `variance covering --file src/total.ts` names the
-tests that ran it. `nothing is recorded` means that no run went through the
-wrap. In a repository that declares several
-[`suites`](cli-reference.md#configuration), `variance doctor` says which of them
-have a record.
+a source file they run: `variance covering --file src/total.ts` names the tests
+that ran it. `nothing is recorded` means that no run went through the wrap. In a
+repository that declares
+[several suites](execution-record.md#one-record-for-each-suite), add
+`--suite unit`, with the name of the one you ran.
 
 Set and empty, the variable measures each test file from the commit a run last
 finished it at, which the record keeps per test file: a later run that ran only
