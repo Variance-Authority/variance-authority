@@ -33,26 +33,20 @@ export function warn(message) {
   process.stdout.write(`::warning::variance: ${message}\n`);
 }
 
-/** `refused` for a poster: almost always a token that cannot write here. */
-export function refused(method, url, status) {
-  // A warning, because a contributor cannot fix a fork's read-only token, and the
-  // verdict still reaches the pull request as the check's exit code. This action
+/**
+ * `refused` for a script that ends there, quietly or not as its `say` is `note`
+ * or `warn`: almost always a token that may not do this here.
+ */
+export const refused = (say) => (method, url, status) => {
+  // Never a failure, because a contributor cannot fix a fork's read-only token, and
+  // the verdict still reaches the pull request as the check's exit code. This action
   // does not use `pull_request_target`, which hands a fork's code a writable token.
-  warn(
-    `${method} ${url} was refused (${status}). The token cannot write here. ` +
+  say(
+    `${method} ${url} was refused (${status}). The token may not do that here. ` +
       'A `pull_request` run from a fork gets a read-only token; what the comment would have said is still in the run.',
   );
   process.exit(0);
-}
-
-/** Whether the workflow asked for the comments on the edited files, or has them because it has what they need. */
-export const askedForEdits = process.env['VARIANCE_ON_EDITS'] === 'true';
-
-/** `refused` for those comments where nobody asked: a line in the log and no warning. */
-export function refusedUnasked(method, url, status) {
-  note(`no edited file is commented on: ${method} ${url} was refused (${status})`);
-  process.exit(0);
-}
+};
 
 /**
  * Whether a script of the action wrote `comment` under `marker`: every body it

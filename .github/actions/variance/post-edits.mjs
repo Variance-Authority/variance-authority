@@ -13,13 +13,15 @@
 // warning, and none is added where it would hold the merge.
 
 import { readFileSync } from 'node:fs';
-import { askedForEdits, carries, event, forge, note, refused, refusedUnasked, warn } from './forge.mjs';
+import { carries, event, forge, note, refused, warn } from './forge.mjs';
+
+const asked = process.env['VARIANCE_ON_EDITS'] === 'true';
 
 const { request, pages, currentHead } = forge({
   refused(method, url, status) {
     // One comment can be refused alone: deleted since it was listed, or written by another identity.
     if (method === 'PATCH') throw new Error(`GitHub refused the edit (${status})`);
-    (askedForEdits ? refused : refusedUnasked)(method, url, status);
+    refused(asked ? warn : note)(method, url, status);
   },
 });
 
@@ -42,7 +44,7 @@ async function main() {
   const kept = new Set(own.map(({ path }) => path));
   // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
   let unplaced = [...wanted].filter(([path]) => !kept.has(path));
-  if (unplaced.length > 0 && !askedForEdits && (await holdsMerge(pull.base.ref))) {
+  if (unplaced.length > 0 && !asked && (await holdsMerge(pull.base.ref))) {
     note(
       `${pull.base.ref} requires every conversation to be resolved before a merge, and each comment opens one, ` +
         "so none was added on an edited file; `comment-on-edits: 'true'` adds them",
