@@ -115,6 +115,12 @@ run, and lists the dependencies that no recording shows.
 | [An approval holds for what was approved](../tools/tla-test-plans/promises/approval-holds-for-what-was-approved.md) | You approve the image of one component, and another is marked as approved. | [RetainedApproval](../tools/tla-test-plans/evidence/RetainedApproval.tla) |
 | [A rate counts the runs that looked](../tools/tla-test-plans/promises/a-rate-counts-the-runs-that-looked.md) | A run never got to a component, and it counts as a run in which the component looked the same. | [SweepHistory](../tools/tla-test-plans/evidence/SweepHistory.tla) |
 
+### Who signs off
+
+Our part is to detect a change, report it and not let it pass unnoticed. A changed
+image waits for a sign-off, and who gives it is your decision: a person, CI or an
+agent.
+
 ## Where the product falls short today
 
 Some of these promises are broken today, the first one included: in some cases a
@@ -125,6 +131,12 @@ can skip the tests that need it. This is one case of several. The ones we know o
 are in the
 [open bugs](https://github.com/Variance-Authority/variance-authority/issues?q=is%3Aissue%20is%3Aopen%20label%3Abug),
 so read that list before you rely on a skip.
+
+Who signs off is not fully your choice yet. With its built-in sign-in,
+[Tribunal](../packages/tribunal/README.md), our review service,
+[refuses a CI token](https://github.com/Variance-Authority/variance-authority/issues/3444).
+The checkbox that accepts a change in a pull request
+[ignores a bot](https://github.com/Variance-Authority/variance-authority/issues/3446).
 
 ## What these checks do not show
 
