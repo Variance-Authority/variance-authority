@@ -153,7 +153,12 @@ are wherever the workflow put them:
   `FETCH_HEAD`. A run with nothing to show pushes nothing, so the ref may hold
   an earlier run's pictures.
 - **One HTML page** with the pictures inside, the `variance-report-<project>.html`
-  artifact, when the action's `report-page` is set.
+  artifact, when the action's `report-page` is set. It is uploaded unzipped, and
+  `gh run download` fails on it: `not a valid zip file`. List the run's artifacts
+  with
+  `gh api 'repos/{owner}/{repo}/actions/runs/<run-id>/artifacts' --jq '.artifacts[] | "\(.id) \(.created_at) \(.name)"'`,
+  then save the page, the newest one where a rerun left two, with
+  `gh api 'repos/{owner}/{repo}/actions/artifacts/<id>/zip' > report.html`.
 
 | Key | Ends in | What it is |
 | --- | --- | --- |
