@@ -2,7 +2,8 @@
 // whether the workflow asked for the comments on the edited files, and so how
 // they say what stood in the way.
 
-import { teller } from './forge.mjs';
+import { sayer } from './edits-rule.mjs';
+import { note, warn } from './forge.mjs';
 
 export const asked = process.env['VARIANCE_EDITS_ASKED'] === 'true';
-export const tell = teller(asked);
+export const tell = sayer(asked, { warn, note });

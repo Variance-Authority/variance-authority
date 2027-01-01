@@ -13,7 +13,7 @@
 
 import { readFileSync } from 'node:fs';
 import { asked, tell } from './asked.mjs';
-import { unasked } from './edits-rule.mjs';
+import { mayAdd } from './edits-rule.mjs';
 import { carries, event, forge, note, refused, warn } from './forge.mjs';
 
 class Refused extends Error {}
@@ -45,8 +45,8 @@ async function main() {
   const kept = new Set(own.map(({ path }) => path));
   // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
   let unplaced = [...wanted].filter(([path]) => !kept.has(path));
-  if (unplaced.length > 0 && !asked) {
-    const { add, say } = unasked(pull.base.ref, await conversations(pull.base.ref));
+  if (unplaced.length > 0) {
+    const { add, say } = await mayAdd(asked, pull.base.ref, conversations);
     if (say !== undefined) note(say);
     if (!add) unplaced = [];
   }

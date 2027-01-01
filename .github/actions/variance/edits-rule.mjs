@@ -11,7 +11,8 @@
  * brings the comments an earlier run left up to date.
  */
 export function fromInputs({ commentOnEdits, imageRefPrefix, against, reports }) {
-  const asked = commentOnEdits === 'true';
+  // Any case, as GitHub compares the inputs in `action.yml`.
+  const asked = commentOnEdits.toLowerCase() === 'true';
   if (!asked && commentOnEdits !== '') return { on: false, asked, lacks: [] };
 
   const pictures = imageRefPrefix !== '';
@@ -28,11 +29,14 @@ export function fromInputs({ commentOnEdits, imageRefPrefix, against, reports })
 }
 
 /**
- * Whether a comment may be added to a pull request into `branch`, for a workflow
- * that did not ask. Each opens a conversation, so none is where `required` says a
- * merge waits for those. `unsaid` is why GitHub did not say, and then they are.
+ * Whether a comment may be added to a pull request into `branch`. Each opens a
+ * conversation, so a workflow that did not ask gets none where a merge waits for
+ * those, and GitHub is asked only for such a workflow. `conversations` reads that
+ * for a branch: `required`, or why GitHub did not say, `unsaid`.
  */
-export function unasked(branch, { required, unsaid }) {
+export async function mayAdd(asked, branch, conversations) {
+  if (asked) return { add: true };
+  const { required, unsaid } = await conversations(branch);
   if (required) {
     return {
       add: false,
@@ -49,3 +53,6 @@ export function unasked(branch, { required, unsaid }) {
       "so the edited files are commented on; `comment-on-edits: 'false'` turns these comments off",
   };
 }
+
+/** How a missing thing is said: a warning to a workflow that asked for what needs it, and a line in the log to any other. */
+export const sayer = (asked, { warn, note }) => (asked ? warn : note);

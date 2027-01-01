@@ -196,6 +196,13 @@ describe('the action, commenting on the edited files', () => {
     expect(pull.review).toEqual([]);
   });
 
+  it('takes `True` as asked, as the inputs GitHub compares itself do', async () => {
+    pull.resolution = 'ruleset';
+    await commented({ inputs: { ...NEEDS, 'comment-on-edits': 'True' } });
+
+    expect(pull.review).toHaveLength(1);
+  });
+
   it('does not read the diff in a job that merges reports, which has no edits to comment on', async () => {
     await commented({ inputs: { ...NEEDS, reports: 'one.json' } });
 

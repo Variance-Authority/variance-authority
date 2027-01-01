@@ -4,8 +4,8 @@
 // the steps after it.
 
 import { appendFileSync } from 'node:fs';
-import { fromInputs } from './edits-rule.mjs';
-import { teller } from './forge.mjs';
+import { fromInputs, sayer } from './edits-rule.mjs';
+import { note, warn } from './forge.mjs';
 
 const { on, asked, lacks } = fromInputs({
   commentOnEdits: process.env['VARIANCE_COMMENT_ON_EDITS'],
@@ -14,5 +14,6 @@ const { on, asked, lacks } = fromInputs({
   reports: process.env['VARIANCE_REPORTS'],
 });
 
-lacks.forEach(teller(asked));
+const say = sayer(asked, { warn, note });
+for (const line of lacks) say(line);
 appendFileSync(process.env['GITHUB_OUTPUT'], `on=${on}\nasked=${asked}\n`);

@@ -285,8 +285,10 @@ jobs:
         run: yarn workspace @variance-authority/case-storybook build-storybook
 
       # A run with `against` follows the edited files to what they draw through
-      # the source index, which CI refuses to build on demand.
+      # the source index, which CI refuses to build on demand. Only a pull request
+      # is compared with its base.
       - name: index the source
+        if: github.event_name == 'pull_request'
         shell: bash
         run: node packages/cli/dist/bin.js index
 
@@ -655,7 +657,7 @@ jobs:
       # whose index cannot be made is photographed without `against`.
       - name: index the source
         id: indexed
-        if: matrix.project == 'tribunal' || steps.reach.outcome == 'failure'
+        if: github.event_name == 'pull_request' && (matrix.project == 'tribunal' || steps.reach.outcome == 'failure')
         continue-on-error: ${{ matrix.project == 'site' }}
         shell: bash
         run: node packages/cli/dist/bin.js index
