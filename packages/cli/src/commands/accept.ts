@@ -302,12 +302,14 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       continue;
     }
     if (pairs !== undefined) {
+      let before: Raster | undefined;
       try {
-        await pairs.keep(key, await comparedBaseline(observation, (image) => options.read(resolve(options.reportDir, image))), kept);
+        before = await comparedBaseline(observation, (image) => options.read(resolve(options.reportDir, image)));
       } catch (error) {
         refused.push({ subject: observation.subject, because: messageOf(error) });
         continue;
       }
+      await pairs.keep(key, before, kept);
     }
     accepted.push({ subject: observation.subject, verdict: observation.verdict, from: after });
   }
