@@ -7,14 +7,14 @@ const MIXED = {
   regions: [CHANGED.regions[0]!, { ...CHANGED.regions[0]!, fingerprint: 'v1:00000000000000000000000000000000' }],
 };
 
-function printed(observations: readonly (typeof CHANGED)[], held: readonly string[]): string {
+function printed(observations: readonly (typeof CHANGED)[], held: readonly string[], subjects = ['story:toggle', 'story:mixed', 'story:list']): string {
   return seen(
     reportHtml(
       reportOf({
         stabilization: ['freeze-clock', 'pin-animations'],
         observations,
         composition: {
-          subjects: ['story:toggle', 'story:mixed', 'story:list'],
+          subjects,
           components: [],
           echoes: [],
           divergences: [],
@@ -43,7 +43,7 @@ describe('the labels somebody reads when they open the page for the first time',
     ['what the list of changes is ordered by', 'each different change once, the one that accepts the most subjects first'],
     ['how the page was steadied before the picture', 'steps taken to steady the page 2'],
     ['what the three pictures in a row are', 'before · diff · after'],
-    ['what the composition compares', '3 subjects compared with each other in this run'],
+    ['where the composition looks for a component', '3 subjects searched for each component in this run'],
     ['where the same component did not move', 'did not move in 2 other subjects'],
   ])('say %s', (_, words) => {
     expect(page).toContain(words);
@@ -54,9 +54,10 @@ describe('the labels somebody reads when they open the page for the first time',
   });
 
   it('count one subject as one', () => {
-    const one = printed([CHANGED], ['story:list']);
+    const one = printed([CHANGED], ['story:list'], ['story:toggle']);
 
     expect(one).toContain('1 of 1 subject can be accepted with this change');
     expect(one).toContain('did not move in 1 other subject ');
+    expect(one).toContain('1 subject searched for each component in this run');
   });
 });

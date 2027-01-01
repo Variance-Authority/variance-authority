@@ -111,7 +111,7 @@ export function composition(report: CliRunReport): string {
   }
 
   if (parts.length === 0) return '';
-  return section('Composition', `${plural(composed.subjects.length, 'subject')} compared with each other in this run`, parts.join(''));
+  return section('Composition', `${plural(composed.subjects.length, 'subject')} searched for each component in this run`, parts.join(''));
 }
 
 

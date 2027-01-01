@@ -20,8 +20,8 @@ import { notObserved, settled } from './report-html-settled.js';
  * decision settles, so a hosted page over the same docket cannot disagree with it.
  *
  * A reviewer opens it most days, so a qualification is a marker with its long
- * form on the `title`. A count says what it counts on the page itself: a bare
- * number cannot be read at any opening.
+ * form on the `title`. A label that carries a count says what it counts on
+ * the page itself, not only in the `title`.
  *
  * It fetches nothing, so it renders in a browser as it did in CI. It opens no file
  * either: a picture's path is relative to the report unless a {@link Placement}
