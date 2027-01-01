@@ -104,14 +104,14 @@ export class PagePool {
         this.#onWebSocket(context, route.url());
         await route.close({ code: 1008, reason: 'resource-closed render' });
       });
-      // A page that has never committed a navigation is not covered by WebSocket
-      // interception, and `setContent` alone does not commit one — it replaces the
-      // document of the page the browser opened at. Without this the socket policy
-      // is silently absent and a resource-closed document dials out unrefused.
-      // `about:blank` because it is where the page already is: the URL, and so the
-      // resolution context for a document carrying no `<base>`, is left unchanged.
-      await page.goto('about:blank');
     }
+    // A page that has never committed a navigation is not covered by WebSocket
+    // interception and has run no init script, and `setContent` alone commits
+    // none. Without this a resource-closed document dials out unrefused, and an
+    // open page would start running the recipe's scripts only once `acquire`
+    // navigates it. `about:blank` is where the page already is, so the URL a
+    // document without a `<base>` resolves against is unchanged.
+    await page.goto('about:blank');
     return page;
   }
 

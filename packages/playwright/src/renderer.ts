@@ -162,8 +162,9 @@ export interface PlaywrightRendererOptions extends PageRegion {
    * direction.
    *
    * Pages, not browsers. A page costs a few MB against a browser's process, and
-   * the isolation a *render* needs is a document of its own, which collection
-   * does **not** have (ADR-0009), so the collector stays serial.
+   * the isolation a *render* needs is a document of its own, on a page
+   * `PagePool` hands over clean. Collection does **not** have that (ADR-0009),
+   * so the collector stays serial.
    *
    * Worth having because the raster tier is where a run's time is: ~65 ms to
    * paint against ~7.5 ms to collect.
@@ -300,8 +301,8 @@ export async function createPlaywrightRenderer(
           // Takes the element path or a page clip over the same rectangle,
           // whichever is cheaper and identical; `capture.ts` owns that decision
           // and the animation options both paths are given.
-          const { bytes, box, inside } = await clock.time('screenshot', async () => captureSubject(page, document.viewport, screenshot));
-          reusable = inside;
+          const { bytes, box, reusable: kept } = await clock.time('screenshot', async () => captureSubject(page, document.viewport, screenshot));
+          reusable = kept;
 
           // Catch work queued by load/font completion or the screenshot itself.
           // Every network channel remains blocked for the whole lease; this turn

@@ -1,15 +1,15 @@
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { digestBytes, type RenderDocument } from '@variance-authority/core/format';
+import { digestBytes, recipeOf, type RenderDocument } from '@variance-authority/core/format';
 import { createPlaywrightRenderer } from './renderer.js';
 
 /**
- * A picture is a function of its document, whatever was painted before it.
+ * A subject larger than the viewport does not change the next picture.
  *
- * Every layer above skips work on that premise: an equal document is settled
- * without a paint, and a cached raster stands for a new one. A page is reused
- * between documents, so the premise is the renderer's to keep.
+ * Every layer above skips work on the premise that an equal document gives an
+ * equal picture: it is settled without a paint, and a cached raster stands for a
+ * new one. A page is reused between documents, so the renderer has to keep it.
  */
 
 const BROWSER_AVAILABLE = ((): boolean => {
@@ -62,6 +62,45 @@ describe.skipIf(!BROWSER_AVAILABLE)('createPlaywrightRenderer — order', () => 
       const fresh = await renderer.render(TEXT);
       await renderer.render(larger);
       const after = await renderer.render(TEXT);
+
+      expect(digestBytes(after.bytes!)).toBe(digestBytes(fresh.bytes!));
+    } finally {
+      await renderer.close();
+    }
+  });
+
+  it('paints the bytes a fresh page gives after a larger subject whose render threw', async () => {
+    const renderer = await createPlaywrightRenderer({ waitForFonts: false });
+    // Chromium resizes the page to photograph past it, so this asks mid-capture.
+    const late = documentOf(
+      'fixture:late',
+      `<div data-va-path="0" style="height:${VIEWPORT.height + 1}px">x</div>
+       <script>addEventListener('resize', () => fetch('https://escape.example/late').catch(() => {}))</script>`,
+    );
+
+    try {
+      const text = { ...TEXT, resources: {}, assets: {} };
+      const fresh = await renderer.render(text);
+      await expect(renderer.render({ ...late, resources: {}, assets: {} })).rejects.toThrow('escape.example/late');
+      const after = await renderer.render(text);
+
+      expect(digestBytes(after.bytes!)).toBe(digestBytes(fresh.bytes!));
+    } finally {
+      await renderer.close();
+    }
+  });
+
+  it('runs the recipe on an open page before its first document, as it does after a larger one', async () => {
+    const renderer = await createPlaywrightRenderer({ waitForFonts: false, stabilization: recipeOf(['freeze-clock']) });
+    const clock = documentOf(
+      'fixture:clock',
+      '<pre data-va-path="0" style="margin:0"></pre><script>document.querySelector("pre").textContent = Date.now()</script>',
+    );
+
+    try {
+      const fresh = await renderer.render(clock);
+      await renderer.render(box('fixture:tall', 100, VIEWPORT.height + 1));
+      const after = await renderer.render(clock);
 
       expect(digestBytes(after.bytes!)).toBe(digestBytes(fresh.bytes!));
     } finally {
