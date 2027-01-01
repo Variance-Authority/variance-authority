@@ -22,6 +22,8 @@ export interface ParsedComment {
   readonly imageRoot?: string;
   /** `--edits-file`: where the comments for the edited files are written, as JSON. */
   readonly editsFile?: string;
+  /** `--diff`: the pull request's own diff, which says the lines those comments go on. */
+  readonly diff?: string;
   /** The one text asked for in place of the docket, read from the config and no report. */
   readonly print?: CommentPrint;
   /** `--by`: who accepted what the docket asked about, named where `--cleared` replaces it. */
@@ -39,6 +41,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
   const lostBaselines = flags.values.get('--lost-baselines') || undefined;
   const imageRoot = flags.values.get('--image-root') || undefined;
   const editsFile = flags.values.get('--edits-file') || undefined;
+  const diff = flags.values.get('--diff') || undefined;
   const by = flags.values.get('--by') || undefined;
   const reports = flags.positionals.map((path) => resolve(path));
 
@@ -55,6 +58,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
       ...(lostBaselines !== undefined ? ['--lost-baselines'] : []),
       ...(imageRoot !== undefined ? ['--image-root'] : []),
       ...(editsFile !== undefined ? ['--edits-file'] : []),
+      ...(diff !== undefined ? ['--diff'] : []),
       ...(reports.length > 0 ? ['a report'] : []),
     ];
     if (beside.length > 0) {
@@ -65,6 +69,8 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
     }
   } else if (by !== undefined) {
     throw new OperatorError('`--by` names who accepted in the text `--cleared` prints; add --cleared or drop --by');
+  } else if (diff !== undefined && editsFile === undefined) {
+    throw new OperatorError('`--diff` says which lines the comments of `--edits-file` go on; add --edits-file or drop --diff');
   }
 
   return {
@@ -78,6 +84,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
     ...(lostBaselines !== undefined ? { lostBaselines } : {}),
     ...(imageRoot !== undefined ? { imageRoot } : {}),
     ...(editsFile !== undefined ? { editsFile } : {}),
+    ...(diff !== undefined ? { diff } : {}),
     reports,
   };
 }

@@ -252,3 +252,13 @@ which then says which question would have seen the test.
    walk now holds both tests. The author asks it of each condition a change adds
    to a command's file, and the `alignment` agent of each new `filter` or `if`
    there that reads what a mechanism returned. #3402.
+39. **When a feature is split between two programs, does each answer sit in the
+   half that already has its reader?** A comment on an edited file goes on the
+   line that changed. The action's poster was given that choice because it was
+   the half that fetched the pull request's diff, and it cannot load the CLI,
+   so it grew a second reader of patches, and a second join of a path to the
+   top of the repository. The reason given for keeping them was that the CLI
+   could not see that diff. An input can be carried: the action now fetches the
+   diff and hands it over, the CLI chooses the line, and the poster posts what
+   it is given. The author asks it before writing a parser in a script, and the
+   `alignment` agent of each "this side cannot load it" a body cites. #3440.

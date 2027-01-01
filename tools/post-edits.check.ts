@@ -1,5 +1,5 @@
-import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -18,9 +18,6 @@ const POSTER = join(resolve(import.meta.dirname, '..'), '.github/actions/varianc
 const MARKER = '<!-- variance-authority: pr-edit v1 project=storybook-case -->';
 const GONE = `${MARKER}\nNo longer seen here.`;
 
-const ONE_BLOCK = '@@ -1,4 +1,5 @@\n :root {\n-  --gap: 4px;\n+  --gap: 8px;\n+  --pad: 2px;\n }';
-const TWO_BLOCKS = '@@ -1,5 +1,5 @@\n-a\n+b\n same\n same\n-c\n+d';
-
 const made: string[] = [];
 
 afterEach(async () => {
@@ -28,24 +25,26 @@ afterEach(async () => {
   for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-const edit = (path: string, text: string) => ({ path, body: `${MARKER}\n${text}` });
+/** The lines of its file a comment belongs on, as the CLI writes them. */
+interface On {
+  readonly side: 'old' | 'new';
+  readonly start: number;
+  readonly end: number;
+}
+
+const edit = (path: string, text: string, on?: On) => ({ path, body: `${MARKER}\n${text}`, ...(on === undefined ? {} : { on }) });
 
 interface Run {
   readonly event?: object;
-  /** The directory of the checkout the run was in, which is what its paths start at. */
-  readonly from?: string;
 }
 
 /** One run at `ran`, the commit the event named. Resolves to what it printed. */
-async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', { event, from = '' }: Run = {}): Promise<string> {
+async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ran = 'head', { event }: Run = {}): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'va-post-edits-'));
   made.push(dir);
   await writeFile(join(dir, 'edits.json'), JSON.stringify({ marker: MARKER, comments, gone: GONE, most: 3 }), 'utf8');
   await writeFile(join(dir, 'event.json'), JSON.stringify(event ?? { pull_request: { number: 7, head: { sha: ran } } }), 'utf8');
-  spawnSync('git', ['init', '--quiet', dir]);
-  await mkdir(join(dir, from), { recursive: true });
   const child = spawn('node', [POSTER, join(dir, 'edits.json')], {
-    cwd: join(dir, from),
     env: {
       PATH: process.env['PATH'],
       GITHUB_API_URL: pull.url,
@@ -64,78 +63,38 @@ async function post(pull: Pull, comments: readonly ReturnType<typeof edit>[], ra
   return out;
 }
 
-async function pullWith(...files: Pull['files']): Promise<Pull> {
+/** A pull request that changes `files`. GitHub refuses a comment on any other. */
+async function pullWith(...files: readonly string[]): Promise<Pull> {
   const pull = await github();
-  pull.files = files;
+  pull.files = files.map((filename) => ({ filename }));
   return pull;
 }
 
 const writes = ({ calls }: Pull) => calls.filter((call) => !call.startsWith('GET'));
 
 describe('post-edits places a comment', () => {
-  it('on the changed lines, when the file has one changed block', async () => {
-    const pull = await pullWith({ filename: 'src/tokens.css', patch: ONE_BLOCK });
-    await post(pull, [edit('src/tokens.css', 'reaches Button')]);
+  it.each<[string, On | undefined, Partial<ReviewComment>]>([
+    ['lines the edit wrote', { side: 'new', start: 2, end: 3 }, { side: 'RIGHT', start_line: 2, start_side: 'RIGHT', line: 3 }],
+    ['one line, without a range', { side: 'new', start: 7, end: 7 }, { side: 'RIGHT', line: 7 }],
+    ['lines that left', { side: 'old', start: 4, end: 5 }, { side: 'LEFT', start_line: 4, start_side: 'LEFT', line: 5 }],
+    ['file, when it is given no lines', undefined, { subject_type: 'file' }],
+  ])('on the %s', async (_, on, where) => {
+    const pull = await pullWith('a.css');
+    await post(pull, [edit('a.css', 'x', on)]);
 
-    expect(pull.review).toMatchObject([
-      { path: 'src/tokens.css', commit_id: 'head', side: 'RIGHT', start_line: 2, start_side: 'RIGHT', line: 3 },
-    ]);
-    expect(pull.review[0]!.body).toContain('reaches Button');
+    expect(pull.review).toEqual([{ id: 100, path: 'a.css', commit_id: 'head', body: edit('a.css', 'x').body, ...where }]);
   });
 
-  it('on the one line that changed, without a range', async () => {
-    const pull = await pullWith({ filename: 'a.css', patch: '@@ -7,2 +7,2 @@ .x {\n-  a\n+  b\n }' });
-    await post(pull, [edit('a.css', 'x')]);
-
-    expect(pull.review).toMatchObject([{ side: 'RIGHT', line: 7 }]);
-    expect(pull.review[0]).not.toHaveProperty('start_line');
-  });
-
-  it('on the lines that left, when the edit only removes', async () => {
-    const pull = await pullWith({ filename: 'a.css', patch: '@@ -3,4 +3,2 @@\n same\n-  a\n-  b\n same' });
-    await post(pull, [edit('a.css', 'x')]);
-
-    expect(pull.review).toMatchObject([{ side: 'LEFT', start_line: 4, start_side: 'LEFT', line: 5 }]);
-  });
-
-  it.each([
-    ['has more than one changed block', TWO_BLOCKS],
-    ['is too large for a diff', undefined],
-  ])('on the file, when it %s', async (_, patch) => {
-    const pull = await pullWith({ filename: 'a.css', ...(patch === undefined ? {} : { patch }) });
-    await post(pull, [edit('a.css', 'x')]);
-
-    expect(pull.review).toMatchObject([{ path: 'a.css', subject_type: 'file' }]);
-    expect(pull.review[0]).not.toHaveProperty('line');
-  });
-
-  it('nowhere, when the pull request does not change the file, and says so', async () => {
-    const pull = await pullWith({ filename: 'b.css', patch: ONE_BLOCK });
-
-    expect(await post(pull, [edit('a.css', 'x')])).toContain('a.css');
-    expect(writes(pull)).toEqual([]);
-  });
-
-  it('on the next file, when larger ones are not in the pull request', async () => {
-    const pull = await pullWith({ filename: 'd.css', patch: ONE_BLOCK });
-    await post(pull, ['a.css', 'b.css', 'c.css', 'd.css'].map((path) => edit(path, 'x')));
+  it('on the next file, when GitHub refuses it on larger ones, and says which', async () => {
+    const pull = await pullWith('d.css');
+    const said = await post(pull, ['a.css', 'b.css', 'c.css', 'd.css'].map((path) => edit(path, 'x')));
 
     expect(pull.review).toMatchObject([{ path: 'd.css' }]);
-  });
-
-  it.each([
-    ['below it', 'src/a.css', 'apps/shop/src/a.css'],
-    ['beside it', '../theme/a.css', 'apps/theme/a.css'],
-  ])('on the file GitHub names from the root, when the run was in a folder and the file is %s', async (_, path, filename) => {
-    const pull = await pullWith({ filename: 'src/a.css', patch: ONE_BLOCK }, { filename, patch: ONE_BLOCK });
-    await post(pull, [edit(path, 'x')], 'head', { from: 'apps/shop' });
-    await post(pull, [edit(path, 'y')], 'head', { from: 'apps/shop' });
-
-    expect(pull.review).toMatchObject([{ path: filename, body: edit(path, 'y').body }]);
+    expect(said).toContain('the comment on a.css was not written');
   });
 
   it('nowhere, when the pull request is closed', async () => {
-    const pull = await pullWith({ filename: 'a.css', patch: ONE_BLOCK });
+    const pull = await pullWith('a.css');
     pull.state = 'closed';
     await post(pull, [edit('a.css', 'x')]);
 
@@ -143,7 +102,7 @@ describe('post-edits places a comment', () => {
   });
 
   it('nowhere, and changes nothing, when the branch has left the commit the run read', async () => {
-    const pull = await pullWith({ filename: 'a.css', patch: ONE_BLOCK });
+    const pull = await pullWith('a.css');
     await post(pull, [edit('a.css', 'x')]);
     pull.head = 'next';
     pull.calls = [];
@@ -153,7 +112,7 @@ describe('post-edits places a comment', () => {
   });
 
   it('nowhere, when the event names no pull request commit', async () => {
-    const pull = await pullWith({ filename: 'a.css', patch: ONE_BLOCK });
+    const pull = await pullWith('a.css');
     await post(pull, [edit('a.css', 'x')], 'head', { event: { issue: { number: 7 } } });
 
     expect(pull.calls).toEqual([]);
@@ -161,7 +120,7 @@ describe('post-edits places a comment', () => {
 });
 
 describe('post-edits on a later run', () => {
-  const file = { filename: 'a.css', patch: ONE_BLOCK };
+  const file = 'a.css';
 
   it('rewrites its comment, and writes nothing when nothing changed', async () => {
     const pull = await pullWith(file);
@@ -186,7 +145,7 @@ describe('post-edits on a later run', () => {
 
   it('never holds more than three, however the files change from run to run, and says which got none', async () => {
     const files = ['a.css', 'b.css', 'c.css', 'd.css', 'e.css'];
-    const pull = await pullWith(...files.map((filename) => ({ filename, patch: ONE_BLOCK })));
+    const pull = await pullWith(...files);
     await post(pull, [edit('a.css', 'x'), edit('b.css', 'x')]);
     const said = await post(pull, [edit('c.css', 'y'), edit('d.css', 'y'), edit('a.css', 'y')]);
 
@@ -203,7 +162,7 @@ describe('post-edits on a later run', () => {
 
   it('keeps what it says of a change still there, when larger ones arrive', async () => {
     const files = ['a.css', 'b.css', 'c.css', 'd.css', 'e.css'];
-    const pull = await pullWith(...files.map((filename) => ({ filename, patch: ONE_BLOCK })));
+    const pull = await pullWith(...files);
     const said = await post(pull, files.map((path) => edit(path, 'x')));
     expect(pull.review.map(({ path }) => path)).toEqual(['a.css', 'b.css', 'c.css']);
     expect(said).toContain('at most 3 files, so none was added on d.css, e.css');
@@ -238,7 +197,7 @@ describe('post-edits on a later run', () => {
   });
 
   it('writes the others when GitHub refuses the edit of one', async () => {
-    const pull = await pullWith(file, { filename: 'b.css', patch: ONE_BLOCK });
+    const pull = await pullWith(file, 'b.css');
     await post(pull, [edit('a.css', 'x')]);
     pull.locked = [pull.review[0]!.id];
 

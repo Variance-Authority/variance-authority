@@ -1,9 +1,11 @@
+import { posix } from 'node:path';
 import { type ReachReport, trailsFromEdits } from '@variance-authority/report';
 import { DEFAULT_LIMITS, type CommentOptions } from './comment.js';
 import { explainedOf, unreachedOf } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
 import { editsMarker } from './comment-marker.js';
 import { cappedItems, code, count } from './comment-text.js';
+import { blocksOf, type ChangedBlock } from './diff-blocks.js';
 import { type CauseEntry, docketOf } from './docket.js';
 import type { CliRunReport } from './run-report.js';
 
@@ -16,9 +18,11 @@ const FILES = 3;
 
 /** One review comment: the edited file it belongs on, and what it says there. */
 export interface EditComment {
-  /** As the walk names it: from the directory the run was in, which need not be the top of the repository. */
+  /** From the top of the repository, as the pull request names it. */
   readonly path: string;
   readonly body: string;
+  /** The lines the comment goes on, as that side of the pull request's diff numbers them. Without it, the comment is on the file. */
+  readonly on?: { readonly side: 'old' | 'new'; readonly start: number; readonly end: number };
 }
 
 /** What a poster needs to bring a pull request's review comments up to this run. */
@@ -49,7 +53,14 @@ interface Reached extends Pick<CauseEntry, 'label' | 'subjects'> {
  * A file with no picture to show is left out: beside the edit is where the
  * picture is worth a conversation, and the docket says the rest.
  */
-export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report' | 'imageRoot'>): EditComments {
+export function editCommentsOf(
+  options: Pick<CommentOptions, 'project' | 'report' | 'imageRoot'> & {
+    /** The pull request's own diff. */
+    readonly diff?: string;
+    /** The run's directory, from the top of the repository: the walk names files from there. */
+    readonly from?: string;
+  },
+): EditComments {
   const { project, report, imageRoot } = options;
   const marker = editsMarker(project);
   const { reach } = report;
@@ -57,6 +68,7 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
     return { marker, comments: [], gone: `${marker}\nA later run did not check which edited files reach what changed.`, most: FILES };
   }
 
+  const blocks = blocksOf(options.diff ?? '');
   const pictures = picturesOf(report, imageRoot);
   const files = [...byFile(report, reach)]
     .flatMap(([path, causes]) => {
@@ -66,7 +78,8 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
     })
     .sort((a, b) => b.subjects.size - a.subjects.size);
 
-  const comments = files.map(({ path, causes, picture }): EditComment => {
+  const comments = files.map(({ path: walked, causes, picture }): EditComment => {
+    const path = posix.join(options.from ?? '', walked);
     const body = [
       `${marker}\nThis edit reaches ${causes.length === 1 ? 'a component' : 'components'} that changed in ${code(project)}.`,
       picture,
@@ -77,7 +90,7 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
           `- ${code(label)} changed in ${count(within.length, 'subject')}: ${trail.map(code).join(' → ')}`,
       ).join('\n'),
     ].join('\n\n');
-    return { path, body };
+    return { path, body, ...placeOf(blocks.get(path)) };
   });
 
   return {
@@ -88,6 +101,17 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
       "or was not compared. The pull request's conversation holds the whole list.",
     most: FILES,
   };
+}
+
+/**
+ * On the changed block when the file has one, and on the file when it has more,
+ * since the walk knows the file and not the line.
+ */
+function placeOf(blocks: readonly ChangedBlock[] = []): Pick<EditComment, 'on'> {
+  const [block, another] = blocks;
+  if (block === undefined || another !== undefined) return {};
+  if (block.written !== undefined) return { on: { side: 'new', ...block.written } };
+  return block.removed === undefined ? {} : { on: { side: 'old', ...block.removed } };
 }
 
 /** The docket's causes a chain leads to, under the edited file it starts at, most subjects first, then in the docket's order. */

@@ -18,6 +18,7 @@ export interface ReviewComment extends Comment {
   line?: number;
   start_line?: number;
   side?: string;
+  start_side?: string;
   subject_type?: string;
   in_reply_to_id?: number;
 }
@@ -35,6 +36,8 @@ export interface Pull {
   url: string;
   /** Answers every write 403, as GitHub answers a fork's read-only token. */
   readOnly?: boolean;
+  /** Answers the list of files 500, as GitHub does for a diff it cannot make in time. */
+  withheld?: boolean;
   /** Comments listed and then refused an edit: deleted in between, or another identity's. */
   locked?: number[];
 }
@@ -70,6 +73,7 @@ export async function github(comments: Comment[] = []): Promise<Pull> {
         '/repos/o/r/pulls/7/comments': pull.review,
         '/repos/o/r/pulls/7/files': pull.files,
       };
+      if (pull.withheld === true && url.pathname.endsWith('/files')) return reply(500, { message: 'Server Error' });
       const listed = lists[url.pathname];
       if (request.method === 'GET' && listed !== undefined) {
         const page = Number(url.searchParams.get('page') ?? '1');
@@ -85,6 +89,7 @@ export async function github(comments: Comment[] = []): Promise<Pull> {
       }
       if (request.method === 'POST' && url.pathname === '/repos/o/r/pulls/7/comments') {
         const created = { id: next++, ...(JSON.parse(text) as Omit<ReviewComment, 'id'>) };
+        if (!pull.files.some(({ filename }) => filename === created.path)) return reply(422, { message: 'Validation Failed' });
         pull.review.push(created);
         return reply(201, created);
       }

@@ -144,6 +144,38 @@ describe('the comments for the edited files', () => {
     expect(edits.gone).toContain('or was not compared');
   });
 
+  describe('given the diff of the pull request', () => {
+    const at = (path: string, ...lines: readonly string[]) => [`--- a/${path}`, `+++ b/${path}`, ...lines].join('\n');
+    const placed = (diff?: string) =>
+      editCommentsOf({ project: 'p', report: reportOf([button], walked([TOKENS])), imageRoot: 'https://host.test/raw', ...(diff === undefined ? {} : { diff }) }).comments[0]!;
+
+    it.each([
+      ['the lines it wrote', ['@@ -10,2 +10,3 @@', '-a', '+b', '+c', ' same'], { side: 'new', start: 10, end: 11 }],
+      ['the lines it removed, when it wrote none', ['@@ -3,3 +3 @@', ' same', '-a', '-b'], { side: 'old', start: 4, end: 5 }],
+    ])('puts the comment on %s, when the file has one changed block', (_, lines, on) => {
+      expect(placed(at('src/tokens.css', ...lines)).on).toEqual(on);
+    });
+
+    it.each([
+      ['below', 'src/a.css', 'apps/shop/src/a.css'],
+      ['beside', '../theme/a.css', 'apps/theme/a.css'],
+    ])('finds a file %s the run\'s directory under the name it has from the top of the repository', (_, walk, path) => {
+      const report = reportOf([button], walked([[walk, 'Button']]));
+      const diff = at(path, '@@ -1 +1 @@', '-a', '+b');
+      const { comments } = editCommentsOf({ project: 'p', report, imageRoot: 'https://host.test/raw', diff, from: 'apps/shop/' });
+
+      expect(comments).toMatchObject([{ path, on: { side: 'new', start: 1, end: 1 } }]);
+    });
+
+    it.each([
+      ['it has two changed blocks', at('src/tokens.css', '@@ -1,3 +1,2 @@', '-a', '+b', ' same', '-c')],
+      ['the diff shows no lines of it', at('src/Card.tsx', '@@ -1 +1 @@', '-a', '+b')],
+      ['there is no diff', undefined],
+    ])('names no line of the file when %s', (_, diff) => {
+      expect(placed(diff)).not.toHaveProperty('on');
+    });
+  });
+
   it('marks every body for its project, apart from the docket', () => {
     const { comments, gone, marker } = editsOf([button], walked([TOKENS]));
 

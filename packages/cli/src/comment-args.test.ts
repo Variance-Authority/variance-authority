@@ -38,6 +38,12 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     expect(parseArgs(['comment', '--edits-file', ''])).not.toHaveProperty('editsFile');
   });
 
+  it('takes --diff beside --edits-file, drops an empty one, and refuses it alone', () => {
+    expect(parseArgs(['comment', '--edits-file', 'edits.json', '--diff', 'pull.diff'])).toMatchObject({ diff: 'pull.diff' });
+    expect(parseArgs(['comment', '--diff', ''])).not.toHaveProperty('diff');
+    expect(refusal(['comment', '--diff', 'pull.diff'])).toContain('add --edits-file or drop --diff');
+  });
+
   it('takes --lost-baselines on comment, and drops an empty one', () => {
     expect(parseArgs(['comment', '--lost-baselines', 'the cache returned none'])).toMatchObject({ lostBaselines: 'the cache returned none' });
     expect(parseArgs(['comment', '--lost-baselines', ''])).not.toHaveProperty('lostBaselines');
@@ -47,7 +53,7 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     ['--marker', 'takes no other flag'],
     ['--cleared', 'takes --by alone'],
   ])('refuses every other flag and a report beside %s, which reads the config alone', (print, why) => {
-    for (const beside of ['a.json', '--did-not-run', '--body-file=out.md', '--run-url=u', '--to-accept=x', '--lost-baselines=x', '--image-root=y', '--edits-file=e.json']) {
+    for (const beside of ['a.json', '--did-not-run', '--body-file=out.md', '--run-url=u', '--to-accept=x', '--lost-baselines=x', '--image-root=y', '--edits-file=e.json', '--diff=p.diff']) {
       expect(refusal(['comment', print, ...beside.split('=')])).toContain(why);
     }
   });
@@ -65,7 +71,7 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
       print: 'did-not-run',
       runUrl: 'https://ci/1',
     });
-    for (const beside of ['a.json', '--cleared', '--marker', '--body-file=out.md', '--to-accept=x', '--lost-baselines=x', '--image-root=y', '--edits-file=e.json']) {
+    for (const beside of ['a.json', '--cleared', '--marker', '--body-file=out.md', '--to-accept=x', '--lost-baselines=x', '--image-root=y', '--edits-file=e.json', '--diff=p.diff']) {
       expect(refusal(['comment', '--did-not-run', ...beside.split('=')])).toMatch(/--run-url alone|--by alone|takes no other flag/);
     }
   });

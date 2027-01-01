@@ -27,6 +27,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
 import { placedRecord } from './covering-placed.js';
 import { TEXT_GONE } from './covering-stale.js';
+import { blocksOf } from './diff-blocks.js';
 import { unrunOf } from './covering-frame.js';
 import { readExecutionFor } from './execution-input.js';
 import { rowsCut } from './record-rows-text.js';
@@ -64,36 +65,9 @@ export interface Removed {
   readonly holders: ReadonlyMap<string, readonly string[]>;
 }
 
-/**
- * The lines `diff` wrote in each file it holds hunks of, as the new side
- * numbers them. A hunk's body says which they are and not its header: git's
- * config can join two hunks over the lines between them.
- */
+/** The lines `diff` wrote in each file it holds hunks of, as the new side numbers them. */
 export function writtenLines(diff: string): ReadonlyMap<string, readonly LineRange[]> {
-  return new Map([...hunksOf(diff)].map(([file, hunks]) => {
-    // How far the hunks above moved the new side from the old one.
-    let moved = 0;
-    return [file, hunks.flatMap(({ at, count, lines }) => {
-      const written: { start: number; end: number }[] = [];
-      // A hunk that holds no old line stands after the line it names.
-      let line = at + moved + (count === 0 ? 1 : 0);
-      for (const text of lines) {
-        if (text.startsWith('\\')) continue;
-        if (text.startsWith('-')) {
-          moved -= 1;
-          continue;
-        }
-        if (text.startsWith('+')) {
-          const last = written.at(-1);
-          if (last?.end === line - 1) last.end = line;
-          else written.push({ start: line, end: line });
-          moved += 1;
-        }
-        line += 1;
-      }
-      return written;
-    })];
-  }));
+  return new Map([...blocksOf(diff)].map(([file, blocks]) => [file, blocks.flatMap(({ written }) => written ?? [])]));
 }
 
 /**

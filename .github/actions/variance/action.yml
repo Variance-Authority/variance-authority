@@ -800,6 +800,24 @@ runs:
 
         echo "root=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/$commit" >> "$GITHUB_OUTPUT"
 
+    # The lines the comments on the edited files go on. The step removes what
+    # another use of this action in the job may have left, and never fails.
+    - id: diff
+      name: read the pull request's diff
+      if: ${{ inputs.comment == 'true' && inputs.comment-on-edits == 'true' && steps.run.outputs.happened == 'true' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        # The container's path to this action, as in the post below.
+        here="${{ github.action_path }}"
+        host_root=$(dirname "$(dirname "${{ github.workspace }}")")
+        here="$(dirname "$(dirname "$GITHUB_WORKSPACE")")${here#"$host_root"}"
+        file="$RUNNER_TEMP/variance-pull.diff"
+        rm -f "$file"
+        node "$here/pull-diff.mjs" "$file"
+        if [ -f "$file" ]; then echo "file=$file" >> "$GITHUB_OUTPUT"; fi
+
     # A run that did not happen gets a comment too: a 2, a crash, or an earlier
     # step of this action that failed, which is why the condition names a status
     # function. A step that failed after a run that happened still costs the
@@ -822,6 +840,7 @@ runs:
         VARIANCE_HAPPENED: ${{ steps.run.outputs.happened }}
         VARIANCE_JOB: ${{ job.check_run_id }}
         VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
+        VARIANCE_PULL_DIFF: ${{ steps.diff.outputs.file }}
         VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
       run: |
         set -euo pipefail
@@ -897,7 +916,7 @@ runs:
           # so the comments an earlier run left on them stay.
           if [ "$VARIANCE_ON_EDITS" != true ] || [ -n "${VARIANCE_LOST:-}" ]; then
             docket --to-accept "$to_accept"
-          elif ! docket --to-accept "$to_accept" --edits-file "$edits"; then
+          elif ! docket --to-accept "$to_accept" --edits-file "$edits" --diff "$VARIANCE_PULL_DIFF"; then
             docket --to-accept "$to_accept"
             echo "::warning::the comments on the edited files could not be written; this CLI may be older than the action"
           fi
@@ -916,7 +935,6 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         VARIANCE_MARKER: ${{ steps.render.outputs.marker }}
         VARIANCE_ADOPT_UNKEYED: ${{ inputs.adopt-unkeyed-comment }}
-        VARIANCE_DIRECTORY: ${{ inputs.working-directory }}
       run: |
         # In a container job `github.action_path` is the runner's host path; the
         # container mounts the same tree elsewhere. `GITHUB_WORKSPACE` is the
@@ -930,9 +948,7 @@ runs:
           --cleared-file "$RUNNER_TEMP/variance-cleared.md" \
           --marker "$VARIANCE_MARKER" \
           --adopt-unkeyed "$VARIANCE_ADOPT_UNKEYED"
-        # From the run's directory, which the paths of the edited files start at.
         if [ -f "$RUNNER_TEMP/variance-edits.json" ]; then
-          cd "$VARIANCE_DIRECTORY"
           node "$here/post-edits.mjs" "$RUNNER_TEMP/variance-edits.json"
         fi
 

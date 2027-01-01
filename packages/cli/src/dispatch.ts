@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadConfig } from './config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, onGitHub, reported, sideJob, type ExitCode } from './exit.js';
@@ -309,7 +309,12 @@ export async function dispatch(
       if (parsed.bodyFile !== undefined) await writeFile(parsed.bodyFile, text, 'utf8');
       else streams.out(text);
       if (parsed.editsFile !== undefined) {
-        const edits = (await import('./commands/comment-edits.js')).editCommentsOf(pictured);
+        const edits = (await import('./commands/comment-edits.js')).editCommentsOf({
+          ...pictured,
+          // Only a walk names files, and only it needs a checkout.
+          ...(report.reach !== undefined ? { from: (await import('./commands/since.js')).gitIn(process.cwd())('rev-parse', '--show-prefix').trim() } : {}),
+          ...(parsed.diff !== undefined ? { diff: await readFile(parsed.diff, 'utf8') } : {}),
+        });
         await writeFile(parsed.editsFile, `${JSON.stringify(edits, null, 2)}\n`, 'utf8');
       }
 

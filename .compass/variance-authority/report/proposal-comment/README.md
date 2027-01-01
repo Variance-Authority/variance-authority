@@ -25,8 +25,9 @@ cause, then coverage — or the empty string. For a run that did not happen, a b
 that says so and links the job. Where the operator asks, it carries a
 box, and a tick in it reaches [`promotion`](../../retention/promotion/README.md)
 through the [forge](../../../externals/code-forge.md). The comments for the
-edited files go out as data, each with its file, under one marker, because only the
-poster knows the lines the host will take a comment on.
+edited files go out as data, each with its file and its lines in the pull
+request's diff, under one marker, because only the poster knows which of them the
+pull request already has.
 
 ## Depends on
 
@@ -97,7 +98,9 @@ itself.
 - `packages/cli/src/commands/comment-concern.ts` — the changed subjects `reach`
   leads to from no changed file
 - `packages/cli/src/commands/comment-edits.ts` — the comments for the edited
-  files, posted by `.github/actions/variance/post-edits.mjs`
+  files and the lines they go on, posted by `.github/actions/variance/post-edits.mjs`
+- `packages/cli/src/commands/diff-blocks.ts` — the changed blocks of a diff,
+  which `review` reads too
 - `packages/cli/src/commands/comment-unstable.ts` — the subjects that disagreed
   with themselves, from `unstableOf`
 - `packages/cli/src/commands/comment-blocks.ts` — the blocks and the clamps

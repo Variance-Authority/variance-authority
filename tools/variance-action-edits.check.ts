@@ -17,13 +17,16 @@ import { runSteps } from './variance-action-steps.ts';
 
 const CONFIG = 'variance.config.json';
 
+/** The edit as the pull request shows it. The checkout is a merge, where other commits can have moved the line. */
+const PATCH = '@@ -10,1 +10,1 @@\n-a\n+b';
+
 let at = '';
 let pull: Pull;
 
 beforeEach(async () => {
   at = await mkdtemp(join(tmpdir(), 'variance-action-edits-'));
   pull = await github();
-  pull.files = [{ filename: 'src/tokens.css', patch: '@@ -1,1 +1,1 @@\n-a\n+b' }];
+  pull.files = [{ filename: 'src/tokens.css', patch: PATCH }];
 });
 
 afterEach(async () => {
@@ -89,7 +92,7 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
   const { command, env } = await pullRequestJob(at, pull, { run: 1, refuses: older ? '--edits-file' : undefined });
   await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head } } }));
   return runSteps({
-    ids: ['render', 'post'],
+    ids: ['diff', 'render', 'post'],
     job: { checkRun: '4242', inputs: { command, config: CONFIG, 'github-token': 'token', 'working-directory': directory, ...inputs } },
     outputs: {
       run: { happened },
@@ -106,16 +109,25 @@ describe('the action, asked to comment on the edited files', () => {
     const { status } = await commented();
 
     expect(status).toBe(0);
-    expect(pull.review).toMatchObject([{ path: 'src/tokens.css', line: 1, side: 'RIGHT' }]);
+    expect(pull.review).toMatchObject([{ path: 'src/tokens.css', line: 10, side: 'RIGHT' }]);
     expect(pull.review[0]!.body).toContain('`src/tokens.css` → `src/Button.tsx` → `Button`');
     expect(pull.review[0]!.body).toContain('https://github.test/raw/abc/');
   });
 
   it('finds the edited file of a project in a folder of the repository', async () => {
-    pull.files = [{ filename: 'apps/shop/src/tokens.css', patch: '@@ -1,1 +1,1 @@\n-a\n+b' }];
+    pull.files = [{ filename: 'apps/shop/src/tokens.css', patch: PATCH }];
     await commented({ directory: 'apps/shop' });
 
-    expect(pull.review).toMatchObject([{ path: 'apps/shop/src/tokens.css', line: 1 }]);
+    expect(pull.review).toMatchObject([{ path: 'apps/shop/src/tokens.css', line: 10 }]);
+  });
+
+  it('comments on the file when the diff cannot be read', async () => {
+    pull.withheld = true;
+    const { status, printed } = await commented();
+
+    expect(status).toBe(0);
+    expect(printed).toMatch(/::warning::.*diff/);
+    expect(pull.review).toMatchObject([{ path: 'src/tokens.css', subject_type: 'file' }]);
   });
 
   it.each<[string, Job]>([
