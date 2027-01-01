@@ -2,7 +2,7 @@
 // and a walk of a list page by page. No SDK, for the reason `post-comment.mjs` gives.
 //
 // What a failure means is the caller's. A comment the token may not write is a
-// line in the log to the poster and a failed tick to `tick.mjs`, so `refused` and `fail`
+// warning to the poster and a failed tick to `tick.mjs`, so `refused` and `fail`
 // are parameters: without them, a failure throws.
 
 import { readFileSync } from 'node:fs';
@@ -33,20 +33,20 @@ export function warn(message) {
   process.stdout.write(`::warning::variance: ${message}\n`);
 }
 
-/**
- * `refused` for a script that ends there, quietly or not as its `say` is `note`
- * or `warn`: almost always a token that may not do this here.
- */
-export const refused = (say) => (method, url, status) => {
-  // Never a failure, because a contributor cannot fix a fork's read-only token, and
-  // the verdict still reaches the pull request as the check's exit code. This action
+/** `refused` for a poster: almost always a token that cannot write here. */
+export function refused(method, url, status) {
+  // A warning, because a contributor cannot fix a fork's read-only token, and the
+  // verdict still reaches the pull request as the check's exit code. This action
   // does not use `pull_request_target`, which hands a fork's code a writable token.
-  say(
-    `${method} ${url} was refused (${status}). The token may not do that here. ` +
+  warn(
+    `${method} ${url} was refused (${status}). The token cannot write here. ` +
       'A `pull_request` run from a fork gets a read-only token; what the comment would have said is still in the run.',
   );
   process.exit(0);
-};
+}
+
+/** Say a line whose level was decided elsewhere. */
+export const say = ({ level, text }) => ({ note, warn })[level](text);
 
 /**
  * Whether a script of the action wrote `comment` under `marker`: every body it
@@ -59,8 +59,15 @@ export function carries(comment, marker) {
 /** The event the workflow run answers, as GitHub wrote it. */
 export const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
-const thrown = (message) => {
-  throw new Error(message);
+/** The repository the run is for, as a GraphQL query names it. */
+export const repositoryNamed = () => {
+  const [owner, name] = process.env['GITHUB_REPOSITORY'].split('/');
+  return { owner, name };
+};
+
+/** `answer` is the request's `method` and the `status` it got, for a caller that tells failures apart. */
+const thrown = (message, answer) => {
+  throw Object.assign(new Error(message), answer);
 };
 
 export function forge({ refused, fail = thrown } = {}) {
@@ -88,7 +95,7 @@ export function forge({ refused, fail = thrown } = {}) {
     if (refused && (response.status === 403 || response.status === 404)) {
       return refused(method, url, response.status);
     }
-    if (!response.ok) fail(`${method} ${url} failed: ${response.status} ${await response.text()}`);
+    if (!response.ok) fail(`${method} ${url} failed: ${response.status} ${await response.text()}`, { method, status: response.status });
 
     const text = await response.text();
     return text === '' ? undefined : JSON.parse(text);

@@ -1,6 +1,7 @@
-// Whether the edited files get comments, and what is said where they do not. The
-// one place that decides it: the action's steps and scripts hand over what they
-// read, and do what is answered.
+// Whether the edited files get comments, and what is said where they do not, each
+// line with its level: `warn`, or `note` for the log alone. The one place that
+// decides it: the action's steps and scripts hand over what they read, and do
+// what is answered.
 
 /**
  * From the action's inputs, as the workflow wrote them. `on` runs the steps that
@@ -18,12 +19,15 @@ export function fromInputs({ commentOnEdits, imageRefPrefix, against, reports })
   const pictures = imageRefPrefix !== '';
   // A merge of reports follows no edits, whatever `against` says.
   const follows = against !== '' && reports === '';
+  const level = levelOf(asked);
   return {
     on: pictures && (follows || asked),
     asked,
     lacks: [
-      ...(pictures ? [] : ['comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project']),
-      ...(follows ? [] : ['comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main, on the job that renders']),
+      ...(pictures ? [] : [{ level, text: 'comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project' }]),
+      ...(follows
+        ? []
+        : [{ level, text: 'comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main, on the job that renders' }]),
     ],
   };
 }
@@ -49,20 +53,38 @@ export function mayAdd(asked, branch, { data, errors = [] }) {
   if (required) {
     return {
       add: false,
-      say:
+      say: note(
         `${branch} requires every conversation to be resolved before a merge, and each comment opens one, ` +
         "so none was added on an edited file; `comment-on-edits: 'true'` adds them",
+      ),
     };
   }
   if (ref && errors.length === 0) return { add: true };
   const unsaid = errors.map(({ message }) => message).join('; ') || 'it knows no such branch';
   return {
     add: true,
-    say:
+    say: note(
       `GitHub did not say whether ${branch} requires conversations to be resolved before a merge (${unsaid}), ` +
       "so the edited files are commented on; `comment-on-edits: 'false'` turns these comments off",
+    ),
   };
 }
 
-/** How a missing thing is said: a warning to a workflow that asked for what needs it, and a line in the log to any other. */
-export const sayer = (asked, { warn, note }) => (asked ? warn : note);
+/**
+ * What a step that failed says. `error` is the failure as it came: GitHub's answer
+ * to a request, with its `method` and `status`, or the CLI's, with
+ * the `help` it prints. One the workflow's own setup causes is a warning only where it asked for the comments.
+ */
+export function failed(asked, what, error) {
+  // 403 is a token without the right, and so is a 404, except on an edit: that comment is gone.
+  const token = error.status === 403 || (error.status === 404 && error.method !== 'PATCH');
+  // By its help: a CLI exits with the same code for a flag it does not know and for a defect of its own.
+  const older = error.help !== undefined && !error.help.includes('--edits-file');
+  const why = older ? 'this CLI may be older than the action' : error.message;
+  return { level: token || older ? levelOf(asked) : 'warn', text: `${what}: ${why}` };
+}
+
+/** How a thing the workflow lacks is said: a warning to one that asked for what needs it, and a line in the log to any other. */
+const levelOf = (asked) => (asked ? 'warn' : 'note');
+
+const note = (text) => ({ level: 'note', text });

@@ -42,7 +42,7 @@
 //     --adopt-unkeyed <true|false> [--cleared-file <path>] [--pr <number>]
 
 import { appendFileSync, readFileSync } from 'node:fs';
-import { carries, event, forge, note, refused, warn } from './forge.mjs';
+import { carries, event, forge, note, refused } from './forge.mjs';
 
 /** The marker every docket carried before markers named the config's `project`. */
 const UNKEYED = '<!-- variance-authority: pr-docket v1 -->';
@@ -85,7 +85,7 @@ if (pull === undefined) {
   process.exit(0);
 }
 
-const { request, pages } = forge({ refused: refused(warn), fail });
+const { request, pages } = forge({ refused, fail });
 const existing = await findOwnComment();
 
 if (body.trim() === '') {

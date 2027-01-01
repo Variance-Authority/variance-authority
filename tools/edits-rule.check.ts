@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromInputs, mayAdd } from '../.github/actions/variance/edits-rule.mjs';
+import { failed, fromInputs, mayAdd } from '../.github/actions/variance/edits-rule.mjs';
 
 /**
  * The rule of `comment-on-edits` over every combination it can meet. The steps
@@ -31,7 +31,8 @@ describe('whether the edited files are commented on', () => {
 
     expect(answer.on).toBe(on);
     expect(answer.asked).toBe(commentOnEdits === 'true');
-    expect(answer.lacks.map((line: string) => /; set ([a-z-]+)/.exec(line)?.[1])).toEqual(missing);
+    expect(answer.lacks.map(({ text }: { text: string }) => /; set ([a-z-]+)/.exec(text)?.[1])).toEqual(missing);
+    for (const { level } of answer.lacks) expect(level).toBe(commentOnEdits === 'true' ? 'warn' : 'note');
   });
 });
 
@@ -60,7 +61,27 @@ describe('whether a comment may be added, by what GitHub answers of the branch',
 
     expect(unasked.add).toBe(add);
     if (said === undefined) expect(unasked.say).toBeUndefined();
-    else expect(unasked.say).toMatch(said);
+    else expect(unasked.say).toEqual({ level: 'note', text: expect.stringMatching(said) });
     expect(mayAdd(true, 'main', answer)).toEqual({ add: true });
+  });
+});
+
+describe('how a failure is said to a workflow that did not ask', () => {
+  it.each([
+    ['a list the token may not read', { method: 'GET', status: 403 }, 'note'],
+    ['a list GitHub hides from the token', { method: 'GET', status: 404 }, 'note'],
+    ['a comment the token may not add', { method: 'POST', status: 403 }, 'note'],
+    ['a comment the token may not edit', { method: 'PATCH', status: 403 }, 'note'],
+    ['a comment deleted since it was listed', { method: 'PATCH', status: 404 }, 'warn'],
+    ['a place GitHub takes no comment on', { method: 'POST', status: 422 }, 'warn'],
+    ['GitHub down', { method: 'GET', status: 502 }, 'warn'],
+    ['a list cut short', {}, 'warn'],
+    ['a CLI older than the action', { help: 'variance comment [--body-file <path>]' }, 'note'],
+    ['a CLI that has the flag and failed', { help: 'variance comment [--edits-file <path> --diff <path>]' }, 'warn'],
+  ])('%s', (_, facts, level) => {
+    const error = { ...facts, message: 'the reason' };
+
+    expect(failed(false, 'nothing was written', error).level).toBe(level);
+    expect(failed(true, 'nothing was written', error).level).toBe('warn');
   });
 });

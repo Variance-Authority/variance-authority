@@ -943,14 +943,17 @@ runs:
         # on a CLI that can write these. There is a diff only where they are on.
         if [ -n "${VARIANCE_PULL_DIFF:-}" ] && [ -z "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
           # shellcheck disable=SC2086
-          if ! $VARIANCE_COMMAND comment \
+          wrote=0
+          $VARIANCE_COMMAND comment \
             --config "$VARIANCE_CONFIG" \
             --image-root "$VARIANCE_IMAGE_ROOT" \
             --edits-file "$edits" \
             --diff "$VARIANCE_PULL_DIFF" \
-            ${reports[@]+"${reports[@]}"} > /dev/null; then
+            ${reports[@]+"${reports[@]}"} > /dev/null || wrote=$?
+          if [ "$wrote" != 0 ]; then
             rm -f "$edits"
-            node "$VARIANCE_ACTION/tell-edits.mjs" "the comments on the edited files could not be written; this CLI may be older than the action"
+            # shellcheck disable=SC2086
+            { $VARIANCE_COMMAND comment --help || true; } | node "$VARIANCE_ACTION/tell-edits.mjs" "$wrote"
           fi
         fi
         # Last, because the poster runs on it: a marker says a body was rendered.

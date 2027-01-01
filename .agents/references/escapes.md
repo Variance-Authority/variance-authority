@@ -284,10 +284,11 @@ which then says which question would have seen the test.
    from off to on where the job has what it needs, quiet unless the workflow
    asked. The brief listed every case, and the design named no owner for them,
    so each was written where its value was at hand: a flag in the shared GitHub
-   module, a condition in the workflow file, a shell step, the poster. Five red
-   verdicts each moved one piece to the next place; in the last, the rule had
-   its file, and the poster still boiled GitHub's answer down to a yes or no for
-   it. One function without I/O now answers from the inputs as written, another
-   from GitHub's answer as it came, and the steps do what they are told. The author names that function in the design, and
-   the `alignment` agent asks it of each new `if` or `[ ]` in an action that
-   reads more than one input. #3461.
+   module, a condition in the workflow file, a shell step, the poster. Each red
+   verdict moved one piece to the next place. In the last rounds the rule had its
+   file, and the scripts still boiled GitHub's answer down to a yes or no for it,
+   and still chose which failures a workflow that did not ask hears of. One file
+   without I/O now takes the inputs, GitHub's answer and each failure as they
+   came, and answers with what to do and the line to say. The author names that
+   file in the design, and the `alignment` agent asks it of each new `if`,
+   `catch` or `[ ]` in an action that reads more than one input. #3461.

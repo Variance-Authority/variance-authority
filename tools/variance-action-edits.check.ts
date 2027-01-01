@@ -50,13 +50,15 @@ interface Job {
   readonly unpublished?: string;
   /** The CLI is older than the action, so it has no such flag. */
   readonly older?: boolean;
+  /** The CLI has the flag, and fails on this run. */
+  readonly broken?: boolean;
   /** The folder the project is in, from the top of the checkout. */
   readonly directory?: string;
   /** How many files the pull request changes, which can be more than GitHub lists. */
   readonly files?: number;
 }
 
-async function commented({ inputs = NEEDS, happened = 'true', lost = '', root = 'https://github.test/raw/abc', unpublished = '', older = false, directory = '.', files = 1 }: Job = {}) {
+async function commented({ inputs = NEEDS, happened = 'true', lost = '', root = 'https://github.test/raw/abc', unpublished = '', older = false, broken = false, directory = '.', files = 1 }: Job = {}) {
   await mkdir(join(at, directory), { recursive: true });
   await writeFile(
     join(at, directory, CONFIG),
@@ -101,7 +103,7 @@ async function commented({ inputs = NEEDS, happened = 'true', lost = '', root = 
     }),
   );
   spawnSync('git', ['init', '--quiet', at]);
-  const { command, env } = await pullRequestJob(at, pull, { run: 1, refuses: older ? '--edits-file' : undefined });
+  const { command, env } = await pullRequestJob(at, pull, { run: 1, refuses: older ? '--edits-file' : undefined, breaks: broken ? '--edits-file' : undefined });
   await writeFile(join(at, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: pull.head }, base: { ref: BASE }, changed_files: files } }));
   return runSteps({
     ids: ['here', 'edits', 'diff', 'render', 'post'],
@@ -182,8 +184,8 @@ describe('the action, commenting on the edited files', () => {
     ['a run of its own, since it merges reports', { inputs: { reports: 'one.json' } }, /against/],
     ['a place for its images', { inputs: { 'image-ref-prefix': '' }, root: '' }, /image-ref-prefix/],
     ['a CLI that can write them', { older: true }, /older than the action/],
-    ['a token that may read the diff', {}, /pulls\/7\/files.* was refused/, () => { pull.unreadable = true; }],
-    ['a token that may write a review comment', {}, /refused/, () => { pull.readOnly = true; }],
+    ['a token that may read the diff', {}, /pulls\/7\/files.* failed: 403/, () => { pull.unreadable = true; }],
+    ['a token that may write a review comment', {}, /failed: 403/, () => { pull.readOnly = true; }],
   ];
 
   it.each(lacking)('says nothing about %s to a workflow that did not ask', async (_, job, __, arrange) => {
@@ -193,6 +195,14 @@ describe('the action, commenting on the edited files', () => {
 
     expect(unset.status).toBe(0);
     expect(warnings(unset.printed)).toEqual(warnings(off.printed));
+    expect(pull.review).toEqual([]);
+  });
+
+  it('warns of a CLI that can write them and fails, whoever asked', async () => {
+    const { status, printed } = await commented({ broken: true });
+
+    expect(status).toBe(0);
+    expect(warnings(printed).join('\n')).toMatch(/could not be written: the CLI exited with 2/);
     expect(pull.review).toEqual([]);
   });
 

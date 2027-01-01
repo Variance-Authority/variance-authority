@@ -6,30 +6,20 @@
 //
 // The CLI chose every file and line in it. This only decides what the pull
 // request still needs. The docket holds all that is said here, so nothing fails
-// the check: what cannot be posted is a warning.
-//
-// Where nobody asked for these comments, a token that may not write them is no
-// warning, and none is added where it would hold the merge.
+// the check: what cannot be posted is said. `edits-rule.mjs` decides how loudly,
+// and whether a comment may be added at all.
 
 import { readFileSync } from 'node:fs';
-import { asked, tell } from './asked.mjs';
+import { asked, sayFailed } from './asked.mjs';
 import { CONVERSATIONS, mayAdd } from './edits-rule.mjs';
-import { carries, event, forge, note, refused, warn } from './forge.mjs';
+import { carries, event, forge, note, repositoryNamed, say } from './forge.mjs';
 
-class Refused extends Error {}
-
-const { request, pages, currentHead } = forge({
-  refused(method, url, status) {
-    // One comment can be refused alone: deleted since it was listed, or written by another identity.
-    if (method === 'PATCH') throw new Refused(`GitHub refused the edit (${status})`);
-    refused(tell)(method, url, status);
-  },
-});
+const { request, graphql, pages, currentHead } = forge();
 
 try {
   await main();
 } catch (error) {
-  warn(`the comments on the edited files were not brought up to date: ${error.message}`);
+  sayFailed('the comments on the edited files were not brought up to date', error);
 }
 
 async function main() {
@@ -46,9 +36,9 @@ async function main() {
   // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
   let unplaced = [...wanted].filter(([path]) => !kept.has(path));
   if (unplaced.length > 0) {
-    const { add, say } = mayAdd(asked, pull.base.ref, await conversations(pull.base.ref));
-    if (say !== undefined) note(say);
-    if (!add) unplaced = [];
+    const answer = mayAdd(asked, pull.base.ref, await conversations(pull.base.ref));
+    if (answer.say !== undefined) say(answer.say);
+    if (!answer.add) unplaced = [];
   }
 
   // Read last: the lines in that file are this run's only if the branch has not moved since.
@@ -74,9 +64,8 @@ async function main() {
 
 /** What GitHub answers about the conversations of `branch`. A request that failed is an error in the answer. */
 async function conversations(branch) {
-  const [owner, name] = process.env['GITHUB_REPOSITORY'].split('/');
   try {
-    return await forge().graphql(CONVERSATIONS, { owner, name, ref: `refs/heads/${branch}` });
+    return await graphql(CONVERSATIONS, { ...repositoryNamed(), ref: `refs/heads/${branch}` });
   } catch ({ message }) {
     return { errors: [{ message }] };
   }
@@ -89,13 +78,14 @@ function placeOf(on) {
   return { side, line: on.end, ...(on.start === on.end ? {} : { start_line: on.start, start_side: side }) };
 }
 
-/** Whether the comment was written. One that could not be does not cost the others. A token that may not post ends the run in `refused`. */
+/** Whether the comment was written. One that could not be does not cost the others, unless the token may not post at all. */
 async function attempt(path, write) {
   try {
     await write();
     return true;
   } catch (error) {
-    (error instanceof Refused ? tell : warn)(`the comment on ${path} was not written: ${error.message}`);
+    if (error.method === 'POST' && (error.status === 403 || error.status === 404)) throw error;
+    sayFailed(`the comment on ${path} was not written`, error);
     return false;
   }
 }

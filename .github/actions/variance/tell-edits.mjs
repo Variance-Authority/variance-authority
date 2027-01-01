@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 //
-// What a step of the action has to say about the comments on the edited files.
+// Say that the CLI wrote no comments on the edited files.
 //
-//   node tell-edits.mjs <message>
+//   <the CLI> comment --help | node tell-edits.mjs <the code it failed with>
 
-import { tell } from './asked.mjs';
+import { readFileSync } from 'node:fs';
+import { sayFailed } from './asked.mjs';
 
-tell(process.argv[2]);
+sayFailed('the comments on the edited files could not be written', {
+  help: readFileSync(0, 'utf8'),
+  message: `the CLI exited with ${process.argv[2]}`,
+});
