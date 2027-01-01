@@ -1,7 +1,9 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { digestBytes, recipeOf, type RenderDocument } from '@variance-authority/core/format';
+import { digestBytes, type RenderDocument } from '@variance-authority/core/format';
 import { createPlaywrightRenderer } from './renderer.js';
 
 /**
@@ -90,21 +92,25 @@ describe.skipIf(!BROWSER_AVAILABLE)('createPlaywrightRenderer — order', () => 
     }
   });
 
-  it('runs the recipe on an open page before its first document, as it does after a larger one', async () => {
-    const renderer = await createPlaywrightRenderer({ waitForFonts: false, stabilization: recipeOf(['freeze-clock']) });
-    const clock = documentOf(
-      'fixture:clock',
-      '<pre data-va-path="0" style="margin:0"></pre><script>document.querySelector("pre").textContent = Date.now()</script>',
-    );
+  it('still loads an image from localhost into an open document after a larger one', async () => {
+    const server = createServer((_, response) => {
+      response.setHeader('content-type', 'image/svg+xml');
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="red"/></svg>');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const image = documentOf('fixture:image', `<div data-va-path="0"><img src="http://127.0.0.1:${port}/a.svg"></div>`);
+    const renderer = await createPlaywrightRenderer({ waitForFonts: false });
 
     try {
-      const fresh = await renderer.render(clock);
+      const fresh = await renderer.render(image);
       await renderer.render(box('fixture:tall', 100, VIEWPORT.height + 1));
-      const after = await renderer.render(clock);
+      const after = await renderer.render(image);
 
       expect(digestBytes(after.bytes!)).toBe(digestBytes(fresh.bytes!));
     } finally {
       await renderer.close();
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 

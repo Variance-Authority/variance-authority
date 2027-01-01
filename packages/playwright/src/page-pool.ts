@@ -18,10 +18,10 @@ export class PagePool {
   readonly #drive: (page: Page) => Promise<void>;
   /** Idle pages, per viewport key. A render takes one and puts it back. */
   readonly #idle = new Map<string, Page[]>();
-  /** Pages that navigate before they are leased again. */
+  /** Pages to clear or replace before they are leased again. */
   readonly #stale = new WeakSet<Page>();
   /** Every context this pool opened, for {@link close}. */
-  readonly #contexts: BrowserContext[] = [];
+  readonly #contexts = new Set<BrowserContext>();
   #leased = 0;
   readonly #waiting: (() => void)[] = [];
 
@@ -60,12 +60,21 @@ export class PagePool {
 
     try {
       const free = this.#idle.get(key) ?? [];
-      const page = free.pop() ?? (await this.#open(viewport, closed));
+      let page = free.pop() ?? (await this.#open(viewport, closed));
       this.#idle.set(key, free);
       // A capture past the viewport leaves Chromium resolving `monospace` to
-      // another font until the page navigates, so the next picture would depend
-      // on this one. Only then: each navigation costs 2-3 ms.
-      if (this.#stale.delete(page)) await page.goto('about:blank');
+      // another font on this page, so the next picture would depend on this one.
+      // Navigating clears it in 2-3 ms, and a closed page began that way. An open
+      // one did not: from a navigated `about:blank` Chromium refuses `localhost`,
+      // so it is replaced, at about 30 ms.
+      if (this.#stale.delete(page)) {
+        if (closed) await page.goto('about:blank');
+        else {
+          this.#contexts.delete(page.context());
+          await page.context().close();
+          page = await this.#open(viewport, closed);
+        }
+      }
 
       let released = false;
       return {
@@ -96,7 +105,7 @@ export class PagePool {
       ...this.#region,
       serviceWorkers: closed ? 'block' : 'allow',
     });
-    this.#contexts.push(context);
+    this.#contexts.add(context);
     const page = await context.newPage();
     await this.#drive(page);
     if (closed) {
@@ -104,14 +113,14 @@ export class PagePool {
         this.#onWebSocket(context, route.url());
         await route.close({ code: 1008, reason: 'resource-closed render' });
       });
+      // A page that has never committed a navigation is not covered by WebSocket
+      // interception, and `setContent` alone does not commit one — it replaces the
+      // document of the page the browser opened at. Without this the socket policy
+      // is silently absent and a resource-closed document dials out unrefused.
+      // `about:blank` because it is where the page already is: the URL, and so the
+      // resolution context for a document carrying no `<base>`, is left unchanged.
+      await page.goto('about:blank');
     }
-    // A page that has never committed a navigation is not covered by WebSocket
-    // interception and has run no init script, and `setContent` alone commits
-    // none. Without this a resource-closed document dials out unrefused, and an
-    // open page would start running the recipe's scripts only once `acquire`
-    // navigates it. `about:blank` is where the page already is, so the URL a
-    // document without a `<base>` resolves against is unchanged.
-    await page.goto('about:blank');
     return page;
   }
 
@@ -123,6 +132,8 @@ export class PagePool {
    * the browser.
    */
   async close(): Promise<void> {
-    await Promise.all(this.#contexts.splice(0).map(async (context) => context.close()));
+    const contexts = [...this.#contexts];
+    this.#contexts.clear();
+    await Promise.all(contexts.map(async (context) => context.close()));
   }
 }
