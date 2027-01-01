@@ -195,7 +195,8 @@ component imports is answered this way.
 When neither the record nor the file graph connects the file to any test, the
 file keeps no test in the run. This is deliberate: a README, a changeset or a
 design note would otherwise run your whole suite on every edit. The run names
-every such file:
+the files that are outside the file graph. It does
+[not yet name the others](https://github.com/Variance-Authority/variance-authority/issues/2973):
 
 ```text
 the journal records nothing about 5 changed files, so they keep no test in the run; a file read without importing it is named by a `/// <depends>` in the module that reads it.
@@ -381,7 +382,7 @@ On every pull request to Variance Authority, CI does three things:
 
 Other models cover reusing records in a merge queue, joining the records of a
 sharded run, and keeping a visual approval. [Our promises](promises.md) lists
-the promises behind them, most with one model that checks it.
+the promises behind them, each with a model that checks it.
 
 This is not a proof of the whole product. Each model is small and covers one
 decision. No model covers the step that matches your changed lines to the

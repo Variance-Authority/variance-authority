@@ -2,7 +2,7 @@
 
 These are the promises [Variance Authority](README.md) makes about its answers:
 which tests it may skip, what it says when it does not know, and what an approval
-covers. Each one comes with an example of what would break it. All but one are
+covers. Each one comes with an example of what would break it. Each is
 linked to a model written in [TLA+](https://lamport.azurewebsites.net/tla/tla.html),
 a language for describing a system precisely enough for a program to check every
 state it can be in.
@@ -60,7 +60,7 @@ and at least some cases that run against the real code.
 
 In the tables, a promise links to its full text, which is the one we hold to. The
 second column is one example of breaking it. The last column links to one model
-that checks the promise. Some promises are checked by several, all in
+that checks the promise, or a part of it. Some promises are checked by several, all in
 [one folder](../tools/tla-test-plans/evidence).
 
 ## Choosing which tests run
@@ -74,7 +74,7 @@ that checks the promise. Some promises are checked by several, all in
 | [The best signal available answers](../tools/tla-test-plans/promises/the-best-signal-available.md) | There is no recorded run yet, and the whole suite runs although imports could have answered. | [SelectionHandover](../tools/tla-test-plans/evidence/SelectionHandover.tla) |
 | [A doubt adds no tests](../tools/tla-test-plans/promises/a-doubt-adds-no-tests.md) | A changed file that nothing connects to a test runs the whole suite. It should be named, and run no test. | [SelectionOutsideReach](../tools/tla-test-plans/evidence/SelectionOutsideReach.tla) |
 | [A pull request runs its own tests](../tools/tla-test-plans/promises/a-pull-request-runs-its-own-tests.md) | You edit a page of documentation, and a test runs because of a commit somebody else merged yesterday. | [OwnChange](../tools/tla-test-plans/evidence/OwnChange.tla) |
-| [The main branch stays green](../tools/tla-test-plans/promises/the-main-branch-stays-green.md) | The full run on the main branch breaks twice in the same way, because after the first time nobody added the dependency that the tool could not see to the test setup. | None yet |
+| [The main branch stays green](../tools/tla-test-plans/promises/the-main-branch-stays-green.md) | The main branch skips tests too, so a failing test that a pull request left out is never run. | [SourceGraphSelection](../tools/tla-test-plans/evidence/SourceGraphSelection.tla) |
 | [The budget bounds the rest](../tools/tla-test-plans/promises/the-budget-bounds-the-rest.md) | The test you edited is left out because it is slow, or another is left out and not named. | [BudgetAdmission](../tools/tla-test-plans/evidence/BudgetAdmission.tla) |
 
 Two of these pull against each other when nothing connects a changed file to a
@@ -117,20 +117,14 @@ run, and lists the dependencies that no recording shows.
 
 ## Where the product falls short today
 
-These are open, and each breaks a promise above:
-
-- A test can be skipped although the change concerns it, when the changed file is
-  [a stylesheet imported by a file that was not recorded](https://github.com/Variance-Authority/variance-authority/issues/3414),
-  or [a module named like a config file and loaded by a path built at run time](https://github.com/Variance-Authority/variance-authority/issues/2974).
-- When nothing connects a changed file to a test, the output
-  [says that the change reached no test](https://github.com/Variance-Authority/variance-authority/issues/2973).
-  It should name the file as one it cannot answer for.
-- In a local run with a budget, a test file that you did not edit and that no run
-  has recorded yet can be left out, and the output gives only a count of such
-  files.
-
-Other known faults are in the
-[open bugs](https://github.com/Variance-Authority/variance-authority/issues?q=is%3Aissue%20is%3Aopen%20label%3Abug).
+Some of these promises are broken today, the first one included: in some cases a
+test that your change concerns is skipped, and nothing in the output says so. For
+example, a change to
+[a stylesheet imported by a file that was not recorded](https://github.com/Variance-Authority/variance-authority/issues/3414)
+can skip the tests that need it. This is one case of several. The ones we know of
+are in the
+[open bugs](https://github.com/Variance-Authority/variance-authority/issues?q=is%3Aissue%20is%3Aopen%20label%3Abug),
+so read that list before you rely on a skip.
 
 ## What these checks do not show
 
@@ -142,8 +136,9 @@ They do not prove that the product is correct.
   [Some steps of selection](selection-safety.md#some-of-the-safeguards-are-model-checked)
   have no model.
 - **Not every rule reaches the real code.** Some models run only a few of their
-  cases against it, and some rules are checked in the model alone. Each file says
-  what its run covers.
+  cases against it, and some rules are checked in the model alone. That runs wait
+  [only for a shared place](../tools/tla-test-plans/promises/wait-only-for-a-shared-place.md)
+  is one of those.
 - **A model can be wrong.** If the model and the code share the same mistake, the
   check passes.
 - **A model trusts its input.** A dependency that
