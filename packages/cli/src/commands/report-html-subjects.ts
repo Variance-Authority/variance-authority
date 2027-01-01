@@ -1,3 +1,4 @@
+import { plural } from '@variance-authority/help/tools';
 import { isFaint } from '@variance-authority/raster';
 import {
   AGE_WHY,
@@ -76,7 +77,7 @@ export function presentationImpact(observations: readonly ObservationRecord[]): 
   if (entries.length === 0) return '';
   return section(
     'Presentation impact',
-    `${entries.length} subject${entries.length === 1 ? '' : 's'}`,
+    plural(entries.length, 'subject'),
     `<ul class="findings presentation">${entries.join('')}</ul>`,
   );
 }

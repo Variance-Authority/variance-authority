@@ -1,3 +1,4 @@
+import { plural } from '@variance-authority/help/tools';
 import { clusterChanges, NOT_WHOLE, type Change } from '@variance-authority/report';
 import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CliObservationRecord, CliRunReport } from './run-report.js';
@@ -38,7 +39,8 @@ import { notObserved, settled } from './report-html-settled.js';
  * `2 failed` segment in the coverage bar rather than "this is not a pass". None
  * of the information is dropped — dropping it is how a page starts lying about
  * coverage — it is compressed into something scannable, with the long form on the
- * `title` where a first-time reader can still find it.
+ * `title`. A count is the exception: it says what it counts on the page itself,
+ * because a bare number cannot be read at any opening.
  *
  * ## The two constraints a reader has to know
  *
@@ -233,7 +235,7 @@ function masthead(report: CliRunReport, docket: Docket, status: Status): string 
   }
   if (report.stabilization !== undefined && report.stabilization.length > 0) {
     chips.push(
-      chip('kinds of movement stopped', String(report.stabilization.length), report.stabilization.join('\n')),
+      chip('steps taken to steady the page', String(report.stabilization.length), report.stabilization.join('\n')),
     );
   }
 
@@ -419,7 +421,7 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
           : `<code class="comp">${text(change.component)}</code>`) +
         (change.file === undefined ? '' : `<span class="file">${text(change.file)}</span>`) +
         `<span class="grow"></span>` +
-        `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects a single decision settles: this shape is their whole change, and it can be accepted.">${settles}<em> of ${touches} subject${touches === 1 ? '' : 's'} can be accepted with this change</em></span>` +
+        `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects a single decision settles: this shape is their whole change, and it can be accepted.">${settles}<em> of ${plural(touches, 'subject')} can be accepted with this change</em></span>` +
         '</div>' +
         `<div class="fp">${copy(change.fingerprint)}</div>` +
         (settles === 0 ? `<p class="note">${settlesNone(change)}</p>` : '') +

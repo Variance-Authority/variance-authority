@@ -114,6 +114,7 @@ text-transform:uppercase;padding:.25rem .5rem;border-bottom:1px solid var(--hair
 td{padding:.25rem .5rem;border-bottom:1px solid #ffffff0a;vertical-align:top}
 tbody tr:hover,tbody tr.on{background:#ffffff08}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-family:var(--mono)}
+.num.held{white-space:normal}
 .note{color:var(--quiet);font-size:11px;margin:.4rem 0 0}
 .hidden{display:none!important}
 `;
@@ -162,7 +163,7 @@ font:inherit;color:inherit;border-radius:0 4px 4px 0}
 /* clusters */
 .clusters{list-style:none;margin:0;padding:0;display:grid;gap:.6rem}
 .clusters li{border:1px solid var(--hairline);border-radius:6px;background:var(--panel);padding:.6rem .75rem}
-.clusters .head{display:flex;align-items:center;gap:.5rem}
+.clusters .head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .clusters .comp{font-size:13px;font-weight:600;color:var(--ivory)}
 .settles{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:16px;color:var(--orange)}
 .settles.none{color:var(--warm)}

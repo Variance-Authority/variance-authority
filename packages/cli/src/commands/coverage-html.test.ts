@@ -5,6 +5,7 @@ import { parseCoverageArgs } from '../coverage-args.js';
 import { formatCoverage } from './coverage-text.js';
 import type { CoverageSource } from './coverage-source.js';
 import type { Coverage } from './coverage.js';
+import { seen } from './report-html-fixture.js';
 
 const CHANGE: SuiteChange = {
   gained: 2, lost: 0, hidden: 0, unmeasured: 0, unknownBefore: 0, thinned: 0,
@@ -78,10 +79,6 @@ function raw(html: string, name: string): string {
 /** What a reader sees of the element carrying `data-row="<row>"`: its text, tags dropped and spaces collapsed. */
 function row(html: string, name: string): string {
   return seen(raw(html, name));
-}
-
-function seen(html: string): string {
-  return html.replace(/<[^>]*>/gu, ' ').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replace(/\s+/gu, ' ').trim();
 }
 
 describe('the coverage page', () => {

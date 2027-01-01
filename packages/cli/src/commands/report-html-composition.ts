@@ -1,3 +1,4 @@
+import { plural } from '@variance-authority/help/tools';
 import type { CliRunReport } from './run-report.js';
 import { section, slug, text } from './report-html-elements.js';
 
@@ -100,7 +101,7 @@ export function composition(report: CliRunReport): string {
               `<td>${move.bands.map((band) => `<span class="mark band">${text(band)}</span>`).join('')}</td>` +
               `<td class="num">${move.alsoIn.length > 0 ? `+${move.alsoIn.length}` : ''}</td>` +
               `<td class="num held" title="Subjects where the same component with the same props did not move — the control group.">${
-                move.held === undefined ? '' : `did not move in ${move.held.length} other subject${move.held.length === 1 ? '' : 's'}`
+                move.held === undefined ? '' : `did not move in ${plural(move.held.length, 'other subject')}`
               }</td>` +
               `<td class="where">${text(move.because)}</td></tr>`,
           )
@@ -110,7 +111,7 @@ export function composition(report: CliRunReport): string {
   }
 
   if (parts.length === 0) return '';
-  return section('Composition', `${composed.subjects.length} subjects compared with each other in this run`, parts.join(''));
+  return section('Composition', `${plural(composed.subjects.length, 'subject')} compared with each other in this run`, parts.join(''));
 }
 
 
