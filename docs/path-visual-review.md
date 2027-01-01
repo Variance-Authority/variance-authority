@@ -139,6 +139,11 @@ that is not a cause in one collateral line:
 Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`, and 2 more cause(s)
 ```
 
+When the run was given a ref to read the diff from, with `variance run --against`,
+the comment also raises each changed subject that no import path leads to from
+the edited files. That change came from somewhere else, so look for its reason
+before you accept it.
+
 The example's [`comment.md`](../examples/visual-review-case/artifacts/comment.md)
 is that comment for the run, and the
 [`variance comment`](cli-reference.md#run-it-in-ci) reference owns

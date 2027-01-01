@@ -431,6 +431,49 @@ steps:
 What a sweep finds and how a flake rate is counted from it is in
 [flakiness](https://variance-authority.dev/docs/flakiness).
 
+## Flagging a change this pull request does not explain
+
+A picture can change for a reason that is not in the diff: a clock, a font, data
+from a server. `against` names a git ref, and the run follows imports from every
+file changed since it. A changed subject made only of components those imports do
+not reach is raised near the top of the comment, as *No import path from this
+pull request*, with its picture. Every subject is still observed.
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+    with:
+      fetch-depth: 0 # the ref to compare with
+  - run: npm ci
+  - run: npx --no-install variance index
+  - uses: Variance-Authority/action@v1
+    with:
+      config: variance.config.json
+      against: origin/${{ github.base_ref || github.ref_name }}
+```
+
+The config needs [`source.dirs`](https://variance-authority.dev/docs/cli-reference#configuration),
+and `variance index` writes the
+[source index](https://variance-authority.dev/docs/source-index) the run follows.
+
+One changed file the index does not hold, such as a committed snapshot or a
+Markdown page under `source.dirs`, makes the run refuse the whole diff. The
+comment then says the changes were not checked, and names the file. If such a
+file cannot affect a picture, list it in the suite's
+[`ignore`](https://variance-authority.dev/docs/changes-before-and-beyond#what-a-suite-ignores):
+
+```json
+"suites": {
+  "stories": { "kind": "visual", "ignore": ["src/**/*.md", "src/**/*.snap"] }
+}
+```
+
+The run reads `ignore` when the config declares one suite. The concern means that
+no import leads to the change, and no more: a file the component reads by path at
+run time is not followed. An unstable subject, and one painted by another
+renderer, raise none, since the comment already explains both. Neither does one
+whose baseline recorded no components. A merge of `reports` ignores `against`.
+
 ## Accepting with a tick
 
 `tick-to-accept: 'true'` puts a box in the comment, under `to-accept`. A reviewer

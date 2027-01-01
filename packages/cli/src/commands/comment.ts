@@ -14,6 +14,7 @@ import {
   warningBlocks,
   withoutCauseBlocks,
 } from './comment-blocks.js';
+import { concernBlocks } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
 import { leadBlocks } from './comment-lead.js';
 import { commentMarker } from './comment-marker.js';
@@ -129,6 +130,7 @@ export function renderComment(options: CommentOptions): string {
   const blocks = [
     commentMarker(options.project),
     ...leadBlocks(docket, options, pictures),
+    ...concernBlocks(report, docket, limits, pictures),
     ...erroredBlocks(docket, limits),
     ...unstableBlocks(docket, limits),
     ...moveBlocks(docket, limits),
