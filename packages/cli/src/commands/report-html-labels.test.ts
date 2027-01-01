@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { CHANGED, reportHtml, reportOf } from './report-html-fixture.js';
+
+const MIXED = {
+  ...CHANGED,
+  subject: 'story:mixed',
+  regions: [CHANGED.regions[0]!, { ...CHANGED.regions[0]!, fingerprint: 'v1:00000000000000000000000000000000' }],
+};
+
+/** What the page prints, its style, script and markup left out. */
+function printed(observations: readonly (typeof CHANGED)[], held: readonly string[]): string {
+  return reportHtml(
+    reportOf({
+      stabilization: ['freeze-clock', 'pin-animations'],
+      observations,
+      composition: {
+        subjects: ['story:toggle', 'story:mixed', 'story:list'],
+        components: [],
+        echoes: [],
+        divergences: [],
+        movements: [
+          {
+            subject: 'story:toggle',
+            component: 'Toggle',
+            bands: [],
+            cause: 'unexplained',
+            because: 'no file, token or ancestor explains it',
+            alsoIn: [],
+            held,
+          },
+        ],
+      },
+    }),
+  )
+    .replace(/<(style|script)\b.*?<\/\1>/gs, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+describe('the labels somebody reads when they open the page for the first time', () => {
+  const page = printed([CHANGED, MIXED], ['story:list', 'story:grid']);
+
+  it.each([
+    ['how many subjects one accept settles', '1 of 2 subjects can be accepted with this change'],
+    ['what the list of changes is ordered by', 'each different change once, the one that accepts the most subjects first'],
+    ['what was stopped before the picture', 'kinds of movement stopped 2'],
+    ['what the three pictures in a row are', 'before · diff · after'],
+    ['what the composition compares', '3 subjects compared with each other in this run'],
+    ['where the same component did not move', 'did not move in 2 other subjects'],
+  ])('say %s', (_, words) => {
+    expect(page).toContain(words);
+  });
+
+  it('count one subject as one', () => {
+    const one = printed([CHANGED], ['story:list']);
+
+    expect(one).toContain('1 of 1 subject can be accepted with this change');
+    expect(one).toContain('did not move in 1 other subject ');
+  });
+});

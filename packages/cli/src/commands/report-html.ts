@@ -233,7 +233,7 @@ function masthead(report: CliRunReport, docket: Docket, status: Status): string 
   }
   if (report.stabilization !== undefined && report.stabilization.length > 0) {
     chips.push(
-      chip('held still', String(report.stabilization.length), report.stabilization.join('\n')),
+      chip('kinds of movement stopped', String(report.stabilization.length), report.stabilization.join('\n')),
     );
   }
 
@@ -419,7 +419,7 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
           : `<code class="comp">${text(change.component)}</code>`) +
         (change.file === undefined ? '' : `<span class="file">${text(change.file)}</span>`) +
         `<span class="grow"></span>` +
-        `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects a single decision settles: this shape is their whole change, and it can be accepted.">${settles}<em>/${touches}</em></span>` +
+        `<span class="settles${settles === 0 ? ' none' : ''}" title="Subjects a single decision settles: this shape is their whole change, and it can be accepted.">${settles}<em> of ${touches} subject${touches === 1 ? '' : 's'} can be accepted with this change</em></span>` +
         '</div>' +
         `<div class="fp">${copy(change.fingerprint)}</div>` +
         (settles === 0 ? `<p class="note">${settlesNone(change)}</p>` : '') +
@@ -453,7 +453,7 @@ function clusters(changes: readonly Change[], ungrouped: readonly string[]): str
 
   return section(
     'Changes',
-    'distinct shapes, most settling first',
+    'each different change once, the one that accepts the most subjects first',
     `<ol class="clusters">${rows}</ol>${orphans}`,
     'changed',
   );

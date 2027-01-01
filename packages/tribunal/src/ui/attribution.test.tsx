@@ -372,7 +372,7 @@ describe('the sentence on the change page is the run’s, rendered', () => {
   ] as const)('keeps the %s mark apart from the reason it follows', (standing, mark) => {
     // The mark is its own claim about the render, after a sentence that ends
     // without a full stop. Printed flush against it, the two read as one
-    // run-on line: *…to reach the first rungnobody has read this render twice yet*.
+    // run-on line: *…the commit to compare tonobody has read this render twice yet*.
     const html = say(
       originOf(
         build(
@@ -382,7 +382,7 @@ describe('the sentence on the change page is the run’s, rendered', () => {
               cause: 'unexplained',
               upstream: undefined,
               because:
-                'nothing was asked about what changed, so nothing here explains it — run with `--against` to reach the first rung',
+                'this run was not told what changed, so it cannot name an edit as the cause — run `variance run --against <ref>` with the commit to compare to',
               standing,
             }),
           ],
@@ -391,7 +391,7 @@ describe('the sentence on the change page is the run’s, rendered', () => {
       ),
     );
 
-    expect(html.replace(/<[^>]+>/g, '')).toContain(`to reach the first rung · ${mark}`);
+    expect(html.replace(/<[^>]+>/g, '')).toContain(`with the commit to compare to · ${mark}`);
   });
 });
 

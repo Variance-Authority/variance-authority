@@ -154,7 +154,7 @@ function subject(entry: CliObservationRecord, placement: Placement): string {
           .map(
             (mode, index) =>
               `<button type="button" data-mode="${text(mode)}"${index === 0 ? ' class="on"' : ''}>` +
-              `${text(mode)}<kbd>${index + 1}</kbd></button>`,
+              `${text(mode === 'trio' ? 'before · diff · after' : mode)}<kbd>${index + 1}</kbd></button>`,
           )
           .join('') +
         '<span class="grow"></span>' +
