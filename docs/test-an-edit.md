@@ -63,7 +63,7 @@ starts any of them, and prints one line to stderr first:
 To check the wrap took, name the suite under
 [`suites`](cli-reference.md#configuration) in a `variance.config.json` at the
 repository's root, such as `{ "suites": { "unit": { "kind": "unit" } } }`. Run
-your tests once, then `npx variance doctor`. For each suite the file declares,
+your tests once, then `variance doctor`. For each suite the file declares,
 it names the record a run left and its file. A suite it still calls
 `not recorded yet` was not run through the wrap.
 
