@@ -231,8 +231,9 @@ did.
 
 ## The pictures in the comment
 
-The comment shows the leading cause's change on its first screen, and each
-further cause's inside its fold, a subject once. A change is one picture at its own size: each
+The comment shows the change of each of the first three causes in the open, named
+ones first, and each further cause's inside its fold, a subject once. A change the
+run named no cause for counts as one of the three, and its line says so. A change is one picture at its own size: each
 of the largest changed regions with the rows around it, as before, after and the
 difference, top to bottom. A subject with no region to crop shows its whole
 before and after instead. The action pushes those images from the report to

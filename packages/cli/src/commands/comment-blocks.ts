@@ -3,9 +3,8 @@ import { ERRORS_HOLD } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
-import { cappedItems, code, count } from './comment-text.js';
-import type { Pictures } from './comment-images.js';
-import { leadSubject } from './comment-lead.js';
+import { cappedItems, causeLabel, code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
+import { takePicture, type Pictures } from './comment-images.js';
 
 /**
  * The docket rendered: every block of the comment body, and every limit it
@@ -118,24 +117,19 @@ export function causeBlocks(
   docket: Docket,
   limits: CommentLimits,
   pictures: Pictures,
-  shownAbove: ReadonlySet<string>,
+  open: number,
+  pictured: Set<string>,
 ): readonly string[] {
   if (docket.causes.length === 0) return [];
 
   const shown = docket.causes.slice(0, limits.causes);
   const hidden = docket.causes.slice(limits.causes);
 
-  // The first entry has its picture above the fold when the lead shows one, and a
-  // subject is pictured once in the whole comment.
-  const lead = leadSubject(docket);
-  const pictured = new Set(shownAbove);
+  // The first `open` entries were shown above the fold, and a subject is pictured
+  // once in the whole comment.
   const items = shown.map((entry, index) => {
-    const example =
-      index === 0 && lead !== undefined
-        ? undefined
-        : entry.subjects.find((subject) => !pictured.has(subject));
-    if (example !== undefined) pictured.add(example);
-    return causeItem(entry, index + 1, limits, example === undefined ? undefined : pictures(example));
+    const picture = index < open ? undefined : takePicture(entry.shownBy, pictured, pictures)?.picture;
+    return causeItem(entry, index + 1, limits, picture);
   });
 
   const omitted =
@@ -163,7 +157,7 @@ function causeItem(
         // that moved", and calling it the cause would be a confident attribution
         // nobody made.
         `largest region in ${count(entry.subjects.length, 'subject')}, ` +
-        `${entry.pixels}px; no cause named, ranked by area`
+        `${entry.pixels}px; ${NO_CAUSE_NAMED}, ranked by area`
       : entry.namedIn.length === entry.subjects.length
         ? `the cause in ${count(entry.subjects.length, 'subject')}, ${entry.pixels}px`
         : `the cause in ${entry.namedIn.length} of ${count(entry.subjects.length, 'subject')}, ` +
@@ -175,24 +169,16 @@ function causeItem(
     ...locationLine(entry.elements, '', 'element'),
   ];
 
-  const subjects = `seen in ${namedSubjects(entry.subjects, limits)}`;
+  const subjects = `seen in ${namedSubjects(entry.subjects, limits.subjects)}`;
 
-  const label = entry.named ? code(entry.label) : entry.label;
   return [
-    `${position}. **${label}** — ${reach}`,
+    `${position}. ${causeLabel(entry)} — ${reach}`,
     ...place,
     subjects,
     ...(picture === undefined ? [] : [picture]),
   ]
     .map((line, index) => (index === 0 ? line : `    ${line}`))
     .join('\n');
-}
-
-/** The first subjects by name, and a count of those it leaves out. */
-function namedSubjects(subjects: readonly string[], limits: CommentLimits): string {
-  const named = subjects.slice(0, limits.subjects).map(code).join(', ');
-  const rest = subjects.length - Math.min(subjects.length, limits.subjects);
-  return rest === 0 ? named : `${named} and ${count(rest, 'other subject')} not listed`;
 }
 
 /**
@@ -347,7 +333,7 @@ export function erroredBlocks(docket: Docket, limits: CommentLimits): readonly s
         docket.errored,
         limits.causes,
         ({ because, subjects }) =>
-          `- ${code(because)} — ${count(subjects.length, 'subject')}: ${namedSubjects(subjects, limits)}`,
+          `- ${code(because)} — ${count(subjects.length, 'subject')}: ${namedSubjects(subjects, limits.subjects)}`,
       ),
     ].join('\n'),
   ];
