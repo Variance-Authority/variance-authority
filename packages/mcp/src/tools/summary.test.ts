@@ -97,7 +97,7 @@ describe('the summary', () => {
     expect(bare[bare.indexOf(line) + 1]).toBe('');
   });
 
-  it('says a new subject has no before image and that accepting it sets its starting point, once', () => {
+  it('says that accepting a new subject sets its starting point, once', () => {
     const none = 'no baseline under this renderer; nothing to compare against';
     const fresh = (name: string) => ({
       subject: `page/${name}`,
@@ -106,7 +106,7 @@ describe('the summary', () => {
       regions: [],
       images: { after: `images/${name}.after.png` },
     });
-    const starts = 'There is no before image; accepting sets the starting point';
+    const starts = 'Accepting sets the starting point';
 
     expect(summaryOf([fresh('a')])).toContain(`[new] page/a: ${none}. ${starts}`);
     const text = summaryOf([fresh('a'), fresh('b')]).join('\n');

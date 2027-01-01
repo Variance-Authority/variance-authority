@@ -172,10 +172,8 @@ what the capture and build supplied before attributing it to a component.
 The images need no pull request comment. The run writes them into its images
 directory, `images/` beside the report unless your config names another, and the
 console line of a changed subject gives the paths of the ones it has: its change
-sheet, its diff and the approved image it was compared against. The change sheet
-is a map of where the two differ, not the design: striped filler stands opposite
-rows only one side has, and a blue arrow runs beside rows that only moved. Beside them, the file ending in
-`.after.png` is what this run rendered, and what an accept makes the new
+sheet, its diff and the approved image it was compared against. Beside
+them, the file ending in `.after.png` is what this run rendered, and what an accept makes the new
 [baseline](placement.md). A new subject has only that one. In CI, the action's
 [`report-page`](placement.md#the-whole-job) uploads one page with the images in it, and the
 files themselves are there when your workflow uploads that directory. With a

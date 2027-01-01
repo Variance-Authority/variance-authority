@@ -12,18 +12,16 @@ export function imagePaths(
 }
 
 /**
- * A subject's reason, and the lines under it for whoever is asked to accept it:
+ * A subject's reason, and the line under it for whoever is asked to accept it:
  * the images a changed subject is compared by, or what accepting a new one does.
  *
  * Only for a subject `accept` would take. What a new one adds is in words every
  * new subject shares, so a first run still folds to one line.
  */
-export function askedToAccept(observation: ObservationRecord): { readonly because: string; readonly below: readonly string[] } {
+export function askedToAccept(observation: ObservationRecord): { readonly because: string; readonly below?: string } {
   const { verdict, because, images = {} } = observation;
-  if (promotionOf(observation).kind !== 'promotable') return { because, below: [] };
-  if (verdict === 'new') {
-    return { because: `${because}. There is no before image; accepting sets the starting point`, below: [] };
-  }
+  if (promotionOf(observation).kind !== 'promotable') return { because };
+  if (verdict === 'new') return { because: `${because}. Accepting sets the starting point` };
   const paths = imagePaths(images, ['change', 'diff', 'before']);
-  return { because, below: paths.length === 0 ? [] : [paths.join(' ')] };
+  return paths.length === 0 ? { because } : { because, below: paths.join(' ') };
 }

@@ -64,7 +64,7 @@ rendered by playwright-chromium (chromium@151.0.7922.34, darwin/arm64, 1x)
 [new] button/save: no baseline under this renderer; nothing to
 compare against; the collection of this subject reported unverified-fonts (warn)
 ×2, portals-not-resolved (warn), so what was compared may be less than the whole
-subject
+subject. Accepting sets the starting point
 
 no component named in 1 subject(s) — these subjects carry no component
 provenance, so a change in them can be located in the image but not attributed

@@ -13,16 +13,20 @@ export function oncePerReason(
     readonly label: string;
     readonly subject: string;
     readonly because: string;
-    readonly below: readonly string[];
+    readonly below?: string;
   }[],
 ): readonly string[] {
   const listed = lines.map(({ label, because, subject, below }) => ({ label, because, subject: { subject, below } }));
   return byReason(listed).flatMap(({ label, because, subjects }) =>
     subjects.length === 1
-      ? [`[${label}] ${subjects[0]!.subject}: ${because}`, ...subjects[0]!.below.map((line) => `    ${line}`)]
+      ? [`[${label}] ${subjects[0]!.subject}: ${because}`, ...under('    ', subjects[0]!.below)]
       : [
           `[${label}] ${subjects.length} subjects: ${because}`,
-          ...subjects.flatMap(({ subject, below }) => [`    ${subject}`, ...below.map((line) => `      ${line}`)]),
+          ...subjects.flatMap(({ subject, below }) => [`    ${subject}`, ...under('      ', below)]),
         ],
   );
+}
+
+function under(indent: string, below: string | undefined): readonly string[] {
+  return below === undefined ? [] : [`${indent}${below}`];
 }
