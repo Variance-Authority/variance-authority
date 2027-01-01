@@ -3438,8 +3438,8 @@ plan:
     - id: count
       run: |
         set -o pipefail
-        npx --no-install variance carry hand "$RUNNER_TEMP/base"
         npx --no-install variance index --fast-index
+        npx --no-install variance carry hand "$RUNNER_TEMP/base"
         npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
         mkdir -p "$RUNNER_TEMP/reading"
         shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --at-distance 0- --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json" --format json | jq -c .matrix)
