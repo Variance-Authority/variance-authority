@@ -352,15 +352,16 @@ impl<'a> Parsed<'a> {
             && parses.requests.range(self.row).any(|other| kind(other) == "type" && parses.request_value.at(other) == written && parses.request_line.at(other) == line)
     }
 
-    /// The modules it loads for itself, as it writes them: it binds nothing of one, or a name it does not hand on.
+    /// The modules it loads for itself, as it writes them: it binds nothing of one, or a name it uses or does not hand on.
     pub(crate) fn loads_for_itself(&self) -> impl Iterator<Item = &'a str> + '_ {
         let (text, parses) = (&self.layer.stored, &self.layer.parses);
         let given: std::collections::HashSet<(&str, &str)> = self.handed_on().into_iter().map(|line| (line.written, line.imported)).collect();
+        let used: std::collections::HashSet<&str> = parses.own_uses.range(self.row).map(|at| text.text(parses.own_use_name.at(at))).collect();
         parses.requests.range(self.row)
             .filter(|&request| !self.republishes(request) && matches!(text.text(parses.request_kind.at(request)), "imports" | "asset"))
             .filter(move |&request| {
-                let mut bound = parses.request_bindings.range(request).map(|at| (self.written(request), text.text(parses.binding_imported.at(at)))).peekable();
-                if bound.peek().is_none() { !self.erased(request) } else { bound.any(|name| !given.contains(&name)) }
+                let mut bound = parses.request_bindings.range(request).peekable();
+                if bound.peek().is_none() { !self.erased(request) } else { bound.any(|at| used.contains(text.text(parses.binding_local.at(at))) || !given.contains(&(self.written(request), text.text(parses.binding_imported.at(at))))) }
             })
             .map(|request| self.written(request))
     }
