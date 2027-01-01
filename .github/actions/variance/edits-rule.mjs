@@ -28,13 +28,24 @@ export function fromInputs({ commentOnEdits, imageRefPrefix, against, reports })
   };
 }
 
+/** What `mayAdd` reads of a branch. */
+export const CONVERSATIONS =
+  'query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $ref) { ' +
+  'refUpdateRule { requiresConversationResolution } ' +
+  'rules(first: 100) { nodes { parameters { ... on PullRequestParameters { requiredReviewThreadResolution } } } } } } }';
+
 /**
  * Whether a comment may be added to a pull request into `branch`. Each opens a
- * conversation, so a workflow that did not ask gets none where `required` says a
- * merge waits for those. `unsaid` is why GitHub did not say.
+ * conversation, so a workflow that did not ask gets none where a merge waits for
+ * those, by branch protection or by a ruleset. `data` and `errors` are GitHub's
+ * answer to `CONVERSATIONS`; either source can say so when the other failed.
  */
-export function mayAdd(asked, branch, { required, unsaid }) {
+export function mayAdd(asked, branch, { data, errors = [] }) {
   if (asked) return { add: true };
+  const ref = data?.repository?.ref;
+  const required =
+    ref?.refUpdateRule?.requiresConversationResolution === true ||
+    ref?.rules?.nodes?.some((rule) => rule?.parameters?.requiredReviewThreadResolution === true) === true;
   if (required) {
     return {
       add: false,
@@ -43,7 +54,8 @@ export function mayAdd(asked, branch, { required, unsaid }) {
         "so none was added on an edited file; `comment-on-edits: 'true'` adds them",
     };
   }
-  if (unsaid === undefined) return { add: true };
+  if (ref && errors.length === 0) return { add: true };
+  const unsaid = errors.map(({ message }) => message).join('; ') || 'it knows no such branch';
   return {
     add: true,
     say:

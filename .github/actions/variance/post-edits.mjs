@@ -13,7 +13,7 @@
 
 import { readFileSync } from 'node:fs';
 import { asked, tell } from './asked.mjs';
-import { mayAdd } from './edits-rule.mjs';
+import { CONVERSATIONS, mayAdd } from './edits-rule.mjs';
 import { carries, event, forge, note, refused, warn } from './forge.mjs';
 
 class Refused extends Error {}
@@ -72,26 +72,13 @@ async function main() {
   if (left.length > 0) note(`a pull request has these comments on at most ${most} files, so none was added on ${left.join(', ')}`);
 }
 
-/**
- * Whether `branch` takes no merge while a conversation is open, by branch
- * protection or by a ruleset: `required`, or why GitHub did not say, `unsaid`.
- */
+/** What GitHub answers about the conversations of `branch`. A request that failed is an error in the answer. */
 async function conversations(branch) {
   const [owner, name] = process.env['GITHUB_REPOSITORY'].split('/');
-  const query =
-    'query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $ref) { ' +
-    'refUpdateRule { requiresConversationResolution } ' +
-    'rules(first: 100) { nodes { parameters { ... on PullRequestParameters { requiredReviewThreadResolution } } } } } } }';
   try {
-    const { data, errors } = await forge().graphql(query, { owner, name, ref: `refs/heads/${branch}` });
-    const ref = data?.repository?.ref;
-    const required =
-      ref?.refUpdateRule?.requiresConversationResolution === true ||
-      ref?.rules?.nodes?.some((rule) => rule?.parameters?.requiredReviewThreadResolution === true) === true;
-    if (required || (ref && !errors?.length)) return { required };
-    return { required, unsaid: errors?.map(({ message }) => message).join('; ') || 'it knows no such branch' };
-  } catch (error) {
-    return { required: false, unsaid: error.message };
+    return await forge().graphql(CONVERSATIONS, { owner, name, ref: `refs/heads/${branch}` });
+  } catch ({ message }) {
+    return { errors: [{ message }] };
   }
 }
 
