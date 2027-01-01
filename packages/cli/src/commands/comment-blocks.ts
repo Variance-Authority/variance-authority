@@ -3,7 +3,7 @@ import { ERRORS_HOLD } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
-import { cappedItems, code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
+import { cappedItems, causeLabel, code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
 import { takeCausePicture, type Pictures } from './comment-images.js';
 
 /**
@@ -171,9 +171,8 @@ function causeItem(
 
   const subjects = `seen in ${namedSubjects(entry.subjects, limits.subjects)}`;
 
-  const label = entry.named ? code(entry.label) : entry.label;
   return [
-    `${position}. **${label}** — ${reach}`,
+    `${position}. ${causeLabel(entry)} — ${reach}`,
     ...place,
     subjects,
     ...(picture === undefined ? [] : [picture]),

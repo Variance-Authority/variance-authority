@@ -61,7 +61,7 @@ cause with no picture left to show, because its subjects are pictured above or
 have none, is named without one.
 
 A change the run named no cause for opens too, after the named ones and inside
-the same three: a comment that says a subject needs review shows what changed.
+the same three, so a run that named no cause still shows what changed.
 Its line starts with "Changed:", names the subject and its largest region, and
 says no cause was named, because the largest region is a size and after "Cause:"
 it would be an attribution nobody made.

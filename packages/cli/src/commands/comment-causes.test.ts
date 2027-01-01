@@ -174,7 +174,29 @@ describe('the causes a comment shows without expanding anything', () => {
       { ...observation, regions: [{ x: 4, y: 4, width: 16, height: 16, pixels: 90, where: 'main', cause: false }] },
     ]);
 
-    expect(body).toContain('Changed: `a`, largest region: **a region in main**, no cause named');
+    expect(body).toContain('Changed: `a`, largest region: `a region in main`, no cause named');
+  });
+
+  it('writes text from the page under test as inline code, open and folded', () => {
+    const where = 'main "</details> <img src=x> @org/team [x](http://evil)\n\n# hi"';
+    const regions = [{ x: 4, y: 4, width: 16, height: 16, pixels: 90, where, cause: false }];
+    const body = bodyOf([{ ...unnamed(changed('a', ['C1'])), regions }]);
+
+    const inert = '`a region in main "</details> <img src=x> @org/team [x](http://evil)  # hi"`';
+    expect(body.split(inert)).toHaveLength(3);
+    expect(body.replaceAll(/`[^`\n]*`/g, '')).not.toContain('<img src=x>');
+  });
+
+  it('pictures a change no component owns only with the subject its place is in', () => {
+    const at = (subject: string, where: string) => ({
+      ...unnamed(changed(subject, ['C1'])),
+      regions: [{ x: 4, y: 4, width: 16, height: 16, pixels: 90, where, cause: false }],
+    });
+    const { images: _none, ...imageless } = at('a', 'main');
+    const body = bodyOf([imageless, at('b', 'footer')]);
+
+    expect(body).toContain('Changed: `a` and 1 other subject not listed, largest region: `a region in main`');
+    expect(body).not.toContain('<img');
   });
 
   it('still says why a subject could not be compared when the open changes name no cause', () => {

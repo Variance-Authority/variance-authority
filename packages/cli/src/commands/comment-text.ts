@@ -48,6 +48,14 @@ export function namedSubjects(subjects: readonly string[], limit: number): strin
   return rest === 0 ? named : `${named} and ${count(rest, 'other subject')} not listed`;
 }
 
+/**
+ * An entry's label. Both kinds are inline code, because a place is built from the
+ * page's own accessible names, see {@link code}; only a component name is bold.
+ */
+export function causeLabel({ label, named }: { readonly label: string; readonly named: boolean }): string {
+  return named ? `**${code(label)}**` : code(label);
+}
+
 /** What a change says in place of a cause, above the fold and in it. */
 export const NO_CAUSE_NAMED = 'no cause named';
 

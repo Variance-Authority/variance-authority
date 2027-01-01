@@ -1,7 +1,7 @@
 import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CommentOptions } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
-import { code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
+import { causeLabel, code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
 import { takeCausePicture, type Pictured, type Pictures } from './comment-images.js';
 
 /**
@@ -118,7 +118,7 @@ function openBlocks(docket: Docket, open: readonly OpenCause[]): readonly string
  * names is the one pictured under it.
  */
 function openLine({ entry, pictured }: OpenCause): string {
-  const label = `**${entry.named ? code(entry.label) : entry.label}**`;
+  const label = causeLabel(entry);
   const at = entry.files[0] === undefined ? '' : ` at ${code(entry.files[0])}`;
   if (entry.namedIn.length > 0) return `Cause: ${label}${at}`;
 

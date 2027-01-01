@@ -41,7 +41,7 @@ export interface CauseEntry {
   readonly label: string;
   /**
    * `true` when the label is a component name rather than a sentence about why
-   * there is none. Decides code voice, which no renderer can infer from the text.
+   * there is none. Decides whether a renderer shows it as a name, which the text cannot say.
    */
   readonly named: boolean;
   readonly files: readonly string[];
