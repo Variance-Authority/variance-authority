@@ -119,11 +119,11 @@ describe('one review summary with coverage available on demand', () => {
     expect(formatCoverage(lost, 'markdown')).toContain('- unit: ... and 2 more test files that lost regions, not listed here; --format json lists every one.');
   });
 
-  it('counts the functions a test file moved past four, in one file', () => {
+  it('names four of the functions a test file moved and counts the rest', () => {
     const regions = ['a', 'b', 'c', 'd', 'e'].map((name, index) => ({ file: 'src/jest.ts', kind: 'function', name, startLine: index * 10 + 1, endLine: index * 10 + 9 }));
     const testFiles = [{ file: 'test/a.test.ts', entered: [], left: regions }];
     const lost: Coverage = { ...UNIT, suites: [{ ...UNIT.suites[0]!, base: { ...UNIT.suites[0]!.base!, change: { ...CHANGE, gained: 0, lost: 5, testFiles } } }] };
-    expect(formatCoverage(lost, 'text').split('\n')).toContain('  unit: test/a.test.ts no longer runs 5 functions in 1 file (5 regions) at the base');
+    expect(formatCoverage(lost, 'text').split('\n')).toContain('  unit: test/a.test.ts no longer runs a, b, c, d in src/jest.ts and 1 more function (5 regions) at the base');
   });
 
   it('says so when the parts do not add up to the suite\'s change', () => {

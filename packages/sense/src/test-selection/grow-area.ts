@@ -23,6 +23,7 @@ import { unheldLines, type CoveringChange, type CoveringRegion } from './coverin
 import { nearerTest, type CoveringTest, type ExecutionTest } from './reverse.js';
 import type { Hunk } from './placed.js';
 import { growId, joinedRows, type Row } from './grow-rows.js';
+import { withParts } from './touched-regions.js';
 
 /** What the record says of a region, for the reader deciding which test to write; the unguarded kinds keep the word {@link Reach} has. */
 export type GrowKind = 'to-read' | 'foreign-only' | 'loaded-only' | 'unknown' | 'unwalked';
@@ -466,8 +467,7 @@ function touch(rows: readonly Row[], functions: readonly string[] | undefined): 
       for (const scope of functions) for (const { row } of regionsUnder(inFile, scope)) row.touched = true;
       continue;
     }
-    const scopes = new Set(inFile.filter((one) => one.row.touched && one.kind === 'function').map((one) => one.name));
-    for (const { row, kind, name } of inFile) if (kind !== 'module' && scopes.has(name)) row.touched = true;
+    for (const { row } of withParts(inFile, new Set(inFile.filter((one) => one.row.touched)))) row.touched = true;
   }
   return (functions ?? []).filter((scope) => functionsUnder(named, scope).length === 0);
 }

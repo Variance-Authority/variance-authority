@@ -67,6 +67,8 @@ export async function changed(options: {
   /** A second commit holds `text`, and the record names it. */
   readonly committed?: true;
   readonly tree?: string;
+  /** The base's text of `src/total.ts` and the last line of its `applyDiscount`, {@link BEFORE} and its third unless given. */
+  readonly base?: { readonly text: string; readonly last: number };
   readonly lines?: TotalLines;
   readonly indexed?: TotalLines;
   /** The probes the run's record says cut it, the fixture's own unless given. */
@@ -83,7 +85,7 @@ export async function changed(options: {
   git(root, ['init', '--quiet', '--initial-branch', 'main']);
   git(root, ['config', 'user.email', 'fixture@example.test']);
   git(root, ['config', 'user.name', 'Fixture']);
-  await writeFile(join(root, 'src/total.ts'), BEFORE);
+  await writeFile(join(root, 'src/total.ts'), options.base?.text ?? BEFORE);
   await writeFile(join(root, 'src/probed.ts'), PROBED);
   await writeFile(join(root, 'test/total.test.ts'), TEST);
   await writeFile(join(root, 'config.json'), '{}\n');
@@ -134,7 +136,7 @@ export async function changed(options: {
   await writeTestCoverage(against, { version: 3, instrumentation: INSTRUMENTATION_ID, tests: [], modules: [] }, {
     index: encodeAsSetExecutionIndex({
       tests: [DISCOUNTS],
-      modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 1, 3, [0])] }],
+      modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 1, options.base?.last ?? 3, [0])] }],
     }),
     // The commit the base was recorded at, which the regions are paired through the diff from.
     last: Buffer.from(JSON.stringify({ commit: first, at: '2026-01-01T00:00:00.000Z', files: [], cases: [] })),

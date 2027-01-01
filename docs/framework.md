@@ -37,9 +37,14 @@ Pick the row that matches what happened in your test.
 ## Where wiring is read for you, and where you ask for it
 
 The route, Storybook, Playwright and Vitest Browser integrations read wiring by
-default. Set `wiring: false` when the page has no React tree, so the walk does
-not visit every node to report an absent result. Lower-level capture calls do
+default. Set `wiring: false` when neither React nor Angular renders the page, so the
+walk does not visit every node to report an absent result. On an Angular page
+leave it on: the collector also waits for Angular to start under it. Lower-level capture calls do
 not choose a framework for you; pass `wiringOf` explicitly.
+
+An Angular page [read by URL](../packages/route-collector/README.md) has its
+components named by [`@variance-authority/angular`](../packages/angular/README.md)
+and no wiring: none of the evidence on this page is read from Angular.
 
 Wiring describes one state of a component, so it is recorded with the rest of
 the capture and compared against the baseline. A remount describes an interval

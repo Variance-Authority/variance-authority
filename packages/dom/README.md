@@ -218,11 +218,12 @@ its content to arrive. A `FrameworkAdapter` holds the first wait, one look at
 what is still loading, and the readers. `frameworks()` joins several: the first
 adapter that answers for a node names it, and the page is finished when none of
 them is loading. A page no adapter recognises is still read in full, without
-component names. `reactAdapter` in
-[`@variance-authority/react`](https://variance-authority.dev/reference/packages/react)
-is the adapter for React, and `vueAdapter` in
+component names. There is an adapter for each framework: `reactAdapter` in
+[`@variance-authority/react`](https://variance-authority.dev/reference/packages/react),
+`vueAdapter` in
 [`@variance-authority/vue`](https://variance-authority.dev/reference/packages/vue)
-is the adapter for Vue.
+and `angularAdapter` in
+[`@variance-authority/angular`](https://variance-authority.dev/reference/packages/angular).
 
 When you call `collect` yourself, pass the readers alone.
 

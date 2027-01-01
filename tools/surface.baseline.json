@@ -1,4 +1,30 @@
 {
+  "@variance-authority/angular": {
+    "declared": {
+      "type": "module",
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/index.js"
+        }
+      },
+      "files": [
+        "dist",
+        "!dist/**/*.d.ts.map",
+        "mark.svg"
+      ],
+      "engines": {
+        "node": ">=22"
+      }
+    },
+    "names": {
+      ".": {
+        "angularAdapter": "function"
+      }
+    }
+  },
   "@variance-authority/cli": {
     "declared": {
       "type": "module",
@@ -255,6 +281,7 @@
       },
       "./format": {
         "AccessibilitySnapshot": "interface",
+        "ArrivalFinding": "interface",
         "ArrivalReading": "interface",
         "ArrivalWait": "interface",
         "CHROMIUM_PROFILE": "const",
@@ -329,6 +356,7 @@
         "Widenable": "interface",
         "Wiring": "interface",
         "accessibilitySnapshot": "function",
+        "arrivalReason": "function",
         "arrivalRefusal": "function",
         "assetUrl": "function",
         "atWidth": "function",

@@ -35,6 +35,9 @@ beforeEach(() => {
   document.body.innerHTML = '';
 });
 
+/** Lets every promise already resolved be heard. The reading announces no such moment, so one task passes. */
+const everyAnswerGiven = () => new Promise((resolve) => setTimeout(resolve));
+
 describe('a page read with several frameworks', () => {
   it('names a node by the first framework that answers for it', () => {
     document.body.innerHTML = '<i data-by="b"></i><i data-by="a b"></i><i></i>';
@@ -102,8 +105,41 @@ describe('a page read with several frameworks', () => {
     };
     const waiting = frameworks(framework('a', { present: true }), mountingStill)
       .mounted(document.body, { ...request, outstanding: () => new Promise((resolve) => (arrive = resolve)) });
-    await new Promise((resolve) => setTimeout(resolve));
+    await everyAnswerGiven();
     arrive(true);
+
+    expect((await waiting).refusal).toBeUndefined();
+  });
+
+  it.each([
+    { when: 'from the start', renders: 0 },
+    { when: 'while it was waited for', renders: 1 },
+  ])('waits for the script a framework on the page still loads, when it rendered $when', async ({ renders }) => {
+    const heard = { asked: 0, arrived: false };
+    let arrive!: () => void;
+    let commit!: () => void;
+    const loadingRoute: FrameworkAdapter = {
+      ...framework('b', { present: true }),
+      settled: () => ({ present: heard.asked >= renders, pending: false, final: true, refusal: () => '' }),
+      mounted: async (_root, { outstanding }) => {
+        while ((await outstanding?.('script')) === true) continue;
+        return { present: true, ...(heard.arrived ? {} : { refusal: 'b is without its route' }), diagnostics: [] };
+      },
+    };
+    const mountedLater: FrameworkAdapter = {
+      ...framework('a', { present: true }),
+      mounted: () => new Promise((resolve) => (commit = () => resolve({ present: true, diagnostics: [] }))),
+    };
+    const outstanding = async () => {
+      heard.asked += 1;
+      if (heard.arrived) return false;
+      await new Promise<void>((resolve) => (arrive = resolve));
+      return (heard.arrived = true);
+    };
+    const waiting = frameworks(mountedLater, loadingRoute).mounted(document.body, { ...request, outstanding });
+    commit();
+    await everyAnswerGiven();
+    arrive();
 
     expect((await waiting).refusal).toBeUndefined();
   });

@@ -270,6 +270,7 @@ function shapeOf(value: unknown, seen: WeakSet<object>, budget: Budget): unknown
     const host = asHostObject(object);
     if (host !== null) return host;
 
+    if (isAngularView(object)) return '\u0000view';
     const marked = object as VueMarked;
     // `_value` is empty until a computed is first read. Reading `value` instead would run the application's code.
     if (marked.__v_isRef === true) return shapeOf(marked._value, seen, budget);
@@ -317,6 +318,16 @@ function asHostObject(object: object): string | null {
   if (node.window === object) return '\u0000window';
 
   return null;
+}
+
+/**
+ * Recognize an Angular template, container or view reference without importing Angular.
+ *
+ * Each holds the view it was declared in, and through it the application, so
+ * walking one is the explosion `asHostObject` stops, by the framework's door.
+ */
+function isAngularView(object: object): boolean {
+  return '_declarationLView' in object || '_lContainer' in object || '_lView' in object;
 }
 
 /**

@@ -114,6 +114,17 @@ describe('propsDigest', () => {
     );
   });
 
+  it('names an Angular view instead of walking into it, wherever a prop holds one', () => {
+    // A template or a container holds the view it was declared in, and through
+    // it the application, so its digest would move with every page around it.
+    for (const slot of ['_declarationLView', '_lContainer', '_lView']) {
+      const template = (id: number) => ({ [slot]: [id] });
+
+      expect(propsDigest({ cell: template(1) })).toBe(propsDigest({ cell: template(2) }));
+      expect(propsDigest({ column: { cell: template(1) } })).toBe(propsDigest({ column: { cell: template(2) } }));
+    }
+  });
+
   it('stops at a budget rather than walking a graph that shares everything', () => {
     // The second guard, for a graph nobody meant to hand us. Sharing is not a
     // cycle — every path is finite — so the cycle guard cannot see it, and the

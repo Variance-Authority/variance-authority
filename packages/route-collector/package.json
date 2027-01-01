@@ -40,6 +40,7 @@
     "build": "tsc --build"
   },
   "dependencies": {
+    "@variance-authority/angular": "workspace:^",
     "@variance-authority/core": "workspace:^",
     "@variance-authority/dom": "workspace:^",
     "@variance-authority/playwright": "workspace:^",

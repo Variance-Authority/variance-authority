@@ -1,4 +1,5 @@
 import { AGENT_GLOBAL, type CaptureRequest } from '@variance-authority/playwright/agent';
+import { angularAdapter } from '@variance-authority/angular';
 import { frameworks } from '@variance-authority/dom';
 import { reactAdapter, tapCommits, type CommitTap } from '@variance-authority/react';
 import { vueAdapter, type VuePlace } from '@variance-authority/vue';
@@ -48,7 +49,7 @@ const tap = (scope[TAP_GLOBAL] ??= tapCommits({ keep: 64 })) as CommitTap;
 const places: VuePlace[] = [];
 
 /** The frameworks this agent reads. Another one is another argument. */
-const framework = frameworks(reactAdapter({ tap, declared }), vueAdapter({ places }));
+const framework = frameworks(reactAdapter({ tap, declared }), vueAdapter({ places }), angularAdapter());
 
 async function acquireFor(request: CaptureRequest): Promise<string> {
   return await acquire(framework, {
