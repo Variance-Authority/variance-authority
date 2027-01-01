@@ -145,8 +145,11 @@ pub fn kind_named(word: &str) -> Option<&'static str> {
 /// its file alone (an ES module, a Swift or Kotlin `private`), its module and
 /// the modules inside it (a Rust item that is not `pub`), and any module that
 /// imports it by name, kept out of `from … import *` by a leading underscore or
-/// by `__all__` (Python), and its package (a Java type without `public`).
-pub const REACHES: [&str; 5] = ["file", "module", "underscore", "all", "package"];
+/// by `__all__` (Python), its package (a Java type without `public`), and any
+/// file, on its module path (a Rust item that is `pub` or `pub(crate)` in inline
+/// modules that all are, the outermost of any `pub` but `pub(self)`: the file's
+/// export list names only that one).
+pub const REACHES: [&str; 6] = ["file", "module", "underscore", "all", "package", "exported"];
 
 /// A reach as the index stores it; 0 is none.
 pub fn reach_code(reach: Option<&str>) -> u8 {
@@ -156,6 +159,11 @@ pub fn reach_code(reach: Option<&str>) -> u8 {
 /// The reach the index stored as `code`.
 pub fn reach_of(code: u8) -> Option<&'static str> {
     code.checked_sub(1).and_then(|at| REACHES.get(at as usize)).copied()
+}
+
+/// Whether a reach says another file can import a name its file's export list does not hold.
+pub fn is_exported(reach: Option<&str>) -> bool {
+    reach == Some("exported")
 }
 
 /// A file's byte offsets as the UTF-16 units a [`TextSpan`] is written in,

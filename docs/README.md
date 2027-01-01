@@ -69,8 +69,8 @@ application, or a rendered state to compare an interface.
   keeps its baselines in the CI cache, and is set up for a reviewer to accept by
   ticking a box in the pull request's comment.
   [The other renders built HTML pages](https://github.com/Variance-Authority/example-static-site)
-  and commits its baselines through git-LFS. There, a reviewer accepts by running
-  the workflow with **accept** ticked.
+  and commits its baselines through git-LFS. There, a reviewer accepts by the same
+  box, or by running the workflow with **accept** ticked.
 
 <a id="start-from-the-tools-you-already-use"></a>
 

@@ -43,7 +43,7 @@ setup: read it, and do not copy it.
 | Choice | Take it from | What the person must do or grant |
 |---|---|---|
 | A box in the comment | [the whole job](https://variance-authority.dev/docs/placement#the-whole-job), three workflows; example: [a Storybook set up to accept by the box](https://github.com/Variance-Authority/example-storybook) | merge the tick workflow: the box works only once that file is on the default branch |
-| Images in git | [Git](https://variance-authority.dev/docs/placement#git), which changes the whole job; example: [built HTML pages with images in git-LFS](https://github.com/Variance-Authority/example-static-site), accepted only by a run with **accept** ticked | save a `VARIANCE_PUSH_TOKEN` secret, or a person starts the check on each commit with images; merge the tick workflow, as for the box above |
+| Images in git | [Git](https://variance-authority.dev/docs/placement#git), which changes the whole job; example: [built HTML pages with images in git-LFS](https://github.com/Variance-Authority/example-static-site), accepted by the box or by a run with **accept** ticked | save a `VARIANCE_PUSH_TOKEN` secret, or a person starts the check on each commit with images; merge the tick workflow, as for the box above |
 | A review service | [A review service](https://variance-authority.dev/docs/placement#a-review-service), which changes the whole job | [deploy it](deploy-a-tribunal.md); that run prints the config, and `id-token: write` to add to the job's permissions: keep the others |
 
 Never set `tick-to-accept` with a service: a tick accepts into the CI cache or
@@ -79,7 +79,7 @@ part of the comment is missing, fix the setup before you report it done:
 | You see | Cause |
 |---|---|
 | red, and no comment | exit `2`: the run did not happen, and the job's log says why. Or `github-token` is not passed, the job has no `pull-requests: write`, or the pull request is from a fork |
-| a comment with no box | `tick-to-accept` is off |
+| a comment with no box | `tick-to-accept` is off. Or the base branch's baselines are gone from the cache: the comment says so, and names the run that records them again |
 | a tick that does nothing | the tick workflow is not on the default branch, the person has no write access, a push came after the comment, or `github-token` is a person's token, not a bot's |
 | a comment with no pictures | `image-ref-prefix` is unset, or the job has no `contents: write` |
 | images committed, and no new check | `VARIANCE_PUSH_TOKEN` is unset, and GitHub holds the run for a commit pushed with `GITHUB_TOKEN`: somebody with write access presses **Approve workflows to run** on the pull request, or the secret is set |

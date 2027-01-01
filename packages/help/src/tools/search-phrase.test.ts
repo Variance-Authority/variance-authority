@@ -108,7 +108,7 @@ describe('a doc that writes the question as a phrase', () => {
     expect(publishedFirst('cache sweep')).toEqual(['opening', 'later']);
   });
 
-  it('reads a name declared without being exported by the same rule', () => {
+  it('reads a name declared outside the exports by the same rule', () => {
     expect(JSON.stringify(ask('page queue').declared?.shown)).toContain('"drain"');
   });
 

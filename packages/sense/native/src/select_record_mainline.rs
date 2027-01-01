@@ -216,7 +216,7 @@ fn joined(
     let joins = |file: &str| -> bool {
         let Some(before) = before.get(file) else { return tree.holds(file) };
         let Some(after) = after.get(file) else { return true };
-        let references = |text: &String| crate::module_readers::references::module_references(file.to_owned(), text.clone());
+        let references = |text: &String| crate::module_readers::references::may_reference(file, text);
         let (Some(was), Some(now)) = (references(before), references(after)) else { return true };
         let resolved = |sources: Vec<String>| tree.lands(root, file, sources, tsconfig.clone());
         let then = resolved(was.sources.clone());

@@ -504,7 +504,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           SETUP: '100'
-          BUDGET: '240'
+          # Longer than the queue's: at 240 the whole suite asks for more jobs
+          # than the 20 hosted runners every open pull request shares, and each
+          # job spends about 100 s on setup.
+          BUDGET: '360'
           READINGS: ${{ runner.temp }}/readings
         run: node tools/plan-suites.mjs
 

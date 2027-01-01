@@ -134,6 +134,7 @@ export async function dispatch(
         ...(layer === undefined ? {} : { layer }),
         subjects: parsed.subjects,
         all: parsed.all,
+        includeChanged: parsed.includeChanged,
         shapes: parsed.shapes,
         ...(parsed.by !== undefined ? { by: parsed.by } : {}),
         read: readCandidate,
@@ -293,6 +294,7 @@ export async function dispatch(
         report,
         ...(parsed.runUrl !== undefined ? { runUrl: parsed.runUrl } : {}),
         ...(parsed.toAccept !== undefined ? { toAccept: parsed.toAccept } : {}),
+        ...(parsed.lostBaselines !== undefined ? { lostBaselines: parsed.lostBaselines } : {}),
         ...(parsed.imageRoot !== undefined ? { imageRoot: parsed.imageRoot } : {}),
       });
 

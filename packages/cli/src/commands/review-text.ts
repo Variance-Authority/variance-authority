@@ -15,7 +15,8 @@ import { reviewCoverageDetails, reviewCoverageSummary } from './review-coverage.
 import { formatCoverage } from './coverage-text.js';
 import type { ReviewFormat } from '../review-args.js';
 import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
-import { functionsIn, motionText } from './covering-motion-text.js';
+import { motionText } from './covering-motion-text.js';
+import { byEdit } from './review-edited.js';
 import { changeGraph } from './review-graph.js';
 import { changedPackagesMarkdown } from './review-changed-packages.js';
 import { installLines } from './review-install.js';
@@ -199,8 +200,8 @@ function calloutMarkdown(review: Review): readonly string[] {
 }
 
 /**
- * The changed code that lost every case against the base, by function, and how
- * much is run by fewer cases. When no case index written by the runs names the
+ * The code that lost every case against the base, and the code run by fewer, by
+ * function and by whether the change edited it. When no case index written by the runs names the
  * test files they ran, there is no base to lose against, and the line says so.
  */
 function lostMarkdown(review: Review, code: (value: string) => string): readonly string[] {
@@ -217,10 +218,12 @@ function lostMarkdown(review: Review, code: (value: string) => string): readonly
   }
   if (moved === undefined) return notWritten.length === 0 ? [] : ['', ...notWritten];
   const lost = moved.regions.filter((region) => region.motion === 'lost' || region.motion === 'hidden');
-  const thinned = moved.counts.thinned;
-  const fewer = thinned === 0 ? '' : `▽ ${thinned} changed region${thinned === 1 ? ' is' : 's are'} run by fewer cases than at the base.`;
-  if (lost.length === 0) return fewer === '' ? [] : ['', fewer];
-  return ['', `▼ No longer run by any case that ran them at the base: ${functionsIn(lost)}.${fewer === '' ? '' : ` ${fewer}`}`];
+  const thinned = moved.regions.filter((region) => region.motion === 'thinned');
+  const said = [
+    byEdit('▼ No longer run by any case that ran them at the base', lost),
+    byEdit('▽ Run by fewer cases than at the base', thinned),
+  ].filter((line) => line !== '');
+  return said.length === 0 ? [] : ['', said.join(' ')];
 }
 
 /** Where the runs this review read were made: the commit they named, or, when they named none, only that they are these runs. */

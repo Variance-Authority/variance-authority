@@ -1,3 +1,4 @@
+import angular from "../../../packages/angular/README.md?raw";
 import cli from "../../../packages/cli/README.md?raw";
 import core from "../../../packages/core/README.md?raw";
 import distill from "../../../packages/distill/README.md?raw";
@@ -35,6 +36,7 @@ import tribunal from "../../../packages/tribunal/README.md?raw";
 import unitTest from "../../../packages/unit-test/README.md?raw";
 import vantage from "../../../packages/vantage/README.md?raw";
 import vitestBrowser from "../../../packages/vitest-browser/README.md?raw";
+import vue from "../../../packages/vue/README.md?raw";
 import wire from "../../../packages/wire/README.md?raw";
 
 export interface PackageDocument {
@@ -44,6 +46,7 @@ export interface PackageDocument {
 }
 
 const packages = [
+  ["angular", angular],
   ["cli", cli],
   ["core", core],
   ["distill", distill],
@@ -81,6 +84,7 @@ const packages = [
   ["unit-test", unitTest],
   ["vantage", vantage],
   ["vitest-browser", vitestBrowser],
+  ["vue", vue],
   ["wire", wire],
 ] as const;
 

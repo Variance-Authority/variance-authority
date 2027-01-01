@@ -134,9 +134,8 @@ describe.runIf(nativeAvailable())('the references of what a file imports', () =>
       }
       expect(importReferences(root, undefined, 'src/index.ts')).toEqual({
         references: [{ file: 'src/a.ts', name: 'a', line: 5, load: false }],
-        passed: ['src/b.ts'],
         imported: ['src/a.ts', 'src/b.ts', 'src/c.ts'],
-        effects: ['src/c.ts'],
+        regardless: new Map([['src/b.ts', 'handed'], ['src/c.ts', 'effect']]),
         untraced: false,
       });
       // An `export *` leaves the set to the other file.

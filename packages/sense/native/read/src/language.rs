@@ -6,13 +6,15 @@
 
 use oxc_allocator::Allocator;
 
-use crate::read::{read_module, Read};
+use crate::read::{read_module, Kind, Read};
 
 /// A language some reader claims, as `LanguageId` in `language.ts` names it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Language {
     Module,
     Style,
+    /// A `.vue` or `.svelte` file: modules and stylesheets, each in a block of its own.
+    Component,
     Python,
     Rust,
     Java,
@@ -26,12 +28,35 @@ impl Language {
         match self {
             Self::Module => "module",
             Self::Style => "style",
+            Self::Component => "component",
             Self::Python => "python",
             Self::Rust => "rust",
             Self::Java => "java",
             Self::Kotlin => "kotlin",
             Self::Swift => "swift",
         }
+    }
+
+    /// Whether its requests go through the module and stylesheet resolvers, and
+    /// not over the tree.
+    pub fn takes_resolvers(self) -> bool {
+        matches!(self, Self::Module | Self::Style | Self::Component)
+    }
+
+    /// The language whose rules a request of `kind` in a file of this one
+    /// follows: a component's request is its own block's, and any other's its file's.
+    pub fn asking(self, kind: Kind) -> Self {
+        match (self, kind) {
+            (Self::Component, Kind::Asset) => Self::Style,
+            (Self::Component, _) => Self::Module,
+            (language, _) => language,
+        }
+    }
+
+    /// Every language [`asking`](Self::asking) answers for a file of this one.
+    pub fn asks(self) -> impl Iterator<Item = Self> {
+        let (script, style) = (self.asking(Kind::Imports), self.asking(Kind::Asset));
+        std::iter::once(script).chain((style != script).then_some(style))
     }
 }
 
@@ -50,6 +75,8 @@ pub const EXTENSIONS: &[(&str, Language)] = &[
     (".scss", Language::Style),
     (".sass", Language::Style),
     (".less", Language::Style),
+    (".vue", Language::Component),
+    (".svelte", Language::Component),
     (".py", Language::Python),
     (".pyi", Language::Python),
     (".rs", Language::Rust),
@@ -74,11 +101,20 @@ pub fn carries_code(file: &str) -> bool {
     language_of(file).is_some_and(|language| language != Language::Style)
 }
 
+/// Whether the file at `file` holds JavaScript or TypeScript, as the whole of it
+/// or as the script blocks of a component. A reader of a recording asks for
+/// [`Language::Module`] instead: an edit of a component's template is in none of
+/// its scripts, so a comparison of those cannot answer for the file.
+pub fn holds_script(file: &str) -> bool {
+    matches!(language_of(file), Some(Language::Module | Language::Component))
+}
+
 /// One file's read, by the reader its language names. A path no reader claims is
 /// read as a module.
 pub fn read_file(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
     match language_of(file) {
         Some(Language::Style) => crate::style::read_style(source),
+        Some(Language::Component) => crate::component::read_component(file, source, allocator, symbols),
         Some(Language::Module) | None => read_module(file, source, allocator, symbols),
         Some(language) => read_language(language, source),
     }

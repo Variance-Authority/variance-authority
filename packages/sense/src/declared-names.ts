@@ -124,6 +124,11 @@ export interface NameTerms {
   readonly held: readonly (readonly number[])[];
 }
 
+/** The names `asked` stands for, spelled as the index keeps them, each once: a raw Rust `r#loop` is `loop`. */
+export function askedNamesOf(asked: readonly string[]): readonly string[] {
+  return entry('askedNames')([...asked]);
+}
+
 /** `names` cut by the rule the search file cuts an exported name, for text that writes names to be asked by a name's words. */
 export function nameTermsOf(names: readonly string[]): NameTerms {
   return entry('nameTerms')([...names]);

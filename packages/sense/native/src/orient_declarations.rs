@@ -32,7 +32,7 @@ use napi_derive::napi;
 
 use crate::chain_lookup::{record, At};
 use crate::compact::Layer;
-use crate::harvest::is_bound;
+use crate::harvest::{is_bound, is_exported, reach_of};
 use crate::help_declared::exported_locals;
 use crate::help_publish::{opened_chain, OpenedIndex};
 use crate::help_members::{members_of_row, ContainerMember};
@@ -276,7 +276,7 @@ fn outline(layers: &[Layer], crossing: &Crossing, budget: usize) -> FileDeclarat
                 name: name.to_owned(),
                 kind: stored.text(parses.symbol_kind.at(symbol)).to_owned(),
                 line: parses.symbol_line.at(symbol),
-                exported: exported.as_ref().map(|exported| exported.contains(name)),
+                exported: exported.as_ref().map(|exported| exported.contains(name) || is_exported(reach_of(parses.symbol_reach[symbol]))),
                 members: Vec::new(),
             }
         })

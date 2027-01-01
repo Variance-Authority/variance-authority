@@ -106,7 +106,6 @@ pub(crate) struct Passing<F, L> {
     pub by: Option<L>,
 }
 
-
 /// The declaration the export `name` of `file` resolves to.
 pub(crate) fn resolve_export<M: Modules>(modules: &M, file: &M::File, name: &str) -> Reached<M::Declaration> {
     resolve_through(modules, file, name).0
@@ -116,12 +115,20 @@ pub(crate) fn resolve_export<M: Modules>(modules: &M, file: &M::File, name: &str
 /// both stand there. None when the walk reached neither a declaration nor an undecided end, or could have ended at
 /// more than one file.
 pub(crate) fn resolve_through<M: Modules>(modules: &M, file: &M::File, name: &str) -> (Reached<M::Declaration>, Vec<Passing<M::File, M::Line>>) {
-    let mut route = Route { passed: HashSet::new(), through: Vec::new(), forked: false };
+    let mut route = Route::new();
     let reached = step(modules, file.clone(), name.to_owned(), &mut route);
     if route.forked || matches!(reached, Reached::Nothing | Reached::Ambiguous) {
         route.through.clear();
     }
     (reached, route.through)
+}
+
+/// [`resolve_export`], with every file asked and the name it was asked for,
+/// whatever the walk ends in: what the answer stands on.
+pub(crate) fn resolve_asking<M: Modules>(modules: &M, file: &M::File, name: &str) -> (Reached<M::Declaration>, HashSet<(M::File, String)>) {
+    let mut route = Route::new();
+    let reached = step(modules, file.clone(), name.to_owned(), &mut route);
+    (reached, route.passed)
 }
 
 /// What a walk carries from file to file.
@@ -131,6 +138,12 @@ struct Route<F, L> {
     through: Vec<Passing<F, L>>,
     /// Whether an undecided name may come from more than one star.
     forked: bool,
+}
+
+impl<F, L> Route<F, L> {
+    fn new() -> Route<F, L> {
+        Route { passed: HashSet::new(), through: Vec::new(), forked: false }
+    }
 }
 
 /// Where a request a file passes `name` on from leads: undecided when it

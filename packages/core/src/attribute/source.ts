@@ -37,8 +37,9 @@ export interface SourceRef {
    * The first three say which kind of statement declared the name; a `let`
    * binding is shown as `const`. `engine` is the one that is not read from
    * source at all: the browser was asked where the function it rendered was
-   * compiled from, and that position was mapped back to the file. It names the
-   * component that ran, whatever it was called.
+   * compiled from, and that position was mapped back to the file, or the
+   * component carried the file its compiler wrote. It names the component that
+   * ran, whatever it was called.
    */
   readonly via: 'function' | 'const' | 'class' | 'engine';
 }

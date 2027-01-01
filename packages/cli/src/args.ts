@@ -74,6 +74,7 @@ export const REPEATABLE: Readonly<Record<string, ReadonlySet<string>>> = {
  */
 export const BOOLEAN = new Set([
   '--all',
+  '--include-changed',
   '--baselines',
   '--marker',
   '--cleared',
@@ -101,7 +102,7 @@ export const BOOLEAN = new Set([
   '--bridges',
   '--fan-in',
   '--at-load',
-  '--module-state',
+  '--module-state', '--deferrable-imports',
   '--concurrent',
   '--as-base',
   '--story',

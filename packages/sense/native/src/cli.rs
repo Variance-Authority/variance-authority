@@ -2,6 +2,7 @@
 
 // compass: variance-authority.report.agent-surface
 
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -10,6 +11,7 @@ use crate::help_grep_answer::{self, Roots, Said};
 use crate::help::help_barrels_answer;
 use crate::help_page::Page;
 use crate::help_package_answer;
+use crate::help::help_search::asked_names;
 use crate::help_search_answer::search;
 use crate::help_surface::{CLI, Surface};
 use crate::help_unread::{symbol_not_answered, uses_not_answered, SymbolAsked};
@@ -18,6 +20,7 @@ use crate::help_symbol_line;
 use crate::help_uses_answer::{self, uses};
 use crate::index_chain::OpenedChain;
 use crate::published_index::{publication, published_tree};
+use crate::languages::unraw_path;
 use crate::text_cut::blank;
 
 #[path = "cli_cache.rs"]
@@ -138,13 +141,14 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
             let asking = help_symbol_answer::Asking {
                 root: root_text, owners: &owners, lexicon: &layers.top, layers: chain.layers(), wanted: request.package, from: &request.from, limit: request.limit, surface: Surface(Some(CLI)),
             };
-            let asked = SymbolAsked { names: &request.names, package: request.package, from: &request.from, line: request.line, limit: request.limit };
+            let names: Vec<_> = request.names.iter().map(String::as_str).collect();
+            let asked = SymbolAsked { names: &names, package: request.package, from: &request.from, line: request.line, limit: request.limit };
             let refused = |why: String| symbol_not_answered(Surface(Some(CLI)), &asked, &why);
-            let answers = match exact_symbols(&asking, &mut file, &request.names) { Ok(answers) => answers, Err(why) => break 'symbol Err(refused(why)) };
+            let answers = match exact_symbols(&asking, &mut file, &names) { Ok(answers) => answers, Err(why) => break 'symbol Err(refused(why)) };
             match request.line {
                 Some(line) => {
                     let recorded = match crate::recordings::recorded(&root) { Ok(recorded) => recorded, Err(why) => break 'symbol Err(refused(why)) };
-                    help_symbol_line::at_line(root_text, &request.names, line, &answers, &recorded)
+                    help_symbol_line::at_line(root_text, &names, line, &answers, &recorded)
                 }
                 None => Ok(answers.into_iter().map(|answer| answer.text).collect::<Vec<_>>().join("\n\n")),
             }
@@ -153,7 +157,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
             let chain = match name_chain(&index) { Ok(chain) => chain, Err(why) => return Some((2, why)) };
             let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_uses_answer::Asking {
-                root: root_text, owners: &owners, layers: chain.layers(), name: request.name, wanted: request.package,
+                root: root_text, owners: &owners, layers: chain.layers(), name: &request.name, wanted: request.package,
                 from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(), recordings: &Default::default(), unrun: Default::default(),
             };
             uses(&asking, &mut file).map(|answer| answer.unwrap_or_else(|nothing| nothing)).map_err(|why| uses_not_answered(&asking, &why))
@@ -166,7 +170,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
             };
             Ok(match scope {
                 Some(Err(why)) => format!("No search was run: {why}. Say a real path from the root — `src/dispatch/read.ts` is that file, `src/dispatch/*` its folder's own files, `src/dispatch/` everything under it. A name on its own is not a path. To search the whole workspace, leave the start point out."),
-                scope => search(root.to_str()?, &index, &mut file, request.query.trim_matches(blank), request.limit, scope.and_then(Result::ok).as_ref())?,
+                scope => search(root.to_str()?, &index, &mut file, &unraw_path(request.query.trim_matches(blank)), request.limit, scope.and_then(Result::ok).as_ref())?,
             })
         }
     };
@@ -237,7 +241,7 @@ fn entrypoint_args<'a>(args: &[&'a str]) -> Option<(&'a str, Option<&'a str>)> {
 }
 
 struct UsesRequest<'a> {
-    name: &'a str,
+    name: Cow<'a, str>,
     consumer: Option<&'a str>,
     package: Option<&'a str>,
     from: Option<&'a str>,
@@ -255,7 +259,7 @@ impl<'a> UsesRequest<'a> {
                 None => (flag, args.next().filter(|value| !value.starts_with("--"))?),
             };
             match flag {
-                "--name" if name.is_none() => name = Some(value.trim_matches(blank)),
+                "--name" if name.is_none() => name = Some(unraw_path(value.trim_matches(blank))),
                 "--package" if package.is_none() => package = Some(value),
                 "--from" if from.is_none() => from = Some(value),
                 "--file" if file.is_none() => file = Some(value),
@@ -270,7 +274,7 @@ impl<'a> UsesRequest<'a> {
 }
 
 struct SymbolRequest<'a> {
-    names: Vec<&'a str>,
+    names: Vec<String>,
     package: Option<&'a str>,
     from: Vec<String>,
     limit: Option<usize>,
@@ -299,11 +303,7 @@ impl<'a> SymbolRequest<'a> {
                 _ => return None,
             }
         }
-        let mut seen = std::collections::HashSet::new();
-        let names: Vec<_> = name?.split(',')
-            .map(|name| name.trim_matches(blank))
-            .filter(|name| !name.is_empty() && seen.insert(*name))
-            .collect();
+        let names = asked_names(name?.split(',').map(|name| name.trim_matches(blank).to_owned()).collect());
         (!names.is_empty() && names.iter().all(|name| !name.starts_with("--")))
             .then_some(Self { names, package: package.filter(|value| !value.is_empty()), from, limit, line })
     }

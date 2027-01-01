@@ -40,13 +40,14 @@ import { MODULE_EXTENSIONS } from './read.js';
  * `module` is JavaScript and TypeScript in every dialect, read by `oxc` — which
  * stays, on measurement, rather than being folded into the general path
  * ([ADR-0066](https://github.com/Variance-Authority/variance-authority/blob/main/docs/context/adr/0066-a-language-is-a-reader-not-a-sense.md)).
- * `style` is the stylesheet reader. Everything after them is read through
+ * `style` is the stylesheet reader. `component` is a `.vue` or `.svelte` file, whose
+ * scripts `oxc` reads and whose style blocks the stylesheet reader does. Everything after them is read through
  * tree-sitter, and is added here only once its reader and its resolution
  * algorithm both exist: an extension in this table is a promise that a file
  * carrying it will be opened and answered, and a language listed before it can
  * be read would make every file of it silently edgeless.
  */
-export type LanguageId = 'module' | 'style' | 'python' | 'rust' | 'java' | 'kotlin' | 'swift';
+export type LanguageId = 'module' | 'style' | 'component' | 'python' | 'rust' | 'java' | 'kotlin' | 'swift';
 
 /** Extensions the Python reader claims. A stub is read exactly like a module. */
 export const PYTHON_EXTENSIONS = ['.py', '.pyi'];
@@ -73,9 +74,13 @@ export const SWIFT_EXTENSIONS = ['.swift'];
 /** Extensions the stylesheet reader claims. */
 export const STYLE_EXTENSIONS = ['.css', '.scss', '.sass', '.less'];
 
+/** Extensions of the files that hold their script and their style as blocks. */
+export const COMPONENT_EXTENSIONS = ['.vue', '.svelte'];
+
 const EXTENSIONS: Readonly<Record<LanguageId, readonly string[]>> = {
   module: MODULE_EXTENSIONS,
   style: STYLE_EXTENSIONS,
+  component: COMPONENT_EXTENSIONS,
   python: PYTHON_EXTENSIONS,
   rust: RUST_EXTENSIONS,
   java: JAVA_EXTENSIONS,
@@ -109,13 +114,13 @@ export function languageOf(suffix: string): LanguageId | undefined {
  * members: all of it, the members of its types, or none.
  *
  * A member — a property, a method, a field — is read off the `oxc` parse for
- * `module`, and off a Java type's body by `jvm_members.rs`, a member type's
+ * `module` and `component`, and off a Java type's body by `jvm_members.rs`, a member type's
  * included, which leaves out a class declared in a method body or written as
  * an anonymous class; no other reader records one, so a member question has to
  * say so for the rest.
  */
 export function membersReadOf(id: LanguageId): 'all' | 'types' | 'none' {
-  return id === 'module' ? 'all' : id === 'java' ? 'types' : 'none';
+  return id === 'module' || id === 'component' ? 'all' : id === 'java' ? 'types' : 'none';
 }
 
 /** Whether the scan records any member a file in this language declares, as {@link membersReadOf} says. */

@@ -80,6 +80,19 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(await leftOutAfter(files, 'src/macros.rs')).toEqual(['tests/b.rs']);
   });
 
+  it('keeps a test that called a function before the changed module had it, on an index made before it did', async () => {
+    const root = await committedCheckout('va-select-rust-', { ...CRATE, 'tests/early.rs': testing('let got = tiny::a::extra();\n    assert_eq!(got, 2);') });
+    made.push(root);
+    process.chdir(root);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    writeFileSync(join(root, 'src/a.rs'), `${CRATE['src/a.rs']}pub fn extra() -> i32 {\n    2\n}\n`);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['select', '--suite', 'unit', '--since', 'main']);
+    expect(out.split('\n').filter((line) => line !== '')).toEqual(['tests/b.rs']);
+    expect((await run(['ask', 'uses', '--name', 'extra'])).out).toContain('tests/early.rs:3');
+  });
+
   it.each(['str', 'default', 'union', 'gen'])('keeps a test whose macro argument names the changed module `%s`, a word Rust also reads as its own', async (word) => {
     const left = await leftOutAfter({
       ...CRATE,
@@ -90,6 +103,75 @@ describe('variance select over the paths a Rust test names a crate by', () => {
 
     expect(left).not.toContain('tests/a.rs');
     expect(left).toContain('tests/b.rs');
+  });
+
+  it.each([
+    ['r#gen', 'r#gen'],
+    ['gen', 'r#gen'],
+    ['r#gen', 'gen'],
+  ])('keeps every test that names the changed module, declared `mod %s` and named `%s`', async (declared, named) => {
+    const files = {
+      ...CRATE,
+      'src/lib.rs': `pub mod ${declared};\npub mod b;\n`,
+      'src/gen.rs': 'pub fn a(x: i32) -> i32 {\n    x + 1\n}\n',
+      'tests/imported.rs': testing('let got = a(1);\n    assert_eq!(got, 2);', `use tiny::${named}::a;\n\n`),
+      'tests/called.rs': testing(`let got = tiny::${named}::a(1);\n    assert_eq!(got, 2);`),
+      'tests/argument.rs': testing(`assert_eq!(tiny::${named}::a(1), 2);`),
+      'tests/renamed.rs': testing('let got = made::a(1);\n    assert_eq!(got, 2);', `use tiny::${named} as made;\n\n`),
+    };
+
+    expect(await leftOutAfter(files, 'src/gen.rs')).toEqual(['tests/b.rs']);
+  });
+
+  it('keeps every test that names the changed crate or its item by a word of the language', async () => {
+    const files = {
+      ...CRATE,
+      'Cargo.toml': CRATE['Cargo.toml'].replace('tiny', 'gen'),
+      'src/a.rs': 'pub fn r#match(x: i32) -> i32 {\n    x + 1\n}\n',
+      'tests/b.rs': CRATE['tests/b.rs'].replace('tiny', 'r#gen'),
+      'tests/imported.rs': testing('let got = r#match(1);\n    assert_eq!(got, 2);', 'use r#gen::a::r#match;\n\n'),
+      'tests/called.rs': testing('let got = r#gen::a::r#match(1);\n    assert_eq!(got, 2);'),
+      'tests/extern.rs': testing('let got = r#try::a::r#match(1);\n    assert_eq!(got, 2);', 'extern crate r#gen as r#try;\n\n'),
+    };
+
+    expect(await leftOutAfter(files, 'src/a.rs')).toEqual(['tests/b.rs']);
+  });
+
+  const macro = (body: string): string => `macro_rules! check {\n    ($n:expr) => {\n        ${body}\n    };\n}\n\n`;
+
+  it.each([
+    ['the body of its own macro', testing('check!(1);', macro('assert_eq!(tiny::a::a($n), $n + 1)'))],
+    ['the body of its own macro, from a leading `::`', testing('check!(1);', macro('assert_eq!(::tiny::a::a($n), $n + 1)'))],
+    ['a call, from a leading `::`', testing('let got = ::tiny::a::a(1);\n    assert_eq!(got, 2);')],
+    ['a type, from a leading `::`', testing('let got: Option<::tiny::a::A> = None;\n    assert!(got.is_none());')],
+    ['a macro argument, from a leading `::`', testing('assert_eq!(::tiny::a::a(1), 2);')],
+  ])('keeps the test that names the changed module in %s, and leaves out the one that names another so', async (_, source) => {
+    const files = { ...CRATE, 'src/a.rs': `${CRATE['src/a.rs']}pub struct A;\n`, 'tests/a.rs': source, 'tests/other.rs': source.replaceAll('tiny::a::', 'tiny::b::') };
+
+    expect(await leftOutAfter(files, 'src/a.rs')).toEqual(['tests/b.rs', 'tests/other.rs']);
+  });
+
+  it('keeps the test that names the changed module by the crate\'s new name, from a leading `::`', async () => {
+    const source = (module: string): string => testing('assert!(true);', `extern crate tiny as small;\n\nuse ::small::${module};\n\n`);
+
+    expect(await leftOutAfter({ ...CRATE, 'tests/a.rs': source('a::a'), 'tests/other.rs': source('b::b') }, 'src/a.rs')).toEqual(['tests/b.rs', 'tests/other.rs']);
+  });
+
+  it('keeps the test whose inline module names the changed module by the crate\'s new name', async () => {
+    const source = (module: string): string => `extern crate tiny as small;\n\nmod inner {\n    #[test]\n    fn works() {\n        assert_eq!(::small::${module}(1), 2);\n    }\n}\n`;
+
+    expect(await leftOutAfter({ ...CRATE, 'tests/a.rs': source('a::a'), 'tests/other.rs': source('b::b') }, 'src/a.rs')).toEqual(['tests/b.rs', 'tests/other.rs']);
+  });
+
+  it.each([
+    ['a call', testing('let got = ::tiny::a::a(1);\n    assert_eq!(got, 2);')],
+    ['a macro argument', testing('assert_eq!(::tiny::a::a(1), 2);')],
+    ['a `use`', testing('assert_eq!(a(1), 2);', 'use ::tiny::a::a;\n\n')],
+    ['a `use` of a list', testing('assert_eq!(a(1), 2);', 'use ::{tiny::a::a};\n\n')],
+  ])('keeps the test whose own module has the crate\'s name, and names the crate by a leading `::` in %s', async (_, source) => {
+    const own = 'mod tiny {\n    pub fn own() {}\n}\n\n';
+
+    expect(await leftOutAfter({ ...CRATE, 'tests/a.rs': `${own}${source}` }, 'src/a.rs')).toEqual(['tests/b.rs']);
   });
 
   it('leaves out a test whose own module has the crate\'s name', async () => {

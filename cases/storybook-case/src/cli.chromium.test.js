@@ -468,7 +468,7 @@ live('the durable workflow, end to end', () => {
 // count these belong in disappears exactly where the suite is least covered.
 
 it.todo(
-  'eleven `run` / `accept --all` cycles over twelve builds of this case, each raising `--case-space` in `src/ds.jsx` by 2px, end with a `DRIFT:` line reporting 22px of travel on that token and one commit per step — needs a distinct `--run` and `--commit` per cycle and this case pointed at a running `@variance-authority/server`, and `Card — rebranded token` stays put throughout, because it overrides the token inline',
+  'eleven `run` / `accept --all --include-changed` cycles over twelve builds of this case, each raising `--case-space` in `src/ds.jsx` by 2px, end with a `DRIFT:` line reporting 22px of travel on that token and one commit per step — needs a distinct `--run` and `--commit` per cycle and this case pointed at a running `@variance-authority/server`, and `Card — rebranded token` stays put throughout, because it overrides the token inline',
 );
 
 it.todo(

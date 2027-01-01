@@ -8,6 +8,7 @@
  * a broken file.
  */
 
+import { dirname, join } from 'node:path';
 import { native, nativeRefusal } from '../addon.js';
 import type { Lockfile } from './lockfile.js';
 
@@ -19,6 +20,18 @@ import type { Lockfile } from './lockfile.js';
  * it — the one whose own manager would refuse to ignore it.
  */
 export const LOCKFILES = ['pnpm-lock.yaml', 'yarn.lock', 'package-lock.json', 'npm-shrinkwrap.json'] as const;
+
+/**
+ * The lockfiles that answer for an install at `folder`: those of the nearest
+ * folder, from it up, where `has` finds any, in the order of {@link LOCKFILES}.
+ * Two in one folder are both given, since nothing says which manager installed.
+ */
+export function lockfilesNear(folder: string, has: (path: string) => boolean): readonly string[] {
+  for (let at = folder; ; at = dirname(at)) {
+    const found = LOCKFILES.map((name) => join(at, name)).filter(has);
+    if (found.length > 0 || dirname(at) === at) return found;
+  }
+}
 
 /**
  * Read one lockfile's text. Throws {@link Unreadable} with a sentence naming

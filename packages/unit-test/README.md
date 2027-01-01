@@ -278,6 +278,7 @@ rendered by playwright-chromium (chromium@131, linux/x64, 1x)
 1 changed, 1 unchanged
 
 [changed] button/save: 86 pixel(s) differ across 1 region(s)
+    change=images/button%2Fsave.change.png diff=images/button%2Fsave.diff.png before=images/button%2Fsave.before.webp
 
 coverage: every planned subject was observed.
 ```

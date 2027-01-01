@@ -287,6 +287,22 @@ describe('barrels no entry publishes', () => {
     expect(said).toContain("packages/lib/src/page.ts:1  slugged → '@acme/lib-exports' as slug");
   });
 
+  it('lists an import a component file writes, and names a component by its file, whose default export is the compiler\'s', async () => {
+    const component = (script: string): string => `<template><p /></template>\n\n<script setup lang="ts">\n${script}\n</script>\n`;
+    const out = await barrels({
+      'packages/lib/src/ui/index.ts': "export { default as Card } from './Card.vue';\nexport { default as Hello } from './Hello.svelte';\nexport { greet } from './greet.js';\n",
+      'packages/lib/src/ui/Card.vue': `<script lang="ts">\nexport interface Props { shown: boolean }\n</script>\n${component('const shown = 1;')}`,
+      'packages/lib/src/ui/Hello.svelte': "<script module>\nexport { greet } from './greet.js';\n</script>\n<p>hi</p>\n",
+      'packages/lib/src/ui/greet.ts': 'export const greet = 1;\n',
+      'packages/lib/src/Page.vue': component("import { Card, Hello, greet } from './ui/index.js';"),
+    });
+    const said = paragraph(out, /^packages\/lib\/src\/ui\/index\.ts/u);
+    expect(said).toContain('packages/lib/src/Page.vue:4  Card → packages/lib/src/ui/Card.vue as default');
+    expect(said).toContain('packages/lib/src/Page.vue:4  Hello → packages/lib/src/ui/Hello.svelte as default');
+    expect(said).toContain('packages/lib/src/Page.vue:4  greet → packages/lib/src/ui/greet.ts');
+    expect(out).not.toMatch(/^packages\/lib\/src\/ui\/Hello\.svelte/mu);
+  });
+
   it('says a name two stars could hold cannot be told', async () => {
     const said = await barrels({
       'packages/lib/src/either/index.ts': "export * from 'left';\nexport * from 'right';\n",

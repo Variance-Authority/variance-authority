@@ -44,8 +44,8 @@ published contract.
 
 **Committing baselines back is opt-in, off by default, and signed as a bot.** A
 tool that rewrites a contributor's branch without being asked is a tool people
-disable. It is off for a second reason specific to this project: `accept` takes
-`--all`, so enabling commit-back accepts *changed* subjects as well as new ones —
+disable. It is off for a second reason specific to this project: the action passes
+`--all --include-changed`, so enabling commit-back accepts *changed* subjects as well as new ones —
 the regression the check found is promoted to the baseline by the run that found
 it, and the next run is green. Turned on carelessly, the gate has become a
 recorder (ADR-0017).

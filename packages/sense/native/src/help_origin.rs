@@ -27,6 +27,7 @@ use crate::package_graph::{join_parses, Crossing};
 use crate::help::help_declaration_by_name::{declared, Declared};
 use crate::package_reexports::{republished, Republished};
 use crate::package_owners::NO_OWNER;
+use crate::read_any::{language_of, Language};
 use crate::resolve_export::{resolve_export, resolve_through, Bound, Exports, Modules, Passes, Passing, Reached};
 
 /// The declaration an export binds: the file that declares it, the name it
@@ -140,6 +141,8 @@ impl<'l> Modules for Index<'l> {
             Some(Bound::Declared(symbol)) => Exports::Own(Bound::Declared(parsed.declaration(file, symbol))),
             Some(Bound::Imported(to, imported, line)) => Exports::Own(Bound::Imported(to, imported, line)),
             Some(Bound::Unbound(line)) => Exports::Own(Bound::Unbound(line)),
+            // The compiler writes a component's `default` where its script does not.
+            None if name == "default" && language_of(file) == Some(Language::Component) => Exports::Unread,
             None => parsed.passes(name).map_or(Exports::Unread, Exports::Passes),
         }
     }

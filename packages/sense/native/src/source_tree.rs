@@ -39,6 +39,29 @@ pub(crate) const VERSION: u8 = 2;
 /// `EDGE_KINDS` in `core/relate/graph.ts`, in its order.
 pub(crate) const EDGE_KINDS: [&str; 8] = ["imports", "reexports", "dynamic", "type", "asset", "declared-in", "depends-on", "depends"];
 
+/// How an edge loads what it lands on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Load {
+    /// As the importer loads.
+    Import,
+    /// As the importer loads, which hands on what it takes.
+    Reexport,
+    /// When a literal `import()` runs.
+    Lazy,
+}
+
+impl Load {
+    /// How an edge of `kind`, one of `EDGE_KINDS`, loads; nothing when it loads nothing.
+    pub fn of(kind: &str) -> Option<Load> {
+        match kind {
+            "imports" | "asset" => Some(Load::Import),
+            "reexports" => Some(Load::Reexport),
+            "dynamic" => Some(Load::Lazy),
+            _ => None,
+        }
+    }
+}
+
 /// How a test's loads beside its mocks are resolved: from the checkout at
 /// `root`, by `resolvers`, with `code` the extensions read as code.
 pub(crate) struct Mocking {

@@ -270,6 +270,13 @@ function shapeOf(value: unknown, seen: WeakSet<object>, budget: Budget): unknown
     const host = asHostObject(object);
     if (host !== null) return host;
 
+    if (isAngularView(object)) return '\u0000view';
+    const marked = object as VueMarked;
+    // `_value` is empty until a computed is first read. Reading `value` instead would run the application's code.
+    if (marked.__v_isRef === true) return shapeOf(marked._value, seen, budget);
+    const type = vueTypeOf(marked);
+    if (type !== undefined) return `\u0000vue:${typeof type === 'string' ? type : vueComponentName(type)}`;
+
     const shape: Record<string, unknown> = {};
     for (const key of Object.keys(object).sort()) {
       shape[key] = shapeOf((object as Record<string, unknown>)[key], seen, budget);
@@ -314,6 +321,16 @@ function asHostObject(object: object): string | null {
 }
 
 /**
+ * Recognize an Angular template, container or view reference without importing Angular.
+ *
+ * Each holds the view it was declared in, and through it the application, so
+ * walking one is the explosion `asHostObject` stops, by the framework's door.
+ */
+function isAngularView(object: object): boolean {
+  return '_declarationLView' in object || '_lContainer' in object || '_lView' in object;
+}
+
+/**
  * Recognize a React element without importing React.
  *
  * `core` must stay framework-free (ADR-0001), and the element brand is a stable
@@ -332,4 +349,43 @@ function asReactElement(object: object): string | null {
   if (typeof type === 'string') return type;
   if (typeof type === 'function') return type.name || 'Anonymous';
   return 'Unknown';
+}
+
+/** What Vue 3 writes on its own objects, and on one passed to `markRaw`. */
+interface VueMarked {
+  readonly __v_isRef?: unknown;
+  readonly __v_isVNode?: unknown;
+  readonly __v_skip?: unknown;
+  readonly _value?: unknown;
+  readonly type?: unknown;
+  /** On a component in development: the absolute path it was compiled from. */
+  readonly __file?: unknown;
+  readonly vnode?: VueMarked | null;
+  /** On what a template ref to a component holds: the instance behind it, in every build. */
+  readonly $?: VueMarked;
+}
+
+/**
+ * The type of a vnode, a component instance or a component itself, which are
+ * named rather than walked: the first two reach the application, and through it
+ * every element on the page, and the third holds the path of its checkout.
+ * `__v_skip` alone does not tell them, since `markRaw` writes it on the
+ * application's own values.
+ */
+function vueTypeOf(marked: VueMarked): unknown {
+  if (marked.__v_isVNode === true) return marked.type ?? null;
+  if (typeof marked.__file === 'string') return marked;
+  const instance = (marked.__v_skip === true ? marked.$ : undefined) ?? marked;
+  return instance.vnode?.__v_isVNode === true ? (instance.type ?? null) : undefined;
+}
+
+/**
+ * The name of a Vue component, from its type. `Anonymous` when the build left
+ * none, as in a production build of a file with only a template.
+ */
+export function vueComponentName(type: unknown): string {
+  const { displayName, name, __name, __file } = (type ?? {}) as Readonly<Record<string, unknown>>;
+  const written = [displayName, name, __name].find((it) => typeof it === 'string' && it !== '');
+  const file = typeof __file === 'string' ? /([^\\/]+?)(?:\.\w+)?$/.exec(__file)?.[1] : undefined;
+  return (written as string | undefined) ?? file ?? 'Anonymous';
 }

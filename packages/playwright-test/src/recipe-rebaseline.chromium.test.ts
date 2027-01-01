@@ -132,7 +132,8 @@ chromium_('deferred capture after a recipe-only upgrade', () => {
 
   it('adopts a moved document under =changed, naming the recipe that moved with it', async () => {
     // The recipe moved and so did the cart. The pair is compared, the change is
-    // a change, and `=changed` adopts it the way `variance accept --all` does.
+    // a change, and `=changed` adopts it the way `variance accept --all --include-changed`
+    // does.
     const old = 'v1:8040e1a2e35d148b301ebd30e5ed66c6';
     const recipe = 'v1:54323cded938fde38b41cdd3865368fe';
     await page!.setContent('<main><section id="cart"><h1>Cart</h1><p>Empty</p></section></main>');

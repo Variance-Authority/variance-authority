@@ -245,5 +245,10 @@ describe.runIf(nativeAvailable())('a module verdict', () => {
       const state = 'let count = 0;\nexport function bump() {\n  count += 1;\n}\nexport function read() {\n  return count;\n}\nexport function name() {\n  return "n";\n}\n';
       expect(verdictOf(state, state.replace('+= 1', '+= 2'))?.moved).toEqual(['bump', 'read']);
     });
+
+    it('moves a `let` that a function writes from a parameter spelled like the binding that changed', () => {
+      const state = 'export let held = 0;\nconst LIMIT = 1;\nfunction set(LIMIT) { held = LIMIT; return true; }\nexport const ready = set(LIMIT);\nexport const idle = () => 0;\n';
+      expect(verdictOf(state, state.replace('= 1', '= 2'))?.moved).toEqual(['held', 'ready']);
+    });
   });
 });

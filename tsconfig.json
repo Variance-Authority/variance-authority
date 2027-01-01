@@ -27,6 +27,12 @@
       "path": "./packages/react"
     },
     {
+      "path": "./packages/vue"
+    },
+    {
+      "path": "./packages/angular"
+    },
+    {
       "path": "./packages/eyes"
     },
     {

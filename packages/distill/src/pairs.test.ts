@@ -3,13 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { distillScope, formatScopeDistillation } from './index.js';
-import { graphOf, scopeRecord as record, type ScopeModule as Module } from './record.fixture.js';
+import type { SourceTree } from '@variance-authority/sense/source-index';
+import { treeOf } from '../../sense/src/test-support/tree-of.js';
+import { scopeRecord as record, type ScopeModule as Module } from './record.fixture.js';
 
 const A = 'packages/app/test/a.test.ts';
 const B = 'packages/app/test/b.test.ts';
 const C = 'packages/lib/test/c.test.ts';
 
-describe('the packages a scope\'s imports cross between', () => {
+describe('the packages a scope\'s imports cross between', async () => {
   const made: string[] = [];
   afterAll(() => { for (const root of made) rmSync(root, { recursive: true, force: true }); });
 
@@ -35,7 +37,7 @@ describe('the packages a scope\'s imports cross between', () => {
     'packages/lib/src/parse.ts': { by: [A, B], lines: 100 },
     'packages/ui/src/chart.ts': { by: [C], lines: 220 },
   };
-  const edges = graphOf({
+  const edges = await treeOf({
     [A]: ['packages/app/src/a.ts'],
     [B]: ['packages/app/src/b.ts'],
     [C]: ['packages/lib/src/c.ts'],
@@ -43,8 +45,8 @@ describe('the packages a scope\'s imports cross between', () => {
     'packages/app/src/b.ts': ['packages/lib/src/parse.ts'],
     'packages/lib/src/c.ts': ['packages/ui/src/chart.ts'],
   });
-  const pairsOf = (given: Readonly<Record<string, Module>>, relations: ReturnType<typeof graphOf>, root = checkout(...PACKAGES)) =>
-    distillScope({ records: [record(given)], relations, root }).pairs;
+  const pairsOf = (given: Readonly<Record<string, Module>>, tree: SourceTree, root = checkout(...PACKAGES)) =>
+    distillScope({ records: [record(given)], tree, root }).pairs;
 
   it('ranks the pairs by what they load for nothing, each with its test files and its heaviest import', () => {
     expect(pairsOf(modules, edges)).toEqual([
@@ -59,7 +61,7 @@ describe('the packages a scope\'s imports cross between', () => {
     ]);
   });
 
-  it('counts a crossing behind an unused import inside one package, and not that package\'s own lines', () => {
+  it('counts a crossing behind an unused import inside one package, and not that package\'s own lines', async () => {
     // `a` loads its package's index; two files behind it import `lib`, which brings `ui` in, and `lib` closes a cycle.
     const given = {
       'packages/app/src/a.ts': { by: [A], enteredBy: [A] },
@@ -70,7 +72,7 @@ describe('the packages a scope\'s imports cross between', () => {
       'packages/lib/src/two.ts': { by: [A], lines: 500 },
       'packages/ui/src/chart.ts': { by: [A], lines: 60 },
     };
-    const relations = graphOf({
+    const tree = await treeOf({
       [A]: ['packages/app/src/a.ts'],
       'packages/app/src/a.ts': ['packages/app/src/index.ts'],
       'packages/app/src/index.ts': ['packages/app/src/plan.ts', 'packages/app/src/gate.ts'],
@@ -80,31 +82,31 @@ describe('the packages a scope\'s imports cross between', () => {
       'packages/lib/src/two.ts': ['packages/lib/src/one.ts', 'packages/ui/src/chart.ts'],
     });
 
-    expect(pairsOf(given, relations)).toEqual([{
+    expect(pairsOf(given, tree)).toEqual([{
       importer: 'packages/app', imported: 'packages/lib', lines: 960, files: 1,
       heaviest: { importer: 'packages/app/src/a.ts', imported: 'packages/app/src/index.ts', lines: 960 },
     }]);
   });
 
-  it('puts code two packages bring in under neither, and keeps what each brings in alone', () => {
+  it('puts code two packages bring in under neither, and keeps what each brings in alone', async () => {
     const given = {
       'packages/app/src/a.ts': { by: [A], enteredBy: [A] },
       'packages/app/src/index.ts': { by: [A], lines: 10 },
       'packages/lib/src/one.ts': { by: [A], lines: 400 },
       'packages/ui/src/chart.ts': { by: [A], lines: 60 },
     };
-    const relations = graphOf({
+    const tree = await treeOf({
       [A]: ['packages/app/src/a.ts'],
       'packages/app/src/a.ts': ['packages/app/src/index.ts'],
       'packages/app/src/index.ts': ['packages/lib/src/one.ts', 'packages/ui/src/chart.ts'],
       'packages/lib/src/one.ts': ['packages/ui/src/chart.ts'],
     });
 
-    expect(pairsOf(given, relations)?.map(({ importer, imported, lines }) => [importer, imported, lines]))
+    expect(pairsOf(given, tree)?.map(({ importer, imported, lines }) => [importer, imported, lines]))
       .toEqual([['packages/app', 'packages/lib', 400]]);
   });
 
-  it('counts what is behind a file the other package imports back', () => {
+  it('counts what is behind a file the other package imports back', async () => {
     // Both ways to `two` enter `lib` first; `plan` itself is loaded from its own package too.
     const given = {
       'packages/app/src/a.ts': { by: [A], enteredBy: [A] },
@@ -113,7 +115,7 @@ describe('the packages a scope\'s imports cross between', () => {
       'packages/lib/src/one.ts': { by: [A], lines: 10 },
       'packages/lib/src/two.ts': { by: [A], lines: 500 },
     };
-    const relations = graphOf({
+    const tree = await treeOf({
       [A]: ['packages/app/src/a.ts'],
       'packages/app/src/a.ts': ['packages/app/src/index.ts'],
       'packages/app/src/index.ts': ['packages/app/src/plan.ts', 'packages/lib/src/one.ts'],
@@ -121,18 +123,18 @@ describe('the packages a scope\'s imports cross between', () => {
       'packages/app/src/plan.ts': ['packages/lib/src/two.ts'],
     });
 
-    expect(pairsOf(given, relations)?.map(({ importer, imported, lines }) => [importer, imported, lines]))
+    expect(pairsOf(given, tree)?.map(({ importer, imported, lines }) => [importer, imported, lines]))
       .toEqual([['packages/app', 'packages/lib', 510]]);
   });
 
   it('counts a test file two suites record once', () => {
-    const { pairs } = distillScope({ records: [record(modules), record(modules)], relations: edges, root: checkout(...PACKAGES) });
+    const { pairs } = distillScope({ records: [record(modules), record(modules)], tree: edges, root: checkout(...PACKAGES) });
 
     expect(pairs?.map(({ lines, files }) => [lines, files])).toEqual([[500, 2], [440, 1]]);
   });
 
   it('prints the pairs under the imports, and says whose figure it is', () => {
-    const text = formatScopeDistillation(distillScope({ records: [record(modules)], relations: edges, root: checkout(...PACKAGES) }));
+    const text = formatScopeDistillation(distillScope({ records: [record(modules)], tree: edges, root: checkout(...PACKAGES) }));
 
     expect(text).toContain([
       'Between packages, what those imports bring in from one other package: 2 pair(s), 470 line(s).',
@@ -148,10 +150,10 @@ describe('the packages a scope\'s imports cross between', () => {
   });
 
   it('says nothing of pairs when every import stays inside one package', () => {
-    const result = distillScope({ records: [record(modules)], relations: edges, root: checkout('') });
+    const result = distillScope({ records: [record(modules)], tree: edges, root: checkout('') });
 
     expect(result.pairs).toEqual([]);
-    expect(distillScope({ records: [record(modules)], relations: edges })).not.toHaveProperty('pairs');
+    expect(distillScope({ records: [record(modules)], tree: edges })).not.toHaveProperty('pairs');
     expect(formatScopeDistillation(result)).not.toContain('Between packages');
   });
 });

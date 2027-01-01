@@ -57,32 +57,39 @@
 //!
 //! A parse error **where an import could have been** — the top level and the
 //! body of an inline `mod` — and a missing grammar. An `ERROR` node inside a
-//! function body hides no import, so it costs nothing. `include!` and the paths
-//! a macro expands to are invisible, which is why the answer is a floor.
+//! function body hides no import, so it costs nothing. `include!`, and a path
+//! a macro puts together from its variables or from `$crate`, are invisible,
+//! which is why the answer is a floor.
 
 // compass: variance-authority.reach.source-scan
 
-use crate::rust_modules::{spelled_file, spelled_path, walk, Walk};
+use crate::rust_modules::{spelled_file, spelled_path, walk, Trail, Walk};
 use crate::world::World;
 
 /// Where `request`, asked from `from`, lands: never `from`, and one file unless
 /// its last segment names both a module and an item beside it. With `item`, the
 /// whole path is the item and never a module, so where it ends in a module's
 /// name it lands on the module above, whose item it is. A `prefix` is what a
-/// longer path passes through: a module or a type, never that item.
-pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, prefix: bool) -> Vec<String> {
+/// longer path passes through: a module or a type, never that item. Every file
+/// whose lines the answer stands on goes in `trail`, and the crate it names.
+pub(crate) fn resolve(world: &World, from: &str, request: &str, item: bool, prefix: bool, trail: &mut Trail) -> Vec<String> {
     let reexports = world.rust_index();
     let modules = &reexports.modules;
     if spelled_path(request) {
-        let at = spelled_file(from, request, &modules.spelled);
-        return at.filter(|at| at != from && world.has(at)).into_iter().collect();
+        trail.files.push(from.to_owned());
+        let Some(at) = spelled_file(from, request, &modules.spelled).filter(|at| at != from) else { return Vec::new() };
+        if world.has(&at) {
+            return vec![at];
+        }
+        trail.missed = Some(at);
+        return Vec::new();
     }
-    let Some(Walk { place, holder, left, last }) = walk(world, modules, from, request) else { return Vec::new() };
+    let Some(Walk { place, holder, left, last }) = walk(world, modules, from, request, trail) else { return Vec::new() };
     let (mut beside, mut first) = (None, false);
     if left == 0 && !prefix {
         // `tiny::add(1)` calls no module, so the function is there, read or not.
         // `use tiny::add` may take the module alone, so it asks.
-        beside = holder.filter(|holder| item || reexports.gives_item(holder, last));
+        beside = holder.filter(|holder| item || reexports.gives_item(holder, last, trail));
         first = beside.as_ref().is_some_and(|holder| reexports.declares_item(holder, last));
     }
     let mut landed = Vec::new();

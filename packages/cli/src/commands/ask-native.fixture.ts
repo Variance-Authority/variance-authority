@@ -26,6 +26,7 @@ export function nativeFiles(question: readonly string[]): Readonly<Record<string
       'packages/lib/src/names/again.ts': "export { greet as hello, slug } from './index.js';\n",
       'packages/lib/src/said.ts': "import { hello, slug } from './names/again.js';\nexport const said = [hello, slug];\n",
     } : {}),
+    ...(question[2]?.startsWith('r#') ? { 'packages/kit/src/raw.rs': 'pub fn r#loop() {}\nfn r#where() {}\n' } : {}),
     ...(question[2] === 'crowdedLine' ? {
       'apps/app/src/crowded/one.ts': '// crowdedLine\n'.repeat(150),
       'apps/app/src/crowded/two.ts': '// crowdedLine\n'.repeat(60),

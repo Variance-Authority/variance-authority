@@ -51,7 +51,7 @@ pub fn read_style(source: &str) -> Read {
 }
 
 /// `isExternal` in `read.ts`: a specifier that names no file of the tree.
-fn is_external(value: &str) -> bool {
+pub(crate) fn is_external(value: &str) -> bool {
     ["data:", "http:", "https:", "//", "#"].iter().any(|prefix| value.starts_with(prefix))
 }
 

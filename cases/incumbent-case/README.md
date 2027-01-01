@@ -295,9 +295,9 @@ disagreements is not a comparison.
 
 Worth naming, on both sides: Playwright **writes** that missing baseline while
 failing, so re-running the same job turns red into green with nobody having looked
-at anything. We have the same hole from the other end —
-[`accept --all`](../../docs/cli-reference.md) does not distinguish a new baseline
-from a changed one. Neither of us should.
+at anything. Ours is written by a command somebody runs:
+[`accept --all`](../../docs/cli-reference.md) takes the new baselines, and a
+changed one only when `--include-changed` says so.
 
 ## Can a team actually leave?
 

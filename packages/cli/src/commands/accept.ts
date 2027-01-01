@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { Raster } from '@variance-authority/core/format';
 import type { HistoryStore } from '@variance-authority/history';
 import type { RasterStore } from '@variance-authority/raster';
-import { promotionOf, selectByShape, whyNotWhole } from '@variance-authority/report';
+import { promotionOf, replacesBaseline, selectByShape, whyNotWhole } from '@variance-authority/report';
 import { familyOf } from '@variance-authority/store/durable';
 import { OperatorError } from '../exit.js';
 import { type CliObservationRecord, type CliRunReport, readCliRunReport } from './run-report.js';
@@ -70,7 +70,10 @@ export interface AcceptOptions {
   readonly layer?: RasterStore;
   /** Subject ids named on the command line. Ignored when {@link all} is set. */
   readonly subjects: readonly string[];
+  /** Every subject with no baseline yet. Refuses a run that has a changed one. */
   readonly all: boolean;
+  /** With {@link all}, also every subject whose accept replaces a baseline. */
+  readonly includeChanged?: boolean;
 
   /**
    * Difference shapes to accept wherever they are the *whole* change.
@@ -112,6 +115,7 @@ export type CandidateReader = (pngPath: string) => Promise<Raster>;
 
 export interface Accepted {
   readonly subject: string;
+  readonly verdict: CliObservationRecord['verdict'];
   /** The image that became the baseline, as the report named it. */
   readonly from: string;
 }
@@ -131,6 +135,8 @@ export interface AcceptResult {
    * over a 300-subject run reads as though 298 were ignored for some reason.
    */
   readonly alreadyBaseline: number;
+  /** Ignored differences `--all` left as they are, because taking one replaces a baseline. */
+  readonly ignoredLeft: number;
   /**
    * Unchanged subjects written again: under this run's identity when the one
    * that painted the baseline moved (ADR-0090), or to record the snapshot of
@@ -190,6 +196,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
   const accepted: Accepted[] = [];
   const refused: Refused[] = [];
   let alreadyBaseline = 0;
+  let ignoredLeft = 0;
   let restamped = 0;
 
   if (!options.all && (options.shapes ?? []).length === 0 && options.subjects.length === 0) {
@@ -203,6 +210,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
   let targets: readonly CliObservationRecord[];
 
   if (options.all) {
+    if (options.includeChanged !== true) refuseChanged(report);
     targets = report.observations;
   } else if (shapes.size > 0) {
     const selected = selectByShape(report.observations, shapes);
@@ -252,6 +260,11 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       continue;
     }
 
+    if (options.all && options.includeChanged !== true && replacesBaseline(observation)) {
+      ignoredLeft += 1;
+      continue;
+    }
+
     // The candidate comes off the promotion rather than being re-read here: a
     // second `images?.after` would be a second place that can disagree about
     // whether this subject has one.
@@ -288,7 +301,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       if (earlier !== undefined && familyOf(earlier.engine) === familyOf(kept.identity.engine)) await layer!.put(key, kept);
     } else {
       await options.layer?.put(key, kept);
-      accepted.push({ subject: observation.subject, from: after });
+      accepted.push({ subject: observation.subject, verdict: observation.verdict, from: after });
     }
   }
 
@@ -296,11 +309,33 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     accepted,
     refused,
     alreadyBaseline,
+    ignoredLeft,
     restamped,
     ...(options.history === undefined
       ? {}
       : { approvals: await recordApprovals(options, accepted) }),
   };
+}
+
+/**
+ * Stop a bulk accept that would replace a baseline nobody said to replace.
+ *
+ * A new subject has no baseline to lose; a changed one may be the regression the
+ * run was there to catch. Asked before anything is written, so the refusal
+ * leaves the store as it was.
+ */
+function refuseChanged(report: CliRunReport): void {
+  const count = (verdict: CliObservationRecord['verdict']): number =>
+    report.observations.filter((entry) => entry.verdict === verdict).length;
+  const changed = count('changed');
+  if (changed === 0) return;
+
+  throw new OperatorError(
+    `this run has ${count('new')} new subject(s) and ${changed} changed subject(s), and --all ` +
+      'alone accepts only new ones, so nothing was accepted. Accepting a changed subject replaces ' +
+      'its baseline: read the changes with `variance report`, then pass `--all --include-changed` ' +
+      'to accept both, or name the subjects to accept.',
+  );
 }
 
 /**
@@ -394,14 +429,21 @@ export async function readCandidate(path: string): Promise<Raster> {
 
 /** The acceptance, as the operator reads it. Every subject named is accounted for. */
 export function formatAcceptance(result: AcceptResult): string {
+  const replaced = result.accepted.filter(replacesBaseline).length;
   const lines = [
     `accepted ${result.accepted.length} subject(s)` +
+      (result.accepted.length > 0
+        ? ` (${result.accepted.length - replaced} new, ${replaced} replacing a baseline)`
+        : '') +
       (result.alreadyBaseline > 0
         ? `, ${result.alreadyBaseline} already the baseline`
         : '') +
       (result.restamped > 0 ? `, ${result.restamped} unchanged and re-stamped` : '') +
       (result.refused.length > 0 ? `, refused ${result.refused.length}` : ''),
     ...result.accepted.map((entry) => `  [accepted] ${entry.subject} — ${entry.from}`),
+    ...(result.ignoredLeft > 0
+      ? [`  ${result.ignoredLeft} ignored difference(s) left: --include-changed replaces their baselines too`]
+      : []),
     ...result.refused.map((entry) => `  [refused]  ${entry.subject}: ${entry.because}`),
     // Printed whenever a store was configured, including the successful case: an
     // operator who set one up should be able to see it working without opening

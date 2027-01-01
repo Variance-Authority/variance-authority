@@ -60,6 +60,57 @@ describe('the heading over NEW subjects', () => {
   });
 });
 
+describe('the reason over NEW subjects', () => {
+  const FIRST_RUN = 'no baseline under this renderer; nothing to compare against';
+  const unseen = reportOf(
+    ['story:a', 'story:b'].map((subject) => ({ ...observed(subject, 'new'), because: FIRST_RUN, images: { after: 'after.png' } })),
+  );
+
+  it('is what the run found on a first run, and says how to accept', () => {
+    const body = renderComment({ project: 'shop', report: unseen, toAccept: 'tick the box' });
+
+    expect(body.split(`**new** — 2 subject(s): ${FIRST_RUN}`)).toHaveLength(3);
+    expect(body).toContain('To accept: tick the box');
+  });
+
+  const LOST = 'the cache returned no baselines; run the workflow on main with accept';
+  const firstScreen = (body: string): string => body.slice(0, body.indexOf('<details>'));
+
+  it('gives the first screen to what the caller says when the baselines are lost', () => {
+    const body = renderComment({ project: 'shop', report: unseen, lostBaselines: LOST });
+
+    expect(firstScreen(body)).toContain(`— 2 subject(s) NEW, nothing was compared\n\n${LOST}\n`);
+    expect(firstScreen(body)).not.toContain(FIRST_RUN);
+  });
+
+  it('keeps what a subject said beside its reason, in the fold', () => {
+    const noted = `${FIRST_RUN}; the collection of this subject reported tokens.css was not read`;
+    const report = reportOf([{ ...observed('story:a', 'new'), because: noted }]);
+
+    expect(renderComment({ project: 'shop', report, lostBaselines: LOST })).toContain(`**new** — 1 subject: ${noted}`);
+  });
+
+  it('says the baselines are lost beside a change that another shard found', () => {
+    const report = reportOf([observed('story:a', 'new'), observed('story:b', 'changed')]);
+    const lead = firstScreen(renderComment({ project: 'shop', report, lostBaselines: LOST }));
+
+    expect(lead).toContain(LOST);
+    expect(lead).toContain('**changed** — 1 subject: stated');
+  });
+
+  it('says the baselines are lost when the shard that lost them observed nothing', () => {
+    const report = reportOf([observed('story:b', 'changed')]);
+
+    expect(firstScreen(renderComment({ project: 'shop', report, lostBaselines: LOST }))).toContain(LOST);
+  });
+
+  it('is a comment even over a run that observed nothing, because the check is red', () => {
+    const body = renderComment({ project: 'shop', report: reportOf([]), lostBaselines: LOST });
+
+    expect(body).toContain(`this run cannot claim a clean result\n\n${LOST}`);
+  });
+});
+
 describe('a subject that logged an error, which holds the check red whatever its verdict', () => {
   const sheet = 'stylesheet "https://cdn.example/tokens.css" is cross-origin; its rules were not collected';
   const logging = (subject: string, severity: 'error' | 'warn', ...messages: readonly string[]): ObservationRecord => ({

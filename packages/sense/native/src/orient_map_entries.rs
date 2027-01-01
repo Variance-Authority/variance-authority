@@ -29,6 +29,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use rayon::prelude::*;
+use variance_sense_read::beside;
 
 use crate::package_owners::Package;
 use crate::orient_map_inputs::Notes;
@@ -78,9 +79,7 @@ pub(crate) fn declared(root: &str, packages: &[&Package], counted: &HashMap<&str
                 .offers
                 .iter()
                 .filter(|target| !target.starts_with('/'))
-                // A manifest path is relative to the manifest, `./` or not; a
-                // request without it would name an installed package.
-                .map(|target| if target.starts_with("./") || target.starts_with("../") { target.clone() } else { format!("./{target}") })
+                .map(|target| beside(target))
                 .partition(|target| target.contains('*'));
             let mut unfollowed = false;
             let mut entries = Vec::new();

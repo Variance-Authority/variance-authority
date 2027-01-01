@@ -8,7 +8,7 @@ use oxc_allocator::Allocator;
 
 use crate::read::Read;
 
-pub(crate) use variance_sense_read::language::{carries_code, language_of, Language, EXTENSIONS};
+pub(crate) use variance_sense_read::language::{carries_code, holds_script, language_of, Language, EXTENSIONS};
 
 pub(crate) fn read_file(file: &str, source: &str, allocator: &Allocator, symbols: bool) -> Read {
     let read = variance_sense_read::language::read_file(file, source, allocator, symbols);

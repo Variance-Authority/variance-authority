@@ -1,5 +1,4 @@
 // compass: variance-authority/runtime/attention
-import type { Relations } from '@variance-authority/core/relate';
 import {
   rankDistillCauses,
   readDistillRecords,
@@ -9,6 +8,7 @@ import {
 } from '@variance-authority/sense/distill';
 import type { ExecutionTest } from '@variance-authority/sense/execution';
 import type { FileReferences } from '@variance-authority/sense/narrowing';
+import type { SourceTree } from '@variance-authority/sense/source-index';
 import type { ShadowReach } from '@variance-authority/sense/taint';
 import { chargeLine, chargesOf, reachLine } from './charge.js';
 import { misplacedLines, misplacedOf, type MisplacedMock } from './mocks.js';
@@ -25,14 +25,14 @@ export interface FileDistillInput {
   /** The record as it is written: its coverage rows, which say which test files loaded which modules, and its case index. */
   readonly record: Uint8Array;
   /**
-   * The file graph, by the names the record uses. Given, each module no case
+   * The source tree of the checkout, whose paths are the ones the record uses. Given, each module no case
    * entered carries the import that made the file load it: imports, re-exports
    * and assets load a module, a literal `import()` owns what only it reaches,
    * and a file that re-exports all it loads is a barrel.
    */
-  readonly relations?: Relations;
+  readonly tree?: SourceTree;
   /**
-   * Where a file references what it imports. Given with `relations`, each
+   * Where a file references what it imports. Given with `tree`, each
    * static import a used file writes carries where that file reads it.
    */
   readonly references?: (file: string) => FileReferences | undefined;
@@ -128,7 +128,7 @@ function recordOf(bytes: Uint8Array): DistillRecords {
 export function distillFile(input: FileDistillInput): FileDistillation {
   const file = input.file;
   const record = recordOf(input.record);
-  const found = record.file(file, input.relations);
+  const found = record.file(file, input.tree);
   // A refusal names no other path: two paths are two files, so none the record holds is the one asked.
   if (!found.held) {
     throw new Error(
@@ -153,7 +153,7 @@ export function distillFile(input: FileDistillInput): FileDistillation {
   }
   // Each file is read once however many owned modules ask for it, by the charge or for its exports.
   const references = input.references === undefined ? undefined : once(input.references);
-  const charge = references === undefined || input.relations === undefined ? undefined : chargesOf({
+  const charge = references === undefined || input.tree === undefined ? undefined : chargesOf({
     references,
     loading: (importer) => loading.get(importer) ?? 0,
     places: (importer, lines) => record.places(file, importer, lines),

@@ -47,8 +47,9 @@
 // compass: variance-authority.reach
 
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { diffLines, GIT_PLAIN } from '@variance-authority/sense/checkout';
 import type { compareInstallTo } from '@variance-authority/sense/lock';
@@ -337,24 +338,19 @@ export async function patchPreimages(patch: string, root: string = process.cwd()
 async function lockfileNear(
   from: string,
 ): Promise<{ readonly file: string; readonly text: string } | undefined> {
-  const names = await import('@variance-authority/sense/lock')
-    .then((lock) => lock.LOCKFILES)
-    .catch(() => undefined);
-  if (names === undefined) return undefined;
+  const lock = await import('@variance-authority/sense/lock').catch(() => undefined);
+  if (lock === undefined) return undefined;
 
-  let at = from;
-
-  for (;;) {
-    for (const name of names) {
-      const file = join(at, name);
-      const text = await readFile(file, 'utf8').catch(() => undefined);
-      if (text !== undefined) return { file, text };
+  const texts = new Map<string, string>();
+  const [file] = lock.lockfilesNear(from, (path) => {
+    try {
+      texts.set(path, readFileSync(path, 'utf8'));
+      return true;
+    } catch {
+      return false;
     }
-
-    const up = dirname(at);
-    if (up === at) return undefined;
-    at = up;
-  }
+  });
+  return file === undefined ? undefined : { file, text: texts.get(file)! };
 }
 
 const MANIFEST = 'package.json';

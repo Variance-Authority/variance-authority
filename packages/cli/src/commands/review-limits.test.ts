@@ -10,7 +10,7 @@ describe('a review comment GitHub accepts', () => {
   it('lists a bounded number of moved regions and files in the comment, and cuts the comment to GitHub\'s limit', () => {
     const regions = Array.from({ length: 100 }, (_, at) => ({
       file: 'src/total.ts', startLine: at + 1, endLine: at + 1, kind: 'function' as const, name: `f${at + 1}`,
-      motion: 'lost' as const, before: [DISCOUNTS], now: [],
+      motion: 'lost' as const, edited: true, before: [DISCOUNTS], now: [],
     }));
     const unread = Array.from({ length: 50 }, (_, at) => `src/unread-${at}.ts`);
     const moved = { regions, counts: { lost: 100, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread, unplaced: [] };

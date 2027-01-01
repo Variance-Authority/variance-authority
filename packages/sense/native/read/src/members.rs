@@ -202,7 +202,7 @@ fn walked<'l>(program: &Program, scoping: &Scoping, lines: &'l Lines, requests: 
         aliases: typed::aliases(program),
         typed_at: HashMap::new(),
         stated: requests.len() as u32,
-        loads: Loads::new(lines, crate::loads::Requires::of(program, scoping)),
+        loads: Loads::of(lines, program, scoping),
         found: BTreeSet::new(),
         mock_factory: None,
     };

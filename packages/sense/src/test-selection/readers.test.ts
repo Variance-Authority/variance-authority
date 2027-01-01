@@ -131,6 +131,24 @@ describe.runIf(nativeAvailable())('the readers of a changed value', () => {
     });
   });
 
+  it('takes no read of a name the scope binds, in the file that declares the value and in one that imports it', () => {
+    const using = [
+      'export const a = ({ LIMIT }) => LIMIT;',
+      'export function b(all) { return all.LIMIT; }',
+      'export const c = () => LIMIT;',
+      '',
+    ].join('\n');
+    expect(readersOf('src/a.ts', `const LIMIT = 10;\n${using}`, ['LIMIT'], false)).toMatchObject({ reads: [{ line: 4, name: 'LIMIT' }], load: [] });
+    expect(readersOf('src/b.ts', `import { LIMIT } from './a';\n${using}`, ['LIMIT'], true)).toMatchObject({ reads: [{ line: 4, name: 'LIMIT' }], load: [] });
+    const whole = "import * as all from './a';\nexport const d = (all) => all.LIMIT + all;\nexport const e = () => all.LIMIT;\n";
+    expect(readersOf('src/c.ts', whole, ['LIMIT'], true)).toMatchObject({ reads: [{ line: 3, name: 'LIMIT' }], load: [] });
+  });
+
+  it('takes a read a class expression makes of its own name', () => {
+    const text = 'export const Store = class Store {\n  static limit = 10;\n  full(n: number) { return n > Store.limit; }\n};\n';
+    expect(readersOf('src/store.ts', text, ['Store'], false)).toMatchObject({ reads: [{ line: 3, name: 'Store' }] });
+  });
+
   it('answers nothing for a text that does not parse', () => {
     expect(readersOf('src/broken.ts', 'export const = ;\n', ['LIMIT'], false)).toBeNull();
   });

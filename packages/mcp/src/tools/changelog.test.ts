@@ -122,8 +122,14 @@ describe('reading the record before writing it', () => {
 
   it('spells out the command, with the message file on it', () => {
     expect(changelog.run(REPORT, {})).toContain(
-      'variance accept --all --message-file .variance/commit-message.txt',
+      'variance accept --all --include-changed --message-file .variance/commit-message.txt',
     );
+  });
+
+  it('asks for no changed subject when the run has only new ones', () => {
+    const fresh = { ...REPORT, observations: [{ ...button('story:button-a'), verdict: 'new' as const }] };
+
+    expect(changelog.run(fresh, {})).toContain('variance accept --all --message-file');
   });
 
   it('names what the command will refuse before the command runs', () => {

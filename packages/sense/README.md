@@ -1900,7 +1900,8 @@ is not walked, so `import type { Theme } from '@mui/material'` selects nothing
 on a `@mui/material` bump — the import is erased before anything runs.
 
 `LOCKFILES` is the names to look for, in the order to look: a repository with
-two has switched managers and not finished. `readLockfile` takes a path or a
+two has switched managers and not finished. `lockfilesNear(folder, has)` gives
+those of the nearest folder, from that one up, where `has` finds any. `readLockfile` takes a path or a
 bare name and reads its last segment. `packageNameOf` is the descriptor rule the
 formats agree on, exported because a caller reading its own manifests needs the
 same one.
@@ -1960,7 +1961,8 @@ fn main() {
 ```
 
 The name picks the language by its extension: JavaScript and TypeScript, CSS,
-Sass and Less, Python, Rust, Java, Kotlin and Swift. For any other name
+Sass and Less, Python, Rust, Java, Kotlin and Swift, and the script and style
+blocks of a `.vue` or `.svelte` file. For any other name
 `read_source` returns `None`.
 It opens no file and resolves nothing: a request is what the text asks for, and
 one marked `guessed` may lead nowhere, as `shop.tax` does when `tax` is a

@@ -12,10 +12,10 @@
  *
  * Groups keep the place of their first subject, and subjects keep their order.
  */
-export function byReason<Label extends string>(
-  items: Iterable<{ readonly label: Label; readonly because: string; readonly subject: string }>,
-): readonly { readonly label: Label; readonly because: string; readonly subjects: readonly string[] }[] {
-  const groups = new Map<string, { label: Label; because: string; subjects: string[] }>();
+export function byReason<Label extends string, Subject = string>(
+  items: Iterable<{ readonly label: Label; readonly because: string; readonly subject: Subject }>,
+): readonly { readonly label: Label; readonly because: string; readonly subjects: readonly Subject[] }[] {
+  const groups = new Map<string, { label: Label; because: string; subjects: Subject[] }>();
   for (const { label, because, subject } of items) {
     const key = `${label}\u0000${because}`;
     const group = groups.get(key);

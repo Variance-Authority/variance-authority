@@ -135,7 +135,7 @@ pub mod native {
     use oxc_ast::ast::Program;
 
     pub use crate::cut::{cut, own_digests, Cut, Utf16};
-    pub use crate::dialect::{declaration_stem, dialect, parser, parser_or};
+    pub use crate::dialect::{declaration_stem, dialect, dialect_of, parser, parser_or};
     pub use crate::header::{for_blocks as header_for_blocks, header};
     pub use crate::left_out::LeftOut;
     pub use crate::lines::Lines;

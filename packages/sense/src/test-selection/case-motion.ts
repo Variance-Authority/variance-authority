@@ -8,6 +8,7 @@ import { sameCut } from './region-landing.js';
 import { markedIn } from './overwritten.js';
 import type { ExecutionBlock, ExecutionIndex, ExecutionModule, ExecutionTest } from './reverse.js';
 import { stoppedIn } from './stopped.js';
+import { maybeTouchedRegions, touchedRegions, withParts } from './touched-regions.js';
 
 /**
  * What a region's cases did between two records.
@@ -33,6 +34,15 @@ export interface MovedRegion {
 /** One region whose cases moved, with the cases at each end. */
 export interface RegionMotion extends MovedRegion {
   readonly motion: RegionMotionKind;
+  /**
+   * The diff between the two texts touches the function the region sits in,
+   * outside every function nested in it, or, for a region in no function, a
+   * line no function holds. Absent when the only line it touches there is also
+   * the first or the last of a nested function, which then counts as edited: the
+   * line may be an edit of either. A region loses cases equally when a caller elsewhere
+   * stopped calling it, so its motion does not say this.
+   */
+  readonly edited?: boolean;
   /** The cases that called into it at the base, as the base records them, and the retained cases that still do. */
   readonly before: readonly ExecutionTest[];
   /** The cases that call into it now, retained ones included. */
@@ -108,7 +118,7 @@ export interface UnplacedRow extends MovedRegion {
 }
 
 /** A region whose cases one of the two records does not know. */
-export interface UnmeasuredRegion extends Omit<RegionMotion, 'motion' | 'stopped'> {
+export interface UnmeasuredRegion extends Omit<RegionMotion, 'motion' | 'edited' | 'stopped'> {
   /**
    * The cases neither end knows to run the region that may: where `before` is
    * empty, those that may have run it at the base; otherwise those the current
@@ -140,8 +150,9 @@ export interface CaseMotionOptions {
   readonly retained?: ExecutionIndex;
   /**
    * The `-U0` diff from the text the base was recorded over to the text the
-   * current record was, by file, as `hunksByFile` reads it; a file it does not
-   * hold did not change. It is the only pairing: a caller that cannot read it
+   * current record was, by file, as `hunksByFile` reads it. A file it does not
+   * hold did not change; one it holds with no hunks changed in lines git does
+   * not show, so no region of it is said to be edited or not. It is the only pairing: a caller that cannot read it
    * has nothing to compare.
    */
   readonly diff: ReadonlyMap<string, readonly Hunk[]>;
@@ -178,7 +189,10 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       continue;
     }
     let stopped: ReadonlySet<number> | undefined | null = null;
-    const paired = throughLines(held, module, options.diff.get(module.file) ?? []);
+    const shown = options.diff.get(module.file);
+    const hunks = shown ?? [];
+    const paired = throughLines(held, module, hunks);
+    let edits: ReturnType<typeof editsOf> | undefined;
     // A loop, not a spread: V8 refuses a call past about 125k arguments.
     for (const block of paired.renumbered) renumbered.push(place(module.file, block));
     for (const [row, block] of paired.mismatched) {
@@ -225,17 +239,18 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
       for (const file of is) if (!was.has(file) && !unknownOf.has(file)) reachOf(file).entered.push(region);
       for (const file of was) if (!is.has(file) && !unsureOf.has(file)) reachOf(file).left.push(region);
       const moved = { ...region, before, now: after };
+      const edited = (): { readonly edited?: boolean } => shown?.length === 0 ? {} : (edits ??= editsOf(held, module, hunks))(row, block);
       if (fewer && unsure.length + maybe.length > 0) {
         unmeasured.push(maybe.length === 0 ? moved : { ...moved, unknown: maybe });
       }
       else if (before.length > 0 && after.length === 0) {
         if (stopped === null) stopped = stoppedIn(now, module, options.relations);
         const cases = stopped === undefined ? undefined : [...stopped].sort((left, right) => left - right);
-        if (cases?.length === 0) regions.push({ ...moved, motion: 'lost' });
-        else regions.push({ ...moved, motion: 'hidden', ...(cases === undefined ? {} : { stopped: cases.map((at) => now.tests[at]!) }) });
-      } else if (before.length > 1 && after.length === 1) regions.push({ ...moved, motion: 'thinned' });
+        if (cases?.length === 0) regions.push({ ...moved, ...edited(), motion: 'lost' });
+        else regions.push({ ...moved, ...edited(), motion: 'hidden', ...(cases === undefined ? {} : { stopped: cases.map((at) => now.tests[at]!) }) });
+      } else if (before.length > 1 && after.length === 1) regions.push({ ...moved, ...edited(), motion: 'thinned' });
       else if (before.length === 0 && after.length > 0 && unknown.length > 0) unmeasured.push({ ...moved, unknown });
-      else if (before.length === 0 && after.length > 0) regions.push({ ...moved, motion: 'gained' });
+      else if (before.length === 0 && after.length > 0) regions.push({ ...moved, ...edited(), motion: 'gained' });
     }
   }
   regions.sort((left, right) => (codeUnitOrder(left.file, right.file) || left.startLine - right.startLine));
@@ -247,6 +262,25 @@ export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: C
   mismatched.sort((left, right) => (codeUnitOrder(left.file, right.file) || left.startLine - right.startLine));
   unmeasured.sort((left, right) => (codeUnitOrder(left.file, right.file) || left.startLine - right.startLine));
   return { regions, counts, testFiles, unread: unread.sort(), renumbered: inOrder(renumbered), mismatched, unmeasured, unplaced: inOrder(unplaced) };
+}
+
+/** Whether the diff touched a region that `row` was and `block` is, on either side; nothing when the lines do not say. */
+function editsOf(held: ExecutionModule, module: ExecutionModule, hunks: readonly Hunk[]): (row: ExecutionBlock, block: ExecutionBlock) => { readonly edited?: boolean } {
+  const was = touchedIn(held, hunks.map((hunk) => [hunk.oldStart, hunk.oldCount]));
+  const is = touchedIn(module, hunks.map((hunk) => [hunk.newStart, hunk.newCount]));
+  return (row, block) => {
+    if (was.surely.has(row) || is.surely.has(block)) return { edited: true };
+    return was.maybe.has(row) || is.maybe.has(block) ? {} : { edited: false };
+  };
+}
+
+function touchedIn(module: ExecutionModule, runs: readonly (readonly [start: number, count: number])[]): Record<'surely' | 'maybe', ReadonlySet<ExecutionBlock>> {
+  const changed = runs.filter(([, count]) => count > 0).map(([start, count]) => ({ start, end: start + count - 1 }));
+  const written = module.blocks.filter((block) => block.source);
+  return {
+    surely: withParts(module.blocks, touchedRegions(written, changed)),
+    maybe: withParts(module.blocks, maybeTouchedRegions(written, changed)),
+  };
 }
 
 function place(file: string, block: ExecutionBlock): MovedRegion {

@@ -1,4 +1,4 @@
-import { arrivalRefusal, type Diagnostic } from '@variance-authority/core/format';
+import { arrivalRefusal, awaitArrival, type ArrivalReading, type Diagnostic } from '@variance-authority/core/format';
 import type { CollectOptions } from './collect.js';
 
 /** What a framework says about its nodes, in the shape `collect` takes. */
@@ -29,23 +29,22 @@ export interface Mounting extends Arrival {
 /** What a framework is told when its mount is waited for. */
 export interface MountRequest {
   readonly subjectId: string;
-  /** Whether anything of a kind the page requested is still arriving, after waiting for some of it. */
+  /**
+   * Whether anything of a kind the page requested is still arriving, after
+   * waiting for some of it. A framework not on the page yet asks for `script`,
+   * which alone could bring it.
+   */
   readonly outstanding?: (of: 'any' | 'script') => Promise<boolean>;
 }
 
-/** What a framework is told when its content is waited for. */
-export interface SettleRequest {
-  readonly subjectId: string;
-  readonly timeoutMs?: number;
-}
-
-/** What a framework found when its content was waited for. */
-export interface Settling {
+/** What a framework finds in one look at the content it loads. */
+export interface Settling extends ArrivalReading {
   readonly present: boolean;
-  /** Whether content is still arriving. */
-  readonly pending: boolean;
-  /** Why the subject must not be recorded as the other of the two: finished when it is pending, loading when it is not. */
-  readonly refusal: string;
+  /**
+   * Why the subject must not be recorded as the other of the two: finished when
+   * it is pending, loading when it is not. Told how long the page was waited for.
+   */
+  readonly refusal: (waitedMs: number) => string;
 }
 
 /**
@@ -58,8 +57,8 @@ export interface Settling {
 export interface FrameworkAdapter {
   /** Wait until the framework has committed the subject. */
   readonly mounted: (root: Element, request: MountRequest) => Promise<Mounting>;
-  /** Wait until the content it is loading has arrived. */
-  readonly settled: (root: Element, request: SettleRequest) => Promise<Settling>;
+  /** Look once at the content it is loading. It never waits: `frameworks` does, for the whole page. */
+  readonly settled: (root: Element, request: { readonly subjectId: string }) => Settling;
   /** The readers of one collection. Asked for once each, so an adapter may keep a memo in them. */
   readonly readers: (request: ReaderRequest) => FrameworkReaders;
 }
@@ -70,7 +69,7 @@ export interface Frameworks extends Omit<FrameworkAdapter, 'settled'> {
   readonly settled: (
     root: Element,
     /** `loading` declares that the subject is its loading state. */
-    request: SettleRequest & { readonly loading?: boolean },
+    request: { readonly subjectId: string; readonly timeoutMs?: number; readonly loading?: boolean },
   ) => Promise<Arrival>;
 }
 
@@ -80,23 +79,40 @@ export interface Frameworks extends Omit<FrameworkAdapter, 'settled'> {
  * A node is named by the first adapter that answers for it, and portals are
  * joined. Every framework is waited for, since one page can hold several; only
  * those found on it are heard, or the first when none is. The page is loading
- * while any of them is. An adapter must therefore answer that it is not
- * present once nothing the page requested is still arriving.
+ * while any of them is, and each look at it asks them all, so no answer is older
+ * than another. An adapter must therefore answer that it is not present once
+ * nothing the page requested is still arriving, and one that is not on the page
+ * is told so as soon as another has mounted the subject.
  */
 export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkAdapter[]): Frameworks {
   const adapters = [first, ...rest];
 
   return {
     mounted: async (root, request) => {
-      const heard = onPage(await Promise.all(adapters.map((adapter) => adapter.mounted(root, request))));
+      const heard = onPage(await mountedTogether(adapters, root, request));
       const refused = heard.find(({ refusal }) => refusal !== undefined);
       return { ...(refused ?? heard[0]), diagnostics: heard.flatMap(({ diagnostics }) => diagnostics) };
     },
 
-    settled: async (root, { loading = false, ...request }) => {
-      const heard = onPage(await Promise.all(adapters.map((adapter) => adapter.settled(root, request))));
+    settled: async (root, { subjectId, timeoutMs, loading = false }) => {
+      const { heard, waitedMs } = await awaitArrival(
+        () => {
+          const heard = onPage(adapters.map((adapter) => adapter.settled(root, { subjectId })));
+          return {
+            heard,
+            pending: heard.some(({ pending }) => pending),
+            final: heard.every(({ final }) => final),
+          };
+        },
+        {
+          ...(timeoutMs === undefined ? {} : { timeoutMs }),
+          now: () => performance.now(),
+          // No framework announces that its content has arrived, so the page is read again after a frame.
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        },
+      );
       const { present, pending, refusal: reason } = heard.find((settling) => settling.pending) ?? heard[0];
-      const refusal = arrivalRefusal(pending, loading, reason);
+      const refusal = arrivalRefusal(pending, loading, reason(waitedMs));
       return { present, ...(refusal === undefined ? {} : { refusal }) };
     },
 
@@ -117,6 +133,43 @@ export function frameworks(first: FrameworkAdapter, ...rest: readonly FrameworkA
       };
     },
   };
+}
+
+/**
+ * What each framework found of its mount.
+ *
+ * A framework that is not on the page asks whether a script is arriving that
+ * could bring it. Once another has mounted the subject the answer is no: a
+ * script that never comes would otherwise hold a page that is ready. One that is
+ * on the page asks the same of its own route, and is always answered. Which of
+ * the two it is, only the framework says, and it can change while the script arrives.
+ */
+async function mountedTogether(
+  adapters: readonly FrameworkAdapter[],
+  root: Element,
+  { outstanding, ...request }: MountRequest,
+): Promise<readonly Mounting[]> {
+  let found!: () => void;
+  const mounted = new Promise<false>((resolve) => (found = () => resolve(false)));
+  const told = (adapter: FrameworkAdapter): MountRequest => {
+    if (outstanding === undefined) return request;
+    return {
+      ...request,
+      outstanding: async (of) => {
+        const arriving = outstanding(of);
+        if (of === 'any') return arriving;
+        const first = await Promise.race([mounted, arriving]);
+        return adapter.settled(root, request).present ? arriving : first;
+      },
+    };
+  };
+  return Promise.all(
+    adapters.map(async (adapter) => {
+      const mounting = await adapter.mounted(root, told(adapter));
+      if (mounting.present) found();
+      return mounting;
+    }),
+  );
 }
 
 /** Those whose framework is on the page, or the first when none is, so that an unrecognised page is reported once. */

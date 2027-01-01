@@ -154,14 +154,15 @@ inputs:
       host cache carries (`carry: actions-cache`); a committed store accepts
       through `tick-to-accept` or `commit-baselines` instead. Turn it on only for a run a person
       asked for, such as a push to `main` or a dispatch; the rerun a tick
-      starts accepts without it. On every run, `accept --all` promotes the
-      regression the check was added to catch. Off by default.
+      starts accepts without it. It accepts the new subjects and the changed
+      ones, so on every run it promotes the regression the check was added to
+      catch. Off by default.
     required: false
     default: 'false'
 
   commit-baselines:
     description: >-
-      Accept every changed subject and push the regenerated baselines, as a bot,
+      Accept every new and every changed subject and push the regenerated baselines, as a bot,
       to the pull request's head branch on a `pull_request` event, or to the
       dispatched branch on a `workflow_dispatch`; any other run, such as a
       dispatch on a tag, refuses. This is how a committed store accepts a
@@ -170,7 +171,7 @@ inputs:
       check is green when what was accepted renders the same way again. The
       images are pushed when it is red too, but not when the comparison could
       not run. Turn it on only for a run a person asked
-      for, such as a dispatch. On every run, `accept --all` promotes
+      for, such as a dispatch. On every run, it promotes
       the regression the check was added to catch, in the run that found it.
       Needs `contents: write` and a checkout of that branch. Off by default.
     required: false
@@ -501,8 +502,14 @@ runs:
         # when the baselines are in the checkout: prose for whoever scrolls
         # `git log`, opaque trailers for `variance changelog` a month later.
         accepted="$(mktemp)"
+        # The person was shown the changed subjects with the new ones, and the
+        # accept takes both. A CLI without the flag takes both under `--all`.
         # shellcheck disable=SC2086
-        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} --message-file "$accepted" --message "$VARIANCE_MESSAGE"
+        help="$($VARIANCE_COMMAND accept --help)"
+        which=(--all)
+        if [[ "$help" == *--include-changed* ]]; then which+=(--include-changed); fi
+        # shellcheck disable=SC2086
+        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" "${which[@]}" ${VARIANCE_BY:+--by "$VARIANCE_BY"} --message-file "$accepted" --message "$VARIANCE_MESSAGE"
         if [ -s "$accepted" ]; then printf 'by=%s\nmessage=%s\n' "$VARIANCE_BY" "$accepted" >> "$GITHUB_OUTPUT"; fi
 
     - id: run
@@ -652,6 +659,8 @@ runs:
           echo "$BASE_REF is not the default branch, so it may never have recorded baselines"
           say unknown
         fi
+        # Written once: the comment and the verdict both print it.
+        echo "lost=variance had nothing to compare with: $BASE_REF keeps its baselines in the Actions cache, and the cache returned none to this run or to one of its shards; GitHub removes an entry nothing restored for seven days. To bring them back, run the workflow on $BASE_REF with accept, then re-run this check" >> "$GITHUB_OUTPUT"
         say gone
 
     # Beside the report rather than in `RUNNER_TEMP`: in a container job the
@@ -779,6 +788,7 @@ runs:
         VARIANCE_RUN_URL: ${{ steps.upload.outputs.artifact-url || inputs.run-url }}
         VARIANCE_TO_ACCEPT: ${{ inputs.to-accept }}
         VARIANCE_TICK_BOX: ${{ steps.tick.outputs.box }}
+        VARIANCE_LOST: ${{ steps.gone.outputs.lost }}
         VARIANCE_BY: ${{ steps.promote.outputs.by }}
         VARIANCE_IMAGE_ROOT: ${{ steps.images.outputs.root }}
         VARIANCE_REPORTS: ${{ steps.run.outputs.reports }}
@@ -833,14 +843,21 @@ runs:
         # shards' reports, which replace the configured one.
         reports=()
         while IFS= read -r line; do [ -z "$line" ] || reports+=("$line"); done <<< "${VARIANCE_REPORTS:-}"
-        # shellcheck disable=SC2086
-        $VARIANCE_COMMAND comment \
-          --config "$VARIANCE_CONFIG" \
-          --body-file "$RUNNER_TEMP/variance-comment.md" \
-          --run-url "$VARIANCE_RUN_URL" \
-          --to-accept "$to_accept" \
-          --image-root "$VARIANCE_IMAGE_ROOT" \
-          ${reports[@]+"${reports[@]}"}
+        docket() {
+          # shellcheck disable=SC2086
+          $VARIANCE_COMMAND comment \
+            --config "$VARIANCE_CONFIG" \
+            --body-file "$RUNNER_TEMP/variance-comment.md" \
+            --run-url "$VARIANCE_RUN_URL" \
+            --image-root "$VARIANCE_IMAGE_ROOT" \
+            "$@" ${reports[@]+"${reports[@]}"}
+        }
+        # Over lost baselines there is nothing to accept: a tick would record
+        # images nobody compared, and turn the check green. A CLI older than the
+        # action refuses the flag, and writes the comment it writes on a first run.
+        if [ -z "${VARIANCE_LOST:-}" ] || ! docket --lost-baselines "$VARIANCE_LOST"; then
+          docket --to-accept "$to_accept"
+        fi
         # Last, because the poster runs on it: a marker says a body was rendered.
         echo "marker=$marker" >> "$GITHUB_OUTPUT"
 
@@ -1045,7 +1062,7 @@ runs:
         DOCKET_URL: ${{ steps.post.outputs.comment-url }}
         REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
         BASELINES: ${{ steps.gone.outputs.baselines }}
-        BASE_REF: ${{ github.base_ref }}
+        LOST: ${{ steps.gone.outputs.lost }}
       run: |
         # Where the reader goes next. The poster hands over an address only for
         # a comment GitHub took: a push has no pull request and a fork's token
@@ -1065,12 +1082,11 @@ runs:
             # `new` passes because nobody has accepted the subject yet. Here
             # somebody had, so a pass would hide whatever this change moved.
             if [ "${BASELINES:-}" = gone ]; then
-              NOTHING="variance had nothing to compare with: $BASE_REF keeps its baselines in the Actions cache, and the cache returned none to this run or to one of its shards; GitHub removes an entry nothing restored for seven days. To bring them back, run the workflow on $BASE_REF with accept, then re-run this check"
               if [ "$EXIT_ZERO_ON_CHANGES" = true ]; then
-                echo "::warning::$NOTHING"
+                echo "::warning::$LOST"
                 exit 0
               fi
-              echo "::error::$NOTHING"
+              echo "::error::$LOST"
               exit 1
             fi
             if [ "${BASELINES:-}" = unknown ]; then

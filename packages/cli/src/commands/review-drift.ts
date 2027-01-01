@@ -31,7 +31,8 @@ import { beforeReach, changedBefore, idOf, type Relations } from '@variance-auth
 import { filesBetween } from './base-diff.js';
 import { installDiffBetween, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineMissed, type MainlineBase } from './mainline-base.js';
-import { restsUnder, treeAt } from './select-before.js';
+import { restsUnder } from './select-before.js';
+import { treeAt } from './source-tree.js';
 import { commitPoint, rootConfigAt } from './since.js';
 
 /** The drift a review reports: the shape change against the baseline, or why the first inclusion was not checked. */

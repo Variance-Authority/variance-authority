@@ -155,8 +155,10 @@ and whether a run has recorded it, read without fetching anything — this
 checkout's own record, the mainline's as last fetched, or the primary
 checkout's, with the file. A suite no run has recorded says what writes its
 first record: its runner's config wrapped by the seam's `withTestSelection`, or
-`variance job --suite <name>` for a `job`. Not recorded yet is the state before
-a first run, so it leaves the exit code alone.
+`variance job --suite <name>` for a `job`. When nobody holds a record and a
+wrapped runner has run here only over uncommitted edits, the suite says so: a
+selection reads a record made at a commit, and a run with the edits committed
+writes it. Neither state changes the exit code.
 
 ### 4. Run, review, accept, rerun
 
@@ -198,9 +200,12 @@ a line of its own with its component. `nothing to review` is printed only from a
 run that accounted for every subject it planned — a subject the run meant to see
 and could not is named under `coverage:` and takes the exit code to `1`.
 
-Keep `accept --all` out of unattended workflows. It cannot
-distinguish a never-reviewed baseline from a changed one, so explicit subject
-ids are the safe default after initial setup.
+`accept --all` accepts the new subjects. A run that also has changed ones is
+refused, with both counts, until you add `--include-changed`, because accepting a
+changed subject replaces a baseline somebody approved. Keep
+`--all --include-changed` out of unattended workflows: it accepts the regression
+the run just found. From code, `accept` takes the same choice as
+`includeChanged`.
 
 ## Commands
 
@@ -214,7 +219,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--at-load] [--module-state] [--deferrable-imports] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -226,7 +231,7 @@ variance proves  --file <path> [--name <name>] [--source <path>] [--function <na
 variance watch
 variance daemon
 variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]
-variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
+variance accept  [--config <path>] <subject>... | --all [--include-changed] | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
 variance changelog [--config <path>] [--component <text>] [--subject <id>] [--limit <n>] [--since <rev|instant>]
 variance journeys [--config <path> | --suite <name>] [--all] [--file <path>] [--limit <n>] [<shard.bin>... [--into <path>]] | finalize <journey-file> | stitch <shard.bin>... --into <journey-file> | combine <record.bin>... --into <new-record> | inspect <record.bin> [--format text|json]
 variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name>] [<report>...]
@@ -244,7 +249,7 @@ variance trial   run [--suite <name>] -- <command>... | report [--suite <name>] 
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
-variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
+variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-accept <text>] [--lost-baselines <text>] [--image-root <url>] [<report>...] | --marker | --cleared [--by <name>] | --did-not-run [--run-url <url>]
 ```
 
 | command | what it does |
@@ -265,7 +270,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `review` | prints what a change did, after the suite ran it: the edits, the changed code no case covered, the cases added, and what changed outside any import |
 | `report` | re-reads what `run` wrote |
 | `adjudicate` | re-reads it against what you said you were doing |
-| `accept` | promotes a candidate image to baseline, by subject, by `--all`, or by `--shape` |
+| `accept` | promotes a candidate image to baseline, by subject, by `--all` for the new ones, or by `--shape` |
 | `changelog` | reads back why the baselines are what they are |
 | `journeys` | finalizes one runner's journey artifact, stitches artifacts from CI shards, or reads back which regions this run's subjects covered differently |
 | `push` | sends a finished run to a review surface for somebody to decide |
@@ -1170,6 +1175,15 @@ Against base/coverage.bin at 3f9e21c07a44: 1 lost, 1 hidden, 2 gained.
 src/checkout/total.test.ts now enters formatTotal in src/checkout/format.ts (2 regions), and no longer enters applyDiscount in src/checkout/total.ts (1 region).
 ```
 
+With `--format json`, each region that moved carries `edited`: whether the diff
+touches the function it sits in. A region that lost its cases with
+`edited: false` lost them to a change elsewhere, such as a caller that stopped
+calling it. A changed line that opens or closes a nested function, such as
+`xs.map((x) => {`, counts as an edit of the nested one. The function around it
+then carries no `edited`, because the line may be its edit too. Nor
+does any region of a file git names as changed without showing its lines, such
+as one marked `-diff` in `.gitattributes`.
+
 A region is matched across the two through git's diff from the base's commit to
 your working tree: the diff carries each region at the base to the lines it
 stands on now, so a function your change moved down the file is still the same
@@ -1659,7 +1673,7 @@ coverage at 7556a03a against each suite's base — 4,812 regions (4,790 at the b
     checkout  e2e     3,900  81.0%  +51 newly run · −2 no longer run · +19 run in 22 added regions  over this text; ran in any text 3,832 → 3,900 (80.0% → 81.0%): 0 over an older text
     stories   visual  718    14.9%  −716 no longer run · −3 no longer run after a case stopped      over this text; ran in any text 1,437 → 718 (30.0% → 14.9%): 0 over an older text
     unit      unit    3,352  69.7%  +4 newly run · −9 no longer run · +4 run in 22 added regions    over this text; ran in any text 3,353 → 3,352 (70.0% → 69.7%): 0 over an older text
-  stories: src/checkout.stories.tsx no longer runs 212 functions in 9 files (716 regions) at the base
+  stories: src/checkout.stories.tsx no longer runs Checkout, Basket, Address, Payment in src/checkout/checkout.tsx and 208 more functions (716 regions) at the base
   unit: src/checkout/total.test.ts no longer runs total in src/checkout/total.ts (3 regions) at the base
 ```
 
@@ -1972,6 +1986,48 @@ line. The method counts only on a variable declared with that collection. What
 a module writes outside any function is not listed, and neither is a write by a
 function that is not in the record or in a test file; a module whose record holds none of the
 functions that write is named as not read. `--format json` lists every variable under `moduleState`.
+
+`--deferrable-imports` lists the imports that only the top level of a file uses,
+the one that brings in the most code first. Each row names the lines that use
+the import:
+
+```text
+imports only the top level uses: 2 in 1 file
+  import                              lines  test files  used at
+  src/routes.tsx -> src/chart.tsx     550    2           Chart 9
+  src/routes.tsx -> src/editor.tsx    200    2           Editor 10
+  a static import runs what it imports when the file loads, whatever uses it: import it lazily, and move the use into a function
+  not counted: code that another static import loads too or that waits behind an `import()`, installed packages, and what a test file imports itself; code a setup file loads too is counted; an import that adds no code by itself has no row
+```
+
+`export const Wrapped = memo(Chart)`, a route table that names a page,
+`styled(Button)`, `createContext(defaultTheme)` and `const icon = <Icon />` are
+uses at the top level. `<Chart />` inside a component is not, and an import that
+any function uses too is not listed, a function the file calls at once included.
+An import that a file exports again is not listed, and neither is
+`import './setup'` or an import that a test file writes.
+
+An import is listed only when it adds code by itself. When two static imports load
+the same module, making one of them lazy still loads it, so neither is charged for
+it, and an import with nothing else to bring in has no row. An import used only
+for a type counts as such a second import unless it is written `import type`. An
+`import()` of the module elsewhere does not count as one when the test file
+reaches the static import through static imports alone: the static import is
+charged, and it is what defeats the `import()`. When the file that holds the
+static import is itself loaded by an `import()`, as a lazy route is, the module
+has two lazy ways in, and neither is charged. The record does not say which files are setup files, so
+what a setup file also loads is still charged to an import, and deferring that
+import saves less than its row says.
+Code reached in a way the source does not show, such as a computed `require`, is
+charged to the import that does show.
+
+`lines` is the length of every module that loads as the import runs and would not
+have loaded without it, counted in the test file where that is the most. `test files` is how many test files it adds code to. A module that one row brings
+in can have a row of its own, so the rows do not add up. A test that uses the
+import still loads it, later. The lines under `used at` are those of the
+checkout as it is now. The twenty largest are named, and
+`deferrableImports` in `--format json` holds the same twenty. `--from <dir>`
+asks about the files the entry points of one directory reach. `--at-distance` does not narrow the list.
 
 `--bridges` names the files that calls fan into and out of: two or more files
 call in, and the calls go on into two or more others. A barrel, a file that
@@ -3042,6 +3098,8 @@ and the log's fields.
 language the command and its children are written in. The suite it records is
 one row, so `variance select --suite <name>` selects the whole job from that
 record: a changed file the job read selects it, and a file it only wrote does not.
+A job that read an installed package is also selected by a change to
+[the lockfile that installed it](file-tracer.md#a-file-it-read-selects-the-job-a-file-it-wrote-does-not).
 
 ```json
 { "suites": { "site-job": { "kind": "job", "relations": false } } }
@@ -3421,10 +3479,10 @@ test:
 
 `select` answers a journal about a suite this tool recorded. `reach` answers the
 import graph about a checkout it has never run anything in, and its languages
-are JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift. It does not
-yet read framework file formats or bundler-only aliases: not a Vue or Svelte
-single-file component, not the files an Angular component names in `templateUrl`
-and `styleUrls`, and not an alias declared only in a bundler's configuration.
+are JavaScript, TypeScript, Python, Rust, Java, Kotlin and Swift,
+with the script and style blocks of Vue and Svelte single-file components. It
+does not read a component's template, or an alias declared only in a bundler's
+configuration.
 [The source scan's
 limits](source.md#limits) say what each leaves
 out. Print the reached files before choosing a runner:
@@ -3453,7 +3511,8 @@ answer at all. Either stdout lists every file the diff reaches — every changed
 file that runs differently among them — or the command writes nothing to stdout
 and exits `2`. It refuses when the diff is empty, when a changed file in a
 language it reads is not in the graph, when no changed file is in a language it
-reads, and when every changed file runs what it ran before:
+reads or named by a file that is, and when every changed file runs what it ran
+before:
 
 ```
 $ variance reach --since origin/main
@@ -3463,9 +3522,11 @@ a file list this cannot stand behind, `reach` stops here: a short list piped
 into a runner is a green build over a change nobody read.
 ```
 
-Changed paths in no language it reads — a lockfile, a workflow, a Dockerfile —
-are left out of the walk and named on stderr, so you can see the part of your
-diff the answer is not about. So is a JavaScript or TypeScript file whose edit
+A changed path in no language it reads is walked from when a file it does read
+names it: a `.json` that is imported, or the template an Angular component names
+in `templateUrl`. Any other — a lockfile, a workflow, a Dockerfile — is left out
+of the walk and named on stderr, so you can see the part of your diff the answer
+is not about. So is a JavaScript or TypeScript file whose edit
 was a comment, a type or formatting: it is read from both texts, runs what it
 ran before, and reaches nothing. A JSX pragma and a type in a decorated class
 are not that kind of edit, because the compiler writes both into what runs. A
@@ -3811,6 +3872,7 @@ owns its own collector, renderer, storage, or review surface:
   history store is supplied.
 - `renderComment` accepts `runUrl` when the published artifact has a reviewable
   location, `toAccept` for how a reviewer accepts in your repository,
+  `lostBaselines` for why the baselines your repository recorded are missing,
   `imageRoot` for where the report's images are published, and `limits` when a
   caller needs smaller docket bounds. Limits merge
   over `DEFAULT_LIMITS`; the renderer still states what it omitted.
@@ -4465,6 +4527,12 @@ variance comment --body-file body.md \
   --run-url "$REPORT_URL" \
   --to-accept 'run the **variance** workflow on this branch with **accept** ticked'
 ```
+
+`--lost-baselines` is for a run that found no baselines although your repository
+recorded some, for example because a cache removed them. The
+comment prints your text under its heading, even when the run observed no
+subject. Write why the baselines are missing and how to record them again, and leave out `--to-accept`: accepting there records
+images that nobody compared with anything.
 
 `--image-root` puts pictures in the comment: the leading cause's change on the
 first screen, and each further cause's in the fold. A subject is pictured once,

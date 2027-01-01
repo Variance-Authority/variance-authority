@@ -19,30 +19,18 @@
 //! hold is kept, because the record cannot say it was not loaded; keeping it can
 //! only turn an owned load into a shared one, never the reverse.
 
-use napi_derive::napi;
+use std::sync::Mutex;
 
 use crate::distill_pairs::Packages;
 use crate::distill_read::{Paths, Record};
 use crate::graph_dominators::Dominators;
-use crate::journey_graph::JourneyGraph;
 use crate::package_owners::NO_OWNER;
+use crate::source_query::SourceTree;
+use crate::source_tree::Load;
 
-const FILE: u8 = 0;
 const NONE: u32 = u32::MAX;
 /// In `Scratch::enters`: the ways that leave the importer's package enter different ones, or a file in none.
 const PARTED: u32 = u32::MAX - 1;
-
-/// The file graph, and which of its `EDGE_KINDS` a distillation reads.
-#[napi(object, object_to_js = false)]
-pub struct DistillGraph {
-    pub graph: JourneyGraph,
-    /// The edges a runtime evaluates a module through on load: imports, re-exports and assets.
-    pub loading: Vec<u32>,
-    /// The edge a literal `import()` leaves.
-    pub lazy: Vec<u32>,
-    /// The re-export edge.
-    pub reexports: u32,
-}
 
 /// The file graph by path id: what each file imports on load and lazily, and whether every load edge is a re-export.
 pub(crate) struct FileGraph {
@@ -53,54 +41,30 @@ pub(crate) struct FileGraph {
 }
 
 impl FileGraph {
-    pub fn new(input: &DistillGraph, paths: &mut Paths) -> Result<FileGraph, String> {
-        let graph = &input.graph;
-        let (names, kinds) = (&graph.names, &*graph.kinds);
-        let (offset, target, kind): (&[u32], &[u32], &[u8]) = (&graph.depends_offset, &graph.depends_target, &graph.depends_kind);
-        let nodes = names.len();
-        let valid = kinds.len() == nodes
-            && offset.len() == nodes + 1
-            && target.len() == kind.len()
-            && offset.windows(2).all(|pair| pair[0] <= pair[1])
-            && offset.last().is_some_and(|last| *last as usize == target.len())
-            && target.iter().all(|next| (*next as usize) < nodes);
-        if !valid {
-            return Err("graph dependencies are invalid".to_owned());
-        }
-        let mut ids = vec![NONE; nodes];
-        for node in 0..nodes {
-            if kinds[node] == FILE {
-                ids[node] = paths.intern(&names[node]);
-            }
-        }
+    /// What `tree`, which the addon holds, says each file loads: no graph crosses to be asked.
+    pub fn new(tree: &SourceTree, paths: &mut Paths) -> FileGraph {
+        let ids: Vec<u32> = tree.files().map(|file| paths.intern(file)).collect();
         let size = paths.len();
-        let mut imports = vec![(0, 0); size];
-        let mut lazy = vec![(0, 0); size];
-        let mut republishes = vec![false; size];
-        let mut targets = Vec::new();
+        let mut graph = FileGraph { imports: vec![(0, 0); size], lazy: vec![(0, 0); size], targets: Vec::new(), republishes: vec![false; size] };
         let mut held = Vec::new();
-        for node in 0..nodes {
-            let id = ids[node];
-            if id == NONE {
-                continue;
-            }
-            let edges = offset[node] as usize..offset[node + 1] as usize;
-            let files = || edges.clone().filter(|at| kinds[target[*at] as usize] == FILE);
-            let start = targets.len() as u32;
+        for (node, id) in ids.iter().enumerate() {
+            let start = graph.targets.len() as u32;
             let mut barrel = None;
-            for at in files().filter(|at| input.loading.contains(&(kind[*at] as u32))) {
-                targets.push(ids[target[at] as usize]);
-                barrel = Some(barrel.unwrap_or(true) && kind[at] as u32 == input.reexports);
+            for (to, load) in tree.targets(node).filter_map(|(to, kind)| Some((ids[to], Load::of(kind)?))) {
+                if load == Load::Lazy {
+                    held.push(to);
+                } else {
+                    graph.targets.push(to);
+                    barrel = Some(barrel.unwrap_or(true) && load == Load::Reexport);
+                }
             }
-            imports[id as usize] = (start, targets.len() as u32);
-            republishes[id as usize] = barrel == Some(true);
-            held.clear();
-            held.extend(files().filter(|at| input.lazy.contains(&(kind[*at] as u32))).map(|at| ids[target[at] as usize]));
-            let start = targets.len() as u32;
-            targets.extend_from_slice(&held);
-            lazy[id as usize] = (start, targets.len() as u32);
+            let loaded = graph.targets.len() as u32;
+            graph.targets.append(&mut held);
+            graph.imports[*id as usize] = (start, loaded);
+            graph.lazy[*id as usize] = (loaded, graph.targets.len() as u32);
+            graph.republishes[*id as usize] = barrel == Some(true);
         }
-        Ok(FileGraph { imports, lazy, targets, republishes })
+        graph
     }
 
     fn span(&self, spans: &[(u32, u32)], file: u32) -> &[u32] {
@@ -136,21 +100,43 @@ pub(crate) struct Scratch {
     local: Vec<u32>,
     tick: u32,
     seen: Vec<u32>,
-    nodes: Vec<u32>,
+    pub(crate) nodes: Vec<u32>,
+    /// Stamped with `epoch`: the files the root loads with no `import()` run, when the walk asked.
+    eager: Vec<u32>,
     spans: Vec<(u32, u32)>,
+    /// Where each node's static successors end and its lazy ones begin.
+    statics: Vec<u32>,
     successors: Vec<u32>,
-    order: Vec<u32>,
+    pub(crate) order: Vec<u32>,
     number: Vec<u32>,
     stack: Vec<(u32, u32)>,
     into: Vec<u32>,
     predecessors: Vec<u32>,
-    dominators: Dominators,
+    pub(crate) dominators: Dominators,
     entered: Vec<u32>,
     carries: Vec<bool>,
     owner: Vec<u32>,
     importer: Vec<u32>,
     /// Whether some way stays in the importer's package, and the package the others enter first.
     enters: Vec<(bool, u32)>,
+}
+
+/// One scratch per worker thread, taken by the thread that runs the reading: never contended.
+pub(crate) struct Scratches {
+    paths: usize,
+    held: Vec<Mutex<Option<Scratch>>>,
+}
+
+impl Scratches {
+    pub fn new(paths: usize) -> Scratches {
+        Scratches { paths, held: (0..rayon::current_num_threads().max(1)).map(|_| Mutex::new(None)).collect() }
+    }
+
+    pub fn with<T>(&self, run: impl FnOnce(&mut Scratch) -> T) -> T {
+        let slot = rayon::current_thread_index().unwrap_or(0) % self.held.len();
+        let mut scratch = self.held[slot].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        run(scratch.get_or_insert_with(|| Scratch::new(self.paths)))
+    }
 }
 
 impl Scratch {
@@ -162,7 +148,9 @@ impl Scratch {
             tick: 0,
             seen: vec![0; paths],
             nodes: Vec::new(),
+            eager: vec![0; paths],
             spans: Vec::new(),
+            statics: Vec::new(),
             successors: Vec::new(),
             order: Vec::new(),
             number: Vec::new(),
@@ -182,6 +170,20 @@ impl Scratch {
         (self.stamp[file as usize] == self.epoch).then(|| self.local[file as usize])
     }
 
+    /// Stamps what `root` loads with no `import()` run: an `import()` of one of these brings nothing in.
+    fn load(&mut self, record: &Record, graph: &FileGraph, root: u32) {
+        let mut reached = vec![root];
+        self.eager[root as usize] = self.epoch;
+        while let Some(file) = reached.pop() {
+            for next in graph.imports(file) {
+                if self.eager[*next as usize] != self.epoch && followed(record, *next, root) {
+                    self.eager[*next as usize] = self.epoch;
+                    reached.push(*next);
+                }
+            }
+        }
+    }
+
     fn discover(&mut self, file: u32, record: &Record, graph: &FileGraph, root: u32) -> u32 {
         let local = self.nodes.len() as u32;
         self.stamp[file as usize] = self.epoch;
@@ -194,48 +196,58 @@ impl Scratch {
             self.tick = 1;
         }
         let start = self.successors.len() as u32;
-        for next in graph.imports(file).iter().chain(graph.lazily(file)) {
-            if self.seen[*next as usize] == self.tick {
-                continue;
+        for (lazy, targets) in [(false, graph.imports(file)), (true, graph.lazily(file))] {
+            for next in targets {
+                let brought = lazy && self.eager[*next as usize] == self.epoch;
+                if brought || self.seen[*next as usize] == self.tick {
+                    continue;
+                }
+                self.seen[*next as usize] = self.tick;
+                if followed(record, *next, root) {
+                    self.successors.push(*next);
+                }
             }
-            self.seen[*next as usize] = self.tick;
-            let followed = record.row_of(*next).is_none_or(|row| record.loaded_by(row, root));
-            if followed {
-                self.successors.push(*next);
+            if !lazy {
+                self.statics.push(self.successors.len() as u32);
             }
         }
         self.spans.push((start, self.successors.len() as u32));
         local
     }
 
+    /// What `node` imports on load, once the walk is done.
+    pub(crate) fn imported(&self, node: usize) -> &[u32] {
+        &self.successors[self.spans[node].0 as usize..self.statics[node] as usize]
+    }
+
     fn reset(&mut self) {
         self.epoch = self.epoch.wrapping_add(1);
         if self.epoch == 0 {
             self.stamp.fill(0);
+            self.eager.fill(0);
             self.epoch = 1;
         }
         self.nodes.clear();
         self.spans.clear();
+        self.statics.clear();
         self.successors.clear();
         self.order.clear();
         self.stack.clear();
     }
 }
 
-/// The cause of each of `asked`, the modules no case of `root` entered, and
-/// with `packages` the two packages an owned one crossed between.
-/// `entered` holds every module `root` loaded that declares a function, with how many of its cases entered it.
-pub(crate) fn causes_of(
-    record: &Record,
-    graph: &FileGraph,
-    root: u32,
-    entered: &[(u32, u32)],
-    asked: &[u32],
-    packages: Option<&Packages>,
-    scratch: &mut Scratch,
-) -> Vec<(Cause, Option<(u32, u32)>)> {
-    let s = scratch;
+/// Whether `root` may have loaded `file`: the record lists it as a loader, or holds no row for the file.
+fn followed(record: &Record, file: u32, root: u32) -> bool {
+    record.row_of(file).is_none_or(|row| record.loaded_by(row, root))
+}
+
+/// What `root` loaded: each file's successors, its predecessors and its dominator, the root first. With `eager`, an
+/// `import()` of a file that loads without it is no way in.
+pub(crate) fn walk(record: &Record, graph: &FileGraph, root: u32, eager: bool, s: &mut Scratch) {
     s.reset();
+    if eager {
+        s.load(record, graph, root);
+    }
     // Postorder by an explicit stack: an import chain is deeper than a call stack likes.
     s.discover(root, record, graph, root);
     s.stack.push((0, 0));
@@ -286,6 +298,23 @@ pub(crate) fn causes_of(
     }
 
     s.dominators.build(&s.order, &s.number, &s.into, &s.predecessors);
+}
+
+/// The cause of each of `asked`, the modules no case of `root` entered, and
+/// with `packages` the two packages an owned one crossed between.
+/// `entered` holds every module `root` loaded that declares a function, with how many of its cases entered it.
+pub(crate) fn causes_of(
+    record: &Record,
+    graph: &FileGraph,
+    root: u32,
+    entered: &[(u32, u32)],
+    asked: &[u32],
+    packages: Option<&Packages>,
+    scratch: &mut Scratch,
+) -> Vec<(Cause, Option<(u32, u32)>)> {
+    let s = scratch;
+    walk(record, graph, root, false, s);
+    let count = s.nodes.len();
 
     s.entered.clear();
     s.entered.resize(count, NONE);
@@ -416,6 +445,11 @@ fn qualifies(s: &Scratch, node: usize, record: &Record, graph: &FileGraph) -> Op
     if !unused {
         return None;
     }
+    way_in(s, node)
+}
+
+/// The one file `node` is imported by, when no other is.
+pub(crate) fn way_in(s: &Scratch, node: usize) -> Option<u32> {
     // A predecessor `node` dominates closes a cycle back into it; every other one is a way in.
     let mut ways = s.predecessors[s.into[node] as usize..s.into[node + 1] as usize]
         .iter()

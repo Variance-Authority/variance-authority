@@ -151,7 +151,7 @@ pub(crate) fn search(root: &str, index: &Path, file: &mut crate::help_store_file
     }
     if !top.is_empty() {
         let count = top.len();
-        section(&mut answer, format!("{count} more {} declared {place} without being exported:", if count == 1 { "name is" } else { "names are" }),
+        section(&mut answer, format!("{count} more {} declared {place}, outside the file's exports:", if count == 1 { "name is" } else { "names are" }),
             count, top.into_iter().take(cap).map(|(_, held)| {
                 next.get_or_insert_with(|| orient(&held.at));
                 format!("{} [{}] — {} · {}:{}{}", held.name, held.kind, owner(held), held.at, held.line, summary(held.doc.as_deref(), &words))

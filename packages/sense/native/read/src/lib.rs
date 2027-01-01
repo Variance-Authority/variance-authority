@@ -4,7 +4,7 @@
 //! A Rust program that already holds a file's text calls [`read_source`] and
 //! gets its declarations, with their names, kinds, lines and docs, and its
 //! requests: what its imports ask for. JavaScript, TypeScript,
-//! stylesheets, Python, Rust, Java, Kotlin and Swift are read. Nothing is
+//! stylesheets, `.vue` and `.svelte` files, Python, Rust, Java, Kotlin and Swift are read. Nothing is
 //! resolved and no disk is touched: which file a request leads to needs a
 //! checkout, and is not this crate's to say.
 //!
@@ -25,6 +25,8 @@
 
 #![deny(clippy::all)]
 
+mod component;
+mod component_files;
 mod declarations;
 mod depends;
 mod nested;
@@ -32,6 +34,8 @@ mod read_rows;
 mod span_text;
 mod top_level;
 
+#[doc(hidden)]
+pub use depends::beside;
 #[doc(hidden)]
 pub use nested::is_function;
 

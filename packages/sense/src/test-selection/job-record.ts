@@ -7,6 +7,10 @@
  * no modules and a precondition per input already answers that, so a job needs
  * no format of its own: each file it read is a precondition, by its blob.
  *
+ * An installed package is not in git, and a new version of it reaches a commit as
+ * a change to the lockfile. So a job that read one rests on the lockfile it was
+ * installed from, whether or not it opened that file.
+ *
  * What it wrote is no input. Those files are named in a file beside the record,
  * for a later step of the same job to leave out and for a cache to restore. A job
  * of several commands lands each into the same row, at one commit.
@@ -27,6 +31,7 @@ import { decodeTestCoverage } from './format.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
 import { insideRoot, projectPath } from './instrumented-modules.js';
 import type { JobTrace } from './job-trace.js';
+import { lockfilesNear } from '../lock/read.js';
 import { testCoverageFile } from './record-location.js';
 import { writeCoverageBytes } from './record-bytes.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
@@ -39,7 +44,7 @@ export interface JobStep {
   /** Whether the command exited clean. A job that failed read an unknown part of what it would have. */
   readonly complete: boolean;
   readonly trace: JobTrace;
-  /** Each tracked path and its blob: a change can only move a tracked file, so only those are selected on. */
+  /** Each tracked path and its blob: only those are selected on, and an installed package by its lockfile. */
   readonly tracked: ReadonlyMap<string, string>;
   /** Tracked files that differed from `commit` when the command started: what it read of them is no blob of this commit. */
   readonly edited: ReadonlySet<string>;
@@ -56,6 +61,17 @@ function withinRepository(path: string, root: string): string | undefined {
   if (!insideRoot(root, path)) return undefined;
   const name = projectPath(root, path);
   return name === '.git' || name.startsWith('.git/') ? undefined : name;
+}
+
+/**
+ * The tracked lockfiles that decide what `name` holds, when `name` is an installed
+ * file. A package's own `node_modules` belongs to the install around it, so the
+ * outermost one is asked.
+ */
+function lockfilesOf(name: string, tracked: ReadonlyMap<string, string>): readonly string[] {
+  const folders = name.split('/');
+  const install = folders.indexOf('node_modules');
+  return install === -1 ? [] : lockfilesNear(folders.slice(0, install).join('/') || '.', (path) => tracked.has(path));
 }
 
 /** Where the writes of the job recorded at `coverageFile` are kept. */
@@ -107,11 +123,12 @@ async function land(file: string, step: JobStep): Promise<void> {
   }
   let whole = complete && (!held.here || (held.row?.complete ?? true));
   for (const path of trace.reads) {
-    const name = withinRepository(path, root);
-    const blob = name === undefined ? undefined : tracked.get(name);
-    if (name === undefined || blob === undefined || made.has(name)) continue;
-    inputs.set(name, blob);
-    if (edited.has(name)) whole = false;
+    const read = withinRepository(path, root);
+    if (read === undefined || made.has(read)) continue;
+    for (const name of tracked.has(read) ? [read] : lockfilesOf(read, tracked)) {
+      inputs.set(name, tracked.get(name)!);
+      if (edited.has(name)) whole = false;
+    }
   }
   for (const name of await writesOf(step)) made.add(name);
 

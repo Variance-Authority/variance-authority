@@ -15,8 +15,8 @@ image in a reviewed directory in the first place),
 partition, which is half of what a lone image still knows),
 [ADR-0016](../context/adr/0016-where-a-baseline-is-kept-decides-nothing.md) (where
 a baseline is kept decides nothing about the verdict),
-[0023](0023-accept-tells-new-from-changed.md) (a precondition, not a neighbour —
-see §4).
+[ADR-0017](../context/adr/0017-the-exit-code-is-the-interface.md) (`accept` tells a new
+subject from a changed one — see §4).
 **Packages:** `@variance-authority/raster` (the contract),
 `@variance-authority/core` (the three fields that move together),
 `@variance-authority/store` (the file-backed halves), `@variance-authority/cli`
@@ -148,11 +148,10 @@ be about files:
 
 Under a `partial` record store, a subject with an image in the tree is still a
 baseline. A subject with **no** image and **no** record is *unrecorded*, not new:
-reported, and never promoted without a person. That is exactly the distinction
-[0023](0023-accept-tells-new-from-changed.md) exists to draw — `--all` promoting a
-never-reviewed subject and a just-regressed one identically — which makes 0023 a
-precondition for running this on a cache backend rather than a separate
-improvement.
+reported, and never promoted without a person. `accept` already tells a new
+subject from a changed one
+([ADR-0017](../context/adr/0017-the-exit-code-is-the-interface.md)); an unrecorded
+one is a third kind it does not know, and this needs it to.
 
 ## 5. The commit-back stages images and refuses records
 

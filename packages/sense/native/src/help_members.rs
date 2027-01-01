@@ -238,7 +238,7 @@ pub(crate) fn members_of_row<'a>(layer: &'a Layer, row: usize) -> Vec<(&'a str, 
 /// readers record them, so an importer in another language, such as a Kotlin
 /// file importing a Java class, has none to list.
 pub(crate) fn uses_read(file: &str) -> bool {
-    matches!(language_of(file), Some(Language::Module | Language::Java) | None)
+    matches!(language_of(file), Some(Language::Module | Language::Component | Language::Java) | None)
 }
 
 /// Each declaration of `name` on a named container given its uses: the

@@ -68,8 +68,8 @@ with the test runner and CI you already have.
 
 One index covers them all, so a repository that mixes languages gets one answer.
 It is [measured on Kibana](docs/performance.md), a repository of more than
-100,000 files. Vue and Svelte single-file components are
-[not indexed yet](docs/polyglot.md).
+100,000 files. In Vue and Svelte single-file components it reads
+[the script and style blocks](docs/polyglot.md), not the template.
 
 ## Test frameworks
 

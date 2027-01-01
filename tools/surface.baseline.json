@@ -1,4 +1,30 @@
 {
+  "@variance-authority/angular": {
+    "declared": {
+      "type": "module",
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/index.js"
+        }
+      },
+      "files": [
+        "dist",
+        "!dist/**/*.d.ts.map",
+        "mark.svg"
+      ],
+      "engines": {
+        "node": ">=22"
+      }
+    },
+    "names": {
+      ".": {
+        "angularAdapter": "function"
+      }
+    }
+  },
   "@variance-authority/cli": {
     "declared": {
       "type": "module",
@@ -255,6 +281,9 @@
       },
       "./format": {
         "AccessibilitySnapshot": "interface",
+        "ArrivalFinding": "interface",
+        "ArrivalReading": "interface",
+        "ArrivalWait": "interface",
         "CHROMIUM_PROFILE": "const",
         "COLLECT_RECIPE": "const",
         "CanonicalValue": "type",
@@ -317,17 +346,21 @@
         "StepTotal": "interface",
         "StyleProvenanceEntry": "interface",
         "SubjectRef": "interface",
+        "SuspenseFinding": "interface",
         "Tier": "type",
         "Trick": "type",
         "VALUE_RECIPE": "const",
         "ValueShaping": "interface",
         "Viewport": "interface",
+        "WaitingSuspense": "interface",
         "Widenable": "interface",
         "Wiring": "interface",
         "accessibilitySnapshot": "function",
+        "arrivalReason": "function",
         "arrivalRefusal": "function",
         "assetUrl": "function",
         "atWidth": "function",
+        "awaitArrival": "function",
         "blackBoxRefusal": "function",
         "canonicalNumber": "function",
         "canonicalize": "function",
@@ -368,6 +401,7 @@
         "navigationNote": "function",
         "occupiesPixels": "function",
         "pageOrigin": "function",
+        "parentAcross": "function",
         "parseStackFrames": "function",
         "picture": "function",
         "pictured": "function",
@@ -386,10 +420,12 @@
         "settleRecipe": "function",
         "shapeValue": "function",
         "stepClock": "function",
+        "suspenseReason": "function",
         "tierOfProfile": "function",
         "tierReaches": "function",
         "timeOn": "function",
         "totalsOf": "function",
+        "vueComponentName": "function",
         "waitForFonts": "const",
         "waitForImages": "const",
         "widenedFrom": "function",
@@ -888,7 +924,6 @@
         "ResolveIgnoresOptions": "interface",
         "ResolvedIgnores": "interface",
         "STABILIZE_ATTRIBUTE": "const",
-        "SettleRequest": "interface",
         "Settling": "interface",
         "Specificity": "type",
         "StabilizeOptions": "interface",
@@ -2695,6 +2730,7 @@
         "promotionOf": "function",
         "regionRole": "function",
         "renderCommitMessage": "function",
+        "replacesBaseline": "function",
         "selectByShape": "function",
         "sensitivitySays": "function",
         "sensitivityShare": "function",
@@ -3510,6 +3546,9 @@
         "CountedSuite": "interface",
         "CoverageAtDistance": "interface",
         "CoverageCount": "interface",
+        "DeferrableAsk": "interface",
+        "DeferrableImport": "interface",
+        "DeferrableImports": "interface",
         "EarnedCount": "interface",
         "EarnedCoverage": "interface",
         "FanIn": "interface",
@@ -3539,6 +3578,7 @@
         "coverageByOwner": "function",
         "coverageChange": "function",
         "coverageFanIn": "function",
+        "deferrableImports": "function",
         "earnedCoverage": "function",
         "loadUses": "function",
         "moduleState": "function",
@@ -3836,6 +3876,7 @@
         "answerGaps": "function",
         "answerSymbol": "function",
         "answerUses": "function",
+        "askedNamesOf": "function",
         "classifiedAreas": "function",
         "classifyNames": "function",
         "conditionDefinitions": "function",
@@ -4179,6 +4220,7 @@
         "Unreadable": "class",
         "changedPackages": "function",
         "compareInstallTo": "function",
+        "lockfilesNear": "function",
         "manifestMoved": "function",
         "packageNameOf": "function",
         "packageRelations": "function",
@@ -5203,6 +5245,34 @@
         "VarianceVitePlugin": "interface",
         "varianceCommands": "function",
         "variancePlugin": "function"
+      }
+    }
+  },
+  "@variance-authority/vue": {
+    "declared": {
+      "type": "module",
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "exports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/index.js"
+        }
+      },
+      "files": [
+        "dist",
+        "!dist/**/*.d.ts.map",
+        "mark.svg"
+      ],
+      "engines": {
+        "node": ">=22"
+      }
+    },
+    "names": {
+      ".": {
+        "VueAdapterOptions": "interface",
+        "VuePlace": "interface",
+        "vueAdapter": "function"
       }
     }
   },

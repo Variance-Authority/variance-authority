@@ -8,10 +8,9 @@
 //! to the module that declares the value — which would be every test that ever
 //! loaded the file.
 //!
-//! A read is what the parser calls one: an `IdentifierReference`. Shadowing is
-//! not resolved, so a parameter of the same name counts as a read; that selects
-//! more, never less. A read the walk cannot place in a function is placed on the
-//! module:
+//! A read is what the parser calls one: an `IdentifierReference`, followed by
+//! scope, so a parameter of the same name is not a read. A read the walk
+//! cannot place in a function is placed on the module:
 //!
 //! - a read at top level that the module evaluates when it loads — an argument,
 //!   a condition, an initializer that calls — happened at load, so every test
@@ -82,6 +81,8 @@ struct Reexport {
 /// One walk over a file, which every question about its readers is asked of.
 pub struct Reading {
     reads: Vec<Read>,
+    /// Every read of a name a scope inside the module binds, which is no read of the module's.
+    shadowed: Vec<Read>,
     /// Local name to the names the module exports it as.
     exports: BTreeMap<String, Vec<String>>,
     /// Every name a value import binds.

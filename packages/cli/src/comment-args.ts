@@ -16,6 +16,8 @@ export interface ParsedComment {
   readonly runUrl?: string;
   /** `--to-accept`: how a reviewer accepts in this repository, in the operator's words. */
   readonly toAccept?: string;
+  /** `--lost-baselines`: why a store that should hold baselines has none and how to record them again, in the operator's words. */
+  readonly lostBaselines?: string;
   /** `--image-root`: the URL the report's image paths resolve against, where the operator published them. */
   readonly imageRoot?: string;
   /** The one text asked for in place of the docket, read from the config and no report. */
@@ -32,6 +34,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
   // as absent rather than as a link to '' or an instruction that says nothing.
   const runUrl = flags.values.get('--run-url') || undefined;
   const toAccept = flags.values.get('--to-accept') || undefined;
+  const lostBaselines = flags.values.get('--lost-baselines') || undefined;
   const imageRoot = flags.values.get('--image-root') || undefined;
   const by = flags.values.get('--by') || undefined;
   const reports = flags.positionals.map((path) => resolve(path));
@@ -46,6 +49,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
       ...(runUrl !== undefined && print !== 'did-not-run' ? ['--run-url'] : []),
       ...(by !== undefined && print !== 'cleared' ? ['--by'] : []),
       ...(toAccept !== undefined ? ['--to-accept'] : []),
+      ...(lostBaselines !== undefined ? ['--lost-baselines'] : []),
       ...(imageRoot !== undefined ? ['--image-root'] : []),
       ...(reports.length > 0 ? ['a report'] : []),
     ];
@@ -67,6 +71,7 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
     ...(bodyFile !== undefined ? { bodyFile } : {}),
     ...(runUrl !== undefined ? { runUrl } : {}),
     ...(toAccept !== undefined ? { toAccept } : {}),
+    ...(lostBaselines !== undefined ? { lostBaselines } : {}),
     ...(imageRoot !== undefined ? { imageRoot } : {}),
     reports,
   };

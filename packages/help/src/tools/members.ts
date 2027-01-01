@@ -79,10 +79,10 @@ export function memberName(name: string): { readonly member: string; readonly on
 /**
  * What each language whose members the scan does not record, or records only
  * in part, is called in a sentence. A stylesheet declares no members, so it
- * has no name here; Java's members are read from its top-level and member
+ * has no name here, and a component's scripts are read whole; Java's members are read from its top-level and member
  * types, and not from a local or an anonymous class.
  */
-const UNREAD_MEMBERS: Readonly<Record<Exclude<LanguageId, 'module' | 'style'>, string>> = {
+const UNREAD_MEMBERS: Readonly<Record<Exclude<LanguageId, 'module' | 'style' | 'component'>, string>> = {
   python: 'Python files',
   rust: 'Rust files',
   java: 'Java local and anonymous classes',

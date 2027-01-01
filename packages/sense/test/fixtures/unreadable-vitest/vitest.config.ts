@@ -19,6 +19,16 @@ export default withTestSelection(
         enforce: 'pre',
         transform: (code, id) => (id.endsWith('.js') && code.startsWith('// @flow') ? code.replace(/: string/g, '') : undefined),
       },
+      // What the Vue compiler makes of the one component here: the template's
+      // read becomes a line of the module, which the committed script has not.
+      {
+        name: 'compile-component',
+        enforce: 'pre',
+        transform: (code, id) => {
+          const component = /<script[^>]*>(.*)<\/script>.*\{\{ (\w+) \}\}/s.exec(code);
+          return id.endsWith('.vue') && component ? `${component[1]}\nexport default { render: () => ${component[2]} };\n` : undefined;
+        },
+      },
     ],
     test: { include: ['test/*.test.js'] },
   }),

@@ -10,6 +10,7 @@
 use convert_case::{Case, Casing};
 use tree_sitter::Node;
 
+use super::rust_paths::unraw;
 use super::{named_children, text_of, RustKind};
 use crate::harvest::JsExport;
 
@@ -29,7 +30,7 @@ pub(super) fn js_export(attributes: &[Node], name: &str, kind: &str, module: Opt
         return None;
     }
     let (default, namespace) = if through == "wasm-bindgen" {
-        (name.trim_start_matches("r#").to_owned(), value(&given, "js_namespace"))
+        (unraw(name).to_owned(), value(&given, "js_namespace"))
     } else {
         (napi_name(name, kind), value(&given, "namespace").or(module))
     };

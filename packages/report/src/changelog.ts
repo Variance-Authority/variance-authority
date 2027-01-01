@@ -170,9 +170,10 @@ export interface ChangelogRecord {
    * How the subjects were chosen.
    *
    * Recorded because `--all` and a named subject are different events wearing one
-   * outcome. `--all` accepts changed subjects as well as new ones — unattended,
-   * that is baseline regeneration rather than review, and a reader who cannot
-   * tell the two apart is reading a record that launders one into the other.
+   * outcome. A bulk accept nobody watched is baseline regeneration rather than
+   * review, and a reader who cannot tell the two apart is reading a record that
+   * launders one into the other. Whether it took the changed subjects too is not
+   * kept here.
    */
   readonly selection: ChangelogSelection;
 

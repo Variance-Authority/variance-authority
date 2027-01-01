@@ -353,7 +353,8 @@ diff. A push after an accept does not dismiss a reviewer's approval of the pull
 request, and it does not need to: a push that changes a pixel turns the check
 red again. The store lasts as long as GitHub keeps the cache entry. GitHub
 removes an entry nothing has restored for seven days. The next pull request then
-has nothing to compare against, so its check goes red and says so. Dispatch the
+has nothing to compare against, so its check goes red, and the check and the
+comment say so. That comment has no box. Dispatch the
 workflow on `main` with **accept** ticked to record the store again, then re-run
 the check.
 

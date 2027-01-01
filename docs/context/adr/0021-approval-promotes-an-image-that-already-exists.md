@@ -38,7 +38,7 @@ at all. A surface that can produce those fields is a surface that can **render**
 and a surface that can render can record a baseline **nobody ever looked at**:
 the reviewer approves the image on their screen, and the bytes that land are the
 ones a second render produced from a document that may no longer be the one they
-saw. It is `accept --all` with a human in front of it, which
+saw. It is `accept --all --include-changed` with a human in front of it, which
 ADR-0017 already names as the mode where a gate becomes a recorder.
 
 ## Decision
