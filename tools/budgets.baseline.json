@@ -610,9 +610,6 @@
   "packages/cli/src/commands/report-html-subjects.ts docblock": [
     14
   ],
-  "packages/cli/src/commands/report-html.ts overview": [
-    38
-  ],
   "packages/cli/src/commands/report-source.ts overview": [
     16
   ],

@@ -13,54 +13,19 @@ import { coverage, errors } from './report-html-coverage.js';
 import { notObserved, settled } from './report-html-settled.js';
 
 /**
- * The run as one HTML page: the third angle on the same docket.
+ * The run as one HTML page: the docket the terminal and the pull request print,
+ * with its pictures.
  *
- * Text answers *what happened* at a terminal, the pull-request body answers it in
- * a review thread, and neither can show a picture. This is the angle that can —
- * and it is deliberately the **cheapest rung of presentation infrastructure**:
- * one file, written by the same command that writes the JSON, uploaded as a CI
- * artifact by whatever already uploads CI artifacts. No service, no account, no
- * upload step, no retention policy, nothing to keep running.
+ * It decides nothing. `docket.ts` owns causes and `clusterChanges` owns what one
+ * decision settles, so a hosted page over the same docket cannot disagree with it.
  *
- * ## Why it is not a second opinion about the run
+ * A reviewer opens it most days, so a qualification is a marker with its long
+ * form on the `title`. A count says what it counts on the page itself: a bare
+ * number cannot be read at any opening.
  *
- * Everything decided here is decided elsewhere — `docket.ts` for causes and
- * collateral, `clusterChanges` for what a single decision would settle. Adding a
- * fourth renderer must never add a fourth answer, so this file folds nothing it
- * can be handed: it receives values and turns them into elements. That is the
- * property that lets a hosted review surface render *the same docket* server-side
- * and be unable to disagree with the artifact in CI.
- *
- * ## Written for the tenth time it is opened, not the first
- *
- * A reviewer opens this most days, and prose they have already read is friction
- * every time after the first. So a qualification that used to be a sentence is a
- * **marker**: `by area` rather than "largest region, not a named cause", a red
- * `2 failed` segment in the coverage bar rather than "this is not a pass". None
- * of the information is dropped — dropping it is how a page starts lying about
- * coverage — it is compressed into something scannable, with the long form on the
- * `title`. A count is the exception: it says what it counts on the page itself,
- * because a bare number cannot be read at any opening.
- *
- * ## The two constraints a reader has to know
- *
- * **Image paths are relative to the report**, exactly as `ObservationRecord.images`
- * declares them, so this page belongs beside `report.json` rather than anywhere
- * else — unless the caller hands in a {@link Placement} that carries the
- * pictures, which `report-html-pictures.ts` explains. The formatter never opens a
- * file to decide anything: what was found is located before it runs.
- *
- * **It is written in pieces.** A run's page grows with its subjects, and with
- * its pictures when it carries them, and a page joined into one string has a
- * ceiling a large run reaches. The pieces join into the page; nothing here holds
- * more than one subject's card or one slice of a picture.
- *
- * **No network, of any kind.** No stylesheet, no font file, no analytics, no
- * image host. A page that fetches anything renders differently in the reviewer's
- * browser than it did in CI, which is a peculiar failure for this project of all
- * projects to ship. The script is inline and is the comparison itself — a wipe, a
- * blend, a region overlay — which is the part of reviewing a change that a static
- * arrangement of three pictures cannot do.
+ * It fetches nothing, so it renders in a browser as it did in CI. It opens no file
+ * either: a picture's path is relative to the report unless a {@link Placement}
+ * carries it. It is written in pieces because a large run exceeds one string.
  */
 
 export function* reportHtml(report: CliRunReport, placement: Placement = BY_PATH): Generator<string> {
