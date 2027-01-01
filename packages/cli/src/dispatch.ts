@@ -1,4 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadConfig } from './config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, onGitHub, reported, sideJob, type ExitCode } from './exit.js';
@@ -6,6 +5,7 @@ import type { Configless } from './commands/configless.js';
 import type { Launch } from './commands/daemon-run.js';
 import type { ChangelogSelection } from '@variance-authority/report';
 import type { Parsed } from './parse.js';
+import { writeArtifactToDisk } from './write-artifact.js';
 /**
  * What each command *does*, and the two things every one of them needs.
  *
@@ -307,11 +307,8 @@ export async function dispatch(
       // that reads text files expects, and an empty body stays empty because
       // the newline is only added to one that has content.
       const text = body === '' ? body : `${body}\n`;
-      if (parsed.bodyFile !== undefined) {
-        // Not `settle`: its rename cannot replace a `/dev/stdout` given as the file.
-        await mkdir(dirname(parsed.bodyFile), { recursive: true });
-        await writeFile(parsed.bodyFile, text, 'utf8');
-      } else streams.out(text);
+      if (parsed.bodyFile !== undefined) await writeArtifactToDisk(parsed.bodyFile, text);
+      else streams.out(text);
 
       // `0` for "this rendered", not for "the run was clean". The verdict is
       // `run`'s and the workflow already has it; a second opinion here could

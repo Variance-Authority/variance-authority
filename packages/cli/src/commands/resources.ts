@@ -1,6 +1,5 @@
 import { said } from '../here.js';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { HistoryStore } from '@variance-authority/history';
 import type { PngDecoder } from '@variance-authority/png';
 import type { Change } from '@variance-authority/sense/change';
@@ -412,12 +411,6 @@ export async function storeFor(config: Config): Promise<RasterStore> {
       });
     }
   }
-}
-
-/** The default artifact writer: bytes to a path, parents created. */
-export async function writeArtifactToDisk(path: string, bytes: Buffer): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, bytes);
 }
 
 export function messageOf(error: unknown): string {

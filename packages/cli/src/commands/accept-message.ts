@@ -1,6 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { said } from '../here.js';
+import { writeArtifactToDisk } from '../write-artifact.js';
 import {
   changelogOf,
   isRecorded,
@@ -70,8 +69,7 @@ export async function writeAcceptMessage(options: AcceptMessageOptions): Promise
     return `no commit message was written to ${said(options.path)}: ${record.because}`;
   }
 
-  await mkdir(dirname(options.path), { recursive: true });
-  await writeFile(options.path, renderCommitMessage({ message: options.message, record }), 'utf8');
+  await writeArtifactToDisk(options.path, renderCommitMessage({ message: options.message, record }));
   return (
     `wrote a commit message describing ${String(record.entries.length)} change(s) to ` +
     `${said(options.path)}; commit the baselines with \`git commit -F ${said(options.path)}\``
