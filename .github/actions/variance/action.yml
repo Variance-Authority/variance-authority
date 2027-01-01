@@ -505,7 +505,7 @@ runs:
         # The person was shown the changed subjects with the new ones, and the
         # accept takes both. A CLI without the flag takes both under `--all`.
         # shellcheck disable=SC2086
-        help="$($VARIANCE_COMMAND accept --help)" || help=''
+        help="$($VARIANCE_COMMAND accept --help)"
         which=(--all)
         if [[ "$help" == *--include-changed* ]]; then which+=(--include-changed); fi
         # shellcheck disable=SC2086

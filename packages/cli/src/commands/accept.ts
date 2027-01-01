@@ -440,7 +440,7 @@ export function formatAcceptance(result: AcceptResult): string {
         : '') +
       (result.restamped > 0 ? `, ${result.restamped} unchanged and re-stamped` : '') +
       (result.refused.length > 0 ? `, refused ${result.refused.length}` : ''),
-    ...result.accepted.map((entry) => `  [accepted] ${entry.subject} (${entry.verdict}) — ${entry.from}`),
+    ...result.accepted.map((entry) => `  [accepted] ${entry.subject} — ${entry.from}`),
     ...(result.ignoredLeft > 0
       ? [`  ${result.ignoredLeft} ignored difference(s) left: --include-changed replaces their baselines too`]
       : []),

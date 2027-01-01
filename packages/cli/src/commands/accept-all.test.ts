@@ -36,8 +36,8 @@ describe('accept --all', () => {
     const text = formatAcceptance(await run);
     expect(written()).toEqual(['page:new', 'page:changed']);
     expect(text).toContain('accepted 2 subject(s) (1 new, 1 replacing a baseline), 1 already the baseline');
-    expect(text).toContain('[accepted] page:new (new) — ');
-    expect(text).toContain('[accepted] page:changed (changed) — ');
+    expect(text).toContain('[accepted] page:new — ');
+    expect(text).toContain('[accepted] page:changed — ');
   });
 
   it('accepts a run of new subjects alone', async () => {

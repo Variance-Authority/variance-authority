@@ -181,8 +181,8 @@ variance accept  [--config <path>] <subject>... | --all [--include-changed] | --
 ```
 
 Use a [reviewed CLI report](https://variance-authority.dev/start#run-the-first-review-loop)
-and name the ids you checked. `--all` tries every observation. A shape
-selects complete matching differences. Either selection can still leave
+and name the ids you checked. `--all` takes the new subjects, and with
+`--include-changed` the changed and ignored ones too. A shape selects complete matching differences. Either selection can still leave
 refused subjects.
 
 For a [commit message](https://variance-authority.dev/docs/changelog#in-a-repository-the-commit-message)
@@ -491,8 +491,8 @@ git reports it.
 `11/14` is the finding: the change was promoted in eleven of the fourteen
 subjects it reached, so three are still sitting in the suite. `selection` names
 which flag chose the subjects — `named`, `shape` or `all` — because `--all`
-promotes changed subjects as well as new ones, and that is regeneration rather
-than review.
+names no subject: with `--include-changed` it promotes changed subjects as well
+as new ones, and that is regeneration rather than review.
 
 `readChangelog` takes:
 

@@ -182,8 +182,8 @@ function describe(entry: ChangelogEntry): string {
 /**
  * The flag that chose the subjects, as the flag.
  *
- * `--all` names no subject: with `--include-changed` and nobody watching, it is
- * regeneration rather than review, and that is the distinction this whole record
+ * `--all` names no subject: with nobody watching, it is regeneration rather
+ * than review, and that is the distinction this whole record
  * exists to keep. Carried as the flag rather than as the clause explaining it:
  * the clause is identical in every commit ever written, and the flag is the part
  * that differs between them.

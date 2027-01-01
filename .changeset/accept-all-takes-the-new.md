@@ -10,4 +10,5 @@
 changed ones, with both counts. Add `--include-changed` to accept the changed and
 ignored subjects too, which replaces their baselines. Accepting says how many
 were new and how many replaced a baseline. The GitHub Action's tick, `accept` and
-`commit-baselines` still accept both.
+`commit-baselines` still accept both; update the action together with the CLI,
+because an older action passes only `--all`.

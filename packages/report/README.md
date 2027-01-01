@@ -121,7 +121,7 @@ accepted and refused results after [reviewing the selection](https://variance-au
 `promotionOf(observation)` is the same rule as a function, for a caller that has
 to answer what accepting a subject would do without promoting it. A subject
 painted under another identity whose pixels changed is a change like any other:
-`--all` can select it, and its `because` names what moved. An eligible subject
+`--all --include-changed` can select it, and its `because` names what moved. An eligible subject
 whose pixels did not change can be re-stamped under the run's identity without
 recording a change.
 
