@@ -69,7 +69,8 @@ closer together. Keep a full run on your main branch as the backstop.
   [What a skipped test promises](selection-safety.md) says what else makes a
   test run.
 - A test you needed can be left out. A changed file that nothing connects to a
-  test runs no test, and the output names the file. The full run on main shows
+  test runs no test, and the output
+  [does not always name it](https://github.com/Variance-Authority/variance-authority/issues/2973). The full run on main shows
   the miss only if a test fails there, after the merge.
 - When a test job on main fails, an action can find the merge that broke it and
   [open the pull request that reverts it](https://github.com/Variance-Authority/action#reverting-a-break).
