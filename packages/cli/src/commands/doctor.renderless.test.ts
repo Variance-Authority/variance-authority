@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { localRecordOf } from '@variance-authority/sense/commit-runs';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { describe, expect, it } from 'vitest';
 import '../bin.fixture.js';
@@ -103,6 +104,24 @@ describe('doctor on a config that renders nothing', () => {
     expect(code).toBe(0);
     expect(out).toContain('unit (unit): recorded in this checkout');
     expect(out).toContain(record);
+  });
+
+  it('says a suite has run over uncommitted edits only, and that a run with them committed writes its record', async () => {
+    let record = '';
+    const { code, out } = await doctorAfter(
+      async (root) => {
+        record = testCoverageFile(root, { suite: 'unit' });
+        await mkdir(dirname(record), { recursive: true });
+        await writeFile(localRecordOf(record), '{}');
+      },
+      '.',
+      { suites: { unit: { kind: 'unit' } } },
+    );
+
+    expect(code).toBe(0);
+    expect(out).toContain('unit (unit): recorded over uncommitted edits only');
+    expect(out).toContain(`a run with the edits committed writes ${record}, the record a selection reads`);
+    expect(out).not.toContain('not recorded yet');
   });
 
   it('prints no suites section for a file that declares none', async () => {
