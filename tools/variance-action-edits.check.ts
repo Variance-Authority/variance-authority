@@ -40,13 +40,15 @@ interface Job {
   readonly lost?: string;
   /** Where the images were published; empty when they were not. */
   readonly root?: string;
+  /** There were images, and publishing them failed. */
+  readonly unpublished?: string;
   /** The CLI is older than the action, so it has no such flag. */
   readonly older?: boolean;
   /** The folder the project is in, from the top of the checkout. */
   readonly directory?: string;
 }
 
-async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-prefix': 'refs/variance/project' }, happened = 'true', lost = '', root = 'https://github.test/raw/abc', older = false, directory = '.' }: Job = {}) {
+async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-prefix': 'refs/variance/project' }, happened = 'true', lost = '', root = 'https://github.test/raw/abc', unpublished = '', older = false, directory = '.' }: Job = {}) {
   await mkdir(join(at, directory), { recursive: true });
   await writeFile(
     join(at, directory, CONFIG),
@@ -97,7 +99,7 @@ async function commented({ inputs = { 'comment-on-edits': 'true', 'image-ref-pre
     outputs: {
       run: { happened },
       gone: { lost },
-      images: { root },
+      images: { root, unpublished },
     },
     cwd: at,
     env,
@@ -150,6 +152,14 @@ describe('the action, asked to comment on the edited files', () => {
     expect(printed).toMatch(/::warning::.*image-ref-prefix/);
     expect(pull.comments).toHaveLength(1);
     expect(pull.review).toEqual([]);
+  });
+
+  it('leaves an earlier comment as it is when the images could not be published', async () => {
+    await commented();
+    const [before] = pull.review.map(({ body }) => body);
+    await commented({ root: '', unpublished: 'true' });
+
+    expect(pull.review.map(({ body }) => body)).toEqual([before]);
   });
 
   it('warns on a CLI older than the action, and writes the docket', async () => {

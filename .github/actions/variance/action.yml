@@ -792,6 +792,9 @@ runs:
         # assignment would end before the status is read.
         pushed=0
         commit="$(bash "$action/push-ref.sh" "$here" "$paths" "$VARIANCE_IMAGE_REF" "variance: images for $VARIANCE_IMAGE_REF")" || pushed=$?
+        # An earlier run's comments on the edited files stay: the pictures are
+        # missing because of the push, and not because the change is gone.
+        [ "$pushed" = 0 ] || echo "unpublished=true" >> "$GITHUB_OUTPUT"
         case $pushed in
           0) ;;
           2) skip "pushing $VARIANCE_IMAGE_REF was refused, which a fork's read-only token does" ;;
@@ -804,7 +807,7 @@ runs:
     # another use of this action in the job may have left, and never fails.
     - id: diff
       name: read the pull request's diff
-      if: ${{ inputs.comment == 'true' && inputs.comment-on-edits == 'true' && steps.run.outputs.happened == 'true' }}
+      if: ${{ inputs.comment == 'true' && inputs.comment-on-edits == 'true' && inputs.image-ref-prefix != '' && steps.run.outputs.happened == 'true' }}
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
@@ -841,6 +844,7 @@ runs:
         VARIANCE_JOB: ${{ job.check_run_id }}
         VARIANCE_ON_EDITS: ${{ inputs.comment-on-edits }}
         VARIANCE_PULL_DIFF: ${{ steps.diff.outputs.file }}
+        VARIANCE_UNPUBLISHED: ${{ steps.images.outputs.unpublished }}
         VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
       run: |
         set -euo pipefail
@@ -913,8 +917,9 @@ runs:
         # action refuses the flag, and writes the comment it writes on a first run.
         if [ -z "${VARIANCE_LOST:-}" ] || ! docket --lost-baselines "$VARIANCE_LOST"; then
           # A run with no baselines to compare with knows nothing about the edits,
-          # so the comments an earlier run left on them stay.
-          if [ "$VARIANCE_ON_EDITS" != true ] || [ -n "${VARIANCE_LOST:-}" ]; then
+          # and one that could not publish its pictures has none to show there, so
+          # the comments an earlier run left on them stay.
+          if [ "$VARIANCE_ON_EDITS" != true ] || [ -n "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
             docket --to-accept "$to_accept"
           elif ! docket --to-accept "$to_accept" --edits-file "$edits" --diff "$VARIANCE_PULL_DIFF"; then
             docket --to-accept "$to_accept"

@@ -151,14 +151,18 @@ export function movedUnreached(
   return observed.verdict === 'changed' && reach.subjects?.[observed.subject]?.reached === false;
 }
 
-/** The chain to each component whose chain starts at a changed file, by component. */
-export function trailsFromEdits(
+/** The components each changed file leads to, by the file their chain starts at. A file that leads to none has no entry. */
+export function reachedByEdit(
   reach: Pick<ReachReport, 'changed' | 'components'>,
-): ReadonlyMap<string, ReachedComponent['trail']> {
+): ReadonlyMap<string, readonly ReachedComponent[]> {
   const changed = new Set(reach.changed);
-  return new Map(
-    reach.components
-      .filter(({ trail: [head] }) => head !== undefined && changed.has(head))
-      .map(({ component, trail }) => [component, trail]),
-  );
+  const files = new Map<string, ReachedComponent[]>();
+  for (const each of reach.components) {
+    const [head] = each.trail;
+    if (head === undefined || !changed.has(head)) continue;
+    const mine = files.get(head);
+    if (mine === undefined) files.set(head, [each]);
+    else mine.push(each);
+  }
+  return files;
 }

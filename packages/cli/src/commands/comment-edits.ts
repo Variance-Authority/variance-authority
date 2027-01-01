@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { type ReachReport, trailsFromEdits } from '@variance-authority/report';
+import { type ReachReport, reachedByEdit } from '@variance-authority/report';
 import { DEFAULT_LIMITS, type CommentOptions } from './comment.js';
 import { explainedOf, unreachedOf } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
@@ -70,7 +70,7 @@ export function editCommentsOf(
 
   const blocks = blocksOf(options.diff ?? '');
   const pictures = picturesOf(report, imageRoot);
-  const files = [...byFile(report, reach)]
+  const files = byFile(report, reach)
     .flatMap(([path, causes]) => {
       const subjects = new Set(causes.flatMap(({ subjects: within }) => within));
       const picture = [...subjects].map(pictures).find((found) => found !== undefined);
@@ -114,22 +114,21 @@ function placeOf(blocks: readonly ChangedBlock[] = []): Pick<EditComment, 'on'> 
   return block.removed === undefined ? {} : { on: { side: 'old', ...block.removed } };
 }
 
-/** The docket's causes a chain leads to, under the edited file it starts at, most subjects first, then in the docket's order. */
-function byFile(report: CliRunReport, reach: ReachReport): ReadonlyMap<string, readonly Reached[]> {
-  const trails = trailsFromEdits(reach);
+/** Under each edited file, the docket's causes a chain from it leads to, most subjects first, then in the docket's order. */
+function byFile(report: CliRunReport, reach: ReachReport): readonly (readonly [path: string, causes: readonly Reached[]])[] {
   const docket = docketOf(report);
   const answered = new Set([...explainedOf(docket), ...unreachedOf(report, docket, reach)]);
+  const causes = docket.causes
+    .filter(({ named }) => named)
+    .map(({ label, namedIn }) => ({ label, subjects: namedIn.filter((subject) => !answered.has(subject)) }))
+    .filter(({ subjects }) => subjects.length > 0)
+    .sort((a, b) => b.subjects.length - a.subjects.length);
 
-  const reached = docket.causes.flatMap(({ label, named, namedIn }): Reached[] => {
-    const trail = named ? trails.get(label) : undefined;
-    const subjects = namedIn.filter((subject) => !answered.has(subject));
-    return trail === undefined || subjects.length === 0 ? [] : [{ label, trail, subjects }];
+  return [...reachedByEdit(reach)].map(([path, components]) => {
+    const trails = new Map(components.map(({ component, trail }) => [component, trail]));
+    return [path, causes.flatMap((cause): Reached[] => {
+      const trail = trails.get(cause.label);
+      return trail === undefined ? [] : [{ ...cause, trail }];
+    })];
   });
-
-  const files = new Map<string, Reached[]>();
-  for (const entry of reached.sort((a, b) => b.subjects.length - a.subjects.length)) {
-    const [path] = entry.trail as [string];
-    files.set(path, [...(files.get(path) ?? []), entry]);
-  }
-  return files;
 }
