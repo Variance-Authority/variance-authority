@@ -3,7 +3,7 @@ import { DEFAULT_LIMITS, type CommentOptions } from './comment.js';
 import { explainedOf } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
 import { editsMarker } from './comment-marker.js';
-import { cappedItems, clampComment, code, count } from './comment-text.js';
+import { cappedItems, code, count } from './comment-text.js';
 import { type CauseEntry, docketOf } from './docket.js';
 import type { CliRunReport } from './run-report.js';
 
@@ -27,7 +27,7 @@ export interface EditComments {
 }
 
 /** A cause of the docket that a chain leads to. */
-interface Reached extends Pick<CauseEntry, 'label' | 'subjects' | 'pixels'> {
+interface Reached extends Pick<CauseEntry, 'label' | 'subjects'> {
   readonly trail: readonly string[];
 }
 
@@ -50,7 +50,7 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
   const pictures = picturesOf(report, imageRoot);
   const files = [...byFile(report, reach)]
     .map(([path, causes]) => ({ path, causes, subjects: new Set(causes.flatMap(({ subjects }) => subjects)) }))
-    .sort((a, b) => b.subjects.size - a.subjects.size || pixelsOf(b.causes) - pixelsOf(a.causes));
+    .sort((a, b) => b.subjects.size - a.subjects.size);
 
   const comments = files.slice(0, FILES).map(({ path, causes, subjects }): EditComment => {
     const picture = [...subjects].map(pictures).find((found) => found !== undefined);
@@ -64,7 +64,7 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
           `- ${code(label)} changed in ${count(within.length, 'subject')}: ${trail.map(code).join(' → ')}`,
       ).join('\n'),
     ].join('\n\n');
-    return { path, body: clampComment(body, DEFAULT_LIMITS.characters, () => '\n\nThe run report holds the rest.') };
+    return { path, body };
   });
 
   return {
@@ -76,7 +76,7 @@ export function editCommentsOf(options: Pick<CommentOptions, 'project' | 'report
   };
 }
 
-/** The docket's causes a chain leads to, under the edited file it starts at, most subjects first. */
+/** The docket's causes a chain leads to, under the edited file it starts at, most subjects first, then in the docket's order. */
 function byFile(report: CliRunReport, reach: ReachReport): ReadonlyMap<string, readonly Reached[]> {
   const edited = new Set(reach.changed);
   const trails = new Map(reach.components.map(({ component, trail }) => [component, trail]));
@@ -89,18 +89,16 @@ function byFile(report: CliRunReport, reach: ReachReport): ReadonlyMap<string, r
       .map(({ subject }) => subject),
   );
 
-  const reached = docket.causes.flatMap(({ label, named, subjects, pixels }): Reached[] => {
+  const reached = docket.causes.flatMap(({ label, named, subjects }): Reached[] => {
     const trail = named ? trails.get(label) : undefined;
     const within = subjects.filter((subject) => traced.has(subject));
-    return trail === undefined || !edited.has(trail[0]!) || within.length === 0 ? [] : [{ label, trail, subjects: within, pixels }];
+    return trail === undefined || !edited.has(trail[0]!) || within.length === 0 ? [] : [{ label, trail, subjects: within }];
   });
 
   const files = new Map<string, Reached[]>();
-  for (const entry of reached.sort((a, b) => b.subjects.length - a.subjects.length || b.pixels - a.pixels)) {
+  for (const entry of reached.sort((a, b) => b.subjects.length - a.subjects.length)) {
     const [path] = entry.trail as [string];
     files.set(path, [...(files.get(path) ?? []), entry]);
   }
   return files;
 }
-
-const pixelsOf = (causes: readonly Reached[]): number => causes.reduce((sum, { pixels }) => sum + pixels, 0);
