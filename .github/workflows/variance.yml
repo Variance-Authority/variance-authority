@@ -651,9 +651,12 @@ jobs:
           yarn workspace @variance-authority/tribunal build-storybook
 
       # For `against` below, as in `variance`. The site's is made above, and
-      # again here where that step failed, since the site runs then too.
+      # again here where that step failed, since the site runs then too. A site
+      # whose index cannot be made is photographed without `against`.
       - name: index the source
+        id: indexed
         if: matrix.project == 'tribunal' || steps.reach.outcome == 'failure'
+        continue-on-error: ${{ matrix.project == 'site' }}
         shell: bash
         run: node packages/cli/dist/bin.js index
 
@@ -725,7 +728,7 @@ jobs:
           accept: ${{ github.event_name == 'push' || inputs.accept }}
           report-page: 'true'
           image-ref-prefix: ${{ env.VARIANCE_IMAGES }}
-          against: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          against: ${{ github.event_name == 'pull_request' && steps.indexed.outcome != 'failure' && 'HEAD^1' || '' }}
           # The second sentence is there for `tribunal`, which shares its name
           # with the service: `publish` below sends that service what `main`
           # rendered, and it accepts nothing.
