@@ -2728,6 +2728,7 @@
         "parseCommitMessage": "function",
         "parseRoot": "function",
         "promotionOf": "function",
+        "reachedByEdit": "function",
         "regionRole": "function",
         "renderCommitMessage": "function",
         "replacesBaseline": "function",
@@ -2736,7 +2737,6 @@
         "sensitivityShare": "function",
         "sensitivityState": "function",
         "sensitivityTotals": "function",
-        "trailsFromEdits": "function",
         "unstableOf": "function",
         "whyNotWhole": "function"
       },
