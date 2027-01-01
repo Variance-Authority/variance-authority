@@ -51,6 +51,7 @@
         ".github/actions/variance/post-edits.mjs",
         ".github/actions/variance/pull-diff.mjs",
         ".github/actions/variance/push-ref.sh",
+        ".github/actions/variance/tell-edits.mjs",
         ".github/actions/variance/tick",
         ".github/workflows/variance.yml",
         "docker/ci.Dockerfile",
