@@ -6,27 +6,16 @@
  * it. A caller who typed such a name exactly is not wrong about the name, and
  * `git grep` would find it at once. The source index harvested every top-level
  * declaration of every file it parsed, and every function a function's body
- * declares, so the declaration is read from there,
- * with who can reach it, as the reader of its language recorded: an ES
- * module's own name, and a Swift or Kotlin `private` one, is its file's alone,
- * a Rust item that is not `pub` is its module's and the modules inside it, and
- * a Python module keeps no name from an import that spells it, and a closure is
- * its holder's alone. A reader that
- * cannot tell — a script, a `macro_rules!` — records nothing, and the answer
- * says that.
+ * declares, so the declaration is read from there.
  */
 
 // compass: variance-authority.report.agent-surface
 
-import { aliasesOf, BINDING, declaredOf, type DeclaredName } from '@variance-authority/sense/names';
+import { aliasesOf, declaredOf, type DeclaredName } from '@variance-authority/sense/names';
 import type { Said } from './held-sentence.js';
 import type { AliasMatch, DeclaredMatch, DeclaredRead, HeldMatch, Matches, MatchingFiles } from './search-matches.js';
 import { boundOf, SLOT } from './declaration-key.js';
 import { isUnnamedContainer } from './members.js';
-import type { Spelling } from '@variance-authority/mcp/tools';
-import type { Help } from '@variance-authority/package/help';
-import { askedOnce } from './asked-once.js';
-import { grep } from './grep.js';
 
 /** How many declarations of one name `symbol` writes out before it counts the rest. */
 export const DECLARED_CAP = 5;
@@ -61,60 +50,6 @@ export function declarations(
   // `default` is no binding a file can keep: the index reads a default export's declaration by it, and that is exported. A member may be called it.
   const names = read.names.filter((one) => one.name !== SLOT || isMember(one)).sort((left, right) => KIND_ORDER[left.fileKind] - KIND_ORDER[right.fileKind]);
   return { names, unread: read.unread };
-}
-
-/** The declarations of exactly `name`, read once for a generation's answer and the look at it. */
-const declarationsNamed = askedOnce((_help: Help, root: string | undefined, name: string): Declarations => declarations(root, name));
-
-/** Whether a row only binds the name to a value defined elsewhere, which declares nothing. */
-export const isBound = (one: Pick<DeclaredName, 'kind'>): boolean => one.kind === BINDING;
-
-/**
- * Who can reach a name its file declares and does not export, as its reader
- * recorded: the sentence `symbol` ends a declaration with, and the clause `uses`
- * ends its line with.
- */
-export function reachSentences(
-  held: Pick<DeclaredName, 'at' | 'name' | 'reach' | 'holder' | 'holderLine'>,
-  spell: Spelling,
-): { readonly block: string; readonly clause: string } {
-  const { at, name } = held;
-  // Declared inside a function: that function alone can name it, and a
-  // callback nobody named is told by the line it is written at.
-  if (isNested(held)) {
-    const holder = held.holder === undefined || held.holder === null ? undefined : `\`${held.holder}\``;
-    const who = holder ?? `the function written at ${at}:${held.holderLine}`;
-    const inside = holder ?? 'that function';
-    return {
-      block: `Only ${who} can name it: it is declared inside ${inside}.`,
-      clause: `, so only ${who} can name it: it is declared inside ${inside}`,
-    };
-  }
-  switch (held.reach) {
-    case 'file':
-      return {
-        block: `Nothing outside ${at} can import it: no export of that file names it.`,
-        clause: ', so nothing outside that file can import it',
-      };
-    case 'module':
-      return {
-        block: 'Only the module it is declared in, and the modules inside that one, can name it: it is not `pub`.',
-        clause: ', so only its module and the modules inside it can name it',
-      };
-    case 'underscore':
-    case 'all': {
-      const kept = held.reach === 'underscore' ? 'a leading underscore' : '`__all__`';
-      return {
-        block: `Another module can still import it by name: ${kept} keeps it out of \`from … import *\` only.`,
-        clause: `; another module can still import it by name, which ${spell.question(grep, { query: `\\b${name}\\b`, to: at })} finds`,
-      };
-    }
-    default:
-      return {
-        block: 'Who can reach it is not recorded: its reader cannot tell how this file hands it out.',
-        clause: '; who can reach it is not recorded',
-      };
-  }
 }
 
 /** One declaration, as a `search` line writes it. */
@@ -163,17 +98,7 @@ export function unreadLine(unread: readonly string[] | undefined): readonly stri
 }
 
 /** Whether a function's body declares it, rather than its file's top level. */
-export const isNested = (one: Pick<DeclaredName, 'holderLine'>): boolean => one.holderLine !== undefined && one.holderLine !== null;
-
-/**
- * The file-private declarations and bindings of the name, source first, top-level or
- * inside a function as `isNested` tells; none when the index is not at hand.
- */
-export function declaredAt(help: Help, root: string | undefined, name: string, wanted: string | undefined): readonly DeclaredName[] {
-  const read = declarationsNamed(help, root, name);
-  if ('refused' in read) return [];
-  return read.names.filter((one) => wanted === undefined || one.by === wanted);
-}
+const isNested = (one: Pick<DeclaredName, 'holderLine'>): boolean => one.holderLine !== undefined && one.holderLine !== null;
 
 /**
  * The declarations whose names hold `query`, as the `search` section lists
