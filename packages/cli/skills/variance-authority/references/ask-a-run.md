@@ -183,6 +183,10 @@ open or attach the files themselves, in this order, and only then ask:
 3. `change`, or `diff` where there is no `change`. The reason on the console
    line counts every changed region, including those the sheet leaves out.
 
+Show the ones the report lists for that subject, and say which is missing. One
+that occupied no pixels has only `record`: say it drew nothing, and show what
+`variance ask describe` says of it instead.
+
 A `new` subject has no `before`: say there is nothing to compare against, show
 `after`, and say that accepting it sets the starting point later runs are
 compared with. `variance accept <subject>…` accepts only the subjects it names
