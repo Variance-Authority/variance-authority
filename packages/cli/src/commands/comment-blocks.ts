@@ -4,7 +4,7 @@ import type { CliRunReport } from './run-report.js';
 import type { CommentLimits } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
 import { cappedItems, causeLabel, code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
-import { takeCausePicture, type Pictures } from './comment-images.js';
+import { takePicture, type Pictures } from './comment-images.js';
 
 /**
  * The docket rendered: every block of the comment body, and every limit it
@@ -128,7 +128,7 @@ export function causeBlocks(
   // The first `open` entries were shown above the fold, and a subject is pictured
   // once in the whole comment.
   const items = shown.map((entry, index) => {
-    const picture = index < open ? undefined : takeCausePicture(entry, pictured, pictures)?.picture;
+    const picture = index < open ? undefined : takePicture(entry.shownBy, pictured, pictures)?.picture;
     return causeItem(entry, index + 1, limits, picture);
   });
 

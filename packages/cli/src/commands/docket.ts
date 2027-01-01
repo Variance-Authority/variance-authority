@@ -62,6 +62,12 @@ export interface CauseEntry {
    * exactly the confident wrong attribution this repository refuses elsewhere.
    */
   readonly namedIn: readonly string[];
+  /**
+   * Subjects whose image shows what {@link CauseEntry.label} says. Those of `namedIn`
+   * when a cause was named, since in the rest this is only the largest region. A label
+   * that is a place leaves out every subject where the region is somewhere else.
+   */
+  readonly shownBy: readonly string[];
   readonly pixels: number;
 }
 
@@ -184,8 +190,8 @@ export interface Docket {
 }
 
 interface CauseAccumulator {
-  label: string;
-  named: boolean;
+  /** What each subject's first region here would be called. They differ where no component owns it. */
+  readonly labels: Map<string, Label>;
   readonly files: Set<string>;
   readonly wheres: Set<string>;
   /** The cause's own component's, and every other component's: the words, by the whole change, since they cut a long name. */
@@ -282,7 +288,7 @@ export function docketOf(report: CliRunReport): Docket {
     for (const region of leads) {
       const key = keyOf(region);
       const entry = causes.get(key) ?? {
-        ...labelOf(region),
+        labels: new Map<string, Label>(),
         files: new Set<string>(),
         wheres: new Set<string>(),
         elements: { own: new Map<string, string>(), other: new Map<string, string>() },
@@ -292,6 +298,7 @@ export function docketOf(report: CliRunReport): Docket {
       };
       causes.set(key, entry);
       reached.add(entry);
+      if (!entry.labels.has(observation.subject)) entry.labels.set(observation.subject, labelOf(region));
       entry.pixels += region.pixels;
       if (region.file !== undefined) entry.files.add(region.file);
       if (region.where !== undefined) entry.wheres.add(region.where);
@@ -335,8 +342,7 @@ export function docketOf(report: CliRunReport): Docket {
 
   const entries = [...causes.values()]
     .map((entry) => ({
-      label: entry.label,
-      named: entry.named,
+      ...labelled(entry),
       files: [...entry.files],
       wheres: [...entry.wheres],
       elements: [...entry.elements.own.values(), ...entry.elements.other.values()],
@@ -408,6 +414,15 @@ function keyOf(region: RegionRecord): string {
   return region.component ?? region.path ?? '\u0000unknown';
 }
 
+/** An entry's label, from the first subject that can speak for it, and every subject it is true of. */
+function labelled({ labels, namedIn }: CauseAccumulator): Label & Pick<CauseEntry, 'shownBy'> {
+  const speaking = [...labels].filter(([subject]) => namedIn.length === 0 || namedIn.includes(subject));
+  const [, first] = speaking[0]!;
+  return { ...first, shownBy: speaking.filter(([, { label }]) => label === first.label).map(([subject]) => subject) };
+}
+
+type Label = Pick<CauseEntry, 'label' | 'named'>;
+
 /**
  * The label as **plain text**, and a flag for whether it is a name or a sentence.
  *
@@ -423,7 +438,7 @@ function keyOf(region: RegionRecord): string {
  * `Button` is a thing somebody can grep for and belongs in code voice, while
  * "region outside every box" is a sentence and does not.
  */
-function labelOf(region: RegionRecord): { label: string; named: boolean } {
+function labelOf(region: RegionRecord): Label {
   if (region.unattributed === true) {
     return {
       label: 'region outside every box (check scale or origin)',

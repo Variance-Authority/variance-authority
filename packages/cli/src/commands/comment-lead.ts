@@ -2,7 +2,7 @@ import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CommentOptions } from './comment.js';
 import type { CauseEntry, Docket } from './docket.js';
 import { causeLabel, code, count, namedSubjects, NO_CAUSE_NAMED } from './comment-text.js';
-import { takeCausePicture, type Pictured, type Pictures } from './comment-images.js';
+import { takePicture, type Pictured, type Pictures } from './comment-images.js';
 
 /**
  * What the comment shows without expanding anything: the heading, the first few
@@ -34,6 +34,7 @@ export function leadBlocks(
   docket: Docket,
   options: CommentOptions,
   open: readonly OpenCause[],
+  moves: readonly string[],
 ): readonly string[] {
   const needing = docket.reviewable + docket.failed.length;
   // NEW is said apart from review, because it is a different reason to open the
@@ -70,7 +71,7 @@ export function leadBlocks(
   return [
     heading,
     ...(lost === undefined ? [] : [lost]),
-    ...openBlocks(docket, open),
+    ...openBlocks(docket, open, moves),
     ...(open.some(({ entry }) => entry.namedIn.length > 0) ? [] : withoutCauseLine(docket, lost !== undefined)),
     ...footerBlocks(options, docket.promotable > 0),
   ];
@@ -89,6 +90,11 @@ export interface OpenCause {
   readonly pictured?: Pictured;
 }
 
+/** Whether an open entry is only the largest region of its subjects. */
+export function isUnnamed({ entry }: OpenCause): boolean {
+  return entry.namedIn.length === 0;
+}
+
 /**
  * The docket's first causes, each with a picture, whose subjects join `shown`.
  * The docket ranks an entry the semantic tier named no cause for last, so one
@@ -96,18 +102,27 @@ export interface OpenCause {
  */
 export function openCauses(docket: Docket, pictures: Pictures, shown: Set<string>): readonly OpenCause[] {
   return docket.causes.slice(0, OPEN_CAUSES).map((entry) => {
-    const pictured = takeCausePicture(entry, shown, pictures);
+    const pictured = takePicture(entry.shownBy, shown, pictures);
     return pictured === undefined ? { entry } : { entry, pictured };
   });
 }
 
-/** Each open cause as its line and its picture, then a count of those that are not open. */
-function openBlocks(docket: Docket, open: readonly OpenCause[]): readonly string[] {
+/**
+ * Each open cause as its line and its picture, then a count of those that are not open.
+ * `moves` stands above the first one with no named cause: a moved identity may be why it changed.
+ */
+function openBlocks(docket: Docket, open: readonly OpenCause[], moves: readonly string[]): readonly string[] {
   const rest = docket.causes.slice(open.length);
   const noun = rest.every(({ namedIn }) => namedIn.length > 0) ? 'more cause' : 'more change';
 
+  const unnamed = open.find(isUnnamed);
+
   return [
-    ...open.flatMap((cause) => [openLine(cause), ...(cause.pictured === undefined ? [] : [cause.pictured.picture])]),
+    ...open.flatMap((cause) => [
+      ...(cause === unnamed ? moves : []),
+      openLine(cause),
+      ...(cause.pictured === undefined ? [] : [cause.pictured.picture]),
+    ]),
     ...(rest.length > 0 ? [count(rest.length, noun)] : []),
   ];
 }

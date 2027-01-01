@@ -64,7 +64,8 @@ A change the run named no cause for opens too, after the named ones and inside
 the same three, so a run that named no cause still shows what changed.
 Its line starts with "Changed:", names the subject and its largest region, and
 says no cause was named, because the largest region is a size and after "Cause:"
-it would be an attribution nobody made.
+it would be an attribution nobody made. A moved identity ([ADR-0090](0090-a-moved-identity-is-a-cause-not-a-verdict.md))
+may be why it changed, so that section stands above the first such change.
 
 **The action renders nothing itself.** The body comes from `variance comment` —
 the same binary the exit code comes from — so the docket on a pull request and

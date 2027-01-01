@@ -1,4 +1,3 @@
-import type { CauseEntry } from './docket.js';
 import type { CliRunReport } from './run-report.js';
 import { urlOfPath } from './url-of-path.js';
 
@@ -44,21 +43,6 @@ export function picturesOf(report: CliRunReport, imageRoot: string | undefined):
 export interface Pictured {
   readonly subject: string;
   readonly picture: string;
-}
-
-/**
- * The picture one cause gets. Only a subject the cause was named in can show it:
- * in the others its region is the largest, which may not be what this cause did.
- * An entry with no component is labelled by the place in its first subject, so only
- * that subject can show it.
- */
-export function takeCausePicture(
-  { named, namedIn, subjects }: CauseEntry,
-  shown: Set<string>,
-  pictures: Pictures,
-): Pictured | undefined {
-  const reached = named ? subjects : subjects.slice(0, 1);
-  return takePicture(namedIn.length > 0 ? namedIn : reached, shown, pictures);
 }
 
 /**
