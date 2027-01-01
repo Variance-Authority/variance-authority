@@ -85,7 +85,7 @@ any of the three, that selects through `VARIANCE_AUTHORITY_SINCE` when
 with `variance shards --since <ref> --hand <file>`. The same three runners, sharded
 or not, selecting or not, and `runNodeTest` start files at most one import from the change first, then those
 two imports away, then the rest, longest recorded first in each, unless the project names its own sequencer.
-The distances come from the source index, so run `variance index --fast-index` first, or, for shards that run every file, once before `carry hand`, which hands the distances with the record; without either files start longest first, and the line ends with why.
+The distances come from the source index, so run `variance index --fast-index` first. Shards need it only in the plan job: before `carry hand`, which hands the distances with the record to shards that run every file, and before `variance shards --since <ref> --at-distance 0- --hand <file>`, whose reading gives them to shards that select. Without distances files start longest first, and the line ends with why.
 One stderr line says which: `files start …, by the times recorded at
 <commit>`, or `files start in the runner's own order` with the reason. No line is printed, and the runner's order stands, under a shuffle, in watch mode, in Playwright's UI mode and `--list`, or for a project with its own sequencer.
 
