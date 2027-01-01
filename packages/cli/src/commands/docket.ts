@@ -436,8 +436,8 @@ type Label = Pick<CauseEntry, 'label' | 'named'>;
  *
  * So the fold decides what the label *is* and each rendering decides how to show
  * it. `named` is the distinction a renderer cannot recover from the string:
- * `Button` is a thing somebody can grep for and belongs in code voice, while
- * "region outside every box" is a sentence and does not.
+ * `Button` is a thing somebody can grep for, while "region outside every box" is
+ * a sentence. Both can hold text from the page, so every rendering escapes both.
  */
 function labelOf(region: RegionRecord): Label {
   if (region.unattributed === true) {

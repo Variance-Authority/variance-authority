@@ -16,7 +16,7 @@ import {
 } from './comment-blocks.js';
 import { concernBlocks, concernOf } from './comment-concern.js';
 import { picturesOf } from './comment-images.js';
-import { isUnnamed, leadBlocks, openCauses } from './comment-lead.js';
+import { leadBlocks, openCauses } from './comment-lead.js';
 import { commentMarker } from './comment-marker.js';
 import { unstableBlocks } from './comment-unstable.js';
 import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
@@ -128,18 +128,15 @@ export function renderComment(options: CommentOptions): string {
   // Filled from the top of the comment down, so a subject is pictured where it is first met.
   const shown = new Set<string>();
   const open = openCauses(docket, pictures, shown);
-  // Read first where it may be the only reason given (ADR-0090), and below the lead otherwise.
-  const moves = moveBlocks(docket, limits);
-  const unexplained = open.some(isUnnamed);
   const concern = concernOf(report, docket, limits, pictures, shown);
 
   const blocks = [
     commentMarker(options.project),
-    ...leadBlocks(docket, options, open, unexplained ? moves : []),
+    ...leadBlocks(docket, options, open),
     ...concernBlocks(concern, limits),
     ...erroredBlocks(docket, limits),
     ...unstableBlocks(docket, limits),
-    ...(unexplained ? [] : moves),
+    ...moveBlocks(docket, limits),
     ...warningBlocks(report, docket),
     ...driftBlocks(report, limits),
     ...coverageBlocks(report, docket, limits),

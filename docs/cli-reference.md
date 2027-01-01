@@ -3645,9 +3645,7 @@ the count, the first three causes, the report link and how to accept, plus any
 warning that changes whether the images can be trusted. Causes past the third are
 counted there. Named causes come first. A change the run named no cause for
 opens in the room they leave, and its line starts with `Changed:` instead of
-`Cause:`, then names the subject and where its largest region is. When subjects
-were painted under another identity, such as a new browser version, the section
-that says so stands above the first such change. Every cause, the
+`Cause:`, then names the subject and where its largest region is. Every cause, the
 collateral count, what was skipped and what painted the images sit under one
 fold. It renders **nothing when the check is green** — an empty body, because a
 bot that comments on every clean pull request teaches the team to filter it out,

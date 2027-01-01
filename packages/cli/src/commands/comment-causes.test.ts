@@ -220,25 +220,6 @@ describe('the causes a comment shows without expanding anything', () => {
     expect(read(body).open).toEqual(['b']);
   });
 
-  it('puts a moved identity above the changes it may explain, and below a named cause', () => {
-    const signals = { identity: 'machine' as const, moved: ['engine chromium@150 → chromium@151'] };
-    const under = (observation: ObservationRecord) => ({ ...observation, signals });
-    const heading = '### Painted under another identity';
-
-    const unexplained = bodyOf(causes(4).map((cause) => under(unnamed(cause))));
-    expect(unexplained.indexOf(heading)).toBeLessThan(unexplained.indexOf('Changed: '));
-    expect(unexplained.split(heading)).toHaveLength(2);
-    expect(read(unexplained).open).toEqual(['C1', 's1', 'C2', 's2', 'C3', 's3']);
-
-    const mixed = bodyOf([under(changed('s1', ['C1'])), under(unnamed(changed('s2', ['C2'])))]);
-    expect(mixed.indexOf('Cause: ')).toBeLessThan(mixed.indexOf(heading));
-    expect(mixed.indexOf(heading)).toBeLessThan(mixed.indexOf('Changed: '));
-
-    const explained = bodyOf(causes(1).map(under));
-    expect(explained.indexOf(heading)).toBeGreaterThan(explained.indexOf('Cause: '));
-    expect(explained.split(heading)).toHaveLength(2);
-  });
-
   it('still says why a subject could not be compared when the open changes name no cause', () => {
     const refused: ObservationRecord = {
       subject: 'b', verdict: 'incomparable', because: 'painted by another browser', regions: [],
