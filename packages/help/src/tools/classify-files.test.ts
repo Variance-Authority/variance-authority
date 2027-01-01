@@ -85,11 +85,19 @@ describe('the files a request spells', () => {
   });
 
   it.each(['/', './', '-', '*', '[', '[a', '+', '~', '(', ']'])('reads a long run of %s in linear time', (mark) => {
-    const started = performance.now();
-    read(`a${mark.repeat(200_000)}b`);
-    read(`${mark.repeat(200_000)}b`);
+    const took = (length: number): number => {
+      const started = performance.now();
+      read(`a${mark.repeat(length)}b`);
+      read(`${mark.repeat(length)}b`);
+      return performance.now() - started;
+    };
+    // The fastest of each length, taken in turns, so a busy machine slows both or neither.
+    const rounds = Array.from({ length: 5 }, () => [took(20_000), took(80_000)] as const);
+    const short = Math.min(...rounds.map(([time]) => time));
+    const long = Math.min(...rounds.map(([, time]) => time));
 
-    expect(performance.now() - started).toBeLessThan(1_000);
+    // Four times the length takes 4 times as long when linear and 16 when quadratic.
+    expect(long / short).toBeLessThan(8);
   });
 
   it('says a spelled file was not looked up when no snapshot answers, rather than that it names nothing', () => {
