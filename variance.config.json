@@ -46,6 +46,8 @@
         ".github/actions/native/action.yml",
         ".github/actions/variance/action.yml",
         ".github/actions/variance/asked.mjs",
+        ".github/actions/variance/decide-edits.mjs",
+        ".github/actions/variance/edits-rule.mjs",
         ".github/actions/variance/forge.mjs",
         ".github/actions/variance/post-comment.mjs",
         ".github/actions/variance/post-edits.mjs",

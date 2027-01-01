@@ -279,3 +279,14 @@ which then says which question would have seen the test.
    the comments as they are. The author asks it of every `?? ''` and `?? []` on
    an input somebody else fetches, and the `alignment` agent of each optional
    flag whose absence only makes the answer worse. #3440.
+42. **When an input's meaning comes to depend on other inputs, which file holds
+   that rule, before any step reads it?** The action's `comment-on-edits` went
+   from off to on where the job has what it needs, quiet unless the workflow
+   asked. The brief listed every case, and the design named no owner for them,
+   so each was written where its value was at hand: a flag in the shared GitHub
+   module, a condition in the workflow file, a shell step, the poster. Four red
+   verdicts each moved one piece to the next place. One function without I/O now
+   answers from the inputs, another from what GitHub says of the branch, and the
+   steps do what they are told. The author names that function in the design, and
+   the `alignment` agent asks it of each new `if` or `[ ]` in an action that
+   reads more than one input. #3461.

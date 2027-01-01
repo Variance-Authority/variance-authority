@@ -13,6 +13,7 @@
 
 import { readFileSync } from 'node:fs';
 import { asked, tell } from './asked.mjs';
+import { unasked } from './edits-rule.mjs';
 import { carries, event, forge, note, refused, warn } from './forge.mjs';
 
 class Refused extends Error {}
@@ -44,12 +45,10 @@ async function main() {
   const kept = new Set(own.map(({ path }) => path));
   // An earlier comment keeps its place, since GitHub holds its conversation open whatever it says now.
   let unplaced = [...wanted].filter(([path]) => !kept.has(path));
-  if (unplaced.length > 0 && !asked && (await holdsMerge(pull.base.ref))) {
-    note(
-      `${pull.base.ref} requires every conversation to be resolved before a merge, and each comment opens one, ` +
-        "so none was added on an edited file; `comment-on-edits: 'true'` adds them",
-    );
-    unplaced = [];
+  if (unplaced.length > 0 && !asked) {
+    const { add, say } = unasked(pull.base.ref, await conversations(pull.base.ref));
+    if (say !== undefined) note(say);
+    if (!add) unplaced = [];
   }
 
   // Read last: the lines in that file are this run's only if the branch has not moved since.
@@ -75,31 +74,25 @@ async function main() {
 
 /**
  * Whether `branch` takes no merge while a conversation is open, by branch
- * protection or by a ruleset. When GitHub does not say, the comments are posted
- * and the log says so.
+ * protection or by a ruleset: `required`, or why GitHub did not say, `unsaid`.
  */
-async function holdsMerge(branch) {
+async function conversations(branch) {
   const [owner, name] = process.env['GITHUB_REPOSITORY'].split('/');
   const query =
     'query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $ref) { ' +
     'refUpdateRule { requiresConversationResolution } ' +
     'rules(first: 100) { nodes { parameters { ... on PullRequestParameters { requiredReviewThreadResolution } } } } } } }';
-  let unsaid;
   try {
     const { data, errors } = await forge().graphql(query, { owner, name, ref: `refs/heads/${branch}` });
     const ref = data?.repository?.ref;
-    if (ref?.refUpdateRule?.requiresConversationResolution === true) return true;
-    if (ref?.rules?.nodes?.some((rule) => rule?.parameters?.requiredReviewThreadResolution === true)) return true;
-    if (ref && !errors?.length) return false;
-    unsaid = errors?.map(({ message }) => message).join('; ') || 'it knows no such branch';
+    const required =
+      ref?.refUpdateRule?.requiresConversationResolution === true ||
+      ref?.rules?.nodes?.some((rule) => rule?.parameters?.requiredReviewThreadResolution === true) === true;
+    if (required || (ref && !errors?.length)) return { required };
+    return { required, unsaid: errors?.map(({ message }) => message).join('; ') || 'it knows no such branch' };
   } catch (error) {
-    unsaid = error.message;
+    return { required: false, unsaid: error.message };
   }
-  note(
-    `GitHub did not say whether ${branch} requires conversations to be resolved before a merge (${unsaid}), ` +
-      "so the edited files are commented on; `comment-on-edits: 'false'` turns these comments off",
-  );
-  return false;
 }
 
 /** The place the CLI chose, as GitHub asks for it. */

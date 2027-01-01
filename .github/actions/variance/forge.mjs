@@ -33,6 +33,9 @@ export function warn(message) {
   process.stdout.write(`::warning::variance: ${message}\n`);
 }
 
+/** A missing thing is a warning to a workflow that asked for what needs it, and a line in the log to any other. */
+export const teller = (asked) => (message) => (asked ? warn : note)(message);
+
 /**
  * `refused` for a script that ends there, quietly or not as its `say` is `note`
  * or `warn`: almost always a token that may not do this here.

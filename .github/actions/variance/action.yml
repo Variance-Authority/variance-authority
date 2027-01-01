@@ -812,34 +812,19 @@ runs:
 
         echo "root=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/$commit" >> "$GITHUB_OUTPUT"
 
-    # Whether the edited files are commented on, decided here once for the steps
-    # below. `asked` says the workflow set the input, so what stands in the way is
-    # a warning. Nobody asked where it is unset, so there it is a line in the log.
-    # Asked and without a run that follows the edits, the steps still go on: they
-    # bring the comments an earlier run left up to date.
+    # Whether the edited files are commented on, which `edits-rule.mjs` decides
+    # for the steps below.
     - id: edits
       name: decide whether to comment on the edited files
-      if: ${{ inputs.comment == 'true' && (inputs.comment-on-edits == 'true' || inputs.comment-on-edits == '') }}
+      if: ${{ inputs.comment == 'true' }}
       shell: bash
       env:
         VARIANCE_ACTION: ${{ steps.here.outputs.path }}
-        VARIANCE_EDITS_ASKED: ${{ inputs.comment-on-edits == 'true' }}
+        VARIANCE_COMMENT_ON_EDITS: ${{ inputs.comment-on-edits }}
         VARIANCE_IMAGE_REF_PREFIX: ${{ inputs.image-ref-prefix }}
         VARIANCE_AGAINST: ${{ inputs.against }}
         VARIANCE_REPORTS: ${{ inputs.reports }}
-      run: |
-        echo "asked=$VARIANCE_EDITS_ASKED" >> "$GITHUB_OUTPUT"
-        on=true
-        if [ -z "$VARIANCE_IMAGE_REF_PREFIX" ]; then
-          on=false
-          node "$VARIANCE_ACTION/tell-edits.mjs" "comment-on-edits comments on no file without pictures; set image-ref-prefix, such as refs/variance/project"
-        fi
-        # A merge of reports follows no edits, whatever `against` says.
-        if [ -z "$VARIANCE_AGAINST" ] || [ -n "$VARIANCE_REPORTS" ]; then
-          [ "$VARIANCE_EDITS_ASKED" = true ] || on=false
-          node "$VARIANCE_ACTION/tell-edits.mjs" "comment-on-edits comments on no file without a run that follows the edits; set against, such as origin/main, on the job that renders"
-        fi
-        echo "on=$on" >> "$GITHUB_OUTPUT"
+      run: node "$VARIANCE_ACTION/decide-edits.mjs"
 
     # The lines the comments on the edited files go on. The step removes what
     # another use of this action in the job may have left, and never fails.

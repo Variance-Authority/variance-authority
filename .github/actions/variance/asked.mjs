@@ -1,7 +1,8 @@
-// Whether the workflow asked for the comments on the edited files, as the action's
-// `edits` step decided, and so how its scripts say what stood in the way.
+// What the action's `edits` step answered, for the scripts of the steps after it:
+// whether the workflow asked for the comments on the edited files, and so how
+// they say what stood in the way.
 
-import { note, warn } from './forge.mjs';
+import { teller } from './forge.mjs';
 
 export const asked = process.env['VARIANCE_EDITS_ASKED'] === 'true';
-export const tell = asked ? warn : note;
+export const tell = teller(asked);
