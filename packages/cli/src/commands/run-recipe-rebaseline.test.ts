@@ -94,6 +94,7 @@ async function acceptFrom(
     store,
     subjects: 'subjects' in selection ? selection.subjects : [],
     all: 'all' in selection,
+    includeChanged: 'all' in selection,
     read: async () => ({ ...whiteRaster(), identity: NEW_RECIPE }),
   });
   return { result, puts };

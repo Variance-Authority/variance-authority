@@ -198,9 +198,12 @@ a line of its own with its component. `nothing to review` is printed only from a
 run that accounted for every subject it planned — a subject the run meant to see
 and could not is named under `coverage:` and takes the exit code to `1`.
 
-Keep `accept --all` out of unattended workflows. It cannot
-distinguish a never-reviewed baseline from a changed one, so explicit subject
-ids are the safe default after initial setup.
+`accept --all` accepts the new subjects. A run that also has changed ones is
+refused, with both counts, until you add `--include-changed`, because accepting a
+changed subject replaces a baseline somebody approved. Keep
+`--all --include-changed` out of unattended workflows: it accepts the regression
+the run just found. From code, `accept` takes the same choice as
+`includeChanged`.
 
 ## Commands
 
@@ -226,7 +229,7 @@ variance proves  --file <path> [--name <name>] [--source <path>] [--function <na
 variance watch
 variance daemon
 variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]
-variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
+variance accept  [--config <path>] <subject>... | --all [--include-changed] | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
 variance changelog [--config <path>] [--component <text>] [--subject <id>] [--limit <n>] [--since <rev|instant>]
 variance journeys [--config <path> | --suite <name>] [--all] [--file <path>] [--limit <n>] [<shard.bin>... [--into <path>]] | finalize <journey-file> | stitch <shard.bin>... --into <journey-file> | combine <record.bin>... --into <new-record> | inspect <record.bin> [--format text|json]
 variance push    [--config <path>] [--run <id>] [--commit <sha>] [--branch <name>] [<report>...]
@@ -265,7 +268,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `review` | prints what a change did, after the suite ran it: the edits, the changed code no case covered, the cases added, and what changed outside any import |
 | `report` | re-reads what `run` wrote |
 | `adjudicate` | re-reads it against what you said you were doing |
-| `accept` | promotes a candidate image to baseline, by subject, by `--all`, or by `--shape` |
+| `accept` | promotes a candidate image to baseline, by subject, by `--all` for the new ones, or by `--shape` |
 | `changelog` | reads back why the baselines are what they are |
 | `journeys` | finalizes one runner's journey artifact, stitches artifacts from CI shards, or reads back which regions this run's subjects covered differently |
 | `push` | sends a finished run to a review surface for somebody to decide |

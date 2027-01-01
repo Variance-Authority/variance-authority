@@ -106,6 +106,16 @@ export function promotionOf(observation: ObservationRecord): Promotion {
 }
 
 /**
+ * Whether accepting this subject overwrites a baseline somebody already has.
+ *
+ * An ignored difference counts: its baseline is overwritten like any other. An
+ * unchanged subject that is re-stamped does not, because its image stays.
+ */
+export function replacesBaseline({ verdict }: Pick<ObservationRecord, 'verdict'>): boolean {
+  return verdict === 'changed' || verdict === 'ignored';
+}
+
+/**
  * Whether the run found regions in this subject and did not record them.
  *
  * A capped list is not a complete one: the regions left out could be anything,

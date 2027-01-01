@@ -263,9 +263,9 @@ npm exec -- variance run --config variance.config.json
 Expect `1 unchanged`. If it still says `new`, check the subject id and
 the store your configuration names.
 
-`accept --all` tries every observation in the report. Use it only after
-reviewing the entire report and deciding to adopt every eligible candidate.
-Check the accepted and refused ids separately.
+`accept --all` accepts every new subject, and refuses a run that also has changed
+ones. Add `--include-changed` to accept those too, only after reviewing the
+entire report. Check the accepted and refused ids separately.
 
 For a run with an id and commit, [record why you accepted the change](changelog.md#in-a-repository-the-commit-message)
 with `--message-file`.

@@ -2729,6 +2729,7 @@
         "promotionOf": "function",
         "regionRole": "function",
         "renderCommitMessage": "function",
+        "replacesBaseline": "function",
         "selectByShape": "function",
         "sensitivitySays": "function",
         "sensitivityShare": "function",

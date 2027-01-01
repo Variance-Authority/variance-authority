@@ -51,10 +51,9 @@ name: variance
 #   request, or a `main` whose store GitHub evicted, without waiting for the
 #   next push.
 #
-# Every one of those is a person, on purpose. `accept --all` cannot yet tell a
-# subject nobody has ever reviewed from a subject whose component just changed
-# (spec 0023), so a job that ran it on its own would promote the regression it
-# was added to catch and go green on the next run — which is the tool becoming a
+# Every one of those is a person, on purpose. The accept takes the changed
+# subjects as well as the new ones, so a job that ran it on its own would
+# promote the regression it was added to catch and go green on the next run — which is the tool becoming a
 # recorder, the failure the exit codes exist to prevent. Spec 0016 says it does
 # not belong in an unattended job. A push to `main` is not unattended: somebody
 # merged or pushed it, and the pull request is where they read the report.
@@ -310,9 +309,9 @@ jobs:
 
           # When a person said so: a push to `main`, or a dispatch with `accept`
           # ticked. On a pull request the box below accepts, on the run the tick
-          # starts. `accept --all` promotes both the new and the changed, which
-          # is what spec 0023 is about and why this is behind a human: read the
-          # report from the run that went red before accepting.
+          # starts. It promotes both the new and the changed, which is why this
+          # is behind a human: read the report from the run that went red
+          # before accepting.
           accept: ${{ github.event_name == 'push' || inputs.accept }}
 
           # The comment counts collateral instead of listing it, so the reader
@@ -450,7 +449,7 @@ jobs:
           image-ref-prefix: ${{ env.VARIANCE_IMAGES }}
           to-accept: 'check the report, then run the **variance** workflow on this branch with **accept** ticked. The accepted images are committed to this branch through git-LFS, and the next run compares against them.'
           # Only on a dispatch with `accept` ticked, never on every run:
-          # without a person behind it, `accept --all` promotes the regression
+          # without a person behind it, the accept promotes the regression
           # the check was added to catch, and the next run is green. The push
           # starts the run that checks the new commit, when
           # `VARIANCE_PUSH_TOKEN` made it. Not on `main`: a dispatch there

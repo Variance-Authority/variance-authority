@@ -13,7 +13,8 @@ second suite sharing the baseline root.
 partition, which is what makes a set difference answerable at all),
 [ADR-0016](../context/adr/0016-where-a-baseline-is-kept-decides-nothing.md) (a
 store may not change a verdict, which is why this is a warning),
-[0023](0023-accept-tells-new-from-changed.md) (a precondition — see §3),
+[ADR-0017](../context/adr/0017-the-exit-code-is-the-interface.md) (`accept` tells a
+new subject from a changed one — see §3),
 [0040](0040-a-baseline-in-git-is-a-picture.md) (where the record lives, which
 decides what a walk can even enumerate).
 **Packages:** `@variance-authority/raster` (the optional store method),
@@ -115,10 +116,9 @@ an image with no record is the ordinary state of a fresh clone, and a record wit
 no image is corruption.
 
 A subject that is forgotten and then reappears in the sitemap is `new`, which is
-correct and is [0023](0023-accept-tells-new-from-changed.md)'s problem: until
-`accept` tells a never-reviewed subject from a just-regressed one, `--all` will
-promote the reappearance without anybody looking at it. That makes 0023 a
-precondition for `forget` being useful rather than merely safe.
+correct, and `accept --all` adopts it with the other new ones. Its changed
+neighbours are not adopted with it unless `--include-changed` asks for them
+([ADR-0017](../context/adr/0017-the-exit-code-is-the-interface.md)).
 
 ## 4. The stores that cannot answer
 

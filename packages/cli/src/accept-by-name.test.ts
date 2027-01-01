@@ -100,7 +100,7 @@ describe('accept --by', () => {
     const root = await repoWithAChange(endpoint);
     let said = '';
 
-    const code = await main(['accept', '--config', join(root, 'variance.config.json'), '--all', '--by', 'ana'], {
+    const code = await main(['accept', '--config', join(root, 'variance.config.json'), '--all', '--include-changed', '--by', 'ana'], {
       out: (text) => {
         said += text;
       },

@@ -183,7 +183,7 @@ candidate was refused, read the reason before you retry.
 The full signature:
 
 ```
-variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
+variance accept  [--config <path>] <subject>... | --all [--include-changed] | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
 ```
 
 `--shape` selects subjects whose entire recorded change matches the named

@@ -111,6 +111,7 @@ describe('parseArgs', () => {
       config: resolve('variance.config.json'),
       subjects: ['story:button', 'story:card'],
       all: false,
+      includeChanged: false,
       shapes: [],
     });
     expect(parseArgs(['accept', '--all']).all).toBe(true);
@@ -137,6 +138,11 @@ describe('parseArgs', () => {
     // Honouring --all would accept subjects nobody named; honouring the names
     // would ignore a flag that was typed. Both are silent, so neither is chosen.
     expect(attempt(['accept', '--all', 'story:button']).message).toContain('pass one or the other');
+  });
+
+  it('takes --include-changed with --all, and refuses it without', () => {
+    expect(parseArgs(['accept', '--all', '--include-changed'])).toMatchObject({ all: true, includeChanged: true });
+    expect(attempt(['accept', 'story:button', '--include-changed']).message).toContain('--all was not given');
   });
 
   it('refuses accept with neither subjects nor --all', () => {

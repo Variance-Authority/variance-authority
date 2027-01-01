@@ -186,14 +186,13 @@ baseline: every push to `main` accepts what `main` renders, as [Accepting a
 change on a pull request](#accepting-a-change-on-a-pull-request) describes. To
 record one without waiting for a push, run `variance.yml` from the Actions tab
 on `main`, tick `accept: true`, and let it finish. Either run executes
-`variance run`, then `variance accept --all` whether or not it found changes,
+`variance run`, then `variance accept --all --include-changed` whether or not it found changes,
 compares again, and saves the baseline store to the runner cache. Every run after it
 restores that store and compares against it.
 
-`accept --all` promotes every candidate the run produced — both the subjects
-nobody has ever reviewed and the subjects whose component just changed. The CLI
-cannot yet tell those two apart, so a job that ran it on a schedule would
-promote the regression it was added to catch. That is why every accept is a
+That promotes every candidate the run produced — both the subjects nobody has
+ever reviewed and the subjects whose component just changed — so a job that ran
+it on a schedule would promote the regression it was added to catch. That is why every accept is a
 person's act: a tick, a dispatch, or a merge or push to `main`, each made by
 somebody who could read the report first.
 

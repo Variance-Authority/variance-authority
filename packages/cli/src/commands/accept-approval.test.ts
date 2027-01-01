@@ -139,6 +139,7 @@ describe('recording that somebody accepted', () => {
       store,
       subjects: [],
       all: true,
+      includeChanged: true,
       read: async () => CANDIDATE,
       history,
       project: 'shop',

@@ -92,7 +92,7 @@ for (const [position, one] of BUILDS.entries()) {
   fileAt(join(work, one.build, 'run.json'), one);
   clock = new Date(one.at);
   await variance(['push', '--config', config, '--run', one.build, '--commit', one.commit, '--branch', one.branch], [0]);
-  if (position < BUILDS.length - 1) await variance(['accept', '--config', config, '--all'], [0]);
+  if (position < BUILDS.length - 1) await variance(['accept', '--config', config, '--all', '--include-changed'], [0]);
 }
 
 await publishMap(service.url);

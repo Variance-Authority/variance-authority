@@ -93,6 +93,7 @@ async function job(cache: ReturnType<typeof hostCache>, host: HostRun, dark: rea
       ...(layer === undefined ? {} : { layer }),
       subjects: [],
       all: true,
+      includeChanged: true,
       read: async (path) => {
         const at = (file: string) => [...written.artifacts].find(([name]) => file.endsWith(name))![1];
         return { ...(JSON.parse(at(path.replace(/\.png$/, '.json')).toString('utf8')) as Raster), bytes: at(path).toString('base64') };

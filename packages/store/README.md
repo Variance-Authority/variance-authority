@@ -177,7 +177,7 @@ npm install --save-dev @variance-authority/cli
 ```
 
 ```bash
-variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
+variance accept  [--config <path>] <subject>... | --all [--include-changed] | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
 ```
 
 Use a [reviewed CLI report](https://variance-authority.dev/start#run-the-first-review-loop)
