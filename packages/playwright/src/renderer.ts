@@ -162,10 +162,8 @@ export interface PlaywrightRendererOptions extends PageRegion {
    * direction.
    *
    * Pages, not browsers. A page costs a few MB against a browser's process, and
-   * the isolation a *render* needs is a document of its own: nothing here shares
-   * state between renders, since each one `setContent`s a complete document.
-   * That is exactly the property collection does **not** have (ADR-0009), which
-   * is why the collector stays serial while this does not.
+   * the isolation a *render* needs is a document of its own, which collection
+   * does **not** have (ADR-0009), so the collector stays serial.
    *
    * Worth having because the raster tier is where a run's time is: ~65 ms to
    * paint against ~7.5 ms to collect.
@@ -273,6 +271,7 @@ export async function createPlaywrightRenderer(
         const lease = await clock.time('lease', async () => pool.acquire(document.viewport, closed));
         const page = lease.page;
         const context = page.context();
+        let reusable = false;
 
         try {
           const missingResources = new Set<string>();
@@ -301,7 +300,8 @@ export async function createPlaywrightRenderer(
           // Takes the element path or a page clip over the same rectangle,
           // whichever is cheaper and identical; `capture.ts` owns that decision
           // and the animation options both paths are given.
-          const { bytes, box } = await clock.time('screenshot', async () => captureSubject(page, document.viewport, screenshot));
+          const { bytes, box, inside } = await clock.time('screenshot', async () => captureSubject(page, document.viewport, screenshot));
+          reusable = inside;
 
           // Catch work queued by load/font completion or the screenshot itself.
           // Every network channel remains blocked for the whole lease; this turn
@@ -345,7 +345,7 @@ export async function createPlaywrightRenderer(
           );
           // Released on the failure path too. A render that throws while holding
           // the only page of a pool of one deadlocks every subject after it.
-          lease.release();
+          lease.release(reusable);
         }
       },
 

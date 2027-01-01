@@ -89,7 +89,7 @@ export async function captureSubject(
   const subject = page.locator(selector);
   const box = await subject.boundingBox();
 
-  if (box === null || box.width === 0 || box.height === 0) return { bytes: null, box: null };
+  if (box === null || box.width === 0 || box.height === 0) return { bytes: null, box: null, inside: true };
 
   const width = Math.ceil(box.width * viewport.deviceScaleFactor);
   const height = Math.ceil(box.height * viewport.deviceScaleFactor);
@@ -101,10 +101,10 @@ export async function captureSubject(
   }
 
   if (within(box, viewport) && (await page.evaluate(probeAxisAligned, selector))) {
-    return { bytes: await page.screenshot({ ...options, clip: pixelBox(box) }), box };
+    return { bytes: await page.screenshot({ ...options, clip: pixelBox(box) }), box, inside: true };
   }
 
-  return { bytes: await subject.screenshot(options), box };
+  return { bytes: await subject.screenshot(options), box, inside: false };
 }
 
 /**
@@ -112,10 +112,14 @@ export async function captureSubject(
  *
  * One nullable field would let a caller read the bytes of a subject that was
  * never photographed. Two, moving together, do not.
+ *
+ * `inside` is false when the element path ran, which may photograph past the
+ * viewport. That leaves Chromium's page with other default fonts until it
+ * navigates, so `PagePool` navigates it before its next lease.
  */
 export type SubjectCapture =
-  | { readonly bytes: Buffer; readonly box: Box }
-  | { readonly bytes: null; readonly box: null };
+  | { readonly bytes: Buffer; readonly box: Box; readonly inside: boolean }
+  | { readonly bytes: null; readonly box: null; readonly inside: true };
 
 /** A rectangle as Playwright reports it, in CSS pixels relative to the viewport. */
 export interface Box {

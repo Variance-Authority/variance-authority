@@ -18,6 +18,8 @@ export class PagePool {
   readonly #drive: (page: Page) => Promise<void>;
   /** Idle pages, per viewport key. A render takes one and puts it back. */
   readonly #idle = new Map<string, Page[]>();
+  /** Pages that navigate before they are leased again. */
+  readonly #stale = new WeakSet<Page>();
   /** Every context this pool opened, for {@link close}. */
   readonly #contexts: BrowserContext[] = [];
   #leased = 0;
@@ -45,8 +47,10 @@ export class PagePool {
    * which does not care what size the pages are; the key exists because a page's
    * viewport and scale factor cannot be changed without recreating its context.
    * A run at one viewport — the normal case — reuses the same pages forever.
+   *
+   * `release(false)` says the page may hold state `setContent` does not clear.
    */
-  async acquire(viewport: Viewport, closed: boolean): Promise<{ page: Page; release: () => void }> {
+  async acquire(viewport: Viewport, closed: boolean): Promise<{ page: Page; release: (reusable: boolean) => void }> {
     while (this.#leased >= this.#limit) {
       await new Promise<void>((resolve) => this.#waiting.push(resolve));
     }
@@ -58,15 +62,20 @@ export class PagePool {
       const free = this.#idle.get(key) ?? [];
       const page = free.pop() ?? (await this.#open(viewport, closed));
       this.#idle.set(key, free);
+      // A capture past the viewport leaves Chromium resolving `monospace` to
+      // another font until the page navigates, so the next picture would depend
+      // on this one. Only then: each navigation costs 2-3 ms.
+      if (this.#stale.delete(page)) await page.goto('about:blank');
 
       let released = false;
       return {
         page,
-        release: () => {
+        release: (reusable) => {
           // Guarded because a double release would let two renders hold the same
           // page, which is the one thing this class exists to prevent.
           if (released) return;
           released = true;
+          if (!reusable) this.#stale.add(page);
           (this.#idle.get(key) ?? []).push(page);
           this.#leased -= 1;
           this.#waiting.shift()?.();

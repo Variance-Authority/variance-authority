@@ -130,7 +130,7 @@ describe.skipIf(!BROWSER_AVAILABLE)('captureSubject', () => {
     // and `box-sizing: border-box` — which floors its height at the border box
     // and makes a zero side unreachable.
     await page.setContent(`<!doctype html><div data-va-path="0" style="${style}">s</div>`);
-    expect(await captureSubject(page, VIEWPORT, SHOT)).toEqual({ bytes: null, box: null });
+    expect(await captureSubject(page, VIEWPORT, SHOT)).toEqual({ bytes: null, box: null, inside: true });
   }, 10_000);
 
   /**
