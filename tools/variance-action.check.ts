@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { box, ticked } from '../.github/actions/variance/tick/box.mjs';
 import { ACTION, ROOT, conditionOf, runBlock } from './variance-action-steps.ts';
 
 /**
@@ -180,6 +181,16 @@ describe('the workflow that answers a tick', () => {
     expect(workflow).toMatch(/issue_comment:\s+types: \[edited\]/);
     expect(workflow).toContain('actions: write');
     expect(workflow).toContain('pull-requests: write');
+  });
+
+  it.each(['.github/workflows/variance-tick.yml', 'docs/placement.md'])('starts a job for a ticked box and for no other edit, whoever made it, in %s', async (path) => {
+    const body = box('0'.repeat(40), 7);
+    const condition = /if: (?:>-\s+)?(github\.event\.issue\.pull_request &&[^]*?)\n\s+runs-on/.exec(await readFile(join(ROOT, path), 'utf8'))?.[1] ?? '';
+    const held = [...condition.matchAll(/contains\(github\.event\.comment\.body, '([^']+)'\)/g)].map((match) => match[1] ?? '');
+    const starts = (comment: string) => held.every((text) => comment.includes(text));
+
+    expect(condition).not.toContain('sender');
+    expect([starts(ticked(body)), starts(body), starts('- [x] a review bot\'s own list')]).toEqual([true, false, false]);
   });
 
   it('never checks out the code of the pull request it answers', async () => {

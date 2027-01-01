@@ -14,7 +14,7 @@ import { beforeOf, declaredSuites } from '@variance-authority/sense/suites';
 import { cacheRootFor, repositoryRoot } from '@variance-authority/sense/cache-root';
 import { CACHE_CONFIG, jsoncOf, rootConfig } from '@variance-authority/sense/record-location';
 import { ConfigError } from './config-error.js';
-import { messageOf, optionalFlag, type ParseOptions } from './config-values.js';
+import { messageOf, optionalFlag, strings, type ParseOptions } from './config-values.js';
 import { OperatorError } from './exit.js';
 import { said } from './here.js';
 import { parseConfig, parseOptionalSettings, type Config } from './config.js';
@@ -102,6 +102,7 @@ export const ROOT_ONLY = {
   typescript: 'where every scan looks for it; this file is not that one, so declare it there',
   conventions: 'where `variance ask orient --roles` looks for it; this file is not that one, so set it there',
   daemon: 'so that every folder of the repository has one answer; this file is not that one, so set it there',
+  signOff: 'where a tick looks for it; this file is not that one, so declare it there',
 } as const;
 
 /**
@@ -149,6 +150,9 @@ function rootAnswers(
     );
   }
   daemonIn(root); // Refused here too, whichever command reads the file.
+  if (root?.value['signOff'] !== undefined) { // Nothing here uses the list: the tick reads it.
+    strings(root.value['signOff'], 'signOff', { source: said(root.file), baseDir: dirname(root.file) });
+  }
   return { cacheRoot, atRoot, suites };
 }
 

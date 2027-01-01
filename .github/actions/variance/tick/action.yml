@@ -1,7 +1,7 @@
 name: variance tick
 description: >-
-  Answers a tick in the docket. It decides whether the person may accept, leaves
-  their name in the comment and reruns the check, which accepts. Runs on
+  Answers a tick in the docket. It decides whether whoever ticked may accept,
+  leaves their name in the comment and reruns the check, which accepts. Runs on
   `issue_comment`, from the default branch, and never checks out the pull
   request's code.
 
@@ -9,7 +9,8 @@ inputs:
   github-token:
     description: >-
       Token that reads the pull request, edits the comment and reruns the job.
-      It needs `actions: write` and `pull-requests: write`.
+      It needs `actions: write` and `pull-requests: write`, and `contents: read`
+      in a private repository whose `signOff` names a bot.
     required: false
     default: ${{ github.token }}
 

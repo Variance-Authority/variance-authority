@@ -302,7 +302,7 @@ they identify what was actually promoted. [Review the selection](ignores.md#acce
 before accepting it.
 
 `--by <name>` writes who accepted on each approval row, as `by`, where a history
-is kept. It is for a caller that knows; the action passes the person who ticked.
+is kept. It is for a caller that knows; the action passes whoever ticked.
 
 `serve` and `ask` share their questions with `@variance-authority/mcp` and
 `@variance-authority/help`, so an agent can ask what changed, in which
@@ -4058,6 +4058,7 @@ The remaining top-level keys:
 | `conventions.next` | `true` (default) names routes in `variance ask orient --roles` by the Next.js file convention, in packages that depend on `next` or `vinext`; `false` names none. Read only from the file at the repository root |
 | `conventions.react-router`, `conventions.tanstack-router` | `true` (default) names routes in `variance ask orient --roles` by the table an application gives its router, in packages that depend on `react-router` or `react-router-dom`, and on `@tanstack/react-router`; `false` names none. Read only from the file at the repository root |
 | `daemon` | `true` (default) runs [the daemon that keeps the source index current](source-index.md#running-it-with-your-agent) while an agent is connected to `variance serve`, except in CI, with `--just-answer` and outside a git checkout. `false` starts none. `variance daemon` works with either. Read only from the file at the repository root |
+| `signOff` | the bots whose tick of the box in a pull request's comment accepts a change, each by its GitHub login, such as `["acme-reviewer[bot]"]`. Without it, only a person with write access accepts by a tick. The tick reads it from the default branch: [how a bot ticks](placement.md#let-a-bot-sign-off). Read only from the file at the repository root |
 | `alone.limit` | how many changed subjects a run re-collects to investigate a change. Zero disables second readings and conflicts with `run --flakes`. A positive value enables sweeps over their full scope. |
 
 `history.token`, and `baselines.token` on a remote store, take either a literal

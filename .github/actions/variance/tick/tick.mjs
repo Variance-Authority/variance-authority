@@ -21,12 +21,14 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { forge, PER_PAGE } from '../forge.mjs';
 import { BOX, box, boxIn } from './box.mjs';
+import { onDefaultBranch } from './default-branch.mjs';
+import { signOffBots } from './sign-off.mjs';
 
 /** Seconds between two looks at a run still going. */
 const POLL_SECONDS = Number(process.env.VARIANCE_TICK_POLL_SECONDS ?? 15);
 
 const WRITERS = new Set(['admin', 'write']);
-const RECORD = /<!-- variance-accepted by=([A-Za-z0-9_-]+) head=([0-9a-f]{40}) run=(\d+) attempt=(\d+) -->/;
+const RECORD = /<!-- variance-accepted by=([A-Za-z0-9_-]+(?:\[bot\])?) head=([0-9a-f]{40}) run=(\d+) attempt=(\d+) -->/;
 
 const record = (by, head, run, attempt) =>
   `Accepted by ${by} on \`${head.slice(0, 7)}\`; the check is running again. <!-- variance-accepted by=${by} head=${head} run=${run} attempt=${attempt} -->`;
@@ -44,16 +46,15 @@ const { request, graphql, commentPages } = forge();
 const event = () => JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
 /**
- * Why this event is not a person ticking the box of a bot's comment, if it is not.
+ * Why this event is not the box of a bot's comment being ticked, if it is not.
  *
  * Only somebody with write access can edit a bot's comment, and GitHub keeps who
- * did in its edit history, but `answer` still asks the API: the author's type is
- * all this event proves.
+ * did in its edit history, but `answer` still asks whether they may accept: the
+ * author's type is all this event proves.
  */
-function notATick({ action, changes, comment, issue, sender }) {
+function notATick({ action, changes, comment, issue }) {
   if (action !== 'edited' || !issue?.pull_request) return 'not an edit on a pull request';
   if (comment?.user?.type !== 'Bot') return 'not a comment a bot wrote';
-  if (sender?.type === 'Bot') return 'edited by a bot';
   const before = boxIn(changes?.body?.from);
   const after = boxIn(comment.body);
   if (!before || !after || before.head !== after.head || before.job !== after.job) return 'no box changed';
@@ -86,6 +87,20 @@ async function latestJob(run, name) {
   }
 }
 
+/**
+ * Why `sender` may not accept, if they may not. A person needs write access; a bot
+ * needs the project to name it, since an app that can edit a comment was given
+ * that for its own work and not for this.
+ */
+async function mayNot({ login, type }) {
+  if (type === 'Bot') {
+    if ((await signOffBots(graphql)).includes(login)) return undefined;
+    return `@${login} is a bot that \`signOff\` in the default branch's variance.config.json does not name`;
+  }
+  const { permission } = await request('GET', `collaborators/${login}/permission`);
+  return WRITERS.has(permission) ? undefined : `@${login} has ${permission} access, not write`;
+}
+
 async function answer() {
   const payload = event();
   const reason = notATick(payload);
@@ -97,8 +112,8 @@ async function answer() {
   const stale = `the box belongs to ${head.slice(0, 7)}, and the pull request has moved on or closed; nothing accepted.`;
 
   if (!(await currentHead(number, head))) return note(stale);
-  const { permission } = await request('GET', `collaborators/${by}/permission`);
-  if (!WRITERS.has(permission)) return note(`@${by} has ${permission} access, not write; nothing accepted.`);
+  const refused = await mayNot(payload.sender);
+  if (refused) return note(`${refused}; nothing accepted.`);
 
   const { run_id: run, name } = await request('GET', `actions/jobs/${job}`);
   for (;;) {
@@ -148,14 +163,7 @@ async function tickedBy(number, head, marker) {
   return undefined;
 }
 
-const WORKFLOWS = `query ($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    head: object(expression: "HEAD") { oid }
-    object(expression: "HEAD:.github/workflows") {
-      ... on Tree { entries { name object { ... on Blob { text } } } }
-    }
-  }
-}`;
+const WORKFLOWS = '... on Tree { entries { name object { ... on Blob { text } } } }';
 
 const UNANSWERED =
   'When this check ran, the default branch had no workflow that listens for the tick. ' +
@@ -168,14 +176,11 @@ const UNANSWERED =
  *
  * A workflow that names `issue_comment` counts as listening, whatever it does,
  * since it may answer through a workflow it calls. So does one whose text GitHub
- * does not give. A query that fails throws, and so does a token that sees no
- * commit there: not knowing is not an absence.
+ * does not give.
  */
 async function nobodyListens() {
-  const [owner, name] = process.env.GITHUB_REPOSITORY.split('/');
-  const { data, errors } = await graphql(WORKFLOWS, { owner, name });
-  if (errors || !data.repository.head) throw new Error(`GitHub answered ${JSON.stringify(errors ?? data)}`);
-  const files = (data.repository.object?.entries ?? []).filter((entry) => /\.ya?ml$/.test(entry.name));
+  const folder = await onDefaultBranch(graphql, '.github/workflows', WORKFLOWS);
+  const files = (folder?.entries ?? []).filter((entry) => /\.ya?ml$/.test(entry.name));
   return files.every((file) => file.object?.text?.includes('issue_comment') === false);
 }
 
