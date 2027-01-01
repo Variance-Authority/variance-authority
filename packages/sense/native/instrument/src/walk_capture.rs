@@ -151,9 +151,10 @@ pub fn mark(region: u32) -> String {
 /// `__vaP(region,"=base@4:9",` before `base`. The `=` tells the tap the name is a guard site's, a local's name or a
 /// call's callee's and the line and column the subject starts at, not a parameter's; the header's `__vaP` hands it to the tap, or with no
 /// story answers with the value, so the subject is evaluated once, where it stood. It starts with a name, not a
-/// parenthesis, so a statement it starts never continues one written without its `;`.
+/// parenthesis, so a statement it starts never continues one written without its `;`. The space before the name keeps it
+/// apart from a keyword the subject touches, as in minified `else/a/.test(b)`.
 pub fn passing(region: u32, site: &str) -> String {
-    let mut out = format!("__vaP({region},");
+    let mut out = format!(" __vaP({region},");
     json_string(&mut out, &format!("={site}"));
     out.push(',');
     out

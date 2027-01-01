@@ -4,7 +4,7 @@ import {
   type SourceIndex,
   type SourceRef,
 } from '@variance-authority/core/attribute';
-import { relativizeSource, type StackFrame } from '@variance-authority/core/format';
+import { isVendorPath, relativizeSource, type StackFrame } from '@variance-authority/core/format';
 import type { CDPSession, Page } from 'playwright';
 import { AGENT_GLOBAL } from './agent.js';
 import { fetchModules } from './modules.js';
@@ -23,17 +23,13 @@ import { fetchModules } from './modules.js';
  * already fetches turn it into a repository file and line.
  *
  * What comes back is a `SourceIndex` with `via: 'engine'`, meant to be laid over
- * the scan with `overlaySourceIndex`: a name the engine located replaces the
- * scan's candidates for it, and a name the engine never met keeps them. The
- * engine can only speak for a component that rendered, which is the half of the
- * question the scan cannot answer and precisely the half a reader of this run
- * needs.
+ * the scan with `overlaySourceIndex`: a name located here replaces the scan's
+ * candidates for it, and a name never met keeps them. Only a component that
+ * rendered is located.
  *
- * Chromium only. `[[FunctionLocation]]` is a V8 internal property and CDP is the
- * road to it; on WebKit and Firefox `newCDPSession` throws, the reader notes it
- * once, and `read()` answers an empty index for the rest of the page's life.
- * Nothing downstream distinguishes that from a page with no components, and
- * nothing should: both are "the engine said nothing", and the scan still stands.
+ * Asking the engine is Chromium only: on WebKit and Firefox `newCDPSession`
+ * throws, the reader notes it once, and the scan stands. Components whose
+ * compiler wrote the file on them arrive as `places` and are read in any browser.
  *
  * A read is incremental. The registry in the page only grows, so each read asks
  * about the functions registered since the last one and returns the union of
@@ -75,6 +71,8 @@ interface FunctionLocation {
 interface Registered {
   readonly id: string;
   readonly names: readonly string[];
+  /** Components whose compiler wrote the file, which nothing has to be asked for. */
+  readonly places: readonly { readonly name: string; readonly file: string; readonly line: number }[];
 }
 
 /**
@@ -197,12 +195,20 @@ export function createDeclarationReader(
       try {
         const registered = await page.evaluate((name: string): Registered | null => {
           const agent = (globalThis as Record<string, unknown>)[name] as
-            | { declared?: { id: string; names: readonly string[] } }
+            | { declared?: Omit<Registered, 'places'> & Partial<Pick<Registered, 'places'>> }
             | undefined;
           const declared = agent?.declared;
-          return declared === undefined ? null : { id: declared.id, names: [...declared.names] };
+          return declared === undefined
+            ? null
+            : { id: declared.id, names: [...declared.names], places: [...(declared.places ?? [])] };
         }, global);
         if (registered === null) return snapshot();
+
+        for (const { name, file, line } of registered.places) {
+          if (isVendorPath(file)) continue;
+          const at = relativizeSource({ file, line, column: 1 }, root);
+          add(name, { file: at.file, line: at.line, via: 'engine' });
+        }
 
         if (registered.id !== generation) {
           generation = registered.id;

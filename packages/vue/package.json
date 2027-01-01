@@ -1,0 +1,48 @@
+{
+  "name": "@variance-authority/vue",
+  "version": "0.43.0",
+  "description": "Read Vue 3 provenance from rendered DOM nodes: the components that enclose and wrote each one, teleported content and pending Suspense, without importing the app’s Vue.",
+  "keywords": [
+    "variance-authority",
+    "vue",
+    "vnode",
+    "provenance",
+    "components"
+  ],
+  "license": "MIT",
+  "author": "Machine Garden",
+  "homepage": "https://variance-authority.dev/reference/packages/vue",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Variance-Authority/variance-authority.git",
+    "directory": "packages/vue"
+  },
+  "bugs": "https://github.com/Variance-Authority/variance-authority/issues",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/*.d.ts.map",
+    "mark.svg"
+  ],
+  "scripts": {
+    "build": "tsc --build"
+  },
+  "dependencies": {
+    "@variance-authority/core": "workspace:^"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "vue": "^3.5.43"
+  }
+}

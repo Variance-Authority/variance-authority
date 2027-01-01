@@ -80,6 +80,19 @@ describe('variance select over the paths a Rust test names a crate by', () => {
     expect(await leftOutAfter(files, 'src/macros.rs')).toEqual(['tests/b.rs']);
   });
 
+  it('keeps a test that called a function before the changed module had it, on an index made before it did', async () => {
+    const root = await committedCheckout('va-select-rust-', { ...CRATE, 'tests/early.rs': testing('let got = tiny::a::extra();\n    assert_eq!(got, 2);') });
+    made.push(root);
+    process.chdir(root);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    writeFileSync(join(root, 'src/a.rs'), `${CRATE['src/a.rs']}pub fn extra() -> i32 {\n    2\n}\n`);
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const { out } = await run(['select', '--suite', 'unit', '--since', 'main']);
+    expect(out.split('\n').filter((line) => line !== '')).toEqual(['tests/b.rs']);
+    expect((await run(['ask', 'uses', '--name', 'extra'])).out).toContain('tests/early.rs:3');
+  });
+
   it.each(['str', 'default', 'union', 'gen'])('keeps a test whose macro argument names the changed module `%s`, a word Rust also reads as its own', async (word) => {
     const left = await leftOutAfter({
       ...CRATE,

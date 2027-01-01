@@ -18,7 +18,7 @@ import { digestValue, type Provenance, type OwnerFrame } from '@variance-authori
  *
  * | framework | what already emits this |
  * |---|---|
- * | Vue | `vite-plugin-vue-inspector` emits `data-v-inspector="file:line:col"` |
+ * | Vue | `vite-plugin-vue-inspector`; `packages/vue` reads Vue 3 with no attribute |
  * | Svelte | the compiler knows the component and the file for every element |
  * | Angular | `ng-reflect-*` in dev builds; a schematic can add more |
  * | anything | a Babel/SWC/esbuild plugin, ~50 lines, one JSX visitor |

@@ -61,7 +61,7 @@ pub(crate) struct Reached {
     pub candidates: Vec<String>,
     /// The same for what a stylesheet's rules looked up, which a component's script did not ask for.
     pub styled: Vec<String>,
-    /// Directories a glob searched: any name appearing in one could change the file's answers.
+    /// Directories a glob searched, where any name appearing could change the file's answers, and what a Rust path was answered from (`rust_witness.rs`).
     pub listed: Vec<String>,
 }
 
@@ -450,7 +450,7 @@ pub(super) fn resolve_all(
                             let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };
                             resolvers.resolve_from(root, &from, &request.value, listing, requests, &mut reached.candidates).into_iter().collect()
                         },
-                        _ => world.resolve(language, file, &request.value, request.item, request.prefix, &mut reached.candidates),
+                        _ => world.resolve(language, file, request, &mut reached.candidates, &mut reached.listed),
                     };
                     let mut landed = landed.into_iter();
                     reached.first.push(landed.next().unwrap_or_default());

@@ -13,16 +13,16 @@ has not.
 
 ## Inputs and outputs
 
-In: a node and the React tree under it, read for boundaries still showing a
+In: a node and the framework's tree under it, read for boundaries still showing a
 fallback and for commits still reaching the DOM; and the operator's declaration
 of whether this subject is a capture of its own loading state.
 
 Out: three states, never two — settled, pending, and **unobserved** — with how
 long was waited, how many boundaries were found, and which of them were still
-waiting; and, from those, a refusal sentence or nothing. A page with no React
+waiting; and, from those, a refusal sentence or nothing. A page with no such
 tree reports unobserved, because a page nobody could look at and a page that
 finished arriving are different facts, and conflating them declares every
-non-React subject to have waited successfully.
+unread subject to have waited successfully.
 
 ## Depends on
 
@@ -62,12 +62,13 @@ its components are missing too. A subject no React root was found for is
 collected, and carries `react-root-absent`, so that a region with no component
 on it reads as unobserved and never as unattributed.
 
-A wait needs a reason, and every reason is React's record or the wire's. A
+A wait needs a reason, and every reason is the framework's record or the wire's. A
 root with a render React can do, or a commit whose effects have not run, is
 waited for; a root stuck on a promise, or a page with no root yet, is waited
 for while a request is arriving, and then refused or read with
 `react-root-absent`. A page the tap saw no React load on waits only on a script
-arriving, the one request that can bring a renderer.
+arriving, the one request that can bring a renderer, and stops once another
+framework has mounted the subject.
 
 Hydration is compared: the tap copies the markup in the hydration commit, and
 it is compared with the markup once React has nothing left to do, so the answer
@@ -86,9 +87,13 @@ committing, and the fix is made where the markup is.
   gap between one fallback leaving and the next arriving is never photographed);
   `suspenseRefusal` turns a settlement into `string | undefined`, so a caller's
   use of it is one `if` and cannot decay into a log line.
-- `packages/core/src/format/arrival.ts` — `arrivalRefusal` holds the verdict,
-  pending against the declaration, once; `suspenseRefusal` and `frameworks` in
-  `packages/dom/src/framework.ts` both ask it.
+- `packages/vue/src/arrival.ts` — `lookForSuspense` reads the `<Suspense>`
+  boundaries a subject holds, teleported ones included.
+- `packages/core/src/format/arrival.ts` — `awaitArrival` is the wait and
+  `arrivalRefusal` the verdict, pending against the declaration, once;
+  `suspenseRefusal` and `frameworks` in `packages/dom/src/framework.ts` both ask
+  it. Where two frameworks are on a page, `frameworks` waits once, over one
+  reading that asks them all. `suspense.ts` beside it words what was found.
 - `packages/react/src/hydration.ts` — `awaitHydration` finds every React root
   on, above (up to the `Document`), under and behind the subject's own fiber,
   and waits until React's record on each says it has committed: while a root

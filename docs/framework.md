@@ -6,20 +6,17 @@ validation update discards what the user typed. Before that interaction, the
 stable and broken versions produce the same document. The capture describes
 what is on screen; it cannot show whether that component will survive.
 
-This page is the task-oriented path through the React evidence you can read
-beside the rendered document, for the failure above: the document is identical
-on both sides and the difference is in the component tree. Read it when a
-screenshot passes and the component still behaves wrongly.
+Read this page when a screenshot passes and the component still behaves wrongly:
+the document is the same on both sides and the difference is in the React tree.
 
 New here? Start with [your first run](start.md).
 
 A **subject** is one named UI state you asked for and can ask for again, under a
-stable id you choose such as `story:checkout--empty`. Everything on this page
-reads the React tree inside one subject.
+stable id you choose such as `story:checkout--empty`.
 
 This path is **React-only** and needs a live client tree mounted by `react-dom`.
-For Vue, Svelte, static HTML or server-rendered markup that was never hydrated,
-use the document and raster evidence instead; there is no React tree to inspect.
+For anything else, use the document and raster evidence; Vue 3 pages name their
+components in [route review](start-routes.md).
 
 ```bash
 npm install --save-dev @variance-authority/react
