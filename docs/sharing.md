@@ -842,11 +842,13 @@ every checkout those minutes:
   reads again only the files the checkout changed. Commands that only read the
   index never ask, and an index no fetch was layered under is never replaced.
 - **The index is large, and stored once.** On Firefox, about 200,000 files, it
-  is about 2 GB, or 0.7 GB compressed. It is published in pieces of 32 MiB, and
-  the share stores each piece once by its content, however many commits name
-  it. A commit uploads only the pieces of the segments its update wrote: little
-  while CI keeps its index between runs, and all of it when a CI job builds the
-  index from nothing. A git share keeps the pieces in each kept commit's tree,
+  is about 2 GB, or 0.7 GB compressed. It is published in pieces of 32 MiB,
+  each sent to a directory or HTTP share compressed, and the share stores each
+  piece once by its content, however many commits name it. Git compresses the
+  pieces itself. A commit uploads only the pieces of the segments its update
+  wrote: little while CI keeps its index between runs, and all of it when a CI
+  job builds the index from nothing, or when a directory or HTTP share is first
+  sent it compressed. A git share keeps the pieces in each kept commit's tree,
   where git stores an object once, until `--purge-older-than` deletes them. A
   directory or HTTP share deletes no piece, so it grows by what each commit
   uploads.
