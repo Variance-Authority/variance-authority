@@ -2,19 +2,11 @@
 
 A coding agent can measure where your CI spends its time, name the cause of each
 delay, and stop with a short report of projects, each one a change that would
-shorten the wait. You choose which it does.
+shorten the wait. You choose which it does, and where one
+would skip tests, every test still runs until a trial shows what skipping would
+miss.
 
-The agent follows [one set of instructions](../packages/cli/skills/variance-authority/references/faster-ci.md),
-which ships in the `variance-authority` skill. If your project has
-[the skill linked](agent-cli.md#point-an-agent-at-it), start the agent in your
-repository with this prompt:
-
-```text
-Use the variance-authority skill to make this repository's CI faster. Change
-nothing until I have chosen from your report.
-```
-
-Without the skill, give it the same instructions by address. The report needs no
+Start the agent in your repository with this prompt. The report needs no
 installation:
 
 ```text
@@ -23,18 +15,27 @@ and follow it in this repository. Change nothing until I have chosen from your
 report.
 ```
 
+The same [instructions](../packages/cli/skills/variance-authority/references/faster-ci.md)
+ship with [Variance Authority](README.md), which records the code each test runs
+and how long it took. If your project has it, with
+[its skill linked](agent-cli.md#point-an-agent-at-it), this is enough:
+
+```text
+Use the variance-authority skill to make this repository's CI faster. Change
+nothing until I have chosen from your report.
+```
+
 ## What you get
 
 1. **The wait today**: the median and the slowest tenth of your recent pull
    request runs, and what causes most of it. The commands are for GitHub Actions;
    on another CI the agent takes the same numbers from its API or its pages.
 2. **The projects**, largest gain first. Each names the delay it removes, the
-   time it should gain, the work, and what it could hide.
+   time it should gain, the work, and which failures CI could then miss.
 3. **What to leave alone**, and what the agent could not measure.
 
 Some projects change only the CI configuration. Others use
-[Variance Authority](README.md), which records the code each test runs and how
-long it took, and the report says which.
+Variance Authority, and the report says which.
 
 ## What happens after you choose
 
