@@ -1,12 +1,12 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { carryPlan } from './carry.js';
-import { acceptedLayer } from './carry-accepted.js';
+import { acceptedLayer, acceptedPairs } from './carry-accepted.js';
 import { configIn, jobsIn, pull, push } from './carry-accepted.fixture.js';
 import { formatReport } from './report.js';
-import { painter } from './run-fixture.js';
+import { documentFor, painter } from './run-fixture.js';
 
 const A = 'fixture:a';
 const B = 'fixture:b';
@@ -37,7 +37,7 @@ describe('a difference accepted on a pull request', () => {
     expect(report.observations.map(({ verdict }) => verdict)).toEqual(['ignored', 'unchanged']);
     expect(report.observations[0]).toMatchObject({
       because: 'the difference from the baseline was accepted on this pull request',
-      signals: { accepted: true },
+      signals: { accepted: 'changed' },
       images: { before: expect.any(String), diff: expect.any(String) },
     });
   });
@@ -107,6 +107,17 @@ describe('a difference nobody accepted', () => {
   });
 });
 
+describe('a place that drifts on both sides, less than the comparison reports', () => {
+  it('is asked about once the two drifts together are reported, beside an accepted one', async () => {
+    await job(push(1), { [A]: '4.0.0' }, true);
+    await job(pull(3, 2), { [A]: '4.1.0' }, true);
+    await job(push(3), { [A]: '5.0.1' }, true);
+
+    expect(await said(pull(4, 4), { [A]: '6.0.1' })).toEqual({ [A]: 'changed' });
+    expect(await said(pull(3, 5), { [A]: '6.1.1' })).toEqual({ [A]: 'changed' });
+  });
+});
+
 describe('an accepted picture of another size', () => {
   it('holds until the base changes the subject anywhere', async () => {
     await job(push(1), { [A]: '0.0.0' }, true);
@@ -145,6 +156,23 @@ describe('where a pull request keeps what it accepted', () => {
     expect(acceptedLayer(cached, pull(3, 1))).toBe('/r/accepted/test/pr-3');
     expect(acceptedLayer(cached, push(1))).toBeUndefined();
     expect(acceptedLayer({ ...cached, baselines: { kind: 'directory', root: '/r/baselines' } }, pull(3, 1))).toBeUndefined();
+  });
+
+  it('is one record for each decision, replaced whole, and one that cannot be read accepts nothing', async () => {
+    const config = configIn(home);
+    const pairs = acceptedPairs(config, pull(3, 1))!;
+    const { identity } = await painter().render(documentFor(A, '<i></i>'));
+    const picture = (bytes: string) => ({ documentDigest: bytes, identity, missingFonts: [], bytes, width: 1, height: 1 });
+    await pairs.keep({ subject: A }, picture('before'), picture('after'));
+    await pairs.keep({ subject: A, file: 'moved.tsx' }, undefined, picture('later'));
+
+    expect(await pairs.find({ subject: A }, identity)).toEqual({ after: picture('later') });
+    expect(await pairs.find({ subject: A, label: 'wide' }, identity)).toBeUndefined();
+    const layer = acceptedLayer(config, pull(3, 1))!;
+    const [record, ...others] = await readdir(layer);
+    expect(others).toEqual([]);
+    await writeFile(join(layer, record!), '{"before":null,');
+    expect(await pairs.find({ subject: A }, identity)).toBeUndefined();
   });
 
   it('says so when a host names no run to keep the accepts under', () => {

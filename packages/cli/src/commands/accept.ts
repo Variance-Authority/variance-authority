@@ -436,7 +436,7 @@ export function formatAcceptance(result: AcceptResult): string {
   const lines = [
     `accepted ${result.accepted.length} subject(s)` +
       (result.accepted.length > 0
-        ? ` (${result.accepted.length - replaced} new, ${replaced} replacing a baseline)`
+        ? ` (${result.accepted.length - replaced} new, ${replaced} changed)`
         : '') +
       (result.alreadyBaseline > 0
         ? `, ${result.alreadyBaseline} already the baseline`
@@ -446,7 +446,7 @@ export function formatAcceptance(result: AcceptResult): string {
       (result.refused.length > 0 ? `, refused ${result.refused.length}` : ''),
     ...result.accepted.map((entry) => `  [accepted] ${entry.subject} — ${entry.from}`),
     ...(result.ignoredLeft > 0
-      ? [`  ${result.ignoredLeft} ignored difference(s) left: --include-changed replaces their baselines too`]
+      ? [`  ${result.ignoredLeft} ignored difference(s) left: --include-changed accepts them too`]
       : []),
     ...result.refused.map((entry) => `  [refused]  ${entry.subject}: ${entry.because}`),
     // Printed whenever a store was configured, including the successful case: an

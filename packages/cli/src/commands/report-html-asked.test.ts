@@ -51,3 +51,16 @@ describe('what the page asks of its reader', () => {
     expect(html).not.toContain('intended');
   });
 });
+
+describe('what the report says of a difference nobody is asked about again', () => {
+  it('says a person accepted a green subject, and names no rule for it', () => {
+    const accepted = {
+      subject: 'story:clock', verdict: 'ignored' as const, because: 'accepted', changedPixels: 9, regions: [],
+      signals: { accepted: 'changed' as const },
+    };
+    const html = reportHtml(reportOf({ observations: [accepted] }));
+
+    expect(html).toContain('accepted on this pull request');
+    expect(html).not.toContain('did not record which rule');
+  });
+});

@@ -300,8 +300,8 @@ export interface ObservationRecord {
      * run, which moves the baseline and shows the move as a rename.
      */
     readonly relocated?: { readonly from: string; readonly to: string };
-    /** Set when the difference is one a person already accepted on this pull request: `ignored`, and not by a rule. */
-    readonly accepted?: true;
+    /** Set when the difference is one a person already accepted on this pull request: `ignored`, by no rule, and the verdict it had. */
+    readonly accepted?: 'changed' | 'new';
   };
 
   /**

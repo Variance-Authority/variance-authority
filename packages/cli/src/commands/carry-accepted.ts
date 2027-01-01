@@ -2,36 +2,31 @@
  * What a pull request accepted, kept apart from the baselines its base saved.
  *
  * With baselines in the host cache, a pull request's run restores the newest
- * store its base saved. An accept on the pull request writes the accepted
- * pictures here and nowhere else, one directory per project and pull request,
- * and `carry` saves that directory instead of the store. They are never a
- * baseline: a later run compares every subject with the base's newest one, and
- * asks these only whether a person already accepted the difference it found.
+ * store its base saved. An accept on the pull request writes its decision here
+ * and nowhere else, one directory per project and pull request, and `carry`
+ * saves that directory instead of the store. It is never a baseline: a later
+ * run compares every subject with the base's newest one, and asks this only
+ * whether a person already accepted the difference it found.
  */
 
 // compass: variance-authority.retention
 
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Raster } from '@variance-authority/core/format';
-import type { FindAccepted } from '@variance-authority/observe';
-import type { BaselineKey, RasterStore } from '@variance-authority/raster';
+import { digestFileName, digestValue, identityDigest, type Raster, type RenderIdentity } from '@variance-authority/core/format';
+import type { AcceptedPair, FindAccepted } from '@variance-authority/observe';
+import { rasterFrom, sidecarFrom, type BaselineKey } from '@variance-authority/raster';
 import type { Config } from '../config.js';
 import { pullOf, type HostRun } from '../host-run.js';
 import { projectSegment } from '../project-segment.js';
-import { storeFor } from './resources.js';
-
-type Directory = Extract<NonNullable<Config['baselines']>, { kind: 'directory' }>;
-
-function apart(config: Config, run: HostRun): { readonly from: string; readonly baselines: Directory } | undefined {
-  const pull = pullOf(run);
-  const { baselines } = config;
-  if (pull === undefined || baselines?.kind !== 'directory' || baselines.carry !== 'actions-cache') return undefined;
-  return { from: join(dirname(config.report), 'accepted', projectSegment(config.project), pull), baselines };
-}
+import { settle } from '../settle.js';
 
 /** Where this run's pull request keeps what it accepted, or `undefined` when it keeps nothing apart. */
 export function acceptedLayer(config: Config, run: HostRun): string | undefined {
-  return apart(config, run)?.from;
+  const pull = pullOf(run);
+  const { baselines } = config;
+  if (pull === undefined || baselines?.kind !== 'directory' || baselines.carry !== 'actions-cache') return undefined;
+  return join(dirname(config.report), 'accepted', projectSegment(config.project), pull);
 }
 
 /** What one pull request accepted: each decision is the drawing, and what the base held when it was accepted. */
@@ -41,30 +36,41 @@ export interface AcceptedPairs {
   keep(key: BaselineKey, before: Raster | undefined, after: Raster): Promise<void>;
 }
 
-/** What the record of a baseline says when there was none, so an accept over nothing replaces one over a picture. */
-const NO_BASELINE = 'no baseline';
-
 /** That directory, for `accept` to write each decision to and a run to judge by. */
-export async function acceptedPairs(config: Config, run: HostRun): Promise<AcceptedPairs | undefined> {
-  const kept = apart(config, run);
-  if (kept === undefined) return undefined;
-  const { records: _apart, ...baselines } = kept.baselines;
-  const at = (side: string): Promise<RasterStore> =>
-    storeFor({ ...config, baselines: { ...baselines, root: join(kept.from, side) } });
-  const [befores, afters] = await Promise.all([at('before'), at('after')]);
-
+export function acceptedPairs(config: Config, run: HostRun): AcceptedPairs | undefined {
+  const layer = acceptedLayer(config, run);
+  if (layer === undefined) return undefined;
   return {
     find: async (key, identity) => {
-      const after = (await afters.find(key, identity))?.raster;
-      const before = after && (await befores.find(key, after.identity))?.raster;
-      if (after === undefined || before === undefined) return undefined;
-      return before.documentDigest === NO_BASELINE ? { after } : { before, after };
+      const text = await readFile(fileOf(layer, key, identity), 'utf8').catch((cause: NodeJS.ErrnoException) => {
+        if (cause.code === 'ENOENT') return undefined;
+        throw cause;
+      });
+      return text === undefined ? undefined : decisionFrom(text);
     },
-    // Both under the drawing's identity, whatever painted the baseline: a picture is found by it.
-    keep: async (key, before, after) => {
-      const over = before ?? { documentDigest: NO_BASELINE, missingFonts: [] };
-      await befores.put(key, { ...over, identity: after.identity });
-      await afters.put(key, after);
-    },
+    keep: async (key, before, after) =>
+      settle(fileOf(layer, key, after.identity), Buffer.from(JSON.stringify({ before: before ?? null, after }))),
   };
+}
+
+/** One decision, one file: what it was made over can never be another decision's. A renderer that moved asks again. */
+function fileOf(layer: string, { subject, label, project }: BaselineKey, identity: RenderIdentity): string {
+  const named = digestValue({ subject, label: label ?? null, project: project ?? null, identity: identityDigest(identity) });
+  return join(layer, `${digestFileName(named)}.json`);
+}
+
+/** A record as a decision, or nothing where either side cannot be read: an accept that cannot be judged asks again. */
+function decisionFrom(text: string): AcceptedPair | undefined {
+  let record: { readonly before?: unknown; readonly after?: unknown };
+  try {
+    record = JSON.parse(text) as typeof record;
+  } catch {
+    return undefined;
+  }
+  const { before, after } = record;
+  const drawing = rasterFrom(after) ?? sidecarFrom(after);
+  if (drawing === null) return undefined;
+  if (before === null) return { after: drawing };
+  const base = rasterFrom(before) ?? sidecarFrom(before);
+  return base === null ? undefined : { before: base, after: drawing };
 }

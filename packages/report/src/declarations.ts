@@ -358,7 +358,7 @@ export interface GreenSubject {
   readonly relaxed?:
     | { readonly rule: string; readonly level: string; readonly bands: readonly string[] }
     | undefined;
-  readonly signals?: { readonly accepted?: true } | undefined;
+  readonly signals?: { readonly accepted?: 'changed' | 'new' } | undefined;
 }
 
 /**
@@ -404,7 +404,7 @@ export function greenBecause(entry: GreenSubject): Green {
     return boxes === 0 ? { kind: 'measured' } : { kind: 'masked', boxes };
   }
 
-  if (entry.signals?.accepted === true) return { kind: 'accepted' };
+  if (entry.signals?.accepted !== undefined) return { kind: 'accepted' };
 
   if (entry.relaxed !== undefined) {
     const { rule, level, bands } = entry.relaxed;

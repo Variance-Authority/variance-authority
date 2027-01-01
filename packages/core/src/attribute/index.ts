@@ -17,7 +17,7 @@
 export { locate } from './locate.js';
 export type { Location, LocationStep } from './locate.js';
 
-export { clearRegions, isolateRegions, subtractRegions, excludedBoxes, pixelBox } from './mask.js';
+export { separateRegions, isolateRegions, subtractRegions, excludedBoxes, pixelBox } from './mask.js';
 export type {
   ChangeMask,
   DiffRegion,

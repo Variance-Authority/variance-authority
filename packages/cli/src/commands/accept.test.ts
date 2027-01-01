@@ -295,7 +295,7 @@ describe('formatAcceptance', () => {
       restamped: 0,
     });
 
-    expect(text).toContain('accepted 1 subject(s) (0 new, 1 replacing a baseline), 7 already the baseline, 2 already accepted on this pull request, refused 1');
+    expect(text).toContain('accepted 1 subject(s) (0 new, 1 changed), 7 already the baseline, 2 already accepted on this pull request, refused 1');
     expect(text).toContain('[accepted] fixture:a');
     expect(text).toContain('[refused]  fixture:b: no image');
   });

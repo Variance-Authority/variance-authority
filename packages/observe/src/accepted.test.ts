@@ -1,11 +1,10 @@
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import type { Raster, RenderDocument, RenderIdentity } from '@variance-authority/core/format';
+import type { AccessibilitySnapshot, ComponentHash, Raster, RenderDocument, RenderIdentity } from '@variance-authority/core/format';
 import { fingerprintOfMask } from '@variance-authority/core/judge';
 import type { Renderer, RasterStore } from '@variance-authority/raster';
-import { againstAccepted, type AcceptedPair } from './accepted.js';
-import type { CompareInputs } from './observation.js';
-import { observeAgainstBaseline, observeRasters } from './observe.js';
+import type { AcceptedPair } from './accepted.js';
+import { observeAgainstBaseline, observeRasters, type AgainstBaselineOptions } from './observe.js';
 
 /** The command replays every order of events; here are the answers a report words and no picture shows. */
 
@@ -16,22 +15,50 @@ const DOCUMENT: RenderDocument = {
   documentVersion: 1, subject: { id: 'story:a', kind: 'fixture' }, html: '<i></i>', frame: { html: {}, body: {}, ancestors: [] }, css: [],
   viewport: { width: 64, height: 16, deviceScaleFactor: 1, colorScheme: 'light' }, inherited: {}, fonts: [], diagnostics: [],
 };
-const LEVELS = [255, 0, 128, 0, 128];
+// From 5 on, the levels step by less than the comparison reports, and the far ends by more.
+const LEVELS = [255, 0, 128, 0, 128, 200, 198, 202];
 
 /** One 16-pixel block per digit, 3 and 4 half as wide, with a white block between them so that none touch. */
 function drawn(blocks: string): Raster {
   const png = new PNG({ width: blocks.length * 32, height: 16 });
   for (let at = 0; at < png.width * png.height; at += 1) {
     const x = at % png.width;
-    const level = x % 32 < (Number(blocks[Math.floor(x / 32)]) < 3 ? 16 : 8) ? LEVELS[Number(blocks[Math.floor(x / 32)])]! : 255;
+    const level = x % 32 < ('34'.includes(blocks[Math.floor(x / 32)]!) ? 8 : 16) ? LEVELS[Number(blocks[Math.floor(x / 32)])]! : 255;
     png.data.set([level, level, level, 255], at * 4);
   }
   const bytes = PNG.sync.write(png).toString('base64');
   return { documentDigest: blocks, identity: IDENTITY, missingFonts: [], bytes, width: png.width, height: png.height };
 }
 
-async function asked(pair: AcceptedPair, before: Raster, after: Raster, options: CompareInputs = {}) {
-  return againstAccepted(await observeRasters('story:a', before, after, options), pair, { before, after }, options);
+/** The run a person's accept is read by: this baseline, or none, against this drawing. */
+async function asked(
+  pair: AcceptedPair,
+  before: Raster | null,
+  after: Raster,
+  options: Partial<AgainstBaselineOptions> = {},
+) {
+  return observeAgainstBaseline(DOCUMENT, { subject: 'story:a' }, {
+    renderer: { identityFor: () => IDENTITY, render: async () => after } as unknown as Renderer,
+    store: {
+      find: async () => (before === null ? null : { raster: before, storedUnder: IDENTITY }),
+      renderCache: { get: async () => null, put: async () => undefined },
+    } as unknown as RasterStore,
+    accepted: async () => pair,
+    ...options,
+  });
+}
+
+/** What a browser exposes of a subject with one heading. */
+const reading = (name: string): AccessibilitySnapshot => ({
+  snapshotVersion: 1, producer: 'playwright-aria@1', engine: 'chromium', roots: [`- heading "${name}"`], digest: `sha256:${name}` as never,
+});
+const read = (raster: Raster, name: string): Raster => ({ ...raster, accessibility: reading(name) });
+
+/** A subject that paints nothing: its markup, and the hash of the one component in it. */
+function unpainted(markup: string, structure: string): Raster {
+  const { bytes: _bytes, width: _width, height: _height, ...rest } = drawn('0');
+  const component = { component: 'Alert', instances: 1, structure, semantics: 's', text: 't', styles: 'c' } as unknown as ComponentHash;
+  return { ...rest, documentDigest: markup, components: [component] };
 }
 
 describe('a difference a person accepted earlier', () => {
@@ -40,12 +67,14 @@ describe('a difference a person accepted earlier', () => {
   it('is settled, and says a person settled it rather than a rule', async () => {
     const answer = await asked(pair, drawn('00'), drawn('10'));
 
-    expect(answer).toMatchObject({ verdict: 'ignored', regions: [], signals: { accepted: true, document: 'changed' } });
+    expect(answer).toMatchObject({ verdict: 'ignored', regions: [], signals: { accepted: 'changed', document: 'changed' } });
     expect(answer.because).toContain('accepted on this pull request');
   });
 
   it('stays settled when the baseline moves in a place it does not cover', async () => {
     expect((await asked(pair, drawn('01'), drawn('11'))).verdict).toBe('ignored');
+    // At this grid the two places are one, here and in the report.
+    expect((await asked(pair, drawn('01'), drawn('11'), { cell: 64 })).verdict).toBe('changed');
   });
 
   it('stays settled when what moved beside it is a shape the project ignores', async () => {
@@ -70,16 +99,47 @@ describe('a difference a person accepted earlier', () => {
     expect(answer.signals?.accepted).toBeUndefined();
   });
 
-  it('never settles a change in accessibility, which no accept is about', async () => {
-    const before = drawn('00');
-    const after = drawn('10');
-    const observation = await observeRasters('story:a', before, after);
-    const read = {
-      ...observation,
-      signals: { document: 'changed' as const, accessibility: { verdict: 'changed' as const } },
-    } as typeof observation;
+  it('is settled for a subject that still has no baseline, and says it was new', async () => {
+    const answer = await asked({ after: drawn('10') }, null, drawn('10'));
 
-    expect(await againstAccepted(read, pair, { before, after })).toBe(read);
+    expect(answer).toMatchObject({ verdict: 'ignored', signals: { accepted: 'new' } });
+  });
+
+  it('is settled for what is read aloud, while the baseline and the drawing read as they did', async () => {
+    const renamed = { before: read(drawn('00'), 'Save'), after: read(drawn('00'), 'Store') };
+
+    const answer = await asked(renamed, read(drawn('00'), 'Save'), drawn('00'), { accessibility: reading('Store') });
+
+    expect(answer).toMatchObject({ verdict: 'ignored', signals: { accepted: 'changed' } });
+  });
+
+  it.each([
+    ['the drawing', 'Save', 'Keep'],
+    ['the baseline', 'Send', 'Store'],
+    ['the baseline and the drawing', 'Send', 'Keep'],
+  ])('is asked about again when the accessibility tree of %s moved under an unmoved picture', async (where, before, after) => {
+    const renamed = { before: read(drawn('00'), 'Save'), after: read(drawn('10'), 'Store') };
+
+    const answer = await asked(renamed, read(drawn('00'), before), drawn('10'), { accessibility: reading(after) });
+
+    expect(answer.verdict).toBe('changed');
+    expect(answer.because).toContain(`the accessibility tree of ${where} has changed since`);
+  });
+
+  it('is settled for a subject that paints nothing, while only markup its components leave out moved', async () => {
+    const empty = { before: unpainted('<i id="1">', 'one'), after: unpainted('<b>', 'two') };
+
+    expect((await asked(empty, unpainted('<i id="2">', 'one'), unpainted('<b>', 'two'))).verdict).toBe('ignored');
+    expect((await asked(empty, unpainted('<u>', 'three'), unpainted('<b>', 'two'))).verdict).toBe('changed');
+  });
+
+  it('is asked about again when a place nobody accepted shows, though neither side moved enough to report', async () => {
+    const faint = { before: drawn('05'), after: drawn('15') };
+
+    const answer = await asked(faint, drawn('06'), drawn('17'));
+
+    expect(answer.verdict).toBe('changed');
+    expect(answer.because).toContain('it now shows a place the accepted difference did not');
   });
 
   it('leaves a subject that matches its baseline as it was', async () => {
@@ -92,14 +152,9 @@ describe('a difference a person accepted earlier', () => {
     ['ignored', null, 1],
   ])('is looked for only when there is a difference to answer: %s', async (verdict, baseline, lookups) => {
     const asks: unknown[] = [];
-    const observation = await observeAgainstBaseline(DOCUMENT, { subject: 'story:a' }, {
-      renderer: { identityFor: () => IDENTITY, render: async () => drawn('10') } as unknown as Renderer,
-      store: {
-        find: async () => (baseline === null ? null : { raster: baseline, storedUnder: IDENTITY }),
-        renderCache: { get: async () => null, put: async () => undefined },
-      } as unknown as RasterStore,
-      accepted: async (...asked) => {
-        asks.push(asked);
+    const observation = await asked(pair, baseline, drawn('10'), {
+      accepted: async (...lookup) => {
+        asks.push(lookup);
         return baseline === null ? { after: drawn('10') } : pair;
       },
     });

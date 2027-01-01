@@ -131,7 +131,7 @@ export const summarize: Tool = {
 
 /** The `ignored` subjects a person decided about rather than a rule, by name: a reader checks that they meant these. */
 function accepted(report: RunReport): readonly string[] {
-  const names = report.observations.filter(({ signals }) => signals?.accepted === true).map(({ subject }) => subject);
+  const names = report.observations.filter(({ signals }) => signals?.accepted !== undefined).map(({ subject }) => subject);
   if (names.length === 0) return [];
   const rest = names.length - ACCEPTED_NAMED;
   return [

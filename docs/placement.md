@@ -342,7 +342,7 @@ one differs, it asks whether you already accepted that difference:
 | --- | --- |
 | Nothing moved | Stays green. |
 | Another pull request changed the same picture on `main` somewhere else, and your branch has taken `main` in | Stays green. |
-| `main` changed the picture inside the part you accepted, or in a part that touches it | Asks again. |
+| `main` changed the picture inside the part you accepted, or right at its edge | Asks again. |
 | Your branch draws something you did not accept | Asks again. |
 | The picture's size changed on `main` or on your branch | Asks again, because a place in one picture is no longer known to be the same place in the other. |
 | `main` stored its first picture of the subject, and it differs from yours | Asks again. |

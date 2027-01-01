@@ -124,7 +124,7 @@ it('names the differences a person accepted on this pull request, and explains o
   const report: RunReport = {
     ...REPORT,
     observations: ['a', 'b'].map((name) => ({
-      subject: `page/${name}`, verdict: 'ignored', because, changedPixels: 4, regions: [], signals: { document: 'changed', accepted: true },
+      subject: `page/${name}`, verdict: 'ignored', because, changedPixels: 4, regions: [], signals: { document: 'changed', accepted: 'changed' },
     })),
   };
 

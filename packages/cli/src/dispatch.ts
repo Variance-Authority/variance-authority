@@ -126,7 +126,7 @@ export async function dispatch(
       ]);
       const report = await reportToPromoteFrom(config.report);
       const acceptHistory = await historyFor(config);
-      const pairs = await acceptedPairs(config, hostRunOf(process.env));
+      const pairs = acceptedPairs(config, hostRunOf(process.env));
       const result = await accept({
         report,
         reportDir: dirname(config.report),

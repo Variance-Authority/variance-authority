@@ -26,5 +26,5 @@ replays('$name', cases, async ({ subject, before, accepted, now, draws }) => {
 
   const { report } = await job(pull(3, 4), drawn(draws));
   const { verdict, signals } = report.observations.find((one) => one.subject === subject)!;
-  return { verdict: signals?.accepted === true ? 'accepted' : verdict };
+  return { verdict: signals?.accepted !== undefined ? 'accepted' : verdict };
 });

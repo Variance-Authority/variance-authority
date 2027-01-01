@@ -3,6 +3,7 @@ import {
   bandsBetween,
   excludedBoxes,
   subtractRegions,
+  type ChangeMask,
   type DiffRegion,
   type Isolation,
 } from '@variance-authority/core/attribute';
@@ -34,6 +35,12 @@ import type { CompareInputs, IgnoredPixels, Observation } from './observation.js
  * downstream unable to say how much of a suite's green was earned (ADR-0026).
  */
 
+/** What the composition asks of a decision beside what a caller may. */
+export interface DecideOptions extends CompareInputs {
+  /** Given the changed pixels a `changed` verdict rests on, without what the project ignores. */
+  readonly outstanding?: (mask: () => ChangeMask) => void;
+}
+
 /**
  * Both sides carry an image: this is the pixel tier, and it is reached only for
  * a pair the caller has already established is comparable — which includes both
@@ -49,7 +56,7 @@ export async function decide(
   before: Pictured,
   after: Pictured,
   rendered: boolean,
-  options: CompareInputs,
+  options: DecideOptions,
   beforeIs: BeforeSide,
 ): Promise<Observation> {
   // The decoded pixels, which `compareRasters` always hands over, kept to read
@@ -220,6 +227,7 @@ export async function decide(
   // named signal, but is not itself a raster verdict: reconstruction inputs can
   // differ while both independently observed outputs agree.
   if (remaining === 0 && !moved) {
+    options.outstanding?.(() => subtraction.mask);
     return {
       subject,
       verdict: 'changed',
@@ -291,6 +299,8 @@ export async function decide(
       ...diagnosticsField,
     };
   }
+
+  options.outstanding?.(shapes.outstanding);
 
   // Every surviving region carries its own fingerprint, so writing a shape-scoped
   // ignore is copying a digest out of the report rather than deriving one.

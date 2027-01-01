@@ -5,11 +5,10 @@ import {
   type IdentityCause,
   type Relocated,
 } from '@variance-authority/raster';
-import { againstAccepted, answerable, type FindAccepted } from './accepted.js';
+import { againstAccepted, answerable, type ComparedNow, type FindAccepted } from './accepted.js';
 import { documentMoved } from './because.js';
-import { declaredIgnores } from './decide.js';
+import { declaredIgnores, type DecideOptions } from './decide.js';
 import type { CompareInputs, Observation, ObserveOptions } from './observation.js';
-import type { ComparedPixels } from '@variance-authority/png';
 import { componentsOf, renderOnce } from './render-once.js';
 import { decideRasters } from './unpictured.js';
 
@@ -137,12 +136,10 @@ export async function observeAgainstBaseline(
   const declared = declaredIgnores(options.snapshot, fresh.raster.identity.deviceScaleFactor);
   const declaredField = declared === undefined ? {} : { ignored: declared };
 
-  let pixels: ComparedPixels | undefined;
+  const now: { -readonly [Key in keyof ComparedNow]: ComparedNow[Key] } = { before: found?.raster ?? null, after: fresh.raster };
   const settled = async (observation: Observation): Promise<Observation> => {
     const pair = answerable(observation) ? await options.accepted?.(key, identity) : undefined;
-    if (pair === undefined) return observation;
-    const now = { before: found?.raster ?? null, after: fresh.raster, ...(pixels === undefined ? {} : { pixels }) };
-    return againstAccepted(observation, pair, now, options);
+    return pair === undefined ? observation : againstAccepted(observation, pair, now, options);
   };
 
   if (found === null) {
@@ -157,11 +154,14 @@ export async function observeAgainstBaseline(
     });
   }
 
-  const comparing: ObserveOptions = {
+  const comparing: DecideOptions = {
     ...options,
     keep: (compared) => {
-      pixels = compared;
+      now.pixels = compared;
       options.keep?.(compared);
+    },
+    outstanding: (mask) => {
+      now.outstanding = mask;
     },
   };
   const observation = withRelocation(

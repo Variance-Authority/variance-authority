@@ -23,6 +23,16 @@ describe('a difference a person accepted, judged against a base that may have mo
     expect(acceptedCovers({ shown: at([1, 1], [8, 1]), accepted: at([1, 1]), moved: [none, at([8, 1])] })).toBe(false);
   });
 
+  it('does not cover a region nobody accepted when neither side is reported as moved', () => {
+    expect(acceptedCovers({ shown: at([1, 1], [8, 1]), accepted: at([1, 1]), moved: [] })).toBe(false);
+  });
+
+  it('joins places at the cell size it is given', () => {
+    const difference = { shown: at([1, 1]), accepted: at([1, 1]), moved: [at([3, 1])] };
+    expect(acceptedCovers(difference)).toBe(true);
+    expect(acceptedCovers(difference, 32)).toBe(false);
+  });
+
   it('does not cover an accepted region whose base moved', () => {
     expect(acceptedCovers({ shown: at([1, 1]), accepted: at([1, 1]), moved: [at([1, 1]), none] })).toBe(false);
   });

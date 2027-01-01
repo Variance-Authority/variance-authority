@@ -98,16 +98,13 @@ export function divergeFrom(now: BuildDetail, prior: BuildDetail): Divergence {
  * measurement, which is the one thing this panel exists not to do.
  */
 function compared(subject: SubjectView): boolean {
-  return (
-    subject.verdict === 'changed' ||
-    subject.verdict === 'unchanged' ||
-    subject.verdict === 'ignored'
-  );
+  const verdict = differenceOf(subject);
+  return verdict === 'changed' || verdict === 'unchanged' || verdict === 'ignored';
 }
 
-/** The verdict on the pictures alone. An accepted difference is `ignored`, and no rule absorbed it: it did change. */
+/** The verdict on the pictures alone: an accepted difference is `ignored`, no rule absorbed it, and it keeps the one it had. */
 export function differenceOf(subject: SubjectView): SubjectView['verdict'] {
-  return subject.signals?.accepted === true ? 'changed' : subject.verdict;
+  return subject.signals?.accepted ?? subject.verdict;
 }
 
 function shiftOf(now: SubjectView, earlier: SubjectView | undefined): Shift {

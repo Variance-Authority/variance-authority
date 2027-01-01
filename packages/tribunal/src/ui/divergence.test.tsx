@@ -123,11 +123,18 @@ describe('the same difference again is a claim, and needs two shapes to make it'
   });
 
   it('reads a difference a person accepted as a difference, not as one a rule absorbed', () => {
-    const accepted = subject({ verdict: 'ignored', signals: { document: 'changed', accepted: true } });
+    const accepted = subject({ verdict: 'ignored', signals: { document: 'changed', accepted: 'changed' } });
 
     expect(shiftOf(accepted, subject({ verdict: 'unchanged' }))).toBe('first');
     expect(shiftOf(subject({ verdict: 'unchanged' }), accepted)).toBe('settled');
     expect(shiftOf(subject({ verdict: 'ignored' }), accepted)).toBe('absorbed');
+  });
+
+  it('places a new subject a person accepted nowhere: it was compared with nothing', () => {
+    const accepted = subject({ verdict: 'ignored', signals: { document: 'changed', accepted: 'new' } });
+
+    expect(shiftOf(accepted, subject({ verdict: 'changed' }))).toBe('uncompared');
+    expect(shiftOf(subject({ verdict: 'changed' }), accepted)).toBe('unplaced');
   });
 });
 

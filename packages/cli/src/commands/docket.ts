@@ -258,7 +258,7 @@ export function docketOf(report: CliRunReport): Docket {
       const key = `${identity}\u0000${moved.join('\u0000')}`;
       const move = moves.get(key) ?? { identity, moved, changed: [], ignored: 0, accepted: 0, unchanged: 0 };
       if (observation.verdict === 'changed') move.changed.push(observation.subject);
-      else if (observation.signals?.accepted === true) move.accepted += 1;
+      else if (observation.signals?.accepted !== undefined) move.accepted += 1;
       else if (observation.verdict === 'ignored') move.ignored += 1;
       else move.unchanged += 1;
       moves.set(key, move);

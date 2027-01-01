@@ -50,7 +50,7 @@ describe('a rule that is doing its job', () => {
   });
 
   it('leaves out a subject a person accepted, which no rule hid', () => {
-    const accepted = { ...observation('c', 'ignored'), signals: { document: 'changed' as const, accepted: true as const } };
+    const accepted = { ...observation('c', 'ignored'), signals: { document: 'changed' as const, accepted: 'changed' as const } };
 
     expect(ledgerOf([CLOCK], [...report, accepted])!.fullyIgnored).toEqual(['a', 'b']);
   });

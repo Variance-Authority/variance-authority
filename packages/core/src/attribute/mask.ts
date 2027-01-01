@@ -94,8 +94,13 @@ export interface CellGrid {
   readonly occupied: Uint8Array;
 }
 
+/** The side of a cell in whole pixels, from the configured one. */
+export function cellSize(configured: number = DEFAULT_CELL): number {
+  return Math.max(1, Math.floor(configured));
+}
+
 /** The cells in which any of `masks` holds a changed pixel. The masks share one size. */
-export function cellsOf(masks: readonly [ChangeMask, ...ChangeMask[]], cell: number = DEFAULT_CELL): CellGrid {
+export function cellsOf(masks: readonly [ChangeMask, ...ChangeMask[]], cell: number): CellGrid {
   const { width, height } = masks[0];
   const columns = Math.ceil(width / cell);
   const rows = Math.ceil(height / cell);
@@ -154,6 +159,13 @@ export function connected({ columns, rows, occupied }: CellGrid): number[][] {
   return found;
 }
 
+/** A mask's regions, and the mask without some of them. */
+export interface SeparatedRegions {
+  readonly found: Isolation;
+  /** The mask without these of the regions found. Cleared by a region's cells, never its box: another can lie inside a ring. */
+  without(regions: readonly DiffRegion[]): ChangeMask;
+}
+
 /**
  * Cluster a change mask into regions.
  *
@@ -165,11 +177,17 @@ export function connected({ columns, rows, occupied }: CellGrid): number[][] {
  * region's coordinates are exact even though its *membership* was decided coarsely.
  */
 export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {}): Isolation {
-  const cell = Math.max(1, Math.floor(options.cell ?? DEFAULT_CELL));
+  return separateRegions(mask, options).found;
+}
+
+/** {@link isolateRegions}, for a caller that goes on to take some of the regions out. */
+export function separateRegions(mask: ChangeMask, options: IsolationOptions = {}): SeparatedRegions {
+  const cell = cellSize(options.cell);
   const limit = options.limit ?? DEFAULT_LIMIT;
 
   const grid = cellsOf([mask], cell);
-  const found = connected(grid).map((cells) => tighten(mask, cells, cell, grid.columns));
+  const cellsIn = new Map(connected(grid).map((cells) => [tighten(mask, cells, cell, grid.columns), cells]));
+  const found = [...cellsIn.keys()];
 
   // The cap drops the faintest first, so a small strong region outlives a large faint one.
   found.sort((a, b) => b.grade - a.grade || b.pixels - a.pixels || a.y - b.y || a.x - b.x);
@@ -178,39 +196,25 @@ export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {})
   const dropped = found.slice(limit);
 
   return {
-    regions: kept,
-    truncated: dropped.length,
-    truncatedPixels: dropped.reduce((sum, region) => sum + region.pixels, 0),
+    found: {
+      regions: kept,
+      truncated: dropped.length,
+      truncatedPixels: dropped.reduce((sum, region) => sum + region.pixels, 0),
+    },
+    without: (regions) => {
+      if (regions.length === 0) return mask;
+      const data = Uint8Array.from(mask.data);
+      for (const index of regions.flatMap((region) => cellsIn.get(region) ?? [])) {
+        const startX = (index % grid.columns) * cell;
+        const startY = Math.floor(index / grid.columns) * cell;
+        const endX = Math.min(startX + cell, mask.width);
+        const endY = Math.min(startY + cell, mask.height);
+        for (let y = startY; y < endY; y += 1) data.fill(0, y * mask.width + startX, y * mask.width + endX);
+      }
+      const cleared = regions.reduce((sum, region) => sum + (cellsIn.has(region) ? region.pixels : 0), 0);
+      return { width: mask.width, height: mask.height, data, changed: mask.changed - cleared };
+    },
   };
-}
-
-/**
- * The mask without the regions named, as {@link isolateRegions} found them in
- * it at the same cell size. Cleared by the cells of each region, never by its
- * box: another region can lie inside a ring.
- */
-export function clearRegions(mask: ChangeMask, regions: readonly DiffRegion[], size: number = DEFAULT_CELL): ChangeMask {
-  if (regions.length === 0) return mask;
-  const cell = Math.max(1, Math.floor(size));
-  const grid = cellsOf([mask], cell);
-  const named = ({ x, y, width, height, pixels }: DiffRegion): string => [x, y, width, height, pixels].join();
-  const cleared = new Set(regions.map(named));
-  const data = Uint8Array.from(mask.data);
-  let { changed } = mask;
-
-  for (const cells of connected(grid)) {
-    const region = tighten(mask, cells, cell, grid.columns);
-    if (!cleared.has(named(region))) continue;
-    changed -= region.pixels;
-    for (const index of cells) {
-      const startX = (index % grid.columns) * cell;
-      const startY = Math.floor(index / grid.columns) * cell;
-      const endX = Math.min(startX + cell, mask.width);
-      const endY = Math.min(startY + cell, mask.height);
-      for (let y = startY; y < endY; y += 1) data.fill(0, y * mask.width + startX, y * mask.width + endX);
-    }
-  }
-  return { width: mask.width, height: mask.height, data, changed };
 }
 
 export interface Subtraction {

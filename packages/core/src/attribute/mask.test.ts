@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clearRegions, isolateRegions, pixelBox, subtractRegions, type ChangeMask } from './mask.js';
+import { isolateRegions, separateRegions, pixelBox, subtractRegions, type ChangeMask } from './mask.js';
 
 /**
  * A change as a bitmask, tested on hand-drawn masks.
@@ -114,19 +114,20 @@ describe('isolating a change', () => {
   });
 });
 
-describe('clearing a region', () => {
+describe('taking a region out', () => {
   const RING = ['#######', '#.....#', '#..#..#', '#.....#', '#######'];
 
   it('keeps another region that lies inside its box', () => {
     const before = mask(RING);
-    const ring = isolateRegions(before, { cell: 1 }).regions.find(({ width }) => width === 7)!;
+    const { found, without } = separateRegions(before, { cell: 1 });
+    const ring = found.regions.find(({ width }) => width === 7)!;
 
-    expect(clearRegions(before, [ring], 1)).toEqual(mask(['.......', '.......', '...#...', '.......', '.......']));
+    expect(without([ring])).toEqual(mask(['.......', '.......', '...#...', '.......', '.......']));
   });
 
   it('is the identity when nothing is named', () => {
     const before = mask(RING);
-    expect(clearRegions(before, [])).toBe(before);
+    expect(separateRegions(before).without([])).toBe(before);
   });
 });
 

@@ -50,7 +50,7 @@ describe('what may become a baseline', () => {
   });
 
   it('has nothing to accept in a difference already accepted on this pull request', () => {
-    const entry = { ...changed('story:a'), verdict: 'ignored' as const, signals: { document: 'changed' as const, accepted: true as const } };
+    const entry = { ...changed('story:a'), verdict: 'ignored' as const, signals: { document: 'changed' as const, accepted: 'changed' as const } };
 
     expect(promotionOf(entry)).toMatchObject({ kind: 'already-accepted', because: expect.stringContaining('already accepted') });
     expect(greenBecause(entry)).toEqual({ kind: 'accepted' });

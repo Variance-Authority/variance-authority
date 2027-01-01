@@ -21,7 +21,8 @@ export const configIn = (work: string) => ({
   report: join(work, 'run.json'),
 });
 
-const LEVELS: Readonly<Record<string, number>> = { '.': 255, '0': 255, '1': 0, '2': 128, '3': 64 };
+/** 4, 5 and 6 are one grey in small steps: 5 and 6 each read as 4, and not as each other. */
+const LEVELS: Readonly<Record<string, number>> = { '.': 255, '0': 255, '1': 0, '2': 128, '3': 64, '4': 200, '5': 198, '6': 202 };
 
 /** Paints one block for each digit of `data-regions`. Two side by side touch; a dot is a gap that keeps them apart. */
 function blocks(): Renderer {
@@ -66,7 +67,7 @@ export function jobsIn(home: string) {
       if (hit !== undefined) await cp(hit.at, hit.path, { recursive: true });
     }
 
-    const pairs = await acceptedPairs(config, host);
+    const pairs = acceptedPairs(config, host);
     const store = createDurableStore(join(work, 'baselines'));
     const ids = Object.keys(drawn);
     const { report, written } = await runWith(
