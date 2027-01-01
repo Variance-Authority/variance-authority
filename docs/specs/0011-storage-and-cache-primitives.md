@@ -288,7 +288,7 @@ restate(
 
 The same reasoning that keeps `raster` off `Described`: the moment this can take
 bytes, a heal can write a picture, and a heal that can write a picture is
-`accept --all` under another name. It refuses a key with no existing baseline —
+`accept --all --include-changed` under another name. It refuses a key with no existing baseline —
 creating one is `put`'s job and inventing one is `new`. Durable and LFS rewrite one
 `.json`; remote gains a route; the tribunal does one `UPDATE`; ephemeral refuses.
 

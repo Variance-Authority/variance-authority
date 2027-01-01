@@ -154,14 +154,15 @@ inputs:
       host cache carries (`carry: actions-cache`); a committed store accepts
       through `tick-to-accept` or `commit-baselines` instead. Turn it on only for a run a person
       asked for, such as a push to `main` or a dispatch; the rerun a tick
-      starts accepts without it. On every run, `accept --all` promotes the
-      regression the check was added to catch. Off by default.
+      starts accepts without it. It accepts the new subjects and the changed
+      ones, so on every run it promotes the regression the check was added to
+      catch. Off by default.
     required: false
     default: 'false'
 
   commit-baselines:
     description: >-
-      Accept every changed subject and push the regenerated baselines, as a bot,
+      Accept every new and every changed subject and push the regenerated baselines, as a bot,
       to the pull request's head branch on a `pull_request` event, or to the
       dispatched branch on a `workflow_dispatch`; any other run, such as a
       dispatch on a tag, refuses. This is how a committed store accepts a
@@ -170,7 +171,7 @@ inputs:
       check is green when what was accepted renders the same way again. The
       images are pushed when it is red too, but not when the comparison could
       not run. Turn it on only for a run a person asked
-      for, such as a dispatch. On every run, `accept --all` promotes
+      for, such as a dispatch. On every run, it promotes
       the regression the check was added to catch, in the run that found it.
       Needs `contents: write` and a checkout of that branch. Off by default.
     required: false
@@ -501,8 +502,14 @@ runs:
         # when the baselines are in the checkout: prose for whoever scrolls
         # `git log`, opaque trailers for `variance changelog` a month later.
         accepted="$(mktemp)"
+        # The person was shown the changed subjects with the new ones, and the
+        # accept takes both. A CLI without the flag takes both under `--all`.
         # shellcheck disable=SC2086
-        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" --all ${VARIANCE_BY:+--by "$VARIANCE_BY"} --message-file "$accepted" --message "$VARIANCE_MESSAGE"
+        help="$($VARIANCE_COMMAND accept --help)"
+        which=(--all)
+        if [[ "$help" == *--include-changed* ]]; then which+=(--include-changed); fi
+        # shellcheck disable=SC2086
+        $VARIANCE_COMMAND accept --config "$VARIANCE_CONFIG" "${which[@]}" ${VARIANCE_BY:+--by "$VARIANCE_BY"} --message-file "$accepted" --message "$VARIANCE_MESSAGE"
         if [ -s "$accepted" ]; then printf 'by=%s\nmessage=%s\n' "$VARIANCE_BY" "$accepted" >> "$GITHUB_OUTPUT"; fi
 
     - id: run

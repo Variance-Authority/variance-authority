@@ -47,8 +47,12 @@ describe('the commit-back', () => {
     git(workspace, '-c', 'user.name=person', '-c', 'user.email=person@example.com', 'commit', '--quiet', '-m', 'app');
     git(workspace, 'checkout', '--quiet', '-b', 'feature');
     git(workspace, 'push', '--quiet', 'origin', 'feature');
-    // What the run rendered, and a CLI whose `accept` promotes it.
-    await writeFile(join(at, 'cli.sh'), `[ "$1" != accept ] || . "${join(at, 'accept.sh')}"\n`);
+    // What the run rendered, and a CLI whose `accept` promotes it and keeps the arguments it was given.
+    await writeFile(join(at, 'help.txt'), 'variance accept <subject>... | --all [--include-changed]\n');
+    await writeFile(join(at, 'cli.sh'), `[ "$1" = accept ] || exit 0
+if [ "$2" = --help ]; then cat "${join(at, 'help.txt')}"; exit 0; fi
+echo "$@" > "${join(at, 'asked.txt')}"
+. "${join(at, 'accept.sh')}"\n`);
     await writeFile(join(at, 'rendered.png'), RENDERED);
     await writeFile(join(at, 'accept.sh'), `mkdir -p baselines && cp "${join(at, 'rendered.png')}" ${IMAGE}\n`);
     return { origin, workspace };
@@ -110,6 +114,24 @@ describe('the commit-back', () => {
       `A\tapp[1]/${IMAGE}`,
       'D\tapp[1]/baselines/Old-chromium.png',
     ]);
+  });
+
+  it('accepts the changed subjects with the new ones', async () => {
+    const { workspace } = await checkout();
+
+    await commitBack(workspace, dispatch('feature', 'branch'));
+
+    expect(await readFile(join(at, 'asked.txt'), 'utf8')).toContain('--all --include-changed ');
+  });
+
+  it('gives a CLI that has no --include-changed only --all, which takes both there', async () => {
+    const { workspace } = await checkout();
+    await writeFile(join(at, 'help.txt'), 'variance accept <subject>... | --all\n');
+
+    const { status } = await commitBack(workspace, dispatch('feature', 'branch'));
+
+    expect(status).toBe(0);
+    expect(await readFile(join(at, 'asked.txt'), 'utf8')).not.toContain('--include-changed');
   });
 
   it('pushes what a pull request accepted to its head branch', async () => {

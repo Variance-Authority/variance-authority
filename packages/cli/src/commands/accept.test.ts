@@ -28,7 +28,7 @@ describe('accept', () => {
     });
 
     expect(result.accepted).toEqual([
-      { subject: 'fixture:a', from: 'images/fixture%3Aa.after.png' },
+      { subject: 'fixture:a', verdict: 'changed', from: 'images/fixture%3Aa.after.png' },
     ]);
     expect(puts).toEqual([[{ subject: 'fixture:a' }, KEPT]]);
   });
@@ -237,6 +237,7 @@ describe('accept', () => {
       store,
       subjects: [],
       all: true,
+      includeChanged: true,
       read: async () => CANDIDATE,
     });
 
@@ -298,13 +299,14 @@ describe('accept', () => {
 describe('formatAcceptance', () => {
   it('accounts for every subject: accepted, already the baseline, and refused', () => {
     const text = formatAcceptance({
-      accepted: [{ subject: 'fixture:a', from: 'images/a.png' }],
+      accepted: [{ subject: 'fixture:a', verdict: 'changed', from: 'images/a.png' }],
       refused: [{ subject: 'fixture:b', because: 'no image' }],
       alreadyBaseline: 7,
+      ignoredLeft: 0,
       restamped: 0,
     });
 
-    expect(text).toContain('accepted 1 subject(s), 7 already the baseline, refused 1');
+    expect(text).toContain('accepted 1 subject(s) (0 new, 1 replacing a baseline), 7 already the baseline, refused 1');
     expect(text).toContain('[accepted] fixture:a');
     expect(text).toContain('[refused]  fixture:b: no image');
   });

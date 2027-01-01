@@ -53,7 +53,7 @@ export interface VarianceNodeOptions {
    *
    * Absent reads Vitest's own `--update`, which is the flag a person already
    * types for the snapshots in the same suite, and it adopts what `variance
-   * accept --all` adopts: every candidate that changed. Set it to `false` to
+   * accept --all --include-changed` adopts: every candidate that is new or changed. Set it to `false` to
    * hold baselines out of `--update`, and to `true` for a job whose whole
    * purpose is to write them, which adopts every candidate it painted.
    */
@@ -114,7 +114,7 @@ export function varianceCommands(options: VarianceNodeOptions = {}): VarianceCom
       // band it is; until then an observation from this surface carries the
       // other bands and says nothing about that one.
 
-      // `--update` sweeps every selected test as `variance accept --all` does.
+      // `--update` sweeps every selected test as `variance accept --all --include-changed` does.
       const accepting = options.accept === true || (options.accept === undefined && updating(context));
       // An unchanged subject is re-stamped under a moved identity, so the move
       // is named once rather than on every later run, and when its baseline

@@ -2,7 +2,7 @@ import {
   changelogBody,
   changelogOf,
   isRecorded,
-  promotionOf,
+  promotionOf, replacesBaseline,
   selectByShape,
   whyNotWhole,
   type ChangelogSelection,
@@ -142,7 +142,7 @@ export const changelog: Tool = {
       ...changelogBody(record),
       '',
       // A named accept writes only what it names, so the re-stamps are named too.
-      `  ${command(selection, shape, [...promotable, ...restamped])}`,
+      `  ${command(selection, shape, [...promotable, ...restamped], chosen.targets.some(replacesBaseline))}`,
       ...(unshaped.length > 0
         ? [
             '',
@@ -239,13 +239,14 @@ function command(
   selection: ChangelogSelection,
   shape: string | undefined,
   promotable: readonly string[],
+  replaces: boolean,
 ): string {
   const how =
     selection === 'shape'
       ? `--shape ${shape ?? ''}`
       : selection === 'named'
         ? promotable.map((subject) => `"${subject}"`).join(' ')
-        : '--all';
+        : `--all${replaces ? ' --include-changed' : ''}`;
 
   return `variance accept ${how} --message-file .variance/commit-message.txt`;
 }

@@ -61,7 +61,7 @@ reviewer reads first.
 4. **The gate does not relax.** A change is a change: it fails until accepted,
    and accepting writes the baseline under the new identity. What groups an
    avalanche for review is the cause it carries, not a softer verdict.
-5. **Accepting re-stamps what did not move.** `accept --all`, `--update` and
+5. **Accepting re-stamps what did not move.** `accept --all --include-changed`, `--update` and
    `--update-snapshots` write an `unchanged` subject under a moved identity
    again under the run's own, so an upgrade is named once rather than on every
    later run. Its pixels did not move, so nothing unreviewed is adopted.
@@ -95,7 +95,7 @@ that differs is the cause.
 
 - A browser upgrade or a recipe change shows every diff, grouped by the
   identity that moved, and the subjects that did not move say so.
-- `accept --all` adopts a cross-identity change as it adopts any other change.
+- `accept --all --include-changed` adopts a cross-identity change as it adopts any other change.
   The bulk-acceptance exception for a recipe-only re-baseline is gone with the
   verdict it was an exception to.
 - A durable store holds one baseline per line for a subject. An accept after a

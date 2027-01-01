@@ -132,6 +132,8 @@ export type Parsed =
       readonly config: string;
       readonly subjects: readonly string[];
       readonly all: boolean;
+      /** `--include-changed`: `--all` also replaces the baselines of changed subjects. */
+      readonly includeChanged: boolean;
       /** Difference shapes to accept wherever they are the whole change. */
       readonly shapes: readonly string[];
       /** `--by <name>`: who accepted, for a caller that knows. */
@@ -359,8 +361,15 @@ export function parseArgs(argv: readonly string[]): Parsed {
         // silently accept subjects the operator did not name, and honouring the
         // names would silently ignore a flag they typed.
         throw new OperatorError(
-          `--all accepts every changed subject, but ${[...flags.positionals, ...shapes].join(', ')} ` +
+          `--all chooses the subjects itself, but ${[...flags.positionals, ...shapes].join(', ')} ` +
             'was also named; pass one or the other',
+        );
+      }
+      const includeChanged = flags.present.has('--include-changed');
+      if (includeChanged && !all) {
+        throw new OperatorError(
+          '--include-changed widens --all to changed subjects, and --all was not given; a subject ' +
+            'chosen by name or by --shape is accepted whether it is new or changed',
         );
       }
       if (shapes.length > 0 && flags.positionals.length > 0) {
@@ -389,6 +398,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
         config,
         subjects: flags.positionals,
         all,
+        includeChanged,
         shapes,
         ...(by !== undefined ? { by } : {}),
         ...(messageFile !== undefined ? { messageFile: resolve(messageFile) } : {}),

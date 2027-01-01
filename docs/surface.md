@@ -475,7 +475,8 @@ The following options apply to `variance accept` with a saved CLI report.
 
 | Flag | What it does |
 | --- | --- |
-| `--all` | Tries every observation. Review the entire report first and check which subjects were accepted or refused. |
+| `--all` | Accepts every new subject. A run that also has changed ones is refused, with both counts. |
+| `--include-changed` | With `--all`, accepts the changed and ignored subjects too, which replaces their baselines. Review the entire report first. |
 | `--shape <fingerprint>[,…]` | [Selects complete changes by fingerprint](ignores.md#accepting-a-shape-instead-of-silencing-it). The remaining approval checks still apply. |
 | `--message-file <path>` | Writes a [commit message](changelog.md#in-a-repository-the-commit-message) when a named run has accepted subjects. It commits nothing itself. |
 | `--message <text>` | The subject line of that message. Only meaningful with `--message-file`. |

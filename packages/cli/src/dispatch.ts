@@ -134,6 +134,7 @@ export async function dispatch(
         ...(layer === undefined ? {} : { layer }),
         subjects: parsed.subjects,
         all: parsed.all,
+        includeChanged: parsed.includeChanged,
         shapes: parsed.shapes,
         ...(parsed.by !== undefined ? { by: parsed.by } : {}),
         read: readCandidate,
