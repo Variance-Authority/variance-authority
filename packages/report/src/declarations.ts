@@ -362,17 +362,13 @@ export interface GreenSubject {
 }
 
 /**
- * Why one subject is green.
+ * Why one subject is green. Nothing differed in the first two; the rest differed.
  *
- * - `measured` — nothing differed, and no declaration stood over it.
- * - `masked` — nothing differed, and a rule was watching anyway. Its boxes
- *   caught nothing here, which is how a mask starts outliving its cause.
- * - `relaxed` — it differed, and every band that moved is one this subject is
- *   not asserted on.
- * - `absorbed` — it differed, and every differing pixel fell inside an excluded
- *   subtree. The rules that took them are named.
- * - `accepted` — it differed, and a person had already accepted that difference
- *   on this pull request.
+ * - `measured` — no declaration stood over it.
+ * - `masked` — a rule watched and caught nothing: how a mask starts outliving its cause.
+ * - `relaxed` — every band that moved is one this subject is not asserted on.
+ * - `absorbed` — every differing pixel fell inside a subtree the named rules exclude.
+ * - `accepted` — a person had already accepted that difference on this pull request.
  * - `unsaid` — it is `ignored` and the record does not say what did it.
  */
 export type Green =
