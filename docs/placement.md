@@ -584,8 +584,9 @@ the default branch, so a pull request cannot name the bot that accepts it. A tic
 by a bot you have not named accepts nothing, and the log of the tick's job says
 so.
 
-The tick workflow in [the whole job](#the-whole-job) skips every bot before it
-reads your list. To let yours through, change two lines of it:
+The tick workflow in [the whole job](#the-whole-job), which [Git](#git) uses too,
+skips every bot before it reads your list. To let yours through, change two lines
+of it:
 
 - In `if`, replace `github.event.sender.type != 'Bot'` with
   `contains(github.event.comment.body, 'variance-tick')`, which starts the job
@@ -596,7 +597,8 @@ reads your list. To let yours through, change two lines of it:
 The bot ticks the box by editing the comment: on the line that holds
 `variance-tick`, it changes `- [ ]` to `- [x]` and leaves the rest as it is. Its
 App needs write permission on pull requests, and the edit has to use the App's own
-token. GitHub starts no workflow for an edit made with `GITHUB_TOKEN`.
+token. GitHub starts no workflow for an edit made with `GITHUB_TOKEN`. The check
+then runs again and accepts the change in the bot's name.
 
 #### Keep the cache out of your release
 
