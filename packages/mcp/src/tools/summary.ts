@@ -113,7 +113,7 @@ export const summarize: Tool = {
                 : observation.alone?.reproduced === false
                   ? observation.alone.because
                   : asked.because;
-              return { label, subject: `${observation.subject}${lead}`, because, below: asked.below };
+              return { label, subject: `${observation.subject}${lead}`, ...asked, because };
             })),
           ]),
       '',
