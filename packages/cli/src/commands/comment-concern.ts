@@ -19,6 +19,7 @@ export function concernOf(
   report: CliRunReport,
   docket: Docket,
   limits: CommentLimits,
+  pictures: Pictures,
   lead: string | undefined,
 ): Concern {
   const { reach } = report;
@@ -43,7 +44,11 @@ export function concernOf(
   }
 
   const unreached = asked.filter((entry) => movedUnreached(entry, reach)).map(({ subject }) => subject);
-  return { unreached, pictured: unreached.filter((subject) => subject !== lead).slice(0, limits.subjects) };
+  const pictured = unreached
+    .slice(0, limits.causes)
+    .filter((subject) => subject !== lead && pictures(subject) !== undefined)
+    .slice(0, limits.subjects);
+  return { unreached, pictured };
 }
 
 /**
@@ -61,10 +66,12 @@ export function concernBlocks(concern: Concern, limits: CommentLimits, pictures:
     [
       `${count(unreached.length, 'subject')} changed, and the run found no import path from the files ` +
         'this pull request edits to the components the baseline records. Find what moved it before you ' +
-        'accept: data, a font, a clock, a file read without an import, or one the suite\'s `ignore` names.',
+        'accept: data, a font, a clock, a file read without an import, or an edited file the walk does not follow: ' +
+        'one the suite\'s `ignore` names, or one outside the source index.',
       '',
-      ...cappedItems(unreached, limits.causes, (subject) => `- ${code(subject)}`),
+      ...cappedItems(unreached, limits.causes, (subject) =>
+        pictured.includes(subject) ? `- ${code(subject)}\n\n  ${pictures(subject)}\n` : `- ${code(subject)}`,
+      ),
     ].join('\n'),
-    ...pictured.flatMap((subject) => pictures(subject) ?? []),
   ];
 }

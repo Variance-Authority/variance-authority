@@ -113,8 +113,8 @@ inputs:
 
   against:
     description: >-
-      A git ref, such as `origin/main`. The run then walks the imports of every
-      file changed since it, as `variance run --against` does, and the comment
+      A git ref, such as `origin/main`. The run then follows imports from the
+      source files changed since it, as `variance run --against` does, and the comment
       raises as a concern each changed subject that no import path reaches. It
       skips nothing: every subject is still observed. It needs `source.dirs` in
       the config, a source index from an earlier `variance index` step and a

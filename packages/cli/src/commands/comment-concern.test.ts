@@ -97,6 +97,21 @@ describe('a change the pull request does not reach', () => {
     expect(body.match(/Clock\.change\.png/g)).toHaveLength(1);
   });
 
+  it('puts each picture under the name of its subject, and gives no slot to one without', () => {
+    const many = Array.from({ length: 5 }, (_, index) => changed(`story:clock--${index}`, `Clock${index}`));
+    const { images: _, ...bare } = many[1]!;
+    const subjects = Object.fromEntries(many.map(({ subject }) => [subject, walked.subjects!['story:clock--noon']!]));
+    const body = bodyOf([button, many[0]!, bare, ...many.slice(2)], { ...walked, subjects }, 'https://img.test/run');
+
+    expect(concernOf(body).match(/story:clock--\d(?=`)|Clock\d\.change/g)).toEqual([
+      'story:clock--0', 'Clock0.change',
+      'story:clock--1',
+      'story:clock--2', 'Clock2.change',
+      'story:clock--3', 'Clock3.change',
+      'story:clock--4',
+    ]);
+  });
+
   it('shows a few pictures, names the rest, and counts what it does not name', () => {
     const many = Array.from({ length: 25 }, (_, index) => changed(`story:clock--${index}`, 'Clock'));
     const subjects = Object.fromEntries(many.map(({ subject }) => [subject, walked.subjects!['story:clock--noon']!]));

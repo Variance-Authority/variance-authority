@@ -3681,8 +3681,7 @@ because each ran exactly its slice, and the merge is what finds that the
 suite is missing a component. A story that splits by width is observed once any
 of its widths is; a width its owner could not read stays `failed`. With `--shard`, an exclusion names
 the shard that owns the subject and what placed it there, so two jobs that read
-different costs show it in their reports. What `--against` found is merged too, when
-every shard walked the same diff; otherwise the merged report names the shard that did not.
+different costs show it in their reports.
 
 `comment` renders the same report as a pull-request body. The first screen holds
 the count, the leading cause, the report link and how to accept, plus any

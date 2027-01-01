@@ -30,7 +30,6 @@
  * would be three findings averaged into one wrong one.
  */
 
-import { movedUnreached } from '@variance-authority/report';
 import type { BuildDetail } from '../review-types.js';
 
 /** One changed file's prediction, and what became of it. */
@@ -102,17 +101,12 @@ export function foreseenBy(build: BuildDetail, file: string): Foreseen | null {
   };
 }
 
-/**
- * The changed subjects the commit does not reach. An empty list says everything
- * that moved was foreseen, so a changed subject the walk has no row for makes it
- * `null`: nothing is known to be loose, and nobody can say that none is.
- */
 export function unforeseen(build: BuildDetail): readonly string[] | null {
-  const { reach } = build;
-  const per = reach?.subjects;
+  const per = build.reach?.subjects;
   if (per === undefined) return null;
 
-  const loose = build.subjects.filter((each) => movedUnreached(each, { subjects: per }));
-  const unknown = build.subjects.some((each) => each.verdict === 'changed' && per[each.subject] === undefined);
-  return loose.length === 0 && unknown ? null : loose.map((each) => each.subject).sort();
+  return build.subjects
+    .filter((each) => each.verdict === 'changed' && per[each.subject]?.reached !== true)
+    .map((each) => each.subject)
+    .sort();
 }

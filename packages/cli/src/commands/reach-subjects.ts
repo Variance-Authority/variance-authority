@@ -9,7 +9,6 @@
  * reads a baseline at all.
  */
 
-import { UNATTRIBUTED } from '@variance-authority/core/attribute';
 import type { ReachReport, SubjectReach } from '@variance-authority/report';
 import type { BeforeReach, Relations } from '@variance-authority/core/relate';
 
@@ -52,9 +51,10 @@ export interface ReachInput {
    * Component names each planned subject's stored baseline recorded.
    *
    * `undefined` for a subject with no baseline, and for one whose baseline
-   * predates the field. Neither is a key in the answer, nor is one whose list
-   * names no component, only nodes none owns: the run does not know what that
-   * subject is made of, and `reached: false` would be an assertion nobody made.
+   * predates the field. Neither is a key in the answer: the run does not know
+   * what that subject is made of, so it cannot say what reaches it, and a
+   * `reached: false` written from an absent list would be an assertion nobody
+   * made.
    */
   readonly baselines: ReadonlyMap<string, readonly string[] | undefined>;
 }
@@ -95,9 +95,8 @@ export function reachOf(input: ReachInput): ReachReport {
   const trails = new Map(walk.components.map((entry) => [entry.component, entry.trail]));
   const subjects: Record<string, SubjectReach> = {};
 
-  for (const [subject, recorded] of baselines) {
-    const components = (recorded ?? []).filter((component) => component !== UNATTRIBUTED);
-    if (components.length === 0) continue;
+  for (const [subject, components] of baselines) {
+    if (components === undefined) continue;
 
     const through = components.filter((component) => trails.has(component)).sort(byCodeUnit);
     const first = through[0];

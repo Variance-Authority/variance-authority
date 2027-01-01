@@ -434,8 +434,8 @@ What a sweep finds and how a flake rate is counted from it is in
 ## Flagging a change this pull request does not explain
 
 A picture can change for a reason that is not in the diff: a clock, a font, data
-from a server. `against` names a git ref, and the run follows imports from every
-file changed since it. A changed subject made only of components those imports do
+from a server. `against` names a git ref, and the run follows imports from the
+files changed since it. A changed subject made only of components those imports do
 not reach is raised near the top of the comment, as *No import path from this
 pull request*, with its picture. Every subject is still observed.
 
@@ -470,13 +470,13 @@ file cannot affect a picture, list it in the suite's
 
 The run reads `ignore` when the config declares one suite. The concern means that
 no import leads to the change, and no more: a file the component reads by path at
-run time is not followed. An unstable subject, and one painted by another
-renderer, raise none, since the comment already explains both. Neither does one
-whose baseline recorded no components.
+run time is not followed, and neither is an edited file outside `source.dirs`
+that the index does not hold, such as one under `public/`. An unstable subject,
+and one painted by another renderer, raise none, since the comment already
+explains both. Neither does one whose baseline recorded no components.
 
-Under a suite split across jobs, give `against` to each job that observes. The
-job that merges their `reports` takes the answer from them, and says the changes
-were not checked when one of them has none or read another diff.
+A job that merges `reports` raises no concern: the merged report does not hold
+which files the shards followed.
 
 ## Accepting with a tick
 

@@ -28,6 +28,7 @@
  * is there to read it against.
  */
 
+import { UNATTRIBUTED } from '@variance-authority/core/attribute';
 import type { SourceIndex } from '@variance-authority/core/attribute';
 import {
   beforeReach,
@@ -102,6 +103,16 @@ export interface Selection {
   readonly reach?: ReachReport;
 }
 
+/**
+ * The components a baseline names, or `undefined` when it names none: nodes no
+ * component owns do not say what a subject is made of, so a diff can neither
+ * rule it out nor be said to miss it.
+ */
+function namesIn(recorded: readonly string[] | undefined): readonly string[] | undefined {
+  const names = recorded?.filter((component) => component !== UNATTRIBUTED);
+  return names?.length === 0 ? undefined : names;
+}
+
 /** Whether a run reads the file graph: `--against` alone asks for it, `--since` only when the config turns it on. */
 export function readsGraph(source: SourceConfig | undefined, asked: { readonly since?: unknown; readonly against?: unknown }): boolean {
   return source !== undefined && (asked.since === undefined ? asked.against !== undefined : source.relations === true);
@@ -155,7 +166,7 @@ export async function selectionFor(
       keyFor(planned),
       renderer.identityFor({ viewport: planned.viewport ?? config.viewport }),
     );
-    baselines.set(planned.subject.id, described?.components);
+    baselines.set(planned.subject.id, namesIn(described?.components));
   }
 
   const source = await scan(config.source.dirs);

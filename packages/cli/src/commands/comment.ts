@@ -126,7 +126,7 @@ export function renderComment(options: CommentOptions): string {
   const limits: CommentLimits = { ...DEFAULT_LIMITS, ...options.limits };
   const pictures = picturesOf(report, options.imageRoot);
   const lead = leadSubject(docket);
-  const concern = concernOf(report, docket, limits, lead);
+  const concern = concernOf(report, docket, limits, pictures, lead);
   const shownAbove = new Set([...(lead === undefined ? [] : [lead]), ...concern.pictured]);
 
   const blocks = [

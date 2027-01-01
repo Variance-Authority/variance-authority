@@ -2722,6 +2722,7 @@
         "isUnstable": "function",
         "methodLine": "function",
         "mixedAges": "function",
+        "movedUnreached": "function",
         "movedWords": "function",
         "originOf": "function",
         "parseCommitMessage": "function",
