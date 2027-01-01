@@ -2,8 +2,7 @@
 
 These are the promises [Variance Authority](README.md) makes about its answers:
 which tests it may skip, what it says when it does not know, and what an approval
-covers. [Who approves](#who-signs-off) is your decision. Each promise comes with
-an example of what would break it. Each is
+covers. Each one comes with an example of what would break it. Each is
 linked to a model written in [TLA+](https://lamport.azurewebsites.net/tla/tla.html),
 a language for describing a system precisely enough for a program to check every
 state it can be in.
@@ -118,8 +117,9 @@ run, and lists the dependencies that no recording shows.
 
 ### Who signs off
 
-Our part is to detect a change, report it and not let it pass unnoticed. A change
-waits for a sign-off, and who gives it is your decision: a person, CI or an agent.
+Our part is to detect a change, report it and not let it pass unnoticed. A changed
+image waits for a sign-off, and who gives it is your decision: a person, CI or an
+agent.
 
 ## Where the product falls short today
 
@@ -132,10 +132,11 @@ are in the
 [open bugs](https://github.com/Variance-Authority/variance-authority/issues?q=is%3Aissue%20is%3Aopen%20label%3Abug),
 so read that list before you rely on a skip.
 
-Who signs off is not fully yours to decide yet either.
-[Tribunal](tribunal-reference.md#review-invariants), our review service, takes a
-decision only from somebody who signed in, unless it runs on your own machine. It
+Who signs off is not fully your choice yet. With its built-in sign-in,
+[Tribunal](tribunal-reference.md#review-invariants), our review service,
 [refuses a CI token](https://github.com/Variance-Authority/variance-authority/issues/3444).
+The checkbox that accepts a change in a pull request
+[ignores a bot](placement.md#who-accepts-a-change).
 
 ## What these checks do not show
 
