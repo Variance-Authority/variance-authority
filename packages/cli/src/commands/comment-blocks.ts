@@ -118,7 +118,7 @@ export function causeBlocks(
   limits: CommentLimits,
   pictures: Pictures,
   open: number,
-  shownAbove: ReadonlySet<string>,
+  pictured: Set<string>,
 ): readonly string[] {
   if (docket.causes.length === 0) return [];
 
@@ -127,7 +127,6 @@ export function causeBlocks(
 
   // The first `open` entries were shown above the fold, and a subject is pictured
   // once in the whole comment.
-  const pictured = new Set(shownAbove);
   const items = shown.map((entry, index) => {
     const picture = index < open ? undefined : takePicture(entry.subjects, pictured, pictures);
     return causeItem(entry, index + 1, limits, picture);
