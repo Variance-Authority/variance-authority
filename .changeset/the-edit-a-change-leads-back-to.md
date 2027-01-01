@@ -6,8 +6,8 @@
 `variance comment --edits-file <path>` writes a comment for each edited file that
 `variance run --against <ref>` followed to a changed component: the picture, the
 component, how many subjects changed, and the imports between. A file
-with no picture gets none. `--diff <path>` takes the pull request's diff and adds the
-lines each comment goes on. The action posts them on the pull request's diff with
+with no picture gets none. It needs `--diff <path>`, the pull request's diff, for the
+lines the comments go on. The action posts them on the pull request's diff with
 `comment-on-edits: 'true'` and `image-ref-prefix`, on at most three files. A later
 run edits them in place.
 

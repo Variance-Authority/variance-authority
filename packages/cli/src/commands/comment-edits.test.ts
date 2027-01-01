@@ -50,7 +50,7 @@ function reportOf(observations: readonly ObservationRecord[], reach?: ReachRepor
 }
 
 function editsOf(observations: readonly ObservationRecord[], reach?: ReachReport): EditComments {
-  return editCommentsOf({ project: 'storybook-case', report: reportOf(observations, reach), imageRoot: 'https://host.test/raw/abc' });
+  return editCommentsOf({ project: 'storybook-case', report: reportOf(observations, reach), imageRoot: 'https://host.test/raw/abc', diff: '' });
 }
 
 const TOKENS = ['src/tokens.css', 'src/Button.tsx', 'Button'];
@@ -74,7 +74,7 @@ describe('the comments for the edited files', () => {
     const largest = changed('story:button--wide', 'Button', { regions: [{ ...region, cause: false }] });
     const report = reportOf([button, largest], walked([TOKENS]));
     const [cause] = docketOf(report).causes;
-    const { comments } = editCommentsOf({ project: 'storybook-case', report, imageRoot: 'https://host.test/raw/abc' });
+    const { comments } = editCommentsOf({ project: 'storybook-case', report, imageRoot: 'https://host.test/raw/abc', diff: '' });
 
     expect(cause).toMatchObject({ label: 'Button', subjects: [button.subject, largest.subject], namedIn: [button.subject] });
     expect(comments[0]!.body).toContain('`Button` changed in 1 subject:');
@@ -147,8 +147,8 @@ describe('the comments for the edited files', () => {
 
   describe('given the diff of the pull request', () => {
     const at = (path: string, ...lines: readonly string[]) => [`--- a/${path}`, `+++ b/${path}`, ...lines].join('\n');
-    const placed = (diff?: string) =>
-      editCommentsOf({ project: 'p', report: reportOf([button], walked([TOKENS])), imageRoot: 'https://host.test/raw', ...(diff === undefined ? {} : { diff }) }).comments[0]!;
+    const placed = (diff: string) =>
+      editCommentsOf({ project: 'p', report: reportOf([button], walked([TOKENS])), imageRoot: 'https://host.test/raw', diff }).comments[0]!;
 
     it.each([
       ['the lines it wrote', ['@@ -10,2 +10,3 @@', '-a', '+b', '+c', ' same'], { side: 'new', start: 10, end: 11 }],
@@ -177,7 +177,6 @@ describe('the comments for the edited files', () => {
     it.each([
       ['it has two changed blocks', at('src/tokens.css', '@@ -1,3 +1,2 @@', '-a', '+b', ' same', '-c')],
       ['the diff shows no lines of it', at('src/Card.tsx', '@@ -1 +1 @@', '-a', '+b')],
-      ['there is no diff', undefined],
     ])('names no line of the file when %s', (_, diff) => {
       expect(placed(diff)).not.toHaveProperty('on');
     });
@@ -198,6 +197,6 @@ describe('the comments for the edited files', () => {
     expect(editsOf([button, unpictured], walk).comments.map(({ path }) => path)).toEqual(['src/tokens.css']);
     expect(editsOf([unpictured], walk).gone).toContain('had no picture');
     // Nothing was published, so no subject has one.
-    expect(editCommentsOf({ project: 'p', report: reportOf([button], walk) }).comments).toEqual([]);
+    expect(editCommentsOf({ project: 'p', report: reportOf([button], walk), diff: '' }).comments).toEqual([]);
   });
 });

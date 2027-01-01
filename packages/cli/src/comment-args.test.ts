@@ -33,20 +33,17 @@ describe('comment and report flags for a reviewer away from a checkout', () => {
     expect(parseArgs(['comment', '--image-root', ''])).not.toHaveProperty('imageRoot');
   });
 
-  it('takes --edits-file on comment, and drops an empty one', () => {
-    expect(parseArgs(['comment', '--edits-file', 'edits.json'])).toMatchObject({ editsFile: 'edits.json' });
-    expect(parseArgs(['comment', '--edits-file', ''])).not.toHaveProperty('editsFile');
-  });
-
-  it('takes --diff beside --edits-file, drops an empty one, and refuses it alone', () => {
-    expect(parseArgs(['comment', '--edits-file', 'edits.json', '--diff', 'pull.diff'])).toMatchObject({ diff: 'pull.diff' });
-    expect(parseArgs(['comment', '--diff', ''])).not.toHaveProperty('diff');
-    expect(refusal(['comment', '--diff', 'pull.diff'])).toContain('add --edits-file or drop --diff');
-  });
-
   it('takes --lost-baselines on comment, and drops an empty one', () => {
     expect(parseArgs(['comment', '--lost-baselines', 'the cache returned none'])).toMatchObject({ lostBaselines: 'the cache returned none' });
     expect(parseArgs(['comment', '--lost-baselines', ''])).not.toHaveProperty('lostBaselines');
+  });
+
+  it('takes --edits-file and --diff together, and refuses one without the other', () => {
+    expect(parseArgs(['comment', '--edits-file', 'e.json', '--diff', 'p.diff'])).toMatchObject({ editsFile: 'e.json', diff: 'p.diff' });
+    expect(refusal(['comment', '--edits-file', 'e.json'])).toContain('add --diff');
+    expect(refusal(['comment', '--edits-file', 'e.json', '--diff', ''])).toContain('add --diff');
+    expect(refusal(['comment', '--diff', 'p.diff'])).toContain('add --edits-file');
+    expect(parseArgs(['comment', '--edits-file', '', '--diff', ''])).toEqual(parseArgs(['comment']));
   });
 
   it.each([

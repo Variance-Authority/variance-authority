@@ -308,10 +308,10 @@ export async function dispatch(
       const text = body === '' ? body : `${body}\n`;
       if (parsed.bodyFile !== undefined) await writeFile(parsed.bodyFile, text, 'utf8');
       else streams.out(text);
-      if (parsed.editsFile !== undefined) {
+      if (parsed.editsFile !== undefined && parsed.diff !== undefined) {
         const edits = (await import('./commands/comment-edits.js')).editCommentsOf({
           ...pictured,
-          ...(parsed.diff !== undefined ? { diff: await readFile(parsed.diff, 'utf8') } : {}),
+          diff: await readFile(parsed.diff, 'utf8'),
         });
         await writeFile(parsed.editsFile, `${JSON.stringify(edits, null, 2)}\n`, 'utf8');
       }

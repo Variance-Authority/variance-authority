@@ -6,7 +6,8 @@
 //
 // From GitHub and not from git: the checkout is usually the pull request merged
 // into its base, where other commits have moved the lines a comment goes on.
-// Without the file the comments go on whole files, so a failure is a warning.
+// Without the file this run writes no comment on an edited file and leaves those
+// that are there, so a failure is a warning.
 
 import { writeFileSync } from 'node:fs';
 import { event, forge, warn } from './forge.mjs';
@@ -26,5 +27,5 @@ try {
     writeFileSync(process.argv[2], diff);
   }
 } catch (error) {
-  warn(`the pull request's diff could not be read, so the comments on the edited files name no line: ${error.message}`);
+  warn(`the pull request's diff could not be read, so this run leaves the comments on the edited files as they are: ${error.message}`);
 }

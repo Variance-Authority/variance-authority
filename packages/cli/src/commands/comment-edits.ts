@@ -56,7 +56,7 @@ interface Reached extends Pick<CauseEntry, 'label' | 'subjects'> {
 export function editCommentsOf(
   options: Pick<CommentOptions, 'project' | 'report' | 'imageRoot'> & {
     /** The pull request's own diff. */
-    readonly diff?: string;
+    readonly diff: string;
   },
 ): EditComments {
   const { project, report, imageRoot } = options;
@@ -68,7 +68,7 @@ export function editCommentsOf(
     return { marker, comments: [], gone: `${marker}\nA later run did not check which edited files reach what changed.`, most: FILES };
   }
 
-  const blocks = blocksOf(options.diff ?? '');
+  const blocks = blocksOf(options.diff);
   const pictures = picturesOf(report, imageRoot);
   const files = byFile(report, reach)
     .flatMap(([path, causes]) => {
@@ -104,8 +104,8 @@ export function editCommentsOf(
 }
 
 /**
- * On the changed block when the file has one, and on the file when it has more,
- * since the walk knows the file and not the line.
+ * On the changed block when the file has one, and on the file when it has more
+ * or the diff shows none, since the walk knows the file and not the line.
  */
 function placeOf(blocks: readonly ChangedBlock[] = []): Pick<EditComment, 'on'> {
   const [block, another] = blocks;

@@ -22,7 +22,7 @@ export interface ParsedComment {
   readonly imageRoot?: string;
   /** `--edits-file`: where the comments for the edited files are written, as JSON. */
   readonly editsFile?: string;
-  /** `--diff`: the pull request's own diff, which says the lines those comments go on. */
+  /** `--diff`: the pull request's own diff, which says the lines those comments go on. There with `editsFile`, and only then. */
   readonly diff?: string;
   /** The one text asked for in place of the docket, read from the config and no report. */
   readonly print?: CommentPrint;
@@ -71,6 +71,8 @@ export function parseCommentArgs(flags: Flags, config: string): ParsedComment {
     throw new OperatorError('`--by` names who accepted in the text `--cleared` prints; add --cleared or drop --by');
   } else if (diff !== undefined && editsFile === undefined) {
     throw new OperatorError('`--diff` says which lines the comments of `--edits-file` go on; add --edits-file or drop --diff');
+  } else if (editsFile !== undefined && diff === undefined) {
+    throw new OperatorError('`--edits-file` needs the pull request\'s diff to place its comments; add --diff or drop --edits-file');
   }
 
   return {

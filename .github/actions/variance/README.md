@@ -502,7 +502,9 @@ imports has the comment.
 
 A later run edits its own comments. When it has nothing to say on a file any more,
 the comment there says that the change is no longer seen, had no picture or was not
-compared. When the run could not follow the diff, it says that nobody checked. A comment stays on the line it was first put on.
+compared. When the run could not follow the diff, it says that nobody checked. When GitHub did
+not return the pull request's diff, or the images could not be published, the comments
+stay as they are, with a warning in the log. A comment stays on the line it was first put on.
 Each comment opens a review conversation. Where the repository requires conversations
 to be resolved before merging, somebody has to resolve each one, so the input is
 off unless you set it. The comment in the conversation still holds the verdict,

@@ -154,15 +154,6 @@ describe('comment --edits-file', () => {
       comments: [{ path: 'apps/shop/src/tokens.css', on: { start: 10, end: 10, side: 'new' } }],
     });
   });
-
-  it('puts the comment on the whole file without a diff', async () => {
-    const { config, edits } = await ran();
-    await comment(['--config', config, '--image-root', 'https://host.test/raw/abc', '--edits-file', edits, join(dirname(config), 'variance-report.json')]);
-
-    const [written] = (JSON.parse(await readFile(edits, 'utf8')) as { comments: readonly object[] }).comments;
-    expect(written).toMatchObject({ path: 'apps/shop/src/tokens.css' });
-    expect(written).not.toHaveProperty('on');
-  });
 });
 
 describe('comment --marker', () => {

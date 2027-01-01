@@ -4556,11 +4556,10 @@ file `images/story%3Abutton.before.png` is asked for as
 `image-ref-prefix` input publishes one, which `Variance-Authority/action/images`
 deletes when the pull request closes.
 
-`--edits-file <path>` also writes the comments for the edited files, as JSON, for
-a poster that can comment on a diff. `comments` holds one per edited
+`--edits-file <path>` with `--diff <path>`, the pull request's own diff, also
+writes the comments for the edited files, as JSON, for a poster that can comment on a diff. `comments` holds one per edited
 file that `run --against` followed to a changed component, the file with the most
-changed subjects first: a `body`, and the `path` from the top of the repository. With
-`--diff <path>`, the pull request's own diff, a file with one changed block also
+changed subjects first: a `body`, and the `path` from the top of the repository. A file with one changed block in the diff also
 has `on`: the `start` and `end` line of that block, and the `side` of the diff
 that numbers them, `new`, or `old` when the block only removes lines. A comment without `on`
 goes on the whole file. Take the diff from the pull request and not from a CI checkout,

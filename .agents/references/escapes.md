@@ -270,3 +270,12 @@ which then says which question would have seen the test.
    failing is a warning. The author asks it before adding a flag to a call that
    already makes something, and the `alignment` agent of each `elif !` or `||`
    that repeats a command with fewer flags. #3440.
+41. **Is an input the step could not read handled as if it were empty?** When
+   GitHub did not return the pull request's diff, the comments on the edited
+   files went on the whole file, the place meant for a file with several changed
+   blocks. A posted comment keeps its place, so one failed request would have
+   fixed it there for every later run. The flag was optional and its absence
+   read as an empty diff. It is now required, and a run without the diff leaves
+   the comments as they are. The author asks it of every `?? ''` and `?? []` on
+   an input somebody else fetches, and the `alignment` agent of each optional
+   flag whose absence only makes the answer worse. #3440.

@@ -921,10 +921,11 @@ runs:
           docket --to-accept "$to_accept"
         fi
         # A run with no baselines to compare with knows nothing about the edits,
-        # and one that could not publish its pictures has none to show there, so
-        # the comments an earlier run left on them stay. Its own call, because the
-        # docket does not wait on a CLI that can write these.
-        if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
+        # one that could not publish its pictures has none to show there, and one
+        # that could not read the diff has no line to put them on, so the comments
+        # an earlier run left stay. Its own call, because the docket does not wait
+        # on a CLI that can write these.
+        if [ "$VARIANCE_ON_EDITS" = true ] && [ -n "${VARIANCE_PULL_DIFF:-}" ] && [ -z "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
           # shellcheck disable=SC2086
           if ! $VARIANCE_COMMAND comment \
             --config "$VARIANCE_CONFIG" \

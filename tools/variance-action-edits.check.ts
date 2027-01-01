@@ -124,13 +124,23 @@ describe('the action, asked to comment on the edited files', () => {
     expect(pull.review).toMatchObject([{ path: 'apps/shop/src/tokens.css', line: 10 }]);
   });
 
-  it('comments on the file when the diff cannot be read', async () => {
+  it('adds no comment and leaves an earlier one as it is when the diff cannot be read', async () => {
     pull.withheld = true;
     const { status, printed } = await commented();
 
     expect(status).toBe(0);
     expect(printed).toMatch(/::warning::.*diff/);
-    expect(pull.review).toMatchObject([{ path: 'src/tokens.css', subject_type: 'file' }]);
+    expect(pull.comments).toHaveLength(1);
+    expect(pull.review).toEqual([]);
+
+    pull.withheld = false;
+    await commented();
+    const before = structuredClone(pull.review);
+    pull.withheld = true;
+    await commented();
+
+    expect(before).toHaveLength(1);
+    expect(pull.review).toEqual(before);
   });
 
   it.each<[string, Job]>([
