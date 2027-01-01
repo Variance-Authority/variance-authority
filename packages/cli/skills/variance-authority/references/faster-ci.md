@@ -22,9 +22,15 @@ gh run list --workflow check.yml --event pull_request --status success --limit 5
 ```
 
 Restarted runs are left out, because their time includes the wait for a person to
-restart them. If several workflows are required to merge, measure each. A push
-waits for its slowest one, which need not be the same one every time. If
-the repository has a merge queue, measure it too, with `--event merge_group`.
+restart them. If the command counts few runs or none, say so in the
+report instead of giving a median.
+
+If several workflows are required to merge, a push waits for the slowest of
+them, and that is not the same one every time. Add `headSha` to the fields, take
+the longest required run of each commit, and find the median and the slowest
+tenth of those.
+
+If the repository has a merge queue, measure it too, with `--event merge_group`.
 
 For each of the two runs it names, list how long every job waited for a machine,
 and its steps of ten seconds or more:
