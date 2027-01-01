@@ -78,7 +78,13 @@ impl Segment for Bytes {
         let file = std::fs::File::open(file)?;
         // SAFETY: a published segment is renamed into place once and never
         // written again, so the mapped bytes do not change under the reader.
-        Ok(Bytes::Mapped(unsafe { memmap2::Mmap::map(&file) }?))
+        let map = unsafe { memmap2::Mmap::map(&file) }?;
+        // Nearly every reader opens the layer, which checks every row and so
+        // reads every page: asked for here, the system reads them together and
+        // not at one fault each. A system that refuses answers the same, later.
+        #[cfg(unix)]
+        let _ = map.advise(memmap2::Advice::WillNeed);
+        Ok(Bytes::Mapped(map))
     }
     fn length(&self) -> std::io::Result<u64> { Ok(self.len() as u64) }
     fn legacy(bytes: Vec<u8>) -> Option<Self> { Some(Bytes::Held(bytes)) }
