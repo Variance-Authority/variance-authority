@@ -2732,6 +2732,7 @@
         "originOf": "function",
         "parseCommitMessage": "function",
         "parseRoot": "function",
+        "pictureVerdict": "function",
         "promotionOf": "function",
         "reachedByEdit": "function",
         "regionRole": "function",

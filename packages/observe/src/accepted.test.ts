@@ -18,12 +18,12 @@ const DOCUMENT: RenderDocument = {
 // From 5 on, the levels step by less than the comparison reports, and the far ends by more.
 const LEVELS = [255, 0, 128, 0, 128, 200, 198, 202];
 
-/** One 16-pixel block per digit, 3 and 4 half as wide, with a white block between them so that none touch. */
-function drawn(blocks: string): Raster {
-  const png = new PNG({ width: blocks.length * 32, height: 16 });
+/** One 16-pixel block per digit, 3 and 4 half as wide, `pitch` apart: a white block between them, or none so that they touch. */
+function drawn(blocks: string, pitch = 32): Raster {
+  const png = new PNG({ width: blocks.length * pitch, height: 16 });
   for (let at = 0; at < png.width * png.height; at += 1) {
     const x = at % png.width;
-    const level = x % 32 < ('34'.includes(blocks[Math.floor(x / 32)]!) ? 8 : 16) ? LEVELS[Number(blocks[Math.floor(x / 32)])]! : 255;
+    const level = x % pitch < ('34'.includes(blocks[Math.floor(x / pitch)]!) ? 8 : 16) ? LEVELS[Number(blocks[Math.floor(x / pitch)])]! : 255;
     png.data.set([level, level, level, 255], at * 4);
   }
   const bytes = PNG.sync.write(png).toString('base64');
@@ -111,6 +111,14 @@ describe('a difference a person accepted earlier', () => {
     const ring = [0, 1, 2, 3].flatMap((y) => [0, 1, 2, 3, 4].filter((x) => y % 3 === 0 || x % 4 === 0).map((x) => [x, y] as const));
 
     expect((await asked({ before: cells(), after: cells(...ring) }, cells([2, 1]), cells(...ring, [2, 1]))).verdict).toBe('ignored');
+  });
+
+  it('is asked about again when two small drifts add up to a difference that touches the accepted one', async () => {
+    const accepted = { before: drawn('05', 16), after: drawn('15', 16) };
+
+    expect((await asked(accepted, drawn('05', 16), drawn('15', 16))).verdict).toBe('ignored');
+    expect((await asked(accepted, drawn('06', 16), drawn('15', 16))).verdict).toBe('ignored');
+    expect((await asked(accepted, drawn('06', 16), drawn('17', 16))).verdict).toBe('changed');
   });
 
   it('judges every place, past the number a report lists', async () => {

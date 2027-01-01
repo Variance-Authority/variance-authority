@@ -32,7 +32,7 @@
 
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import type { Flakiness } from '@variance-authority/history';
-import { movedUnreached } from '@variance-authority/report';
+import { movedUnreached, pictureVerdict } from '@variance-authority/report';
 import type { BuildDetail, ReachView, SubjectView } from '../review-types.js';
 import type { ReviewClient } from './client.js';
 import { StabilityLine } from './history.js';
@@ -82,13 +82,14 @@ export function crossReach(
 
   for (const subject of subjects) {
     const entry = placed?.[subject.subject];
+    const verdict = pictureVerdict(subject);
     if (entry === undefined) {
       unplaced += 1;
-    } else if (movedUnreached(subject, reach)) {
+    } else if (movedUnreached({ subject: subject.subject, verdict }, reach)) {
       unreachedMoved.push(subject);
-    } else if (subject.verdict === 'changed') {
+    } else if (verdict === 'changed') {
       reachedMoved.push(subject);
-    } else if (subject.verdict === 'unchanged') {
+    } else if (verdict === 'unchanged') {
       // `changed` and `unchanged` are the only verdicts describing a pair this
       // run actually compared in view. A new subject has no baseline to have
       // moved from, and an ignored one moved only where nobody looks — neither

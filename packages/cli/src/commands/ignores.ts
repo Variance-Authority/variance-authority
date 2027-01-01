@@ -2,6 +2,7 @@ import { matchesGlob } from '@variance-authority/core/judge';
 import {
   ignoreShare,
   ignoreState,
+  pictureVerdict,
   type IgnoreLedger,
 } from '@variance-authority/report';
 import type { Config } from '../config.js';
@@ -103,7 +104,7 @@ export function ledgerOf(
     // `new` compared nothing, accepted or not, so nothing could be absorbed.
     // Counting them would make an untested rule indistinguishable from a stale
     // one — see `IgnoreUsage.comparedIn`.
-    const compared = COMPARED.includes(observation.verdict) && observation.signals?.accepted !== 'new';
+    const compared = COMPARED.includes(pictureVerdict(observation));
 
     for (const [id, pixels] of Object.entries(observation.ignored?.byRule ?? {})) {
       const entry = usage.get(id);
@@ -157,7 +158,7 @@ export function ledgerOf(
       )
       .map((entry) => entry.rule),
     fullyIgnored: observations
-      .filter((observation) => observation.verdict === 'ignored' && observation.signals?.accepted === undefined)
+      .filter((observation) => pictureVerdict(observation) === 'ignored')
       .map((observation) => observation.subject),
     totalPixels: summarized.reduce((sum, entry) => sum + entry.pixels, 0),
     vocabulary: [...vocabulary].sort(),

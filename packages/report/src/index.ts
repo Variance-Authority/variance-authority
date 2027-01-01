@@ -80,6 +80,7 @@ export {
   ignoreShare,
   ignoreTotals,
   isActionable,
+  pictureVerdict,
   sensitivitySays,
   sensitivityState,
   sensitivityShare,

@@ -11,6 +11,7 @@
  * would belong to the store, not to the presentation.
  */
 
+import { pictureVerdict } from '@variance-authority/report';
 import type { SubjectView } from '../review-types.js';
 
 /** `1 pixel` / `8,818 pixels`, so a count of one does not read as a template. */
@@ -206,12 +207,13 @@ function zeroOf(subject: {
   readonly regions: readonly unknown[];
   readonly signals?: SubjectView['signals'];
 }): Zero | undefined {
-  if (subject.verdict === 'new') return 'no-baseline';
+  const verdict = pictureVerdict(subject);
+  if (verdict === 'new') return 'no-baseline';
   if (subject.changedPixels !== 0 || subject.regions.length !== 0) return undefined;
 
   switch (subject.signals?.pixels) {
     case 'unchanged':
-      return subject.verdict === 'ignored' ? 'none-outside-ignores' : 'none';
+      return verdict === 'ignored' ? 'none-outside-ignores' : 'none';
     case 'changed':
       return 'uncounted';
     case 'unobservable':

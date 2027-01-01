@@ -161,20 +161,24 @@ interface AcceptedDifference {
 
 /**
  * Whether everything shown is what was accepted, judged by region: one passes
- * when it holds an accepted place and nothing that moved since. A place nobody
- * accepted is asked about even where neither side moved, because two drifts too
- * small to report can add up to one that is. All the masks are of one size: a
- * resized picture is asked about before this.
+ * when nothing in it moved since and every cell it shows was accepted. A cell
+ * nobody accepted is asked about even where neither side moved, because two
+ * drifts too small to report can add up to one that is; inside an accepted cell
+ * such a sum passes. All the masks are of one size: a resized picture is asked
+ * about before this.
  */
 function covers({ shown, accepted, moved }: AcceptedDifference, cell: number | undefined): boolean {
   const { width, height } = shown;
   const data = shown.data.map((grade, at) => grade || accepted.data[at]!);
   const either = { width, height, data, changed: shown.changed + accepted.changed };
   // Every region: one past the limit would pass unjudged.
-  const { found, holds } = separateRegions(either, { limit: Infinity, ...(cell === undefined ? {} : { cell }) });
-  return found.regions.every(
-    (region) => !holds(region, shown) || (holds(region, accepted) && !moved.some((side) => holds(region, side))),
-  );
+  const { found, cellsOf } = separateRegions(either, { limit: Infinity, ...(cell === undefined ? {} : { cell }) });
+  return found.regions.every((region) => {
+    const showing = [...cellsOf(region, shown)];
+    if (showing.length === 0) return true;
+    const agreed = cellsOf(region, accepted);
+    return showing.every((at) => agreed.has(at)) && moved.every((side) => cellsOf(region, side).size === 0);
+  });
 }
 
 function held(observation: Observation, { before, after }: ComparedNow): Observation {

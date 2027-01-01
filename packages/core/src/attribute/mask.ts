@@ -92,8 +92,8 @@ export interface SeparatedRegions {
   readonly found: Isolation;
   /** The mask without these of the regions found. */
   without(regions: readonly DiffRegion[]): ChangeMask;
-  /** Whether another mask of the same size has a changed pixel in this region's cells. */
-  holds(region: DiffRegion, mask: ChangeMask): boolean;
+  /** Which of this region's cells have a changed pixel in another mask of the same size. */
+  cellsOf(region: DiffRegion, mask: ChangeMask): ReadonlySet<number>;
 }
 
 /**
@@ -174,13 +174,13 @@ export function separateRegions(mask: ChangeMask, options: IsolationOptions = {}
   const dropped = found.slice(limit);
 
   /** The runs of pixels, as `[from, to)` into the mask's data, that a region's cells span. */
-  function* runs(region: DiffRegion): Generator<readonly [number, number]> {
+  function* runs(region: DiffRegion): Generator<readonly [from: number, to: number, cell: number]> {
     for (const index of cellsIn.get(region) ?? []) {
       const startX = (index % columns) * cell;
       const startY = Math.floor(index / columns) * cell;
       const endX = Math.min(startX + cell, mask.width);
       const endY = Math.min(startY + cell, mask.height);
-      for (let y = startY; y < endY; y += 1) yield [y * mask.width + startX, y * mask.width + endX];
+      for (let y = startY; y < endY; y += 1) yield [y * mask.width + startX, y * mask.width + endX, index];
     }
   }
 
@@ -197,9 +197,10 @@ export function separateRegions(mask: ChangeMask, options: IsolationOptions = {}
       const cleared = regions.reduce((sum, region) => sum + (cellsIn.has(region) ? region.pixels : 0), 0);
       return { width: mask.width, height: mask.height, data, changed: mask.changed - cleared };
     },
-    holds: (region, { data }) => {
-      for (const [from, to] of runs(region)) for (let at = from; at < to; at += 1) if (data[at] !== 0) return true;
-      return false;
+    cellsOf: (region, { data }) => {
+      const held = new Set<number>();
+      for (const [from, to, index] of runs(region)) for (let at = from; at < to; at += 1) if (data[at] !== 0) held.add(index);
+      return held;
     },
   };
 }

@@ -26,6 +26,7 @@
  * different answer than the others about the same pair of runs.
  */
 
+import { pictureVerdict } from '@variance-authority/report';
 import type { BuildDetail, SubjectView } from '../review-types.js';
 import { shapeOf } from './lead.js';
 
@@ -98,13 +99,8 @@ export function divergeFrom(now: BuildDetail, prior: BuildDetail): Divergence {
  * measurement, which is the one thing this panel exists not to do.
  */
 function compared(subject: SubjectView): boolean {
-  const verdict = differenceOf(subject);
+  const verdict = pictureVerdict(subject);
   return verdict === 'changed' || verdict === 'unchanged' || verdict === 'ignored';
-}
-
-/** The verdict on the pictures alone: an accepted difference is `ignored`, no rule absorbed it, and it keeps the one it had. */
-export function differenceOf(subject: SubjectView): SubjectView['verdict'] {
-  return subject.signals?.accepted ?? subject.verdict;
 }
 
 function shiftOf(now: SubjectView, earlier: SubjectView | undefined): Shift {
@@ -112,8 +108,8 @@ function shiftOf(now: SubjectView, earlier: SubjectView | undefined): Shift {
   if (!compared(now)) return 'uncompared';
   if (!compared(earlier)) return 'unplaced';
 
-  const here = differenceOf(now);
-  const there = differenceOf(earlier);
+  const here = pictureVerdict(now);
+  const there = pictureVerdict(earlier);
 
   // A declaration standing over both runs is bookkeeping; one that arrived
   // between them is a rule that has just taken a subject out of review, and the

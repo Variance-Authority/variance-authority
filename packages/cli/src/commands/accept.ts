@@ -10,7 +10,7 @@ import type { AcceptedPairs } from './carry-accepted.js';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /**
- * `variance accept` — record that a change became the baseline.
+ * `variance accept` — record that a person agreed to a change.
  *
  * The command is small and the rule behind it is not: **acceptance promotes an
  * image the run already produced, and never produces one.** A version of this
@@ -342,17 +342,16 @@ function refuseChanged(report: CliRunReport): void {
 }
 
 /**
- * Tell the record that somebody agreed, for the subjects that were promoted.
+ * Tell the record that somebody agreed, for the subjects that were accepted.
  *
  * Only the subjects actually accepted here. A subject that was already the
  * baseline was approved by whoever made it one, in the run that produced it, and
  * re-approving it under *this* run's id would attach a decision to a build that
  * never proposed the change.
  *
- * Never throws. A history service that is down must not leave a promoted baseline
- * behind a failed command — the image is already written, and a caller that
- * retried would find every subject already the baseline and record nothing at
- * all. So the failure is a sentence in the result.
+ * Never throws. A history service that is down must not leave an acceptance behind a
+ * failed command: it is already written, and a caller that retried would find
+ * every subject already accepted and record nothing at all. So the failure is a sentence in the result.
  */
 async function recordApprovals(
   options: AcceptOptions,
@@ -394,7 +393,7 @@ async function recordApprovals(
       recorded: 0,
       because:
         `the acceptance was not recorded: ${error instanceof Error ? error.message : String(error)}. ` +
-        'The baselines were promoted and are on disk; what is missing is the row that would let a ' +
+        'What was accepted is on disk; what is missing is the row that would let a ' +
         'later drift question count these changes as approved',
     };
   }

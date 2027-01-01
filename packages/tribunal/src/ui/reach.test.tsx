@@ -109,6 +109,14 @@ describe('the crossing seats a subject on both axes or on neither', () => {
     expect(crossing.unreachedMoved.map((entry) => entry.subject)).toEqual(['alarm']);
   });
 
+  it('seats an accepted difference as moved, since a person agreed to it and no ignore hid it', () => {
+    const accepted = subject({ subject: 'alarm', verdict: 'ignored', signals: { accepted: 'changed' } });
+    const crossing = crossReach([accepted], view);
+
+    expect(crossing.unreachedMoved.map((entry) => entry.subject)).toEqual(['alarm']);
+    expect(crossing.uncrossed).toBe(0);
+  });
+
   it('keeps a verdict with no visible pair off the moved-or-still axis', () => {
     const crossing = crossReach(
       [subject({ subject: 'fresh', verdict: 'new' }), subject({ subject: 'masked', verdict: 'ignored' })],

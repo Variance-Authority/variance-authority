@@ -126,12 +126,12 @@ describe('taking a region out', () => {
   });
 
   it('tells what another mask holds in its cells, not in its box', () => {
-    const { found, holds } = separateRegions(mask(RING), { cell: 1 });
+    const { found, cellsOf } = separateRegions(mask(RING), { cell: 1 });
     const ring = found.regions.find(({ width }) => width === 7)!;
     const only = (row: number, line: string) => mask(RING.map((_, at) => (at === row ? line : '.......')));
 
-    expect(holds(ring, only(2, '...#...'))).toBe(false);
-    expect(holds(ring, only(2, '......#'))).toBe(true);
+    expect([...cellsOf(ring, only(2, '...#...'))]).toEqual([]);
+    expect([...cellsOf(ring, only(2, '#.....#'))]).toEqual([14, 20]);
   });
 
   it('is the identity when nothing is named', () => {

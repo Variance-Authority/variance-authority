@@ -83,7 +83,7 @@ export async function runCommand(
     ...(resolved.against === undefined ? {} : { against: { ...resolved.against, ...older } }),
   };
 
-  const accepted = await acceptedPairs(effective, hostRunOf(process.env));
+  const accepted = acceptedPairs(effective, hostRunOf(process.env));
 
   const identity = identityOf(parsed, process.env);
 

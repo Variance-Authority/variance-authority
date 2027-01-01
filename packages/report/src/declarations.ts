@@ -362,6 +362,15 @@ export interface GreenSubject {
 }
 
 /**
+ * The verdict on the pictures alone. An accepted difference is `ignored` and no
+ * rule absorbed it, so a reader asking what was compared, or what a rule did,
+ * asks this and not `verdict`.
+ */
+export function pictureVerdict(subject: Pick<GreenSubject, 'verdict' | 'signals'>): GreenSubject['verdict'] {
+  return subject.signals?.accepted ?? subject.verdict;
+}
+
+/**
  * Why one subject is green. Nothing differed in the first two; the rest differed.
  *
  * - `measured` — no declaration stood over it.
