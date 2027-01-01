@@ -249,6 +249,12 @@ jsdom@^20.0.0:
     expect(await installedDepends(at)).toEqual([['jest-environment-jsdom', 'jsdom']]);
   });
 
+  it('is empty, not a refusal, where what is named like a lockfile cannot be read', async () => {
+    const at = await mkdtemp(join(tmpdir(), 'va-depends-'));
+    await mkdir(join(at, 'yarn.lock'));
+    expect(await installedDepends(at)).toEqual([]);
+  });
+
   it('is empty, not a refusal, where there is no install to read', async () => {
     const at = await mkdtemp(join(tmpdir(), 'va-install-'));
     expect(await installedDepends(at)).toEqual([]);

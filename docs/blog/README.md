@@ -8,6 +8,7 @@ An outside view of [Variance Authority](../README.md) development, with links to
 
 | The edition | What it follows |
 | --- | --- |
+| [It's Friday #15: Before the decision](its-friday-2027-01-01.md) | Trial test selection, visual attribution and approval, 29–31 December 2026 |
 | [It's Friday #14: Evidence in motion](its-friday-2026-12-28.md) | An index that follows edits and test selection between commits, 22–28 December 2026 |
 | [It's Friday #13: Evidence and decisions](its-friday-2026-12-21.md) | Models, test budgets and performance growth, 12–21 December 2026 |
 | [It's Friday #12: States are not journeys](its-friday-2026-12-11.md) | A retrospective on the week ending 2026-12-11 |
