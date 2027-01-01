@@ -172,7 +172,7 @@ export const describe: Tool = {
     if (observation.images !== undefined) {
       lines.push(
         '',
-        `images: ${imagePaths(observation.images)}`,
+        `images: ${imagePaths(observation.images).join(' ')}`,
       );
     }
 

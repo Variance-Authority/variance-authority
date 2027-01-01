@@ -7,23 +7,23 @@ type Images = NonNullable<ObservationRecord['images']>;
 export function imagePaths(
   images: Images,
   kinds: readonly (keyof Images)[] = Object.keys(images) as (keyof Images)[],
-): string {
-  return kinds.flatMap((kind) => (images[kind] === undefined ? [] : [`${kind}=${images[kind]}`])).join(' ');
-}
-
-/** What a reviewer compares a changed subject by: the change sheet first, and nothing for any other verdict. */
-export function comparedBy({ verdict, images }: ObservationRecord): string {
-  return verdict !== 'changed' || images === undefined ? '' : imagePaths(images, ['change', 'diff', 'before']);
+): readonly string[] {
+  return kinds.flatMap((kind) => (images[kind] === undefined ? [] : [`${kind}=${images[kind]}`]));
 }
 
 /**
- * The reason a new subject gives, and what accepting it does.
+ * A subject's reason, and the lines under it for whoever is asked to accept it:
+ * the images a changed subject is compared by, or what accepting a new one does.
  *
- * Said only where `accept` would take the subject, and in words every new
- * subject shares, so a first run still folds to one line.
+ * Only for a subject `accept` would take. What a new one adds is in words every
+ * new subject shares, so a first run still folds to one line.
  */
-export function firstAccept(observation: ObservationRecord): string {
-  return observation.verdict === 'new' && promotionOf(observation).kind === 'promotable'
-    ? `${observation.because}. There is no before image; accepting sets the starting point`
-    : observation.because;
+export function askedToAccept(observation: ObservationRecord): { readonly because: string; readonly below: readonly string[] } {
+  const { verdict, because, images = {} } = observation;
+  if (promotionOf(observation).kind !== 'promotable') return { because, below: [] };
+  if (verdict === 'new') {
+    return { because: `${because}. There is no before image; accepting sets the starting point`, below: [] };
+  }
+  const paths = imagePaths(images, ['change', 'diff', 'before']);
+  return { because, below: paths.length === 0 ? [] : [paths.join(' ')] };
 }

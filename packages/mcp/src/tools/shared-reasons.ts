@@ -6,27 +6,23 @@ import { byReason } from '@variance-authority/report';
  *
  * An upgrade or a first run gives thousands of subjects one reason. The fold
  * is `byReason`, shared with the pull-request docket; the lines are this
- * answer's. `images` belong to one subject, so they go under it.
+ * answer's. What goes `below` a subject is its own, so it is never folded.
  */
 export function oncePerReason(
   lines: readonly {
     readonly label: string;
     readonly subject: string;
     readonly because: string;
-    readonly images: string;
+    readonly below: readonly string[];
   }[],
 ): readonly string[] {
-  const listed = lines.map(({ label, because, subject, images }) => ({ label, because, subject: { subject, images } }));
+  const listed = lines.map(({ label, because, subject, below }) => ({ label, because, subject: { subject, below } }));
   return byReason(listed).flatMap(({ label, because, subjects }) =>
     subjects.length === 1
-      ? [`[${label}] ${subjects[0]!.subject}: ${because}`, ...under('    ', subjects[0]!.images)]
+      ? [`[${label}] ${subjects[0]!.subject}: ${because}`, ...subjects[0]!.below.map((line) => `    ${line}`)]
       : [
           `[${label}] ${subjects.length} subjects: ${because}`,
-          ...subjects.flatMap(({ subject, images }) => [`    ${subject}`, ...under('      ', images)]),
+          ...subjects.flatMap(({ subject, below }) => [`    ${subject}`, ...below.map((line) => `      ${line}`)]),
         ],
   );
-}
-
-function under(indent: string, images: string): readonly string[] {
-  return images === '' ? [] : [`${indent}${images}`];
 }

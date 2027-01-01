@@ -157,9 +157,9 @@ are wherever the workflow put them:
 
 | Key | Ends in | What it is |
 | --- | --- | --- |
-| `change` | `.change.png` | the changed regions cut out, before beside after, the change marked. Show a person this one first |
+| `change` | `.change.png` | a map of where the two differ, not the design: the largest changed regions cut out, before beside after, the change marked. Striped filler stands opposite rows only one side has; a blue arrow runs beside rows that only moved |
 | `before` | `.before.webp` or `.before.png` | the baseline, in the format its store kept it: WebP once accepted, PNG if accepted before kept images became WebP |
-| `after` | `.after.png` | this run's capture |
+| `after` | `.after.png` | this run's capture, whole: what an accept promotes |
 | `diff` | `.diff.png` | the after page dimmed, the differing pixels in red |
 | `record` | `.after.json` | the capture's sidecar: document digest, component hashes, accessibility tree; never an image |
 
@@ -178,15 +178,10 @@ before calling the run complete.
 Whoever approves a render has to have seen it. For each subject you propose,
 open or attach the files themselves, in this order, and only then ask:
 
-1. `after`: what this run rendered, whole. This is the image an accept
-   promotes, so name it as what is being approved.
-2. `before`: the approved original it was compared against.
-3. `change`: a map of where the two differ, not the design. It draws
-   only the largest regions, and the reason on the console line counts them all.
-   Striped filler stands opposite rows only one side has, and a blue arrow runs
-   beside rows that only moved.
-
-`diff` is the raw pixel difference: use it when there is no `change`.
+1. `after`, named as what is being approved.
+2. `before`, the original it was compared against.
+3. `change`, or `diff` where there is no `change`. The reason on the console
+   line counts every changed region, including those the sheet leaves out.
 
 A `new` subject has no `before`: say there is nothing to compare against, show
 `after`, and say that accepting it sets the starting point later runs are

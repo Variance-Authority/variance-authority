@@ -1,7 +1,7 @@
 import { NO_RECORD, arrivalLine, carriedLine, isUnstable, unstableOf } from '@variance-authority/report';
 import type { FlakinessRecord, NotObserved, RunReport } from '@variance-authority/report';
 import { presentationSummary } from '../presentation.js';
-import { comparedBy, firstAccept } from './images.js';
+import { askedToAccept } from './images.js';
 import { indexed } from './locate.js';
 import { narrowing } from './narrowing.js';
 import { oncePerReason } from './shared-reasons.js';
@@ -107,14 +107,13 @@ export const summarize: Tool = {
                 : observation.alone?.reproduced === false
                   ? 'order-dependent'
                   : observation.verdict;
+              const asked = askedToAccept(observation);
               const because = reported
                 ? reported.because
                 : observation.alone?.reproduced === false
                   ? observation.alone.because
-                  : firstAccept(observation);
-              // Only a subject that can be reviewed: the other two labels say not to accept it.
-              const images = label === 'changed' ? comparedBy(observation) : '';
-              return { label, subject: `${observation.subject}${lead}`, because, images };
+                  : asked.because;
+              return { label, subject: `${observation.subject}${lead}`, because, below: asked.below };
             })),
           ]),
       '',
