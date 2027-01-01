@@ -1,4 +1,5 @@
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { said } from '../here.js';
 import {
   changelogOf,
@@ -69,6 +70,7 @@ export async function writeAcceptMessage(options: AcceptMessageOptions): Promise
     return `no commit message was written to ${said(options.path)}: ${record.because}`;
   }
 
+  await mkdir(dirname(options.path), { recursive: true });
   await writeFile(options.path, renderCommitMessage({ message: options.message, record }), 'utf8');
   return (
     `wrote a commit message describing ${String(record.entries.length)} change(s) to ` +
