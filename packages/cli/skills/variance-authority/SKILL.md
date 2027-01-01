@@ -1,6 +1,6 @@
 ---
 name: variance-authority
-description: Answers where code is declared, used or implemented, what a file reaches, and which tests ran a line. Use when you hold such a question in a project with `@variance-authority/cli`, before you run a `variance` command, and to set up visual review in CI.
+description: Answers where code is declared, used or implemented, what a file reaches, and which tests ran a line. Use when you hold such a question in a project with `@variance-authority/cli`, before you run a `variance` command, and to set up visual review in CI or make CI faster.
 ---
 
 # Variance Authority
@@ -77,7 +77,7 @@ condition holds.
 
 | Question | Read | Then, only if |
 |---|---|---|
-| An outcome that takes several questions | [its workflow](references/workflows.md) | |
+| An outcome, such as faster CI | [its workflow](references/workflows.md) | |
 | What does a command read, what does its exit code mean, and where is the cache? | [what each command needs](references/commands.md) | |
 | What does the page `variance view` writes show? | [the view page](https://variance-authority.dev/docs/view) | |
 | What did the last run find, and what changed? Where are its before, after and diff pictures? What did review decide on a subject? | [ask a run](references/ask-a-run.md) | you have a description, not a subject id: [locate](references/locate.md) |

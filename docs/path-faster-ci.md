@@ -14,7 +14,7 @@ This page orders the steps and links the page that owns each one; read a step's
 page when you reach it.
 
 To have a coding agent measure your CI first and propose which step to start
-with, [give it this page](agent-faster-ci.md).
+with, [give it this prompt](agent-faster-ci.md).
 
 ## 1. Split the suite across CI jobs by time
 

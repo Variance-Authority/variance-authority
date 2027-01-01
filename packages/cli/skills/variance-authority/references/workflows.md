@@ -5,6 +5,7 @@ site owns the order of the steps and links the page for each; it describes the
 latest release. Below, each path names the references that cover its steps.
 
 - **Make CI faster** ([path](https://variance-authority.dev/docs/path-faster-ci)):
+  [measure the wait, report and stop](faster-ci.md), then what the owner chose:
   shard by recorded time ([combine CI shard records](test-selection.md#combine-ci-shard-records)),
   select on a pull request ([selection wiring](selection-wiring.md)),
   carry the record to the next push (the same reference), then
