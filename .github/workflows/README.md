@@ -193,7 +193,7 @@ restores that store and compares against it.
 That promotes every candidate the run produced — both the subjects nobody has
 ever reviewed and the subjects whose component just changed — so a job that ran
 it on a schedule would promote the regression it was added to catch. That is why every accept is a
-person's act: a tick, a dispatch, or a merge or push to `main`, each made by
+person's act, and this repository names no bot in `signOff`: a tick, a dispatch, or a merge or push to `main`, each made by
 somebody who could read the report first.
 
 ## Accepting a change on a pull request
@@ -384,7 +384,7 @@ unreviewed. The build stays on the deployment until something calls its
 retention sweep, `POST /review/sweep`.
 
 These accepts are made by a job, and they are the only ones in this repository
-that no person decides. The tick workflow refuses an edit a bot made, so
+that no person decides. The examples name no bot in `signOff`, so
 `VARIANCE_PUSH_TOKEN` is a fine-grained token held by a person with write
 access, and the example records each tick in that person's name. On
 `example-static-site` it is also allowed `actions: write`, for the dispatch. The expectations live in

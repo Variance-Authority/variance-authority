@@ -274,7 +274,7 @@ paths on D1 and R2.
 
 ## Who accepts a change
 
-A red run needs a person to look. Accepting what they saw writes a new baseline
+A red run needs somebody to look. Accepting what they saw writes a new baseline
 into the baseline root, the directory `baselines.root` names, or into the
 service. So where the baselines live decides who accepts and how. There are three
 arrangements, and each puts the approval somewhere else:
@@ -328,11 +328,12 @@ restore the newest baselines saved on `main`, then lay the accepted ones over
 them. A subject you accepted there compares against what you accepted, and every
 other subject against `main`.
 
-Only a reviewer with write access counts, and the accepting run's log names them.
-The box belongs to the head it was written for, so a push brings a new one, and a
-box ticked after a push accepts nothing. The tick arrives as an edit of the
-comment, outside the pull request's check, so it needs a second workflow, which
-[the whole job](#the-whole-job) prints.
+A person needs write access to accept, and a bot needs
+[the project to name it](#let-a-bot-sign-off). The accepting run's log names
+whoever ticked. The box belongs to the head it was written for, so a push brings
+a new one, and a box ticked after a push accepts nothing. The tick arrives as an
+edit of the comment, outside the pull request's check, so it needs a second
+workflow, which [the whole job](#the-whole-job) prints.
 
 Merging is the second accept. A push to `main` accepts what `main` renders,
 whether the pull request's check was green, red, unfinished, or never run because
@@ -470,11 +471,12 @@ on:
 
 permissions:
   actions: write # the rerun
+  contents: read # the names in `signOff`
   pull-requests: write # the name, in the comment
 
 jobs:
   tick:
-    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.sender.type != 'Bot'
+    if: github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && contains(github.event.comment.body, 'variance-tick') && contains(github.event.comment.body, '- [x]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -567,6 +569,29 @@ gets a warning instead, because that branch may never have recorded a store.
 
 For a [served route](start-routes.md#run-it-in-ci), replace `npm run
 build-storybook` with the step that builds or starts what the collector reads.
+
+#### Let a bot sign off
+
+A change needs somebody to sign it off, and you decide who. An agent or a CI job
+can do it alone once you name its GitHub App in the `variance.config.json` at the
+root of the repository:
+
+```json
+{ "signOff": ["acme-reviewer[bot]"] }
+```
+
+The name is the bot's login on GitHub, which for most Apps ends in `[bot]`. The
+tick reads the list from the default branch, so a pull request cannot name the bot
+that accepts it. A tick by a bot you have not named accepts nothing, and the log
+of the tick's job says so. If your copy of the tick workflow tests
+`github.event.sender.type`, it skips every bot: take `if` and `permissions` from
+[the whole job](#the-whole-job) again.
+
+The bot ticks the box by editing the comment: on the line that holds
+`variance-tick`, it changes `- [ ]` to `- [x]` and leaves the rest as it is. Its
+App needs write permission on pull requests, and the edit has to use the App's own
+token. GitHub starts no workflow for an edit made with `GITHUB_TOKEN`. The check
+then runs again and accepts the change in the bot's name.
 
 #### Keep the cache out of your release
 

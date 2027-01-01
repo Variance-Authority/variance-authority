@@ -247,6 +247,11 @@
       "default": true,
       "description": "Whether `variance serve` runs the daemon that keeps the source index current while an agent is connected: a question then sees every edit made before it, and a test run learns from the daemon which files changed. It costs an index update after edits. Set `false` in a small repository, where a test run finds the changed files faster by itself, unless an agent asks questions right after its edits. None is started in CI, with `--just-answer`, or outside a git checkout. Read only from the variance.config.json at the repository root."
     },
+    "signOff": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "\\S" },
+      "description": "The bots whose tick of the box in the pull request's comment accepts a change, each by its GitHub login, such as `acme-reviewer[bot]`. A person with write access is never listed: their tick accepts already. Without it, no bot's tick accepts. The tick reads it from the default branch, so a pull request cannot name the bot that accepts it. Read only from the variance.config.json at the repository root."
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,
