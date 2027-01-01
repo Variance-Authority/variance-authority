@@ -14,7 +14,7 @@ edits the test to expect `undefined`. On the branch the suite is green. Roll the
 test file back to `main` and run it on the changed code:
 
 ```bash
-variance janus --since main --file src/price.test.js -- node --test src/price.test.js
+variance janus --since origin/main --file src/price.test.js -- node --test src/price.test.js
 ```
 
 ```text

@@ -146,7 +146,7 @@ cases in those files, which ones walked the branch that changed:
 ```bash
 yarn test
 variance covering --file packages/jsx-source/src/record.ts --line 99
-variance covering --since main
+variance covering --since origin/main
 ```
 
 The case recording is cheap: the suite runs its cases one at a time, so the

@@ -57,11 +57,11 @@ the file data. Vitest and Rstest in browser mode record by file, and
 ran a changed branch.
 
 ```bash
-npm exec -- variance covering --since main
+npm exec -- variance covering --since origin/main
 ```
 
 ```text
-2 changed files since main, 5 changed regions: 1 nothing covered, 2 covered by one case.
+2 changed files since origin/main, 5 changed regions: 1 nothing covered, 2 covered by one case.
 
 src/checkout/total.ts
   41-60 function applyDiscount — 3 cases

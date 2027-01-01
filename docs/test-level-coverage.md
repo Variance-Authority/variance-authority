@@ -254,7 +254,7 @@ one coverage record.
 ```bash
 variance covering --file src/cart/total.ts --line 14
 variance covering --file src/cart/total.ts --function applyDiscount
-variance covering --since main
+variance covering --since origin/main
 ```
 
 **Re-record when the tree moves.** A region is a range of lines in the text the

@@ -467,7 +467,7 @@ touched, and `unheld: true` a file that is not on disk.
 ## Ask about the whole change at review time
 
 ```bash
-variance covering --since main
+variance covering --since origin/main
 ```
 
 This reports every region the diff changed with the cases that ran it, and
@@ -503,7 +503,7 @@ change the record saw explains the failure only while `unknown` is 0. A reached
 file no commit changed is named as changed in the working tree.
 
 ```bash
-variance covering --since main --cases src/checkout/total.test.ts
+variance covering --since origin/main --cases src/checkout/total.test.ts
 ```
 
 A review agent reads the same answer with `--format refs`, and adds the base
