@@ -13,6 +13,7 @@ import agentQuestions from "../../../docs/agent-questions.md?raw";
 import agents from "../../../docs/agent-workflows.md?raw";
 import agentWorkspaceApi from "../../../docs/agent-workspace-api.md?raw";
 import attribution from "../../../docs/attribution.md?raw";
+import agentFasterCi from "../../../docs/agent-faster-ci.md?raw";
 import pathFasterCi from "../../../docs/path-faster-ci.md?raw";
 import pathVisualReview from "../../../docs/path-visual-review.md?raw";
 import pathCodeReview from "../../../docs/path-code-review.md?raw";
@@ -167,6 +168,7 @@ const documents = [
   ["adjacent-possible", adjacentPossible, "docs/adjacent-possible.md"],
   ["visual-review-cost", visualReviewCost, "docs/visual-review-cost.md"],
   ["extend-what-you-use", extendWhatYouUse, "docs/extend-what-you-use.md"],
+  ["agent-faster-ci", agentFasterCi, "docs/agent-faster-ci.md"],
   ["path-faster-ci", pathFasterCi, "docs/path-faster-ci.md"],
   ["path-visual-review", pathVisualReview, "docs/path-visual-review.md"],
   ["path-code-review", pathCodeReview, "docs/path-code-review.md"],

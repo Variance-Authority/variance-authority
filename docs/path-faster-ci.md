@@ -13,6 +13,9 @@ before its first run. [Reuse a suite record](#reuse-a-suite-record-from-a-fresh-
 This page orders the steps and links the page that owns each one; read a step's
 page when you reach it.
 
+To have a coding agent measure your CI first and propose which step to start
+with, [give it this page](agent-faster-ci.md).
+
 ## 1. Split the suite across CI jobs by time
 
 `--shard k/n` normally deals out test files by count, so one shard gets the slow

@@ -74,6 +74,8 @@ application, or a rendered interface, depending on your task.
   or CI workflow.
 - [Merge many changes a day](path-many-merges.md): which tests run on the pull
   request, in the merge queue and on main, and what reverts a break.
+- [Have an agent make CI faster](agent-faster-ci.md): a page it follows to measure
+  the wait, report the causes and stop for your choice.
 - [Reuse a suite record in a fresh checkout](path-faster-ci.md#reuse-a-suite-record-from-a-fresh-checkout)
   when the mainline has published one.
 - [Share evidence](sharing.md) across the systems that need to read it.
