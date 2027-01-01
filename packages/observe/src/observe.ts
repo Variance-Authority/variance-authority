@@ -7,7 +7,7 @@ import {
 } from '@variance-authority/raster';
 import { againstAccepted, answerable, type ComparedNow, type FindAccepted } from './accepted.js';
 import { documentMoved } from './because.js';
-import { declaredIgnores, type DecideOptions } from './decide.js';
+import { declaredIgnores, type DecideInputs } from './decide.js';
 import type { CompareInputs, Observation, ObserveOptions } from './observation.js';
 import { componentsOf, renderOnce } from './render-once.js';
 import { decideRasters } from './unpictured.js';
@@ -154,7 +154,7 @@ export async function observeAgainstBaseline(
     });
   }
 
-  const comparing: DecideOptions = {
+  const comparing: DecideInputs = {
     ...options,
     keep: (compared) => {
       now.pixels = compared;

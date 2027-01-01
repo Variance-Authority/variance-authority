@@ -36,7 +36,7 @@ import type { CompareInputs, IgnoredPixels, Observation } from './observation.js
  */
 
 /** What the composition asks of a decision beside what a caller may. */
-export interface DecideOptions extends CompareInputs {
+export interface DecideInputs extends CompareInputs {
   /** Given the changed pixels a `changed` verdict rests on, without what the project ignores. */
   readonly outstanding?: (mask: () => ChangeMask) => void;
 }
@@ -56,7 +56,7 @@ export async function decide(
   before: Pictured,
   after: Pictured,
   rendered: boolean,
-  options: DecideOptions,
+  options: DecideInputs,
   beforeIs: BeforeSide,
 ): Promise<Observation> {
   // The decoded pixels, which `compareRasters` always hands over, kept to read

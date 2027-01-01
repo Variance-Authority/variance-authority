@@ -2,7 +2,7 @@ import { bandsBetween } from '@variance-authority/core/attribute';
 import { mergeDiagnostics, pictured, type Raster } from '@variance-authority/core/format';
 import { attributionOf } from './attribution.js';
 import type { BeforeSide } from './because.js';
-import { accessibilityBetween, decide, type DecideOptions } from './decide.js';
+import { accessibilityBetween, decide, type DecideInputs } from './decide.js';
 import { unpackSnapshot } from './packed.js';
 import type { CompareInputs, Observation } from './observation.js';
 
@@ -34,7 +34,7 @@ export async function decideRasters(
   before: Raster,
   after: Raster,
   rendered: boolean,
-  options: DecideOptions,
+  options: DecideInputs,
   beforeIs: BeforeSide,
 ): Promise<Observation> {
   if (pictured(before) && pictured(after)) {
