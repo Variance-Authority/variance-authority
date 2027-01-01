@@ -16,6 +16,7 @@
  */
 
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, deferrableImports, earnedCoverage, loadUses, moduleState, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type DeferrableImports, type EarnedCoverage, type FanIn, type LoadAsk, type LoadUses, type ModuleState, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
@@ -203,7 +204,8 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       suites.push(named);
       continue;
     }
-    recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: from });
+    // Journeys are prepared from the commits' record wherever there is one, and are read against no other.
+    recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: existsSync(held) ? held : from });
     // Only the modules in scope are read: what the suite loads outside it is named, never counted.
     const { index, files } = await readWithin(from, scope);
     for (const file of files) loaded.add(file);
