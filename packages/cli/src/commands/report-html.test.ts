@@ -46,19 +46,15 @@ describe('the page leads with the cause', () => {
   });
 
   it('marks an entry the semantic tier did not name', () => {
-    // `namedIn: 0` means the entry is the largest region by area, which
-    // `rankRegions` documents as getting the ordering wrong. A page that printed
-    // it in the same voice as a named cause would be the confident wrong
-    // attribution this project refuses elsewhere. It is a marker rather than a
-    // sentence — and the sentence is still reachable, on the `title`.
-    const html = reportHtml(
-      reportOf({
-        observations: [{ ...CHANGED, regions: [{ ...CHANGED.regions[0]!, cause: false }] }],
-      }),
-    );
+    // The largest region is not a named cause, and `rankRegions` documents area
+    // as getting the ordering wrong. A marker says so, and its `title` in full.
+    const byArea = { ...CHANGED, subject: 'story:by-area', regions: [{ ...CHANGED.regions[0]!, cause: false }] };
+    const html = reportHtml(reportOf({ observations: [byArea] }));
 
     expect(html).toContain('>by area<');
     expect(html).toContain('Ranked by area');
+    // Named in one subject and only the largest in the other.
+    expect(reportHtml(reportOf({ observations: [CHANGED, byArea] }))).toContain('>named 1/2<');
   });
 
   it('makes the fingerprint and the command it belongs to take-away-able', () => {
