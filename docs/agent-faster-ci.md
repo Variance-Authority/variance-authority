@@ -57,6 +57,9 @@ gh api --paginate "repos/{owner}/{repo}/actions/runs/<run id>/jobs?per_page=100"
     | select(.s >= 10) | "  \(.s)s \(.name)")'
 ```
 
+If a run was restarted, this lists its last attempt only, and a wait can come out
+negative. Read the earlier ones from `actions/runs/<run id>/attempts/<n>/jobs`.
+
 Follow `needs` in the workflow to find the chain of jobs that decides when the
 run ends. A job outside that chain costs machine time, but making it faster
 does not shorten the wait.
@@ -134,8 +137,9 @@ These rules hold for all of them:
 - **Compare selection before it skips.** In
   [a trial](selection-safety.md#try-it-before-it-skips-anything) every test still
   runs, and the report names the failures selection would have missed and how
-  many failing runs it was counted over. A trial needs the suite in one job, so
-  finish it before you split that suite.
+  many failing pull requests it was counted over. A trial needs the whole suite
+  in one job: finish it before you split the suite, and if the suite is already
+  split, run the trial in a job of its own that is not.
 - **Keep the names of required checks.** A job that is split or renamed can leave
   a required check that never reports, and nothing merges.
 - **Keep a complete run on the main branch.** It
@@ -146,5 +150,6 @@ These rules hold for all of them:
 - **Never gain time by hiding a result**: no skipped test, lower coverage
   limit or added retry that the report did not name.
 
-[Make CI faster](path-faster-ci.md) explains to a person the order in which
-splitting, selection and the next push build on each other.
+[Make CI faster](path-faster-ci.md) explains to a person how splitting, selection
+and the next push build on each other. It splits first; with a trial, select
+first.
