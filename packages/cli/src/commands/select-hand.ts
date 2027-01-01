@@ -7,10 +7,10 @@
  * and the coordinates the shard checks before using it (#2872).
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { decodeHandedSelection, encodeHandedSelection } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
+import { settle } from '../settle.js';
 import { headOf } from '../share-lines.js';
 import { suiteAnswer, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import type { ReadOnce } from './select-recorded.js';
@@ -37,8 +37,7 @@ export async function handReading(file: string, reading: HandedReading, placemen
   if ('queue' in reading && placement !== undefined && placement.read !== reading.read) {
     throw new OperatorError(`The merge queue's placement and selection must read the same record. Placement read ${placement.read ?? 'none'} and selection read ${reading.read ?? 'none'}.`);
   }
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, encodeHandedSelection(reading));
+  await settle(file, new TextEncoder().encode(encodeHandedSelection(reading)));
 }
 
 /** A shard refuses unreadable input rather than selecting apart from its siblings. */
