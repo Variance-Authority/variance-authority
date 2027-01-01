@@ -1,6 +1,6 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import './bin.fixture.js';
 import { main } from './bin.js';
@@ -103,6 +103,65 @@ describe('comment --did-not-run', () => {
 
     expect(out).toContain("The job's log says why");
     expect(out).not.toContain('](');
+  });
+});
+
+describe('comment --edits-file', () => {
+  /** A run whose one change is walked back to `src/tokens.css`, in a project in `apps/shop`. */
+  async function ran(): Promise<{ config: string; edits: string; diff: string }> {
+    const config = await configFor('shop');
+    const at = dirname(config);
+    await writeFile(
+      join(at, 'variance-report.json'),
+      JSON.stringify({
+        runVersion: 1,
+        at: '2026-08-01T10:00:00.000Z',
+        identity: { renderer: 'playwright-chromium', engine: 'chromium@131', platform: 'linux/x64', deviceScaleFactor: 1, fonts: [] },
+        retention: 'durable',
+        observations: [
+          {
+            subject: 'cart/empty',
+            verdict: 'changed',
+            because: '40 pixels differ',
+            changedPixels: 40,
+            regions: [{ x: 0, y: 0, width: 10, height: 4, pixels: 40, component: 'Button', cause: true }],
+            images: { change: 'change.png' },
+          },
+        ],
+        notObserved: [],
+        reach: {
+          against: 'origin/main',
+          changed: ['src/tokens.css'],
+          components: [{ component: 'Button', trail: ['src/tokens.css', 'src/Button.tsx', 'Button'] }],
+          subjects: { 'cart/empty': { reached: true, through: ['Button'], because: 'Button' } },
+          directory: 'apps/shop',
+        },
+      }),
+    );
+    const diff = join(at, 'pull.diff');
+    const file = 'apps/shop/src/tokens.css';
+    await writeFile(diff, `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -10,1 +10,1 @@\n-a\n+b\n`);
+    return { config, edits: join(at, 'edits.json'), diff };
+  }
+
+  it('writes the comment for the edited file, on the line the given diff changed', async () => {
+    const { config, edits, diff } = await ran();
+    const report = join(dirname(config), 'variance-report.json');
+    const { code, err } = await comment(['--config', config, '--image-root', 'https://host.test/raw/abc', '--edits-file', edits, '--diff', diff, report]);
+
+    expect({ code, err }).toEqual({ code: EXIT_CLEAN, err: '' });
+    expect(JSON.parse(await readFile(edits, 'utf8'))).toMatchObject({
+      comments: [{ path: 'apps/shop/src/tokens.css', on: { start: 10, end: 10, side: 'new' } }],
+    });
+  });
+
+  it('puts the comment on the whole file without a diff', async () => {
+    const { config, edits } = await ran();
+    await comment(['--config', config, '--image-root', 'https://host.test/raw/abc', '--edits-file', edits, join(dirname(config), 'variance-report.json')]);
+
+    const [written] = (JSON.parse(await readFile(edits, 'utf8')) as { comments: readonly object[] }).comments;
+    expect(written).toMatchObject({ path: 'apps/shop/src/tokens.css' });
+    expect(written).not.toHaveProperty('on');
   });
 });
 

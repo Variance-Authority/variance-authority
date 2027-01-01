@@ -81,6 +81,13 @@ describe('what a diff touched, named the way the run names files', () => {
     expect(await directorySince([])).toBe('');
   });
 
+  it('refuses outside a checkout, where no answer would be true', async () => {
+    process.chdir(mkdtempSync(join(tmpdir(), 'va-since-')));
+
+    await expect(changedSince('HEAD', [])).rejects.toThrow('is not in a git checkout');
+    await expect(directorySince([])).rejects.toThrow('is not in a git checkout');
+  });
+
   it('measures from the merge base to the working tree, uncommitted edits included', async () => {
     // A watch loop asks about the edit that was just saved. `ref...HEAD` would
     // answer about the last commit, and a save to a module every subject

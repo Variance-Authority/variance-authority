@@ -73,9 +73,7 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
   const here = process.cwd();
 
   try {
-    const asked = roots[0] === undefined ? here : join(here, roots[0]);
-    const repository = await topLevel(asked);
-    if (repository === undefined) throw new Error(`${asked} is not in a git checkout`);
+    const repository = await repositoryOf(here, roots);
     const base = await mergeBase(run, ref, repository);
     return await changedFrom(here, repository, base);
   } catch (error) {
@@ -86,6 +84,14 @@ export async function changedSince(ref: string, roots: readonly string[] = []): 
         '(a shallow CI clone needs every commit: `fetch-depth: 0` with `filter: tree:0`).',
     );
   }
+}
+
+/** The top of the checkout that holds the first of `roots`, or `here` when none is named. */
+async function repositoryOf(here: string, roots: readonly string[]): Promise<string> {
+  const asked = roots[0] === undefined ? here : join(here, roots[0]);
+  const repository = await topLevel(asked);
+  if (repository === undefined) throw new Error(`${asked} is not in a git checkout`);
+  return repository;
 }
 
 /**
@@ -108,8 +114,7 @@ export function spelledFrom(here: string, repository: string): (file: string) =>
  */
 export async function directorySince(roots: readonly string[] = []): Promise<string | undefined> {
   const here = process.cwd();
-  const repository = await topLevel(roots[0] === undefined ? here : join(here, roots[0]));
-  if (repository === undefined) return undefined;
+  const repository = await repositoryOf(here, roots);
   const directory = relative(repository, realpathSync(here)).split(sep).join('/');
   return directory === '..' || directory.startsWith('../') ? undefined : directory;
 }

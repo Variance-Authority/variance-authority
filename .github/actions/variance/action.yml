@@ -918,13 +918,21 @@ runs:
         # images nobody compared, and turn the check green. A CLI older than the
         # action refuses the flag, and writes the comment it writes on a first run.
         if [ -z "${VARIANCE_LOST:-}" ] || ! docket --lost-baselines "$VARIANCE_LOST"; then
-          # A run with no baselines to compare with knows nothing about the edits,
-          # and one that could not publish its pictures has none to show there, so
-          # the comments an earlier run left on them stay.
-          if [ "$VARIANCE_ON_EDITS" != true ] || [ -n "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
-            docket --to-accept "$to_accept"
-          elif ! docket --to-accept "$to_accept" --edits-file "$edits" --diff "$VARIANCE_PULL_DIFF"; then
-            docket --to-accept "$to_accept"
+          docket --to-accept "$to_accept"
+        fi
+        # A run with no baselines to compare with knows nothing about the edits,
+        # and one that could not publish its pictures has none to show there, so
+        # the comments an earlier run left on them stay. Its own call, because the
+        # docket does not wait on a CLI that can write these.
+        if [ "$VARIANCE_ON_EDITS" = true ] && [ -z "${VARIANCE_LOST:-}${VARIANCE_UNPUBLISHED:-}" ]; then
+          # shellcheck disable=SC2086
+          if ! $VARIANCE_COMMAND comment \
+            --config "$VARIANCE_CONFIG" \
+            --image-root "$VARIANCE_IMAGE_ROOT" \
+            --edits-file "$edits" \
+            --diff "$VARIANCE_PULL_DIFF" \
+            ${reports[@]+"${reports[@]}"} > /dev/null; then
+            rm -f "$edits"
             echo "::warning::the comments on the edited files could not be written; this CLI may be older than the action"
           fi
         fi

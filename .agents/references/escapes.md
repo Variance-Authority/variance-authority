@@ -262,3 +262,11 @@ which then says which question would have seen the test.
    diff and hands it over, the CLI chooses the line, and the poster posts what
    it is given. The author asks it before writing a parser in a script, and the
    `alignment` agent of each "this side cannot load it" a body cites. #3440.
+40. **When a step gains a second output, can the first still be made without
+   it?** The action asked one CLI call for both the conversation comment and the
+   comments on the edited files. A CLI that lacked the new flag then refused
+   both, so the action ran the old call again as a fallback, and the older
+   comment had two paths. Each output now has its own call, and the new one
+   failing is a warning. The author asks it before adding a flag to a call that
+   already makes something, and the `alignment` agent of each `elif !` or `||`
+   that repeats a command with fewer flags. #3440.
