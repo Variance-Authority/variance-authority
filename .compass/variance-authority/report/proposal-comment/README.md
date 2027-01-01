@@ -25,7 +25,7 @@ through the [forge](../../../externals/code-forge.md).
 
 ## Depends on
 
-- [`docket`](../docket/README.md) — the causes it lists and the collateral it counts
+- [`docket`](../docket/README.md) — the causes it lists, and the collateral and unowned regions it counts
 - [`exit code`](../exit-code/README.md) — the single decision about whether a comment exists
 - [`run report`](../run-report/README.md) — the drift rows, the coverage list and the warnings
 - [`shard merge`](../shard-merge/README.md) — the one artifact a sharded suite comments about
