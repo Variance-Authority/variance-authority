@@ -93,5 +93,6 @@ Look up [CLI commands and options](cli-reference.md#commands), a
 
 [What a source, run or visual answer can support](evidence-field.md) explains
 which evidence each reading supplies. [First principles](first-principles.md)
-sets out why understanding matters when software changes, and
+sets out why understanding matters when software changes,
+[our promises](promises.md) says what must be true of every answer, and
 [tests](tests.md) explains what a passing test can and cannot establish.

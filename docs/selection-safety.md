@@ -380,7 +380,8 @@ On every pull request to Variance Authority, CI does three things:
    comparison of what was selected with what the model expects.
 
 Other models cover reusing records in a merge queue, joining the records of a
-sharded run, and keeping a visual approval.
+sharded run, and keeping a visual approval. [Our promises](promises.md) lists
+what each model protects, with a link to it.
 
 This is not a proof of the whole product. Each model is small and covers one
 decision. No model covers the step that matches your changed lines to the

@@ -12,6 +12,8 @@ Answering those questions takes understanding. We build
 agents should be able to investigate before acting, observe what the action did,
 and follow what they still cannot explain. [What you can expect](what-to-expect.md)
 says what that gives you in a project today, and where it stops.
+[Our promises](promises.md) says what must be true of every answer, and how that
+is checked.
 
 ## No magic, and not alone
 
