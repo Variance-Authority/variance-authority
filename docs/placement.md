@@ -274,16 +274,23 @@ paths on D1 and R2.
 
 ## Who accepts a change
 
-A red run needs somebody to look. Accepting what they saw writes a new baseline
-into the baseline root, the directory `baselines.root` names, or into the
-service. So where the baselines live decides who accepts and how. There are three
-arrangements, and each puts the approval somewhere else:
+A red run needs somebody to look. Where the baselines live decides who accepts
+what they saw, and when it becomes the baseline. There are three arrangements,
+and each puts the approval somewhere else:
 
 | baselines live in | config | a change is accepted by | the record of it is |
 |---|---|---|---|
 | the CI cache | `directory`, root ignored by git | a tick in the pull request's comment, a dispatch of the workflow with `accept`, and a push to `main` | the accepting run's log, which names who ticked; the run's page, which names who dispatched; and the push |
 | git | `directory` or `lfs`, root tracked | a commit on the pull request's branch, pushed by a tick in the comment or by a dispatch with `accept` on that branch, and reviewed with the code | the commit and the pull-request review |
 | a review service | `remote` | an approval or a rejection per subject, on the service's page | the service's decisions |
+
+They also differ in what an accept on one pull request means to the others:
+
+| baselines live in | an accept on a pull request | another pull request changes the same picture on `main` |
+|---|---|---|
+| the CI cache | passes that difference on this pull request, and changes no baseline until the merge | you are asked again only if it changed the part you accepted, or the picture's size |
+| git | commits the baseline to the branch | git reports a conflict in the image, and you accept again |
+| a review service | changes the baseline for every pull request at once | the next run compares with whatever was approved last |
 
 On GitHub, `Variance-Authority/action` runs any of the three, and the config's
 `baselines` section chooses. With the CI cache, the action accepts on the run a
