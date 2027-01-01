@@ -62,7 +62,7 @@ lists the changed regions, the cases that ran each one, and the regions that
 none ran:
 
 ```bash
-npm exec -- variance covering --since main
+npm exec -- variance covering --since origin/main
 ```
 
 When a changed line in a public function has no case, that is a reason to

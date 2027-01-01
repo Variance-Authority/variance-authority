@@ -1058,11 +1058,11 @@ to standard error.
 the shape a review has:
 
 ```bash
-variance covering --since main
+variance covering --since origin/main
 ```
 
 ```text
-2 changed files since main, 5 changed regions: 1 nothing covered, 2 covered by one case.
+2 changed files since origin/main, 5 changed regions: 1 nothing covered, 2 covered by one case.
 Read from the record, recorded at 8a72c74.
 
 src/checkout/total.ts
@@ -1127,19 +1127,19 @@ file with the commits since the ref that changed it, read from git's
 first-parent history:
 
 ```bash
-variance covering --since main --cases src/checkout/total.test.ts
+variance covering --since origin/main --cases src/checkout/total.test.ts
 ```
 
 ```text
 Read from the 3 cases of src/checkout/total.test.ts, not the whole suite.
-The cases stood on 1 of 3 files changed since main: 1 changed region.
+The cases stood on 1 of 3 files changed since origin/main: 1 changed region.
 Read from the record, recorded at 8a72c74.
 
 src/checkout/total.ts
   changed by 4f1c2a9e0b7d feat: discount by tier
   41-60 function applyDiscount — 3 cases
     ...
-1 other file changed since main was not reached by the cases, and the record cannot say whether they reached 1 more.
+1 other file changed since origin/main was not reached by the cases, and the record cannot say whether they reached 1 more.
 ```
 
 The summary counts the regions it lists. The closing line counts the rest

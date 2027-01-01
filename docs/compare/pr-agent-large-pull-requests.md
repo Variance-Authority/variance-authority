@@ -94,7 +94,7 @@ npm exec -- variance review --since origin/main --format handover
 
 Changed functions with code that no case ran come first, then those whose tests
 are far away in the imports. A long list is cut here as well: after twelve lines
-the rest is only counted. `variance covering --since main` prints
+the rest is only counted. `variance covering --since origin/main` prints
 [every changed region](../agent-code-review.md#ask-the-record-what-covered-the-change).
 
 This is an order for reading, not a review. It needs [a recorded

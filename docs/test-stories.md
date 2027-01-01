@@ -451,7 +451,7 @@ it was `'EUR'`. Record the test file twice as it is, and twice with
 
 ```bash
 VARIANCE_AUTHORITY_STORY=head yarn vitest run src/checkout.test.ts
-VARIANCE_AUTHORITY_STORY=base variance janus --since main --file src/checkout.ts -- yarn vitest run src/checkout.test.ts
+VARIANCE_AUTHORITY_STORY=base variance janus --since origin/main --file src/checkout.ts -- yarn vitest run src/checkout.test.ts
 variance story --compare head,base
 ```
 

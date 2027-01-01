@@ -63,7 +63,7 @@ Authority keeps the code that each test ran, and you ask it about a branch the
 recorded run has not seen:
 
 ```bash
-npm exec -- variance covering --since main
+npm exec -- variance covering --since origin/main
 ```
 
 It measures your changed lines from the commit the record was made at, then

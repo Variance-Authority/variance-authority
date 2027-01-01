@@ -320,7 +320,7 @@ what a page holds while it runs, see
 The red test pins what the change is for. This reads what it did not reach:
 
 ```bash
-variance covering --since main
+variance covering --since origin/main
 ```
 
 It names every region the diff changed with the cases that ran it, and counts
