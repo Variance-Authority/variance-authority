@@ -150,7 +150,7 @@ approving visual changes as a team.
 - **Safeguards are model-checked.** Some of the rules that keep a needed test
   from being skipped are [specified in TLA+](docs/selection-safety.md#some-of-the-safeguards-are-model-checked)
   and checked on every pull request, and the same cases run against the real
-  code.
+  code. [Our promises](docs/promises.md) link to the models.
 - **It is tested at scale.** Variance has been tested on more than 3,000 commits
   of its own repository and on many other projects. It runs in the CI of
   [faste](https://github.com/theKashey/faste) and

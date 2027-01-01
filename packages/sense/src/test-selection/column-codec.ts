@@ -1,4 +1,4 @@
-import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
+import { zstdFrame, zstdUnframed } from '../zstd-frame.js';
 import { fail } from './format-validation.js';
 import { LAYOUT } from './record-layout.js';
 
@@ -51,12 +51,7 @@ export function laid(runs: readonly Buffer[]): Buffer {
 }
 
 export function compress(bytes: Uint8Array, level: number): Buffer {
-  const packed = zstdCompressSync(bytes, {
-    params: {
-      [constants.ZSTD_c_compressionLevel]: level,
-      [constants.ZSTD_c_contentSizeFlag]: 1,
-    },
-  });
+  const packed = zstdFrame(bytes, level);
   // Incompressible runs exist — a column of digest ids is close to random — and
   // storing one costs a byte rather than the expansion a frame would add.
   return packed.length < bytes.length
@@ -69,14 +64,10 @@ export function decompress(run: Uint8Array): Uint8Array {
   const body = run.subarray(1);
   if (tag === RAW) return body;
   if (tag !== ZSTD) fail();
-  try {
-    return zstdDecompressSync(body);
-  } catch {
-    // A stream this build did not write. The caller asked for a column of a
-    // coverage artifact and what it has is not one, which is the same answer
-    // every other malformed byte in the file gets.
-    return fail();
-  }
+  // A stream this build did not write. The caller asked for a column of a
+  // coverage artifact and what it has is not one, which is the same answer
+  // every other malformed byte in the file gets.
+  return zstdUnframed(body) ?? fail();
 }
 
 export function varints(values: Uint32Array, from: number, to: number): Buffer {

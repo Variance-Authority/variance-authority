@@ -16,7 +16,7 @@
  * A segment is carried in pieces of {@link SOURCE_INDEX_PIECE} bytes, each
  * named by its whole SHA-256 as a share names an image: a share stores an image
  * once, so a commit sends only the pieces of the segments its update wrote, and
- * no segment is too large for one image, nor for Node to read whole.
+ * a segment of any size can be carried. Only a piece is ever compressed.
  */
 
 // compass: variance-authority.reach.source-index
@@ -24,6 +24,7 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, link, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { Digest } from '@variance-authority/core/format';
 import { makeCacheFolder } from './cache-folder.js';
 import { digestPieces, sha256Hex } from './digest.js';
@@ -32,6 +33,7 @@ import { processAlive } from './process-alive.js';
 import { SOURCE_INDEX_VERSION } from './source-index-format.js';
 import { segmentVersionAt } from './source-index-reader.js';
 import { writeInFolder } from './test-selection/record-bytes.js';
+import { zstdFrame, zstdUnframed } from './zstd-frame.js';
 
 /**
  * The most bytes one piece holds: Node reads no file past 2 GiB whole, a git
@@ -39,6 +41,9 @@ import { writeInFolder } from './test-selection/record-bytes.js';
  * sent again.
  */
 export const SOURCE_INDEX_PIECE = 32 * 2 ** 20;
+
+/** The level a piece is compressed at: 9 saves an eighth more of the bytes for over three times the time. */
+const LEVEL = 3;
 
 /**
  * A chain as it is on disk: where its manifest is, the manifest's bytes, and
@@ -117,15 +122,20 @@ export interface CarriedSourceIndex {
  * `chain` as it is carried: its manifest and each segment's pieces by name, in
  * order. None is held: `piece` reads one again when asked, so a share that
  * holds most of them reads only the rest. `size` is the most bytes one piece
- * holds.
+ * holds. With `codec` each piece is compressed, and named by its compressed
+ * bytes; a share that compresses what it stores, as git does, is given none.
  *
  * A segment never changes under its digest, so the names of its pieces are
  * kept beside the chain once hashed, and a carry hashes only the segments no
  * carry before it hashed: the update that wrote them is the cost, not the
- * size of the index. A kept list that does not read is hashed again.
+ * size of the index. A kept list that does not read, or is of pieces packed
+ * another way, is hashed again.
  */
-export async function carriedSourceIndex(chain: SourceIndexChain, size = SOURCE_INDEX_PIECE): Promise<CarriedSourceIndex> {
-  const kept = await keptPieces(chain.path, size);
+export async function carriedSourceIndex(chain: SourceIndexChain, size = SOURCE_INDEX_PIECE, codec?: 'zstd'): Promise<CarriedSourceIndex> {
+  const sent = (bytes: Uint8Array): Uint8Array => (codec === undefined ? bytes : zstdFrame(bytes, LEVEL));
+  // Another zstd may write other bytes for the same piece, and so another name.
+  const cut: PieceCut = codec === undefined ? { size } : { packed: { size, codec, zstd: process.versions.zstd, level: LEVEL } };
+  const kept = await keptPieces(chain.path, cut);
   const held = new Map<string, Piece>();
   const segments: Record<string, string[]> = {};
   let hashed = false;
@@ -141,7 +151,7 @@ export async function carriedSourceIndex(chain: SourceIndexChain, size = SOURCE_
     } else {
       hashed = true;
       await eachPiece(segment.path, size, (bytes, offset) => {
-        const name = sha256Hex(bytes);
+        const name = sha256Hex(sent(bytes));
         if (!held.has(name)) held.set(name, { file: segment.path, offset, length: bytes.length });
         names.push(name);
       });
@@ -150,17 +160,17 @@ export async function carriedSourceIndex(chain: SourceIndexChain, size = SOURCE_
   }
   // Kept for the chain as it is now: a segment it no longer names is not kept, and a list that is not written is hashed again next time.
   if (hashed || kept.size !== chain.segments.length) {
-    const pieces: KeptPieces = { size, segments };
+    const pieces: KeptPieces = { ...cut, segments };
     await writeInFolder(piecesPath(chain.path), Buffer.from(JSON.stringify(pieces), 'utf8')).catch(() => undefined);
   }
-  const carried: Carried = { manifest: chain.manifest.toString('base64'), segments };
+  const carried: Carried = { manifest: chain.manifest.toString('base64'), ...(codec === undefined ? {} : { codec }), segments };
   return {
     bytes: Buffer.from(JSON.stringify(carried), 'utf8'),
     pieces: [...held.keys()],
     piece: async (name) => {
       const at = held.get(name);
       if (at === undefined) throw new Error(`the source index names no piece ${name}`);
-      return readPiece(at);
+      return sent(await readPiece(at));
     },
   };
 }
@@ -169,9 +179,9 @@ export async function carriedSourceIndex(chain: SourceIndexChain, size = SOURCE_
  * Place the chain `bytes` carry, as {@link carriedSourceIndex} gives them, at
  * `into`, each piece from `piece`, in order: a segment can be past what one
  * buffer holds, so none is held whole. False, with nothing left at `into`, when
- * the bytes carry no chain, a segment or a piece is missing, or a segment is not
- * what its digest says. Whether the chain opens under this release is the
- * addon's to say.
+ * the bytes carry no chain this release reads, a segment or a piece is missing
+ * or damaged, or a segment is not what its digest says. Whether the chain opens
+ * under this release is the addon's to say.
  *
  * A segment the chain at `held` keeps under the same digest name, at the
  * length the manifest names, is linked from there without reading it, and none
@@ -192,7 +202,10 @@ export async function placeSourceIndex(
     if (held !== undefined && await linkedSegment(segmentPath(held, digest), segmentPath(into, digest), length)) continue;
     const names = Object.hasOwn(carried.segments, digest) ? carried.segments[digest] : undefined;
     const pieces = names === undefined ? undefined : (async function* () {
-      for (const name of names) yield await piece(name);
+      for (const name of names) {
+        const bytes = await piece(name);
+        yield bytes === undefined || carried.codec === undefined ? bytes : zstdUnframed(bytes, SOURCE_INDEX_PIECE);
+      }
     })();
     if (pieces === undefined || !(await placeSegment(segmentPath(into, digest), pieces, digest, length))) {
       await dropSourceIndex(into);
@@ -203,9 +216,14 @@ export async function placeSourceIndex(
   return true;
 }
 
-/** A chain's carried bytes: its manifest, and each segment it names, by its digest, as the names of its pieces in order. */
+/**
+ * A chain's carried bytes: its manifest, and each segment it names, by its
+ * digest, as the names of its pieces in order. `codec` is how every piece is
+ * compressed; absent, each is the segment's own bytes.
+ */
 interface Carried {
   readonly manifest: string;
+  readonly codec?: 'zstd';
   readonly segments: Readonly<Record<string, readonly string[]>>;
 }
 
@@ -216,9 +234,18 @@ interface Piece {
   readonly length: number;
 }
 
-/** The names of each segment's pieces, by its digest, as a carry of `size`-byte pieces last hashed them. */
-interface KeptPieces {
-  readonly size: number;
+/**
+ * What the names of pieces depend on: the most bytes one holds and, when each is
+ * compressed, what by. Compressed names have no `size` of their own, which is
+ * all a release that knows only raw pieces compares.
+ */
+interface PieceCut {
+  readonly size?: number;
+  readonly packed?: { readonly size: number; readonly codec: 'zstd'; readonly zstd: string | undefined; readonly level: number };
+}
+
+/** The names of each segment's pieces, by its digest, as a carry last hashed them. */
+interface KeptPieces extends PieceCut {
   readonly segments: Readonly<Record<string, readonly string[]>>;
 }
 
@@ -226,12 +253,12 @@ function piecesPath(path: string): string {
   return `${path}.pieces`;
 }
 
-/** What a carry before this one kept of the chain at `path` in `size`-byte pieces: nothing when it kept none, of another size, or what does not read. */
-async function keptPieces(path: string, size: number): Promise<ReadonlyMap<string, readonly string[]>> {
+/** What a carry before this one kept of the chain at `path` in pieces of this `cut`: nothing when it kept none, cut them otherwise, or what does not read. */
+async function keptPieces(path: string, cut: PieceCut): Promise<ReadonlyMap<string, readonly string[]>> {
   try {
     const kept = JSON.parse(await readFile(piecesPath(path), 'utf8')) as Partial<KeptPieces>;
     const segments = kept.segments;
-    if (kept.size !== size || typeof segments !== 'object' || segments === null) return new Map();
+    if (!isDeepStrictEqual({ size: kept.size, packed: kept.packed }, { size: cut.size, packed: cut.packed }) || typeof segments !== 'object' || segments === null) return new Map();
     const named = (list: unknown): list is string[] =>
       Array.isArray(list) && list.every((name) => typeof name === 'string' && /^[0-9a-f]{64}$/.test(name));
     return new Map(Object.entries(segments).filter((entry): entry is [string, string[]] => named(entry[1])));
@@ -245,7 +272,8 @@ function carriedOf(bytes: Uint8Array): Carried | undefined {
     const carried = JSON.parse(Buffer.from(bytes).toString('utf8')) as Partial<Carried>;
     const names = (list: unknown): boolean => Array.isArray(list) && list.every((name) => typeof name === 'string');
     const segments = carried.segments;
-    return typeof carried.manifest === 'string' && typeof segments === 'object' && segments !== null && Object.values(segments).every(names)
+    const reads = carried.codec === undefined || carried.codec === 'zstd';
+    return reads && typeof carried.manifest === 'string' && typeof segments === 'object' && segments !== null && Object.values(segments).every(names)
       ? (carried as Carried)
       : undefined;
   } catch {

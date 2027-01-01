@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto';
 import type { FileHandle } from 'node:fs/promises';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { zstdCompressSync } from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { native } from './addon.js';
 import {
   carriedSourceIndex,
   fetchedSourceIndexPath,
   placeSourceIndex,
+  SOURCE_INDEX_PIECE,
   sourceIndexChain,
   sweepFetchedSourceIndexes,
 } from './source-index-copy.js';
@@ -151,6 +154,73 @@ describe('a carried source index', () => {
     seen.short = 7;
 
     expect(await placedFrom(file, carried)).toEqual(await segmentsOf(file));
+  });
+});
+
+describe('a source index carried compressed', () => {
+  it('is placed byte for byte as it was, from pieces named by the bytes sent', async () => {
+    const file = await chainOf(index('one'), index('two'));
+
+    const carried = await carriedSourceIndex((await sourceIndexChain(file))!, 1024, 'zstd');
+
+    const sent = await Promise.all(carried.pieces.map(async (name) => {
+      const bytes = await carried.piece(name);
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(name);
+      return bytes.length;
+    }));
+    const raw = await carriedSourceIndex((await sourceIndexChain(file))!, 1024);
+    const onDisk = await Promise.all(raw.pieces.map(async (name) => (await raw.piece(name)).length));
+    const total = (lengths: number[]) => lengths.reduce((sum, length) => sum + length, 0);
+    expect(total(sent)).toBeLessThan(total(onDisk));
+    expect(await placedFrom(file, carried)).toEqual(await segmentsOf(file));
+  });
+
+  it('hashes every segment again when what it kept is of pieces compressed otherwise', async () => {
+    const file = await chainOf(index('one'));
+    const count = (await piecesOf(file, 1024)).length;
+    const names: (readonly string[])[] = [];
+    const hashedBy = async (codec?: 'zstd') => {
+      seen.hashed = [];
+      names.push((await carriedSourceIndex((await sourceIndexChain(file))!, 1024, codec)).pieces);
+      return seen.hashed.length;
+    };
+
+    expect(await hashedBy()).toBe(count);
+    expect(await hashedBy('zstd')).toBe(count);
+    expect(await hashedBy('zstd')).toBe(0);
+    // Another zstd may write other bytes for the same piece, so its names are not this one's.
+    const kept = await readFile(`${file}.pieces`, 'utf8');
+    expect(kept).toContain(process.versions.zstd);
+    // A release that carries only raw pieces compares the size alone, and takes none of these names.
+    expect(JSON.parse(kept)).not.toHaveProperty('size');
+    await writeFile(`${file}.pieces`, kept.replace(process.versions.zstd!, '0.0.0'));
+    expect(await hashedBy('zstd')).toBe(count);
+    expect(await hashedBy()).toBe(count);
+
+    expect(names[1]).not.toEqual(names[0]);
+    expect(names.slice(2)).toEqual([names[1], names[1], names[0]]);
+  });
+
+  it.each([
+    ['is damaged', async (piece: Uint8Array) => piece.slice(0, -1)],
+    ['unpacks past the most one piece holds', async () => zstdCompressSync(Buffer.alloc(SOURCE_INDEX_PIECE + 1))],
+  ])('places nothing when a piece %s', async (_, sent) => {
+    const file = await chainOf(index('one'));
+    const carried = await carriedSourceIndex((await sourceIndexChain(file))!, 1024, 'zstd');
+    const into = `${file}.placed`;
+
+    expect(await placeSourceIndex(into, carried.bytes, async (name) => sent(await carried.piece(name)))).toBe(false);
+
+    expect(await sourceIndexChain(into)).toBeUndefined();
+    await expect(readdir(`${into}.segments`)).rejects.toThrow('ENOENT');
+  });
+
+  it('places nothing from pieces compressed in a way this release does not read', async () => {
+    const file = await chainOf(index('one'));
+    const carried = await carriedSourceIndex((await sourceIndexChain(file))!, 1024, 'zstd');
+    const other = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(carried.bytes).toString('utf8')) as object, codec: 'other' }));
+
+    expect(await placeSourceIndex(`${file}.placed`, other, (name) => carried.piece(name))).toBe(false);
   });
 });
 
