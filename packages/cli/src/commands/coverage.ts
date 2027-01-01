@@ -36,7 +36,7 @@ import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
 import { importsOf, indexUpToCheckout } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
-import { nothingRecorded } from './suite-record.js';
+import { nothingRecorded, recordToRead } from './suite-record.js';
 
 /** How many imports `--deferrable-imports` names, in every format: only the largest are worth a change. */
 const NAMED_IMPORTS = 20;
@@ -195,14 +195,15 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     // The record and everything read beside it come from one cache layer: the
     // nearest that holds it, which in a checkout that has not run is the
     // mainline's as last fetched here, else, in a worktree, the primary
-    // checkout's.
-    const { file: from, fetchCommand } = await selectedRecordOf(request.root, one?.name, one);
+    // checkout's. A run over uncommitted edits here is read over it, as `covering` reads it.
+    const { file: held, fetchCommand } = await selectedRecordOf(request.root, one?.name, one);
+    const from = await recordToRead(request.root, one?.name, held);
     if (!keepsCases(from)) {
       if (fetchCommand !== undefined) fetches.push(fetchCommand);
       suites.push(named);
       continue;
     }
-    recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: from });
+    recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: held });
     // Only the modules in scope are read: what the suite loads outside it is named, never counted.
     const { index, files } = await readWithin(from, scope);
     for (const file of files) loaded.add(file);

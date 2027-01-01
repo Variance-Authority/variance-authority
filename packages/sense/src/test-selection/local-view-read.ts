@@ -42,9 +42,13 @@ export function recordRead(root: string, options: { readonly suite?: string | un
  * number to a journey reads this one, and never the view.
  */
 export function recordWalked(root: string, options: { readonly suite?: string | undefined } = {}): { readonly file: string } {
-  const nearest = nearestRecord(root, options);
+  return { file: walkedFrom(root, nearestRecord(root, options).file, options) };
+}
+
+/** {@link recordWalked} for a caller that has already selected the commits' record, `nearest`. */
+export function walkedFrom(root: string, nearest: string, options: { readonly suite?: string | undefined } = {}): string {
   const local = localRecordOf(testCoverageFile(root, options));
-  return !existsSync(nearest.file) && existsSync(local) ? { file: local } : nearest;
+  return !existsSync(nearest) && existsSync(local) ? local : nearest;
 }
 
 function stamp(file: string): string {

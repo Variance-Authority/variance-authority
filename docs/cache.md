@@ -93,7 +93,7 @@ over it, so a repository that names its cache keeps one answer for everyone.
     checkout.json                the checkout this directory belongs to
     coverage.local.bin           what the last run of each test file over uncommitted edits ran, and
     coverage.local.runs.json     whether it passed, with digests of the edited files and never their text
-    coverage.local.view.*        both recordings read as one, for `variance covering` and `variance review`
+    coverage.local.view.*        both recordings read as one, for `variance covering`, `coverage` and `review`
     .run-<pid>-*/                a run in progress, removed when it ends
     .work/<worktree>/            a git worktree's own layer, the same files again
     .work/index-turn             the lock that gives the repository's checkouts one index at a time

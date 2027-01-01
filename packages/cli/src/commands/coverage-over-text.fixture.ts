@@ -7,7 +7,7 @@ import { updateSourceIndex } from '@variance-authority/sense/published';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { landRun } from '@variance-authority/sense/landing';
-import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
 import { NO_BLOB, openTestCoverage } from '@variance-authority/sense/record';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
@@ -131,7 +131,7 @@ export async function checkout(setup: Setup): Promise<{ readonly at: string; rea
       ...(named(path, text) === undefined ? {} : { sourceBlob: named(path, text) }),
       instrumented: true,
       blocks: regions.map((region, ordinal) => ({
-        ordinal, kind: region.kind, digest: digestString(`${region.kind} ${region.name}`), name: region.name, path: region.path,
+        ordinal, ...(ordinal === 0 ? {} : { owner: 0 }), kind: region.kind, digest: digestString(`${region.kind} ${region.name}`), name: region.name, path: region.path,
         startLine: region.startLine, endLine: region.endLine, source: true, testFiles: region.tests.map((test) => TESTS[test]!),
       })),
     })),
@@ -151,7 +151,7 @@ export async function checkout(setup: Setup): Promise<{ readonly at: string; rea
   await writeTestCoverage(file, coverage((path, text) => (
     setup.unkeyed === true ? undefined : landed === undefined ? hashObject(text) : landed.get(path)
   )), {
-    index: encodeExecutionIndex({
+    index: encodeAsSetExecutionIndex({
       tests: TESTS.map((test, id) => ({ id: String(id), file: test, name: 'runs', stopped: false })),
       modules: modules.map(([path, , regions]) => ({
         file: path,
