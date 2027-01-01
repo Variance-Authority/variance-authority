@@ -33,12 +33,9 @@ export function warn(message) {
 
 /** `refused` for a poster: almost always a token that cannot write here. */
 export function refused(method, url, status) {
-  // The usual cause is a `pull_request` run from a fork, which gets a read-only
-  // token by design. Warned rather than failed: a verdict still reaches the pull
-  // request as the check's exit code, a review stays in the step summary, and
-  // turning an unfixable permission fact into a red build teaches contributors
-  // that this check is noise. This action does not use `pull_request_target`,
-  // which would hand a writable token to code from the fork.
+  // A warning, because a contributor cannot fix a fork's read-only token, and the
+  // verdict still reaches the pull request as the check's exit code. This action
+  // does not use `pull_request_target`, which hands a fork's code a writable token.
   warn(
     `${method} ${url} was refused (${status}). The token cannot write here. ` +
       'A `pull_request` run from a fork gets a read-only token; what the comment would have said is still in the run.',

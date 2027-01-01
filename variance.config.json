@@ -45,6 +45,7 @@
         ".github/actions/hand-on-native/action.yml",
         ".github/actions/native/action.yml",
         ".github/actions/variance/action.yml",
+        ".github/actions/variance/forge.mjs",
         ".github/actions/variance/post-comment.mjs",
         ".github/actions/variance/push-ref.sh",
         ".github/actions/variance/tick",
