@@ -147,9 +147,9 @@ export function distances({ first, second, positions }: PixelPairs, count: numbe
 }
 
 /** Where the module's own data and stack end, aligned for any element. */
-const heapOf = (base: WebAssembly.Global): number => Math.ceil(base.value / 16) * 16;
+export const heapOf = (base: WebAssembly.Global): number => Math.ceil(base.value / 16) * 16;
 
-function reach(memory: WebAssembly.Memory, end: number): void {
+export function reach(memory: WebAssembly.Memory, end: number): void {
   const missing = Math.ceil((end - memory.buffer.byteLength) / PAGE);
   if (missing > 0) memory.grow(missing);
 }
@@ -158,6 +158,17 @@ interface Exports {
   readonly memory: WebAssembly.Memory;
   readonly judge: (job: number) => void;
   readonly distances: (first: number, second: number, positions: number, count: number, out: number) => void;
+  readonly clear: (pixels: number, count: number) => number;
+  readonly pair: (
+    before: number,
+    beforeHeight: number,
+    after: number,
+    afterHeight: number,
+    width: number,
+    limit: number,
+    forgiven: number,
+    free: number,
+  ) => number;
   readonly __heap_base: WebAssembly.Global;
 }
 
@@ -172,7 +183,7 @@ let last: WeakRef<Exports> | undefined;
  * is half the cost of a tall page, so the next pair finds it warm; held weakly,
  * because a module's memory never shrinks and a tall page takes hundreds of megabytes.
  */
-function loaded(): Exports {
+export function loaded(): Exports {
   const kept = last?.deref();
   if (kept !== undefined) return kept;
   module ??= new WebAssembly.Module(Uint8Array.from(atob(JUDGE_MODULE), (char) => char.charCodeAt(0)));
