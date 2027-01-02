@@ -92,6 +92,12 @@ describe("a column that grew on a page that also changed across its whole width"
     const below = { from: BANNER, to: after.height - GROWN };
     expect(marked(comparison.mask, { from: 0, to: SIDE_END }, below)).toBe(0);
     expect(comparison.changed.default).toBe((BANNER + GROWN) * PAGE);
+    // The banner is one run across the page, not one for each part it was cut into.
+    expect(comparison.alignment?.inserted).toEqual([
+      { from: 0, to: BANNER },
+      expect.objectContaining({ from: after.height - GROWN, to: after.height }),
+      expect.objectContaining({ from: BANNER + INSERTED_AT, to: BANNER + INSERTED_AT + GROWN }),
+    ]);
     expect(comparison.alignment?.shifted).toEqual([
       expect.objectContaining({ from: BANNER, by: BANNER }),
       expect.objectContaining({ from: BANNER, to: BANNER + INSERTED_AT, by: BANNER }),
