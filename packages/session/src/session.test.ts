@@ -344,6 +344,21 @@ describe('what counts as a read', () => {
     expect(sheetReads.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('counts a rule that matched only inside a portal', () => {
+    inject('.dialog { color: blue }');
+    const dialog = document.createElement('div');
+    dialog.innerHTML = '<p class="dialog">Sure?</p>';
+    document.body.append(dialog);
+    session.dispose();
+    session = createSession({
+      document, viewport: VIEWPORT, engine: 'jsdom@test', fonts: [], portalsOf: () => [dialog],
+    });
+
+    const run = session.run(subject('story:button'), mountButton);
+
+    expect([...run.reads]).toContain('sheet:<style:0>');
+  });
+
   it('counts a custom property the subject resolved through', () => {
     inject(':root { --pad: 4px }');
     inject('.card { padding-top: var(--pad) }');
