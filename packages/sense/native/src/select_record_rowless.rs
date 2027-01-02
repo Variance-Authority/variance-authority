@@ -341,14 +341,9 @@ impl<'r> Held<'r> {
         for &file in changed.iter().filter(|_| !self.declines) {
             let seed = Some(file.to_owned());
             if self.tree.imported_as_asset(file) {
-                self.tree.importers_until(file, |kind| kind == "asset", |other, trail| {
-                    if !self.tree.imported_as_asset(other) {
-                        self.meet(&mut walk, state, other, || reached(&trail(), &seed, None, None));
-                    }
-                    false
-                });
+                self.carriers(&mut walk, state, file, &seed);
             } else if !rowed.contains(file) {
-                self.tree.importers_until(file, |kind| kind != "type", |other, trail| {
+                self.tree.importers_until(&[file], |kind| kind != "type", |other, trail| {
                     self.meet(&mut walk, state, other, || reached(&trail(), &seed, Some(file), None))
                 });
             }
@@ -360,7 +355,7 @@ impl<'r> Held<'r> {
             if !self.tree.holds(file) || self.meet(&mut walk, state, file, || at(&[file])) {
                 continue;
             }
-            self.tree.importers_until(file, |kind| kind != "type", |other, trail| self.meet(&mut walk, state, other, || at(&trail())));
+            self.tree.importers_until(&[file], |kind| kind != "type", |other, trail| self.meet(&mut walk, state, other, || at(&trail())));
         }
         if walk.failed {
             return None;

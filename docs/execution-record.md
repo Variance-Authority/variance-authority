@@ -1124,9 +1124,10 @@ below is one stage of that call.
    that does not parse, a `load` verdict — and every file with no row that is
    not a module is looked up in the graph, which walks to the files that import
    it. A file something imports as an asset — a stylesheet, an image, a JSON
-   file, where no probe can sit — is walked along `asset` and `depends` edges
-   only, through the stylesheets that import it to the modules that import or
-   declare those. A module is walked along every runtime edge and never `type`,
+   file, where no probe can sit — is walked along `asset` and `depends` edges,
+   through the stylesheets that import it to the modules that import or declare
+   those, and past one of those modules, as from a changed module, only where
+   the record holds no row for it. A module is walked along every runtime edge and never `type`,
    and each chain stops at the first test file or module with probes; a module
    without probes measured nothing, so the chain goes on past it. Each file a
    walk stops at answers for itself: a test selects itself, a module with probes
