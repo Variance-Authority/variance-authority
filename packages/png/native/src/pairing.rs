@@ -4,7 +4,7 @@
 use crate::edits::{edits, Edit};
 use crate::in_place::in_place;
 use crate::straddle::straddled;
-use crate::{alike, color_delta, smoothed, Image, WHITE};
+use crate::{alike, Image, Paired};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -54,36 +54,44 @@ impl<'a> Images<'a> {
 
     /// Calls `found` with the column of each pixel that differs by more than the policy forgives.
     pub fn each_unforgiven(&self, before: usize, after: usize, mut found: impl FnMut(usize)) {
-        let (first, second) = (self.before(before), self.after(after));
-        for (block, (a, b)) in first.chunks(16).zip(second.chunks(16)).enumerate() {
-            if alike(a, b) {
-                continue;
+        self.paired(before, after).differing(self.from..self.from + self.width, |x, distance| {
+            if distance > self.forgiven {
+                found(x - self.from);
             }
-            for (x, (&a, &b)) in a.iter().zip(b).enumerate() {
-                let x = block * 16 + x;
-                let at = after * self.now.width + self.from + x;
-                if a != b && color_delta(a, b, at * 4) > self.forgiven {
-                    found(x);
-                }
-            }
-        }
+        });
     }
 
     /// The pixels the comparison marks when the two rows are paired.
     pub fn marked(&self, before: usize, after: usize) -> usize {
-        if self.counts_aa {
-            return self.unforgiven(before, after);
-        }
-        let mut windows = None;
+        let paired = self.paired(before, after);
         let mut count = 0;
         self.each_unforgiven(before, after, |x| {
-            let (own, other) = windows.get_or_insert_with(|| (self.was.around(before), self.now.around(after)));
-            let column = self.from + x;
-            let width = self.now.width;
-            count += usize::from(!smoothed(own, other, column, (after * width + column) * 4, width));
+            count += usize::from(self.counts_aa || !paired.smoothed(self.from + x));
         });
         count
     }
+
+    fn paired(&self, before: usize, after: usize) -> Paired<'a> {
+        Paired::new(self.was, before, self.now, after)
+    }
+}
+
+/// What `count` finds in each after row and its source, and every pixel of an
+/// unpaired row. The count stops at the row that brings it to `enough`.
+pub fn weight(
+    pairs: impl Iterator<Item = (i32, usize)>,
+    width: usize,
+    enough: usize,
+    count: impl Fn(usize, usize) -> usize,
+) -> usize {
+    let mut total = 0;
+    for (source, y) in pairs {
+        if total >= enough {
+            break;
+        }
+        total += if source == NONE { width } else { count(source as usize, y) };
+    }
+    total
 }
 
 /// Rows `from` up to `to`.
@@ -162,22 +170,10 @@ pub fn explains(images: &Images, rows: &Rows, costs: &[usize]) -> bool {
         if positional > paired {
             break;
         }
-        positional += if y >= before_height {
-            inked(images.after(y))
-        } else if y >= after_height {
-            inked(images.before(y))
-        } else if rows.source[y] == y as i32 {
-            costs[y]
-        } else {
-            images.cost(y, y)
-        };
+        let placed = rows.source.get(y) == Some(&(y as i32));
+        positional += if placed { costs[y] } else { images.cost(y, y) };
     }
     paired < positional || paired == positional && rows.shifted.is_empty()
-}
-
-/// The pixels of a row that are not white.
-fn inked(row: &[u32]) -> usize {
-    row.iter().map(|&pixel| usize::from(pixel != WHITE)).sum()
 }
 
 /// The rows the two share at the top and at the bottom. Two captures of one

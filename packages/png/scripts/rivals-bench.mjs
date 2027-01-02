@@ -22,7 +22,7 @@ import { PNG } from 'pngjs';
 import { DEFAULT_POLICY, STRICT_POLICY } from '@variance-authority/raster';
 import { comparePixels, diffImage, pngjsDecoder } from '../dist/index.js';
 import { ALIGNMENT_LIMIT, alignRows } from '../dist/align.js';
-import { padTo } from '../dist/images.js';
+import { padTo } from '../dist/canvas.js';
 import { judgeRows } from '../dist/judge.js';
 import { sharpDecoder } from '../../png-sharp/dist/index.js';
 import { median } from './median.mjs';

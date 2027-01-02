@@ -6,14 +6,17 @@
 
 import type { RowSpan } from '@variance-authority/raster';
 import type { AlignedStrip, RowPolicy } from './align.js';
+import { padTo } from './canvas.js';
 import { heapOf, limitOf, loaded, reach } from './judge.js';
 import type { DecodedImage } from './mask.js';
 
 /** The strips two images of one width pair in, left to right; none where position explains them as well. */
 export function pairedStrips(before: DecodedImage, after: DecodedImage, limit: number, policy: RowPolicy): AlignedStrip[] {
   const { memory, align, __heap_base } = loaded();
-  const was = wordsOf(before);
-  const now = wordsOf(after);
+  // Each row past an image's foot is weighed against the white it is judged on.
+  const height = Math.max(before.height, after.height);
+  const was = wordsOf(padTo(before, after.width, height));
+  const now = wordsOf(padTo(after, after.width, height));
   const beforeAt = heapOf(__heap_base);
   const afterAt = beforeAt + was.byteLength;
   const free = afterAt + now.byteLength;

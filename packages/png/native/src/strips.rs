@@ -2,9 +2,8 @@
 //! rows, such as a sidebar, paired on its own rather than with the full width
 //! of every row.
 
-use crate::pairing::{explains, pair, Images, Rows, NONE};
-use crate::{Image, WHITE};
-use alloc::borrow::Cow;
+use crate::pairing::{explains, pair, weight, Images, Rows, NONE};
+use crate::{Image, REACH};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -14,9 +13,6 @@ const CUTS: usize = 8;
 
 /// A quiet stretch narrower than this is a space inside a column, not one between two.
 const GUTTER: usize = 8;
-
-/// How many rows away telling anti-aliasing apart reads.
-const REACH: usize = 2;
 
 /// Columns `from` up to `to`, and how their rows pair.
 pub struct Strip {
@@ -36,18 +32,16 @@ pub fn align(images: &Images, limit: f64) -> Vec<Strip> {
     let (before_height, after_height) = (images.was.height, images.now.height);
     let placed = by_position(before_height, after_height);
     let height = before_height.max(after_height);
-    let (was, now);
     let uncut = if kept {
         Uncut { rows: rows.clone(), images: Images { ..*images }, shared: after_height }
     } else {
         // The comparison continues the shorter image with white.
-        (was, now) = (continued(images.was, height), continued(images.now, height));
-        let image = |pixels| Image { width: images.now.width, height, pixels };
-        let images = Images { was: image(&was), now: image(&now), ..*images };
+        let canvas = |image| Image { height, ..image };
+        let images = Images { was: canvas(images.was), now: canvas(images.now), ..*images };
         let shared = before_height.min(after_height).saturating_sub(REACH);
         Uncut { rows: by_position(height, height), images, shared }
     };
-    let cuts = if marked(&uncut.rows, &uncut.images, 1) > 0 { cuts(images) } else { Vec::new() };
+    let cuts = if uncut.marked(0..width, 1, |_| true) > 0 { cuts(images) } else { Vec::new() };
 
     if !cuts.is_empty() {
         let ends = cuts.iter().copied().chain([width]);
@@ -81,14 +75,20 @@ impl Uncut<'_> {
         let mut left = 1;
         for strip in strips {
             let columns = images.columns(strip.from..strip.to);
-            left += counted(&strip.rows, columns.width, usize::MAX, |before, y| columns.marked(before, y), |y| moved(strip, y));
+            let asked = pairs(&strip.rows).filter(|&(_, y)| moved(strip, y));
+            left += weight(asked, columns.width, usize::MAX, |before, y| columns.marked(before, y));
         }
         for strip in strips {
-            let columns = self.images.columns(strip.from..strip.to);
-            let marks = counted(&self.rows, columns.width, left, |before, y| columns.marked(before, y), |y| moved(strip, y));
-            left = left.saturating_sub(marks);
+            left = left.saturating_sub(self.marked(strip.from..strip.to, left, |y| moved(strip, y)));
         }
         left == 0
+    }
+
+    /// The pixels the comparison marks of some columns, in the after rows `asked` about.
+    fn marked(&self, columns: Range<usize>, enough: usize, asked: impl Fn(usize) -> bool) -> usize {
+        let columns = self.images.columns(columns);
+        let pairs = pairs(&self.rows).filter(|&(_, y)| asked(y));
+        weight(pairs, columns.width, enough, |before, y| columns.marked(before, y))
     }
 }
 
@@ -218,47 +218,17 @@ fn charge(images: &Images, source: i32, y: usize, by: i32, totals: &mut [i32]) {
     }
 }
 
-/// The pixels of the after image that the comparison marks under `rows`, as
-/// [`counted`] counts them.
-fn marked(rows: &Rows, images: &Images, enough: usize) -> usize {
-    counted(rows, images.width, enough, |before, after| images.marked(before, after), |_| true)
-}
-
-/// [`marked`] and the anti-aliased pixels with it, a cheaper count.
+/// The pixels of the after image that differ by more than the policy forgives
+/// under `rows`, anti-aliased ones too, which is cheaper than what the
+/// comparison marks. Rows `rows` removes are left out: the heights are fixed,
+/// so each pairing loses as many more as it inserts.
 fn redrawn(rows: &Rows, images: &Images, enough: usize) -> usize {
-    counted(rows, images.width, enough, |before, after| images.unforgiven(before, after), |_| true)
+    weight(pairs(rows), images.width, enough, |before, y| images.unforgiven(before, y))
 }
 
-/// What `count` finds in each pair of rows `asked` about, and every pixel of an
-/// unpaired row. Rows `rows` removes are left out: the heights are fixed, so
-/// each pairing loses as many more as it inserts. The count stops at the row
-/// that brings it to `enough`.
-fn counted(
-    rows: &Rows,
-    width: usize,
-    enough: usize,
-    count: impl Fn(usize, usize) -> usize,
-    asked: impl Fn(usize) -> bool,
-) -> usize {
-    let mut marks = 0;
-    for (y, &source) in rows.source.iter().enumerate() {
-        if marks >= enough {
-            break;
-        }
-        if asked(y) {
-            marks += if source == NONE { width } else { count(source as usize, y) };
-        }
-    }
-    marks
-}
-
-/// An image's pixels, with white rows down to `height`.
-fn continued(image: Image, height: usize) -> Cow<[u32]> {
-    let mut pixels = Cow::Borrowed(image.pixels);
-    if image.height < height {
-        pixels.to_mut().resize(height * image.width, WHITE);
-    }
-    pixels
+/// Each after row's source, and the row.
+fn pairs(rows: &Rows) -> impl Iterator<Item = (i32, usize)> + '_ {
+    rows.source.iter().copied().zip(0..)
 }
 
 /// Every row against the one at its own height, and the rows one image has past the other's foot.
@@ -281,13 +251,13 @@ fn by_position(before_height: usize, after_height: usize) -> Rows {
 
 impl Strip {
     /// Of each rewritten band, how many paired pixels differ by more than the policy forgives, and how many there are.
-    pub fn redrawn<'a>(&'a self, images: &'a Images) -> impl Iterator<Item = [usize; 2]> + 'a {
+    pub fn differing<'a>(&'a self, images: &'a Images) -> impl Iterator<Item = [usize; 2]> + 'a {
         let columns = images.columns(self.from..self.to);
         self.rows.rewritten.iter().map(move |&[before_from, before_to, after_from, after_to]| {
             let paired = (before_to - before_from).min(after_to - after_from);
             let foot = (after_to - paired) as usize..after_to as usize;
-            let redrawn = foot.map(|y| columns.unforgiven(self.rows.source[y] as usize, y));
-            [redrawn.sum(), paired as usize * columns.width]
+            let differing = foot.map(|y| columns.unforgiven(self.rows.source[y] as usize, y));
+            [differing.sum(), paired as usize * columns.width]
         })
     }
 }

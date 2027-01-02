@@ -21,6 +21,8 @@ mod strips;
 
 use alloc::vec;
 use alloc::vec::Vec;
+use core::cell::OnceCell;
+use core::ops::Range;
 use core::slice::{from_raw_parts, from_raw_parts_mut};
 
 #[panic_handler]
@@ -63,10 +65,14 @@ pub struct Job {
 const YELLOW: u32 = u32::from_le_bytes([255, 255, 0, 255]);
 const WHITE: u32 = u32::MAX;
 
+/// How many rows each way telling anti-aliasing apart reads.
+const REACH: usize = 2;
+
 #[derive(Clone, Copy)]
 struct Image<'a> {
     width: usize,
     height: usize,
+    /// Its rows, and the white ones below them where its canvas is taller.
     pixels: &'a [u32],
 }
 
@@ -75,16 +81,16 @@ impl<'a> Image<'a> {
         &self.pixels[y * self.width..(y + 1) * self.width]
     }
 
-    /// The rows two each way around `y`, `None` past the image's edge.
+    /// The rows [`REACH`] each way around `y`, `None` past the image's edge.
     fn around(&self, y: usize) -> Window<'a> {
         core::array::from_fn(|d| {
-            let at = (y + d).checked_sub(2)?;
+            let at = (y + d).checked_sub(REACH)?;
             (at < self.height).then(|| self.row(at))
         })
     }
 }
 
-type Window<'a> = [Option<&'a [u32]>; 5];
+type Window<'a> = [Option<&'a [u32]>; 2 * REACH + 1];
 
 /// # Safety
 /// `job` and every pointer in it address memory laid out as [`Job`] says, with
@@ -123,75 +129,98 @@ pub unsafe extern "C" fn judge(job: *const Job) {
                 }
                 continue;
             };
-            let first = before.row(partner);
-            let second = after.row(y);
-            let mut windows: Option<(Window, Window)> = None;
-            let mut block = from;
-            while block < to {
-                let end = (block + 16).min(to);
-                if greyed {
-                    grey(&first[block..end], &mut picture[y * width + block..]);
-                }
-                // Most blocks are equal, and asking 16 pixels at once is one
-                // question the compiler answers with vector instructions.
-                if equal(&first[block..end], &second[block..end]) {
-                    block = end;
-                    continue;
-                }
-                for x in block..end {
-                    if first[x] == second[x] {
+            if greyed {
+                grey(&before.row(partner)[from..to], &mut picture[y * width + from..]);
+            }
+            let paired = Paired::new(before, partner, after, y);
+            paired.differing(from..to, |x, size| {
+                let at = y * width + x;
+                // Anti-aliasing is a fact about the two images, asked once
+                // and shared by every policy that forgives it.
+                let mut excused: Option<bool> = None;
+                for (index, &[limit, counts_aa]) in policies.iter().enumerate() {
+                    // A pixel within the limit keeps the grey drawn above.
+                    let over = size > limit;
+                    if !over {
                         continue;
                     }
-                    let at = y * width + x;
-                    let size = color_delta(first[x], second[x], at * 4);
-                    // Anti-aliasing is a fact about the two images, asked once
-                    // and shared by every policy that forgives it.
-                    let mut excused: Option<bool> = None;
-                    for (index, &[limit, counts_aa]) in policies.iter().enumerate() {
-                        // A pixel within the limit keeps the grey drawn above.
-                        let over = size > limit;
-                        if !over {
-                            continue;
+                    let drawn = index as i32 == job.picture_policy;
+                    if counts_aa == 0.0 && *excused.get_or_insert_with(|| paired.smoothed(x)) {
+                        if drawn && greyed {
+                            picture[at] = YELLOW;
                         }
-                        let drawn = index as i32 == job.picture_policy;
-                        if counts_aa == 0.0 {
-                            let (own, other) = windows
-                                .get_or_insert_with(|| (before.around(partner), after.around(y)));
-                            if *excused.get_or_insert_with(|| smoothed(own, other, x, at * 4, width)) {
-                                if drawn && greyed {
-                                    picture[at] = YELLOW;
-                                }
-                                continue;
-                            }
-                        }
-                        changed[index] += 1;
-                        let graded = index as i32 == job.mask_policy;
-                        if !graded && !drawn {
-                            continue;
-                        }
-                        let past = grades
-                            .iter()
-                            .skip(1)
-                            .take_while(|&&grade| size > grade)
-                            .count();
-                        if graded {
-                            mask[at] = 1 + past as u8;
-                        }
-                        if drawn {
-                            picture[at] = colours[past];
-                        }
+                        continue;
+                    }
+                    changed[index] += 1;
+                    let graded = index as i32 == job.mask_policy;
+                    if !graded && !drawn {
+                        continue;
+                    }
+                    let past = grades
+                        .iter()
+                        .skip(1)
+                        .take_while(|&&grade| size > grade)
+                        .count();
+                    if graded {
+                        mask[at] = 1 + past as u8;
+                    }
+                    if drawn {
+                        picture[at] = colours[past];
                     }
                 }
-                block = end;
-            }
+            });
         }
     }
 }
 
-/// Whether either image's pixel at the centre row is anti-aliasing: a change no
-/// policy that leaves anti-aliased pixels out marks.
-fn smoothed(own: &Window, other: &Window, x: usize, pos: usize, width: usize) -> bool {
-    antialiased(own, x, pos, width, other) || antialiased(other, x, pos, width, own)
+/// A before row and the after row it is paired with.
+struct Paired<'a> {
+    before: Image<'a>,
+    source: usize,
+    after: Image<'a>,
+    y: usize,
+    /// The rows around each, once a pixel asks.
+    windows: OnceCell<(Window<'a>, Window<'a>)>,
+}
+
+impl<'a> Paired<'a> {
+    fn new(before: Image<'a>, source: usize, after: Image<'a>, y: usize) -> Self {
+        Paired { before, source, after, y, windows: OnceCell::new() }
+    }
+
+    /// Calls `found` with the column of each pixel that differs, and how far apart the two are.
+    #[inline]
+    fn differing(&self, columns: Range<usize>, mut found: impl FnMut(usize, f64)) {
+        let (first, second) = (self.before.row(self.source), self.after.row(self.y));
+        let mut block = columns.start;
+        while block < columns.end {
+            let end = (block + 16).min(columns.end);
+            // Most blocks are equal, and asking 16 pixels at once is one
+            // question the compiler answers with vector instructions.
+            if !equal(&first[block..end], &second[block..end]) {
+                for x in block..end {
+                    if first[x] != second[x] {
+                        found(x, color_delta(first[x], second[x], self.byte(x)));
+                    }
+                }
+            }
+            block = end;
+        }
+    }
+
+    /// Whether either image's pixel in column `x` is anti-aliasing: a change no
+    /// policy that leaves anti-aliased pixels out marks.
+    fn smoothed(&self, x: usize) -> bool {
+        let around = || (self.before.around(self.source), self.after.around(self.y));
+        let (own, other) = self.windows.get_or_init(around);
+        let (pos, width) = (self.byte(x), self.after.width);
+        antialiased(own, x, pos, width, other) || antialiased(other, x, pos, width, own)
+    }
+
+    /// The pixel's byte offset on the canvas, where the checkerboard is read.
+    fn byte(&self, x: usize) -> usize {
+        (self.y * self.after.width + x) * 4
+    }
 }
 
 /// `pixelmatch`'s anti-aliasing detector (Vysniauskas, 2009): `own` is the
@@ -299,8 +328,8 @@ pub unsafe extern "C" fn clear(pixels: *mut u32, count: usize) -> bool {
 /// each after row and the spans, as [`pairing::Rows`] has them.
 ///
 /// # Safety
-/// `before` and `after` hold `width` pixels a row, and nothing lies at or past
-/// `free`. The answer lies there, until the next call into the module.
+/// `before` and `after` hold `width` pixels a row, as many rows as the taller
+/// has, the shorter ending in white ones. Nothing lies at or past `free`. The answer lies there, until the next call into the module.
 #[no_mangle]
 pub unsafe extern "C" fn align(
     before: *const u32,
@@ -314,9 +343,10 @@ pub unsafe extern "C" fn align(
     free: usize,
 ) -> *const i32 {
     heap::start(free);
+    let size = before_height.max(after_height) * width;
     let images = pairing::Images {
-        was: Image { width, height: before_height, pixels: from_raw_parts(before, before_height * width) },
-        now: Image { width, height: after_height, pixels: from_raw_parts(after, after_height * width) },
+        was: Image { width, height: before_height, pixels: from_raw_parts(before, size) },
+        now: Image { width, height: after_height, pixels: from_raw_parts(after, size) },
         from: 0,
         width,
         forgiven,
@@ -335,9 +365,9 @@ pub unsafe extern "C" fn align(
         out.extend(rows.shifted.iter().flatten());
         out.extend(rows.grown.iter().flatten());
         out.extend(rows.shrunk.iter().flatten());
-        for (band, redrawn) in rows.rewritten.iter().zip(strip.redrawn(&images)) {
+        for (band, differing) in rows.rewritten.iter().zip(strip.differing(&images)) {
             out.extend(band);
-            out.extend(redrawn.map(|count| count as i32));
+            out.extend(differing.map(|count| count as i32));
         }
     }
     // Nothing is freed, so it outlives the call.
