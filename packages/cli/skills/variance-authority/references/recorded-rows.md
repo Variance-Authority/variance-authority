@@ -2,7 +2,7 @@
 
 A `changed` subject keeps two records: what its baseline recorded, and what this
 run did. `variance ask describe` prints them element by element, each side's
-value as it was kept. The rows carry no cause, no ranking and no verdict beyond
+value as it was kept. The rows give no cause, no ranking and no verdict beyond
 the one the run gave: you decide what a difference means for your task.
 
 ```bash
@@ -39,8 +39,8 @@ element: before 0/1, after 0/1
 - **One value** means both sides recorded the same. `before X, after Y` means
   they differ.
 - **`none`** means that side was recorded and has no such field, or no such
-  element. **`not recorded`** means that side has no record to read, which says
-  nothing about the element.
+  element. **`not recorded`** means that side has no record to read, so
+  nothing is known about the element there.
 - **The two paths** are positions, one per side. Elements are paired as the
   comparison pairs them, so one that gained a sibling before it is still one
   row, with a different path on each side: `element: before 0/1, after 0/2`.
@@ -74,8 +74,8 @@ Follow a value back through them:
   this path without the last step.
 - **From a value to its token:** `styleTokens` names the custom property and
   `tokens` its value on each side. Same rule, same token, different token value:
-  the token moved, as `--accent` did above.
-- **Style unchanged and `rect` different:** something else moved or resized it.
+  the token changed, as `--accent` did above.
+- **Style unchanged and `rect` different:** something else shifted or resized it.
   Read its siblings and its parent.
 
 ## What the rows cannot tell you
@@ -86,12 +86,12 @@ Follow a value back through them:
   rule that used it, not the rule that set it.
 - **The class list.** An edit that only renamed a class shows nothing here,
   apart from a selector that changed with it.
-- **What the browser's accessibility tree said.** `variance run` records none.
+- **What the browser's accessibility tree held.** `variance run` records none.
   Roles and names here come from the markup.
 - **That the rule on the before side is from the image's revision.** Sheets,
   selectors, token names, wiring, holdings and ignore rules are outside what a
   baseline is compared on. An edit that changes only those keeps the baseline,
-  so its record can name a rule that had already moved. Check a selector that
+  so its record can name a rule from before that edit. Check a selector that
   differs under an equal value against `git diff` before you call it part of
   this edit.
 

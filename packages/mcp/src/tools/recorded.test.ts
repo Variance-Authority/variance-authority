@@ -129,6 +129,19 @@ describe('the recorded rows of one element', () => {
   });
 });
 
+describe('an element this run no longer has', () => {
+  it('is a row after this run’s own, with the baseline’s values alone', async () => {
+    await writeFile(join(directory, IMAGES.record), JSON.stringify({ snapshot: packSnapshot(snapshotOf([], '.pay', '0')) }));
+    const answer = await ask({ element: 'PayButton' });
+    expect(answer).toContain('element: before 0/0, after none');
+    expect(answer).toContain('style.padding-top: before "8px"');
+  });
+});
+
+it('refuses an empty element rather than answering that nothing matches', async () => {
+  await expect(ask({ element: '' })).rejects.toThrow('must be a non-empty string');
+});
+
 describe('a question that names no element', () => {
   it('counts both sides, and says how to narrow and how to read every row', async () => {
     const answer = await ask();
@@ -165,6 +178,11 @@ describe('a side whose record is missing or unreadable', () => {
     const named = await ask({ element: 'PayButton' });
     expect(named).toContain('before not recorded');
     expect(named).toContain('style.padding-top: after "12px"');
+  });
+
+  it('is reported the same way when its file is gone', async () => {
+    await rm(join(directory, IMAGES.record));
+    expect(await ask()).toContain('2 elements before, after not recorded');
   });
 
   it('says neither was recorded when the run kept no record', async () => {

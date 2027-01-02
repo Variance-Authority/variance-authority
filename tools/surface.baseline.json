@@ -1689,6 +1689,7 @@
         "publishedTreeOf": "function",
         "rarity": "function",
         "readTree": "function",
+        "recordedFor": "function",
         "refusalFor": "function",
         "saturation": "function",
         "saysStartPoint": "function",

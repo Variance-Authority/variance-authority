@@ -164,9 +164,8 @@ function ownFields(snapshot: SemanticSnapshot, beside: Beside): Fields {
 function flattened(fields: object): Fields {
   return Object.fromEntries(
     Object.entries(fields).flatMap(([key, value]: [string, unknown]): [string, unknown][] => {
-      if (value === undefined) return [];
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return [[key, value]];
-      const inner = Object.entries(value).filter(([, held]) => held !== undefined);
+      const inner = Object.entries(value);
       return inner.length === 0 ? [[key, value]] : inner.map(([name, held]) => [`${key}.${name}`, held]);
     }),
   );
