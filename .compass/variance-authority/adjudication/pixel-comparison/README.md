@@ -82,7 +82,8 @@ line come from [`attribution`](../attribution/README.md).
   `comparePixels`, `maskOf`, `padTo`; the per-policy counts and the mask
 - `packages/png/native/src/` — one Rust module: `lib.rs` counts, grades and draws,
   and holds the colour distance; `pairing.rs`, `edits.rs`, `straddle.rs` and
-  `in_place.rs` pair the rows of two images. `packages/png/src/judge.ts` and
+  `in_place.rs` pair the rows of two images, and `strips.rs` cuts a page into the
+  columns that moved apart. `packages/png/src/judge.ts` and
   `packages/png/src/rows.ts` are its callers, and
   `packages/png/src/judge-module.ts` holds the compiled module
 - `packages/png/src/difference.ts` — `diffImage`, `observePngDifference`; the
