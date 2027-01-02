@@ -47,18 +47,26 @@ impl<'a> Images<'a> {
 
     /// The pixels that differ by more than the policy forgives.
     pub fn unforgiven(&self, before: usize, after: usize) -> usize {
-        let (first, second) = (self.before(before), self.after(after));
         let mut count = 0;
+        self.each_unforgiven(before, after, |_| count += 1);
+        count
+    }
+
+    /// Calls `found` with the column of each pixel that differs by more than the policy forgives.
+    pub fn each_unforgiven(&self, before: usize, after: usize, mut found: impl FnMut(usize)) {
+        let (first, second) = (self.before(before), self.after(after));
         for (block, (a, b)) in first.chunks(16).zip(second.chunks(16)).enumerate() {
             if alike(a, b) {
                 continue;
             }
             for (x, (&a, &b)) in a.iter().zip(b).enumerate() {
-                let at = after * self.stride + self.from + block * 16 + x;
-                count += usize::from(a != b && color_delta(a, b, at * 4) > self.forgiven);
+                let x = block * 16 + x;
+                let at = after * self.stride + self.from + x;
+                if a != b && color_delta(a, b, at * 4) > self.forgiven {
+                    found(x);
+                }
             }
         }
-        count
     }
 }
 

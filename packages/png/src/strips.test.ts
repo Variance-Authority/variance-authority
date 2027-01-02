@@ -117,6 +117,55 @@ describe("a gap that separates no columns", () => {
   });
 });
 
+describe("columns a banner pushed down together on a page one screen tall", () => {
+  it("marks the banner alone, though a mostly blank column differs little where it stood", () => {
+    const before = screen(0);
+    const after = screen(BANNER);
+
+    const comparison = comparePixels(before, after);
+
+    expect(comparison.changed.default).toBe(BANNER * PAGE);
+  });
+});
+
+describe("a column whose faint shading moved by a row", () => {
+  it("marks nothing, where a row paired as inserted would be marked whole", () => {
+    const comparison = comparePixels(shaded(0), shaded(1));
+
+    expect(comparison.changed.strict).toBeGreaterThan(0);
+    expect(comparison.changed.default).toBe(0);
+  });
+});
+
+/** A full sidebar, a white gap, and a column of greys too close to tell apart, moved down by `by` rows. */
+function shaded(by: number): DecodedImage {
+  const height = 120;
+  const data = new Uint8Array(PAGE * height * 4).fill(255);
+  for (let y = 0; y < height; y += 1) {
+    const grey = 230 + ((((y - by + height) * 7) % 11) % 3);
+    for (let x = 0; x < PAGE; x += 1) {
+      if (x < SIDE_END) data.set([(y * 7) % 200, (y * 13) % 200, (y * 29) % 200], (y * PAGE + x) * 4);
+      else if (x >= MAIN) data.set([grey, grey, grey], (y * PAGE + x) * 4);
+    }
+  }
+  return { width: PAGE, height, data };
+}
+
+/** A screen whose foot a banner pushes out of view: a full sidebar, a white gap, and a column blank but for thin lines. */
+function screen(banner: number): DecodedImage {
+  const height = 300;
+  const data = new Uint8Array(PAGE * height * 4).fill(255);
+  for (let y = 0; y < height; y += 1) {
+    const row = y - banner;
+    for (let x = 0; x < PAGE; x += 1) {
+      if (row < 0) data.set([250, 200, 0], (y * PAGE + x) * 4);
+      else if (x < SIDE_END) data.set([(row * 7) % 200, (row * 13) % 200, (row * 29) % 200], (y * PAGE + x) * 4);
+      else if (x >= MAIN && row % 40 === 0) data.set([(row * 3) % 200, 0, 90], (y * PAGE + x) * 4);
+    }
+  }
+  return { width: PAGE, height, data };
+}
+
 /** {@link page}: its width, where its sidebar ends and its main column starts, and the height of its header. */
 const PAGE = 240;
 const SIDE_END = 64;
