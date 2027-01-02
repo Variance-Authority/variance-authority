@@ -6,39 +6,18 @@
 // checkout without that history cannot run this. The pairs are the files named,
 // or else generated. Then it pairs thousands of small random images, whose rows
 // repeat, move, blend and change as a page's do. Exits 1 when a pairing differs.
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 import { cpus, loadavg } from 'node:os';
 import { basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PNG } from 'pngjs';
 import { DEFAULT_POLICY } from '@variance-authority/raster';
 import { ALIGNMENT_LIMIT } from '../dist/align.js';
 import * as rust from '../dist/rows.js';
-import { edited, page, WIDTH } from './generated.mjs';
 import { median } from './median.mjs';
+import { edited, page, read, typescriptAt, WIDTH } from './subjects.mjs';
 
-const LAST_TYPESCRIPT = '8a26cce169';
+const typescript = await typescriptAt('8a26cce169', 'rows', ['rows', 'edit-script', 'in-place', 'straddle', 'judge', 'judge-module']);
 const ROUNDS = 21;
 const SMALL_PAIRS = 20_000;
 
-// Inside the package, so the old files' import of raster resolves.
-const folder = new URL('../node_modules/.cache/pairing-bench/', import.meta.url);
-mkdirSync(folder, { recursive: true });
-const root = fileURLToPath(new URL('../../..', import.meta.url));
-for (const name of ['rows', 'edit-script', 'in-place', 'straddle', 'judge', 'judge-module']) {
-  const source = execFileSync('git', ['show', `${LAST_TYPESCRIPT}:packages/png/src/${name}.ts`], { cwd: root, encoding: 'utf8' });
-  writeFileSync(new URL(`${name}.js`, folder), stripTypeScriptTypes(source));
-}
-writeFileSync(new URL('package.json', folder), '{"type":"module"}');
-const typescript = await import(new URL('rows.js', folder).href);
-rmSync(folder, { recursive: true });
-
-const read = (file) => {
-  const { width, height, data } = PNG.sync.read(readFileSync(file));
-  return { width, height, data: new Uint8Array(data) };
-};
 const paired = ({ pairWords, wordsOf }, before, after, limit) =>
   pairWords(wordsOf(before), wordsOf(after), before.height, after.height, after.width, limit, DEFAULT_POLICY.threshold);
 const spelled = (weighed) => JSON.stringify(weighed, (_, value) => (value instanceof Int32Array ? [...value] : value));

@@ -45,7 +45,8 @@ export function pairWords(
   const words = new Uint32Array(memory.buffer);
   words.set(was, beforeAt / 4);
   words.set(now, afterAt / 4);
-  const at = pair(beforeAt, beforeHeight, afterAt, afterHeight, width, limit, limitOf(threshold), free);
+  // An address past 2 GiB comes back negative.
+  const at = pair(beforeAt, beforeHeight, afterAt, afterHeight, width, limit, limitOf(threshold), free) >>> 0;
 
   // Read anew: the pairing may have grown the memory, which detaches the view above.
   const [paired, positional, ...counts] = new Uint32Array(memory.buffer, at, 8) as unknown as Counts;
@@ -69,10 +70,9 @@ export function pairWords(
     shifted: spans(shifted, 3, ([from, to, by]) => ({ from: from!, to: to!, by: by! })),
     grown: spans(grown, 2, span),
     shrunk: spans(shrunk, 3, lost),
-    rewritten: spans(rewritten, 5, (fields) => {
+    rewritten: spans(rewritten, 6, (fields) => {
       const [before, after] = [span(fields), span(fields.subarray(2))];
-      const foot = Math.min(before.to - before.from, after.to - after.from);
-      return { before, after, differing: fields[4]! / (foot * width) };
+      return { before, after, differing: fields[4]! / fields[5]! };
     }),
   };
   return { rows, paired, positional };

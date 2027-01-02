@@ -73,8 +73,8 @@ pub struct Rows {
 
 pub struct Weighed {
     pub rows: Rows,
-    /// Of each rewritten band's paired pixels, how many differ by more than the policy forgives.
-    pub redrawn: Vec<u32>,
+    /// Of each rewritten band, how many paired pixels differ by more than the policy forgives, and how many there are.
+    pub redrawn: Vec<[usize; 2]>,
     pub paired: usize,
     pub positional: usize,
 }
@@ -100,7 +100,8 @@ pub fn pair(images: &Images, before_height: usize, after_height: usize, limit: f
     let redrawn = rows.rewritten.iter().map(|&[before_from, before_to, after_from, after_to]| {
         let paired = (before_to - before_from).min(after_to - after_from);
         let foot = (after_to - paired) as usize..after_to as usize;
-        foot.filter(|&y| costs[y] > 0).map(|y| images.unforgiven(rows.source[y] as usize, y) as u32).sum()
+        let redrawn = foot.filter(|&y| costs[y] > 0).map(|y| images.unforgiven(rows.source[y] as usize, y));
+        [redrawn.sum(), paired as usize * images.width]
     });
     let redrawn = redrawn.collect();
     let removed: i32 = rows.removed.iter().map(|[from, to, _]| to - from).sum();

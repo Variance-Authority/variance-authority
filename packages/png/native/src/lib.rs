@@ -318,13 +318,14 @@ pub unsafe extern "C" fn pair(
     out.extend(rows.shrunk.iter().flatten());
     for (band, redrawn) in rows.rewritten.iter().zip(redrawn) {
         out.extend(band);
-        out.push(redrawn as i32);
+        out.extend(redrawn.map(|count| count as i32));
     }
     // Nothing is freed, so it outlives the call.
     core::mem::ManuallyDrop::new(out).as_ptr()
 }
 
-/// How far apart each pair of pixels is, for an edge inside one image. `positions` is each pair's byte offset on its canvas.
+/// How far apart each pair of pixels is, for an edge inside one image.
+/// `positions` is each pair's byte offset on its canvas.
 ///
 /// # Safety
 /// The three inputs and `out` each hold `count` elements, `out` overlapping none.
