@@ -1,12 +1,12 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
 import { selectSuite } from './select-command.js';
+import { committed } from './select-install-fixture.js';
 import { moduleOf } from './select-leg-record.fixture.js';
 
 /**
@@ -54,21 +54,11 @@ describe('a stylesheet behind a module the record does not hold', () => {
 });
 
 async function recorded(): Promise<string> {
-  const root = mkdtempSync(join(tmpdir(), 'va-select-stylesheet-'));
-  const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git('init', '--quiet', '--initial-branch', 'main');
-  git('config', 'user.email', 'fixture@example.test');
-  git('config', 'user.name', 'Fixture');
-  for (const [file, text] of Object.entries(FILES)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  git('add', '-A');
-  git('commit', '--quiet', '-m', 'recorded');
+  const { root, head } = committed('va-select-stylesheet-', FILES);
   await writeTestCoverage(testCoverageFile(root), {
     version: 3,
     instrumentation: 'fixture',
-    commit: git('rev-parse', 'HEAD'),
+    commit: head,
     tests: [APART, MOCKS, PAGE].map((file) => ({ file, complete: true, preconditions: [] })),
     modules: [moduleOf('src/page.ts', PAGE_SOURCE, 2, [MOCKS, PAGE], 'page')],
   });

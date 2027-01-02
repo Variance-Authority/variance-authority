@@ -212,37 +212,31 @@ export function answerByImporters(
     mask: new Uint8Array(relations.names.length),
     via: new Int32Array(relations.names.length).fill(-1),
   };
-  /** Reads the modules that carry an asset, then goes on, in one walk, from those the record does not hold. */
-  const carriers = (from: NodeId, seed: readonly string[], file: string): void => {
-    const traversal = dependentsOf(relations, [from], { through: ['asset'] });
-    const met = new Map<NodeId, readonly string[]>();
-    const past: NodeId[] = [];
-    for (const other of traversal.nodes) {
-      if (other === from || importedAsAsset(relations, other)) continue;
-      const trail = trailOf(traversal, other).map((step) => relations.names[step]!);
-      met.set(other, trail);
-      if (!read(other, trail, seed, undefined) && answers.get(other)?.governs.length === 0) past.push(other);
-    }
-    importersUntil(relations, past, walk, (next, rest) =>
-      met.has(next) || read(next, [...met.get(rest[0]!)!, ...rest.slice(1).map((step) => relations.names[step]!)], seed, file),
-    );
-  };
   /**
-   * Reads each file that declares it reads `from` (`/// <depends>`). One no row
-   * holds goes where any unmeasured file goes: on to its importers, or named.
+   * Reads each file that reaches `from` `through` one kind of edge: one that declares it
+   * reads the file (`/// <depends>`), or one that imports it as an asset. Those no row holds
+   * go where any unmeasured file goes: on to their importers, in one walk, or named.
    */
-  const declarers = (from: NodeId, seed: readonly string[], lead: readonly string[]): void => {
-    const traversal = dependentsOf(relations, [from], { through: ['depends'] });
+  const declarers = (from: NodeId, through: 'asset' | 'depends', seed: readonly string[], lead: readonly string[], file: string): void => {
+    const traversal = dependentsOf(relations, [from], { through: [through] });
+    const met = new Set<NodeId>();
+    const past = new Map<NodeId, readonly string[]>();
     for (const other of traversal.nodes) {
       // The file itself, and an asset something imports: a step to the module that carries it, walked through.
       if (other === from || importedAsAsset(relations, other)) continue;
+      met.add(other);
       const trail = [...lead, ...trailOf(traversal, other).map((step) => relations.names[step]!)];
       if (read(other, trail, seed, undefined) || answers.get(other)?.governs.length !== 0) continue;
       const name = relations.names[other]!;
-      for (const known of knownAs(name)) append(governing, known, { reason: { kind: 'importer', trail }, seed, from: undefined });
+      if (through === 'depends') {
+        for (const known of knownAs(name)) append(governing, known, { reason: { kind: 'importer', trail }, seed, from: undefined });
+      }
       if (declines) readers.add(name);
-      else importersUntil(relations, [other], walk, (next, rest) => read(next, [...trail, ...rest.slice(1).map((step) => relations.names[step]!)], seed, name));
+      else past.set(other, trail);
     }
+    importersUntil(relations, [...past.keys()], walk, (next, rest) =>
+      met.has(next) || read(next, [...past.get(rest[0]!)!, ...rest.slice(1).map((step) => relations.names[step]!)], seed, file),
+    );
   };
   for (const file of changed) {
     const id = idOf(relations, 'file', file);
@@ -257,8 +251,7 @@ export function answerByImporters(
     // A module that declares it reads the file is a step to it as much as one that
     // imports it, and the one step an ignored file keeps: nothing else names it.
     // An asset's declarers, and those of every file carrying it, are the declared walk's below.
-    if (ignored) declarers(id, seed, []);
-    else if (asset) carriers(id, seed, file);
+    if (ignored || asset) declarers(id, ignored ? 'depends' : 'asset', seed, [], file);
     else if (declines) unread.push(file);
     else if (!seed.some((name) => rowed.has(name))) {
       importersUntil(relations, [id], walk, (other, trail) =>
@@ -269,7 +262,7 @@ export function answerByImporters(
     // depth and whatever answered the change above: the run it names left no row.
     for (const target of behind) {
       if (target === id && ignored) continue;
-      declarers(target, seed, target === id ? [] : [file]);
+      declarers(target, 'depends', seed, target === id ? [] : [file], file);
     }
   }
   // A file answered whole is its own first step: a test that holds it, or a row

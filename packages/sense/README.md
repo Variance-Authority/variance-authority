@@ -435,7 +435,8 @@ or JSON file through `asset` edges — the kind the scan gives an import of
 anything that is not a module — and `depends` edges, which a module draws with
 `/// <depends path="./rules.json" />` to a file it reads without importing it.
 The walk goes through the stylesheets that import the file to the modules that
-import or declare those, and no further. Build `relations` with
+import or declare those. From one the record holds no row for, it goes on to that
+module's own importers, as below. Build `relations` with
 [the scan](#scan-the-checkout-for-the-file-graph).
 
 A module with no instrumented row under any of its names, when it could not be
@@ -452,7 +453,7 @@ import them, and on to the tests. Compare two lockfiles with
 import names reaches nothing.
 
 Each chain answers for itself. A chain ending at a module the record measured
-selects the tests that ran it; a chain ending at a module the record never saw
+selects the tests that ran it; a chain with no measured module or test on it
 selects nobody, and takes nothing from the chain beside it. The walk uses the
 edges the scan read; an import the scan could not read is not one of them.
 
