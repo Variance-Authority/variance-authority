@@ -17,21 +17,20 @@ default and the strict policy after its rows were aligned. Median of nine runs,
 both versions in one process, on an M4 Max with a load average of 4.4. Milliseconds.
 
 | Pair | Height | Mask, before | Mask, after | With picture, before | With picture, after |
-|---|---|---|---|---|---|
-| django, main | 29,682 | 122.8 | 34.2 | 244.4 | 64.9 |
-| django, top | 29,730 | 123.0 | 35.1 | 244.3 | 66.4 |
-| mdn, main | 21,934 | 73.1 | 13.5 | 163.3 | 35.2 |
-| mdn, top | 21,982 | 73.2 | 13.4 | 163.6 | 35.8 |
-| python, main | 14,336 | 58.3 | 14.7 | 117.5 | 30.5 |
-| python, top | 14,384 | 58.7 | 14.7 | 117.9 | 29.5 |
-| react, main | 14,212 | 45.8 | 9.6 | 105.8 | 22.8 |
-| react, top | 14,260 | 46.0 | 7.6 | 104.8 | 22.4 |
-| tailwind, main | 8,800 | 31.8 | 6.7 | 68.4 | 15.1 |
-| tailwind, top | 8,848 | 33.2 | 7.4 | 69.0 | 16.4 |
+|---|---|---|---|---|
+| 120 | 1.2 | 0.4 | 2.5 | 0.9 |
+| 400 | 3.7 | 1.6 | 6.4 | 2.8 |
+| 800 | 5.7 | 2.5 | 9.6 | 5.1 |
+| 8,000 | 59.7 | 26.5 | 91.2 | 48.9 |
+| 16,000 | 118.7 | 52.5 | 185.5 | 94.8 |
+| 30,000 | 218.1 | 96.0 | 342.4 | 181.5 |
+
+The same script then judges 200 pairs, 400 to 16,000 px tall, in one process.
+Peak memory was 2549 MB over the first hundred and 2512 MB over the second.
 
 On generated pages, which anyone can rebuild with
-`node packages/png/scripts/judge-bench.mjs`, the gain is smaller: 3.9 times at
-800 rows and 2.2 times from 8,000 to 30,000, or 2.5 and 1.9 with a picture.
+`node packages/png/scripts/judge-bench.mjs`, the gain is smaller: 2.3 to 2.7
+times, or 1.9 to 2.9 with a picture.
 Their rows are random noise, so far more pixels reach the slow path than on a
 page of text. The task asked for three times there, and this misses it.
 
