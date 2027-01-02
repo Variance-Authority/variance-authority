@@ -1,7 +1,7 @@
 {
   "name": "@variance-authority/png-sharp",
   "version": "0.43.0",
-  "description": "Faster PNG decoding for Variance Authority through sharp, for runtimes that can load a native addon.",
+  "description": "Faster PNG reading and writing for Variance Authority through sharp, for runtimes that can load a native addon.",
   "keywords": [
     "variance-authority",
     "png",

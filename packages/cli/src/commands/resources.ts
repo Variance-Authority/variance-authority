@@ -30,7 +30,7 @@ import { cacheOf } from './cache-of.js';
  */
 
 /**
- * Pick the PNG decoder, preferring the fast one and never failing over it.
+ * Pick what reads and writes PNGs, preferring the fast one and never failing over it.
  *
  * Decoding is 90% of a raster comparison (journal 0016), and libvips is 1.5×
  * `pngjs` per image and up to 12× when several decode at once, because it runs
@@ -41,7 +41,7 @@ import { cacheOf } from './cache-of.js';
  * prebuilt binaries do not cover and inside any bundle that cannot carry one. So
  * `auto` degrades to `pngjs` instead of refusing to run: a machine without the
  * binary should produce the same verdicts more slowly, never no verdicts. The
- * two decoders are held to byte-identical RGBA by `decoder.test.ts`, which is
+ * two are held to byte-identical RGBA, read and written, by `decoder.test.ts`, which is
  * what makes silent substitution safe — this changes what a run *costs* and
  * never what it *decides*.
  *

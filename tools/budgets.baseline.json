@@ -1753,9 +1753,6 @@
   "packages/playwright/src/viewport.ts docblock": [
     13
   ],
-  "packages/png-sharp/src/index.ts docblock": [
-    26
-  ],
   "packages/png/src/change.ts docblock": [
     19
   ],

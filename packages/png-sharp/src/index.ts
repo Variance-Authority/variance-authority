@@ -2,37 +2,12 @@ import sharp from 'sharp';
 import { imageFormat, refuseOversize, refuseUnkept, type DecodedImage, type PngDecoder } from '@variance-authority/png';
 
 /**
- * `@variance-authority/png-sharp` — the same comparison, decoded by libvips.
+ * The same comparison, its images read and its pictures written by libvips, on
+ * libuv's threadpool: images decoded at once leave the main thread. Journal
+ * 0016 and `scripts/bench.mjs` hold the measurements of decoding.
  *
- * This package exists because of one measurement and one constraint.
- *
- * The measurement (journal 0016): decoding is **90% of a raster comparison**,
- * `pixelmatch` is 9%, and on a 1280×800 image `pngjs` takes 23.5 ms against
- * libvips' 14.5 ms. That alone is a 1.6× on the dominant cost. The larger number
- * is that libvips decodes on **libuv's threadpool**, so images decoded
- * concurrently leave the event loop entirely — `scripts/bench.mjs` measures
- * roughly 4x over the same decoder in a loop and 9x over sequential `pngjs`.
- * Two wasm decoders were measured and both were slower than the pure-JS one, so
- * this is not a case where the portable option is also the fast one. Chromium
- * decodes faster than any of them, and is not a library this package can be.
- *
- * The constraint (ADR-0013): `sharp` is a **native addon**. A Cloudflare Worker
- * cannot load one, and neither can a bundle for anywhere that is not this
- * machine's platform and libc. Putting it inside `@variance-authority/png` would
- * make every consumer of a comparison install a compiled binary in order to get
- * a pure-JS default they may never leave — so it is a separate requirement, in a
- * separate box, and a consumer opts in by depending on this package.
- *
- * ```ts
- * import { sharpDecoder } from '@variance-authority/png-sharp';
- * const comparison = await compareRasters(before, after, { decoder: sharpDecoder });
- * ```
- *
- * **Threadpool size is the smaller lever, and it is machine-dependent.** libuv
- * defaults to 4 threads; on a 16-core host raising it to `UV_THREADPOOL_SIZE=12`
- * buys about 1.25x, because four libvips threads already saturate a decode this
- * cheap. It can only be set before the process starts doing threadpool work, so
- * it belongs in the environment, not in this file.
+ * A package of its own because `sharp` is a native addon, and a consumer of
+ * `@variance-authority/png` must not have to install one (ADR-0013).
  */
 export const sharpDecoder: PngDecoder = {
   async decode(bytes: Buffer): Promise<DecodedImage> {
@@ -46,6 +21,10 @@ export const sharpDecoder: PngDecoder = {
       .toBuffer({ resolveWithObject: true });
 
     return { width: info.width, height: info.height, data };
+  },
+  async encode({ width, height, data }: DecodedImage): Promise<Buffer> {
+    // The limit guards against a hostile file; these pixels are already in memory.
+    return sharp(data, { raw: { width, height, channels: 4 }, limitInputPixels: false }).png().toBuffer();
   },
 };
 

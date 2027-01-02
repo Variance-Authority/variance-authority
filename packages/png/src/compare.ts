@@ -9,8 +9,7 @@ import {
   type RasterComparison,
 } from '@variance-authority/raster';
 import { ALIGNMENT_LIMIT, alignRows, type AlignedRows } from './align.js';
-import { encode } from './change.js';
-import { decodePortable } from './format.js';
+import { decodePortable, encodePortable } from './format.js';
 import { judgeImages } from './images.js';
 import { differencePixels, type DecodedImage } from './mask.js';
 
@@ -34,7 +33,8 @@ import { differencePixels, type DecodedImage } from './mask.js';
  */
 
 /**
- * How image bytes become pixels, so that *which* decoder is a deployment choice.
+ * How image bytes become pixels and pixels a PNG, so that *which* library does
+ * it is a deployment choice, made once for both.
  *
  * Decoding is **90% of a comparison** (journal 0016), so this is where a run's
  * raster cost lives. On 1280×800: `pngjs` 22.6 ms, `sharp` 15.0 ms, and `sharp`
@@ -46,6 +46,8 @@ import { differencePixels, type DecodedImage } from './mask.js';
  */
 export interface PngDecoder {
   decode(bytes: Buffer): Promise<DecodedImage>;
+  /** The bytes differ between libraries; the pixels they hold do not. */
+  encode(image: DecodedImage): Promise<Buffer>;
 }
 
 /**
@@ -55,6 +57,7 @@ export interface PngDecoder {
  */
 export const pngjsDecoder: PngDecoder = {
   decode: decodePortable,
+  encode: encodePortable,
 };
 
 /**
@@ -197,5 +200,5 @@ export async function diffImage(
   decoder: PngDecoder = pngjsDecoder,
 ): Promise<Buffer> {
   const [was, now] = await Promise.all([decoder.decode(before), decoder.decode(after)]);
-  return encode(differencePixels(was, now, policy));
+  return decoder.encode(differencePixels(was, now, policy));
 }
