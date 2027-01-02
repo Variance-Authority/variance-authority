@@ -390,7 +390,7 @@ async function finished(
 
   // Read first: a report fetched from the share keeps its subject beside the
   // fetched copy, never beside `config.report`, where it would outlive nothing.
-  const { report, path, says } = await (await import('./report-source.js')).readingFor(request, input);
+  const { report, path, says, opens } = await (await import('./report-source.js')).readingFor(request, input);
   const asked = join(dirname(path), ASKED);
   const previous = await recorded(asked);
   // A path is a fact about a tree, and this is the one side of the product that
@@ -401,7 +401,7 @@ async function finished(
   // Shards name their files alike, so a record is read beside the report that named the subject.
   const { subject } = input;
   const beside = typeof subject === 'string' ? request.reportDirOf?.(subject) : undefined;
-  const records = await recordedFor(tool, report, input, beside ?? dirname(path));
+  const records = await recordedFor(tool, report, input, beside ?? dirname(path), opens);
   // A tool refuses by throwing: what was asked is at fault, so it is said without a stack.
   const answer = asOperator(() => tool.run(report, input, invocationOf({
     ...(previous === undefined ? {} : { previous }),

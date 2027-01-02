@@ -40,8 +40,8 @@ that only moved:
 ![Before beside after, with striped filler opposite the notice and blue arrows beside the moved rows.](artifacts/images/pricing-plans.change.png)
 
 [`artifacts/report.txt`](artifacts/report.txt) is what
-`variance ask describe --subject pricing-plans` answers over the run, word for
-word:
+`variance ask describe --subject pricing-plans` answers over the run. It opens
+with the headline, the components and the regions:
 
 ```text
 [changed] pricing-plans
@@ -86,7 +86,8 @@ alignment inserted. `components:` lists each component whose hashes changed, as
 a cause or collateral, with the bands it changed in and each declared value
 that changed, from → to. Each region after it gives its differing pixels, its
 box, its component, its landmark path, the line its component is declared at,
-and a fingerprint of its shape.
+and a fingerprint of its shape. The file goes on with the paths of the run's
+images, the number of elements each side recorded, and how to print them.
 
 [`artifacts/comment.md`](artifacts/comment.md) is the body
 `variance comment` prints for the same run, its pictures under this

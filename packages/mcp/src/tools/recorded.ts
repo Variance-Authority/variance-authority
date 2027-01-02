@@ -11,7 +11,8 @@ import type { RecordedSides, Tool } from './tool.js';
  * baseline store is never opened, so an answer asked after an accept still
  * compares what the run compared. A file that is gone, or that keeps no
  * snapshot this build reads, is named in `unread` rather than left out as
- * though the run had kept none.
+ * though the run had kept none. So is a path `opens` refuses: a host whose
+ * report somebody else wrote says which of the paths it names may be opened.
  *
  * `undefined` where the tool reads no record, or the host knows no directory.
  */
@@ -20,6 +21,7 @@ export async function recordedFor<Subject>(
   subject: Subject,
   input: Readonly<Record<string, unknown>>,
   directory: string | undefined,
+  opens: (path: string) => boolean = () => true,
 ): Promise<RecordedSides | undefined> {
   if (directory === undefined) return undefined;
   const asked = tool?.records?.(subject, input);
@@ -31,7 +33,7 @@ export async function recordedFor<Subject>(
     import('@variance-authority/observe'),
   ]);
   const read = async (path: string | undefined): Promise<SemanticSnapshot | undefined> => {
-    if (path === undefined) return undefined;
+    if (path === undefined || !opens(path)) return undefined;
     try {
       const sidecar = JSON.parse(await readFile(resolve(directory, path), 'utf8')) as { readonly snapshot?: PackedSnapshot } | null;
       return unpackSnapshot(sidecar?.snapshot);
