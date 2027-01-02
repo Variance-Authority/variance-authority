@@ -285,7 +285,7 @@ the bytes arrive cannot change a verdict.
 | `comparePixels` | `(left: DecodedImage, right: DecodedImage, options?: CompareOptions) => RasterComparison` |
 | `compareRasters` | `(before: Raster, after: Raster, options?: CompareOptions & { decoder?: PngDecoder }) => Promise<RasterComparison>` |
 | `diffImage` | `(before: Buffer, after: Buffer, policy?: DiffPolicy, decoder?: PngDecoder) => Promise<Buffer>` |
-| `changeImages` | `(before: DecodedImage, after: DecodedImage, regions: readonly DiffRegion[], policy?: DiffPolicy, labels?: ChangeLabels) => { diff: Buffer; change?: Buffer }` |
+| `changeImages` | `(before: DecodedImage, after: DecodedImage, regions: readonly DiffRegion[], policy?: DiffPolicy, labels?: ChangeLabels, aligned?: AlignedRows \| null, encoder?: Pick<PngDecoder, 'encode'>) => Promise<{ diff: Buffer; change?: Buffer }>` |
 | `regionChange` | `(pixels: ComparedPixels, canvas: { width, height }, region: Rect, excluded: readonly Rect[]) => 'shape' \| 'colour' \| undefined`, whether the drawing in a region changed or only its colour, from the pixels `compareRasters`'s `keep` hands over on the comparison's canvas, and `undefined` when neither side has an edge and a pixel is too faint to call flat; the pixels an `excluded` box covers are not read |
 | `decodePortable` | `(bytes: Buffer) => Promise<DecodedImage>` |
 | `refuseUnkept` | `(bytes: Uint8Array) => void` |
@@ -322,9 +322,12 @@ this package still requires nothing native.
 `diffImage` resolves to an encoded PNG — the after image dimmed with changed pixels
 in red, pale red where a pixel is faint, short of `STRONG_GRADE` — for the person
 who does want to look. It is derived from the same bytes
-and is not the comparison result.
+and is not the comparison result. The `decoder` you pass writes it too, and
+`changeImages` takes one as `encoder`: `sharpDecoder` writes a full page about
+8 times faster than the default, `pngjs`. The two write different bytes for the
+same pixels, so compare pixels, not files.
 
-`changeImages` returns that same diff and, beside it, `change`: the change at
+`changeImages` resolves to that same diff and, beside it, `change`: the change at
 its own size, for a page too tall to read whole once it is scaled to a column.
 Pass it the regions the comparison isolated (`isolateRegions` from
 `@variance-authority/core/attribute`). Each of the three heaviest, merged where

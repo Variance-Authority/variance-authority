@@ -141,6 +141,7 @@ function decodingOnce({ before, after, pixels }: ComparedNow, decoder: PngDecode
           { bytes: decode(after.bytes!), image: Promise.resolve(pixels.after) },
         ];
   return {
+    ...decoder,
     decode: (bytes) => {
       const found = known.find((each) => each.bytes.equals(bytes));
       if (found !== undefined) return found.image;

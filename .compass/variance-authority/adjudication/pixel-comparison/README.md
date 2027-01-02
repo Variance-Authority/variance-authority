@@ -92,7 +92,8 @@ line come from [`attribution`](../attribution/README.md).
   the raster half of an ignore
 - `packages/core/src/judge/fingerprint.ts` — `fingerprintOfMask`,
   `fingerprintOfRoot`, `shapeOfDelta`
-- `packages/png-sharp/` — the second decoder behind the same seam
+- `packages/png-sharp/` — the second implementation of `PngDecoder`, which reads
+  the images and writes the pictures
 
 ## Diagram
 

@@ -21,6 +21,13 @@ export async function decodePortable(bytes: Buffer): Promise<DecodedImage> {
   throw notAnImage(bytes);
 }
 
+/** Write a PNG without a native addon: `pngjs`, on the main thread. */
+export async function encodePortable(image: DecodedImage): Promise<Buffer> {
+  const out = new PNG({ width: image.width, height: image.height });
+  out.data.set(image.data);
+  return PNG.sync.write(out);
+}
+
 function notAnImage(bytes: Uint8Array): Error {
   return new Error(
     `these ${bytes.length} bytes are neither a PNG nor a WebP: their header declares no image format.`,
@@ -33,8 +40,8 @@ type WebpDecode = (buffer: ArrayBuffer) => Promise<Pixels>;
 /**
  * Compiled once per process, on first use, from the file beside its loader
  * rather than fetched — fetching is what the package does by default and what
- * Node cannot do from a `file:` URL. Only the decoder: nothing here encodes,
- * because encoding is native and runs where the accept runs (`keepImage` in
+ * Node cannot do from a `file:` URL. Only the decoder: nothing here writes a
+ * WebP, because that is native and runs where the accept runs (`keepImage` in
  * `@variance-authority/png-sharp`).
  */
 let decoder: Promise<WebpDecode> | undefined;

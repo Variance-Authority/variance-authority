@@ -17,7 +17,7 @@ source still requires the [scanner addon](#when-a-binary-does-not-arrive).
 |---|---|---|
 | [oxc](https://oxc.rs) — `oxc-parser`, `oxc-resolver` | parses and resolves every module in the [source index](source-index.md) | prebuilt `.node` addon, chosen by a per-platform optional dependency of each package |
 | the scanner in [`@variance-authority/sense`](../packages/sense) | reads, parses, resolves and records a whole cold checkout without returning a syntax tree to JavaScript, and places the probes in every module a test run records | the same way: one optional dependency per platform, named for the platform it serves |
-| `sharp`, through [`@variance-authority/png-sharp`](../packages/png-sharp) | decodes screenshots for the raster comparison, and encodes the lossless WebP an accept keeps | the same way: `sharp` resolves one prebuilt libvips addon for your platform |
+| `sharp`, through [`@variance-authority/png-sharp`](../packages/png-sharp) | decodes screenshots for the raster comparison, writes the difference images of a run, and encodes the lossless WebP an accept keeps | the same way: `sharp` resolves one prebuilt libvips addon for your platform |
 | zstd, SHA-256 | compresses the selection index, digests documents | already in Node, as `node:zlib` and `node:crypto` |
 | Chromium | paints pages for browser comparisons | `npx playwright install chromium` when the job needs this browser |
 
@@ -126,7 +126,8 @@ withholding an install.
 ## Choosing the PNG decoder
 
 The PNG decoder is the one piece you choose. It reads the kept WebP baselines
-too: `sharp` natively, `pngjs` through libwebp. `decoder` is a top-level key in
+too: `sharp` natively, `pngjs` through libwebp. The same library writes the
+report's `diff.png` and `change.png`. `decoder` is a top-level key in
 `variance.config.json` and takes three values:
 
 ```json
@@ -144,7 +145,8 @@ too: `sharp` natively, `pngjs` through libwebp. `decoder` is a top-level key in
 - **`sharp`** fails loudly when the addon is missing, which is what you want on
   a build machine you configured on purpose.
 
-A test requires byte-identical RGBA from both decoders, so this setting changes
+A test requires byte-identical RGBA from both decoders, and from the PNGs each
+writes, so this setting changes
 what a run costs and never what it decides. What it costs is not marginal:
 decoding is 90% of a raster comparison, and libvips decodes on libuv's
 threadpool, so images decoded concurrently leave the event loop

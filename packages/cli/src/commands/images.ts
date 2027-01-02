@@ -9,7 +9,7 @@ import {
   type SemanticSnapshot,
 } from '@variance-authority/core/format';
 import { packSnapshot, type Observation } from '@variance-authority/observe';
-import { changeImages, decode, imageFormat, pngjsDecoder, type ComparedPixels } from '@variance-authority/png';
+import { changeImages, decode, imageFormat, pngjsDecoder, type ComparedPixels, type PngDecoder } from '@variance-authority/png';
 import type { BaselineKey, RasterStore, Renderer } from '@variance-authority/raster';
 import type { ObservationRecord } from '@variance-authority/report';
 import type { Config } from '../config.js';
@@ -69,6 +69,8 @@ export async function images(
   findingMarks?: readonly string[],
   /** What the comparison decoded and how it paired the rows, so neither is done twice. */
   compared?: ComparedPixels,
+  /** Reads the pair where the comparison did not, and writes both pictures. */
+  decoder: PngDecoder = pngjsDecoder,
 ): Promise<{ images?: ObservationRecord['images'] }> {
   const cached = await candidateRaster(deps.store, document, renderer);
   if (cached === null) return {};
@@ -176,15 +178,16 @@ export async function images(
   // comment sees it without the comment around it.
   const [wasPixels, nowPixels] =
     compared === undefined
-      ? await Promise.all([pngjsDecoder.decode(was), pngjsDecoder.decode(decode(raster.bytes))])
+      ? await Promise.all([decoder.decode(was), decoder.decode(decode(raster.bytes))])
       : [compared.before, compared.after];
-  const { diff, change } = changeImages(
+  const { diff, change } = await changeImages(
     wasPixels,
     nowPixels,
     observation.isolation?.regions ?? [],
     undefined,
     { subject: id, before: 'baseline', after: 'this run' },
     compared?.aligned,
+    decoder,
   );
   await deps.writeArtifact(`${base}.diff.png`, diff);
   if (change !== undefined) await deps.writeArtifact(`${base}.change.png`, change);

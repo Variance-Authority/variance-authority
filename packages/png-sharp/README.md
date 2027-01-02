@@ -2,7 +2,7 @@
 
 # @variance-authority/png-sharp
 
-> Faster image decoding for Variance Authority through sharp, and the lossless WebP an accepted baseline is kept as, for runtimes that can load a native addon.
+> Faster image reading and writing for Variance Authority through sharp, and the lossless WebP an accepted baseline is kept as, for runtimes that can load a native addon.
 
 Part of [Variance Authority](https://variance-authority.dev).
 Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
@@ -19,6 +19,10 @@ main thread, no native code, runs wherever Node does. `sharpDecoder` decodes on
 libuv's threadpool instead, so images decoded concurrently leave the main thread
 entirely. That is the whole difference: same comparison, same verdict, less time
 in the decode.
+
+It also writes the pictures of a change, `diff.png` and `change.png`. On an
+Apple M4 Max, writing the difference image of a 1280×21359 page takes 98 ms with
+`sharp` and 801 ms with `pngjs`, and the file is less than half the size.
 
 Both decoders produce byte-identical RGBA, so swapping one for the other changes
 what a run *costs* and never what it *decides*.
@@ -156,7 +160,8 @@ by how far its colour moved.
 
 Drop `{ decoder: sharpDecoder }` and the same call decodes with `pngjs` and
 prints the same numbers. `sharpDecoder.decode(bytes)` is the lower seam, when
-you want a decoded image for `comparePixels` yourself.
+you want a decoded image for `comparePixels` yourself, and
+`sharpDecoder.encode(image)` writes a decoded image as a PNG.
 
 ## How much faster
 
@@ -191,7 +196,8 @@ to be set in the environment — this package cannot set it for you.
 
 ## With the CLI
 
-`variance run` picks the decoder for you. The top-level `decoder` key in
+`variance run` picks the decoder for you, and writes the report's difference
+images with the same library. The top-level `decoder` key in
 your config takes three values:
 
 - **`auto`** (the default) loads this package and silently keeps `pngjs` when
@@ -263,6 +269,11 @@ one-pixel image, and the padding a size mismatch forces.
 alpha channel decodes to 3 bytes per pixel, `pixelmatch` reads 4, and
 three-channel data does not throw — it compares the wrong offsets and reports a
 change on every pixel after the first row.
+
+The PNGs the two write hold the same pixels too, and the suite decodes both to
+check it. Their bytes differ, because each compresses its own way, so a
+`diff.png` from a machine without `sharp` is a different file showing the same
+picture.
 
 ---
 

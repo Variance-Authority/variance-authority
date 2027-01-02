@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
-import { compareRasters, comparePngs, pngjsDecoder } from '@variance-authority/png';
+import { changeImages, compareRasters, comparePngs, pngjsDecoder } from '@variance-authority/png';
 import type { Raster, RenderIdentity } from '@variance-authority/core/format';
 import { keepImage, sharpDecoder } from './index.js';
 
@@ -124,6 +124,36 @@ describe('sharp and pngjs decode identically', () => {
     expect(fast.width).toBe(30);
     expect(fast.changed).toEqual(portable.changed);
     expect(Buffer.from(fast.mask.data).equals(Buffer.from(portable.mask.data))).toBe(true);
+  });
+});
+
+describe('sharp and pngjs write the same pixels', () => {
+  it.each(CASES)('%s', async (_name, bytes) => {
+    const image = await pngjsDecoder.decode(bytes);
+    const [fast, portable] = await Promise.all([sharpDecoder.encode(image), pngjsDecoder.encode(image)]);
+
+    for (const written of [fast, portable]) {
+      const back = PNG.sync.read(written);
+      expect({ width: back.width, height: back.height }).toEqual({ width: image.width, height: image.height });
+      expect(back.data.equals(Buffer.from(image.data))).toBe(true);
+    }
+  });
+
+  it('in the difference and the cut of a changed pair', async () => {
+    const before = await pngjsDecoder.decode(png(400, 120, (x, y) => [x % 256, y * 2, 90, 255]));
+    const after = await pngjsDecoder.decode(
+      png(400, 120, (x, y) => (x > 200 && x < 240 && y > 50 && y < 70 ? [255, 0, 0, 255] : [x % 256, y * 2, 90, 255])),
+    );
+    const regions = [{ x: 201, y: 51, width: 39, height: 19, pixels: 741, density: 1 }];
+    const drawn = (encoder: typeof sharpDecoder) =>
+      changeImages(before, after, regions, undefined, { subject: 'Button' }, undefined, encoder);
+    const [fast, portable] = await Promise.all([drawn(sharpDecoder), drawn(pngjsDecoder)]);
+
+    expect(PNG.sync.read(fast.diff).data.equals(PNG.sync.read(portable.diff).data)).toBe(true);
+    expect(PNG.sync.read(fast.change!).data.equals(PNG.sync.read(portable.change!).data)).toBe(true);
+    // The encoder handed in is the one that wrote them.
+    expect(fast.diff.equals(await sharpDecoder.encode(PNG.sync.read(fast.diff)))).toBe(true);
+    expect(fast.change!.equals(await sharpDecoder.encode(PNG.sync.read(fast.change!)))).toBe(true);
   });
 });
 

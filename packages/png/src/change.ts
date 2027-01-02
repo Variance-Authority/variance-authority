@@ -1,9 +1,10 @@
-import { PNG } from 'pngjs';
 import type { DiffRegion } from '@variance-authority/core/attribute';
 import { DEFAULT_POLICY, type DiffPolicy, type RowSpan } from '@variance-authority/raster';
 import { ALIGNMENT_LIMIT, alignRows, type AlignedRows, type PairedRows } from './align.js';
 import { blankColumns, inked, inkOf, spacingRow, texted } from './change-ink.js';
 import { composeSheet, drawWindow, type ChangeLabels, type Gap, type Mark, type Moved } from './change-draw.js';
+import type { PngDecoder } from './compare.js';
+import { encodePortable } from './format.js';
 import { MAX_ROWS, ROUNDING_ROWS, redrawnAt, sheetRows, type PlannedRow, type Window } from './change-rows.js';
 import { differencePixels, type DecodedImage } from './mask.js';
 
@@ -70,7 +71,7 @@ const MERGE_DISTANCE = 16;
  * the comparison: a kept baseline is a WebP and a capture is a PNG, and the
  * pixels are what this draws from.
  */
-export function changeImages(
+export async function changeImages(
   was: DecodedImage,
   now: DecodedImage,
   regions: readonly DiffRegion[],
@@ -82,10 +83,12 @@ export function changeImages(
    * found no pairing. Left out, the rows are aligned here.
    */
   aligned?: AlignedRows | null,
-): ChangeImages {
+  /** What writes both pictures: the decoder the caller read the pair with. */
+  encoder: Pick<PngDecoder, 'encode'> = { encode: encodePortable },
+): Promise<ChangeImages> {
   const alignment = aligned === undefined ? alignRows(was, now, ALIGNMENT_LIMIT, policy.threshold) : (aligned ?? undefined);
   const difference = differencePixels(was, now, policy, { alignment: alignment ?? null });
-  const diff = encode(difference);
+  const diff = await encoder.encode(difference);
   // The comparison's canvas is the after image's only when it used the alignment.
   // A sheet reads one pairing across its width, so a page aligned in strips is
   // read through its widest, where the content that moved most often is.
@@ -150,7 +153,7 @@ export function changeImages(
       gapsFor(sheet),
     );
   });
-  return { diff, change: encode(composeSheet(cuts, panel, labels)) };
+  return { diff, change: await encoder.encode(composeSheet(cuts, panel, labels)) };
 }
 
 /**
@@ -414,10 +417,4 @@ function gapsFor(sheet: readonly PlannedRow[]): Gap[] {
     else out.push({ top: index, bottom: index + 1 });
   });
   return out;
-}
-
-export function encode(image: DecodedImage): Buffer {
-  const out = new PNG({ width: image.width, height: image.height });
-  out.data.set(image.data);
-  return PNG.sync.write(out);
 }

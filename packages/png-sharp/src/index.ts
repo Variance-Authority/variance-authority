@@ -2,7 +2,8 @@ import sharp from 'sharp';
 import { imageFormat, refuseOversize, refuseUnkept, type DecodedImage, type PngDecoder } from '@variance-authority/png';
 
 /**
- * `@variance-authority/png-sharp` — the same comparison, decoded by libvips.
+ * `@variance-authority/png-sharp` — the same comparison, its images read and
+ * its pictures written by libvips.
  *
  * This package exists because of one measurement and one constraint.
  *
@@ -46,6 +47,9 @@ export const sharpDecoder: PngDecoder = {
       .toBuffer({ resolveWithObject: true });
 
     return { width: info.width, height: info.height, data };
+  },
+  async encode({ width, height, data }: DecodedImage): Promise<Buffer> {
+    return sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
   },
 };
 

@@ -67,7 +67,7 @@ describe('diffImage', () => {
   it('draws only the picture it returns when the page lost rows, byte for byte the change report’s', async () => {
     const lines = (from: number) => png(40, 48 - from, (_, y) => [(y < 10 ? y : y + from) * 5, 90, 160, 255]);
     const [before, after] = [lines(0), lines(8)];
-    const both = changeImages(PNG.sync.read(before), PNG.sync.read(after), []);
+    const both = await changeImages(PNG.sync.read(before), PNG.sync.read(after), []);
     expect(both.change).toBeDefined();
 
     const write = vi.spyOn(PNG.sync, 'write');

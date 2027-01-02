@@ -108,7 +108,7 @@ export async function observeOne(
       context,
     );
     const pictures = await timeOn(context.steps, 'write', async () =>
-      images(id, observation, collected.document, renderer, config, deps, null, collected.snapshot, marks),
+      images(id, observation, collected.document, renderer, config, deps, null, collected.snapshot, marks, undefined, context.decoder),
     );
     const { swept, ...investigation } = await investigate(planned, collected, observation, null, context, collecting);
     return {
@@ -234,7 +234,7 @@ export async function observeOne(
     context,
   );
   const pictures = await timeOn(context.steps, 'write', async () =>
-    images(id, observation, collected.document, renderer, config, deps, key, collected.snapshot, marks, compared),
+    images(id, observation, collected.document, renderer, config, deps, key, collected.snapshot, marks, compared, context.decoder),
   );
   const { swept, ...investigation } = await investigate(planned, collected, observation, key, context, collecting);
 
