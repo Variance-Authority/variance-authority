@@ -428,6 +428,7 @@
         "vueComponentName": "function",
         "waitForFonts": "const",
         "waitForImages": "const",
+        "walkCaptured": "function",
         "widenedFrom": "function",
         "withoutOrigin": "function"
       },
