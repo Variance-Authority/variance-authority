@@ -144,6 +144,14 @@ describe('what changed in a region', () => {
     expect(regions.map((region) => regionChange(pixels!, comparison, region, [box]))).toEqual(['colour']);
   });
 
+  it('finds no edge towards a box the comparison excluded, to the right of a faint block moved by one pixel', async () => {
+    // The box covers every pixel right of the column the block moved into, so that column has no right neighbour to read.
+    const box = { x: 81, y: 0, width: 39, height: 60 };
+    const { pixels, comparison, regions } = await read(raster(120, 60, block(40, [0xf8, 0xf8, 0xf8])), raster(120, 60, block(41, [0xf8, 0xf8, 0xf8])));
+    expect(regions).toHaveLength(2);
+    expect(regions.map((region) => regionChange(pixels, comparison, region, [box]))).toEqual([undefined, undefined]);
+  });
+
   it('reads the last rows of a region with more edges than one measurement holds', () => {
     // Every pixel differs from both neighbours: 180,000 distances, over several measurements.
     const size = { width: 300, height: 300 };
