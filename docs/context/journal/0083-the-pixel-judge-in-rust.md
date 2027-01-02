@@ -3,8 +3,9 @@
 **Date:** 2027-01-02
 
 The scan that counts, grades and draws changed pixels moved from TypeScript to
-Rust, compiled to a WebAssembly module of 6,870 bytes. Counts, masks and
-pictures are byte-equal on every pair below.
+Rust, compiled to a WebAssembly module of 7,565 bytes. Counts, masks and
+pictures are byte-equal on every pair below. The colour distance that row
+pairing and the shape check read comes from the same module.
 
 **The scan is 3.5 to 6 times faster without a picture and 3.7 to 4.7 times with
 one. A comparison is not**: pairing the rows comes first, is still TypeScript, and on these
@@ -15,6 +16,8 @@ pages takes longer than the old scan did.
 Ten pairs of real documentation pages, 1280 pixels wide, each judged under the
 default and the strict policy after its rows were aligned. Median of nine runs,
 both versions in one process, on an M4 Max with a load average of 4.4. Milliseconds.
+Taken before the colour distance moved into the module, which left the
+generated pages below at the same speed.
 
 | Pair | Height | Mask, before | Mask, after | With picture, before | With picture, after |
 |---|---|---|---|---|---|
@@ -31,21 +34,21 @@ both versions in one process, on an M4 Max with a load average of 4.4. Milliseco
 
 On generated pages, which anyone can rebuild with
 `node packages/png/scripts/judge-bench.mjs`, the gain is smaller: 2.3 to 2.7
-times, or 1.9 to 2.9 with a picture.
+times, or 1.9 to 3.1 with a picture.
 Their rows are random noise, so far more pixels reach the slow path than on a
 page of text. The task asked for three times there, and this misses it.
 
 | Height | Mask, before | Mask, after | With picture, before | With picture, after |
 |---|---|---|---|---|
-| 120 | 1.2 | 0.4 | 2.5 | 0.9 |
-| 400 | 3.7 | 1.6 | 6.4 | 2.8 |
-| 800 | 5.7 | 2.5 | 9.6 | 5.1 |
-| 8,000 | 59.7 | 26.5 | 91.2 | 48.9 |
-| 16,000 | 118.7 | 52.5 | 185.5 | 94.8 |
-| 30,000 | 218.1 | 96.0 | 342.4 | 181.5 |
+| 120 | 1.0 | 0.4 | 2.3 | 0.8 |
+| 400 | 3.9 | 1.6 | 7.2 | 2.8 |
+| 800 | 5.8 | 2.6 | 9.3 | 4.8 |
+| 8,000 | 58.8 | 25.7 | 92.1 | 47.6 |
+| 16,000 | 117.3 | 51.6 | 184.7 | 94.1 |
+| 30,000 | 219.7 | 95.7 | 342.2 | 178.5 |
 
 The same script then judges 200 pairs, 400 to 16,000 px tall, in one process.
-Peak memory was 2549 MB over the first hundred and 2512 MB over the second.
+Peak memory was 2492 MB over the first hundred and 2489 MB over the second.
 
 ## Beside pixelmatch, odiff and iris
 
@@ -59,7 +62,8 @@ installed by default.
 
 Visual regression mostly compares a component, a section or one screen. These
 are crops of real captures, cut at the same place on both sides around the first
-difference. Load about 4, median of 51. odiff's server always writes its
+difference. Load about 4, median of 51, from a copy of
+the script set to that; as committed it takes nine. odiff's server always writes its
 picture, so it has no count.
 
 From two files to a count of changed pixels:
@@ -88,7 +92,7 @@ From two files to a picture on disk:
 | screen, mdn | 72.4 | 21.3 | 15.7 | 80.7 | 68.8 |
 
 **iris is the fastest at every size, and the picture is where we lose most**: 4
-to 16 times as long in this table. Where that picture's time goes, with sharp:
+to 16 times as long with sharp, and up to 19 with pngjs. Where that picture's time goes, with sharp:
 
 | Crop | Whole | Decode | Pair rows | Judge and draw | Encode the picture | Left over |
 |---|---|---|---|---|---|---|
@@ -181,6 +185,13 @@ are what stands between this and iris; a faster judge is not.
   pixel took 71 ms on that pair, and dimming each run of one colour about 30.
 - The process's peak memory was within 7% of the old version's over the ten
   pairs, apart from the first, where it was 13% higher.
+
+- **The colour distance is asked for in batches.** Row pairing sends a row's
+  differing pixels at once, and takes the time it did or up to 17% less over
+  twelve pairs. The shape check first sent every neighbour and took 22 to 27%
+  longer; sending only neighbours in different colours put it within 3%.
+- A comparison has to fit WebAssembly's 4 GiB. By the sizes it allocates, that
+  is about 330 million pixels with a mask and a picture; no run tried it.
 
 ## Where it runs
 

@@ -23,6 +23,7 @@ import { alignRows } from '../dist/align.js';
 import { padTo } from '../dist/images.js';
 import { judgeRows } from '../dist/judge.js';
 import { sharpDecoder } from '../../png-sharp/dist/index.js';
+import { median } from './median.mjs';
 
 const ROUNDS = 9;
 const [folder, ...pairs] = process.argv.slice(2);
@@ -86,7 +87,6 @@ const TABLES = [
   }],
 ];
 
-const median = (times) => times.toSorted((a, b) => a - b)[times.length >> 1];
 
 console.log(`${cpus()[0].model}, load ${loadavg()[0].toFixed(1)}, Node ${process.version}, median of ${ROUNDS}`);
 console.log(['pixelmatch', 'odiff-bin', '@argos-ci/iris'].map((name) => {

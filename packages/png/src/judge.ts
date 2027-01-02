@@ -1,11 +1,10 @@
 /**
- * Every policy's verdict on two images, in one scan. The scan is Rust,
- * `native/src/lib.rs`, compiled to a WebAssembly module that Node and a browser
+ * Every policy's verdict on two images, in one scan, and the colour distance it
+ * is made of. Both are Rust, `native/src/lib.rs`, compiled to a WebAssembly module that Node and a browser
  * both load; this file lays out its memory and reads the answer back.
  */
 
-import { type DiffPolicy, SEVERITY_LEVELS, STRONG_GRADE } from '@variance-authority/raster';
-import { limitOf } from './delta.js';
+import { type DiffPolicy, SEVERITY_LEVELS, isFaint } from '@variance-authority/raster';
 import { JUDGE_MODULE } from './judge-module.js';
 import type { DecodedImage } from './mask.js';
 
@@ -19,6 +18,14 @@ export interface JudgeOutput {
 
 /** The colour the picture draws a faint changed pixel in: red, paler than an inserted row's tint, so the two read apart. */
 export const FAINT = [255, 190, 190] as const;
+
+/** `pixelmatch`'s own colour for a changed pixel. */
+const RED = [255, 0, 0] as const;
+
+/** The squared YIQ distance past which a pixel differs under `threshold`: `pixelmatch`'s `35215 · threshold²`. */
+export function limitOf(threshold: number): number {
+  return 35215 * threshold * threshold;
+}
 
 export interface Judged {
   /** Pixels each policy called different, in the order the policies came. */
@@ -52,12 +59,18 @@ export function judgeRows(
 ): Judged {
   const { width, height } = after;
   const size = width * height;
+  for (const image of [before, after]) {
+    // Short data would be judged against what the last call left in memory.
+    if (image.data.length !== image.width * image.height * 4) {
+      throw new Error(`a ${image.width}×${image.height} image holds ${image.data.length} bytes, not four a pixel`);
+    }
+  }
   const sources = strips ?? [{ from: 0, to: width, source: Array.from({ length: height }, (_, y) => y) }];
 
   const { memory, judge, __heap_base } = loaded();
 
-  // Widest element first, so every block is aligned. The module's own stack is below the heap.
-  let end = Math.ceil(__heap_base.value / 16) * 16;
+  // Widest element first, so every block is aligned.
+  let end = heapOf(__heap_base);
   const room = (length: number): number => {
     const at = end;
     end += length;
@@ -66,20 +79,21 @@ export function judgeRows(
   const limitsAt = room(policies.length * 16);
   const gradesAt = room(SEVERITY_LEVELS.length * 8);
   const jobAt = room(JOB_WORDS * 4);
+  const coloursAt = room(SEVERITY_LEVELS.length * 4);
   const stripsAt = room(sources.length * (height + 2) * 4);
   const changedAt = room(policies.length * 4);
   const beforeAt = room(before.width * before.height * 4);
   const afterAt = room(size * 4);
   const pictureAt = room(output.picture === undefined ? 0 : size * 4);
   const maskAt = room(output.mask === undefined ? 0 : size);
-  const missing = Math.ceil((end - memory.buffer.byteLength) / PAGE);
-  if (missing > 0) memory.grow(missing);
+  reach(memory, end);
 
   const { buffer } = memory;
   new Float64Array(buffer, limitsAt).set(
     policies.flatMap(({ threshold, includeAA }) => [limitOf(threshold), includeAA ? 1 : 0]),
   );
   new Float64Array(buffer, gradesAt).set(SEVERITY_LEVELS.map(limitOf));
+  new Uint8Array(buffer, coloursAt).set(SEVERITY_LEVELS.flatMap((_, index) => [...(isFaint(index + 1) ? FAINT : RED), 255]));
   const table = new Int32Array(buffer, stripsAt);
   sources.forEach(({ from, to, source }, index) => {
     table.set([from, to], index * (height + 2));
@@ -97,8 +111,7 @@ export function judgeRows(
     stripsAt, sources.length,
     limitsAt, policies.length, gradesAt, SEVERITY_LEVELS.length,
     changedAt, output.mask ?? -1, maskAt,
-    output.picture?.policy ?? -1, pictureAt, output.picture?.diffMask ? 1 : 0,
-    new Uint32Array(new Uint8Array([...FAINT, 255]).buffer)[0]!, STRONG_GRADE - 1,
+    output.picture?.policy ?? -1, pictureAt, output.picture?.diffMask ? 1 : 0, coloursAt,
   ]);
   judge(jobAt);
 
@@ -109,13 +122,50 @@ export function judgeRows(
   };
 }
 
+/** Pairs of pixels to measure, each pixel a word of its image's bytes. */
+export interface PixelPairs {
+  readonly first: Uint32Array;
+  readonly second: Uint32Array;
+  /** Each pair's byte offset on its canvas, where `pixelmatch` reads the checkerboard behind a translucent pixel. */
+  readonly positions: Uint32Array;
+}
+
+/**
+ * The squared YIQ distance (Kotsarenko and Ramos) of the first `count` pairs,
+ * which {@link limitOf} turns a threshold into a limit on. The answer lies in
+ * the module's memory: read it before the next call, which writes over it.
+ */
+export function distances({ first, second, positions }: PixelPairs, count: number): Float64Array {
+  const { memory, distances: measure, __heap_base } = loaded();
+  const outAt = heapOf(__heap_base);
+  const firstAt = outAt + count * 8;
+  const secondAt = firstAt + count * 4;
+  const positionsAt = secondAt + count * 4;
+  reach(memory, positionsAt + count * 4);
+  const words = new Uint32Array(memory.buffer);
+  words.set(first.subarray(0, count), firstAt / 4);
+  words.set(second.subarray(0, count), secondAt / 4);
+  words.set(positions.subarray(0, count), positionsAt / 4);
+  measure(firstAt, secondAt, positionsAt, count, outAt);
+  return new Float64Array(memory.buffer, outAt, count);
+}
+
+/** Where the module's own data and stack end, aligned for any element. */
+const heapOf = (base: WebAssembly.Global): number => Math.ceil(base.value / 16) * 16;
+
+function reach(memory: WebAssembly.Memory, end: number): void {
+  const missing = Math.ceil((end - memory.buffer.byteLength) / PAGE);
+  if (missing > 0) memory.grow(missing);
+}
+
 interface Exports {
   readonly memory: WebAssembly.Memory;
   readonly judge: (job: number) => void;
+  readonly distances: (first: number, second: number, positions: number, count: number, out: number) => void;
   readonly __heap_base: WebAssembly.Global;
 }
 
-const JOB_WORDS = 19;
+const JOB_WORDS = 18;
 const PAGE = 65536;
 
 let module: WebAssembly.Module | undefined;

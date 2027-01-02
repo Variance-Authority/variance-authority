@@ -47,12 +47,10 @@ pub struct Job {
     picture: *mut u32,
     /// 1 to leave unchanged pixels transparent, 0 to draw them greyed.
     diff_mask: u32,
-    /// The colour of a changed pixel graded up to `faint_grade`.
-    faint: u32,
-    faint_grade: u32,
+    /// Per grade: the colour `picture` draws a changed pixel of it in.
+    colours: *const u32,
 }
 
-const RED: u32 = u32::from_le_bytes([255, 0, 0, 255]);
 const YELLOW: u32 = u32::from_le_bytes([255, 255, 0, 255]);
 const WHITE: u32 = u32::MAX;
 
@@ -98,6 +96,7 @@ pub unsafe extern "C" fn judge(job: *const Job) {
     };
     let policies = from_raw_parts(job.policies.cast::<[f64; 2]>(), job.policy_count);
     let grades = from_raw_parts(job.grades, job.grade_count);
+    let colours = from_raw_parts(job.colours, job.grade_count);
     let changed = from_raw_parts_mut(job.changed, job.policy_count);
     let size = width * height;
     let mask = from_raw_parts_mut(job.mask, if job.mask_policy < 0 { 0 } else { size });
@@ -163,16 +162,11 @@ pub unsafe extern "C" fn judge(job: *const Job) {
                             .skip(1)
                             .take_while(|&&grade| size > grade)
                             .count();
-                        let grade = 1 + past as u32;
                         if graded {
-                            mask[at] = grade as u8;
+                            mask[at] = 1 + past as u8;
                         }
                         if drawn {
-                            picture[at] = if grade <= job.faint_grade {
-                                job.faint
-                            } else {
-                                RED
-                            };
+                            picture[at] = colours[past];
                         }
                     }
                 }
@@ -271,8 +265,29 @@ fn many_siblings(rows: &Window, (x1, y1): (usize, usize), width: usize) -> bool 
     false
 }
 
-/// The squared YIQ distance (Kotsarenko and Ramos). `delta.ts` holds the same
-/// formula for the alignment, and `delta.test.ts` holds the two equal.
+/// How far apart each pair of pixels is, for the alignment and for an edge
+/// inside one image. `positions` is each pair's byte offset on its canvas.
+///
+/// # Safety
+/// The three inputs and `out` each hold `count` elements, `out` overlapping none.
+#[no_mangle]
+pub unsafe extern "C" fn distances(
+    first: *const u32,
+    second: *const u32,
+    positions: *const u32,
+    count: usize,
+    out: *mut f64,
+) {
+    let pairs = from_raw_parts(first, count)
+        .iter()
+        .zip(from_raw_parts(second, count))
+        .zip(from_raw_parts(positions, count));
+    for (((&a, &b), &pos), out) in pairs.zip(from_raw_parts_mut(out, count)) {
+        *out = color_delta(a, b, pos as usize);
+    }
+}
+
+/// The squared YIQ distance (Kotsarenko and Ramos).
 fn color_delta(first: u32, second: u32, pos: usize) -> f64 {
     let [r, g, b] = rgb_delta(first, second, pos);
     let y = luminance(r, g, b);

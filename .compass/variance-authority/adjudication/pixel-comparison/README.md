@@ -80,8 +80,8 @@ line come from [`attribution`](../attribution/README.md).
 
 - `packages/png/src/compare.ts` — `PngDecoder`, `compareRasters`, `comparePngs`,
   `comparePixels`, `maskOf`, `padTo`; the per-policy counts and the mask
-- `packages/png/native/src/lib.rs` — the scan that counts, grades and draws, in
-  Rust; `packages/png/src/judge.ts` is its one caller and
+- `packages/png/native/src/lib.rs` — the scan that counts, grades and draws, and
+  the colour distance that pairing rows and telling shape from colour read, in Rust; `packages/png/src/judge.ts` is its one caller and
   `packages/png/src/judge-module.ts` is it compiled
 - `packages/png/src/difference.ts` — `diffImage`, `observePngDifference`; the
   human artifact, on its own path

@@ -135,17 +135,17 @@ anything, and lazy columns remove the work instead of performing it faster.
 ## Amended 2027-01-02 — the pixel judge is Rust, and no gate admitted it
 
 Neither G1 nor G2 describes pixel comparison, and neither fired. Asked by the
-owner, 2027-01-01: the pixel comparison is written in Rust, because people
-choosing a visual testing tool compare what it is built in before they measure
-it. That is a product reason, and it is recorded as one.
+owner, 2027-01-02: the pixel comparison is written in Rust, and its time is
+recorded beside pixelmatch, odiff and iris. That is a product choice, and it is
+recorded as one.
 
 [Journal 0083](../journal/0083-the-pixel-judge-in-rust.md) holds what it bought.
 Three properties keep the costs this ADR names from arriving with it:
 
 - It is one WebAssembly module, committed and the same on every platform, so an
   install resolves no binary and a build needs no compiler.
-- It is the only implementation of the scan. The TypeScript one is deleted, and
-  parity is tested against `pixelmatch` itself.
+- It is the only implementation of the scan and of the colour distance. The
+  TypeScript one is deleted, and parity is tested against `pixelmatch` itself.
 - It holds no policy. Thresholds and grades are handed to it.
 
 The gates stand for everything else, `core` included.

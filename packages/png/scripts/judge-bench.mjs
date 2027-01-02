@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_POLICY, STRICT_POLICY } from '@variance-authority/raster';
 import { alignRows } from '../dist/align.js';
 import * as rust from '../dist/judge.js';
+import { median } from './median.mjs';
 
 const LAST_TYPESCRIPT = '295e294753';
 const WIDTH = 1280;
@@ -61,7 +62,6 @@ function edited(before) {
   return { width: WIDTH, height, data };
 }
 
-const median = (times) => times.toSorted((a, b) => a - b)[times.length >> 1];
 const same = (a, b) => (a === undefined ? b === undefined : b !== undefined && Buffer.compare(a, b) === 0);
 
 console.log(`${cpus()[0].model}, load ${loadavg()[0].toFixed(1)}, Node ${process.version}, median of ${ROUNDS}\n`);
