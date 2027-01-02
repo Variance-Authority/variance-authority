@@ -24,8 +24,12 @@
  * `<textarea>`, the option chosen in a `<select>` and the box ticked. Under `r1`
  * the capture read the markup the server sent, so a filled form read as an
  * empty one.
+ *
+ * `r3` keeps every digit of a hex colour inside a longer value or a token.
+ * Under `r2` the digits were read as a number, so `#000000` and `#00000000`
+ * were both recorded as `#0` and compared as the same.
  */
-export const RULESET_VERSION = 'r2';
+export const RULESET_VERSION = 'r3';
 
 /**
  * Bump on any change to {@link STYLE_ALLOWLIST}.

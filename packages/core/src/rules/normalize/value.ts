@@ -97,6 +97,15 @@ export function canonicalizeTokens(value: string, origin?: string): string {
       continue;
     }
 
+    // A hex colour is one token: its digits are not a magnitude, so a leading
+    // zero or an `e` among them is part of which colour it is.
+    const hash = /^#[\w-]+/.exec(input.slice(index));
+    if (hash) {
+      out.push(hash[0].toLowerCase());
+      index += hash[0].length;
+      continue;
+    }
+
     const numeric = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?([a-z%]*)/i.exec(input.slice(index));
     if (numeric && numeric[0].length > 0) {
       out.push(canonicalizeDimension(numeric[0]));
