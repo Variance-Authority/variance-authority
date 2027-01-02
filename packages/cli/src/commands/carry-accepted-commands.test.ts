@@ -55,6 +55,23 @@ it('reads what an earlier job accepted, when only that and not its store is rest
   );
   expect(await main(['accept', '--config', join(root, 'variance.config.json'), '--all'], streams)).toBe(0);
 
+  // The comment offers to accept only what that `accept` would keep: here it keeps nothing a rule absorbed.
+  const ran = JSON.parse(await readFile(config.report, 'utf8')) as { observations: object[] };
+  const ruled = { ...ran, observations: [{ ...ran.observations[0], verdict: 'ignored' }], notObserved: [{ subject: 'fixture:z', kind: 'failed', because: 'it never became ready' }] };
+  await writeFile(join(root, 'ruled.json'), JSON.stringify(ruled));
+  const offered = async () => {
+    let body = '';
+    await main(['comment', '--config', join(root, 'variance.config.json'), '--to-accept', 'tick the box', join(root, 'ruled.json')], { ...streams, out: (text) => { body += text; } });
+    expect(body).toContain('fixture:z');
+    return body.includes('To accept: tick the box');
+  };
+  expect(await offered()).toBe(false);
+  vi.stubEnv('GITHUB_EVENT_NAME', 'push');
+  vi.stubEnv('GITHUB_REF', 'refs/heads/main');
+  expect(await offered()).toBe(true);
+  vi.stubEnv('GITHUB_EVENT_NAME', 'pull_request');
+  vi.stubEnv('GITHUB_REF', 'refs/pull/3/merge');
+
   const kept = join(root, 'accepted', config.project, 'pr-3');
   expect((await readdir(kept, { recursive: true })).some((file) => file.endsWith('.json'))).toBe(true);
 

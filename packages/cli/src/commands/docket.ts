@@ -1,5 +1,6 @@
 import {
   greenBecause,
+  type AcceptInto,
   type NotObserved,
   type ObservationRecord,
   type RegionRecord,
@@ -221,7 +222,7 @@ interface CauseAccumulator {
  * region, and {@link CauseEntry.namedIn} records that nothing named it, so the
  * rendering can say "largest region" rather than "the cause".
  */
-export function docketOf(report: CliRunReport): Docket {
+export function docketOf(report: CliRunReport, into?: AcceptInto): Docket {
   const causes = new Map<string, CauseAccumulator>();
   const withoutRegion: { label: ObservationRecord['verdict']; because: string; subject: string }[] = [];
   const missingFonts = new Map<string, number>();
@@ -243,7 +244,7 @@ export function docketOf(report: CliRunReport): Docket {
   let unrecordedPixels = 0;
 
   for (const observation of report.observations) {
-    const promotes = promotionOf(observation).kind === 'promotable';
+    const promotes = promotionOf(observation, into).kind === 'promotable';
     if (promotes) promotable += 1;
 
     for (const font of observation.missingFonts ?? []) {

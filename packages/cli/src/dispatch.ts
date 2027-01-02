@@ -290,8 +290,14 @@ export async function dispatch(
       }
       const report = await (await import('./commands/report-read.js')).reportsFor(parsed.reports, config);
       const pictured = { project: config.project, report, ...(parsed.imageRoot !== undefined ? { imageRoot: parsed.imageRoot } : {}) };
-      const body = (await import('./commands/comment.js')).renderComment({
+      const [{ renderComment }, { acceptedLayer }, { hostRunOf }] = await Promise.all([
+        import('./commands/comment.js'),
+        import('./commands/carry-accepted.js'),
+        import('./host-run.js'),
+      ]);
+      const body = renderComment({
         ...pictured,
+        into: acceptedLayer(config, hostRunOf(process.env)) === undefined ? 'baseline' : 'pull-request',
         ...(parsed.runUrl !== undefined ? { runUrl: parsed.runUrl } : {}),
         ...(parsed.toAccept !== undefined ? { toAccept: parsed.toAccept } : {}),
         ...(parsed.lostBaselines !== undefined ? { lostBaselines: parsed.lostBaselines } : {}),

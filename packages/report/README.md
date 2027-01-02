@@ -119,7 +119,10 @@ An unreadable candidate can still prevent a write. Read the
 accepted and refused results after [reviewing the selection](https://variance-authority.dev/docs/ignores#accepting-a-shape-instead-of-silencing-it).
 
 `promotionOf(observation)` is the same rule as a function, for a caller that has
-to answer what accepting a subject would do without promoting it. A subject
+to answer what accepting a subject would do without promoting it. Pass
+`'pull-request'` as the second argument where a pull request keeps what it
+accepted instead of moving the baseline: a difference a rule absorbed is then
+`settled-by-rule`, and an unchanged subject is never re-stamped. A subject
 painted under another identity whose pixels changed is a change like any other:
 `--all --include-changed` can select it, and its `because` names what moved. An eligible subject
 whose pixels did not change can be re-stamped under the run's identity without

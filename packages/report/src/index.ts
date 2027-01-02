@@ -133,7 +133,7 @@ export {
 export type { CommitMessageOptions } from './changelog-message.js';
 
 export { NOT_WHOLE, promotionOf, replacesBaseline, selectByShape, whyNotWhole } from './promotion.js';
-export type { Promotion } from './promotion.js';
+export type { AcceptInto, Promotion } from './promotion.js';
 export { NO_RECORD, isUnstable, unstableOf } from './unstable.js';
 export type { UnstableSubject } from './unstable.js';
 

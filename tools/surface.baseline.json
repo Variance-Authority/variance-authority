@@ -2631,6 +2631,7 @@
       ".": {
         "AGE_WHY": "const",
         "AGE_WORDS": "const",
+        "AcceptInto": "type",
         "AdjudicateOptions": "interface",
         "Age": "type",
         "Arrival": "interface",

@@ -6,7 +6,7 @@ import type { RasterStore } from '@variance-authority/raster';
 import { promotionOf, replacesBaseline, selectByShape, whyNotWhole } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { type CliObservationRecord, type CliRunReport, readCliRunReport } from './run-report.js';
-import { comparedBaseline, NOBODY_ASKED, type AcceptedPairs } from './carry-accepted.js';
+import { comparedBaseline, type AcceptedPairs } from './carry-accepted.js';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /**
@@ -210,6 +210,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     );
   }
 
+  const into = options.pairs === undefined ? 'baseline' : 'pull-request';
   const shapes = new Set(options.shapes ?? []);
   let targets: readonly CliObservationRecord[];
 
@@ -234,7 +235,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     // about — the shape is in them — and being told which ones were left behind
     // is the difference between a bulk accept and a bulk surprise.
     for (const observation of selected.partial) {
-      refused.push({ subject: observation.subject, because: whyNotWhole(observation) });
+      refused.push({ subject: observation.subject, because: whyNotWhole(observation, into) });
     }
 
     targets = selected.whole;
@@ -248,26 +249,21 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     // the commit message it would write. This command applies them; it does not
     // own them, and a second copy here is how a preview starts describing an
     // update that never happens.
-    const promotion = promotionOf(observation);
+    const promotion = promotionOf(observation, into);
 
-    if (promotion.kind === 'already-baseline' || promotion.kind === 'already-accepted') {
+    if (promotion.kind !== 'promotable' && promotion.kind !== 'refused') {
       // Under `--all` this is the overwhelming majority and is not a finding.
       // Named explicitly, it is worth a sentence: the operator asked for
       // something that would do nothing, and silence would look like success.
       if (!options.all) refused.push({ subject: observation.subject, because: promotion.because });
       else if (promotion.kind === 'already-accepted') alreadyAccepted += 1;
+      else if (promotion.kind === 'settled-by-rule') settledByRule += 1;
       else alreadyBaseline += 1;
       continue;
     }
 
     if (promotion.kind === 'refused') {
       refused.push({ subject: observation.subject, because: promotion.because });
-      continue;
-    }
-
-    if (options.pairs !== undefined && observation.verdict === 'ignored') {
-      if (options.all) settledByRule += 1;
-      else refused.push({ subject: observation.subject, because: NOBODY_ASKED });
       continue;
     }
 
@@ -305,9 +301,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     const { pairs } = options;
     if (pairs === undefined) await options.store.put(key, kept);
     if (observation.verdict === 'unchanged') {
-      // A record brought up to date is the base's to write, and nobody decided anything here.
-      if (pairs === undefined) restamped += 1;
-      else alreadyBaseline += 1;
+      restamped += 1;
       continue;
     }
     if (pairs !== undefined) {
