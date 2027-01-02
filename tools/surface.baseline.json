@@ -658,6 +658,7 @@
         "mergeSourceIndexes": "function",
         "movedBands": "function",
         "movedBandsBetween": "function",
+        "namedComponents": "function",
         "nodeClosures": "function",
         "originalPositionFor": "function",
         "overlaySourceIndex": "function",
