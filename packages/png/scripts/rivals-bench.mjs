@@ -25,7 +25,7 @@ import { alignRows } from '../dist/align.js';
 import { padTo } from '../dist/images.js';
 import { judgeRows } from '../dist/judge.js';
 import { sharpDecoder } from '../../png-sharp/dist/index.js';
-import { median } from '../../../tools/median.mjs';
+import { median } from './median.mjs';
 
 const ROUNDS = Number(process.env.ROUNDS ?? 9);
 const [folder, ...pairs] = process.argv.slice(2);

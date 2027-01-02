@@ -18,7 +18,7 @@ import { PNG } from 'pngjs';
 import { DEFAULT_POLICY, STRICT_POLICY } from '@variance-authority/raster';
 import { alignRows } from '../dist/align.js';
 import * as rust from '../dist/judge.js';
-import { median } from '../../../tools/median.mjs';
+import { median } from './median.mjs';
 
 const LAST_TYPESCRIPT = '295e294753';
 const WIDTH = 1280;
