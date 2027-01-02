@@ -140,6 +140,15 @@ describe("columns a banner pushed down together on a page one screen tall", () =
   });
 });
 
+describe("a few rows of one column that moved down beside one that stayed", () => {
+  it("marks the rows that are new, and reports the others as moved in their column", () => {
+    const comparison = comparePixels(nudged(0, 0), nudged(3, 0));
+
+    expect(comparison.changed.default).toBe(3 * (PAGE - MAIN));
+    expect(comparison.alignment?.shifted).toEqual([{ from: 103, to: 150, by: 3, columns: { from: MAIN, to: PAGE } }]);
+  });
+});
+
 describe("a column whose faint shading moved by a row", () => {
   it("marks nothing, where a row paired as inserted would be marked whole", () => {
     const comparison = comparePixels(shaded(0), shaded(1));
