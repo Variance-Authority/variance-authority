@@ -1141,7 +1141,8 @@ below is one stage of that call.
    text, and a walk selects on no such change. The exception is a file that
    imports a changed asset, or declares a changed file with `/// <depends>`:
    with no row, it selects the tests that declare it too. O(n + m) on the graph per changed
-   file.
+   file, and once more for each file with no row that imports it as an asset or
+   declares it.
 7. **Unread.** A changed path is read when *some* name the caller passes for
    it has a module row, a precondition or a node in
    the graph. One file is often two names — a package's own suite loads `src`,
