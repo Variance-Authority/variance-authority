@@ -21,7 +21,14 @@ import { attributesOf, childNodesOf, elements, propertyNames } from './dom-list.
 import { detectProfile } from './profile.js';
 import { editedAttributes, formState, type FormState } from './form-state.js';
 import { hostChosenFonts } from './typeface.js';
-import { GENERATED_BOXES, computedStyleOf, generatedBox, textNode } from './generated-box.js';
+import {
+  GENERATED_BOXES,
+  computedStyleOf,
+  computedStylesOf,
+  generatedBox,
+  textNode,
+  type ComputedStyles,
+} from './generated-box.js';
 
 /**
  * Extract a `RawCapture` from a live DOM.
@@ -252,6 +259,7 @@ export function collect(root: Element, options: CollectOptions): RawCapture {
   const portalRoots = options.portalsOf?.(root) ?? [];
   const couplings = new Set<string>();
   const form = formState(document);
+  const computed = profile.computedStyle && view ? computedStylesOf(root, view) : undefined;
 
   if (options.portalsOf === undefined) {
     diagnostics.push({
@@ -263,7 +271,7 @@ export function collect(root: Element, options: CollectOptions): RawCapture {
     });
   }
 
-  const rootNode = captureNode(root, profile, index, view, options, couplings, ignores.marks, form);
+  const rootNode = captureNode(root, profile, index, view, computed, options, couplings, ignores.marks, form);
 
   const hostChosen = hostChosenFonts(rootNode);
   if (hostChosen !== undefined) {
@@ -306,7 +314,7 @@ export function collect(root: Element, options: CollectOptions): RawCapture {
     ...(portalRoots.length > 0
       ? {
           portals: portalRoots.map((host) =>
-            captureNode(host, profile, index, view, options, couplings, ignores.marks, form),
+            captureNode(host, profile, index, view, computed, options, couplings, ignores.marks, form),
           ),
         }
       : {}),
@@ -345,6 +353,7 @@ function captureNode(
   profile: ObservationProfile,
   index: StyleIndex,
   view: Window | null,
+  computed: ComputedStyles | undefined,
   options: CollectOptions,
   couplingSink: Set<string>,
   marks: ReadonlyMap<Element, readonly string[]>,
@@ -368,7 +377,7 @@ function captureNode(
   const { matched, pseudo, couplings } = matchRulesFor(element, index);
   for (const coupling of couplings) couplingSink.add(coupling);
   const [before, after] = GENERATED_BOXES.map((box) =>
-    generatedBox(element, box, pseudo.get(box) ?? [], profile, view, provenance),
+    generatedBox(element, box, pseudo.get(box) ?? [], computed, provenance),
   );
 
   // A textarea someone typed into holds text its child nodes no longer carry.
@@ -377,7 +386,7 @@ function captureNode(
   if (typed) children.push(textNode(typed, provenance));
   for (const child of typed === undefined ? childNodesOf(element) : []) {
     if (child.nodeType === 1) {
-      children.push(captureNode(child as Element, profile, index, view, options, couplingSink, marks, form));
+      children.push(captureNode(child as Element, profile, index, view, computed, options, couplingSink, marks, form));
       continue;
     }
 
@@ -398,7 +407,7 @@ function captureNode(
   const shadowChildren: RawNode[] = [];
   if (shadow) {
     for (const child of elements(shadow.children)) {
-      shadowChildren.push(captureNode(child, profile, index, view, options, couplingSink, marks, form));
+      shadowChildren.push(captureNode(child, profile, index, view, computed, options, couplingSink, marks, form));
     }
   }
 
@@ -408,7 +417,7 @@ function captureNode(
     aria: ariaOf(element, view ?? undefined),
     matchedRules: matched,
     ...(Object.keys(inlineStyle).length > 0 ? { inlineStyle } : {}),
-    ...(profile.computedStyle && view ? { computedStyle: computedStyleOf(element, view) } : {}),
+    ...(computed ? { computedStyle: computedStyleOf(element, computed) } : {}),
     ...(profile.layout ? { rect: rectOf(element) } : {}),
     ...(provenance ? { provenance } : {}),
     ...(wiring ? { wiring } : {}),

@@ -1,10 +1,5 @@
-import type {
-  MatchedRule,
-  ObservationProfile,
-  Provenance,
-  RawNode,
-} from '@variance-authority/core/format';
-import { admits, declaredValue, matchingParen } from '@variance-authority/core/rules';
+import type { MatchedRule, Provenance, RawNode } from '@variance-authority/core/format';
+import { declaredValue, isAllowedProperty, matchingParen } from '@variance-authority/core/rules';
 import { propertyNames } from './dom-list.js';
 
 /**
@@ -53,8 +48,7 @@ export function generatedBox(
   element: Element,
   pseudo: (typeof GENERATED_BOXES)[number],
   rules: readonly MatchedRule[],
-  profile: ObservationProfile,
-  view: Window | null,
+  engine: ComputedStyles | undefined,
   provenance: Provenance | undefined,
 ): RawNode | undefined {
   const box = {
@@ -65,7 +59,7 @@ export function generatedBox(
   };
   const saying = (text: string): RawNode[] => (text === '' ? [] : [textNode(text, provenance)]);
 
-  if (!profile.computedStyle || !view) {
+  if (!engine) {
     const content = declaredValue(rules, 'content');
     if (!makesBox(content) || declaredValue(rules, 'display') === 'none') return undefined;
 
@@ -74,14 +68,14 @@ export function generatedBox(
     return { ...box, children: saying(read.text) };
   }
 
-  const computed = view.getComputedStyle(element, pseudo);
+  const computed = engine.view.getComputedStyle(element, pseudo);
   const content = computed.getPropertyValue('content');
   if (!makesBox(content) || computed.getPropertyValue('display') === 'none') return undefined;
 
   const read = readContent(content, element);
   return {
     ...box,
-    computedStyle: projected(computed),
+    computedStyle: projected(computed, engine.names),
     // The engine painted what it resolved; a part it reports unresolved is
     // carried as written, so a change to it is still a change.
     children: saying('text' in read ? read.text : content),
@@ -160,22 +154,34 @@ function makesBox(content: string | undefined): content is string {
   return content !== undefined && content !== '' && content !== 'none' && content !== 'normal';
 }
 
-/** An element's computed style, projected onto the allowlist. */
-export function computedStyleOf(element: Element, view: Window): Record<string, string> {
-  return projected(view.getComputedStyle(element));
+/** The computed style of one capture: the window that answers, and the properties read from it. */
+export interface ComputedStyles {
+  readonly view: Window;
+  readonly names: readonly string[];
 }
 
-function projected(computed: CSSStyleDeclaration): Record<string, string> {
+/**
+ * The allowlisted properties the engine lists, taken from `root` once for the
+ * whole capture: an engine lists the same standard properties on every element.
+ *
+ * Listed rather than read off the allowlist, because an engine answers for some
+ * shorthands it does not list, and those would enter the capture. Custom
+ * properties are left out: an engine lists every one in scope on every element,
+ * and `core` attributes tokens from the rules that matched, never from here.
+ * `core` applies the allowlist again, so this only keeps the capture small.
+ */
+export function computedStylesOf(root: Element, view: Window): ComputedStyles {
+  return { view, names: propertyNames(view.getComputedStyle(root)).filter(isAllowedProperty) };
+}
+
+/** An element's computed style, projected onto the allowlist. */
+export function computedStyleOf(element: Element, { view, names }: ComputedStyles): Record<string, string> {
+  return projected(view.getComputedStyle(element), names);
+}
+
+function projected(computed: CSSStyleDeclaration, names: readonly string[]): Record<string, string> {
   const style: Record<string, string> = {};
-
-  for (const property of propertyNames(computed)) {
-    // Projection onto the allowlist happens here rather than in `core` only to
-    // keep the capture small enough to cross a network hop; `core` re-applies
-    // it, so this is a size optimization and never the authoritative filter.
-    if (!admits(property)) continue;
-    style[property] = computed.getPropertyValue(property);
-  }
-
+  for (const property of names) style[property] = computed.getPropertyValue(property);
   return style;
 }
 

@@ -136,7 +136,10 @@ export interface RawNode {
 
   readonly inlineStyle?: Readonly<Record<string, string>>;
 
-  /** Engine-resolved computed style. Present only when `profile.computedStyle`. */
+  /**
+   * Engine-resolved computed style. Present only when `profile.computedStyle`.
+   * Custom properties are not in it: tokens come from declarations.
+   */
   readonly computedStyle?: Readonly<Record<string, string>>;
 
   /** Present only when `profile.layout`. */

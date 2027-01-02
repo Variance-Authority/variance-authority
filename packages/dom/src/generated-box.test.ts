@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { JSDOM_PROFILE, type MatchedRule, type RawNode, type Viewport } from '@variance-authority/core/format';
+import type { MatchedRule, RawNode, Viewport } from '@variance-authority/core/format';
 import { normalize } from '@variance-authority/core/rules';
 import { collect } from './collect.js';
 import { generatedBox, readContent } from './generated-box.js';
@@ -124,7 +124,7 @@ describe('a generated box under a host without a layout engine', () => {
       ],
     };
 
-    const box = generatedBox(document.body.firstElementChild!, '::before', [rule], JSDOM_PROFILE, null, undefined);
+    const box = generatedBox(document.body.firstElementChild!, '::before', [rule], undefined, undefined);
 
     expect(textsOf(box!)).toEqual(['New']);
   });
