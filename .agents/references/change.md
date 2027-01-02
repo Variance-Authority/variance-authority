@@ -76,6 +76,13 @@ import each other share something that is neither's: give it a file below both.
 A cost the cut adds, such as a second walk, is timed on real files before the
 change is reviewed; "not measured" in a body is an unfinished step.
 
+**Does one decision weigh the same thing by two measures?** A cheap count that
+chooses and an exact one that accepts is two answers to one question until both
+single-measure designs have been built and run: the exact one throughout, for
+its time, and the cheap one throughout, for what it gets wrong. The body quotes
+both. "It is cheaper" without them is a claim, and where either one holds, the
+second measure is deleted.
+
 **Does it change how a record is carried or read?** Carrying, the case index,
 and the selection and comparison read off them, keep one contract: an
 ambiguous correspondence never becomes measured absence, and evidence never

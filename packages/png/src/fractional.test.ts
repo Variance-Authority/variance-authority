@@ -37,7 +37,7 @@ describe("content pushed down by a fractional height", () => {
   it("keeps a fractional move whole under a lenient policy", () => {
     // Its lines move by 23 and by 24 in turn, and a lenient policy forgives a
     // line read one row off: the move reported is still the one move.
-    const alignment = alignRows(page(0), page(23.5), ALIGNMENT_LIMIT, 0.5);
+    const alignment = alignRows(page(0), page(23.5), ALIGNMENT_LIMIT, { threshold: 0.5, includeAA: false });
 
     expect(alignment?.shifted).toEqual([{ from: 24, to: 123, by: 24 }]);
   });

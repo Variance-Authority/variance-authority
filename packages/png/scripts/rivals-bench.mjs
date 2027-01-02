@@ -22,7 +22,7 @@ import { PNG } from 'pngjs';
 import { DEFAULT_POLICY, STRICT_POLICY } from '@variance-authority/raster';
 import { comparePixels, diffImage, pngjsDecoder } from '../dist/index.js';
 import { ALIGNMENT_LIMIT, alignRows } from '../dist/align.js';
-import { padTo } from '../dist/images.js';
+import { padTo } from '../dist/canvas.js';
 import { judgeRows } from '../dist/judge.js';
 import { sharpDecoder } from '../../png-sharp/dist/index.js';
 import { median } from './median.mjs';
@@ -85,7 +85,7 @@ const TABLES = [
     'pixelmatch 7': matchLoop(pixelmatch7),
     'variance, as pixelmatch 7': judgeLoop({ id: 'same', threshold: 0.1, includeAA: false }),
     'variance, its two policies': judgeLoop(DEFAULT_POLICY, STRICT_POLICY),
-    'variance, pairing rows': ({ plain: [was, now] }) => void alignRows(was, now, ALIGNMENT_LIMIT, DEFAULT_POLICY.threshold),
+    'variance, pairing rows': ({ plain: [was, now] }) => void alignRows(was, now, ALIGNMENT_LIMIT, DEFAULT_POLICY),
   }],
 ];
 

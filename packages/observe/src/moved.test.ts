@@ -70,6 +70,23 @@ describe('content that moved', () => {
 
     expect(result.because).toContain('3 pixel rows inserted in 2 places');
   });
+
+  it('adds the rows of a banner across the page to those a column gained under it', async () => {
+    // Two banner rows push both columns down, and three rows go into the main one.
+    const side = (y: number) => 20 + ((y * 37) % 200);
+    const main = (y: number) => 230 - ((y * 23) % 200);
+    const before = painted(40, 10, (x, y) => (x < 20 ? side(y) : main(y)));
+    const after = painted(40, 15, (x, y) => {
+      if (y < 2) return 7 + y;
+      const under = y - 2;
+      if (x < 20) return side(Math.min(under, 9));
+      return under < 2 ? main(under) : under < 5 ? 5 + under : main(under - 3);
+    });
+
+    const result = await observeRasters('page', before, after);
+
+    expect(result.because).toContain('5 pixel rows inserted in 3 places');
+  });
 });
 
 /** An image painted one grey per pixel. */

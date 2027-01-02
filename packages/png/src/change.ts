@@ -85,7 +85,7 @@ export async function changeImages(
   /** What writes both pictures: the decoder the caller read the pair with. */
   encoder: Pick<PngDecoder, 'encode'> = pngjsDecoder,
 ): Promise<ChangeImages> {
-  const alignment = aligned === undefined ? alignRows(was, now, ALIGNMENT_LIMIT, policy.threshold) : (aligned ?? undefined);
+  const alignment = aligned === undefined ? alignRows(was, now, ALIGNMENT_LIMIT, policy) : (aligned ?? undefined);
   const difference = differencePixels(was, now, policy, { alignment: alignment ?? null });
   const diff = await encoder.encode(difference);
   // The comparison's canvas is the after image's only when it used the alignment.

@@ -2,7 +2,6 @@ import { DEFAULT_POLICY, STRICT_POLICY } from "@variance-authority/raster";
 import { describe, expect, it } from "vitest";
 import { ALIGNMENT_LIMIT, alignRows } from "./align.js";
 import { comparePixels } from "./compare.js";
-import { pairWords, wordsOf } from "./rows.js";
 
 /**
  * A row repainted by a level is, byte for byte, often the row under it: a
@@ -30,9 +29,8 @@ describe("a band repainted in place", () => {
       shifted: [{ from: 17, to: 19, by: 2 }],
     });
     expect(comparison.changed.default).toBe(2 * WIDTH);
-    // What the pairing leaves differing is read anew for the rows paired in place.
-    const paired = pairWords(wordsOf(before), wordsOf(after), before.height, after.height, WIDTH, 2000, 0.01).paired;
-    expect(paired).toBe(12 * WIDTH);
+    // Exactly, the repainted band differs as well.
+    expect(comparison.changed.strict).toBe(12 * WIDTH);
   });
 
   it("keeps the detour when no compared policy forgives the repaint", () => {
@@ -84,7 +82,7 @@ describe("a band repainted in place", () => {
       removed: [],
       shifted: [{ from: 17, to: 19, by: 2 }],
     });
-    const [strip] = alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY.threshold)!.strips;
+    const [strip] = alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY)!.strips;
     expect([strip!.grown, strip!.shrunk]).toEqual([[], []]);
   });
 

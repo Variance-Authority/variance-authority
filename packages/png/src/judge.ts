@@ -47,10 +47,10 @@ export interface SourceStrip {
  *
  * Each strip's `source[y]` is the before row that shows after row `y`'s content
  * across the strip's columns, or `-1` for a row with no partner, which is
- * compared with itself and so counts nothing; the caller marks it. The strips
- * tile the width. Without them the two are compared position by position and
- * must already be the same size. Each image holds four bytes a pixel, which
- * `judgeImages` has checked.
+ * marked in full under every policy, its picture the dimmed after row tinted
+ * red. The strips tile the width. Without them the two are compared position by
+ * position and must already be the same size. Each image holds four bytes a
+ * pixel, which `judgeImages` has checked.
  */
 export function judgeRows(
   before: DecodedImage,
@@ -158,8 +158,9 @@ interface Exports {
   readonly memory: WebAssembly.Memory;
   readonly judge: (job: number) => void;
   readonly distances: (first: number, second: number, positions: number, count: number, out: number) => void;
+  readonly identical: (before: number, after: number, count: number) => number;
   readonly clear: (pixels: number, count: number) => number;
-  readonly pair: (
+  readonly align: (
     before: number,
     beforeHeight: number,
     after: number,
@@ -167,6 +168,7 @@ interface Exports {
     width: number,
     limit: number,
     forgiven: number,
+    countsAa: number,
     free: number,
   ) => number;
   readonly __heap_base: WebAssembly.Global;

@@ -1,7 +1,7 @@
-import { type RowAlignment, type RowSpan } from '@variance-authority/raster';
+import { type DiffPolicy, type RowAlignment, type RowSpan } from '@variance-authority/raster';
+import { identical } from './canvas.js';
 import type { DecodedImage } from './mask.js';
-import { explains, pairWords, wordsOf } from './rows.js';
-import { spansOf, stripped } from './strips.js';
+import { pairedStrips } from './rows.js';
 
 /**
  * Which row of the before image each row of the after image shows: rows are
@@ -15,8 +15,9 @@ import { spansOf, stripped } from './strips.js';
 export interface AlignedRows extends RowAlignment {
   /**
    * The pairing of each vertical strip, left to right, tiling the width. One
-   * strip across the whole width is a page whose rows moved whole, and its spans
-   * carry no `columns`; with more, each span says which strip's columns it covers.
+   * strip across the whole width is a page whose rows moved whole. With more,
+   * a span says which columns it covers, and has no `columns` where every strip
+   * has the same one: a banner across a page cut below it.
    */
   readonly strips: readonly AlignedStrip[];
 }
@@ -51,30 +52,67 @@ export interface PairedRows extends RowAlignment {
   readonly rewritten: readonly { readonly before: RowSpan; readonly after: RowSpan; readonly differing: number }[];
 }
 
+/** What of a policy says which pixels a pairing leaves marked. */
+export type RowPolicy = Pick<DiffPolicy, 'threshold' | 'includeAA'>;
+
 /** The rounds, in runs, one Myers search takes before the columns are split at runs each side holds once. */
 export const ALIGNMENT_LIMIT = 2000;
 
 /**
  * The pairing, or `undefined` when there is none to make: the widths differ, so
- * no row of one is a row of the other, or no pairing, whole or in strips, leaves
- * fewer pixels differing than position does. `threshold` is that of the policy
- * whose verdict the pairing serves: a band repainted within it stays in place.
+ * no row of one is a row of the other, or no pairing, whole or in strips, does
+ * better than each row against the one at its own height. `policy` is the one
+ * whose verdict the pairing serves: a band repainted within its threshold stays
+ * in place, and the page is cut only where that leaves it fewer marked pixels.
  */
 export function alignRows(
   before: DecodedImage,
   after: DecodedImage,
   limit: number,
-  threshold: number,
+  policy: RowPolicy,
 ): AlignedRows | undefined {
   if (before.width !== after.width) return undefined;
+  if (identical(before, after)) return inPlace(after);
 
-  const width = after.width;
-  const was = wordsOf(before);
-  const now = wordsOf(after);
-  const whole = pairWords(was, now, before.height, after.height, width, limit, threshold);
-  const kept = explains(whole) ? whole.rows : undefined;
-  const left = kept === undefined ? whole.positional : whole.paired;
-  const strips = left > 0 ? stripped(was, now, before.height, after.height, width, limit, kept, left, threshold) : undefined;
-  if (strips !== undefined) return { ...spansOf(strips), strips };
-  return kept && { inserted: kept.inserted, removed: kept.removed, shifted: kept.shifted, strips: [{ ...kept, from: 0, to: width }] };
+  const strips = pairedStrips(before, after, limit, policy);
+  if (strips.length === 0) return undefined;
+  return {
+    inserted: joined(strips, ({ inserted }) => inserted, () => 0),
+    removed: joined(strips, ({ removed }) => removed, ({ at }) => at),
+    shifted: joined(strips, ({ shifted }) => shifted, ({ by }) => by),
+    strips,
+  };
+}
+
+/** Every row beside itself. */
+function inPlace({ width, height }: DecodedImage): AlignedRows {
+  const still = { inserted: [], removed: [], shifted: [] };
+  const source = Int32Array.from({ length: height }, (_, y) => y);
+  return { ...still, strips: [{ ...still, from: 0, to: width, source, grown: [], shrunk: [], rewritten: [] }] };
+}
+
+/** Every strip's spans, the same span in neighbouring strips as one: `where` is what else it must share. */
+function joined<Span extends RowSpan>(
+  strips: readonly AlignedStrip[],
+  of: (strip: AlignedStrip) => readonly Span[],
+  where: (span: Span) => number,
+): Span[] {
+  const runs: { readonly span: Span; readonly from: number; to: number }[] = [];
+  // The last run of each span: a strip holds a span once, so no earlier one can reach the next strip.
+  const last = new Map<string, (typeof runs)[number]>();
+  for (const strip of strips) {
+    for (const span of of(strip)) {
+      const key = `${span.from}:${span.to}:${where(span)}`;
+      const beside = last.get(key);
+      if (beside?.to === strip.from) {
+        beside.to = strip.to;
+        continue;
+      }
+      const run = { span, from: strip.from, to: strip.to };
+      runs.push(run);
+      last.set(key, run);
+    }
+  }
+  const width = strips.at(-1)!.to;
+  return runs.map(({ span, from, to }) => (from === 0 && to === width ? span : { ...span, columns: { from, to } }));
 }

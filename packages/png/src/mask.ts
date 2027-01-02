@@ -23,7 +23,7 @@ import type { AlignedRows } from './align.js';
 import { judgeImages } from './images.js';
 
 export type { AlignedRows } from './align.js';
-export { padTo } from './images.js';
+export { padTo } from './canvas.js';
 
 /**
  * One decoded image: raw 8-bit RGBA, row-major, no padding.

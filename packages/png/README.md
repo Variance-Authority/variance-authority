@@ -53,7 +53,7 @@ CommonJS build.
 
 `pngjs` decodes PNG, and `@jsquash/webp` reads WebP through libwebp's decoder
 compiled to WebAssembly. Both are ordinary dependencies. Rows are paired, and
-pixels compared by `pixelmatch`'s algorithm, in Rust, compiled to a 52 KB
+pixels compared by `pixelmatch`'s algorithm, in Rust, compiled to a 73 KB
 WebAssembly module inside this package, so a browser and every platform Node
 runs on load the same bytes, and there is no addon to choose or build. A page
 that compares images under a Content Security Policy needs
@@ -235,14 +235,17 @@ not the gap under it. Where two paired runs meet, the before rows on either
 side were not neighbours, so a before pixel's anti-aliasing is read from the
 rows around the one it came from, not from the rows the pairing set beside it.
 
-Content that moves in one column beside a column that stays put, such as a page
-that grew under a fixed sidebar, has no whole row that moved. When the
-whole-width pairing still leaves pixels differing, the width is split into
-strips at the columns that differ by position, joining a still gap narrower
-than 16 pixels to the strip beside it, and each strip that moved is aligned on
-its own. The split is kept only when it leaves fewer pixels differing than the
-whole-width pairing does. Every span it reports then carries `columns`, the
-half-open run of columns its strip covers:
+Parts of a page that move by different amounts, such as a fixed sidebar beside
+content a banner pushed down, share no whole row. When the whole page under one
+pairing still has marked pixels, it is cut into at most nine strips, at the
+gutters between its columns and at its margins, each 8 pixels wide or more.
+Each strip takes whichever leaves the fewest of its pixels differing,
+anti-aliased ones too: the whole page's rows, each row at its own height, or a
+pairing of its own. Each boundary then moves to where its two strips leave the
+fewest, counted the same way, and a strip left with no columns is dropped. The
+cut is kept only when it marks fewer pixels than the whole page does.
+Neighbouring strips with the same span report it once, and a span that does not
+cross the whole width carries `columns`, the half-open run of columns it covers:
 
 ```js
 alignment: {

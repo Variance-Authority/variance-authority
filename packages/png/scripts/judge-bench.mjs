@@ -33,8 +33,10 @@ for (const subject of subjects) {
   const [before, after] = generated ? [generated, edited(generated)] : subject.map(read);
   const name = generated ? 'generated' : basename(subject[1], '.png');
   const { height } = after;
-  const aligned = alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY.threshold);
+  const aligned = alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY);
   if (aligned === undefined) throw new Error(`the ${name} pair, ${height} px, did not align, so this would time another path`);
+  // The TypeScript judge left a row with no partner to its caller, so here both compare it with the first row.
+  const strips = aligned.strips.map((strip) => ({ ...strip, source: strip.source.map((row) => Math.max(row, 0)) }));
   for (const [draws, output] of [
     ['mask', { mask: 0 }],
     ['mask and picture', { mask: 0, picture: { policy: 0, diffMask: false } }],
@@ -44,7 +46,7 @@ for (const subject of subjects) {
     for (let round = 0; round < ROUNDS; round += 1) {
       answers = [typescript, rust].map(({ judgeRows }, which) => {
         const start = performance.now();
-        const judged = judgeRows(before, after, aligned.strips, POLICIES, output);
+        const judged = judgeRows(before, after, strips, POLICIES, output);
         times[which].push(performance.now() - start);
         return judged;
       });
@@ -63,7 +65,7 @@ const PAIRS = 200;
 const sizes = [16_000, 400, 8_000, 800].map((height) => {
   const before = page(height);
   const after = edited(before);
-  return { before, after, strips: alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY.threshold).strips };
+  return { before, after, strips: alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY).strips };
 });
 const resident = [];
 for (let pair = 0; pair < PAIRS; pair += 1) {

@@ -4,7 +4,7 @@
 use crate::edits::{edits, Edit};
 use crate::in_place::in_place;
 use crate::straddle::straddled;
-use crate::{alike, color_delta, WHITE};
+use crate::{alike, Image, Paired, Verdict};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -12,22 +12,31 @@ use core::ops::Range;
 /// An after row that has no partner.
 pub const NONE: i32 = -1;
 
-/// The two images, a fully transparent pixel in either one 0.
+/// The same columns of two images, a fully transparent pixel in either one 0.
 pub struct Images<'a> {
-    pub was: &'a [u32],
-    pub now: &'a [u32],
+    pub was: Image<'a>,
+    pub now: Image<'a>,
+    /// The first column, and how many there are.
+    pub from: usize,
     pub width: usize,
     /// The colour distance the policy forgives.
     pub forgiven: f64,
+    /// Whether the policy marks anti-aliased pixels.
+    pub counts_aa: bool,
 }
 
 impl<'a> Images<'a> {
     pub fn before(&self, y: usize) -> &'a [u32] {
-        &self.was[y * self.width..(y + 1) * self.width]
+        &self.was.row(y)[self.from..][..self.width]
     }
 
     pub fn after(&self, y: usize) -> &'a [u32] {
-        &self.now[y * self.width..(y + 1) * self.width]
+        &self.now.row(y)[self.from..][..self.width]
+    }
+
+    /// Some of its columns, read where they lie.
+    pub fn columns(&self, columns: Range<usize>) -> Images<'a> {
+        Images { from: self.from + columns.start, width: columns.len(), ..*self }
     }
 
     /// The pixels that differ between a before row and an after row.
@@ -38,19 +47,52 @@ impl<'a> Images<'a> {
 
     /// The pixels that differ by more than the policy forgives.
     pub fn unforgiven(&self, before: usize, after: usize) -> usize {
-        let (first, second) = (self.before(before), self.after(after));
         let mut count = 0;
-        for (block, (a, b)) in first.chunks(16).zip(second.chunks(16)).enumerate() {
-            if alike(a, b) {
-                continue;
-            }
-            for (x, (&a, &b)) in a.iter().zip(b).enumerate() {
-                let at = after * self.width + block * 16 + x;
-                count += usize::from(a != b && color_delta(a, b, at * 4) > self.forgiven);
-            }
-        }
+        self.each_unforgiven(before, after, |_| count += 1);
         count
     }
+
+    /// Calls `found` with the column of each pixel that differs by more than the policy forgives.
+    pub fn each_unforgiven(&self, before: usize, after: usize, mut found: impl FnMut(usize)) {
+        self.paired(before, after).differing(self.from..self.from + self.width, |x, distance| {
+            if distance > self.forgiven {
+                found(x - self.from);
+            }
+        });
+    }
+
+    /// The pixels the comparison marks when the two rows are paired.
+    pub fn marked(&self, before: usize, after: usize) -> usize {
+        let paired = self.paired(before, after);
+        let mut count = 0;
+        paired.differing(self.from..self.from + self.width, |x, distance| {
+            let verdict = paired.verdict(x, distance, self.forgiven, self.counts_aa, &mut None);
+            count += usize::from(matches!(verdict, Verdict::Marked));
+        });
+        count
+    }
+
+    fn paired(&self, before: usize, after: usize) -> Paired<'a> {
+        Paired::new(self.was, before, self.now, after)
+    }
+}
+
+/// What `count` finds in each after row and its source, and every pixel of an
+/// unpaired row. The count stops at the row that brings it to `enough`.
+pub fn weight(
+    pairs: impl Iterator<Item = (i32, usize)>,
+    width: usize,
+    enough: usize,
+    count: impl Fn(usize, usize) -> usize,
+) -> usize {
+    let mut total = 0;
+    for (source, y) in pairs {
+        if total >= enough {
+            break;
+        }
+        total += if source == NONE { width } else { count(source as usize, y) };
+    }
+    total
 }
 
 /// Rows `from` up to `to`.
@@ -71,15 +113,25 @@ pub struct Rows {
     pub rewritten: Vec<[i32; 4]>,
 }
 
-pub struct Weighed {
-    pub rows: Rows,
-    /// Of each rewritten band, how many paired pixels differ by more than the policy forgives, and how many there are.
-    pub redrawn: Vec<[usize; 2]>,
-    pub paired: usize,
-    pub positional: usize,
+impl Rows {
+    /// Every after row without a partner.
+    pub fn unpaired(height: usize) -> Self {
+        Rows {
+            source: vec![NONE; height],
+            inserted: Vec::new(),
+            removed: Vec::new(),
+            shifted: Vec::new(),
+            grown: Vec::new(),
+            shrunk: Vec::new(),
+            rewritten: Vec::new(),
+        }
+    }
 }
 
-pub fn pair(images: &Images, before_height: usize, after_height: usize, limit: f64) -> Weighed {
+/// The pairing, and how many pixels each after row's leaves differing: an
+/// unpaired row its width.
+pub fn pair(images: &Images, limit: f64) -> (Rows, Vec<usize>) {
+    let (before_height, after_height) = (images.was.height, images.now.height);
     let (head, tail) = shared(images, before_height, after_height);
     let (left, right, tokens) = runs(images, head..before_height - tail, head..after_height - tail);
     // A shared row is a run of its own.
@@ -96,38 +148,33 @@ pub fn pair(images: &Images, before_height: usize, after_height: usize, limit: f
 
     straddled(&mut rows, &mut costs, images, before_height);
     in_place(&mut rows, &mut costs, images, before_height);
+    (rows, costs)
+}
 
-    let redrawn = rows.rewritten.iter().map(|&[before_from, before_to, after_from, after_to]| {
-        let paired = (before_to - before_from).min(after_to - after_from);
-        let foot = (after_to - paired) as usize..after_to as usize;
-        let redrawn = foot.filter(|&y| costs[y] > 0).map(|y| images.unforgiven(rows.source[y] as usize, y));
-        [redrawn.sum(), paired as usize * images.width]
-    });
-    let redrawn = redrawn.collect();
+/// Whether the pairing leaves fewer pixels differing than each row against the
+/// one at its own height, white where an image has none. A tie goes to
+/// whichever moved nothing.
+///
+/// The shortest edit counts runs, not pixels. Where a line changed in place, a
+/// row beside it that matches one at another height is a shorter edit, and
+/// pairing on it shifts everything around it. So the two are weighed.
+pub fn explains(images: &Images, rows: &Rows, costs: &[usize]) -> bool {
+    let (before_height, after_height) = (images.was.height, images.now.height);
+    // Every pixel of an unpaired row counts, white or not: a removed white row
+    // that cost nothing would let everything between it and a white row
+    // inserted lower down shift for free.
     let removed: i32 = rows.removed.iter().map(|[from, to, _]| to - from).sum();
     let paired = costs.iter().sum::<usize>() + removed as usize * images.width;
 
     let mut positional = 0;
-    for y in head..before_height.max(after_height) {
+    for y in 0..before_height.max(after_height) {
         if positional > paired {
             break;
         }
-        positional += if y >= before_height {
-            inked(images.after(y))
-        } else if y >= after_height {
-            inked(images.before(y))
-        } else if rows.source[y] == y as i32 {
-            costs[y]
-        } else {
-            images.cost(y, y)
-        };
+        let placed = rows.source.get(y) == Some(&(y as i32));
+        positional += if placed { costs[y] } else { images.cost(y, y) };
     }
-    Weighed { rows, redrawn, paired, positional }
-}
-
-/// The pixels of a row that are not white.
-fn inked(row: &[u32]) -> usize {
-    row.iter().map(|&pixel| usize::from(pixel != WHITE)).sum()
+    paired < positional || paired == positional && rows.shifted.is_empty()
 }
 
 /// The rows the two share at the top and at the bottom. Two captures of one
@@ -264,15 +311,7 @@ struct Band {
 
 impl<'a> Layout<'a> {
     fn new(images: &'a Images<'a>, height: usize, head: usize) -> Self {
-        let rows = Rows {
-            source: vec![NONE; height],
-            inserted: Vec::new(),
-            removed: Vec::new(),
-            shifted: Vec::new(),
-            grown: Vec::new(),
-            shrunk: Vec::new(),
-            rewritten: Vec::new(),
-        };
+        let rows = Rows::unpaired(height);
         let costs = vec![images.width; height];
         let mut layout = Layout { images, rows, costs, before_at: head, after_at: head, band: None };
         layout.pair(0, 0, head);

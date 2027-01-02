@@ -1,6 +1,6 @@
 //! Rows the shortest edit moved that belong where they are.
 
-use crate::pairing::{Images, Rows, NONE};
+use crate::pairing::{weight, Images, Rows};
 use crate::straddle::regroup;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -106,13 +106,8 @@ fn placeable(
     let used = if from < to { to - from - unpaired.within(from as usize, to as usize) } else { 0 };
     let beside = run.first - first + (bottom - run.last - 1);
     let detour = weigh(run, source, costs, images) + (beside + bottom - first - used) as usize * images.width;
-    let mut kept = 0;
-    for row in first..bottom {
-        if kept >= detour {
-            break;
-        }
-        kept += images.unforgiven((row - above.by) as usize, row as usize);
-    }
+    let moved = (first..bottom).map(|row| (row - above.by, row as usize));
+    let kept = weight(moved, images.width, detour, |from, y| images.unforgiven(from, y));
     (kept < detour).then_some(kept)
 }
 
@@ -120,12 +115,8 @@ fn placeable(
 /// its width: read once, and a fold adds up its parts, so no row is read again.
 fn weigh(run: &mut Run, source: &[i32], costs: &[usize], images: &Images) -> usize {
     *run.weight.get_or_insert_with(|| {
-        let weight = |y: usize| match (source[y], costs[y]) {
-            (NONE, _) => images.width,
-            (_, 0) => 0,
-            (from, _) => images.unforgiven(from as usize, y),
-        };
-        (run.first as usize..run.last as usize + 1).map(weight).sum()
+        let rows = (run.first as usize..run.last as usize + 1).map(|y| (source[y], y));
+        weight(rows, images.width, usize::MAX, |from, y| if costs[y] == 0 { 0 } else { images.unforgiven(from, y) })
     })
 }
 

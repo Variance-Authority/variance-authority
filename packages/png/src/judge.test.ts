@@ -29,7 +29,7 @@ describe("one scan agrees with pixelmatch", () => {
     it(name, () => {
       const copied = warp(before, after, source);
       const masks = POLICIES.map((policy) =>
-        oracle(copied, after, policy, true),
+        marked(oracle(copied, after, policy, true), after, source, true),
       );
 
       const judged = judgeRows(before, after, whole(after, source), POLICIES, {
@@ -49,7 +49,9 @@ describe("one scan agrees with pixelmatch", () => {
             { picture: { policy: index, diffMask } },
           ).picture;
           // Pixelmatch paints every changed pixel red; the judge paints a faint one pale.
-          expect(reddened(picture!)).toEqual(oracle(copied, after, policy, diffMask).data);
+          expect(reddened(picture!)).toEqual(
+            marked(oracle(copied, after, policy, diffMask), after, source, diffMask).data,
+          );
         }
       }
     });
@@ -314,6 +316,27 @@ function warp(
     copy.set(data.subarray(at * row, (at + 1) * row), y * row);
   }
   return copy;
+}
+
+/**
+ * Pixelmatch was shown an unpaired row against itself, and the judge marks all
+ * of it: red, or the dimmed row tinted red where unchanged pixels are drawn.
+ */
+function marked(
+  { changed, data }: { changed: number; data: Uint8Array },
+  after: DecodedImage,
+  source: readonly number[] | undefined,
+  diffMask: boolean,
+) {
+  const red = [255, 0, 0, 255];
+  const unpaired = [...(source ?? []).keys()].filter((y) => source![y]! < 0);
+  for (const y of unpaired) {
+    for (let at = y * after.width * 4; at < (y + 1) * after.width * 4; at += 1) {
+      const share = diffMask || at % 4 === 3 ? 1 : 0.4;
+      data[at] = Math.round(data[at]! * (1 - share) + red[at % 4]! * share);
+    }
+  }
+  return { changed: changed + unpaired.length * after.width, data };
 }
 
 function oracle(
