@@ -144,8 +144,10 @@ Three properties keep the costs this ADR names from arriving with it:
 
 - It is one WebAssembly module, committed and the same on every platform, so an
   install resolves no binary and a build needs no compiler.
-- It is the only implementation of the scan and of the colour distance. The
-  TypeScript one is deleted, and parity is tested against `pixelmatch` itself.
+- It is the only implementation of the scan, and of the distance the png package
+  compares by. The TypeScript one is deleted, and parity is tested against
+  `pixelmatch` itself. Raster's severity metric keeps its own distance, which
+  treats translucent pixels differently.
 - It holds no policy. Thresholds and grades are handed to it.
 
 The gates stand for everything else, `core` included.

@@ -3,6 +3,8 @@
 //   npm i --ignore-scripts pixelmatch@8.0.0 odiff-bin@4.5.1 @argos-ci/iris@1.3.0   # in a folder of its own
 //   node packages/png/scripts/rivals-bench.mjs <that folder> <before.png>:<after.png> ...
 //
+// Each time is the median of nine rounds, or of `ROUNDS` when it is set.
+//
 // The tools are not dependencies of this repository. Each runs with its own
 // defaults, except that odiff is asked to forgive anti-aliasing as the others
 // do. odiff's server always writes its picture, so it has no row in the first
@@ -23,9 +25,9 @@ import { alignRows } from '../dist/align.js';
 import { padTo } from '../dist/images.js';
 import { judgeRows } from '../dist/judge.js';
 import { sharpDecoder } from '../../png-sharp/dist/index.js';
-import { median } from './median.mjs';
+import { median } from '../../../tools/median.mjs';
 
-const ROUNDS = 9;
+const ROUNDS = Number(process.env.ROUNDS ?? 9);
 const [folder, ...pairs] = process.argv.slice(2);
 if (folder === undefined || pairs.length === 0) throw new Error('usage: rivals-bench.mjs <folder> <before.png>:<after.png> ...');
 

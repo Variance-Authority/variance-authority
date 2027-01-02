@@ -1,7 +1,8 @@
 /**
  * Every policy's verdict on two images, in one scan, and the colour distance it
- * is made of. Both are Rust, `native/src/lib.rs`, compiled to a WebAssembly module that Node and a browser
- * both load; this file lays out its memory and reads the answer back.
+ * is made of. Both are Rust, `native/src/lib.rs`, compiled to a WebAssembly
+ * module that Node and a browser both load; this file lays out its memory and
+ * reads the answer back.
  */
 
 import { type DiffPolicy, SEVERITY_LEVELS, isFaint } from '@variance-authority/raster';
@@ -48,7 +49,8 @@ export interface SourceStrip {
  * across the strip's columns, or `-1` for a row with no partner, which is
  * compared with itself and so counts nothing; the caller marks it. The strips
  * tile the width. Without them the two are compared position by position and
- * must already be the same size.
+ * must already be the same size. Each image holds four bytes a pixel, which
+ * `judgeImages` has checked.
  */
 export function judgeRows(
   before: DecodedImage,
@@ -59,12 +61,6 @@ export function judgeRows(
 ): Judged {
   const { width, height } = after;
   const size = width * height;
-  for (const image of [before, after]) {
-    // Short data would be judged against what the last call left in memory.
-    if (image.data.length !== image.width * image.height * 4) {
-      throw new Error(`a ${image.width}×${image.height} image holds ${image.data.length} bytes, not four a pixel`);
-    }
-  }
   const sources = strips ?? [{ from: 0, to: width, source: Array.from({ length: height }, (_, y) => y) }];
 
   const { memory, judge, __heap_base } = loaded();

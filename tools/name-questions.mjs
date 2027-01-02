@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { digestString } from '@variance-authority/core/format';
+import { median } from './median.mjs';
 
 /**
  * Asks a fixed question set of a workspace through a built CLI, keeps each
@@ -50,7 +51,6 @@ function fileOf(question, at) {
 }
 
 const masked = (text) => text.replace(SNAPSHOT, 'Snapshot <masked>');
-const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
 function asked(set, workspace, out, runs, bin) {
   mkdirSync(out, { recursive: true });

@@ -7,48 +7,58 @@ Rust, compiled to a WebAssembly module of 7,565 bytes. Counts, masks and
 pictures are byte-equal on every pair below. The colour distance that row
 pairing and the shape check read comes from the same module.
 
-**The scan is 3.5 to 6 times faster without a picture and 3.7 to 4.7 times with
-one. A comparison is not**: pairing the rows comes first, is still TypeScript, and on these
-pages takes longer than the old scan did.
+**The scan is 3.5 to 6 times faster without a picture and 3.5 to 4.8 times with
+one. A comparison is not**: pairing the rows comes first, is still TypeScript,
+and on these pages takes longer than the old scan did.
 
 ## What was measured
 
 Ten pairs of real documentation pages, 1280 pixels wide, each judged under the
 default and the strict policy after its rows were aligned. Median of nine runs,
-both versions in one process, on an M4 Max with a load average of 4.4. Milliseconds.
-Taken before the colour distance moved into the module, which left the
-generated pages below at the same speed.
+both versions in one process, on an M4 Max with a load average of 4.7.
+Milliseconds. The captures are not in this repository;
+`node packages/png/scripts/judge-bench.mjs <before.png>:<after.png> ...` times
+any pair.
 
 | Pair | Height | Mask, before | Mask, after | With picture, before | With picture, after |
 |---|---|---|---|---|---|
-| django, main | 29,682 | 122.8 | 34.2 | 244.4 | 64.9 |
-| django, top | 29,730 | 123.0 | 35.1 | 244.3 | 66.4 |
-| mdn, main | 21,934 | 73.1 | 13.5 | 163.3 | 35.2 |
-| mdn, top | 21,982 | 73.2 | 13.4 | 163.6 | 35.8 |
-| python, main | 14,336 | 58.3 | 14.7 | 117.5 | 30.5 |
-| python, top | 14,384 | 58.7 | 14.7 | 117.9 | 29.5 |
-| react, main | 14,212 | 45.8 | 9.6 | 105.8 | 22.8 |
-| react, top | 14,260 | 46.0 | 7.6 | 104.8 | 22.4 |
-| tailwind, main | 8,800 | 31.8 | 6.7 | 68.4 | 15.1 |
-| tailwind, top | 8,848 | 33.2 | 7.4 | 69.0 | 16.4 |
+| django, main | 29,682 | 155.5 | 34.4 | 247.8 | 66.4 |
+| django, top | 29,730 | 125.5 | 36.2 | 247.3 | 66.1 |
+| mdn, main | 21,934 | 74.5 | 13.4 | 164.3 | 36.0 |
+| mdn, top | 21,982 | 72.2 | 13.0 | 163.9 | 35.8 |
+| python, main | 14,336 | 57.8 | 14.4 | 116.2 | 33.0 |
+| python, top | 14,384 | 57.9 | 14.2 | 117.1 | 30.8 |
+| react, main | 14,212 | 47.0 | 9.3 | 104.8 | 23.1 |
+| react, top | 14,260 | 46.0 | 7.4 | 104.6 | 21.7 |
+| tailwind, main | 8,800 | 31.5 | 6.6 | 67.6 | 15.3 |
+| tailwind, top | 8,848 | 33.0 | 7.5 | 68.7 | 16.1 |
 
-On generated pages, which anyone can rebuild with
-`node packages/png/scripts/judge-bench.mjs`, the gain is smaller: 2.3 to 2.7
-times, or 1.9 to 3.1 with a picture.
-Their rows are random noise, so far more pixels reach the slow path than on a
-page of text. The task asked for three times there, and this misses it.
+Both read plain byte arrays here. On the `Buffer` that pngjs returns, the old
+scan took up to half as long again and the new one the same, so this table
+favours the old one.
+
+On generated pages, which the same script makes when it is given no files, the
+gain is smaller: 2.3 to 2.7 times, or 1.9 to 3.2 with a picture. The task asked
+for three times there, and this misses it.
 
 | Height | Mask, before | Mask, after | With picture, before | With picture, after |
 |---|---|---|---|---|
-| 120 | 1.0 | 0.4 | 2.3 | 0.8 |
-| 400 | 3.9 | 1.6 | 7.2 | 2.8 |
-| 800 | 5.8 | 2.6 | 9.3 | 4.8 |
-| 8,000 | 58.8 | 25.7 | 92.1 | 47.6 |
-| 16,000 | 117.3 | 51.6 | 184.7 | 94.1 |
-| 30,000 | 219.7 | 95.7 | 342.2 | 178.5 |
+| 120 | 1.0 | 0.4 | 2.3 | 0.7 |
+| 400 | 4.1 | 1.7 | 5.9 | 2.7 |
+| 800 | 5.8 | 2.4 | 9.3 | 4.7 |
+| 8,000 | 59.9 | 26.3 | 93.1 | 46.5 |
+| 16,000 | 117.5 | 52.0 | 184.0 | 94.8 |
+| 30,000 | 220.4 | 95.2 | 345.7 | 177.2 |
+
+**What costs is the differing pixel.** Judging a page against itself takes 0.35
+to 0.5 ms a megapixel on either kind. Above that, each differing pixel costs
+about 75 ns on a generated page and 40 to 60 on a real one. Between 2.7 and 2.9%
+of a generated page's paired pixels differ, against 0 to 0.9% on the real pairs.
+Most of that cost is the check for anti-aliasing: under the strict policy, which
+does not make it, the differing pixels cost about a fifth as much.
 
 The same script then judges 200 pairs, 400 to 16,000 px tall, in one process.
-Peak memory was 2492 MB over the first hundred and 2489 MB over the second.
+Peak memory was 2562 MB over the first hundred and 2523 MB over the second.
 
 ## Beside pixelmatch, odiff and iris
 
@@ -62,9 +72,8 @@ installed by default.
 
 Visual regression mostly compares a component, a section or one screen. These
 are crops of real captures, cut at the same place on both sides around the first
-difference. Load about 4, median of 51, from a copy of
-the script set to that; as committed it takes nine. odiff's server always writes its
-picture, so it has no count.
+difference; the crops are not in this repository. Load about 4, median of 51
+(`ROUNDS=51`). odiff's server always writes its picture, so it has no count.
 
 From two files to a count of changed pixels:
 
@@ -185,11 +194,14 @@ are what stands between this and iris; a faster judge is not.
   pixel took 71 ms on that pair, and dimming each run of one colour about 30.
 - The process's peak memory was within 7% of the old version's over the ten
   pairs, apart from the first, where it was 13% higher.
-
 - **The colour distance is asked for in batches.** Row pairing sends a row's
   differing pixels at once, and takes the time it did or up to 17% less over
   twelve pairs. The shape check first sent every neighbour and took 22 to 27%
   longer; sending only neighbours in different colours put it within 3%.
+- **Raster keeps its own colour distance**, for the severity metric. It lays a
+  translucent pixel over white where the judge, as pixelmatch does, lays it over
+  a checkerboard: half-transparent black beside mid-grey is 0 to one and 0.15 to
+  the other. One function would change one of the two answers.
 - A comparison has to fit WebAssembly's 4 GiB. By the sizes it allocates, that
   is about 330 million pixels with a mask and a picture; no run tried it.
 

@@ -1,21 +1,24 @@
 // The Rust judge beside the last TypeScript one: equal answers, and the time each takes.
 //
-//   node packages/png/scripts/judge-bench.mjs
+//   node packages/png/scripts/judge-bench.mjs [<before.png>:<after.png> ...]
 //
 // The TypeScript judge is read from the commit before it was deleted, so a
-// checkout without that history cannot run this. The pairs are generated: a
-// page of text rows with a banner inserted above them and some rows recoloured,
-// which the product's own alignment then pairs. Then many pairs of changing size
-// run in one process. Exits 1 when an answer differs or memory keeps growing.
+// checkout without that history cannot run this. The pairs are the files named,
+// or else generated: a page of text rows with a banner inserted above them and
+// some rows recoloured. The product's own alignment pairs their rows. Then many
+// generated pairs of changing size run in one process. Exits 1 when an answer
+// differs or memory keeps growing.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { cpus, loadavg } from 'node:os';
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PNG } from 'pngjs';
 import { DEFAULT_POLICY, STRICT_POLICY } from '@variance-authority/raster';
 import { alignRows } from '../dist/align.js';
 import * as rust from '../dist/judge.js';
-import { median } from './median.mjs';
+import { median } from '../../../tools/median.mjs';
 
 const LAST_TYPESCRIPT = '295e294753';
 const WIDTH = 1280;
@@ -62,16 +65,26 @@ function edited(before) {
   return { width: WIDTH, height, data };
 }
 
+/** As plain bytes: on the `Buffer` pngjs returns, the TypeScript judge takes up to half as long again. */
+function read(file) {
+  const { width, height, data } = PNG.sync.read(readFileSync(file));
+  return { width, height, data: new Uint8Array(data) };
+}
+
 const same = (a, b) => (a === undefined ? b === undefined : b !== undefined && Buffer.compare(a, b) === 0);
 
 console.log(`${cpus()[0].model}, load ${loadavg()[0].toFixed(1)}, Node ${process.version}, median of ${ROUNDS}\n`);
-console.log('| Height | Draws | TypeScript, ms | Rust, ms | Faster | Answers |');
-console.log('|---:|---|---:|---:|---:|---|');
-for (const height of HEIGHTS) {
-  const before = page(height);
-  const after = edited(before);
+console.log('| Pair | Height | Draws | TypeScript, ms | Rust, ms | Faster | Answers |');
+console.log('|---|---:|---|---:|---:|---:|---|');
+const named = process.argv.slice(2).map((pair) => pair.split(':'));
+const subjects = named.length > 0 ? named : HEIGHTS;
+for (const subject of subjects) {
+  const generated = typeof subject === 'number' ? page(subject) : undefined;
+  const [before, after] = generated ? [generated, edited(generated)] : subject.map(read);
+  const name = generated ? 'generated' : basename(subject[1], '.png');
+  const { height } = after;
   const aligned = alignRows(before, after, undefined, DEFAULT_POLICY.threshold);
-  if (aligned === undefined) throw new Error(`the ${height} px pair did not align, so this would time another path`);
+  if (aligned === undefined) throw new Error(`the ${name} pair, ${height} px, did not align, so this would time another path`);
   for (const [draws, output] of [
     ['mask', { mask: 0 }],
     ['mask and picture', { mask: 0, picture: { policy: 0, diffMask: false } }],
@@ -91,7 +104,7 @@ for (const height of HEIGHTS) {
     if (!equal) process.exitCode = 1;
     if (now.changed[0] === 0) throw new Error('the pair has no difference, so this compares nothing');
     const [was, is] = times.map(median);
-    console.log(`| ${height} | ${draws} | ${was.toFixed(1)} | ${is.toFixed(1)} | ${(was / is).toFixed(1)}× | ${equal ? 'equal' : 'DIFFERENT'} |`);
+    console.log(`| ${name} | ${height} | ${draws} | ${was.toFixed(1)} | ${is.toFixed(1)} | ${(was / is).toFixed(1)}× | ${equal ? 'equal' : 'DIFFERENT'} |`);
   }
 }
 

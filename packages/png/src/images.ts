@@ -62,6 +62,12 @@ export function judgeImages(
   given: AlignedRows | null | undefined,
   output: JudgeOutput,
 ): JudgedImages {
+  for (const image of [before, after]) {
+    // Padding would hide a wrong length, and the module would read past a short one.
+    if (image.data.length !== image.width * image.height * 4) {
+      throw new Error(`a ${image.width}×${image.height} image holds ${image.data.length} bytes, not four a pixel`);
+    }
+  }
   // `null` is a caller that already asked and found no alignment.
   const drawn = policies[output.mask ?? output.picture?.policy ?? 0]!;
   const alignment = given === undefined ? alignRows(before, after, ALIGNMENT_LIMIT, drawn.threshold) : (given ?? undefined);

@@ -304,7 +304,8 @@ jobs:
             exit 0
           fi
           (cd packages/png/native && rustup toolchain install)
-          node packages/png/native/build.mjs --check
+          node packages/png/native/build.mjs
+          git diff --exit-code --stat -- packages/png/src/judge-module.ts
 
   base:
     # The mainline's record of every shared suite, read once for the whole run

@@ -24,12 +24,6 @@ import type { DecodedImage } from "./mask.js";
 const LOOSE: DiffPolicy = { id: "loose", threshold: 0.1, includeAA: false };
 const POLICIES = [DEFAULT_POLICY, STRICT_POLICY, LOOSE];
 
-it("refuses an image holding fewer bytes than its size says", () => {
-  const whole = { width: 8, height: 8, data: new Uint8Array(8 * 8 * 4) };
-  const short = { ...whole, data: whole.data.subarray(0, 8 * 4 * 4) };
-  expect(() => judgeRows(short, whole, undefined, POLICIES, {})).toThrow("a 8×8 image holds 128 bytes, not four a pixel");
-});
-
 describe("one scan agrees with pixelmatch", () => {
   for (const [name, before, after, source] of cases()) {
     it(name, () => {
