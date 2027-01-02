@@ -3,6 +3,7 @@
 //! of every row.
 
 use crate::pairing::{pair, Images, Rows, Weighed, NONE};
+use crate::{color_delta, WHITE};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -18,33 +19,36 @@ pub struct Strip {
     pub from: usize,
     pub to: usize,
     pub rows: Rows,
-    cost: usize,
 }
 
 /// The strips that mark the fewest pixels, left to right, tiling the width: one
 /// where the page's rows moved whole, none where nothing explains it better
-/// than comparing each row with the one at its own height.
+/// than comparing each row with the one at its own height. The page is cut only
+/// where that marks fewer pixels than the comparison would of the page uncut.
 pub fn align(images: &Images, before_height: usize, after_height: usize, limit: f64) -> Vec<Strip> {
     let width = images.width;
     let Weighed { rows, paired, positional } = pair(images, before_height, after_height, limit);
     // A tie goes to whichever moved nothing.
     let kept = paired < positional || paired == positional && rows.shifted.is_empty();
-    let left = if kept { paired } else { positional };
-    let cuts = if left > 0 { cuts(images, before_height, after_height) } else { Vec::new() };
+    let uncut = if kept {
+        marked(&rows, images, usize::MAX)
+    } else {
+        marked_in_place(images, before_height, after_height)
+    };
+    let cuts = if uncut > 0 { cuts(images, before_height, after_height) } else { Vec::new() };
 
     if !cuts.is_empty() {
         let ends = cuts.iter().copied().chain([width]);
         let bounds = [0].into_iter().chain(cuts.iter().copied()).zip(ends);
         let placed = by_position(before_height, after_height);
-        let whole = if kept { &rows } else { &placed };
-        let (mut strips, marks) = paired_apart(images, before_height, after_height, limit, whole, bounds);
-        settle(images, &mut strips);
-        // One strip is the whole width, which `pair` has settled.
-        if strips.len() > 1 && strips.iter().map(|strip| strip.cost).sum::<usize>() < marks {
+        let whole = if kept { [&rows, &placed] } else { [&placed, &rows] };
+        let strips = paired_apart(images, before_height, after_height, limit, whole, bounds);
+        let marks = strips.iter().map(|Strip { from, to, rows }| marked(rows, &images.columns(*from..*to), uncut));
+        if strips.len() > 1 && marks.sum::<usize>() < uncut {
             return strips;
         }
     }
-    let whole = Strip { from: 0, to: width, rows, cost: 0 };
+    let whole = Strip { from: 0, to: width, rows };
     if kept { vec![whole] } else { Vec::new() }
 }
 
@@ -101,86 +105,70 @@ fn changes<'a>(width: usize, height: usize, row: impl Fn(usize) -> &'a [u32]) ->
 }
 
 /// Each stretch of columns under the rows that mark the fewest of its pixels:
-/// those of the whole width, each row at its own height, or a pairing of its
-/// own. It joins the strip before it when the rows of either serve both as
-/// well. With them, how many pixels `whole` marks across every stretch.
+/// either of `whole`, the first on a tie, or a pairing of its own. A cut says
+/// only roughly where a column ends, so each boundary then moves to where its
+/// two strips mark the fewest, and a strip left with no column is dropped.
 fn paired_apart(
     images: &Images,
     before_height: usize,
     after_height: usize,
     limit: f64,
-    whole: &Rows,
+    whole: [&Rows; 2],
     bounds: impl Iterator<Item = (usize, usize)>,
-) -> (Vec<Strip>, usize) {
-    let placed = by_position(before_height, after_height);
+) -> Vec<Strip> {
     let mut strips: Vec<Strip> = Vec::new();
-    let mut marks = 0;
     for (from, to) in bounds {
         let columns = images.columns(from..to);
-        let (mut rows, mut cost) = (whole, marked(whole, &columns, usize::MAX));
-        marks += cost;
+        let (mut rows, mut cost) = (whole[0], marked(whole[0], &columns, usize::MAX));
         let own;
         if cost > 0 {
             own = pair(&columns, before_height, after_height, limit).rows;
-            for other in [&placed, &own] {
+            for other in [whole[1], &own] {
                 let under = marked(other, &columns, cost);
                 if under < cost {
                     (rows, cost) = (other, under);
                 }
             }
         }
-        if let Some(last) = strips.last_mut() {
-            let joined = marked(&last.rows, &columns, cost + 1);
-            if joined <= cost {
-                last.to = to;
-                last.cost += joined;
+        let mut next = Strip { from, to, rows: rows.clone() };
+        while let Some(mut last) = strips.pop() {
+            let boundary = boundary(images, &last, &next);
+            if boundary == last.from {
+                next.from = boundary;
                 continue;
             }
-            let back = marked(rows, &images.columns(last.from..last.to), last.cost + 1);
-            if back <= last.cost {
-                *last = Strip { from: last.from, to, rows: rows.clone(), cost: back + cost };
-                continue;
+            last.to = boundary;
+            if boundary == to {
+                next = last;
+            } else {
+                next.from = boundary;
+                strips.push(last);
             }
+            break;
         }
-        strips.push(Strip { from, to, rows: rows.clone(), cost });
+        strips.push(next);
     }
-    (strips, marks)
+    strips
 }
 
-/// Moves each boundary to the column between its two strips that marks the
-/// fewest pixels: a gutter says only roughly where a column ends.
-fn settle(images: &Images, strips: &mut [Strip]) {
-    for index in 1..strips.len() {
-        let [left, right] = &mut strips[index - 1..=index] else { continue };
-        let columns = images.columns(left.from..right.to);
-        // What each column gains by leaving the right strip for the left one.
-        let mut gains = vec![0; columns.width];
-        for (y, (&first, &second)) in left.rows.source.iter().zip(&right.rows.source).enumerate() {
-            if first != second {
-                charge(&columns, first, y, 1, &mut gains);
-                charge(&columns, second, y, -1, &mut gains);
-            }
-        }
-        let here = right.from - left.from;
-        let mut total = 0;
-        let (mut least, mut place) = (i32::MAX, here);
-        let mut now = 0;
-        for (x, gain) in gains.iter().enumerate() {
-            if x == here {
-                now = total;
-            }
-            if x > 0 && total < least {
-                (least, place) = (total, x);
-            }
-            total += gain;
-        }
-        if least < now {
-            let boundary = left.from + place;
-            (left.to, right.from) = (boundary, boundary);
-            left.cost = marked(&left.rows, &images.columns(left.from..boundary), usize::MAX);
-            right.cost = marked(&right.rows, &images.columns(boundary..right.to), usize::MAX);
+/// The column between two neighbouring strips that marks the fewest pixels
+/// when one ends and the other starts there. On a tie one strip takes both, and
+/// failing that the boundary stays.
+fn boundary(images: &Images, left: &Strip, right: &Strip) -> usize {
+    let columns = images.columns(left.from..right.to);
+    // What each column adds by going from the right strip to the left one.
+    let mut added = vec![0; columns.width];
+    for (y, (&first, &second)) in left.rows.source.iter().zip(&right.rows.source).enumerate() {
+        if first != second {
+            charge(&columns, first, y, 1, &mut added);
+            charge(&columns, second, y, -1, &mut added);
         }
     }
+    let mut total = 0;
+    let totals: Vec<i32> = [0].into_iter().chain(added.into_iter().map(|by| { total += by; total })).collect();
+    let here = right.from - left.from;
+    let places = [columns.width, 0, here].into_iter().chain(1..columns.width);
+    left.from + places.min_by_key(|&place| totals[place]).unwrap_or(here)
 }
 
 /// Adds `by` to each column an after row is marked in when paired with its source.
@@ -205,6 +193,28 @@ fn marked(rows: &Rows, images: &Images, enough: usize) -> usize {
         }
     }
     marks
+}
+
+/// The pixels marked when nothing is paired: each row against the one at its
+/// own height, and against white where an image has none.
+fn marked_in_place(images: &Images, before_height: usize, after_height: usize) -> usize {
+    let marks = |y| {
+        if y >= before_height {
+            inked(images, images.after(y), y)
+        } else if y >= after_height {
+            inked(images, images.before(y), y)
+        } else {
+            images.unforgiven(y, y)
+        }
+    };
+    (0..before_height.max(after_height)).map(marks).sum()
+}
+
+/// The pixels of row `y` the policy does not take for white.
+fn inked(images: &Images, row: &[u32], y: usize) -> usize {
+    let at = y * images.stride + images.from;
+    let pixels = row.iter().enumerate();
+    pixels.filter(|&(x, &pixel)| pixel != WHITE && color_delta(pixel, WHITE, (at + x) * 4) > images.forgiven).count()
 }
 
 /// Every row against the one at its own height, and the rows one image has past the other's foot.

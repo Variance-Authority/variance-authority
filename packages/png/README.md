@@ -235,13 +235,15 @@ not the gap under it. Where two paired runs meet, the before rows on either
 side were not neighbours, so a before pixel's anti-aliasing is read from the
 rows around the one it came from, not from the rows the pairing set beside it.
 
-Content that moves in one column beside a column that stays put, such as a page
-that grew under a fixed sidebar, has no whole row that moved. When the
-whole-width pairing still leaves pixels differing, the width is split into
-strips at the columns that differ by position, joining a still gap narrower
-than 16 pixels to the strip beside it, and each strip that moved is aligned on
-its own. The split is kept only when it leaves fewer pixels differing than the
-whole-width pairing does. Every span it reports then carries `columns`, the
+Parts of a page that move by different amounts, such as a fixed sidebar beside
+content a banner pushed down, share no whole row. When the whole page under one
+pairing still has marked pixels, it is cut into at most nine strips, at the
+gutters of 12 pixels or more between its columns and at its margins. Each strip
+takes whichever marks the fewest of its pixels: the whole page's rows, each row
+at its own height, or a pairing of its own. Each boundary then moves to where
+its two strips mark the fewest, which may leave one strip where there were two.
+The cut is kept only when it marks fewer pixels than the whole page does.
+Every span it reports then carries `columns`, the
 half-open run of columns its strip covers:
 
 ```js

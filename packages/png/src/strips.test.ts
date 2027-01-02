@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ChangeMask } from "@variance-authority/core/attribute";
-import type { RasterComparison, RowSpan } from "@variance-authority/raster";
+import { DEFAULT_POLICY, type RasterComparison, type RowSpan } from "@variance-authority/raster";
 import { comparePixels } from "./compare.js";
+import { judgeImages } from "./images.js";
 import type { DecodedImage } from "./mask.js";
 
 /**
@@ -137,6 +138,48 @@ describe("a column whose faint shading moved by a row", () => {
   });
 });
 
+describe("a column that grew right beside one that stayed", () => {
+  it("is told from it with no gap between the two", () => {
+    const comparison = comparePixels(touching(0), touching(8));
+
+    // Eight new rows across the column that grew; the boundary may miss the
+    // edge by the few columns whose marks are the same under either pairing.
+    const fresh = 8 * (PAGE - TOUCH);
+    expect(comparison.changed.strict).toBeGreaterThanOrEqual(fresh);
+    expect(comparison.changed.strict).toBeLessThan(fresh * 1.25);
+    expect(comparison.alignment?.shifted).toContainEqual(expect.objectContaining({ from: 108, by: 8 }));
+  });
+});
+
+describe("white rows at the foot of a page whose column moved in one part", () => {
+  it("marks no more than each row against the one at its own height, where white past the shorter foot is no difference", () => {
+    const before = nudged(0, 0);
+    const after = nudged(10, 40);
+    const inPlace = judgeImages(before, after, [DEFAULT_POLICY], null, {});
+
+    const comparison = comparePixels(before, after);
+
+    expect(comparison.changed.default).toBeLessThanOrEqual(inPlace.changed[0]!);
+  });
+});
+
+/** A sidebar, a white gap and a column whose rows 100 to 150 stand `by` lower, over `foot` white rows. */
+function nudged(by: number, foot: number): DecodedImage {
+  const height = 300 + foot;
+  const data = new Uint8Array(PAGE * height * 4).fill(255);
+  for (let y = 0; y < 300; y += 1) {
+    const row = y < 100 || y >= 150 ? y : y - by;
+    const inserted = y >= 100 && y < 100 + by;
+    for (let x = 0; x < PAGE; x += 1) {
+      if (x < SIDE_END) data.set([(y * 7) % 200, (y * 13) % 200, (y * 29) % 200], (y * PAGE + x) * 4);
+      else if (x >= MAIN) {
+        data.set(inserted ? [250, (y * 3) % 200, 0] : [(row * 17) % 200, (row * 31) % 200, (row * 11 + x) % 200], (y * PAGE + x) * 4);
+      }
+    }
+  }
+  return { width: PAGE, height, data };
+}
+
 /** A full sidebar, a white gap, and a column of greys too close to tell apart, moved down by `by` rows. */
 function shaded(by: number): DecodedImage {
   const height = 120;
@@ -258,4 +301,29 @@ function sidebarPair(): [DecodedImage, DecodedImage] {
 
 function range(from: number, to: number): number[] {
   return Array.from({ length: to - from }, (_, index) => from + index);
+}
+
+/** Where the second of two touching columns starts. */
+const TOUCH = 100;
+
+/** Two columns of text that touch, the second with `by` rows added at row 100. */
+function touching(by: number): DecodedImage {
+  const height = 300;
+  const data = new Uint8Array(PAGE * height * 4).fill(255);
+  const speck = (x: number, y: number, column: number) => {
+    let value = Math.imul(x * 7919 + y * 104729 + column * 1299709, 2654435761) >>> 0;
+    value = Math.imul(value ^ (value >>> 15), 2246822519) >>> 0;
+    return (value ^ (value >>> 13)) >>> 0;
+  };
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < PAGE; x += 1) {
+      const column = x < TOUCH ? 1 : 2;
+      const row = column === 1 || y < 100 ? y : y - by;
+      const ink = speck(x >> 1, row, column);
+      const at = (y * PAGE + x) * 4;
+      if (row < 100 && y >= 100) data.set([200, 40, 40], at);
+      else if (row % 5 > 0 && ink % 4 === 0) data.set([(ink >>> 8) % 128, 20, 90], at);
+    }
+  }
+  return { width: PAGE, height, data };
 }
