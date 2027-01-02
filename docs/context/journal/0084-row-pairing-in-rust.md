@@ -68,10 +68,12 @@ On the generated 1280×800 page:
 
 ## What the shape cost
 
-The module grew from 7,268 to 52,184 bytes, because the compiler inlines and
+The module grew from 7,268 to 52,216 bytes, because the compiler inlines and
 vectorises the loops. Built for size it is 32,667 bytes and pairing takes about
-twice as long: 2.72 ms against 1.43 on the react screen. `opt-level` 2 saves
-4 KB and no time. It stays built for speed.
+twice as long: 2.72 ms against 1.43 on the react screen. On the generated pages
+that is 0.27 and 0.30 of the TypeScript time for the whole width, and 0.34 as
+six columns, just above a third. `opt-level` 2 saves 4 KB and no time. It stays
+built for speed.
 
 There is no hand-written vector code.
 
@@ -112,9 +114,10 @@ From two files to a picture on disk:
 | screen, mdn | 68.2 | 21.0 | 15.2 | 76.8 | 68.6 | 70.4 | 61.4 |
 
 The same runs, on decoded pixels: pairing, with everything `alignRows` does
-around it, and the scan under both policies:
+around it, and the scan under both policies with no row paired, so it finds more
+to judge than a real comparison does:
 
-| Crop | Pair rows, before | after | Scan, after |
+| Crop | Pair rows, before | after | Scan in place, after |
 |---|---|---|---|
 | component, react | 0.3 | 0.1 | 0.9 |
 | component, mdn | 0.3 | 0.0 | 1.0 |
@@ -129,8 +132,37 @@ around it, and the scan under both policies:
   section and the react screen, and slower on the other six.
 - **To a picture, iris is the fastest on every crop**, 3 to 7 times as fast as
   ours with sharp. What is left there is writing the picture.
-- Pairing now takes less than the scan on every crop. On the tailwind screen it
-  is still 6.3 ms.
+- **On the tailwind screen pairing is still about half**: 6.3 of 13.0 ms to a
+  count with sharp, a third of the 18.4 it took.
 
-The tall pages were not timed beside the other tools again: a visual test rarely
-compares one. What pairing alone saves on them is in the second table.
+The five tall pages of journal 0083, and one more pair of the react page, the
+same way, median of 5, load 7 before the change and 17 after it. The other tools'
+figures are from the run after it.
+
+From two files to a count:
+
+| Page | Height | pixelmatch | iris | ours, pngjs, before | after | ours, sharp, before | after |
+|---|---|---|---|---|---|---|---|
+| django | 29,730 | 1,179 | 262 | 963 | 798 | 377 | 190 |
+| mdn | 21,982 | 752 | 173 | 722 | 582 | 292 | 132 |
+| python | 14,384 | 580 | 130 | 509 | 414 | 214 | 104 |
+| react | 14,260 | 461 | 108 | 474 | 357 | 204 | 79 |
+| react, second pair | 14,212 | 451 | 107 | 526 | 378 | 251 | 101 |
+| tailwind | 8,848 | 310 | 73 | 369 | 262 | 193 | 79 |
+
+From two files to a picture on disk:
+
+| Page | pixelmatch | odiff | iris | ours, pngjs, before | after | ours, sharp, before | after |
+|---|---|---|---|---|---|---|---|
+| django | 2,422 | 699 | 263 | 2,196 | 2,048 | 1,608 | 1,402 |
+| mdn | 1,671 | 416 | 170 | 1,610 | 1,462 | 1,198 | 1,007 |
+| python | 1,217 | 368 | 127 | 1,627 | 1,015 | 1,416 | 707 |
+| react | 1,053 | 255 | 106 | 1,136 | 941 | 819 | 642 |
+| react, second pair | 1,058 | 246 | 104 | 1,103 | 948 | 844 | 644 |
+| tailwind | 680 | 166 | 72 | 737 | 610 | 566 | 428 |
+
+- **To a count, ours with sharp is faster than iris on five of the six**, and
+  slower by 6 ms on tailwind. Before this change iris was faster on all six.
+- **To a picture, iris is 5 to 6 times as fast** as ours with sharp.
+- The python picture before the change is likely too slow by a few hundred
+  milliseconds: pairing saves about 110 ms there, as the count shows.

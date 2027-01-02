@@ -22,7 +22,8 @@ export function pairedStrips(before: DecodedImage, after: DecodedImage, limit: n
   words.set(was, beforeAt / 4);
   words.set(now, afterAt / 4);
   const forgiven = limitOf(policy.threshold);
-  const at = align(beforeAt, before.height, afterAt, after.height, after.width, limit, forgiven, policy.includeAA ? 1 : 0, free);
+  // An address past 2 GiB comes back negative.
+  const at = align(beforeAt, before.height, afterAt, after.height, after.width, limit, forgiven, policy.includeAA ? 1 : 0, free) >>> 0;
 
   // Read anew: the pairing may have grown the memory, which detaches the view above.
   const answer = new Int32Array(memory.buffer, at);
@@ -41,10 +42,9 @@ export function pairedStrips(before: DecodedImage, after: DecodedImage, limit: n
       shifted: spans(shifted, 3, ([first, last, by]) => ({ from: first!, to: last!, by: by! })),
       grown: spans(grown, 2, span),
       shrunk: spans(shrunk, 3, lost),
-      rewritten: spans(rewritten, 5, (fields) => {
-        const band = { before: span(fields), after: span(fields.subarray(2)) };
-        const foot = Math.min(band.before.to - band.before.from, band.after.to - band.after.from);
-        return { ...band, differing: fields[4]! / (foot * (to - from)) };
+      rewritten: spans(rewritten, 6, (fields) => {
+        const [before, after] = [span(fields), span(fields.subarray(2))];
+        return { before, after, differing: fields[4]! / fields[5]! };
       }),
     };
   });

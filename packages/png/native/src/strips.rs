@@ -237,13 +237,14 @@ fn by_position(before_height: usize, after_height: usize) -> Rows {
 }
 
 impl Strip {
-    /// Of each rewritten band's paired pixels, how many differ by more than the policy forgives.
-    pub fn redrawn<'a>(&'a self, images: &'a Images) -> impl Iterator<Item = u32> + 'a {
+    /// Of each rewritten band, how many paired pixels differ by more than the policy forgives, and how many there are.
+    pub fn redrawn<'a>(&'a self, images: &'a Images) -> impl Iterator<Item = [usize; 2]> + 'a {
         let columns = images.columns(self.from..self.to);
         self.rows.rewritten.iter().map(move |&[before_from, before_to, after_from, after_to]| {
             let paired = (before_to - before_from).min(after_to - after_from);
             let foot = (after_to - paired) as usize..after_to as usize;
-            foot.map(|y| columns.unforgiven(self.rows.source[y] as usize, y) as u32).sum()
+            let redrawn = foot.map(|y| columns.unforgiven(self.rows.source[y] as usize, y));
+            [redrawn.sum(), paired as usize * columns.width]
         })
     }
 }

@@ -1,6 +1,7 @@
 /**
- * Compile the judge and the row pairing and write them to `src/judge-module.ts`, as text, so that
- * Node and a browser bundle load the same bytes with nothing to fetch.
+ * Compile the judge and the row pairing and write them to `src/judge-module.ts`,
+ * as text, so that Node and a browser bundle load the same bytes with nothing
+ * to fetch.
  *
  *     node packages/png/native/build.mjs   # after an edit to the crate
  *

@@ -8,38 +8,18 @@
 // some rows recoloured. The product's own alignment pairs their rows. Then many
 // generated pairs of changing size run in one process. Exits 1 when an answer
 // differs or memory keeps growing.
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 import { cpus, loadavg } from 'node:os';
 import { basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PNG } from 'pngjs';
 import { DEFAULT_POLICY, STRICT_POLICY } from '@variance-authority/raster';
 import { ALIGNMENT_LIMIT, alignRows } from '../dist/align.js';
 import * as rust from '../dist/judge.js';
-import { edited, page } from './generated.mjs';
 import { median } from './median.mjs';
+import { edited, page, read, typescriptAt } from './subjects.mjs';
 
-const LAST_TYPESCRIPT = '295e294753';
+const typescript = await typescriptAt('295e294753', 'judge', ['judge']);
 const HEIGHTS = [120, 400, 800, 8_000, 16_000, 30_000];
 const ROUNDS = 9;
 const POLICIES = [DEFAULT_POLICY, STRICT_POLICY];
-
-// Inside the package, so the old file's import of raster resolves.
-const folder = new URL('../node_modules/.cache/judge-bench/', import.meta.url);
-mkdirSync(folder, { recursive: true });
-const root = fileURLToPath(new URL('../../..', import.meta.url));
-const source = execFileSync('git', ['show', `${LAST_TYPESCRIPT}:packages/png/src/judge.ts`], { cwd: root, encoding: 'utf8' });
-writeFileSync(new URL('judge.mjs', folder), stripTypeScriptTypes(source));
-const typescript = await import(new URL('judge.mjs', folder).href);
-rmSync(folder, { recursive: true });
-
-/** As plain bytes: on the `Buffer` pngjs returns, the TypeScript judge takes up to half as long again. */
-function read(file) {
-  const { width, height, data } = PNG.sync.read(readFileSync(file));
-  return { width, height, data: new Uint8Array(data) };
-}
 
 const same = (a, b) => (a === undefined ? b === undefined : b !== undefined && Buffer.compare(a, b) === 0);
 
