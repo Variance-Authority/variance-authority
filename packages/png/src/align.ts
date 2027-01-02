@@ -55,8 +55,8 @@ export const ALIGNMENT_LIMIT = 2000;
 
 /**
  * The pairing, or `undefined` when there is none to make: the widths differ, so
- * no row of one is a row of the other, or no pairing, whole or in strips, leaves
- * fewer pixels differing than position does. `threshold` is that of the policy
+ * no row of one is a row of the other, or no pairing, whole or in strips, does
+ * better than each row against the one at its own height. `threshold` is that of the policy
  * whose verdict the pairing serves: a band repainted within it stays in place.
  */
 export function alignRows(

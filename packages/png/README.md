@@ -53,7 +53,7 @@ CommonJS build.
 
 `pngjs` decodes PNG, and `@jsquash/webp` reads WebP through libwebp's decoder
 compiled to WebAssembly. Both are ordinary dependencies. Rows are paired, and
-pixels compared by `pixelmatch`'s algorithm, in Rust, compiled to a 52 KB
+pixels compared by `pixelmatch`'s algorithm, in Rust, compiled to a 70 KB
 WebAssembly module inside this package, so a browser and every platform Node
 runs on load the same bytes, and there is no addon to choose or build. A page
 that compares images under a Content Security Policy needs
@@ -243,8 +243,8 @@ takes whichever marks the fewest of its pixels: the whole page's rows, each row
 at its own height, or a pairing of its own. Each boundary then moves to where
 its two strips mark the fewest, which may leave one strip where there were two.
 The cut is kept only when it marks fewer pixels than the whole page does.
-Every span it reports then carries `columns`, the
-half-open run of columns its strip covers:
+Every span it reports then carries `columns`, the half-open run of columns its
+strip covers:
 
 ```js
 alignment: {
