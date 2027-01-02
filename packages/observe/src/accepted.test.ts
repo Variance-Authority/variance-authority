@@ -216,6 +216,27 @@ describe('a difference a person accepted earlier', () => {
     expect(answer.because).toContain('it now shows a place the accepted difference did not');
   });
 
+  it('is asked about again when an accepted resize drifts too little to report, and its rows no longer line up', async () => {
+    // Rows line up only while they are equal, so one grey level turns a picture with a row cut out into another shape of difference.
+    const page = (cut: number, drift: number): Raster => {
+      const png = new PNG({ width: 16, height: 20 - cut });
+      for (let at = 0; at < png.width * png.height; at += 1) {
+        const [x, y] = [at % 16, Math.floor(at / 16) + cut];
+        const level = (y >= 8 && y < 12 ? 120 : y >= 14 && x < 2 ? 195 : 255) - drift;
+        png.data.set([level, level, level, 255], at * 4);
+      }
+      return { ...drawn('0'), documentDigest: `${cut}/${drift}`, bytes: PNG.sync.write(png).toString('base64'), width: 16, height: png.height };
+    };
+    const resized = { before: page(0, 0), after: page(1, 0) };
+
+    expect((await asked(resized, page(0, 0), page(1, 0))).verdict).toBe('ignored');
+    for (const [before, after] of [[page(0, 0), page(1, 1)], [page(0, 1), page(1, 0)]] as const) {
+      const answer = await asked(resized, before, after);
+      expect(answer.verdict).toBe('changed');
+      expect(answer.because).toContain('it now shows a place the accepted difference did not');
+    }
+  });
+
   it('leaves a subject that matches its baseline as it was', async () => {
     expect((await asked(pair, drawn('10'), drawn('10'))).verdict).toBe('unchanged');
   });

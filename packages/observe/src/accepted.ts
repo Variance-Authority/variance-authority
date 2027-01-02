@@ -102,8 +102,9 @@ async function pictureMoved(
   } else if (moved.every((side) => side !== null && !side.reshaped)) {
     const accepted = await difference(pair.before!, pair.after);
     const lined = moved.length === 0 ? accepted?.reshaped === reshaped(comparison) : !accepted?.reshaped && !reshaped(comparison);
-    // Two identical pictures agreed to no place, so nothing shown was accepted.
-    if (accepted !== null && accepted !== SAME && lined) {
+    // Two identical pictures agreed to no place, so nothing shown was accepted. Rows line up only
+    // while they are equal, so a drift too small to report can leave masks of two sizes.
+    if (accepted !== null && accepted !== SAME && lined && sameSize(shown, accepted.mask)) {
       const sides = { shown, accepted: accepted.mask, moved: moved.map((side) => side!.mask) };
       if (covers(sides, options.cell)) return undefined;
     }
@@ -150,6 +151,10 @@ function decodingOnce({ before, after, pixels }: ComparedNow, decoder: PngDecode
   };
 }
 
+function sameSize(one: ChangeMask, two: ChangeMask): boolean {
+  return one.width === two.width && one.height === two.height;
+}
+
 /** Comparisons among four pictures of one size: the base and the drawing, when accepted and now. */
 interface AcceptedDifference {
   /** The base now against the drawing now: what the gate would ask about. */
@@ -165,8 +170,8 @@ interface AcceptedDifference {
  * when nothing in it moved since and every cell it shows was accepted. A cell
  * nobody accepted is asked about even where neither side moved, because two
  * drifts too small to report can add up to one that is; inside an accepted cell
- * such a sum passes. All the masks are of one size: a resized picture is asked
- * about before this.
+ * such a sum passes. All the masks are of one size: where they are not, the
+ * subject is asked about before this.
  */
 function covers({ shown, accepted, moved }: AcceptedDifference, cell: number | undefined): boolean {
   // Every region: one past the limit would pass unjudged.
