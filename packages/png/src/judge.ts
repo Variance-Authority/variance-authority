@@ -46,9 +46,9 @@ export interface SourceStrip {
  * Judge `after` against `before` on the after image's canvas.
  *
  * Each strip's `source[y]` is the before row that shows after row `y`'s content
- * across the strip's columns, or `-1` for a row with no partner, which counts
- * in full under every policy; the caller marks it in the mask and the picture.
- * The strips tile the width. Without them the two are compared position by
+ * across the strip's columns, or `-1` for a row with no partner, which is
+ * marked in full under every policy, its picture the dimmed after row tinted
+ * red. The strips tile the width. Without them the two are compared position by
  * position and must already be the same size. Each image holds four bytes a
  * pixel, which `judgeImages` has checked.
  */

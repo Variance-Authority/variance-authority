@@ -64,6 +64,8 @@ pub struct Job {
 
 const YELLOW: u32 = u32::from_le_bytes([255, 255, 0, 255]);
 const WHITE: u32 = u32::MAX;
+/// The colour `pixelmatch` marks a difference in, used for rows it never compared.
+const RED: u32 = u32::from_le_bytes([255, 0, 0, 255]);
 
 /// How many rows each way telling anti-aliasing apart reads.
 const REACH: usize = 2;
@@ -122,11 +124,19 @@ pub unsafe extern "C" fn judge(job: *const Job) {
     {
         let (from, to) = (strip[0] as usize, strip[1] as usize);
         for (y, &source) in strip[2..].iter().enumerate() {
-            // A row with no partner differs in every pixel, under every policy.
+            // A row with no partner has nothing to be compared with: it is marked
+            // in full, under every policy, rather than against an invented background.
             let Ok(partner) = usize::try_from(source) else {
                 changed.iter_mut().for_each(|count| *count += (to - from) as u32);
+                let row = y * width + from..y * width + to;
+                if job.mask_policy >= 0 {
+                    mask[row.clone()].fill(job.grade_count as u8);
+                }
                 if greyed {
-                    grey(&after.row(y)[from..to], &mut picture[y * width + from..]);
+                    grey(&after.row(y)[from..to], &mut picture[row.clone()]);
+                    picture[row].iter_mut().for_each(|pixel| *pixel = tinted(*pixel));
+                } else if job.picture_policy >= 0 {
+                    picture[row].fill(RED);
                 }
                 continue;
             };
@@ -255,16 +265,11 @@ fn antialiased(own: &Window, x1: usize, pos: usize, width: usize, other: &Window
     let x0 = x1.saturating_sub(1);
     let x2 = (x1 + 1).min(width - 1);
     let pixel = centre[x1];
-    let mut zeroes = u32::from(x1 == x0 || x1 == x2 || own[1].is_none() || own[3].is_none());
     let (mut min, mut max) = (0.0, 0.0);
     let (mut darkest, mut brightest) = ((0, 0), (0, 0));
 
     // A pixel of the same colour is as bright, and most are settled by those.
-    for row in [own[1], own[2], own[3]].into_iter().flatten() {
-        zeroes += row[x0..=x2].iter().map(|&other| u32::from(other == pixel)).sum::<u32>();
-    }
-    // The pixel itself was among them.
-    zeroes -= 1;
+    let mut zeroes = siblings(own, (x1, 2), width);
     if zeroes > 2 {
         return false;
     }
@@ -294,30 +299,22 @@ fn antialiased(own: &Window, x1: usize, pos: usize, width: usize, other: &Window
     if min == 0.0 || max == 0.0 {
         return false;
     }
-    let flat = |at| many_siblings(own, at, width) && many_siblings(other, at, width);
+    let flat = |at| siblings(own, at, width) > 2 && siblings(other, at, width) > 2;
     flat(darkest) || flat(brightest)
 }
 
-/// Three or more of a pixel's neighbours are the same colour as it.
-fn many_siblings(rows: &Window, (x1, y1): (usize, usize), width: usize) -> bool {
-    let Some(centre) = rows[y1] else { return false };
+/// How many of a pixel's neighbours are the same colour as it, the image's edge counted as one more.
+fn siblings(rows: &Window, (x1, y1): (usize, usize), width: usize) -> u32 {
+    let Some(centre) = rows[y1] else { return 0 };
     let x0 = x1.saturating_sub(1);
     let x2 = (x1 + 1).min(width - 1);
-    let mut same =
-        u32::from(x1 == x0 || x1 == x2 || rows[y1 - 1].is_none() || rows[y1 + 1].is_none());
-    for x in x0..=x2 {
-        for y in y1 - 1..=y1 + 1 {
-            let Some(row) = rows[y] else { continue };
-            if x == x1 && y == y1 {
-                continue;
-            }
-            same += u32::from(centre[x1] == row[x]);
-            if same > 2 {
-                return true;
-            }
-        }
+    let edge = x1 == x0 || x1 == x2 || rows[y1 - 1].is_none() || rows[y1 + 1].is_none();
+    let mut same = u32::from(edge);
+    for row in [rows[y1 - 1], rows[y1], rows[y1 + 1]].into_iter().flatten() {
+        same += row[x0..=x2].iter().map(|&other| u32::from(other == centre[x1])).sum::<u32>();
     }
-    false
+    // The pixel itself was among them.
+    same - 1
 }
 
 /// Whether a few pixels are equal, asked of all of them at once.
@@ -471,4 +468,11 @@ fn grey(row: &[u32], picture: &mut [u32]) {
         }
         *out = dimmed;
     }
+}
+
+/// A dimmed pixel, two fifths of the way to red: what is inserted stays legible.
+fn tinted(pixel: u32) -> u32 {
+    let [r, g, b, a] = pixel.to_le_bytes();
+    let mix = |from: u8, to: f64| (f64::from(from) * 0.6 + to * 0.4 + 0.5) as u8;
+    u32::from_le_bytes([mix(r, 255.0), mix(g, 0.0), mix(b, 0.0), a])
 }

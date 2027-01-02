@@ -3,7 +3,7 @@
  * not align, and on the after image's rows, strip by strip, when they do.
  */
 
-import { type DiffPolicy, type RowAlignment, SEVERITY_LEVELS } from '@variance-authority/raster';
+import type { DiffPolicy, RowAlignment } from '@variance-authority/raster';
 import { ALIGNMENT_LIMIT, alignRows, type AlignedRows } from './align.js';
 import { padTo } from './canvas.js';
 import { judgeRows, type JudgeOutput } from './judge.js';
@@ -53,42 +53,9 @@ export function judgeImages(
   }
 
   const { width, height } = after;
-  // An inserted row has nothing to be compared with, so it counts in full and is
-  // marked here, in full, rather than against an invented background.
-  const { changed, mask, picture } = judgeRows(before, after, alignment.strips, policies, output);
-  const row = width * 4;
-  const diffMask = output.picture?.diffMask;
-
-  for (const strip of alignment.strips) {
-    for (const span of strip.inserted) {
-      for (let y = span.from; y < span.to; y += 1) {
-        mask?.fill(SEVERITY_LEVELS.length, y * width + strip.from, y * width + strip.to);
-        if (picture === undefined) continue;
-        for (let index = y * row + strip.from * 4; index < y * row + strip.to * 4; index += 4) {
-          if (diffMask) picture.set(INSERTED, index);
-          else {
-            // The dimmed after pixel, tinted, so the inserted content stays legible.
-            for (let channel = 0; channel < 3; channel += 1) {
-              picture[index + channel] = Math.round(picture[index + channel]! * 0.6 + INSERTED[channel]! * 0.4);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return {
-    width,
-    height,
-    changed,
-    ...(mask === undefined ? {} : { mask }),
-    ...(picture === undefined ? {} : { picture }),
-    alignment: spans(alignment),
-  };
+  const judged = judgeRows(before, after, alignment.strips, policies, output);
+  return { width, height, ...judged, alignment: spans(alignment) };
 }
-
-/** The colour `pixelmatch` marks a difference in, used for rows it never compared. */
-const INSERTED = [255, 0, 0, 255] as const;
 
 /** Every row paired with itself: the positional comparison, without a table. */
 function unmoved(alignment: AlignedRows, before: DecodedImage, after: DecodedImage): boolean {
