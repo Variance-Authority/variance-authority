@@ -53,7 +53,7 @@ CommonJS build.
 
 `pngjs` decodes PNG, and `@jsquash/webp` reads WebP through libwebp's decoder
 compiled to WebAssembly. Both are ordinary dependencies. Rows are paired, and
-pixels compared by `pixelmatch`'s algorithm, in Rust, compiled to a 76 KB
+pixels compared by `pixelmatch`'s algorithm, in Rust, compiled to a 75 KB
 WebAssembly module inside this package, so a browser and every platform Node
 runs on load the same bytes, and there is no addon to choose or build. A page
 that compares images under a Content Security Policy needs

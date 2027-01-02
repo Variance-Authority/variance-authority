@@ -207,10 +207,20 @@ fn antialiased(own: &Window, x1: usize, pos: usize, width: usize, other: &Window
     let (mut min, mut max) = (0.0, 0.0);
     let (mut darkest, mut brightest) = ((0, 0), (0, 0));
 
+    // A pixel of the same colour is as bright, and most are settled by those.
+    for row in [own[1], own[2], own[3]].into_iter().flatten() {
+        zeroes += row[x0..=x2].iter().map(|&other| u32::from(other == pixel)).sum::<u32>();
+    }
+    // The pixel itself was among them.
+    zeroes -= 1;
+    if zeroes > 2 {
+        return false;
+    }
+
     for x in x0..=x2 {
         for y in 1..=3 {
             let Some(row) = own[y] else { continue };
-            if x == x1 && y == 2 {
+            if row[x] == pixel {
                 continue;
             }
             let delta = brightness_delta(pixel, row[x], pos);

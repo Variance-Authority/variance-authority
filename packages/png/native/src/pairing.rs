@@ -69,20 +69,20 @@ impl<'a> Images<'a> {
         }
     }
 
-    /// Calls `found` with the column of each pixel the comparison marks when the two rows are paired.
-    pub fn each_marked(&self, before: usize, after: usize, mut found: impl FnMut(usize)) {
+    /// The pixels the comparison marks when the two rows are paired.
+    pub fn marked(&self, before: usize, after: usize) -> usize {
         if self.counts_aa {
-            return self.each_unforgiven(before, after, found);
+            return self.unforgiven(before, after);
         }
         let mut windows = None;
+        let mut count = 0;
         self.each_unforgiven(before, after, |x| {
             let (own, other) = windows.get_or_insert_with(|| (self.was.around(before), self.now.around(after)));
             let column = self.from + x;
             let width = self.now.width;
-            if !smoothed(own, other, column, (after * width + column) * 4, width) {
-                found(x);
-            }
+            count += usize::from(!smoothed(own, other, column, (after * width + column) * 4, width));
         });
+        count
     }
 }
 
