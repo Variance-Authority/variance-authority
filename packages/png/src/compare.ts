@@ -24,7 +24,7 @@ import type { DecodedImage } from './mask.js';
  * that still has *positions* in it, and the phases that turn positions into
  * places and places into files come after.
  *
- * The per-pixel work is `pixelmatch`'s, reproduced exactly in `judge.ts` so
+ * The per-pixel work is `pixelmatch`'s, reproduced exactly in Rust behind `judge.ts` so
  * every policy is judged in one scan. It is the differ behind most of the
  * ecosystem — Playwright's `toHaveScreenshot`, jest-image-snapshot — so its
  * metric is the one every pixel tool's numbers are in. Its default threshold is

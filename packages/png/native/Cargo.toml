@@ -1,0 +1,18 @@
+[package]
+name = "variance-png-judge"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The pixel judge of @variance-authority/png, compiled to one WebAssembly module"
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

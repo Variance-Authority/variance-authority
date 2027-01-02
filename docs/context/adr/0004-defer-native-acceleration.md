@@ -132,6 +132,24 @@ crossing is the one cost this repository has now priced directly. Where the
 remainder is large it is a format that makes a reader pay for everything to reach
 anything, and lazy columns remove the work instead of performing it faster.
 
+## Amended 2027-01-02 — the pixel judge is Rust, and no gate admitted it
+
+Neither G1 nor G2 describes pixel comparison, and neither fired. Asked by the
+owner, 2027-01-01: the pixel comparison is written in Rust, because people
+choosing a visual testing tool compare what it is built in before they measure
+it. That is a product reason, and it is recorded as one.
+
+[Journal 0083](../journal/0083-the-pixel-judge-in-rust.md) holds what it bought.
+Three properties keep the costs this ADR names from arriving with it:
+
+- It is one WebAssembly module, committed and the same on every platform, so an
+  install resolves no binary and a build needs no compiler.
+- It is the only implementation of the scan. The TypeScript one is deleted, and
+  parity is tested against `pixelmatch` itself.
+- It holds no policy. Thresholds and grades are handed to it.
+
+The gates stand for everything else, `core` included.
+
 ## What this forecloses
 
 - Native code as an early differentiator or a performance claim in launch material.

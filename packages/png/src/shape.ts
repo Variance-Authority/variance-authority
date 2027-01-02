@@ -1,7 +1,7 @@
 import { pixelBox, type RegionChange } from '@variance-authority/core/attribute';
 import type { Rect } from '@variance-authority/core/format';
 import type { ComparedPixels } from './compare.js';
-import { colorDeltaAt, limitOf } from './judge.js';
+import { colorDeltaAt, limitOf } from './delta.js';
 
 /*
  * Whether a changed region's drawing changed, or only its colour.

@@ -37,8 +37,11 @@ Playwright's Chromium is a few hundred megabytes, far more than all of it
 combined, and it is downloaded into Playwright's own cache rather than into
 `node_modules`.
 
-The one WebAssembly module is libwebp's decoder, compiled for `@jsquash/webp`,
-which reads a kept baseline back whenever the decoder is `pngjs`: the default, and wherever `sharp` does not load. It runs on every platform Node does, so it has no binaries to
+Two WebAssembly modules are used. The pixel comparison is 7 KB of Rust inside
+`@variance-authority/png`, the same bytes in Node and in a browser. A page that
+compares images under a Content Security Policy needs `'wasm-unsafe-eval'` in
+its `script-src`. The other is libwebp's decoder, compiled for `@jsquash/webp`,
+which reads a kept baseline back whenever the decoder is `pngjs`: the default, and wherever `sharp` does not load. Both run on every platform Node does, so they have no binaries to
 miss. Two wasm PNG decoders were measured against the pure-JavaScript one and
 both were slower, so captures have no portable-and-fast middle option.
 

@@ -1,5 +1,5 @@
 import type { PairedRows } from './align.js';
-import { colorDelta, limitOf } from './judge.js';
+import { colorDelta, limitOf } from './delta.js';
 import { regrouped } from './straddle.js';
 
 /** The pixels of a before row and an after row that differ by more than `threshold` forgives. */

@@ -289,6 +289,23 @@ jobs:
           fi
           yarn workspace @variance-authority/sense test:native
 
+      # The pixel comparison's module is committed, so nobody who installs or
+      # builds needs Rust. This compiles the crate with its pinned compiler and
+      # asks whether the committed bytes are what it says.
+      - name: judge module
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- \
+            packages/png/native packages/png/src/judge-module.ts .github/workflows/check.yml; then
+            echo "judge module skipped: neither the crate nor the module changed since $BASE"
+            exit 0
+          fi
+          (cd packages/png/native && rustup toolchain install)
+          node packages/png/native/build.mjs --check
+
   base:
     # The mainline's record of every shared suite, read once for the whole run
     # and handed to every job that reads one. `refs/variance/mainline/main` is

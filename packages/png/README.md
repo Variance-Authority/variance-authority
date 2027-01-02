@@ -35,12 +35,13 @@ a codec.
 Node 22 or newer. ESM only — these packages are `"type": "module"` and ship no
 CommonJS build.
 
-`pngjs` decodes PNG, `pixelmatch` compares, and `@jsquash/webp` reads WebP
-through libwebp's decoder compiled to WebAssembly. Nothing here encodes a WebP:
-an accepted baseline is encoded natively, by `keepImage` in
-`@variance-authority/png-sharp`. All three are
-ordinary dependencies, so there is nothing to choose and nothing native to
-build. The WebP decoder is a 135 KB module compiled on the first WebP a process
+`pngjs` decodes PNG, and `@jsquash/webp` reads WebP through libwebp's decoder
+compiled to WebAssembly. Both are ordinary dependencies. Pixels are compared
+by `pixelmatch`'s algorithm, written in Rust and compiled to a 7 KB WebAssembly module
+inside this package, so a browser and every platform Node runs on load the
+same bytes, and there is no addon to choose or build. Nothing here encodes a
+WebP: an accepted baseline is encoded natively, by `keepImage` in
+`@variance-authority/png-sharp`. The WebP decoder is a 135 KB module compiled on the first WebP a process
 reads, so a run that reads only PNGs never loads it. The PNG decoder accepts:
 
 - every standard PNG colour type — greyscale, truecolour and palette, each with
