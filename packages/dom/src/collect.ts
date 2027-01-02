@@ -259,7 +259,7 @@ export function collect(root: Element, options: CollectOptions): RawCapture {
   const portalRoots = options.portalsOf?.(root) ?? [];
   const couplings = new Set<string>();
   const form = formState(document);
-  const computed = profile.computedStyle && view ? computedStylesOf(root, view) : undefined;
+  const computed = profile.computedStyle && view ? computedStylesOf(document, view) : undefined;
 
   if (options.portalsOf === undefined) {
     diagnostics.push({

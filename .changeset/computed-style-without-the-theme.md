@@ -3,6 +3,9 @@
 '@variance-authority/playwright-test': patch
 '@variance-authority/storybook-collector': patch
 '@variance-authority/route-collector': patch
+'@variance-authority/presentation': patch
+'@variance-authority/core': patch
+'@variance-authority/session': patch
 ---
 
 A page whose styles declare many custom properties is captured faster. The browser lists every custom property in scope on every element, and a capture used to carry them all, although tokens are read from the rules that matched. A capture no longer carries them, and lists the property names once instead of once per element. Snapshots do not change, so no baseline needs to be accepted again.

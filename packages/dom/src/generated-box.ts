@@ -161,8 +161,10 @@ export interface ComputedStyles {
 }
 
 /**
- * The allowlisted properties the engine lists, taken from `root` once for the
- * whole capture: an engine lists the same standard properties on every element.
+ * The allowlisted properties the engine lists, taken once for the whole capture
+ * from the document's own element: an engine lists the same standard properties
+ * on every element the document holds, and none on one it does not, which a
+ * subject or a portal may be.
  *
  * Listed rather than read off the allowlist, because an engine answers for some
  * shorthands it does not list, and those would enter the capture. Custom
@@ -170,8 +172,8 @@ export interface ComputedStyles {
  * and `core` attributes tokens from the rules that matched, never from here.
  * `core` applies the allowlist again, so this only keeps the capture small.
  */
-export function computedStylesOf(root: Element, view: Window): ComputedStyles {
-  return { view, names: propertyNames(view.getComputedStyle(root)).filter(isAllowedProperty) };
+export function computedStylesOf(document: Document, view: Window): ComputedStyles {
+  return { view, names: propertyNames(view.getComputedStyle(document.documentElement)).filter(isAllowedProperty) };
 }
 
 /** An element's computed style, projected onto the allowlist. */
@@ -179,8 +181,13 @@ export function computedStyleOf(element: Element, { view, names }: ComputedStyle
   return projected(view.getComputedStyle(element), names);
 }
 
+/**
+ * Nothing for an element outside the document, whose every property an engine
+ * answers with `''`: read as a value, that would hide the rules that style it.
+ */
 function projected(computed: CSSStyleDeclaration, names: readonly string[]): Record<string, string> {
   const style: Record<string, string> = {};
+  if (computed.length === 0) return style;
   for (const property of names) style[property] = computed.getPropertyValue(property);
   return style;
 }

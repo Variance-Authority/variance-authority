@@ -75,7 +75,7 @@ export {
   settleRecipe,
   describeRecipe,
 } from './stabilize.js';
-export { parentAcross } from './tree.js';
+export { parentAcross, walkCaptured } from './tree.js';
 export { waitForFonts, waitForImages } from './waits.js';
 export type { Recipe } from './stabilize.js';
 export type { Intervention, Trick, ScreenshotOptions, SettleTarget } from './intervention.js';

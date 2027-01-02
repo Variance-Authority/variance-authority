@@ -1,3 +1,4 @@
+import { walkCaptured } from '@variance-authority/core/format';
 import type { RawNode } from '@variance-authority/core/format';
 import { isAllowedProperty } from '@variance-authority/core/rules';
 import { ENGINE_TYPES, declaredEngines, installCommand, requireEngines } from '@variance-authority/playwright/engines';
@@ -39,8 +40,11 @@ afterAll(async () => {
 });
 
 function elementsOf(node: RawNode): RawNode[] {
-  const below = [...node.children, ...(node.shadowChildren ?? [])].flatMap(elementsOf);
-  return node.tag === '#text' ? below : [node, ...below];
+  const found: RawNode[] = [];
+  walkCaptured(node, (each) => {
+    if (each.tag !== '#text') found.push(each);
+  });
+  return found;
 }
 
 describe.each(ENGINES)('computed style read in %s', (engine) => {
@@ -49,9 +53,8 @@ describe.each(ENGINES)('computed style read in %s', (engine) => {
     const browser = await ENGINE_TYPES[engine].launch();
     browsers.push(browser);
     const page = await browser.newPage();
-    await page.addInitScript(await bundlePageAgent());
-    await page.goto('about:blank');
     await page.setContent(PAGE);
+    await page.evaluate(await bundlePageAgent());
     await page.evaluate(() => {
       document.querySelector('section')!.attachShadow({ mode: 'open' }).innerHTML = '<em>shadow</em>';
     });

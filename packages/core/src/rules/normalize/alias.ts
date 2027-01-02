@@ -1,4 +1,5 @@
 import type { RawNode } from '../../format/capture.js';
+import { walkCaptured } from '../../format/tree.js';
 import { ID_REFERENCE_ATTRIBUTES, ID_REFERENCE_LIST_ATTRIBUTES } from '../ruleset.js';
 
 /**
@@ -48,7 +49,7 @@ export function buildAliasMap(root: RawNode, portals: readonly RawNode[] = []): 
   // inside the portal must resolve, not report as dangling.
   const roots = [root, ...portals];
   const walkAll = (visit: (node: RawNode) => void): void => {
-    for (const each of roots) walk(each, visit);
+    for (const each of roots) walkCaptured(each, visit);
   };
 
   walkAll((node) => {
@@ -142,10 +143,4 @@ function referencesIn(name: string, value: string): readonly string[] {
   }
 
   return [];
-}
-
-function walk(node: RawNode, visit: (node: RawNode) => void): void {
-  visit(node);
-  for (const child of node.children) walk(child, visit);
-  for (const child of node.shadowChildren ?? []) walk(child, visit);
 }
