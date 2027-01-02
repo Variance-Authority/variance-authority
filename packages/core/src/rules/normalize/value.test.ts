@@ -33,4 +33,16 @@ describe('canonicalizeTokens', () => {
   it('keeps an unclosed url() as written', () => {
     expect(canonicalizeTokens('url(foo')).toBe('url(foo');
   });
+
+  it.each(['#0055cc', '#005500', '#000055', '#000', '#0000', '#00000000', '#0e0', '#1e3'])(
+    'keeps every character of the hash token %s, which is not a number and a unit',
+    (hash) => {
+      expect(canonicalizeTokens(hash)).toBe(hash);
+      expect(canonicalizeTokens(`linear-gradient(${hash}, 0.50px)`)).toBe(`linear-gradient(${hash}, 0.5px)`);
+    },
+  );
+
+  it('folds the case of a hex colour', () => {
+    expect(canonicalizeTokens('#00FFaa')).toBe('#00ffaa');
+  });
 });

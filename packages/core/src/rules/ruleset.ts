@@ -10,22 +10,12 @@
 /**
  * Bump on any change to normalization behavior.
  *
- * `r2` drops the page's own origin from a `url()` in a computed value, and the
- * collectors key an asset the page's origin serves by its path. Under `r1` the
- * port a collector happened to serve a build on was part of both, so one build
- * served twice read as two renders in two environments.
- *
- * `r2` also reads the boxes `::before` and `::after` generate as children of
- * the element they hang from, styled by the rules written for them. Under `r1`
- * a rule naming a pseudo-element matched nothing, so restyling or rewording one
- * repainted the page and moved no hash.
- *
- * `r2` also reads a form as it stands: the text typed into an `<input>` or a
- * `<textarea>`, the option chosen in a `<select>` and the box ticked. Under `r1`
- * the capture read the markup the server sent, so a filled form read as an
- * empty one.
+ * - `r2` drops the page's own origin from a `url()`, keys its assets by path,
+ *   reads `::before` and `::after` as boxes, and reads what a form holds now.
+ * - `r3` keeps every digit of a hex colour inside a longer value or a token.
+ *   `r2` recorded both `#000000` and `#00000000` as `#0`.
  */
-export const RULESET_VERSION = 'r2';
+export const RULESET_VERSION = 'r3';
 
 /**
  * Bump on any change to {@link STYLE_ALLOWLIST}.
