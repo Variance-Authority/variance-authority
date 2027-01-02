@@ -103,9 +103,19 @@ impl Rows {
     }
 }
 
+/// A pairing, and the pixels it and position leave differing.
+///
+/// The shortest edit counts runs, not pixels. Where a line changed in place, a
+/// row beside it that matches one at another height is a shorter edit, and
+/// pairing on it shifts everything around it. So the two are weighed.
 pub struct Weighed {
     pub rows: Rows,
+    /// Every pixel of an unpaired row counts, white or not: a removed white row
+    /// that cost nothing would let everything between it and a white row
+    /// inserted lower down shift for free.
     pub paired: usize,
+    /// Each row against the one at its own height, white where an image has
+    /// none. The count stops once it passes `paired`.
     pub positional: usize,
 }
 
