@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
-import { changeImages, compareRasters, comparePngs, pngjsDecoder } from '@variance-authority/png';
+import { changeImages, compareRasters, comparePngs, diffImage, pngjsDecoder } from '@variance-authority/png';
 import type { Raster, RenderIdentity } from '@variance-authority/core/format';
 import { keepImage, sharpDecoder } from './index.js';
 
@@ -156,7 +156,20 @@ describe('sharp and pngjs write the same pixels', () => {
     expect(fast.change!.equals(await sharpDecoder.encode(PNG.sync.read(fast.change!)))).toBe(true);
   });
 
-  it('writes a picture larger than sharp accepts by default, as pngjs does', async () => {
+  it('in the difference image asked for on its own', async () => {
+    const before = png(40, 20, () => [0, 0, 0, 255]);
+    const after = png(40, 20, (x) => (x > 20 ? [255, 0, 0, 255] : [0, 0, 0, 255]));
+    const [fast, portable] = await Promise.all([
+      diffImage(before, after, undefined, sharpDecoder),
+      diffImage(before, after, undefined, pngjsDecoder),
+    ]);
+
+    expect(PNG.sync.read(fast).data.equals(PNG.sync.read(portable).data)).toBe(true);
+    expect(fast.equals(await sharpDecoder.encode(PNG.sync.read(fast)))).toBe(true);
+    expect(fast.equals(portable)).toBe(false);
+  });
+
+  it('writes a picture larger than sharp accepts by default', async () => {
     // A difference is as wide as the wider page and as tall as the taller, so it
     // can pass sharp's 268,402,689 pixels when neither page does.
     const side = 16_384;
