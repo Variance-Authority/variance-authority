@@ -45,17 +45,70 @@ page of text. The task asked for three times there, and this misses it.
 ## Beside pixelmatch, odiff and iris
 
 `packages/png/scripts/rivals-bench.mjs` runs pixelmatch 8.0.0, odiff 4.5.1 and
-iris 1.3.0 over the same files. Same machine, load about 5, Node 26.13.1, median
-of nine, milliseconds. Each has its own defaults, except that odiff is asked to
-forgive anti-aliasing as the others do. "sharp" and "pngjs" are our two decoders;
-pngjs is the one installed by default.
+iris 1.3.0 over the same files, each with its own defaults, except that odiff is
+asked to forgive anti-aliasing as the others do. M4 Max, Node 26.13.1,
+milliseconds. "sharp" and "pngjs" are our two decoders; pngjs is the one
+installed by default.
+
+### At the size people compare
+
+Visual regression mostly compares a component, a section or one screen. These
+are crops of real captures, cut at the same place on both sides around the first
+difference. Load about 4, median of 51. odiff's server always writes its
+picture, so it has no count.
+
+From two files to a count of changed pixels:
+
+| Crop | pixelmatch | iris | variance, pngjs | variance, sharp |
+|---|---|---|---|---|
+| component 320×120, react | 1.4 | 0.6 | 1.8 | 2.3 |
+| card 480×360, react | 4.5 | 2.0 | 3.5 | 3.0 |
+| section 1280×400, react | 9.7 | 3.7 | 12.5 | 9.7 |
+| section 1280×400, tailwind | 8.0 | 2.4 | 12.0 | 9.2 |
+| screen 1280×800, react | 19.4 | 7.5 | 24.1 | 17.0 |
+| screen 1280×800, tailwind | 15.6 | 4.7 | 22.3 | 15.1 |
+| screen 1280×800, mdn | 29.5 | 14.7 | 40.4 | 33.0 |
+
+From two files to a picture on disk:
+
+| Crop | pixelmatch | odiff | iris | variance, pngjs | variance, sharp |
+|---|---|---|---|---|---|
+| component, react | 2.8 | 1.3 | 0.7 | 3.2 | 3.7 |
+| component, mdn | 2.8 | 0.8 | 0.7 | 8.3 | 8.6 |
+| card, react | 11.2 | 3.5 | 2.2 | 19.0 | 18.2 |
+| section, react | 29.0 | 6.9 | 3.8 | 67.3 | 62.2 |
+| section, tailwind | 27.1 | 5.8 | 2.5 | 31.1 | 25.5 |
+| screen, react | 58.6 | 13.5 | 7.6 | 86.8 | 74.1 |
+| screen, tailwind | 55.1 | 11.5 | 4.9 | 91.7 | 79.5 |
+| screen, mdn | 72.4 | 21.3 | 15.7 | 80.7 | 68.8 |
+
+**iris is the fastest at every size, and the picture is where we lose most**: 4
+to 16 times as long in this table. Where that picture's time goes, with sharp:
+
+| Crop | Whole | Decode | Pair rows | Judge and draw | Encode the picture | Left over |
+|---|---|---|---|---|---|---|
+| component, mdn | 8.9 | 0.9 | 0.3 | 0.1 | 1.0 | 6.6 |
+| card, react | 18.4 | 1.3 | 1.3 | 0.3 | 5.0 | 10.5 |
+| section, react | 63.8 | 1.5 | 6.0 | 0.7 | 14.9 | 40.6 |
+| section, tailwind | 26.2 | 1.5 | 5.2 | 2.2 | 15.4 | 1.9 |
+| screen, react | 76.9 | 2.3 | 11.8 | 1.4 | 29.8 | 31.7 |
+
+- **What is left over is a second picture.** `diffImage` also draws and encodes
+  the change sheet, then returns only the difference. Every picture figure for
+  us on this page includes that sheet where one was drawn.
+- **pngjs writes slowly.** Nearly all of its encoding is choosing a filter for
+  each row. sharp encodes the same section in 2 ms, in a file 31 to 45% smaller.
+
+### On whole tall pages
+
+Median of nine, load about 5.
 
 **iris is the fastest on every pair.** With sharp we take 1.6 to 2.7 times as
 long to a count and 6.7 to 11 times as long to a picture. With the default
 decoder we are between 5% faster and 28% slower than pixelmatch.
 
-From two files to a count of changed pixels. odiff's server always writes its
-picture, so it is only in the next table.
+From two files to a count of changed pixels. odiff is only in
+the next table.
 
 | Pair | Height | pixelmatch | iris | variance, pngjs | variance, sharp |
 |---|---|---|---|---|---|
@@ -97,7 +150,9 @@ The pixel loops compare directly in one case: pixelmatch 7, whose formula ours
 is. At its settings, on decoded pixels compared in place, both count the same
 and ours takes 1.2 to 1.4 times less time on changed pairs.
 
-## Where our time goes
+### Where our time goes on tall pages
+
+"Encode the picture" is the difference alone, without the sheet.
 
 | Pair | Decode, sharp | Decode, pngjs | Pair rows | Judge | Encode the picture |
 |---|---|---|---|---|---|
