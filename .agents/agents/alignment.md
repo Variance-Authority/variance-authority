@@ -57,7 +57,9 @@ next, so the design can be read apart from what the diff made of it:
    rule of their own, and you ask them too: does the new code sit in the
    container its `// compass:` header names, and does the change add a flag
    between two behaviours, an option no task asked for or an abstraction with
-   one caller. A mark our own code writes inside a value is such a flag: ask of
+   one caller. A hand-written fast path beside plain code, such as a vector
+   intrinsic, is one too: ask for its time against the plain version alone, since a
+   figure for the whole change says nothing about it. A mark our own code writes inside a value is such a flag: ask of
    every string, number or list the diff writes whether a reader tests how it is
    spelled to choose between two behaviours, or cuts it back into the parts one
    string packs, where a field or an input of its own would say it. How a

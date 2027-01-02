@@ -3,11 +3,11 @@
 **Date:** 2027-01-02
 
 The scan that counts, grades and draws changed pixels moved from TypeScript to
-Rust, compiled to a WebAssembly module of 7,565 bytes. Counts, masks and
+Rust, compiled to a WebAssembly module of 7,279 bytes. Counts, masks and
 pictures are byte-equal on every pair below. The colour distance that row
 pairing and the shape check read comes from the same module.
 
-**The scan is 3.5 to 6 times faster without a picture and 3.5 to 4.8 times with
+**The scan is 3.7 to 7 times faster without a picture and 3.5 to 4.6 times with
 one. A comparison is not**: pairing the rows comes first, is still TypeScript,
 and on these pages takes longer than the old scan did.
 
@@ -15,52 +15,74 @@ and on these pages takes longer than the old scan did.
 
 Ten pairs of real documentation pages, 1280 pixels wide, each judged under the
 default and the strict policy after its rows were aligned. Median of nine runs,
-both versions in one process, on an M4 Max with a load average of 4.7.
+both versions in one process, on an M4 Max with a load average of 5.4.
 Milliseconds. The captures are not in this repository;
 `node packages/png/scripts/judge-bench.mjs <before.png>:<after.png> ...` times
 any pair.
 
 | Pair | Height | Mask, before | Mask, after | With picture, before | With picture, after |
 |---|---|---|---|---|---|
-| django, main | 29,682 | 155.5 | 34.4 | 247.8 | 66.4 |
-| django, top | 29,730 | 125.5 | 36.2 | 247.3 | 66.1 |
-| mdn, main | 21,934 | 74.5 | 13.4 | 164.3 | 36.0 |
-| mdn, top | 21,982 | 72.2 | 13.0 | 163.9 | 35.8 |
-| python, main | 14,336 | 57.8 | 14.4 | 116.2 | 33.0 |
-| python, top | 14,384 | 57.9 | 14.2 | 117.1 | 30.8 |
-| react, main | 14,212 | 47.0 | 9.3 | 104.8 | 23.1 |
-| react, top | 14,260 | 46.0 | 7.4 | 104.6 | 21.7 |
-| tailwind, main | 8,800 | 31.5 | 6.6 | 67.6 | 15.3 |
-| tailwind, top | 8,848 | 33.0 | 7.5 | 68.7 | 16.1 |
+| django, main | 29,682 | 162.3 | 36.5 | 259.1 | 74.2 |
+| django, top | 29,730 | 133.1 | 35.6 | 256.5 | 72.8 |
+| mdn, main | 21,934 | 76.0 | 12.2 | 168.0 | 38.0 |
+| mdn, top | 21,982 | 75.4 | 12.3 | 168.7 | 39.2 |
+| python, main | 14,336 | 59.6 | 14.0 | 120.1 | 33.9 |
+| python, top | 14,384 | 59.4 | 13.3 | 117.8 | 34.0 |
+| react, main | 14,212 | 46.6 | 8.7 | 105.4 | 24.5 |
+| react, top | 14,260 | 46.2 | 6.4 | 104.2 | 22.4 |
+| tailwind, main | 8,800 | 31.7 | 5.9 | 68.1 | 15.9 |
+| tailwind, top | 8,848 | 33.4 | 6.7 | 69.4 | 16.9 |
 
 Both read plain byte arrays here. On the `Buffer` that pngjs returns, the old
 scan took up to half as long again and the new one the same, so this table
 favours the old one.
 
 On generated pages, which the same script makes when it is given no files, the
-gain is smaller: 2.3 to 2.7 times, or 1.9 to 3.2 with a picture. The task asked
+gain is smaller: 2.2 to 2.8 times, or 1.8 to 3.2 with a picture. The task asked
 for three times there, and this misses it.
 
 | Height | Mask, before | Mask, after | With picture, before | With picture, after |
 |---|---|---|---|---|
 | 120 | 1.0 | 0.4 | 2.3 | 0.7 |
-| 400 | 4.1 | 1.7 | 5.9 | 2.7 |
-| 800 | 5.8 | 2.4 | 9.3 | 4.7 |
-| 8,000 | 59.9 | 26.3 | 93.1 | 46.5 |
-| 16,000 | 117.5 | 52.0 | 184.0 | 94.8 |
-| 30,000 | 220.4 | 95.2 | 345.7 | 177.2 |
+| 400 | 3.8 | 1.7 | 5.4 | 2.8 |
+| 800 | 5.9 | 2.6 | 9.3 | 5.0 |
+| 8,000 | 60.1 | 26.9 | 91.1 | 49.5 |
+| 16,000 | 117.9 | 52.6 | 184.5 | 101.4 |
+| 30,000 | 220.5 | 98.1 | 342.2 | 187.8 |
 
-**What costs is the differing pixel.** Judging a page against itself takes 0.35
-to 0.5 ms a megapixel on either kind. Above that, each differing pixel costs
+**What costs is the differing pixel.** Judging a page against itself takes at
+most 0.5 ms a megapixel on either kind. Above that, each differing pixel costs
 about 75 ns on a generated page and 40 to 60 on a real one. Between 2.7 and 2.9%
 of a generated page's paired pixels differ, against 0 to 0.9% on the real pairs.
 Most of that cost is the check for anti-aliasing: under the strict policy, which
 does not make it, the differing pixels cost about a fifth as much.
 
 The same script then judges 200 pairs, 400 to 16,000 px tall, in one process.
-Peak memory was 2562 MB over the first hundred and 2523 MB over the second.
+Peak memory was 2398 MB over the first hundred and 2398 MB over the second.
+
+## No hand-written vector code
+
+The scan skips 16 equal pixels at a time. Its first version found the differing
+ones with WebAssembly vector intrinsics and a second, plain loop for the end of
+a row. Nobody had timed that against plain Rust. Done now, at 1280×800, in
+milliseconds, median of 101:
+
+| Changed rows | Draws | Intrinsics | Plain loop, equal blocks skipped | Plain loop, nothing skipped |
+|---|---|---|---|---|
+| one row | count | 0.34 | 0.28 | 1.02 |
+| 1 in 9 | count | 2.71 | 2.80 | 3.53 |
+| 1 in 9 | mask and picture | 5.08 | 5.28 | 6.07 |
+| all | mask and picture | 24.2 | 25.6 | 26.1 |
+
+The compiler makes vector code of the plain check, so the intrinsics were
+removed: one path, no unchecked loads, and at most about 6% slower where
+every row changed. Skipping equal blocks stays.
 
 ## Beside pixelmatch, odiff and iris
+
+The times in this section were taken before the intrinsics were removed. At
+these sizes the scan is at most 2.2 ms of a comparison.
+
 
 `packages/png/scripts/rivals-bench.mjs` runs pixelmatch 8.0.0, odiff 4.5.1 and
 iris 1.3.0 over the same files, each with its own defaults, except that odiff is

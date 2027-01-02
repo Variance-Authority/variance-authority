@@ -9,9 +9,6 @@
 
 #![no_std]
 
-use core::arch::wasm32::{
-    u32x4_bitmask, u32x4_ne, v128, v128_any_true, v128_load, v128_or, v128_xor,
-};
 use core::slice::{from_raw_parts, from_raw_parts_mut};
 
 #[panic_handler]
@@ -120,13 +117,20 @@ pub unsafe extern "C" fn judge(job: *const Job) {
             let mut block = from;
             while block < to {
                 let end = (block + 16).min(to);
-                let mut differing = differs(&first[block..end], &second[block..end]);
                 if greyed {
                     grey(&first[block..end], &mut picture[y * width + block..]);
                 }
-                while differing != 0 {
-                    let x = block + differing.trailing_zeros() as usize;
-                    differing &= differing - 1;
+                // Most blocks are equal, and asking 16 pixels at once is one
+                // question the compiler answers with vector instructions.
+                let pairs = first[block..end].iter().zip(&second[block..end]);
+                if pairs.fold(0, |any, (a, b)| any | (a ^ b)) == 0 {
+                    block = end;
+                    continue;
+                }
+                for x in block..end {
+                    if first[x] == second[x] {
+                        continue;
+                    }
                     let at = y * width + x;
                     let size = color_delta(first[x], second[x], at * 4);
                     // Anti-aliasing is a fact about the two images, asked once
@@ -174,31 +178,6 @@ pub unsafe extern "C" fn judge(job: *const Job) {
             }
         }
     }
-}
-
-/// One bit for each of up to 16 pixels that differ, the first pixel lowest.
-#[inline(always)]
-fn differs(first: &[u32], second: &[u32]) -> u32 {
-    if first.len() == 16 && second.len() == 16 {
-        // SAFETY: both slices hold the 16 words the four loads each read.
-        unsafe {
-            let load = |row: &[u32], at: usize| v128_load(row.as_ptr().add(at).cast::<v128>());
-            let pairs: [(v128, v128); 4] =
-                core::array::from_fn(|i| (load(first, i * 4), load(second, i * 4)));
-            let [a, b, c, d] = pairs.map(|(a, b)| v128_xor(a, b));
-            if !v128_any_true(v128_or(v128_or(a, b), v128_or(c, d))) {
-                return 0;
-            }
-            return pairs.iter().enumerate().fold(0, |bits, (i, &(a, b))| {
-                bits | u32::from(u32x4_bitmask(u32x4_ne(a, b))) << (i * 4)
-            });
-        }
-    }
-    first
-        .iter()
-        .zip(second)
-        .enumerate()
-        .fold(0, |bits, (i, (a, b))| bits | u32::from(a != b) << i)
 }
 
 /// `pixelmatch`'s anti-aliasing detector (Vysniauskas, 2009): `own` is the
