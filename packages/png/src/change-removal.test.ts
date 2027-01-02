@@ -12,7 +12,7 @@ import { BLACK, GREY, RED, WHITE, colour, image, panelPixels, regionsOf, shade, 
  */
 
 describe('the picture of a removal', () => {
-  it('shows the removed rows on the before panel, outlined, opposite nothing', () => {
+  it('shows the removed rows on the before panel, outlined, opposite nothing', async () => {
     // Every row its own shade, and three black rows taken out at row 10.
     const after = image(40, 30, Object.fromEntries(Array.from({ length: 30 }, (_, y) => [y, shade(y)])));
     const before = image(
@@ -21,7 +21,7 @@ describe('the picture of a removal', () => {
       Object.fromEntries(Array.from({ length: 33 }, (_, y) => [y, y < 10 ? shade(y) : y < 13 ? BLACK : shade(y - 3)])),
     );
 
-    const sheet = sheetOf(changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after)).change);
+    const sheet = sheetOf((await changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after))).change);
 
     // The after rows and the removed ones: 33 rows, the removed three level with nothing.
     expect(sheet.rows).toBe(33);
@@ -43,7 +43,7 @@ describe('the picture of a block replaced in place', () => {
    * a section redesigned shorter, with the new one paired to what was under the
    * old one. `taller` swaps the two pages: a section redesigned taller.
    */
-  function replaced(was: number, kept: number, taller = false) {
+  async function replaced(was: number, kept: number, taller = false) {
     const tail = 30;
     const half = (left: readonly number[], right: readonly number[]) => (x: number) => (x < 20 ? left : right);
     const page = (height: number, row: (y: number) => readonly number[] | ((x: number) => readonly number[])) => {
@@ -59,7 +59,7 @@ describe('the picture of a block replaced in place', () => {
     );
     const shorter = page(10 + kept + tail, (y) => (y < 10 ? shade(y) : y < 10 + kept ? half(GREY, RED) : shade(y - kept + 10)));
     const [before, after] = taller ? [shorter, longer] : [longer, shorter];
-    return sheetOf(changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after)).change);
+    return sheetOf((await changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after))).change);
   }
   const filler = CHANGE_COLOURS.filler.map(colour);
   /** The black of the longer band and the red of the shorter, as the sheet washes them. */
@@ -69,8 +69,8 @@ describe('the picture of a block replaced in place', () => {
     return r! > 150 && g! < 60;
   };
 
-  it('sets the new band level with the top of the old one, and filler under the shorter', () => {
-    const sheet = replaced(30, 20);
+  it('sets the new band level with the top of the old one, and filler under the shorter', async () => {
+    const sheet = await replaced(30, 20);
 
     // The longer side's rows: 10, the old band's 50 and 30.
     expect(sheet.rows).toBe(90);
@@ -80,32 +80,32 @@ describe('the picture of a block replaced in place', () => {
     expect(sheet.after(30, 70)).toBe(colour(shade(30)));
   });
 
-  it('shows the top of a band taller than a panel beside the top of the old one', () => {
-    const sheet = replaced(600, 400);
+  it('shows the top of a band taller than a panel beside the top of the old one', async () => {
+    const sheet = await replaced(600, 400);
 
     expect(sheet.rows).toBe(400);
     for (const y of [10, 100]) expect([dark(sheet.before(30, y)), red(sheet.after(30, y))]).toEqual([true, true]);
   });
 
-  it('marks none of a band more than twice the height of the new one as removed', () => {
+  it('marks none of a band more than twice the height of the new one as removed', async () => {
     // The old band's 80 black rows and 20 grey and white ones, beside the new
     // band's 20 and then filler: a redesign, so none of it is outlined or washed
     // in the colour of a removal.
-    const sheet = replaced(80, 20);
+    const sheet = await replaced(80, 20);
     const removal = washed(BLACK, 'before');
 
     for (const y of [40, 80]) expect(sheet.before(5, y)).not.toBe(removal);
   });
 
-  it('sets a band redesigned taller level with the top of the old one, and filler under the old', () => {
-    const sheet = replaced(30, 20, true);
+  it('sets a band redesigned taller level with the top of the old one, and filler under the old', async () => {
+    const sheet = await replaced(30, 20, true);
 
     expect(sheet.rows).toBe(90);
     for (const y of [10, 29]) expect([red(sheet.before(30, y)), dark(sheet.after(30, y))]).toEqual([true, true]);
     for (const y of [31, 45]) expect(filler).toContain(sheet.before(30, y));
   });
 
-  it('keeps rows inserted above content the verdict calls unchanged opposite filler', () => {
+  it('keeps rows inserted above content the verdict calls unchanged opposite filler', async () => {
     // A banner of 30 black rows lands above a card whose right half re-renders
     // one level off white: under what the policy forgives.
     const tail = 30;
@@ -122,13 +122,13 @@ describe('the picture of a block replaced in place', () => {
     const after = page(10 + 30 + 20 + tail, (y) =>
       y < 10 ? shade(y) : y < 40 ? BLACK : y < 60 ? card([254, 254, 254, 255]) : shade(y - 50),
     );
-    const sheet = sheetOf(changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after)).change);
+    const sheet = sheetOf((await changeImages(PNG.sync.read(before), PNG.sync.read(after), regionsOf(before, after))).change);
 
     for (const y of [11, 25, 39]) expect(filler).toContain(sheet.before(30, y));
     expect(filler).not.toContain(sheet.before(30, 45));
   });
 
-  it('keeps rows inserted above a section that was only edited opposite filler', () => {
+  it('keeps rows inserted above a section that was only edited opposite filler', async () => {
     // A block of 20 black rows lands above a section of 40 rows whose right
     // edge turned red: an insertion and an edit, not a section redrawn.
     const before = new PNG({ width: 40, height: 80 });
@@ -142,7 +142,7 @@ describe('the picture of a block replaced in place', () => {
       }
     }
     const [was, now] = [PNG.sync.write(before), PNG.sync.write(after)];
-    const sheet = sheetOf(changeImages(PNG.sync.read(was), PNG.sync.read(now), regionsOf(was, now)).change);
+    const sheet = sheetOf((await changeImages(PNG.sync.read(was), PNG.sync.read(now), regionsOf(was, now))).change);
 
     for (const y of [11, 20, 29]) expect(filler).toContain(sheet.before(20, y));
     expect(filler).not.toContain(sheet.before(20, 35));

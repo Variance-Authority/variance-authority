@@ -169,7 +169,7 @@ describe('the pixels a comparison hands on', () => {
       },
     });
 
-    const reusedImages = changeImages(kept!.before, kept!.after, isolateRegions(comparison.mask).regions, undefined, {}, kept!.aligned);
+    const reusedImages = await changeImages(kept!.before, kept!.after, isolateRegions(comparison.mask).regions, undefined, {}, kept!.aligned);
     expect(decoded).toBe(2);
     expect(vi.mocked(alignRows)).toHaveBeenCalledTimes(1);
     expect(reusedImages.diff.length).toBeGreaterThan(0);
@@ -179,8 +179,8 @@ describe('the pixels a comparison hands on', () => {
     // What the report draws from the handed-on pixels is what it drew deciding
     // them itself.
     const regions = isolateRegions(comparison.mask).regions;
-    const own = changeImages(PNG.sync.read(before), PNG.sync.read(after), regions);
-    const reused = changeImages(kept!.before, kept!.after, regions, undefined, {}, kept!.aligned);
+    const own = await changeImages(PNG.sync.read(before), PNG.sync.read(after), regions);
+    const reused = await changeImages(kept!.before, kept!.after, regions, undefined, {}, kept!.aligned);
     expect(reused.diff.equals(own.diff)).toBe(true);
     expect(reused.change?.equals(own.change!)).toBe(true);
   });

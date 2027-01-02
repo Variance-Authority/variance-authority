@@ -14,7 +14,8 @@ what changed.
 
 ## Inputs and outputs
 
-In: two encoded images and the decoder to read them with; the comparison policies
+In: two encoded images and the decoder to read them and
+write the pictures with; the comparison policies
 to run, and which of them the mask is to be built from; the exclusion boxes a
 **place**-shaped **ignore** resolved to.
 
@@ -92,7 +93,8 @@ line come from [`attribution`](../attribution/README.md).
   the raster half of an ignore
 - `packages/core/src/judge/fingerprint.ts` — `fingerprintOfMask`,
   `fingerprintOfRoot`, `shapeOfDelta`
-- `packages/png-sharp/` — the second decoder behind the same seam
+- `packages/png-sharp/` — the second implementation of `PngDecoder`, which reads
+  the images and writes the pictures
 
 ## Diagram
 

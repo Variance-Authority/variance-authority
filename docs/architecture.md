@@ -224,7 +224,7 @@ before anything else.**
 | `unit-test` | a live DOM, and a writable artifact directory | resource-closed capture archives and a CLI collector for a later render process |
 | `vitest-browser` | a Vitest browser-mode run, and a browser for the deferred paint | one observation per mounted component, read in the tab and judged in the runner's own process |
 | `png` | a runtime with `Buffer` — Node, not a browser | decoding, comparison, the diff image |
-| `png-sharp` | a runtime that can load a native addon, and a platform published for it | the same comparison, with the decoding done natively |
+| `png-sharp` | a runtime that can load a native addon, and a platform published for it | the same comparison, with the images read and written natively |
 | `store` | a filesystem | baselines on disk, and in git-LFS |
 | `remote` | a socket | a renderer and a store on the other side of a hop |
 | `server` | a port and a bearer token; `server/sqlite` is the entrypoint that adds a database | the history service the operator runs |

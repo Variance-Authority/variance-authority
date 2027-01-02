@@ -264,7 +264,7 @@ export interface Config extends RestsOn, PageRegion {
   readonly names?: NameGrammar;
 
   /**
-   * Which PNG decoder the raster tier uses.
+   * Which library reads the raster tier's images and writes its PNGs.
    *
    * Decoding is 90% of a comparison (journal 0016). `auto` prefers libvips
    * (`@variance-authority/png-sharp`, 1.5× per image, up to 12× in parallel) and
