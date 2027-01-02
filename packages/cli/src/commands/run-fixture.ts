@@ -23,6 +23,7 @@ import {
 import type { HistoryStore } from '@variance-authority/history';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Config } from '../config.js';
+import type { AcceptedPairs } from './carry-accepted.js';
 import type { JourneyReading } from './journeys.js';
 import type { InstallDiff } from './installed.js';
 import type { Shard } from '../shard-args.js';
@@ -182,22 +183,24 @@ export function storeAnswering(found: Found | null | (() => never)): RasterStore
  * package declaring the same requirement to write ten pixels.
  */
 export function pngOf(level: number): string {
-  const raw = Buffer.alloc(10 * (1 + 10 * 4));
-  for (let y = 0; y < 10; y += 1) {
-    const row = y * (1 + 10 * 4);
-    raw[row] = 0;
-    for (let x = 0; x < 10; x += 1) {
+  return pngDrawn(10, 10, () => level);
+}
+
+/** An opaque grey image, each pixel at the level it is given. */
+export function pngDrawn(width: number, height: number, levelAt: (x: number, y: number) => number): string {
+  const raw = Buffer.alloc(height * (1 + width * 4));
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (1 + width * 4);
+    for (let x = 0; x < width; x += 1) {
       const at = row + 1 + x * 4;
-      raw[at] = level;
-      raw[at + 1] = level;
-      raw[at + 2] = level;
+      raw.fill(levelAt(x, y), at, at + 3);
       raw[at + 3] = 255;
     }
   }
 
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(10, 0);
-  ihdr.writeUInt32BE(10, 4);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8;
   ihdr[9] = 6;
 
@@ -393,6 +396,7 @@ export async function runWith(
     elapsed?: () => number;
     identity?: RunIdentity;
     history?: HistoryStore;
+    accepted?: AcceptedPairs;
   } = {},
 ): Promise<{ report: CliRunReport; written: Written }> {
   const written: Written = { artifacts: new Map(), reports: [], parts: [] };
@@ -414,6 +418,7 @@ export async function runWith(
       ...(options.scanRelations !== undefined ? { scanRelations: options.scanRelations } : {}),
       ...(options.readJourney !== undefined ? { readJourney: options.readJourney } : {}),
       ...(options.readJourneys !== undefined ? { readJourneys: options.readJourneys } : {}),
+      ...(options.accepted !== undefined ? { accepted: options.accepted } : {}),
       collector,
       store,
       renderer: async () => options.renderer ?? fakeRenderer(),

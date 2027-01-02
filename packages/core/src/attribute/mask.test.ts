@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isolateRegions, pixelBox, subtractRegions, type ChangeMask } from './mask.js';
+import { isolateRegions, separateRegions, pixelBox, subtractRegions, type ChangeMask } from './mask.js';
 
 /**
  * A change as a bitmask, tested on hand-drawn masks.
@@ -111,6 +111,42 @@ describe('isolating a change', () => {
 
     expect(isolation.regions).toHaveLength(1);
     expect(isolation.regions[0]!.pixels).toBe(40_000);
+  });
+});
+
+describe('taking a region out', () => {
+  const RING = ['#######', '#.....#', '#..#..#', '#.....#', '#######'];
+
+  it('keeps another region that lies inside its box', () => {
+    const before = mask(RING);
+    const { found, without } = separateRegions(before, { cell: 1 });
+    const ring = found.regions.find(({ width }) => width === 7)!;
+
+    expect(without([ring])).toEqual(mask(['.......', '.......', '...#...', '.......', '.......']));
+  });
+
+  it('tells what another mask holds in its cells, not in its box', () => {
+    const { found, cellsOf } = separateRegions(mask(RING), { cell: 1 });
+    const ring = found.regions.find(({ width }) => width === 7)!;
+    const only = (row: number, line: string) => mask(RING.map((_, at) => (at === row ? line : '.......')));
+
+    expect([...cellsOf(ring, only(2, '...#...'))]).toEqual([]);
+    expect([...cellsOf(ring, only(2, '#.....#'))]).toEqual([14, 20]);
+  });
+
+  it('joins what either of two masks changed, and counts a pixel both changed once', () => {
+    const { found } = separateRegions(mask(['##..']), { cell: 1 }, mask(['.##.']));
+
+    expect(found.regions.map((region) => region.pixels)).toEqual([3]);
+  });
+
+  it('refuses a second mask of another size, which would hide what the first one holds', () => {
+    expect(() => separateRegions(mask(['##..']), {}, mask(['#']))).toThrow('4×1 and 1×1');
+  });
+
+  it('is the identity when nothing is named', () => {
+    const before = mask(RING);
+    expect(separateRegions(before).without([])).toBe(before);
   });
 });
 

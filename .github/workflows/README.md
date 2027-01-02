@@ -130,8 +130,8 @@ the config's `carry` fields, and the steps hand them to `actions/cache`:
     restore-keys: ${{ steps.carry.outputs.accepted-restore-keys }}
 ```
 
-The second entry is what was accepted on this pull request, and `variance run`
-lays it over the first. After an accept, `variance carry save` prints
+The second entry is what was accepted on this pull request. `variance run` compares
+with the first and passes a difference the second says was accepted. After an accept, `variance carry save` prints
 `accepted-*` on a pull request and `baselines-*` on a push, so a job saves
 whichever has a key.
 

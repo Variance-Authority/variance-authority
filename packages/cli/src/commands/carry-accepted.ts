@@ -2,61 +2,89 @@
  * What a pull request accepted, kept apart from the baselines its base saved.
  *
  * With baselines in the host cache, a pull request's run restores the newest
- * store its base saved. An accept on the pull request writes the accepted
- * subjects here too, one directory per project and pull request, and `carry`
- * saves that directory instead of the store. A later run lays it over the
- * restored store, so an accepted subject is compared with what was accepted
- * and every other subject with the base's newest baseline.
+ * store its base saved. An accept on the pull request writes its decision here
+ * and nowhere else, one directory per project and pull request, and `carry`
+ * saves that directory instead of the store. It is never a baseline: a later
+ * run compares every subject with the base's newest one, and asks this only
+ * whether a person already accepted the difference it found.
  */
 
 // compass: variance-authority.retention
 
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { RasterStore } from '@variance-authority/raster';
-import { layBaselines, type Laid } from '@variance-authority/store/durable';
+import { digestFileName, digestValue, identityDigest, type Raster, type RenderIdentity } from '@variance-authority/core/format';
+import type { AcceptedPair, FindAccepted } from '@variance-authority/observe';
+import { rasterFrom, sidecarFrom, type BaselineKey } from '@variance-authority/raster';
 import type { Config } from '../config.js';
-import { said } from '../here.js';
 import { pullOf, type HostRun } from '../host-run.js';
 import { projectSegment } from '../project-segment.js';
-import { storeFor } from './resources.js';
-
-type Directory = Extract<NonNullable<Config['baselines']>, { kind: 'directory' }>;
-
-function apart(config: Config, run: HostRun): { readonly from: string; readonly baselines: Directory } | undefined {
-  const pull = pullOf(run);
-  const { baselines } = config;
-  if (pull === undefined || baselines?.kind !== 'directory' || baselines.carry !== 'actions-cache') return undefined;
-  return { from: join(dirname(config.report), 'accepted', projectSegment(config.project), pull), baselines };
-}
+import { settle } from '../settle.js';
+import type { CliObservationRecord } from './run-report.js';
 
 /** Where this run's pull request keeps what it accepted, or `undefined` when it keeps nothing apart. */
 export function acceptedLayer(config: Config, run: HostRun): string | undefined {
-  return apart(config, run)?.from;
+  const pull = pullOf(run);
+  const { baselines } = config;
+  if (pull === undefined || baselines?.kind !== 'directory' || baselines.carry !== 'actions-cache') return undefined;
+  return join(dirname(config.report), 'accepted', projectSegment(config.project), pull);
 }
 
-/** That directory as a store, for `accept` to write each accepted subject to. */
-export async function acceptedStore(config: Config, run: HostRun): Promise<RasterStore | undefined> {
-  const kept = apart(config, run);
-  if (kept === undefined) return undefined;
-  const { records: _apart, ...baselines } = kept.baselines;
-  return storeFor({ ...config, baselines: { ...baselines, root: kept.from } });
+/** What one pull request accepted: each decision is the drawing, and what the base held when it was accepted. */
+export interface AcceptedPairs {
+  readonly find: FindAccepted;
+  /** Replaces the whole decision, and what it was made over with it. `undefined` when the base had no baseline. */
+  keep(key: BaselineKey, before: Raster | undefined, after: Raster): Promise<void>;
 }
 
-/** What was laid, and the directory it came from. */
-export interface LaidAccepted extends Laid {
-  readonly from: string;
+/** That directory, for `accept` to write each decision to and a run to judge by. */
+export function acceptedPairs(config: Config, run: HostRun): AcceptedPairs | undefined {
+  const layer = acceptedLayer(config, run);
+  if (layer === undefined) return undefined;
+  return {
+    find: async (key, identity) => {
+      const text = await readFile(fileOf(layer, key, identity), 'utf8').catch((cause: NodeJS.ErrnoException) => {
+        if (cause.code === 'ENOENT') return undefined;
+        throw cause;
+      });
+      return text === undefined ? undefined : decisionFrom(text);
+    },
+    keep: async (key, before, after) =>
+      settle(fileOf(layer, key, after.identity), Buffer.from(JSON.stringify({ before: before ?? null, after }))),
+  };
 }
 
-/** Lay what the pull request accepted over the restored baselines, or answer `undefined` when it accepted nothing. */
-export async function layAccepted(config: Config, run: HostRun): Promise<LaidAccepted | undefined> {
-  const kept = apart(config, run);
-  const laid = kept === undefined ? undefined : await layBaselines(kept.from, kept.baselines.root, kept.baselines.records);
-  return laid === undefined ? undefined : { ...laid, from: kept!.from };
+/** What an accept is made over: the baseline its run compared with, as the run left it. The store can hold another by now. */
+export async function comparedBaseline(
+  { verdict, images }: CliObservationRecord,
+  read: (image: string) => Promise<Raster>,
+): Promise<Raster | undefined> {
+  if (verdict === 'new') return undefined;
+  if (images?.baseline === undefined) {
+    throw new Error('this run did not keep the baseline it compared with, so there is no difference to accept: run it again');
+  }
+  return await read(images.baseline);
 }
 
-/** The line a run prints about it, or nothing. */
-export function laidLine(accepted: LaidAccepted | undefined): string {
-  if (accepted === undefined || accepted.laid === 0) return '';
-  const what = accepted.laid === 1 ? '1 baseline' : `${accepted.laid} baselines`;
-  return `${what} accepted on this pull request, laid over the restored ones from ${said(accepted.from)}\n`;
+/** One decision, one file: what it was made over can never be another decision's. A renderer that moved asks again. */
+function fileOf(layer: string, { subject, label, project }: BaselineKey, identity: RenderIdentity): string {
+  const named = digestValue({ subject, label: label ?? null, project: project ?? null, identity: identityDigest(identity) });
+  return join(layer, `${digestFileName(named)}.json`);
+}
+
+/** A record as a decision, or nothing where either side cannot be read: an accept that cannot be judged asks again. */
+function decisionFrom(text: string): AcceptedPair | undefined {
+  let record: { readonly before?: unknown; readonly after?: unknown } | null;
+  try {
+    record = JSON.parse(text) as typeof record;
+  } catch {
+    return undefined;
+  }
+  if (record === null) return undefined;
+  const { before, after } = record;
+  const drawing = rasterFrom(after) ?? sidecarFrom(after);
+  if (drawing === null) return undefined;
+  if (before === null) return { after: drawing };
+  const base = rasterFrom(before) ?? sidecarFrom(before);
+  return base === null ? undefined : { before: base, after: drawing };
 }

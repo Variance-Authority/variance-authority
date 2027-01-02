@@ -1,140 +1,188 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Raster } from '@variance-authority/core/format';
-import { createDurableStore } from '@variance-authority/store/durable';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { HostRun } from '../host-run.js';
-import { accept } from './accept.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { carryPlan } from './carry.js';
-import { acceptedLayer, acceptedStore, layAccepted } from './carry-accepted.js';
-import type { Plan } from './collector.js';
-import { collectorOf, configOf, documentFor, painter, runWith } from './run-fixture.js';
-
-/**
- * What a pull request compares against once it holds an accept and its base
- * has moved. The keys are the command's own; the cache is GitHub's documented
- * search over them, and the stores, the accept and the comparison are real.
- */
+import { acceptedLayer, acceptedPairs } from './carry-accepted.js';
+import { configIn, jobsIn, pull, push } from './carry-accepted.fixture.js';
+import { formatReport } from './report.js';
+import { documentFor, painter } from './run-fixture.js';
 
 const A = 'fixture:a';
 const B = 'fixture:b';
-const PLAN: Plan = {
-  subjects: [A, B].map((id) => ({ subject: { id, kind: 'fixture' as const } })),
-  notObserved: [],
-  warnings: [],
-};
-const sha = (digit: string): string => digit.repeat(40);
-const push = (commit: string, run: string): HostRun => ({ event: 'push', sha: commit, ref: 'refs/heads/main', run, attempt: '1' });
-const pull = (commit: string, run: string): HostRun => ({ event: 'pull_request', sha: commit, ref: 'refs/pull/3/merge', baseRef: 'main', run, attempt: '1' });
 
 let home: string;
-beforeAll(async () => {
+let job: ReturnType<typeof jobsIn>;
+beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'variance-carry-accepted-'));
+  job = jobsIn(home);
 });
-afterAll(async () => {
+afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-/**
- * GitHub's cache, as its dependency caching reference states the search: the
- * run's own ref first, with the key and then every restore key, the newest
- * match of each; then the same over the base branch. An entry saved from one
- * path is a miss for another.
- */
-function hostCache() {
-  const entries: { readonly scope: string; readonly key: string; readonly path: string; readonly at: string }[] = [];
-  return {
-    async save(run: HostRun, key: string, path: string): Promise<void> {
-      const at = join(home, 'cache', String(entries.length));
-      await cp(path, at, { recursive: true });
-      entries.push({ scope: run.ref!, key, path, at });
-    },
-    async restore(run: HostRun, keys: readonly string[], path: string): Promise<void> {
-      const scopes = [run.ref, ...(run.baseRef === undefined ? [] : [`refs/heads/${run.baseRef}`])];
-      for (const scope of scopes) {
-        for (const key of keys) {
-          const hit = entries.findLast((one) => one.scope === scope && one.path === path && one.key.startsWith(key));
-          if (hit !== undefined) return cp(hit.at, path, { recursive: true });
-        }
-      }
-    },
-  };
-}
-
-/** The checkout every job of one test runs in: at one path, and empty at the start of each. */
-const configIn = (work: string) => ({
-  ...configOf({ baselines: { kind: 'directory', root: join(work, 'baselines'), carry: 'actions-cache' } }),
-  report: join(work, 'run.json'),
-});
-
-/** One job on a clean machine: restore, compare what the checkout draws, and on an accept, keep it. */
-async function job(cache: ReturnType<typeof hostCache>, host: HostRun, dark: readonly string[], accepts: boolean) {
-  const work = join(home, 'work');
-  await rm(work, { recursive: true, force: true });
-  const config = configIn(work);
-  const plan = (direction: 'restore' | 'save') =>
-    carryPlan({ direction, root: home, config, suites: [], run: host, mainlines: { names: ['main'] } }).cached;
-  for (const one of plan('restore')) await cache.restore(host, [one.key, ...one.restoreKeys!], one.paths[0]!);
-
-  await layAccepted(config, host);
-  const store = createDurableStore(join(work, 'baselines'));
-  const collector = collectorOf(PLAN, ({ subject }) => ({
-    ok: true,
-    document: documentFor(subject.id, `<div data-va-path="0"${dark.includes(subject.id) ? ' data-paint="dark"' : ''}>x</div>`),
-  }));
-  const { report, written } = await runWith(config, collector, store, { renderer: painter() });
-  if (accepts) {
-    const layer = await acceptedStore(config, host);
-    await accept({
-      report,
-      reportDir: work,
-      store,
-      ...(layer === undefined ? {} : { layer }),
-      subjects: [],
-      all: true,
-      includeChanged: true,
-      read: async (path) => {
-        const at = (file: string) => [...written.artifacts].find(([name]) => file.endsWith(name))![1];
-        return { ...(JSON.parse(at(path.replace(/\.png$/, '.json')).toString('utf8')) as Raster), bytes: at(path).toString('base64') };
-      },
-    });
-    for (const one of plan('save')) await cache.save(host, one.key, one.paths[0]!);
-  }
+const said = async (...args: Parameters<typeof job>) => {
+  const { report } = await job(...args);
   return Object.fromEntries(report.observations.map(({ subject, verdict }) => [subject, verdict]));
-}
+};
+const because = async (...args: Parameters<typeof job>) => (await job(...args)).report.observations[0]!.because;
 
-describe('a pull request that holds an accept, after its base saved newer baselines', () => {
-  it('compares what it accepted with that, and every other subject with the newest the base saved', async () => {
-    const cache = hostCache();
-    await job(cache, push(sha('1'), '1'), [], true);
-    expect(await job(cache, pull(sha('2'), '2'), [A], true)).toEqual({ [A]: 'changed', [B]: 'unchanged' });
-    await job(cache, push(sha('3'), '3'), [B], true);
+describe('a difference accepted on a pull request', () => {
+  it('is green on the next run, and every other subject is compared with the newest baseline', async () => {
+    await job(push(1), { [A]: '0', [B]: '0' }, true);
+    expect(await said(pull(3, 2), { [A]: '1', [B]: '0' }, true)).toEqual({ [A]: 'changed', [B]: 'unchanged' });
+    await job(push(3), { [A]: '0', [B]: '1' }, true);
 
-    // The merge ref holds both changes, and the pull request made only the first.
-    expect(await job(cache, pull(sha('4'), '4'), [A, B], false)).toEqual({ [A]: 'unchanged', [B]: 'unchanged' });
+    const { report } = await job(pull(3, 4), { [A]: '1', [B]: '1' });
+    expect(report.observations.map(({ verdict }) => verdict)).toEqual(['ignored', 'unchanged']);
+    expect(report.observations[0]).toMatchObject({
+      because: 'the difference from the baseline was accepted on this pull request',
+      signals: { accepted: 'changed' },
+      images: { before: expect.any(String), diff: expect.any(String) },
+    });
   });
 
-  it('holds every accept made on it, not only the last', async () => {
-    const cache = hostCache();
-    await job(cache, push(sha('1'), '1'), [], true);
-    await job(cache, pull(sha('2'), '2'), [A], true);
-    expect(await job(cache, pull(sha('3'), '3'), [A, B], true)).toEqual({ [A]: 'unchanged', [B]: 'changed' });
+  it('is held beside an accept made later', async () => {
+    await job(push(1), { [A]: '0', [B]: '0' }, true);
+    await job(pull(3, 2), { [A]: '1', [B]: '0' }, true);
+    expect(await said(pull(3, 3), { [A]: '1', [B]: '1' }, true)).toEqual({ [A]: 'ignored', [B]: 'changed' });
+    expect(await said(pull(3, 4), { [A]: '1', [B]: '1' })).toEqual({ [A]: 'ignored', [B]: 'ignored' });
+  });
 
-    expect(await job(cache, pull(sha('4'), '4'), [A, B], false)).toEqual({ [A]: 'unchanged', [B]: 'unchanged' });
+  it('writes no baseline', async () => {
+    await job(push(1), { [A]: '0' }, true);
+    const stored = async (at: Awaited<ReturnType<typeof job>>, subject: string) =>
+      (await at.store.find({ subject }, painter().identity))?.raster.bytes;
+    const before = await stored(await job(pull(3, 2), { [A]: '0', [B]: '1' }), A);
+
+    const after = await job(pull(3, 3), { [A]: '1', [B]: '1' }, true);
+    expect(after.report.observations.map(({ verdict }) => verdict)).toEqual(['changed', 'new']);
+    expect(before).toBeDefined();
+    expect(await stored(after, A)).toBe(before);
+    expect(await stored(after, B)).toBeUndefined();
+  });
+
+  it('holds when the base changed another part of the picture', async () => {
+    await job(push(1), { [A]: '0.0.0.0' }, true);
+    await job(pull(3, 2), { [A]: '0.0.0.1' }, true);
+    await job(push(3), { [A]: '1.0.0.0' }, true);
+
+    expect(await said(pull(3, 4), { [A]: '1.0.0.1' })).toEqual({ [A]: 'ignored' });
+  });
+});
+
+describe('a difference nobody accepted', () => {
+  beforeEach(async () => {
+    await job(push(1), { [A]: '0.0.0.0', [B]: '0.0.0.0' }, true);
+    await job(pull(3, 2), { [A]: '2.0.0.0', [B]: '2.0.0.0' }, true);
+  });
+
+  it('is asked about when the base changed the accepted part', async () => {
+    await job(push(3), { [A]: '1.0.0.0', [B]: '0.0.0.0' }, true);
+    const { report } = await job(pull(3, 4), { [A]: '2.0.0.0', [B]: '2.0.0.0' });
+
+    expect(report.observations[0]!.verdict).toBe('changed');
+    const printed = formatReport({ report, format: 'text' });
+    expect(printed).toContain('asked about again because the baseline has changed since, in a place this difference covers');
+    expect(printed).toContain('1 accepted on this pull request: fixture:b\n');
+  });
+
+  it('is asked about when another part is drawn differently', async () => {
+    const asked = await because(pull(3, 3), { [A]: '2.0.0.1' });
+    expect(asked).toContain('asked about again because the subject is now drawn differently');
+  });
+
+  it('is asked about when the accepted part is drawn differently', async () => {
+    expect(await said(pull(3, 3), { [A]: '3.0.0.0' })).toEqual({ [A]: 'changed' });
+  });
+
+  it('is asked about once: accepting it settles it', async () => {
+    await job(push(3), { [A]: '1.0.0.0' }, true);
+    expect(await said(pull(3, 4), { [A]: '2.0.0.0' }, true)).toEqual({ [A]: 'changed' });
+    expect(await said(pull(3, 5), { [A]: '2.0.0.0' })).toEqual({ [A]: 'ignored' });
+  });
+
+  it('is asked about on another pull request', async () => {
+    expect(await said(pull(4, 3), { [A]: '2.0.0.0' })).toEqual({ [A]: 'changed' });
+  });
+});
+
+describe('a place that drifts on both sides, less than the comparison reports', () => {
+  it('is asked about once the two drifts together are reported, beside an accepted one', async () => {
+    await job(push(1), { [A]: '4.0.0' }, true);
+    await job(pull(3, 2), { [A]: '4.1.0' }, true);
+    await job(push(3), { [A]: '5.0.1' }, true);
+
+    expect(await said(pull(4, 4), { [A]: '6.0.1' })).toEqual({ [A]: 'changed' });
+    expect(await said(pull(3, 5), { [A]: '6.1.1' })).toEqual({ [A]: 'changed' });
+  });
+});
+
+describe('an accepted picture of another size', () => {
+  it('holds until the base changes the subject anywhere', async () => {
+    await job(push(1), { [A]: '0.0.0' }, true);
+    await job(pull(3, 2), { [A]: '0.0.0.0' }, true);
+    expect(await said(pull(3, 3), { [A]: '0.0.0.0' })).toEqual({ [A]: 'ignored' });
+
+    await job(push(4), { [A]: '1.0.0' }, true);
+    expect(await said(pull(3, 5), { [A]: '1.0.0.0' })).toEqual({ [A]: 'changed' });
+  });
+});
+
+describe('an accepted subject the base had no baseline for', () => {
+  it('holds until the base stores one that differs', async () => {
+    await job(push(1), { [B]: '0' }, true);
+    await job(pull(3, 2), { [A]: '1', [B]: '0' }, true);
+    expect(await said(pull(3, 3), { [A]: '1', [B]: '0' })).toEqual({ [A]: 'ignored', [B]: 'unchanged' });
+
+    await job(push(4), { [A]: '2', [B]: '0' }, true);
+    expect(await because(pull(3, 5), { [A]: '1' })).toContain('it had no baseline then and has one now');
+  });
+
+  it('is asked about when the base has a baseline again, whatever an earlier accept was given over', async () => {
+    await job(push(1), { [A]: '0.0' }, true);
+    await job(pull(3, 2), { [A]: '1.0' }, true);
+    job.evict('refs/heads/main');
+    expect(await said(pull(3, 3), { [A]: '2.0' }, true)).toEqual({ [A]: 'new' });
+
+    await job(push(4), { [A]: '0.0' }, true);
+    expect(await because(pull(3, 5), { [A]: '2.0' })).toContain('it had no baseline then and has one now');
   });
 });
 
 describe('where a pull request keeps what it accepted', () => {
   it('keeps nothing apart where a commit carries the baselines, or off a pull request', () => {
     const cached = configIn('/r');
-    expect(acceptedLayer(cached, pull(sha('1'), '1'))).toBe('/r/accepted/test/pr-3');
-    expect(acceptedLayer(cached, push(sha('1'), '1'))).toBeUndefined();
-    expect(acceptedLayer({ ...cached, baselines: { kind: 'directory', root: '/r/baselines' } }, pull(sha('1'), '1'))).toBeUndefined();
+    expect(acceptedLayer(cached, pull(3, 1))).toBe('/r/accepted/test/pr-3');
+    expect(acceptedLayer(cached, push(1))).toBeUndefined();
+    expect(acceptedLayer({ ...cached, baselines: { kind: 'directory', root: '/r/baselines' } }, pull(3, 1))).toBeUndefined();
+  });
+
+  it('is one record for each decision, replaced whole, and one that cannot be read accepts nothing', async () => {
+    const config = configIn(home);
+    const pairs = acceptedPairs(config, pull(3, 1))!;
+    const { identity } = await painter().render(documentFor(A, '<i></i>'));
+    const picture = (bytes: string) => ({ documentDigest: bytes, identity, missingFonts: [], bytes, width: 1, height: 1 });
+    await pairs.keep({ subject: A }, picture('before'), picture('after'));
+    await pairs.keep({ subject: A, file: 'moved.tsx' }, undefined, picture('later'));
+
+    expect(await pairs.find({ subject: A }, identity)).toEqual({ after: picture('later') });
+    expect(await pairs.find({ subject: A, label: 'wide' }, identity)).toBeUndefined();
+    const layer = acceptedLayer(config, pull(3, 1))!;
+    const [record, ...others] = await readdir(layer);
+    expect(others).toEqual([]);
+    for (const text of ['{"before":null,', 'null', '[]', '{}']) {
+      await writeFile(join(layer, record!), text);
+      expect(await pairs.find({ subject: A }, identity)).toBeUndefined();
+    }
+    // A disk that refuses is no answer about the accept, so the run stops on it.
+    await rm(join(layer, record!));
+    await mkdir(join(layer, record!));
+    await expect(pairs.find({ subject: A }, identity)).rejects.toThrow('EISDIR');
   });
 
   it('says so when a host names no run to keep the accepts under', () => {
-    const { run: _run, ...unnumbered } = pull(sha('1'), '1');
+    const { run: _run, ...unnumbered } = pull(3, 1);
     const plan = carryPlan({ direction: 'save', root: '/r', config: configIn('/r'), run: unnumbered, mainlines: { names: ['main'] } });
 
     expect(plan.cached).toEqual([]);

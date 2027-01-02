@@ -300,6 +300,8 @@ export interface ObservationRecord {
      * run, which moves the baseline and shows the move as a rename.
      */
     readonly relocated?: { readonly from: string; readonly to: string };
+    /** Set when the difference is one a person already accepted on this pull request: `ignored`, by no rule, and the verdict it had. */
+    readonly accepted?: 'changed' | 'new';
   };
 
   /**
@@ -483,5 +485,7 @@ export interface ObservationRecord {
      * Never an image; a reader painting the record must use `after`.
      */
     readonly record?: string;
+    /** The whole baseline this run compared with, for an accept on a pull request to keep. Never an image. */
+    readonly baseline?: string;
   };
 }

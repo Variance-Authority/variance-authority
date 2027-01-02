@@ -399,15 +399,6 @@ running git-lfs.
 
 Because `git` is injected, all of this is testable without a git repository.
 
-## Lay one store over another
-
-`layBaselines(layer, root, recordRoot)` copies every baseline kept under `layer`
-over the store at `root`, both placed by one path template. `variance run` uses
-it to compare a pull request with what was accepted there. A path that holds
-another subject's baseline is left as it is, and the lookup names both subjects.
-The answer is `undefined` when `layer` holds no baseline. Otherwise it says how
-many went in as `laid`, and as `overAny` whether the store held any before.
-
 ## Bound the render cache
 
 The render cache is keyed by document digest, so it gains an entry for every

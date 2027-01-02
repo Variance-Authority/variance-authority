@@ -666,6 +666,7 @@
         "pixelBox": "function",
         "rankRegions": "function",
         "resolveSource": "function",
+        "separateRegions": "function",
         "sharedClosures": "function",
         "sourceMappingUrlOf": "function",
         "structureOf": "function",
@@ -1748,7 +1749,10 @@
     },
     "names": {
       ".": {
+        "AcceptedPair": "interface",
+        "AgainstBaselineOptions": "interface",
         "CompareInputs": "interface",
+        "FindAccepted": "type",
         "IgnoredPixels": "interface",
         "Observation": "interface",
         "ObserveCaptureOptions": "interface",
@@ -2627,6 +2631,7 @@
       ".": {
         "AGE_WHY": "const",
         "AGE_WORDS": "const",
+        "AcceptInto": "type",
         "AdjudicateOptions": "interface",
         "Age": "type",
         "Arrival": "interface",
@@ -2728,6 +2733,7 @@
         "originOf": "function",
         "parseCommitMessage": "function",
         "parseRoot": "function",
+        "pictureVerdict": "function",
         "promotionOf": "function",
         "reachedByEdit": "function",
         "regionRole": "function",
@@ -4696,13 +4702,11 @@
         "ImageReader": "type",
         "KEPT": "const",
         "KeptAs": "type",
-        "Laid": "interface",
         "RenderCacheBound": "interface",
         "RenderCacheSwept": "interface",
         "createDurableStore": "function",
         "familyOf": "function",
         "isKeptImage": "function",
-        "layBaselines": "function",
         "parseBaselinePath": "function",
         "renderCacheIn": "function",
         "sweepRenderCache": "function"

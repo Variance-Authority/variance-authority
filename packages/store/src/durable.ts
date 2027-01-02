@@ -38,7 +38,6 @@ import { DEFAULT_BASELINE_PATH, parseBaselinePath, sanitized } from './path-temp
  */
 export { DEFAULT_BASELINE_PATH, parseBaselinePath, type BaselinePathTemplate } from './path-template.js';
 export { isKeptImage, KEPT, type ImageReader, type KeptAs } from './pair.js';
-export { layBaselines, type Laid } from './lay.js';
 
 /**
  * Re-exported because `{engine}` is spelled with it: a reader that matches a

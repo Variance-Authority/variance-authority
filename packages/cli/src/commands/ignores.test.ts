@@ -48,6 +48,22 @@ describe('a rule that is doing its job', () => {
   it('names the subjects that went green because nobody looked', () => {
     expect(ledgerOf([CLOCK], report)!.fullyIgnored).toEqual(['a', 'b']);
   });
+
+  it('leaves out a subject a person accepted, which no rule hid', () => {
+    const accepted = { ...observation('c', 'ignored'), signals: { document: 'changed' as const, accepted: 'changed' as const } };
+
+    expect(ledgerOf([CLOCK], [...report, accepted])!.fullyIgnored).toEqual(['a', 'b']);
+  });
+
+  it('does not call a rule dead over a new subject a person accepted: nothing was compared', () => {
+    const accepted = (had: 'changed' | 'new') => ({
+      ...observation('c', 'ignored', { pixels: 0, boxes: 1, inert: 1, byRule: { clock: 0 } }),
+      signals: { document: 'changed' as const, accepted: had },
+    });
+
+    expect(ledgerOf([CLOCK], [accepted('new')])!.dead).toEqual([]);
+    expect(ledgerOf([CLOCK], [accepted('changed')])!.dead).toEqual(['clock']);
+  });
 });
 
 describe('a rule that has stopped earning its place', () => {

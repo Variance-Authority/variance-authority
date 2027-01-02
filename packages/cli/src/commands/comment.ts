@@ -1,3 +1,4 @@
+import type { AcceptInto } from '@variance-authority/report';
 import { EXIT_CLEAN, exitFor } from '../exit.js';
 import type { CliRunReport } from './run-report.js';
 import { docketOf } from './docket.js';
@@ -87,6 +88,8 @@ export interface CommentOptions {
    * the operator states it and nothing here guesses.
    */
   readonly toAccept?: string;
+  /** What accepting writes to, which decides whether there is anything to accept. Absent, the baseline. */
+  readonly into?: AcceptInto;
   /**
    * Why this run found no baselines where the repository had recorded some, and
    * how to record them again, in the operator's words.
@@ -120,7 +123,7 @@ export function renderComment(options: CommentOptions): string {
   const { report } = options;
 
   // The comment's existence and the check's colour are one question, asked once.
-  const docket = docketOf(report);
+  const docket = docketOf(report, options.into);
   if (exitFor(report) === EXIT_CLEAN && docket.fresh === 0 && options.lostBaselines === undefined) return '';
 
   const limits: CommentLimits = { ...DEFAULT_LIMITS, ...options.limits };

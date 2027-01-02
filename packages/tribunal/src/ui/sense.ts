@@ -32,6 +32,7 @@
  * exists to correct.
  */
 
+import { pictureVerdict } from '@variance-authority/report';
 import type { SubjectView } from '../review-types.js';
 import type { Appearance } from './grouping.js';
 import { causeOf } from './lead.js';
@@ -131,7 +132,7 @@ export function senseOfSubject(subject: SubjectView): Sense {
     unmeasured:
       subject.moved !== undefined
         ? undefined
-        : subject.verdict === 'new'
+        : pictureVerdict(subject) === 'new'
           ? 'no-baseline'
           : 'no-hashes',
     moved,

@@ -274,16 +274,23 @@ paths on D1 and R2.
 
 ## Who accepts a change
 
-A red run needs somebody to look. Accepting what they saw writes a new baseline
-into the baseline root, the directory `baselines.root` names, or into the
-service. So where the baselines live decides who accepts and how. There are three
-arrangements, and each puts the approval somewhere else:
+A red run needs somebody to look. Where the baselines live decides who accepts
+what they saw, and when it becomes the baseline. There are three arrangements,
+and each puts the approval somewhere else:
 
 | baselines live in | config | a change is accepted by | the record of it is |
 |---|---|---|---|
 | the CI cache | `directory`, root ignored by git | a tick in the pull request's comment, a dispatch of the workflow with `accept`, and a push to `main` | the accepting run's log, which names who ticked; the run's page, which names who dispatched; and the push |
 | git | `directory` or `lfs`, root tracked | a commit on the pull request's branch, pushed by a tick in the comment or by a dispatch with `accept` on that branch, and reviewed with the code | the commit and the pull-request review |
 | a review service | `remote` | an approval or a rejection per subject, on the service's page | the service's decisions |
+
+They also differ in what an accept on one pull request means to the others:
+
+| baselines live in | an accept on a pull request | another pull request changes the same picture on `main` |
+|---|---|---|
+| the CI cache | passes that difference on this pull request, and changes no baseline until the merge | you are asked again only if it changed the part you accepted, or the picture's size. Removing an ignore rule later does not ask about what it hid in a picture you accepted |
+| git | commits the baseline to the branch | git reports a conflict in the image, and you accept again |
+| a review service | changes the baseline for every pull request at once | the next run compares with whatever was approved last |
 
 On GitHub, `Variance-Authority/action` runs any of the three, and the config's
 `baselines` section chooses. With the CI cache, the action accepts on the run a
@@ -319,14 +326,33 @@ you copy the job.
 A reviewer reads the report and ticks the box the comment carries under **To
 accept**, which the action's `tick-to-accept` input puts there. The tick runs the
 pull request's check again, and that run accepts every changed subject, compares
-again, and saves the accepted baselines in a cache entry of the pull request's own. A
+again, and saves what you accepted in a cache entry of the pull request's own. A
 subject that is still unstable, an observation that errored, or a subject that
 was not observed fails that second comparison even right after an accept. The
 check is then red and names it, and the accept is saved all the same, so one such
-subject costs no other subject its baseline. The pull request's later runs
-restore the newest baselines saved on `main`, then lay the accepted ones over
-them. A subject you accepted there compares against what you accepted, and every
-other subject against `main`.
+subject costs no other subject its accept.
+
+An accept turns this pull request's check green and changes no baseline. What
+`main` compares with changes when `main` itself is drawn and saved. The entry holds two pictures of each subject you
+accepted: the baseline it was compared with, and the one you accepted. A later
+run compares every subject with the newest baseline saved on `main`, and where
+one differs, it asks whether you already accepted that difference:
+
+| Since you accepted | The next run on your pull request |
+| --- | --- |
+| Nothing moved | Stays green. |
+| Another pull request changed the same picture on `main` somewhere else, and your branch has taken `main` in | Stays green. |
+| `main` changed the picture inside the part you accepted | Asks again. |
+| `main` changed it right at the edge of that part | Asks again until your branch has taken `main` in. |
+| Your branch draws something you did not accept | Asks again. |
+| The picture's size changed on `main` or on your branch | Asks again, because a place in one picture is no longer known to be the same place in the other. |
+| `main` stored its first picture of the subject, and it differs from yours | Asks again. |
+
+The run prints which subjects it passed on your accept. For one it asks about
+again, the report says what moved. A change that pushes the rest of the
+picture down counts as a change to everything it moved. Nothing reruns a check
+when `main` moves, so a green check stays green until the next push to the pull
+request or a rerun.
 
 A person needs write access to accept, and a bot needs
 [the project to name it](#let-a-bot-sign-off). The accepting run's log names
@@ -341,7 +367,7 @@ the project is new: you judge a change on its pull request, and what you merge i
 what `main` draws. The push saves as the tick's run does, so a push whose
 second comparison fails is red and still records what `main` renders. Every
 pull request, including one that was already open when that push landed, compares
-against the newest store saved on `main`, except for the subjects accepted on it.
+against the newest store saved on `main`.
 
 A dispatch is the third. Run the workflow from the Actions tab with **accept**
 ticked, and it accepts what that branch renders into the branch's own cache
@@ -706,6 +732,10 @@ ticked. The images are then in the pull request's diff beside the change that
 caused them, and the merge takes them to `main` with the code. Never dispatch it
 with **accept** on `main`: that run would push the images to `main` itself.
 
+Here the accepted image is the baseline on the branch. When another pull request
+changes the same image on `main`, even in another part of it, git reports a merge
+conflict in the file: take `main` in, then accept again.
+
 To set it up, copy the three workflow files of [the whole job](#the-whole-job).
 Without [a token of your own](#what-git-needs-from-the-repository), a person
 starts the check on each commit that accepts images. In the config, set
@@ -795,7 +825,9 @@ images.
 review service you host, with a database of builds and decisions and a review
 page. Every run's report and images are sent there with `variance push`, and a person approves or
 rejects each subject on the service's review page. Approving makes that build's
-image the baseline in the service, so the next run compares against it. Nothing
+image the baseline in the service, so the next run compares against it. The
+service keeps one baseline for each subject, so an approval on one pull request
+is what the next run of every other one compares against. Nothing
 in git or in the CI cache changes, and neither a tick nor a dispatch accepts
 there.
 

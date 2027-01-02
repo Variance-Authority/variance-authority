@@ -60,7 +60,7 @@ export interface Observation {
    * comparison found (ADR-0090).
    */
   readonly signals?: {
-    readonly document: 'unchanged' | 'changed';
+    readonly document?: 'unchanged' | 'changed';
     /**
      * Set when the two images were painted under different identities: `recipe`
      * when they differ in the recipe digests alone (`recipeOnly`), `machine` for
@@ -100,6 +100,8 @@ export interface Observation {
      * an unchanged baseline that carries it, which is the move.
      */
     readonly relocated?: { readonly from: string; readonly to: string };
+    /** Set when a person already accepted the difference on this pull request, so nobody is asked again: the verdict it had. */
+    readonly accepted?: 'changed' | 'new';
   };
 
   /**

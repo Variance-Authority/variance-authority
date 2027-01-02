@@ -173,13 +173,14 @@ inputs:
 
   accept:
     description: >-
-      Promote what this run renders before the gate compares, and save the store
-      for every run after. The gate still compares against what was promoted,
-      and a subject that renders differently twice still turns the check red,
-      but the accept is kept either way: one unstable subject does not take the
-      others' baselines with it. For a store the
-      host cache carries (`carry: actions-cache`); a committed store accepts
-      through `tick-to-accept` or `commit-baselines` instead. Turn it on only for a run a person
+      Accept what this run renders before the gate compares, and save it for
+      every run after. On a push to `main` that replaces the baselines. On a
+      pull request it changes none: it keeps which differences were accepted,
+      for that pull request's own runs. A subject that renders differently twice
+      still turns the check red, and the others keep their accept. For a store
+      the host cache carries (`carry: actions-cache`); a committed store accepts
+      through `tick-to-accept` or `commit-baselines` instead. Turn it on only
+      for a run a person
       asked for, such as a push to `main` or a dispatch; the rerun a tick
       starts accepts without it. It accepts the new subjects and the changed
       ones, so on every run it promotes the regression the check was added to
@@ -394,9 +395,9 @@ runs:
         key: ${{ steps.carry.outputs.baselines-key }}
         restore-keys: ${{ steps.carry.outputs.baselines-restore-keys }}
 
-    # The subjects accepted on this pull request, which the run lays over what
-    # the step above restored. Apart from it, so an accept here never hides a
-    # baseline the base saved later.
+    # What was accepted on this pull request: for each subject the baseline it was
+    # compared with and the picture accepted. The run judges a difference from the
+    # baselines restored above by it, and it replaces none of them.
     - id: layer
       if: ${{ steps.carry.outputs.accepted-key != '' && inputs.reports == '' }}
       name: restore what was accepted on this pull request

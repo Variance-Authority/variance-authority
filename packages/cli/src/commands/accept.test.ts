@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ObservationRecord } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { accept, formatAcceptance } from './accept.js';
-import { CANDIDATE, IDENTITY, observation, recordingStore, reportOf } from './accept.fixture.js';
-import type { Described } from '@variance-authority/raster';
+import { CANDIDATE, observation, recordingStore, reportOf } from './accept.fixture.js';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /** What the store is handed for the candidate: the accept keeps it as a lossless WebP first. */
@@ -100,7 +99,6 @@ describe('accept', () => {
 
   it('re-stamps an unchanged subject under a moved identity on --all, so the move is named once', async () => {
     const { store, puts } = recordingStore();
-    const layer = recordingStore();
 
     const result = await accept({
       report: reportOf([
@@ -112,7 +110,6 @@ describe('accept', () => {
       ]),
       reportDir: '/repo/out',
       store,
-      layer: layer.store,
       subjects: [],
       all: true,
       read: async () => CANDIDATE,
@@ -120,8 +117,6 @@ describe('accept', () => {
 
     expect(result.refused).toHaveLength(0);
     expect(puts).toEqual([[{ subject: 'fixture:a' }, KEPT]]);
-    // Nor is it this pull request's: kept there, it would hide the subject's next change on the base.
-    expect(layer.puts).toEqual([]);
     // Its pixels did not move, so nobody approved a change: no approval, no
     // commit-message entry, and the count says what was written instead.
     expect(result.accepted).toEqual([]);
@@ -129,18 +124,11 @@ describe('accept', () => {
     expect(formatAcceptance(result)).toContain('1 unchanged and re-stamped');
   });
 
-  it.each([
-    { by: 'its own engine', engine: 'chromium@130', kept: [[{ subject: 'fixture:a' }, KEPT]] },
-    // Kept there, it would hide what the base next saves for this engine.
-    { by: 'another engine alone', engine: 'firefox@140', kept: [] },
-  ])('re-stamps what this pull request keeps for a subject accepted earlier under $by', async ({ engine, kept }) => {
-    const { store } = recordingStore();
-    const layer = recordingStore();
-    const storedUnder = { ...IDENTITY, engine };
-    // A lookup falls back to another engine's record, and says whose it found.
-    const earlier = { ...layer.store, describe: async () => ({ storedUnder }) as Described };
+  it('writes nothing for an unchanged subject where a pull request keeps what it accepted', async () => {
+    const base = recordingStore();
+    const kept: unknown[] = [];
 
-    await accept({
+    const result = await accept({
       report: reportOf([
         observation({
           verdict: 'unchanged',
@@ -149,15 +137,63 @@ describe('accept', () => {
         }),
       ]),
       reportDir: '/repo/out',
-      store,
-      layer: earlier,
+      store: base.store,
+      pairs: { find: async () => undefined, keep: async (...pair) => void kept.push(pair) },
       subjects: [],
       all: true,
       read: async () => CANDIDATE,
     });
 
-    // The next run lays this over the store, and an old record there would undo the re-stamp.
-    expect(layer.puts).toEqual(kept);
+    expect([base.puts, kept]).toEqual([[], []]);
+    expect(result).toMatchObject({ accepted: [], restamped: 0, alreadyBaseline: 1 });
+  });
+
+  describe('on a pull request that keeps what it accepted', () => {
+    const compared = { ...CANDIDATE, documentDigest: 'sha256-compared' as typeof CANDIDATE.documentDigest };
+    const acceptOver = async (entry: Parameters<typeof observation>[0], asked: Partial<Parameters<typeof accept>[0]> = {}) => {
+      const kept: unknown[] = [];
+      const { store } = recordingStore();
+      const result = await accept({
+        report: reportOf([observation(entry)]),
+        reportDir: '/repo/out',
+        // What the store holds by now is not what the run compared with.
+        store: { ...store, find: async () => ({ raster: CANDIDATE, comparable: true, storedUnder: CANDIDATE.identity }) },
+        pairs: { find: async () => undefined, keep: async (...pair) => void kept.push(pair) },
+        subjects: ['fixture:a'],
+        all: false,
+        read: async (path) => (path === '/repo/out/images/a.before.json' ? compared : CANDIDATE),
+        ...asked,
+      });
+      return { kept, result };
+    };
+
+    it('keeps the baseline the run compared with, whatever the store holds by now', async () => {
+      const { kept } = await acceptOver({ images: { after: 'images/a.after.png', baseline: 'images/a.before.json' } });
+      expect(kept).toEqual([[{ subject: 'fixture:a' }, compared, KEPT]]);
+    });
+
+    it('keeps no baseline for a new subject, even when the store has one by now', async () => {
+      const { kept } = await acceptOver({ verdict: 'new', images: { after: 'images/a.after.png' } });
+      expect(kept).toEqual([[{ subject: 'fixture:a' }, undefined, KEPT]]);
+    });
+
+    it('refuses a changed subject whose run did not keep the baseline', async () => {
+      const { kept, result } = await acceptOver({ images: { after: 'images/a.after.png' } });
+      expect(kept).toEqual([]);
+      expect(result.refused).toEqual([
+        { subject: 'fixture:a', because: expect.stringContaining('did not keep the baseline it compared with') },
+      ]);
+    });
+
+    it('keeps no decision about a difference a rule absorbed, which nobody was asked about', async () => {
+      const ruled = { verdict: 'ignored' as const, images: { after: 'images/a.after.png', baseline: 'images/a.before.json' } };
+      const ticked = await acceptOver(ruled, { subjects: [], all: true, includeChanged: true });
+      const named = await acceptOver(ruled);
+
+      expect([ticked.kept, named.kept]).toEqual([[], []]);
+      expect(formatAcceptance(ticked.result)).toBe('accepted 0 subject(s), 1 settled by a rule');
+      expect(named.result.refused).toEqual([{ subject: 'fixture:a', because: expect.stringContaining('a rule absorbed') }]);
+    });
   });
 
   it('re-stamps an unchanged subject whose baseline kept no snapshot, so its nodes are recorded', async () => {
@@ -302,11 +338,13 @@ describe('formatAcceptance', () => {
       accepted: [{ subject: 'fixture:a', verdict: 'changed', from: 'images/a.png' }],
       refused: [{ subject: 'fixture:b', because: 'no image' }],
       alreadyBaseline: 7,
+      alreadyAccepted: 2,
       ignoredLeft: 0,
+      settledByRule: 0,
       restamped: 0,
     });
 
-    expect(text).toContain('accepted 1 subject(s) (0 new, 1 replacing a baseline), 7 already the baseline, refused 1');
+    expect(text).toContain('accepted 1 subject(s) (0 new, 1 changed), 7 already the baseline, 2 already accepted on this pull request, refused 1');
     expect(text).toContain('[accepted] fixture:a');
     expect(text).toContain('[refused]  fixture:b: no image');
   });

@@ -2,7 +2,7 @@ import { bandsBetween } from '@variance-authority/core/attribute';
 import { mergeDiagnostics, pictured, type Raster } from '@variance-authority/core/format';
 import { attributionOf } from './attribution.js';
 import type { BeforeSide } from './because.js';
-import { accessibilityBetween, decide } from './decide.js';
+import { accessibilityBetween, decide, type DecideInputs } from './decide.js';
 import { unpackSnapshot } from './packed.js';
 import type { CompareInputs, Observation } from './observation.js';
 
@@ -34,7 +34,7 @@ export async function decideRasters(
   before: Raster,
   after: Raster,
   rendered: boolean,
-  options: CompareInputs,
+  options: DecideInputs,
   beforeIs: BeforeSide,
 ): Promise<Observation> {
   if (pictured(before) && pictured(after)) {
@@ -171,7 +171,7 @@ function withoutPixels(
  * reach a pixel. A painted subject is decided by its pixels, whatever identity
  * painted them.
  */
-function documentMovedUnpainted(before: Raster, after: Raster): 'unchanged' | 'changed' {
+export function documentMovedUnpainted(before: Raster, after: Raster): 'unchanged' | 'changed' {
   if (before.documentDigest === after.documentDigest) return 'unchanged';
   if (!before.components?.length || !after.components?.length) return 'changed';
   return bandsBetween(before.components, after.components).length === 0 ? 'unchanged' : 'changed';

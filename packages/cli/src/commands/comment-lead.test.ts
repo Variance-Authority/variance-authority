@@ -146,3 +146,21 @@ describe('a subject that logged an error, which holds the check red whatever its
     expect(render(report)).toBe(render(reportOf([observed('story:a', 'new'), observed('story:b', 'unchanged')])));
   });
 });
+
+describe('the step that accepts, where a pull request keeps its own accepts', () => {
+  const failed: NotObserved = { subject: 'story:b', kind: 'failed', because: 'it never became ready' };
+  const bodyOver = (subject: ObservationRecord, into: 'baseline' | 'pull-request'): string =>
+    renderComment({ project: 'shop', report: reportOf([{ ...subject, images: { after: 'a.after.png' } }], [failed]), toAccept: 'tick the box', into });
+
+  it.each([
+    ['a rule settled', observed('story:a', 'ignored')],
+    ['only the base re-stamps', { ...observed('story:a', 'unchanged'), signals: { document: 'unchanged', snapshot: 'unrecorded' } } as const],
+  ])('is not offered over a subject %s, where it would record nothing', (_, subject) => {
+    expect(bodyOver(subject, 'baseline')).toContain('To accept: tick the box');
+    expect(bodyOver(subject, 'pull-request')).not.toContain('To accept');
+  });
+
+  it('is offered over a changed subject', () => {
+    expect(bodyOver(observed('story:a', 'changed'), 'pull-request')).toContain('To accept: tick the box');
+  });
+});

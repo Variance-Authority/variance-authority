@@ -30,7 +30,7 @@
  * would be three findings averaged into one wrong one.
  */
 
-import { reachedByEdit } from '@variance-authority/report';
+import { pictureVerdict, reachedByEdit } from '@variance-authority/report';
 import type { BuildDetail } from '../review-types.js';
 
 /** One changed file's prediction, and what became of it. */
@@ -62,7 +62,7 @@ export function foreseenBy(build: BuildDetail, file: string): Foreseen | null {
   const mine = new Set(reachedByEdit(reach).get(file)?.map((each) => each.component));
   if (mine.size === 0) return null;
 
-  const verdicts = new Map(build.subjects.map((each) => [each.subject, each.verdict]));
+  const verdicts = new Map(build.subjects.map((each) => [each.subject, pictureVerdict(each)]));
   const still: string[] = [];
   const excluded: string[] = [];
   const uncompared: string[] = [];
@@ -104,7 +104,7 @@ export function unforeseen(build: BuildDetail): readonly string[] | null {
   if (per === undefined) return null;
 
   return build.subjects
-    .filter((each) => each.verdict === 'changed' && per[each.subject]?.reached !== true)
+    .filter((each) => pictureVerdict(each) === 'changed' && per[each.subject]?.reached !== true)
     .map((each) => each.subject)
     .sort();
 }

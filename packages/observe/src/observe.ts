@@ -5,7 +5,9 @@ import {
   type IdentityCause,
   type Relocated,
 } from '@variance-authority/raster';
-import { declaredIgnores } from './decide.js';
+import { againstAccepted, answerable, type ComparedNow, type FindAccepted } from './accepted.js';
+import { documentMoved } from './because.js';
+import { declaredIgnores, type DecideInputs } from './decide.js';
 import type { CompareInputs, Observation, ObserveOptions } from './observation.js';
 import { componentsOf, renderOnce } from './render-once.js';
 import { decideRasters } from './unpictured.js';
@@ -91,6 +93,17 @@ export async function observePair(
   );
 }
 
+/** What a comparison with a stored baseline takes beside what every observation does. */
+export interface AgainstBaselineOptions extends ObserveOptions {
+  /**
+   * What a person already accepted for the subject. Asked only about a difference
+   * an accept can answer. The `variance run` command supplies it, for both
+   * of its passes; the Playwright and Vitest fixtures supply none yet, so a
+   * difference accepted there is asked about again.
+   */
+  readonly accepted?: FindAccepted;
+}
+
 /**
  * **Durable**: render this side, compare against a stored baseline.
  *
@@ -107,7 +120,7 @@ export async function observePair(
 export async function observeAgainstBaseline(
   document: RenderDocument,
   key: BaselineKey,
-  options: ObserveOptions,
+  options: AgainstBaselineOptions,
 ): Promise<Observation> {
   const identity = options.renderer.identityFor(document);
 
@@ -128,8 +141,14 @@ export async function observeAgainstBaseline(
   const declared = declaredIgnores(options.snapshot, fresh.raster.identity.deviceScaleFactor);
   const declaredField = declared === undefined ? {} : { ignored: declared };
 
+  const now: { -readonly [Key in keyof ComparedNow]: ComparedNow[Key] } = { before: found?.raster ?? null, after: fresh.raster };
+  const settled = async (observation: Observation): Promise<Observation> => {
+    const pair = answerable(observation) ? await options.accepted?.(key, identity) : undefined;
+    return pair === undefined ? observation : againstAccepted(observation, pair, now, options);
+  };
+
   if (found === null) {
-    return {
+    return settled({
       subject: document.subject.id,
       verdict: 'new',
       because: 'no baseline under this renderer; nothing to compare against',
@@ -137,17 +156,27 @@ export async function observeAgainstBaseline(
       rendered: fresh.rendered,
       missingFonts: fresh.raster.missingFonts,
       ...declaredField,
-    };
+    });
   }
 
-  return withRelocation(
+  const comparing: DecideInputs = {
+    ...options,
+    keep: (compared) => {
+      now.pixels = compared;
+      options.keep?.(compared);
+    },
+    outstanding: (mask) => {
+      now.outstanding = mask;
+    },
+  };
+  const observation = withRelocation(
     withCause(
       await decideRasters(
         document.subject.id,
         found.raster,
         fresh.raster,
         fresh.rendered,
-        options,
+        comparing,
         'baseline',
       ),
       identityCause(found.storedUnder, identity),
@@ -156,6 +185,7 @@ export async function observeAgainstBaseline(
     found.relocated,
     documentMoved(found.raster, fresh.raster),
   );
+  return settled(observation);
 }
 
 /**
@@ -202,12 +232,4 @@ export function withRelocation(
       observation.because,
     signals: { document, ...observation.signals, relocated },
   };
-}
-
-/** Whether two rasters were painted from different documents. */
-export function documentMoved(
-  before: Pick<Raster, 'documentDigest'>,
-  after: Pick<Raster, 'documentDigest'>,
-): 'unchanged' | 'changed' {
-  return before.documentDigest === after.documentDigest ? 'unchanged' : 'changed';
 }

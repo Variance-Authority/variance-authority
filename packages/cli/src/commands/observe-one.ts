@@ -228,6 +228,7 @@ export async function observeOne(
       keep: (pixels) => {
         compared = pixels;
       },
+      ...(deps.accepted === undefined ? {} : { accepted: deps.accepted.find }),
     }),
     collected,
     context,

@@ -1,4 +1,6 @@
 import {
+  greenBecause,
+  type AcceptInto,
   type NotObserved,
   type ObservationRecord,
   type RegionRecord,
@@ -119,8 +121,14 @@ export interface Move {
   readonly changed: readonly string[];
   /** Moved, every changed pixel inside a mask: neither changed nor left alone. */
   readonly ignored: number;
+  /** Moved, and a person accepted the difference on this pull request. */
+  readonly accepted: number;
   readonly unchanged: number;
 }
+
+/** How many subjects one move reached. */
+export const subjectsIn = ({ changed, ignored, accepted, unchanged }: Move): number =>
+  changed.length + ignored + accepted + unchanged;
 
 export interface Docket {
   readonly causes: readonly CauseEntry[];
@@ -214,14 +222,14 @@ interface CauseAccumulator {
  * region, and {@link CauseEntry.namedIn} records that nothing named it, so the
  * rendering can say "largest region" rather than "the cause".
  */
-export function docketOf(report: CliRunReport): Docket {
+export function docketOf(report: CliRunReport, into?: AcceptInto): Docket {
   const causes = new Map<string, CauseAccumulator>();
   const withoutRegion: { label: ObservationRecord['verdict']; because: string; subject: string }[] = [];
   const missingFonts = new Map<string, number>();
   const errors: { label: 'error'; because: string; subject: string }[] = [];
   const collateralComponents = new Set<string>();
   const collateralSubjects = new Set<string>();
-  const moves = new Map<string, { identity: Move['identity']; moved: readonly string[]; changed: string[]; ignored: number; unchanged: number }>();
+  const moves = new Map<string, { identity: Move['identity']; moved: readonly string[]; changed: string[]; ignored: number; accepted: number; unchanged: number }>();
 
   let reviewable = 0;
   let fresh = 0;
@@ -236,7 +244,7 @@ export function docketOf(report: CliRunReport): Docket {
   let unrecordedPixels = 0;
 
   for (const observation of report.observations) {
-    const promotes = promotionOf(observation).kind === 'promotable';
+    const promotes = promotionOf(observation, into).kind === 'promotable';
     if (promotes) promotable += 1;
 
     for (const font of observation.missingFonts ?? []) {
@@ -250,8 +258,9 @@ export function docketOf(report: CliRunReport): Docket {
     if (identity !== undefined) {
       const moved = observation.signals?.moved ?? [];
       const key = `${identity}\u0000${moved.join('\u0000')}`;
-      const move = moves.get(key) ?? { identity, moved, changed: [], ignored: 0, unchanged: 0 };
+      const move = moves.get(key) ?? { identity, moved, changed: [], ignored: 0, accepted: 0, unchanged: 0 };
       if (observation.verdict === 'changed') move.changed.push(observation.subject);
+      else if (greenBecause(observation).kind === 'accepted') move.accepted += 1;
       else if (observation.verdict === 'ignored') move.ignored += 1;
       else move.unchanged += 1;
       moves.set(key, move);
@@ -367,7 +376,7 @@ export function docketOf(report: CliRunReport): Docket {
     causes: entries,
     unstable: unstableOf(report).subjects,
     moves: [...moves.values()].sort(
-      (a, b) => b.changed.length + b.ignored + b.unchanged - (a.changed.length + a.ignored + a.unchanged),
+      (a, b) => subjectsIn(b) - subjectsIn(a),
     ),
     collateral: {
       regions: collateralRegions,

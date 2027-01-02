@@ -103,7 +103,7 @@ and no other:
 | `unchanged` | The capture matches the baseline under the comparison policy. The default pixel tolerance allows antialiasing and a colour change of up to 1%. |
 | `changed` | The comparison found a difference that needs review. For changed pixels, the report names the region, component and `file:line` when available. A change in browser accessibility alone can produce this verdict. |
 | `new` | The subject was captured and no approved baseline exists. |
-| `ignored` | Your rules excluded the differences from review. The report counts these subjects separately from `unchanged`. |
+| `ignored` | The subject differs from its baseline and needs no review: your rules excluded the differences, or a person [already accepted them on this pull request](placement.md#the-ci-cache), which sets `signals.accepted`. The report counts these subjects separately from `unchanged`. |
 
 A subject the run could not observe at all gets no verdict. It goes in
 `notObserved` under one of three kinds — `excluded` by configuration, `failed`

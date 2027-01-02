@@ -102,8 +102,10 @@ which then says which question would have seen the test.
    read the first alike and divide the files by count; one shard reading the
    second alone would divide them differently and drop a file. Name each reader
    of the answer and what it does with it, and give a new case its own answer
-   where one of them would do wrong. The alignment reviewer asks it of every
-   diff that widens an answer. #3078.
+   where one of them would do wrong. One function tells the cases apart, and
+   every reader asks it: an accepted difference became `ignored` beside a field
+   that five surfaces each read for themselves, #3470. The alignment reviewer
+   asks it of every diff that widens an answer. #3078.
 22. **When a change removes a state or an option from a shared function, does
    every caller lose it in the same change?** `covering` stopped tracking
    disabled code while `review` and `grow` still passed it to the
@@ -292,3 +294,14 @@ which then says which question would have seen the test.
    came, and answers with what to do and the line to say. The author names that
    file in the design, and the `alignment` agent asks it of each new `if`,
    `catch` or `[ ]` in an action that reads more than one input. #3461.
+43. **When a second step must ask what an existing step works out inline, is that
+   answer first given a name both steps call?** Whether an accept still holds
+   needs what the gate already knew: what differs between two pictures, outside
+   the places the project ignores. The gate worked that out in the middle of its
+   verdict, so the accept put the same parts together again beside it, over a
+   comparison that pairs rows differently. Its own rule then went to `core`, next
+   to the grid it read, and became public with one caller. One function now
+   compares two pictures for both, and the rule stands where it is asked. The
+   author asks it in the design, of each question the new step puts to evidence,
+   and the `alignment` agent of each new function whose calls another function
+   already makes in the same order. #3470.

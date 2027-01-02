@@ -61,6 +61,8 @@ async function writtenFor(
     kept?: string;
     /** What the comparison decoded and aligned, handed on. */
     compared?: ComparedPixels;
+    /** The run is on a pull request that keeps what it accepted. */
+    keepsAccepts?: boolean;
   } = {},
 ): Promise<{ written: string[]; record: Awaited<ReturnType<typeof images>> }> {
   const document = documentFor(SUBJECT);
@@ -73,6 +75,7 @@ async function writtenFor(
   const written: string[] = [];
   const deps = {
     store,
+    ...(options.keepsAccepts === true ? { accepted: {} } : {}),
     writeArtifact: async (path: string): Promise<void> => {
       written.push(path);
     },
@@ -152,6 +155,19 @@ describe('which verdicts get a pair', () => {
       after: 'images/fixture%3Aa.after.png',
       diff: 'images/fixture%3Aa.diff.png',
     });
+  });
+
+  it('keeps the baseline whole where an accept will be judged over it', async () => {
+    const { written, record } = await writtenFor('changed', { keepsAccepts: true });
+    expect(written).toContain('/repo/out/images/fixture%3Aa.before.json');
+    expect(record.images).toMatchObject({ baseline: 'images/fixture%3Aa.before.json' });
+  });
+
+  it('keeps no whole baseline for an ignored subject, which a pull request has nothing to accept of', async () => {
+    const { written, record } = await writtenFor('ignored', { keepsAccepts: true });
+    expect(written).toContain('/repo/out/images/fixture%3Aa.before.png');
+    expect(written).not.toContain('/repo/out/images/fixture%3Aa.before.json');
+    expect(record.images).not.toHaveProperty('baseline');
   });
 
   it('writes only the candidate when nothing moved', async () => {

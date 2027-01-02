@@ -1,4 +1,5 @@
 import { restamps } from '@variance-authority/core/judge';
+import { greenBecause } from './declarations.js';
 import type { ObservationRecord } from './format.js';
 import { isUnstable } from './unstable.js';
 
@@ -25,9 +26,15 @@ import { isUnstable } from './unstable.js';
  */
 
 /**
+ * What an accept writes to: the baseline, or the record a pull request keeps of
+ * what it accepted, which moves no baseline.
+ */
+export type AcceptInto = 'baseline' | 'pull-request';
+
+/**
  * What would happen to this subject, and why.
  *
- * Three outcomes rather than a boolean, because *already the baseline* is not a
+ * Several outcomes rather than a boolean, because *already the baseline* is not a
  * refusal and printing it as one turns the ordinary case — the two hundred and
  * ninety-eight subjects a run did not change — into a wall of failures. It is
  * also not a promotion: nothing is written, and a record that counted it would
@@ -48,6 +55,10 @@ export type Promotion =
       readonly from: string;
     }
   | { readonly kind: 'already-baseline'; readonly because: string }
+  /** Accepted on its pull request and not in the baseline, which only a merge moves. */
+  | { readonly kind: 'already-accepted'; readonly because: string }
+  /** A rule absorbed it, and a pull request records only what somebody was asked about. */
+  | { readonly kind: 'settled-by-rule'; readonly because: string }
   | { readonly kind: 'refused'; readonly because: string };
 
 /**
@@ -59,7 +70,7 @@ export type Promotion =
  * got two answers — and answering "already the baseline" there hides the
  * diagnostic that makes this refusable at all.
  */
-export function promotionOf(observation: ObservationRecord): Promotion {
+export function promotionOf(observation: ObservationRecord, into: AcceptInto = 'baseline'): Promotion {
   if (isUnstable(observation)) {
     return {
       kind: 'refused',
@@ -73,14 +84,30 @@ export function promotionOf(observation: ObservationRecord): Promotion {
     // Unchanged under a moved identity is re-stamped under this run's: left
     // under the old one, it names the same upgrade on every later run. So is
     // one whose baseline kept no snapshot: left alone, the first change after
-    // it is joined against one render.
+    // it is joined against one render. Both are the baseline's record to bring
+    // up to date, and a pull request keeps none.
     const from = observation.images?.after ?? observation.images?.record;
-    if (restamps(observation.signals) && from !== undefined) {
+    if (into === 'baseline' && restamps(observation.signals) && from !== undefined) {
       return { kind: 'promotable', from };
     }
     return {
       kind: 'already-baseline',
       because: 'it did not change, so it already is the baseline; nothing to accept',
+    };
+  }
+
+  if (greenBecause(observation).kind === 'accepted') {
+    return {
+      kind: 'already-accepted',
+      because: 'its difference is already accepted on this pull request; nothing to accept',
+    };
+  }
+
+  // Kept on a pull request, it would still pass once the rule is gone.
+  if (into === 'pull-request' && observation.verdict === 'ignored') {
+    return {
+      kind: 'settled-by-rule',
+      because: 'a rule absorbed its difference, so this pull request asks nobody about it and there is nothing to accept',
     };
   }
 
@@ -200,9 +227,9 @@ export const NOT_WHOLE = {
  * absence of evidence that nothing did, which is why it refuses in exactly the
  * same way.
  */
-export function whyNotWhole(observation: ObservationRecord): string {
-  const byName = promotionOf(observation);
-  if (byName.kind === 'refused') return byName.because;
+export function whyNotWhole(observation: ObservationRecord, into: AcceptInto = 'baseline'): string {
+  const byName = promotionOf(observation, into);
+  if (byName.kind !== 'promotable') return byName.because;
 
   return regionsCut(observation)
     ? `this shape is present, but ${NOT_WHOLE.cut} ` +

@@ -101,6 +101,19 @@ describe('the opening line counts only what there is something to count', () => 
     expect(text).toContain('3 renders to review, from 1 change');
   });
 
+  it('tells a difference a person accepted from one a rule settled', async () => {
+    const accepted = subject({ verdict: 'ignored', signals: { accepted: 'changed' } });
+    const ruled = subject({ subject: 'story:two', verdict: 'ignored', regions: [] });
+    const settled = (subjects: BuildDetail['subjects']): BuildDetail => ({
+      ...build('6', subjects), pending: 0, verdicts: { changed: 0, unchanged: 0, new: 0, ignored: subjects.length },
+    });
+
+    await open(settled([accepted, ruled]), build('5', []));
+    expect(host.querySelector('.va-subtitle')?.textContent).toBe('1 settled by a rule · 1 accepted on this pull request');
+    await open(settled([accepted]), build('5', []));
+    expect(host.querySelector('.va-subtitle')?.textContent).toBe('1 accepted on this pull request');
+  });
+
   it('names no change as the source of renders that change does not hold', async () => {
     const fresh = subject({ subject: 'story:new', verdict: 'new', regions: [], has: { before: false, after: true, diff: false } });
     const text = await open({ ...build('6', [subject(), fresh]), pending: 2 }, build('5', []));

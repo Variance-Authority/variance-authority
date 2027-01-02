@@ -358,18 +358,26 @@ export interface GreenSubject {
   readonly relaxed?:
     | { readonly rule: string; readonly level: string; readonly bands: readonly string[] }
     | undefined;
+  readonly signals?: { readonly accepted?: 'changed' | 'new' } | undefined;
 }
 
 /**
- * Why one subject is green.
+ * The verdict on the pictures alone. An accepted difference is `ignored` and no
+ * rule absorbed it, so a reader asking what was compared, or what a rule did,
+ * asks this and not `verdict`.
+ */
+export function pictureVerdict(subject: Pick<GreenSubject, 'verdict' | 'signals'>): GreenSubject['verdict'] {
+  return subject.signals?.accepted ?? subject.verdict;
+}
+
+/**
+ * Why one subject is green. Nothing differed in the first two; the rest differed.
  *
- * - `measured` — nothing differed, and no declaration stood over it.
- * - `masked` — nothing differed, and a rule was watching anyway. Its boxes
- *   caught nothing here, which is how a mask starts outliving its cause.
- * - `relaxed` — it differed, and every band that moved is one this subject is
- *   not asserted on.
- * - `absorbed` — it differed, and every differing pixel fell inside an excluded
- *   subtree. The rules that took them are named.
+ * - `measured` — no declaration stood over it.
+ * - `masked` — a rule watched and caught nothing: how a mask starts outliving its cause.
+ * - `relaxed` — every band that moved is one this subject is not asserted on.
+ * - `absorbed` — every differing pixel fell inside a subtree the named rules exclude.
+ * - `accepted` — a person had already accepted that difference on this pull request.
  * - `unsaid` — it is `ignored` and the record does not say what did it.
  */
 export type Green =
@@ -382,6 +390,7 @@ export type Green =
       readonly bands: readonly string[];
     }
   | { readonly kind: 'absorbed'; readonly rules: readonly string[]; readonly pixels: number }
+  | { readonly kind: 'accepted' }
   | { readonly kind: 'unsaid' };
 
 /**
@@ -403,6 +412,8 @@ export function greenBecause(entry: GreenSubject): Green {
     const boxes = entry.ignored?.boxes ?? 0;
     return boxes === 0 ? { kind: 'measured' } : { kind: 'masked', boxes };
   }
+
+  if (entry.signals?.accepted !== undefined) return { kind: 'accepted' };
 
   if (entry.relaxed !== undefined) {
     const { rule, level, bands } = entry.relaxed;

@@ -2,17 +2,18 @@ import {
   attributeRegions,
   bandsBetween,
   excludedBoxes,
-  isolateRegions,
-  subtractRegions,
+  separateRegions,
+  type ChangeMask,
   type DiffRegion,
   type Isolation,
 } from '@variance-authority/core/attribute';
 import { mergeDiagnostics, type Pictured, type Raster } from '@variance-authority/core/format';
 import { absorbsEntirely, relaxes, fingerprintOfMask } from '@variance-authority/core/judge';
 import type { SemanticSnapshot } from '@variance-authority/core/format';
-import { compareRasters, regionChange, type ComparedPixels } from '@variance-authority/png';
+import { regionChange, type ComparedPixels } from '@variance-authority/png';
 import { attributionOf } from './attribution.js';
-import { count, describeChange, forgiveness, reshaped, unjoined, unrecorded, type BeforeSide } from './because.js';
+import { count, describeChange, forgiveness, unjoined, unrecorded, type BeforeSide } from './because.js';
+import { differenceBetween } from './difference.js';
 import { unpackSnapshot } from './packed.js';
 import { frameDiagnostics } from './frame.js';
 import type { CompareInputs, IgnoredPixels, Observation } from './observation.js';
@@ -34,6 +35,12 @@ import type { CompareInputs, IgnoredPixels, Observation } from './observation.js
  * downstream unable to say how much of a suite's green was earned (ADR-0026).
  */
 
+/** What the composition asks of a decision beside what a caller may. */
+export interface DecideInputs extends CompareInputs {
+  /** Given the changed pixels a `changed` verdict rests on, without what the project ignores. */
+  readonly outstanding?: (mask: () => ChangeMask) => void;
+}
+
 /**
  * Both sides carry an image: this is the pixel tier, and it is reached only for
  * a pair the caller has already established is comparable — which includes both
@@ -49,20 +56,18 @@ export async function decide(
   before: Pictured,
   after: Pictured,
   rendered: boolean,
-  options: CompareInputs,
+  options: DecideInputs,
   beforeIs: BeforeSide,
 ): Promise<Observation> {
   // The decoded pixels, which `compareRasters` always hands over, kept to read
   // whether each region's drawing changed or only its colour.
   const held: { pixels?: ComparedPixels } = {};
-  const comparison = await compareRasters(before, after, {
-    ...options.compare,
-    ...(options.decoder !== undefined ? { decoder: options.decoder } : {}),
+  const { comparison, boxes, subtraction, reshaped: moved } = await differenceBetween(before, after, {
+    ...options,
     keep: (kept) => {
       held.pixels = kept;
       options.keep?.(kept);
     },
-    ...(options.steps !== undefined ? { steps: options.steps } : {}),
   });
   const missingFonts = [...new Set([...before.missingFonts, ...after.missingFonts])];
 
@@ -84,26 +89,13 @@ export async function decide(
   );
   const diagnosticsField = diagnostics.length === 0 ? {} : { diagnostics };
 
-  // Excluded subtrees travel *on the snapshot*, so the raster tier needs no
-  // configuration of its own to honour them: the same declaration that dropped
-  // the semantic deltas arrives here as boxes, resolved against the tree that was
-  // actually rendered. Two configurations would be two chances to disagree about
-  // what the subject is (spec 0024).
-  const boxes =
-    options.snapshot === undefined
-      ? []
-      : excludedBoxes(options.snapshot, { scale: after.identity.deviceScaleFactor });
-
   // `comparison.mask` is the isolation policy's own mask, so its count is that
   // policy's count — reading it here rather than re-indexing `comparison.changed`
   // keeps the number and the pixels it was subtracted from provably the same.
-  const subtraction = subtractRegions(comparison.mask, boxes);
   const remaining = subtraction.mask.changed;
   const documentMoved = before.documentDigest !== after.documentDigest;
   const accessibility = accessibilityBetween(before, after);
-  // Rows that moved are pixels that moved, even where each matches the row it
-  // came from: the alignment keeps the shift out of the mask and says so here.
-  const moved = reshaped(comparison);
+  // Rows that moved are pixels that moved, even where each matches the row it came from.
   const pixelsMoved = remaining > 0 || moved;
   const signals = {
     document: documentMoved ? ('changed' as const) : ('unchanged' as const),
@@ -220,6 +212,7 @@ export async function decide(
   // named signal, but is not itself a raster verdict: reconstruction inputs can
   // differ while both independently observed outputs agree.
   if (remaining === 0 && !moved) {
+    options.outstanding?.(() => subtraction.mask);
     return {
       subject,
       verdict: 'changed',
@@ -240,13 +233,14 @@ export async function decide(
     };
   }
 
-  const found = isolateRegions(subtraction.mask, {
+  const { found, without } = separateRegions(subtraction.mask, {
     ...(options.cell !== undefined ? { cell: options.cell } : {}),
     ...(options.limit !== undefined ? { limit: options.limit } : {}),
   });
 
   const shapes = options.ignoreShapes ?? {};
   const kept: DiffRegion[] = [];
+  const named: DiffRegion[] = [];
   const prints = new Map<DiffRegion, string>();
   let byShape = 0;
 
@@ -260,6 +254,7 @@ export async function decide(
       kept.push(read);
       continue;
     }
+    named.push(region);
     byShape += region.pixels;
     byRule[rule] = (byRule[rule] ?? 0) + region.pixels;
   }
@@ -301,6 +296,8 @@ export async function decide(
       ...diagnosticsField,
     };
   }
+
+  options.outstanding?.(() => without(named));
 
   // Every surviving region carries its own fingerprint, so writing a shape-scoped
   // ignore is copying a digest out of the report rather than deriving one.

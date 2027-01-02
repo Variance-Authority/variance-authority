@@ -121,6 +121,21 @@ describe('the same difference again is a claim, and needs two shapes to make it'
 
     expect(shiftOf(now, then)).toBe('again');
   });
+
+  it('reads a difference a person accepted as a difference, not as one a rule absorbed', () => {
+    const accepted = subject({ verdict: 'ignored', signals: { document: 'changed', accepted: 'changed' } });
+
+    expect(shiftOf(accepted, subject({ verdict: 'unchanged' }))).toBe('first');
+    expect(shiftOf(subject({ verdict: 'unchanged' }), accepted)).toBe('settled');
+    expect(shiftOf(subject({ verdict: 'ignored' }), accepted)).toBe('absorbed');
+  });
+
+  it('places a new subject a person accepted nowhere: it was compared with nothing', () => {
+    const accepted = subject({ verdict: 'ignored', signals: { document: 'changed', accepted: 'new' } });
+
+    expect(shiftOf(accepted, subject({ verdict: 'changed' }))).toBe('uncompared');
+    expect(shiftOf(subject({ verdict: 'changed' }), accepted)).toBe('unplaced');
+  });
 });
 
 describe('a verdict that describes no comparison is never placed on the axis', () => {
@@ -218,6 +233,18 @@ describe('what the earlier run decided is part of the finding', () => {
 
     expect(markup).toContain('The same difference, again');
     expect(markup).toContain('undecided in build 5');
+  });
+
+  it('says a difference was accepted, in whichever of the two runs it was', async () => {
+    const accepted = subject({ verdict: 'ignored', signals: { document: 'changed', accepted: 'changed' }, regions: shaped('v1:aaa') });
+
+    const here = await mount(clientThat(async () => build('5', [subject({ regions: shaped('v1:aaa') })])), build('6', [accepted]));
+    expect(here).toContain('accepted on this pull request');
+    expect(here).toContain('undecided in build 5');
+
+    const there = await mount(clientThat(async () => build('5', [accepted])), now);
+    expect(there).toContain('accepted in build 5');
+    expect(there).not.toContain('undecided');
   });
 
   it('carries an earlier approval onto the row, because an identical difference then means it never landed', async () => {

@@ -1,4 +1,4 @@
-import { NO_RECORD, arrivalLine, carriedLine, isUnstable, unstableOf } from '@variance-authority/report';
+import { NO_RECORD, arrivalLine, carriedLine, greenBecause, isUnstable, unstableOf } from '@variance-authority/report';
 import type { FlakinessRecord, NotObserved, RunReport } from '@variance-authority/report';
 import { presentationSummary } from '../presentation.js';
 import { askedToAccept } from './images.js';
@@ -62,6 +62,7 @@ export const summarize: Tool = {
         .concat(shortfall(report))
         .join(', '),
       ...(report.intent !== undefined ? [`intent: ${report.intent}`] : []),
+      ...accepted(report),
       ...narrowing(report),
       ...indexed(report),
     ];
@@ -127,6 +128,18 @@ export const summarize: Tool = {
     ].join('\n');
   },
 };
+
+/** The `ignored` subjects a person decided about rather than a rule, by name: a reader checks that they meant these. */
+function accepted(report: RunReport): readonly string[] {
+  const names = report.observations.filter((each) => greenBecause(each).kind === 'accepted').map(({ subject }) => subject);
+  if (names.length === 0) return [];
+  const rest = names.length - ACCEPTED_NAMED;
+  return [
+    `${names.length} accepted on this pull request: ` +
+      `${names.slice(0, ACCEPTED_NAMED).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`,
+  ];
+}
+const ACCEPTED_NAMED = 10;
 
 /**
  * Subjects that did not agree with themselves, and the one section here written

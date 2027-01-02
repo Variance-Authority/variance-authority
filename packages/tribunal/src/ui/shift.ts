@@ -26,6 +26,7 @@
  * different answer than the others about the same pair of runs.
  */
 
+import { pictureVerdict } from '@variance-authority/report';
 import type { BuildDetail, SubjectView } from '../review-types.js';
 import { shapeOf } from './lead.js';
 
@@ -98,11 +99,8 @@ export function divergeFrom(now: BuildDetail, prior: BuildDetail): Divergence {
  * measurement, which is the one thing this panel exists not to do.
  */
 function compared(subject: SubjectView): boolean {
-  return (
-    subject.verdict === 'changed' ||
-    subject.verdict === 'unchanged' ||
-    subject.verdict === 'ignored'
-  );
+  const verdict = pictureVerdict(subject);
+  return verdict === 'changed' || verdict === 'unchanged' || verdict === 'ignored';
 }
 
 function shiftOf(now: SubjectView, earlier: SubjectView | undefined): Shift {
@@ -110,23 +108,26 @@ function shiftOf(now: SubjectView, earlier: SubjectView | undefined): Shift {
   if (!compared(now)) return 'uncompared';
   if (!compared(earlier)) return 'unplaced';
 
+  const here = pictureVerdict(now);
+  const there = pictureVerdict(earlier);
+
   // A declaration standing over both runs is bookkeeping; one that arrived
   // between them is a rule that has just taken a subject out of review, and the
   // subject it took is named. That is the moment a mask starts covering
   // something, and it is visible exactly once — here.
-  if (now.verdict === 'ignored') return earlier.verdict === 'ignored' ? 'declared' : 'absorbed';
+  if (here === 'ignored') return there === 'ignored' ? 'declared' : 'absorbed';
 
   // The other direction. A subject a rule absorbed there and nothing absorbs
   // here either stopped differing — which is `settled`, and true whether or not
   // a rule was watching — or is being reported, which is the rule failing to
   // cover what it was written for.
-  if (earlier.verdict === 'ignored') return now.verdict === 'unchanged' ? 'settled' : 'unmasked';
+  if (there === 'ignored') return here === 'unchanged' ? 'settled' : 'unmasked';
 
-  if (now.verdict === 'unchanged') return earlier.verdict === 'unchanged' ? 'held' : 'settled';
-  if (earlier.verdict === 'unchanged') return 'first';
+  if (here === 'unchanged') return there === 'unchanged' ? 'held' : 'settled';
+  if (there === 'unchanged') return 'first';
 
-  const here = shapeOf(now);
-  const there = shapeOf(earlier);
-  if (here === undefined || there === undefined) return 'unsaid';
-  return here === there ? 'again' : 'differently';
+  const shape = shapeOf(now);
+  const shapeThere = shapeOf(earlier);
+  if (shape === undefined || shapeThere === undefined) return 'unsaid';
+  return shape === shapeThere ? 'again' : 'differently';
 }

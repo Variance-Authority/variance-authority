@@ -9,7 +9,7 @@ import { collectorOf, configOf, documentFor, painter } from './run-fixture.js';
 import { runCommand } from './run-command.js';
 import { scratch } from './select-tested.fixture.js';
 
-/** The commands as a pull request's job runs them: `accept` keeps the layer, and a later `run` reads it. */
+/** The commands as a pull request's job runs them: `accept` keeps the pair, and a later `run` reads it. */
 
 const home = scratch();
 
@@ -22,7 +22,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('compares with what an earlier job accepted, when only that and not its store is restored', async () => {
+it('reads what an earlier job accepted, when only that and not its store is restored', async () => {
   const root = home();
   const config = {
     ...configOf({ baselines: { kind: 'directory', root: join(root, 'baselines'), carry: 'actions-cache' } }),
@@ -55,10 +55,27 @@ it('compares with what an earlier job accepted, when only that and not its store
   );
   expect(await main(['accept', '--config', join(root, 'variance.config.json'), '--all'], streams)).toBe(0);
 
-  const layer = join(root, 'accepted', config.project, 'pr-3');
-  expect((await readdir(layer, { recursive: true })).some((file) => file.endsWith('.json'))).toBe(true);
+  // The comment offers to accept only what that `accept` would keep: here it keeps nothing a rule absorbed.
+  const ran = JSON.parse(await readFile(config.report, 'utf8')) as { observations: object[] };
+  const ruled = { ...ran, observations: [{ ...ran.observations[0], verdict: 'ignored' }], notObserved: [{ subject: 'fixture:z', kind: 'failed', because: 'it never became ready' }] };
+  await writeFile(join(root, 'ruled.json'), JSON.stringify(ruled));
+  const offered = async () => {
+    let body = '';
+    await main(['comment', '--config', join(root, 'variance.config.json'), '--to-accept', 'tick the box', join(root, 'ruled.json')], { ...streams, out: (text) => { body += text; } });
+    expect(body).toContain('fixture:z');
+    return body.includes('To accept: tick the box');
+  };
+  expect(await offered()).toBe(false);
+  vi.stubEnv('GITHUB_EVENT_NAME', 'push');
+  vi.stubEnv('GITHUB_REF', 'refs/heads/main');
+  expect(await offered()).toBe(true);
+  vi.stubEnv('GITHUB_EVENT_NAME', 'pull_request');
+  vi.stubEnv('GITHUB_REF', 'refs/pull/3/merge');
 
-  // The next job: a machine that holds the layer and nothing else.
+  const kept = join(root, 'accepted', config.project, 'pr-3');
+  expect((await readdir(kept, { recursive: true })).some((file) => file.endsWith('.json'))).toBe(true);
+
+  // The next job: a machine that holds what was accepted and nothing else.
   const next = join(root, 'next');
   const moved = { ...config, baselines: { ...config.baselines!, root: join(next, 'baselines') }, report: join(next, 'run.json'), images: join(next, 'images') };
   await mkdir(dirname(moved.report), { recursive: true });
@@ -74,9 +91,9 @@ it('compares with what an earlier job accepted, when only that and not its store
   };
 
   const covered = await again(['fixture:a']);
-  expect(covered).toMatchObject({ emptyStore: false, verdicts: ['unchanged'] });
-  expect(covered.printed).toContain('1 baseline accepted on this pull request, laid over the restored ones from ');
+  expect(covered).toMatchObject({ emptyStore: false, verdicts: ['ignored'] });
+  expect(covered.printed).toContain('1 accepted on this pull request: fixture:a');
   // The base's baselines are missing, and the accept does not hide it from the others.
-  expect(await again(['fixture:a', 'fixture:b'])).toMatchObject({ emptyStore: true, verdicts: ['unchanged', 'new'] });
+  expect(await again(['fixture:a', 'fixture:b'])).toMatchObject({ emptyStore: true, verdicts: ['ignored', 'new'] });
   expect(await again([])).toMatchObject({ emptyStore: true, verdicts: [] });
 });

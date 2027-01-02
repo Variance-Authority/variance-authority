@@ -3823,13 +3823,16 @@ owns its own collector, renderer, storage, or review surface:
 - `accept` receives the report directory as `reportDir`, the baseline `store`,
   and a candidate `read` function. `all` selects every observation and evaluates
   promotion eligibility for each one; individual candidates can still be refused.
-  `layer` is a second store that also receives each accepted subject, which is
-  how a pull request keeps its own accepts apart from its base's baselines.
+  `pairs` holds a pull request's own accepts. With it an accept writes no
+  baseline: it keeps the baseline each subject was compared with and the picture
+  accepted over it, which is how a pull request keeps its own accepts.
   Explicit subjects make the intended scope clear. `shapes` selects a fingerprint only when it is
   the whole change. `project` scopes optional history rows; omit it when no
   history store is supplied.
 - `renderComment` accepts `runUrl` when the published artifact has a reviewable
   location, `toAccept` for how a reviewer accepts in your repository,
+  `into` as `'pull-request'` where that accept is kept by the pull request instead of
+  becoming the baseline, so the comment offers it only for what it would keep,
   `lostBaselines` for why the baselines your repository recorded are missing,
   `imageRoot` for where the report's images are published, and `limits` when a
   caller needs smaller docket bounds. Limits merge
@@ -4256,9 +4259,10 @@ merged another branch that has since landed.
 A key is `variance-<file>:<branch>:<commit>`. The branch is the one a pull
 request targets, so a pull request restores what its target saved. What a pull
 request accepted has the key `variance-<project>-accepted:pr-<number>:<commit>`,
-and only that pull request restores it. `variance run` lays it over the restored
-baselines, so an accepted subject compares against what was accepted and every
-other subject against the newest baseline of the branch. A save appends the run id, because the Actions cache
+and only that pull request restores it. It is no baseline: `variance run` compares
+every subject with the newest baseline of the branch, and reports one that differs
+as `ignored` where the difference is the one accepted. [The CI
+cache](placement.md#the-ci-cache) lists when it asks again. A save appends the run id, because the Actions cache
 never overwrites a key. A restore falls back to the newest key on the branch,
 then to the newest key on each other mainline. So a pull request into a branch
 that saves nothing, for example the base of a stacked pull request, restores

@@ -99,6 +99,7 @@ export const changelog: Tool = {
     const promotable: string[] = [];
     const refused: { readonly subject: string; readonly because: string }[] = [...chosen.refused];
     let alreadyBaseline = 0;
+    let alreadyAccepted = 0;
     const restamped: string[] = [];
 
     for (const observation of chosen.targets) {
@@ -107,6 +108,7 @@ export const changelog: Tool = {
       if (promotion.kind === 'promotable' && observation.verdict === 'unchanged') restamped.push(observation.subject);
       else if (promotion.kind === 'promotable') promotable.push(observation.subject);
       else if (promotion.kind === 'already-baseline') alreadyBaseline += 1;
+      else if (promotion.kind === 'already-accepted') alreadyAccepted += 1;
       else refused.push({ subject: observation.subject, because: promotion.because });
     }
 
@@ -129,6 +131,7 @@ export const changelog: Tool = {
         ...(alreadyBaseline > 0
           ? ['', `${String(alreadyBaseline)} subject(s) already are the baseline.`]
           : []),
+        ...acceptedLine(alreadyAccepted),
         ...restampLine(restamped.length),
       ].join('\n');
     }
@@ -157,10 +160,15 @@ export const changelog: Tool = {
       ...(alreadyBaseline > 0
         ? ['', `${String(alreadyBaseline)} subject(s) already are the baseline and record nothing.`]
         : []),
+      ...acceptedLine(alreadyAccepted),
       ...restampLine(restamped.length),
     ].join('\n');
   },
 };
+
+function acceptedLine(accepted: number): readonly string[] {
+  return accepted === 0 ? [] : ['', `${String(accepted)} subject(s) already accepted on this pull request; nothing to record.`];
+}
 
 function restampLine(restamped: number): readonly string[] {
   if (restamped === 0) return [];

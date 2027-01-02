@@ -40,7 +40,7 @@
  */
 
 import type { ReactElement } from 'react';
-import { movedUnreached, reachedByEdit } from '@variance-authority/report';
+import { movedUnreached, pictureVerdict, reachedByEdit } from '@variance-authority/report';
 import type { BuildDetail, ReachView, SubjectView } from '../review-types.js';
 import { count, number } from './text.js';
 
@@ -97,7 +97,8 @@ export function outcomeOf(build: BuildDetail): OutcomeMap | null {
     return { file, arrivals, ...verdictOf(arrivals) };
   });
 
-  const unreached = build.subjects.filter((subject) => movedUnreached(subject, reach)).length;
+  const unreached = build.subjects.filter((each) =>
+    movedUnreached({ subject: each.subject, verdict: pictureVerdict(each) }, reach)).length;
 
   return { edits, unreached };
 }
@@ -130,8 +131,9 @@ function rendersOf(
  * a new subject never had a baseline to hold still against.
  */
 function landingOf(subject: SubjectView, component: string): Landing {
-  if (subject.verdict === 'unchanged') return 'still';
-  if (subject.verdict !== 'changed') return 'uncompared';
+  const verdict = pictureVerdict(subject);
+  if (verdict === 'unchanged') return 'still';
+  if (verdict !== 'changed') return 'uncompared';
   return subject.regions.some((region) => region.cause === true && region.component === component)
     ? 'caused'
     : 'moved';

@@ -6,6 +6,7 @@ import { originsOf, type Origin } from './grouping.js';
 import { Impact } from './impact.js';
 import type { Route } from './route.js';
 import { SameImageNote } from './same-image.js';
+import { acceptedOf } from './settled.js';
 import { Go } from './shell.js';
 import { count, number } from './text.js';
 
@@ -48,7 +49,7 @@ export function Opening({
         )}
 
         <h1>{headline(build, origins)}</h1>
-        {origins.length === 0 ? <Still verdicts={build.verdicts} /> : null}
+        {origins.length === 0 ? <Still build={build} /> : null}
 
         {unattributed.length === 0 ? null : (
           <p className="va-note">
@@ -107,10 +108,13 @@ function headline(build: BuildDetail, origins: readonly Origin[]): string {
  * Zeroes are dropped rather than printed, because a clean build reads as *41
  * unchanged* and not as a row of noughts to scan past.
  */
-function Still({ verdicts }: { readonly verdicts: BuildDetail['verdicts'] }): ReactElement | null {
+function Still({ build: { verdicts, subjects } }: { readonly build: BuildDetail }): ReactElement | null {
+  const accepted = acceptedOf(subjects).length;
+  const ruled = verdicts.ignored - accepted;
   const said = [
     verdicts.unchanged === 0 ? undefined : `${number(verdicts.unchanged)} unchanged`,
-    verdicts.ignored === 0 ? undefined : `${number(verdicts.ignored)} settled by a rule`,
+    ruled === 0 ? undefined : `${number(ruled)} settled by a rule`,
+    accepted === 0 ? undefined : `${number(accepted)} accepted on this pull request`,
     verdicts.new === 0 ? undefined : `${count(verdicts.new, 'new subject')}`,
   ].filter((clause): clause is string => clause !== undefined);
 

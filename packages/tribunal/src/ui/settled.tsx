@@ -61,6 +61,11 @@ export function needsReview(verdict: SubjectView['verdict']): boolean {
   return verdict !== 'unchanged' && verdict !== 'ignored';
 }
 
+/** The subjects whose difference a person accepted, which a count of `ignored` holds together with those a rule absorbed. */
+export function acceptedOf(subjects: readonly SubjectView[]): readonly SubjectView[] {
+  return subjects.filter((subject) => greenBecause(subject).kind === 'accepted');
+}
+
 export function Settled({
   subjects,
   ignores,
@@ -75,15 +80,16 @@ export function Settled({
   const green = subjects.filter((subject) => !needsReview(subject.verdict));
   if (green.length === 0) return null;
 
-  const absorbed = green.filter((subject) => subject.verdict === 'ignored');
+  const unchanged = green.filter((subject) => subject.verdict === 'unchanged');
+  const accepted = acceptedOf(green);
+  const absorbed = green.length - unchanged.length - accepted.length;
 
   return (
     <details className="va-settled">
       <summary>
-        {count(green.length - absorbed.length, 'subject')} unchanged
-        {absorbed.length === 0
-          ? ''
-          : ` · ${count(absorbed.length, 'subject')} green because a rule absorbed the difference`}
+        {count(unchanged.length, 'subject')} unchanged
+        {absorbed === 0 ? '' : ` · ${count(absorbed, 'subject')} green because a rule absorbed the difference`}
+        {accepted.length === 0 ? '' : ` · ${count(accepted.length, 'subject')} accepted on this pull request`}
       </summary>
 
       {GREEN.map((verdict) => {
@@ -104,7 +110,7 @@ export function Settled({
                     className="va-settled-go"
                     title="Open the baseline, the candidate and the mask the comparison drew"
                   >
-                    look under the rule
+                    {accepted.includes(subject) ? 'look at what was accepted' : 'look under the rule'}
                   </Go>
                 ) : null}
               </li>
@@ -113,7 +119,7 @@ export function Settled({
         );
       })}
 
-      {absorbed.length > 0 && ignores === null ? (
+      {absorbed > 0 && ignores === null ? (
         <p className="va-note">
           This build carried no ignore ledger, so which rule absorbed each of these — and whether
           it absorbed anything anywhere else — is not recorded here.
@@ -135,7 +141,7 @@ export function Settled({
  * over this subject and caught nothing. One run of that is ordinary; it is the
  * count in the ledger below, run after run, that turns it into a finding.
  */
-function Because({ subject }: { readonly subject: SubjectView }): ReactElement | null {
+export function Because({ subject }: { readonly subject: SubjectView }): ReactElement | null {
   const green: Green = greenBecause(subject);
 
   switch (green.kind) {
@@ -153,6 +159,8 @@ function Because({ subject }: { readonly subject: SubjectView }): ReactElement |
           asserted on {green.level} · <code>{green.rule}</code> absorbed {green.bands.join(', ')}
         </span>
       );
+    case 'accepted':
+      return <span className="va-mark va-ignored">accepted on this pull request</span>;
     case 'unsaid':
       return (
         <span className="va-note">

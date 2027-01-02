@@ -271,6 +271,15 @@ describe('a green subject says which kind of green, in the report’s own words'
     expect(markup).toContain('token, text');
   });
 
+  it('says a person settled it where no rule did', () => {
+    const settled = green('route/cart', 'ignored', { changedPixels: 40, signals: { accepted: 'changed' } });
+    const markup = renderToStaticMarkup(<Settled subjects={[settled]} ignores={null} build="ci-1001" go={() => {}} />);
+
+    expect(markup).toContain('1 subject accepted on this pull request');
+    expect(markup).not.toContain('absorbed');
+    expect(markup).not.toContain('look under the rule');
+  });
+
   it('says a rule caught nothing here rather than leaving an unchanged subject bare', () => {
     // Green *and* watched. One run of this is ordinary; it is the same row on
     // run after run that turns a mask into the thing the ledger below is for.

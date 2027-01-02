@@ -253,6 +253,7 @@ describe('renderComment', () => {
         changed('story:b', 12),
         { subject: 'story:c', verdict: 'unchanged', because: 'no pixels differ', changedPixels: 0, regions: [], signals },
         { ...changed('story:d', 3), verdict: 'ignored' as const },
+        { ...changed('story:e', 3), verdict: 'ignored' as const, signals: { ...signals, accepted: 'changed' as const } },
       ]),
     });
 
@@ -260,7 +261,7 @@ describe('renderComment', () => {
     // An ignored subject moved where the project said not to look: not one the
     // upgrade left alone.
     expect(body).toContain(
-      '**engine chromium@131 → chromium@132** — 2 of 4 subject(s) changed: `story:a`, `story:b`; 1 ignored by an ignore or a sensitivity',
+      '**engine chromium@131 → chromium@132** — 2 of 5 subject(s) changed: `story:a`, `story:b`; 1 ignored by an ignore or a sensitivity; 1 accepted on this pull request',
     );
   });
 

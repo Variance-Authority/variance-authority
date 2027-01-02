@@ -33,5 +33,7 @@ describe('the pixels the docket counts as collateral', () => {
     expect(docket([home])).toEqual([
       { component: 'Toggle', subjects: ['home'], pixels: 86, collateralPixels: 511 },
     ]);
+    // Accepted already, so it is not work the docket has to list.
+    expect(docket([{ ...home, verdict: 'ignored', signals: { accepted: 'changed' } }])).toEqual([]);
   });
 });

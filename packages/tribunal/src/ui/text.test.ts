@@ -186,6 +186,13 @@ describe('the size of a change is counted in what is being decided', () => {
     expect(briefly(zero)).toBe('no pixel signal');
   });
 
+  it('reads an accepted difference by what was compared, since no ignore took it out', () => {
+    const accepted = { verdict: 'ignored', changedPixels: 0, regions: [] } as const;
+
+    expect(magnitude({ ...accepted, signals: { accepted: 'new' } })).toBe('No baseline, so nothing was compared');
+    expect(magnitude({ ...accepted, signals: { accepted: 'changed', pixels: 'unchanged' } })).toBe('No pixel differs');
+  });
+
   it('reads a zero the same way in both forms, words aside', () => {
     // The short form sits beside a render's name with the long form as its
     // tooltip, so the two read one state. No surface hands the short form an

@@ -87,6 +87,15 @@ export interface Isolation {
 const DEFAULT_CELL = 8;
 const DEFAULT_LIMIT = 32;
 
+/** A mask's regions, each still knowing its cells. By cells and never by box: another region can lie inside a ring. */
+export interface SeparatedRegions {
+  readonly found: Isolation;
+  /** The mask without these of the regions found. */
+  without(regions: readonly DiffRegion[]): ChangeMask;
+  /** Which of this region's cells have a changed pixel in another mask of the same size. */
+  cellsOf(region: DiffRegion, mask: ChangeMask): ReadonlySet<number>;
+}
+
 /**
  * Cluster a change mask into regions.
  *
@@ -98,6 +107,15 @@ const DEFAULT_LIMIT = 32;
  * region's coordinates are exact even though its *membership* was decided coarsely.
  */
 export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {}): Isolation {
+  return separateRegions(mask, options).found;
+}
+
+/**
+ * {@link isolateRegions}, for a caller that goes on to take regions out or to look at another mask by them.
+ * `also` is a second mask of the same size: a region is then a place where either of the two changed.
+ */
+export function separateRegions(one: ChangeMask, options: IsolationOptions = {}, also?: ChangeMask): SeparatedRegions {
+  const mask = also === undefined ? one : either(one, also);
   const cell = Math.max(1, Math.floor(options.cell ?? DEFAULT_CELL));
   const limit = options.limit ?? DEFAULT_LIMIT;
 
@@ -115,6 +133,7 @@ export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {})
 
   const seen = new Uint8Array(occupied.length);
   const found: DiffRegion[] = [];
+  const cellsIn = new Map<DiffRegion, readonly number[]>();
 
   for (let index = 0; index < occupied.length; index += 1) {
     if (occupied[index] === 0 || seen[index] !== 0) continue;
@@ -147,7 +166,9 @@ export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {})
       }
     }
 
-    found.push(tighten(mask, cells, cell, columns));
+    const region = tighten(mask, cells, cell, columns);
+    found.push(region);
+    cellsIn.set(region, cells);
   }
 
   // The cap drops the faintest first, so a small strong region outlives a large faint one.
@@ -156,13 +177,48 @@ export function isolateRegions(mask: ChangeMask, options: IsolationOptions = {})
   const kept = found.slice(0, limit).sort((a, b) => b.pixels - a.pixels || a.y - b.y || a.x - b.x);
   const dropped = found.slice(limit);
 
+  /** The runs of pixels, as `[from, to)` into the mask's data, that a region's cells span. */
+  function* runs(region: DiffRegion): Generator<readonly [from: number, to: number, cell: number]> {
+    for (const index of cellsIn.get(region) ?? []) {
+      const startX = (index % columns) * cell;
+      const startY = Math.floor(index / columns) * cell;
+      const endX = Math.min(startX + cell, mask.width);
+      const endY = Math.min(startY + cell, mask.height);
+      for (let y = startY; y < endY; y += 1) yield [y * mask.width + startX, y * mask.width + endX, index];
+    }
+  }
+
   return {
-    regions: kept,
-    truncated: dropped.length,
-    truncatedPixels: dropped.reduce((sum, region) => sum + region.pixels, 0),
+    found: {
+      regions: kept,
+      truncated: dropped.length,
+      truncatedPixels: dropped.reduce((sum, region) => sum + region.pixels, 0),
+    },
+    without: (regions) => {
+      if (regions.length === 0) return mask;
+      const data = Uint8Array.from(mask.data);
+      for (const region of regions) for (const [from, to] of runs(region)) data.fill(0, from, to);
+      const cleared = regions.reduce((sum, region) => sum + (cellsIn.has(region) ? region.pixels : 0), 0);
+      return { width: mask.width, height: mask.height, data, changed: mask.changed - cleared };
+    },
+    cellsOf: (region, { data }) => {
+      const held = new Set<number>();
+      for (const [from, to, index] of runs(region)) for (let at = from; at < to; at += 1) if (data[at] !== 0) held.add(index);
+      return held;
+    },
   };
 }
 
+/** Two masks of one size as one: changed where either is, each pixel counted once. */
+function either(one: ChangeMask, two: ChangeMask): ChangeMask {
+  if (one.width !== two.width || one.height !== two.height) {
+    throw new RangeError(`two masks of one picture have one size, not ${one.width}×${one.height} and ${two.width}×${two.height}`);
+  }
+  const data = one.data.map((grade, at) => Math.max(grade, two.data[at]!));
+  return { width: one.width, height: one.height, data, changed: data.reduce((sum, grade) => sum + (grade === 0 ? 0 : 1), 0) };
+}
+
+/** What is left of a comparison once the places a project ignores are out, and what each of them took. */
 export interface Subtraction {
   /** The mask with the excluded boxes cleared. Never the same object. */
   readonly mask: ChangeMask;

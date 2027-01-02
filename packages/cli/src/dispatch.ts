@@ -118,7 +118,7 @@ export async function dispatch(
     }
 
     case 'accept': {
-      const [{ accept, formatAcceptance, readCandidate, reportToPromoteFrom }, { historyFor, storeFor }, { acceptedStore }, { hostRunOf }] = await Promise.all([
+      const [{ accept, formatAcceptance, readCandidate, reportToPromoteFrom }, { historyFor, storeFor }, { acceptedPairs }, { hostRunOf }] = await Promise.all([
         import('./commands/accept.js'),
         import('./commands/resources.js'),
         import('./commands/carry-accepted.js'),
@@ -126,12 +126,12 @@ export async function dispatch(
       ]);
       const report = await reportToPromoteFrom(config.report);
       const acceptHistory = await historyFor(config);
-      const layer = await acceptedStore(config, hostRunOf(process.env));
+      const pairs = acceptedPairs(config, hostRunOf(process.env));
       const result = await accept({
         report,
         reportDir: dirname(config.report),
         store: await storeFor(config),
-        ...(layer === undefined ? {} : { layer }),
+        ...(pairs === undefined ? {} : { pairs }),
         subjects: parsed.subjects,
         all: parsed.all,
         includeChanged: parsed.includeChanged,
@@ -290,8 +290,14 @@ export async function dispatch(
       }
       const report = await (await import('./commands/report-read.js')).reportsFor(parsed.reports, config);
       const pictured = { project: config.project, report, ...(parsed.imageRoot !== undefined ? { imageRoot: parsed.imageRoot } : {}) };
-      const body = (await import('./commands/comment.js')).renderComment({
+      const [{ renderComment }, { acceptedLayer }, { hostRunOf }] = await Promise.all([
+        import('./commands/comment.js'),
+        import('./commands/carry-accepted.js'),
+        import('./host-run.js'),
+      ]);
+      const body = renderComment({
         ...pictured,
+        into: acceptedLayer(config, hostRunOf(process.env)) === undefined ? 'baseline' : 'pull-request',
         ...(parsed.runUrl !== undefined ? { runUrl: parsed.runUrl } : {}),
         ...(parsed.toAccept !== undefined ? { toAccept: parsed.toAccept } : {}),
         ...(parsed.lostBaselines !== undefined ? { lostBaselines: parsed.lostBaselines } : {}),

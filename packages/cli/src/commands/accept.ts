@@ -4,13 +4,13 @@ import type { Raster } from '@variance-authority/core/format';
 import type { HistoryStore } from '@variance-authority/history';
 import type { RasterStore } from '@variance-authority/raster';
 import { promotionOf, replacesBaseline, selectByShape, whyNotWhole } from '@variance-authority/report';
-import { familyOf } from '@variance-authority/store/durable';
 import { OperatorError } from '../exit.js';
 import { type CliObservationRecord, type CliRunReport, readCliRunReport } from './run-report.js';
+import { comparedBaseline, type AcceptedPairs } from './carry-accepted.js';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /**
- * `variance accept` — record that a change became the baseline.
+ * `variance accept` — record that a person agreed to a change.
  *
  * The command is small and the rule behind it is not: **acceptance promotes an
  * image the run already produced, and never produces one.** A version of this
@@ -62,12 +62,10 @@ export interface AcceptOptions {
   readonly reportDir: string;
   readonly store: RasterStore;
   /**
-   * Where a pull request keeps the subjects accepted on it: see
-   * `carry-accepted.ts`. A restamped baseline goes there only over one already
-   * there: nobody decided any other here, and it would hide the subject's next
-   * change on the base.
+   * Where a pull request keeps what was accepted on it: see `carry-accepted.ts`.
+   * With it an accept writes no baseline: only the base's own run does.
    */
-  readonly layer?: RasterStore;
+  readonly pairs?: AcceptedPairs;
   /** Subject ids named on the command line. Ignored when {@link all} is set. */
   readonly subjects: readonly string[];
   /** Every subject with no baseline yet. Refuses a run that has a changed one. */
@@ -135,8 +133,12 @@ export interface AcceptResult {
    * over a 300-subject run reads as though 298 were ignored for some reason.
    */
   readonly alreadyBaseline: number;
+  /** Subjects `--all` passed over because their difference was accepted earlier on this pull request. */
+  readonly alreadyAccepted: number;
   /** Ignored differences `--all` left as they are, because taking one replaces a baseline. */
   readonly ignoredLeft: number;
+  /** Differences a rule absorbed, which nobody was asked about: a pull request keeps no decision on one. */
+  readonly settledByRule: number;
   /**
    * Unchanged subjects written again: under this run's identity when the one
    * that painted the baseline moved (ADR-0090), or to record the snapshot of
@@ -196,7 +198,9 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
   const accepted: Accepted[] = [];
   const refused: Refused[] = [];
   let alreadyBaseline = 0;
+  let alreadyAccepted = 0;
   let ignoredLeft = 0;
+  let settledByRule = 0;
   let restamped = 0;
 
   if (!options.all && (options.shapes ?? []).length === 0 && options.subjects.length === 0) {
@@ -206,6 +210,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     );
   }
 
+  const into = options.pairs === undefined ? 'baseline' : 'pull-request';
   const shapes = new Set(options.shapes ?? []);
   let targets: readonly CliObservationRecord[];
 
@@ -230,7 +235,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     // about — the shape is in them — and being told which ones were left behind
     // is the difference between a bulk accept and a bulk surprise.
     for (const observation of selected.partial) {
-      refused.push({ subject: observation.subject, because: whyNotWhole(observation) });
+      refused.push({ subject: observation.subject, because: whyNotWhole(observation, into) });
     }
 
     targets = selected.whole;
@@ -244,14 +249,16 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     // the commit message it would write. This command applies them; it does not
     // own them, and a second copy here is how a preview starts describing an
     // update that never happens.
-    const promotion = promotionOf(observation);
+    const promotion = promotionOf(observation, into);
 
-    if (promotion.kind === 'already-baseline') {
+    if (promotion.kind !== 'promotable' && promotion.kind !== 'refused') {
       // Under `--all` this is the overwhelming majority and is not a finding.
       // Named explicitly, it is worth a sentence: the operator asked for
       // something that would do nothing, and silence would look like success.
-      if (options.all) alreadyBaseline += 1;
-      else refused.push({ subject: observation.subject, because: promotion.because });
+      if (!options.all) refused.push({ subject: observation.subject, because: promotion.because });
+      else if (promotion.kind === 'already-accepted') alreadyAccepted += 1;
+      else if (promotion.kind === 'settled-by-rule') settledByRule += 1;
+      else alreadyBaseline += 1;
       continue;
     }
 
@@ -291,25 +298,32 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       ...(address === undefined ? {} : { address }),
     };
     const kept = await keptRaster(raster);
-    await options.store.put(key, kept);
+    const { pairs } = options;
+    if (pairs === undefined) await options.store.put(key, kept);
     if (observation.verdict === 'unchanged') {
       restamped += 1;
-      // One accepted here earlier is laid over the store again, and its old record would undo this.
-      // A lookup answers with another engine's record too, which this image does not replace.
-      const { layer } = options;
-      const earlier = (await layer?.describe(key, kept.identity))?.storedUnder;
-      if (earlier !== undefined && familyOf(earlier.engine) === familyOf(kept.identity.engine)) await layer!.put(key, kept);
-    } else {
-      await options.layer?.put(key, kept);
-      accepted.push({ subject: observation.subject, verdict: observation.verdict, from: after });
+      continue;
     }
+    if (pairs !== undefined) {
+      let before: Raster | undefined;
+      try {
+        before = await comparedBaseline(observation, (image) => options.read(resolve(options.reportDir, image)));
+      } catch (error) {
+        refused.push({ subject: observation.subject, because: messageOf(error) });
+        continue;
+      }
+      await pairs.keep(key, before, kept);
+    }
+    accepted.push({ subject: observation.subject, verdict: observation.verdict, from: after });
   }
 
   return {
     accepted,
     refused,
     alreadyBaseline,
+    alreadyAccepted,
     ignoredLeft,
+    settledByRule,
     restamped,
     ...(options.history === undefined
       ? {}
@@ -339,17 +353,16 @@ function refuseChanged(report: CliRunReport): void {
 }
 
 /**
- * Tell the record that somebody agreed, for the subjects that were promoted.
+ * Tell the record that somebody agreed, for the subjects that were accepted.
  *
  * Only the subjects actually accepted here. A subject that was already the
  * baseline was approved by whoever made it one, in the run that produced it, and
  * re-approving it under *this* run's id would attach a decision to a build that
  * never proposed the change.
  *
- * Never throws. A history service that is down must not leave a promoted baseline
- * behind a failed command — the image is already written, and a caller that
- * retried would find every subject already the baseline and record nothing at
- * all. So the failure is a sentence in the result.
+ * Never throws. A history service that is down must not leave an acceptance behind a
+ * failed command: it is already written, and a caller that retried would find
+ * every subject already accepted and record nothing at all. So the failure is a sentence in the result.
  */
 async function recordApprovals(
   options: AcceptOptions,
@@ -391,7 +404,7 @@ async function recordApprovals(
       recorded: 0,
       because:
         `the acceptance was not recorded: ${error instanceof Error ? error.message : String(error)}. ` +
-        'The baselines were promoted and are on disk; what is missing is the row that would let a ' +
+        'What was accepted is on disk; what is missing is the row that would let a ' +
         'later drift question count these changes as approved',
     };
   }
@@ -432,17 +445,15 @@ export function formatAcceptance(result: AcceptResult): string {
   const replaced = result.accepted.filter(replacesBaseline).length;
   const lines = [
     `accepted ${result.accepted.length} subject(s)` +
-      (result.accepted.length > 0
-        ? ` (${result.accepted.length - replaced} new, ${replaced} replacing a baseline)`
-        : '') +
-      (result.alreadyBaseline > 0
-        ? `, ${result.alreadyBaseline} already the baseline`
-        : '') +
+      (result.accepted.length > 0 ? ` (${result.accepted.length - replaced} new, ${replaced} changed)` : '') +
+      (result.alreadyBaseline > 0 ? `, ${result.alreadyBaseline} already the baseline` : '') +
+      (result.alreadyAccepted > 0 ? `, ${result.alreadyAccepted} already accepted on this pull request` : '') +
+      (result.settledByRule > 0 ? `, ${result.settledByRule} settled by a rule` : '') +
       (result.restamped > 0 ? `, ${result.restamped} unchanged and re-stamped` : '') +
       (result.refused.length > 0 ? `, refused ${result.refused.length}` : ''),
     ...result.accepted.map((entry) => `  [accepted] ${entry.subject} — ${entry.from}`),
     ...(result.ignoredLeft > 0
-      ? [`  ${result.ignoredLeft} ignored difference(s) left: --include-changed replaces their baselines too`]
+      ? [`  ${result.ignoredLeft} ignored difference(s) left: --include-changed accepts them too`]
       : []),
     ...result.refused.map((entry) => `  [refused]  ${entry.subject}: ${entry.because}`),
     // Printed whenever a store was configured, including the successful case: an

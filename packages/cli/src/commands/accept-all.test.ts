@@ -35,7 +35,7 @@ describe('accept --all', () => {
 
     const text = formatAcceptance(await run);
     expect(written()).toEqual(['page:new', 'page:changed']);
-    expect(text).toContain('accepted 2 subject(s) (1 new, 1 replacing a baseline), 1 already the baseline');
+    expect(text).toContain('accepted 2 subject(s) (1 new, 1 changed), 1 already the baseline');
     expect(text).toContain('[accepted] page:new — ');
     expect(text).toContain('[accepted] page:changed — ');
   });
@@ -43,7 +43,7 @@ describe('accept --all', () => {
   it('accepts a run of new subjects alone', async () => {
     const { run, written } = all([fresh, same]);
 
-    expect(formatAcceptance(await run)).toContain('accepted 1 subject(s) (1 new, 0 replacing a baseline)');
+    expect(formatAcceptance(await run)).toContain('accepted 1 subject(s) (1 new, 0 changed)');
     expect(written()).toEqual(['page:new']);
   });
 

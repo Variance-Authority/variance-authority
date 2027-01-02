@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { greenBecause } from './declarations.js';
 import type { ObservationRecord } from './format.js';
 import { promotionOf, selectByShape, whyNotWhole } from './promotion.js';
 
@@ -46,6 +47,14 @@ describe('what may become a baseline', () => {
     // change are the ordinary case, and printing them as failures buries the
     // handful that are.
     expect(promotion.kind).toBe('already-baseline');
+  });
+
+  it('has nothing to accept in a difference already accepted on this pull request', () => {
+    const entry = { ...changed('story:a'), verdict: 'ignored' as const, signals: { document: 'changed' as const, accepted: 'changed' as const } };
+
+    expect(promotionOf(entry)).toMatchObject({ kind: 'already-accepted', because: expect.stringContaining('already accepted') });
+    expect(greenBecause(entry)).toEqual({ kind: 'accepted' });
+    expect(whyNotWhole(entry)).toContain('already accepted');
   });
 
   it('asks about instability before it asks about the verdict', () => {
@@ -234,5 +243,25 @@ describe('which subjects one shape can settle', () => {
     expect(whyNotWhole(OBSERVATIONS[1] as ObservationRecord)).toContain(
       'something else also moved',
     );
+  });
+});
+
+describe('what a pull request records when it keeps its own accepts', () => {
+  const ruled = changed('story:a', { verdict: 'ignored' });
+  const restamped = changed('story:a', { verdict: 'unchanged', changedPixels: 0, signals: { document: 'unchanged', snapshot: 'unrecorded' } });
+
+  it('records a changed subject, as a baseline would', () => {
+    expect(promotionOf(changed('story:a'), 'pull-request')).toEqual(promotionOf(changed('story:a')));
+  });
+
+  it('records nothing for a difference a rule absorbed, which nobody was asked about', () => {
+    expect(promotionOf(ruled).kind).toBe('promotable');
+    expect(promotionOf(ruled, 'pull-request')).toEqual({ kind: 'settled-by-rule', because: expect.stringContaining('a rule absorbed') });
+    expect(whyNotWhole(ruled, 'pull-request')).toContain('a rule absorbed');
+  });
+
+  it('leaves an unchanged subject whose record is out of date for the base to re-stamp', () => {
+    expect(promotionOf(restamped).kind).toBe('promotable');
+    expect(promotionOf(restamped, 'pull-request').kind).toBe('already-baseline');
   });
 });
