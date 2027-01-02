@@ -45,6 +45,7 @@ function elementsOf(node: RawNode): RawNode[] {
 
 describe.each(ENGINES)('computed style read in %s', (engine) => {
   it('carries what the engine resolved for each box, and no custom property', async () => {
+    // Each engine is a browser of its own, with one page, because which names an engine lists is what is measured.
     const browser = await ENGINE_TYPES[engine].launch();
     browsers.push(browser);
     const page = await browser.newPage();

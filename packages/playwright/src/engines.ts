@@ -90,6 +90,7 @@ export function engineStatus(engines: readonly BrowserEngine[] = declaredEngines
   return { present, missing };
 }
 
+/** The command that installs these engines, for a message that says one is missing. */
 export function installCommand(engines: readonly BrowserEngine[]): string {
   return `npx playwright install ${engines.join(' ')}`;
 }
