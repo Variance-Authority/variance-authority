@@ -3,6 +3,7 @@ import type { RunReport } from '@variance-authority/report';
 import { VANTAGE_VARIABLE } from '@variance-authority/vantage';
 import type { VantageReading } from '@variance-authority/vantage/attach';
 import type { Unknown } from '../args.js';
+import { asOperator } from '../as-operator.js';
 import type { Crossing } from '../ask-args.js';
 import { OperatorError } from '../exit.js';
 import { argumentsOf, ignored, inputFor, invocationOf, questionFor, wordless, type Question } from './asking.js';
@@ -401,11 +402,12 @@ async function finished(
   const { subject } = input;
   const beside = typeof subject === 'string' ? request.reportDirOf?.(subject) : undefined;
   const records = await recordedFor(tool, report, input, beside ?? dirname(path));
-  const answer = tool.run(report, input, invocationOf({
+  // A tool refuses by throwing: what was asked is at fault, so it is said without a stack.
+  const answer = asOperator(() => tool.run(report, input, invocationOf({
     ...(previous === undefined ? {} : { previous }),
     ...(tree === undefined ? {} : { tree }),
     ...(records === undefined ? {} : { records }),
-  }));
+  })));
 
   // After the answer and only after it, which is the MCP rule verbatim: a
   // refused call must not become the thing the next diff compares against.

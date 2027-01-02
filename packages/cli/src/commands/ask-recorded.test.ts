@@ -36,7 +36,7 @@ async function runIn(directory: string, subject: string, before: string, after: 
   return path;
 }
 
-async function answered(configured: string, subject: string, ...reports: string[]): Promise<string> {
+async function asked(configured: string, subject: string, ...reports: string[]): Promise<{ code: number; out: string }> {
   const out: string[] = [];
   const config = join(dirname(configured), 'variance.config.json');
   await writeFile(config, JSON.stringify({
@@ -52,8 +52,13 @@ async function answered(configured: string, subject: string, ...reports: string[
     ['ask', 'describe', ...reports, '--config', config, '--subject', subject, '--element', 'span', '--limit', '1'],
     { out: (text) => out.push(text), err: (text) => out.push(text) },
   );
-  expect(code, out.join('')).toBe(0);
-  return out.join('');
+  return { code, out: out.join('') };
+}
+
+async function answered(configured: string, subject: string, ...reports: string[]): Promise<string> {
+  const { code, out } = await asked(configured, subject, ...reports);
+  expect(code, out).toBe(0);
+  return out;
 }
 
 it('reads the records beside the report that named the subject: the configured one, one named elsewhere, or its own shard', async () => {
@@ -68,4 +73,20 @@ it('reads the records beside the report that named the subject: the configured o
   expect(await answered(configured, 'clock', elsewhere)).toContain('text: before "11:00", after "11:05"');
   expect(await answered(configured, 'clock', elsewhere, shard)).toContain('text: before "11:00", after "11:05"');
   expect(await answered(configured, 'timer', elsewhere, shard)).toContain('text: before "12:00", after "12:05"');
+});
+
+it('refuses an element of a subject that did not change as the asker’s mistake, not as a crash', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'variance-ask-recorded-'));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, 'report.json');
+  const report = reportOf('clock');
+  await writeFile(path, JSON.stringify({
+    ...report,
+    observations: [{ subject: 'clock', verdict: 'unchanged', because: 'the same document', regions: [] }],
+  }));
+
+  const { code, out } = await asked(path, 'clock');
+  expect(code).toBe(2);
+  expect(out).toMatch(/^`clock` is `unchanged`, and a run leaves the records/u);
+  expect(out).not.toContain('a defect in the tool');
 });

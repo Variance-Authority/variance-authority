@@ -6,7 +6,7 @@ import { CHROMIUM_PROFILE, environmentKey, type SemanticNode, type SemanticSnaps
 import type { RunReport } from '@variance-authority/report';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recordedFor } from './recorded.js';
-import { toolByName } from '../tools.js';
+import { observabilityToolByName, toolByName } from '../tools.js';
 
 // What the two records of a changed screen hold, paired element by element and
 // printed as they were kept. The rows say nothing about why.
@@ -114,6 +114,15 @@ describe('the recorded rows of one element', () => {
 
   it.each(['PayForm', 'button', 'Pay', 'submit', '0/0', '0/1'])('finds it by `%s`, as either side recorded it', async (element) => {
     expect(await ask({ element })).toContain('element: before 0/0, after 0/1');
+  });
+
+  it('answers the same behind the connection that combines every domain', async () => {
+    const lifted = observabilityToolByName('variance_describe')!;
+    const input = { subject: SUBJECT, element: 'PayButton' };
+    const combined = { report: reportWith(IMAGES) };
+    const records = (await recordedFor(lifted, combined, input, directory))!;
+    expect(lifted.run(combined, input, { shell: 'variance ask', records })).toBe(await ask({ element: 'PayButton' }));
+    expect(await recordedFor(lifted, {}, input, directory)).toBeUndefined();
   });
 
   it('says so when neither side recorded such an element', async () => {
