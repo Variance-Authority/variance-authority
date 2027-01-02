@@ -1,7 +1,6 @@
 import { type RowAlignment, type RowSpan } from '@variance-authority/raster';
 import type { DecodedImage } from './mask.js';
-import { explains, pairWords, wordsOf } from './rows.js';
-import { spansOf, stripped } from './strips.js';
+import { pairedStrips } from './rows.js';
 
 /**
  * Which row of the before image each row of the after image shows: rows are
@@ -68,13 +67,16 @@ export function alignRows(
 ): AlignedRows | undefined {
   if (before.width !== after.width) return undefined;
 
-  const width = after.width;
-  const was = wordsOf(before);
-  const now = wordsOf(after);
-  const whole = pairWords(was, now, before.height, after.height, width, limit, threshold);
-  const kept = explains(whole) ? whole.rows : undefined;
-  const left = kept === undefined ? whole.positional : whole.paired;
-  const strips = left > 0 ? stripped(was, now, before.height, after.height, width, limit, kept, left, threshold) : undefined;
-  if (strips !== undefined) return { ...spansOf(strips), strips };
-  return kept && { inserted: kept.inserted, removed: kept.removed, shifted: kept.shifted, strips: [{ ...kept, from: 0, to: width }] };
+  const strips = pairedStrips(before, after, limit, threshold);
+  if (strips.length === 0) return undefined;
+  const spans = <Span extends RowSpan>(of: (strip: AlignedStrip) => readonly Span[]): Span[] =>
+    strips.flatMap((strip) =>
+      strips.length === 1 ? of(strip) : of(strip).map((span) => ({ ...span, columns: { from: strip.from, to: strip.to } })),
+    );
+  return {
+    inserted: spans(({ inserted }) => inserted),
+    removed: spans(({ removed }) => removed),
+    shifted: spans(({ shifted }) => shifted),
+    strips,
+  };
 }

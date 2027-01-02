@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { ChangeMask } from "@variance-authority/core/attribute";
+import type { RasterComparison, RowSpan } from "@variance-authority/raster";
 import { comparePixels } from "./compare.js";
 import type { DecodedImage } from "./mask.js";
 
@@ -62,6 +64,115 @@ describe("a column that moved between margins that stayed", () => {
     expect(comparison.changed.default).toBe(width - 2 * margin);
   });
 });
+
+describe("a column that grew on a page that also changed across its whole width", () => {
+  it("marks a recoloured header and the rows one column gained, and nothing either column kept", () => {
+    const before = page({});
+    const after = page({ header: [20, 120, 60], grown: GROWN });
+
+    const comparison = comparePixels(before, after);
+
+    expect(marked(comparison.mask, { from: 0, to: SIDE_END }, { from: HEADER, to: before.height })).toBe(0);
+    // The page is taller by the rows the main column gained, the sidebar's columns too.
+    expect(comparison.changed.default).toBe((HEADER + GROWN) * PAGE);
+    expect(columnsFrom(comparison)).toBeGreaterThanOrEqual(SIDE_END);
+    expect(columnsFrom(comparison)).toBeLessThanOrEqual(MAIN);
+    expect(comparison.alignment?.shifted).toEqual([
+      expect.objectContaining({ from: INSERTED_AT + GROWN, to: after.height, by: GROWN }),
+    ]);
+  });
+
+  it("marks a banner that pushed the page down and the rows one column gained, and nothing either column kept", () => {
+    const before = page({});
+    const after = page({ banner: BANNER, grown: GROWN });
+
+    const comparison = comparePixels(before, after);
+
+    const below = { from: BANNER, to: after.height - GROWN };
+    expect(marked(comparison.mask, { from: 0, to: SIDE_END }, below)).toBe(0);
+    expect(comparison.changed.default).toBe((BANNER + GROWN) * PAGE);
+  });
+
+  it("marks an edit inside the column that moved in full", () => {
+    const edit = { x: 120, y: 200, width: 30, height: 10 };
+    const before = page({});
+    const after = page({ header: [20, 120, 60], grown: GROWN, edit });
+
+    const { mask } = comparePixels(before, after);
+
+    const rows = { from: edit.y, to: edit.y + edit.height };
+    expect(marked(mask, { from: edit.x, to: edit.x + edit.width }, rows)).toBe(edit.width * edit.height);
+  });
+});
+
+describe("a gap that separates no columns", () => {
+  it("marks no more than pairing the whole width does", () => {
+    // The gap between the columns is there, and both moved by the same rows.
+    const before = page({});
+    const after = page({ header: [20, 120, 60], grown: GROWN, together: true });
+
+    const comparison = comparePixels(before, after);
+
+    expect(comparison.changed.default).toBe((HEADER + GROWN) * PAGE);
+  });
+});
+
+/** {@link page}: its width, where its sidebar ends and its main column starts, and the height of its header. */
+const PAGE = 240;
+const SIDE_END = 64;
+const MAIN = 96;
+const HEADER = 32;
+const INSERTED_AT = 100;
+const GROWN = 48;
+const BANNER = 24;
+
+interface PageEdits {
+  readonly header?: readonly number[];
+  /** Rows of a banner above the header. */
+  readonly banner?: number;
+  /** Rows inserted into the main column, or into both with `together`. */
+  readonly grown?: number;
+  readonly together?: boolean;
+  readonly edit?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}
+
+/** A header over a sidebar and a main column, a white gap between the two. */
+function page({ header = [40, 40, 160], banner = 0, grown = 0, together = false, edit }: PageEdits): DecodedImage {
+  const height = 300 + banner + grown;
+  const data = new Uint8Array(PAGE * height * 4).fill(255);
+  const inked = (column: number, x: number, y: number) => [(x * 31 + y * 7) % 200, (y * 13 + column * 90) % 200, (y * 29) % 200];
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < PAGE; x += 1) {
+      const row = y - banner;
+      const colour = (): readonly number[] | undefined => {
+        if (edit && x >= edit.x && x < edit.x + edit.width && y >= edit.y && y < edit.y + edit.height) return [255, 0, 0];
+        if (row < 0) return [250, 200, 0];
+        if (row < HEADER) return header;
+        if (x >= SIDE_END && x < MAIN) return undefined;
+        const moves = x >= MAIN || together;
+        if (!moves) return row < 300 ? inked(0, x, row) : undefined;
+        if (row >= INSERTED_AT && row < INSERTED_AT + grown) return [200, (row * 3) % 200, 0];
+        return inked(x < MAIN ? 0 : 1, x, row < INSERTED_AT ? row : row - grown);
+      };
+      const painted = colour();
+      if (painted) data.set(painted, (y * PAGE + x) * 4);
+    }
+  }
+  return { width: PAGE, height, data };
+}
+
+/** Where the strip reaching the right edge starts. */
+function columnsFrom({ alignment }: RasterComparison): number | undefined {
+  return alignment?.inserted.find((span) => span.columns?.to === PAGE)?.columns?.from;
+}
+
+function marked({ width, data }: ChangeMask, columns: RowSpan, rows: RowSpan): number {
+  let count = 0;
+  for (let y = rows.from; y < rows.to; y += 1) {
+    for (let x = columns.from; x < columns.to; x += 1) count += data[y * width + x] ? 1 : 0;
+  }
+  return count;
+}
 
 /** The page width of {@link sidebarPair}. */
 const SIDEBAR_PAGE = 60;

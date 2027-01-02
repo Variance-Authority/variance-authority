@@ -159,7 +159,7 @@ interface Exports {
   readonly judge: (job: number) => void;
   readonly distances: (first: number, second: number, positions: number, count: number, out: number) => void;
   readonly clear: (pixels: number, count: number) => number;
-  readonly pair: (
+  readonly align: (
     before: number,
     beforeHeight: number,
     after: number,

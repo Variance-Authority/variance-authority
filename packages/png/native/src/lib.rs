@@ -17,7 +17,9 @@ mod heap;
 mod in_place;
 mod pairing;
 mod straddle;
+mod strips;
 
+use alloc::vec;
 use alloc::vec::Vec;
 use core::slice::{from_raw_parts, from_raw_parts_mut};
 
@@ -279,15 +281,15 @@ pub unsafe extern "C" fn clear(pixels: *mut u32, count: usize) -> bool {
     hidden != 0
 }
 
-/// The pairing of two columns of rows, as `rows.ts` reads it: what the pairing
-/// and what position leave differing, how many spans of each kind follow, the
-/// source of each after row, then the spans, each as [`pairing::Rows`] has it.
+/// The pairing of two images of one width, as `rows.ts` reads it: how many
+/// strips, then each: its columns, how many spans of each kind, the source of
+/// each after row and the spans, as [`pairing::Rows`] has them.
 ///
 /// # Safety
 /// `before` and `after` hold `width` pixels a row, and nothing lies at or past
 /// `free`. The answer lies there, until the next call into the module.
 #[no_mangle]
-pub unsafe extern "C" fn pair(
+pub unsafe extern "C" fn align(
     before: *const u32,
     before_height: usize,
     after: *const u32,
@@ -301,24 +303,28 @@ pub unsafe extern "C" fn pair(
     let images = pairing::Images {
         was: from_raw_parts(before, before_height * width),
         now: from_raw_parts(after, after_height * width),
+        stride: width,
+        from: 0,
         width,
         forgiven,
     };
-    let pairing::Weighed { rows, redrawn, paired, positional } =
-        pairing::pair(&images, before_height, after_height, limit);
-    let mut out: Vec<i32> = Vec::new();
-    out.extend([paired as i32, positional as i32]);
-    out.extend([rows.inserted.len(), rows.removed.len(), rows.shifted.len()].map(|count| count as i32));
-    out.extend([rows.grown.len(), rows.shrunk.len(), rows.rewritten.len()].map(|count| count as i32));
-    out.extend(&rows.source);
-    out.extend(rows.inserted.iter().flatten());
-    out.extend(rows.removed.iter().flatten());
-    out.extend(rows.shifted.iter().flatten());
-    out.extend(rows.grown.iter().flatten());
-    out.extend(rows.shrunk.iter().flatten());
-    for (band, redrawn) in rows.rewritten.iter().zip(redrawn) {
-        out.extend(band);
-        out.push(redrawn as i32);
+    let strips = strips::align(&images, before_height, after_height, limit);
+    let mut out: Vec<i32> = vec![strips.len() as i32];
+    for strip in &strips {
+        let rows = &strip.rows;
+        out.extend([strip.from, strip.to].map(|column| column as i32));
+        out.extend([rows.inserted.len(), rows.removed.len(), rows.shifted.len()].map(|count| count as i32));
+        out.extend([rows.grown.len(), rows.shrunk.len(), rows.rewritten.len()].map(|count| count as i32));
+        out.extend(&rows.source);
+        out.extend(rows.inserted.iter().flatten());
+        out.extend(rows.removed.iter().flatten());
+        out.extend(rows.shifted.iter().flatten());
+        out.extend(rows.grown.iter().flatten());
+        out.extend(rows.shrunk.iter().flatten());
+        for (band, redrawn) in rows.rewritten.iter().zip(strip.redrawn(&images)) {
+            out.extend(band);
+            out.push(redrawn as i32);
+        }
     }
     // Nothing is freed, so it outlives the call.
     core::mem::ManuallyDrop::new(out).as_ptr()

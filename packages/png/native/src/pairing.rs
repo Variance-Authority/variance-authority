@@ -12,10 +12,14 @@ use core::ops::Range;
 /// An after row that has no partner.
 pub const NONE: i32 = -1;
 
-/// The two images, a fully transparent pixel in either one 0.
+/// The same columns of two images, a fully transparent pixel in either one 0.
 pub struct Images<'a> {
     pub was: &'a [u32],
     pub now: &'a [u32],
+    /// The pixels from one row to the next: the width of the images.
+    pub stride: usize,
+    /// The first column, and how many there are.
+    pub from: usize,
     pub width: usize,
     /// The colour distance the policy forgives.
     pub forgiven: f64,
@@ -23,11 +27,16 @@ pub struct Images<'a> {
 
 impl<'a> Images<'a> {
     pub fn before(&self, y: usize) -> &'a [u32] {
-        &self.was[y * self.width..(y + 1) * self.width]
+        &self.was[y * self.stride + self.from..][..self.width]
     }
 
     pub fn after(&self, y: usize) -> &'a [u32] {
-        &self.now[y * self.width..(y + 1) * self.width]
+        &self.now[y * self.stride + self.from..][..self.width]
+    }
+
+    /// Some of its columns, read where they lie.
+    pub fn columns(&self, columns: Range<usize>) -> Images<'a> {
+        Images { from: self.from + columns.start, width: columns.len(), ..*self }
     }
 
     /// The pixels that differ between a before row and an after row.
@@ -45,7 +54,7 @@ impl<'a> Images<'a> {
                 continue;
             }
             for (x, (&a, &b)) in a.iter().zip(b).enumerate() {
-                let at = after * self.width + block * 16 + x;
+                let at = after * self.stride + self.from + block * 16 + x;
                 count += usize::from(a != b && color_delta(a, b, at * 4) > self.forgiven);
             }
         }
@@ -71,10 +80,23 @@ pub struct Rows {
     pub rewritten: Vec<[i32; 4]>,
 }
 
+impl Rows {
+    /// Every after row without a partner.
+    pub fn unpaired(height: usize) -> Self {
+        Rows {
+            source: vec![NONE; height],
+            inserted: Vec::new(),
+            removed: Vec::new(),
+            shifted: Vec::new(),
+            grown: Vec::new(),
+            shrunk: Vec::new(),
+            rewritten: Vec::new(),
+        }
+    }
+}
+
 pub struct Weighed {
     pub rows: Rows,
-    /// Of each rewritten band's paired pixels, how many differ by more than the policy forgives.
-    pub redrawn: Vec<u32>,
     pub paired: usize,
     pub positional: usize,
 }
@@ -97,12 +119,6 @@ pub fn pair(images: &Images, before_height: usize, after_height: usize, limit: f
     straddled(&mut rows, &mut costs, images, before_height);
     in_place(&mut rows, &mut costs, images, before_height);
 
-    let redrawn = rows.rewritten.iter().map(|&[before_from, before_to, after_from, after_to]| {
-        let paired = (before_to - before_from).min(after_to - after_from);
-        let foot = (after_to - paired) as usize..after_to as usize;
-        foot.filter(|&y| costs[y] > 0).map(|y| images.unforgiven(rows.source[y] as usize, y) as u32).sum()
-    });
-    let redrawn = redrawn.collect();
     let removed: i32 = rows.removed.iter().map(|[from, to, _]| to - from).sum();
     let paired = costs.iter().sum::<usize>() + removed as usize * images.width;
 
@@ -121,7 +137,7 @@ pub fn pair(images: &Images, before_height: usize, after_height: usize, limit: f
             images.cost(y, y)
         };
     }
-    Weighed { rows, redrawn, paired, positional }
+    Weighed { rows, paired, positional }
 }
 
 /// The pixels of a row that are not white.
@@ -263,15 +279,7 @@ struct Band {
 
 impl<'a> Layout<'a> {
     fn new(images: &'a Images<'a>, height: usize, head: usize) -> Self {
-        let rows = Rows {
-            source: vec![NONE; height],
-            inserted: Vec::new(),
-            removed: Vec::new(),
-            shifted: Vec::new(),
-            grown: Vec::new(),
-            shrunk: Vec::new(),
-            rewritten: Vec::new(),
-        };
+        let rows = Rows::unpaired(height);
         let costs = vec![images.width; height];
         let mut layout = Layout { images, rows, costs, before_at: head, after_at: head, band: None };
         layout.pair(0, 0, head);
