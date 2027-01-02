@@ -1,3 +1,4 @@
+import { walkCaptured } from '@variance-authority/core/format';
 import type { RawCapture, RawNode } from '@variance-authority/core/format';
 import type { PresentationNode, PresentationTelemetry, RepeatedPattern } from './model.js';
 import { round, unionArea } from './math.js';
@@ -57,18 +58,15 @@ function censusOf(roots: readonly RawNode[]): {
   let characters = 0;
   let controls = 0;
   const controlRoles = new Set(['button', 'checkbox', 'combobox', 'link', 'menuitem', 'radio', 'slider', 'spinbutton', 'switch', 'tab', 'textbox']);
-  for (const root of roots) walk(root);
-  return { elements, characters, controls };
-
-  function walk(node: RawNode): void {
+  const count = (node: RawNode): void => {
     if (node.tag === '#text') characters += node.text?.replace(/\s+/g, ' ').trim().length ?? 0;
     else {
       elements += 1;
       if (node.aria?.role !== null && node.aria?.role !== undefined && controlRoles.has(node.aria.role)) controls += 1;
     }
-    for (const child of node.children) walk(child);
-    for (const child of node.shadowChildren ?? []) walk(child);
-  }
+  };
+  for (const root of roots) walkCaptured(root, count);
+  return { elements, characters, controls };
 }
 
 function estimateLines(nodes: readonly PresentationNode[]): number {

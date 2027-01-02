@@ -1,4 +1,6 @@
+import { walkCaptured } from '@variance-authority/core/format';
 import type { RawNode } from '@variance-authority/core/format';
+
 /**
  * A text run whose font stack starts at a generic family.
  *
@@ -46,7 +48,7 @@ export function hostChosenFonts(
   let first: string | undefined;
   let count = 0;
 
-  const visit = (node: RawNode): void => {
+  walkCaptured(root, (node) => {
     const family = node.computedStyle?.['font-family'];
     const chosenHere =
       UA_MONOSPACE.has(node.tag) ||
@@ -65,11 +67,7 @@ export function hostChosenFonts(
         count += 1;
       }
     }
-    for (const child of node.children) visit(child);
-    for (const child of node.shadowChildren ?? []) visit(child);
-  };
-
-  visit(root);
+  });
 
   return first === undefined ? undefined : { family: first, more: count - 1 };
 }

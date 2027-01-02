@@ -176,18 +176,21 @@ export function computedStylesOf(document: Document, view: Window): ComputedStyl
   return { view, names: propertyNames(view.getComputedStyle(document.documentElement)).filter(isAllowedProperty) };
 }
 
-/** An element's computed style, projected onto the allowlist. */
+/**
+ * An element's computed style, projected onto the allowlist.
+ *
+ * Nothing for an element its engine does not style, such as one outside the
+ * document: it lists no property and answers each with `''`, which read as a
+ * value would hide the rules that style it. `display` is asked first, because
+ * `length` makes an engine list every custom property in scope.
+ */
 export function computedStyleOf(element: Element, { view, names }: ComputedStyles): Record<string, string> {
-  return projected(view.getComputedStyle(element), names);
+  const computed = view.getComputedStyle(element);
+  return computed.display === '' && computed.length === 0 ? {} : projected(computed, names);
 }
 
-/**
- * Nothing for an element outside the document, whose every property an engine
- * answers with `''`: read as a value, that would hide the rules that style it.
- */
 function projected(computed: CSSStyleDeclaration, names: readonly string[]): Record<string, string> {
   const style: Record<string, string> = {};
-  if (computed.length === 0) return style;
   for (const property of names) style[property] = computed.getPropertyValue(property);
   return style;
 }

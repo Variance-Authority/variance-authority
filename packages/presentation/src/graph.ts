@@ -1,3 +1,4 @@
+import { walkCaptured } from '@variance-authority/core/format';
 import type { RawCapture, RawNode, Rect } from '@variance-authority/core/format';
 import type {
   PresentationNode,
@@ -147,17 +148,10 @@ function prominenceMagnitude(
 
 function textOf(node: RawNode): string {
   const parts: string[] = [];
-  collect(node);
+  walkCaptured(node, (each) => {
+    if (each.tag === '#text' && each.text !== undefined) parts.push(each.text);
+  });
   return parts.join(' ').replace(/\s+/g, ' ').trim();
-
-  function collect(current: RawNode): void {
-    if (current.tag === '#text') {
-      if (current.text !== undefined) parts.push(current.text);
-      return;
-    }
-    for (const child of current.children) collect(child);
-    for (const child of current.shadowChildren ?? []) collect(child);
-  }
 }
 
 function semanticClassOf(node: RawNode): string {
