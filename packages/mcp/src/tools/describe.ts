@@ -60,7 +60,7 @@ export const describe: Tool = {
 
   records(report, input) {
     const located = subjectOf(report, input);
-    if (!located.observed) return undefined;
+    if (!located.observed || located.observation.verdict !== 'changed') return undefined;
     const { beforeRecord, record } = located.observation.images ?? {};
     return {
       ...(beforeRecord === undefined ? {} : { before: beforeRecord }),
@@ -169,7 +169,7 @@ export const describe: Tool = {
 
     lines.push(...movedLines(observation.moved));
 
-    const recorded = recordedRows(describe, input, invocation);
+    const recorded = recordedRows(describe, observation, input, invocation);
     if (observation.regions.length === 0) return [...lines, ...recorded].join('\n');
 
     lines.push('', ...observation.regions.map(regionLine));

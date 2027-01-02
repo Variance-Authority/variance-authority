@@ -170,7 +170,7 @@ are wherever the workflow put them:
 | `after` | `.after.png` | this run's capture, whole: what an accept promotes |
 | `diff` | `.diff.png` | the after page dimmed, the differing pixels in red |
 | `record` | `.after.json` | what this run recorded: document digest, component hashes, the browser accessibility tree where a producer read one, and the snapshot of every element, packed; never an image |
-| `beforeRecord` | `.before.json` | the same of the baseline, for a `changed` subject |
+| `beforeRecord` | `.before.json` | what the baseline recorded, for a `changed` subject; a pull-request run that keeps accepts packs the baseline's image in it too |
 
 Use only the keys present on the observation. A first capture lacks
 `before` and `diff`. A zero-pixel subject can have a record alone.

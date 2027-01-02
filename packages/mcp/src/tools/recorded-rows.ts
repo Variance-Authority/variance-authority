@@ -1,5 +1,7 @@
+import { namedComponents } from '@variance-authority/core/attribute';
 import { matchTrees } from '@variance-authority/core/compare';
 import type { SemanticNode, SemanticSnapshot } from '@variance-authority/core/format';
+import type { ObservationRecord } from '@variance-authority/report';
 import { nextPage, OFFSET_SCHEMA, pageAt, paged, pageOf } from './limit.js';
 import { spellingOf } from './spelling.js';
 import type { RecordedSides, Tool, ToolInvocation } from './tool.js';
@@ -19,7 +21,7 @@ import type { RecordedSides, Tool, ToolInvocation } from './tool.js';
 const SHOWN = 10;
 
 interface Row {
-  readonly heading: string;
+  readonly kind: 'snapshot' | 'element';
   readonly before?: Fields;
   readonly after?: Fields;
   /** What `element` is matched against, from both sides. */
@@ -40,9 +42,13 @@ export const ROW_INPUTS = {
   offset: OFFSET_SCHEMA,
 } as const;
 
-/** The end of a subject's answer: how much was recorded, or the rows asked for. */
+/**
+ * The end of a subject's answer: how much was recorded, or the rows asked for.
+ * Only a `changed` subject has both records, so any other has neither line.
+ */
 export function recordedRows<Subject>(
   tool: Tool<Subject>,
+  { subject, verdict }: Pick<ObservationRecord, 'subject' | 'verdict'>,
   input: Readonly<Record<string, unknown>>,
   invocation: ToolInvocation<Subject> | undefined,
 ): readonly string[] {
@@ -50,6 +56,10 @@ export function recordedRows<Subject>(
   const element = input['element'];
   const named = element !== undefined;
   const asked = named || input['limit'] !== undefined || input['offset'] !== undefined;
+  if (verdict !== 'changed') {
+    if (!asked) return [];
+    throw new Error(`\`${subject}\` is \`${verdict}\`, and a run leaves the records of both sides only for a \`changed\` subject`);
+  }
   const records = invocation?.records;
   if (records === undefined) {
     if (!asked) return [];
@@ -59,20 +69,19 @@ export function recordedRows<Subject>(
     throw new Error(`\`${spell.input('element')}\` must be a non-empty string`);
   }
 
-  const counted = `RECORDED: ${count(records, 'before')}, ${count(records, 'after')}.`;
+  const counted = `RECORDED: ${count(records, 'before')}; ${count(records, 'after')}.`;
   if (records.before === undefined && records.after === undefined) return ['', counted];
 
-  const all = rowsOf(records);
   if (!asked) {
-    const subject = { subject: input['subject'] };
     return [
       '',
       counted,
       `  \`${spell.input('element')}\` prints both sides of one element, by component, tag, role, name, text, attribute value or path.`,
-      `  Every row: ${spell.question(tool, { ...subject, limit: all.length })}.`,
+      `  Every row, a page at a time: ${spell.question(tool, { subject, limit: SHOWN })}.`,
     ];
   }
 
+  const all = rowsOf(records);
   const rows = named ? all.filter((row) => row.names.has(element as string)) : all;
   if (rows.length === 0) {
     return [
@@ -93,7 +102,10 @@ export function recordedRows<Subject>(
 
 function count(records: RecordedSides, side: Side): string {
   const root = records[side]?.root;
-  if (root === undefined) return `${side} not recorded`;
+  if (root === undefined) {
+    const path = records.unread?.[side];
+    return `${side} not recorded: ${path === undefined ? 'the report names no record' : `\`${path}\` is missing or holds no snapshot this version reads`}`;
+  }
   const elements = walked(root).length;
   return `${elements} ${elements === 1 ? 'element' : 'elements'} ${side}`;
 }
@@ -109,14 +121,14 @@ function rowsOf({ before, after }: RecordedSides): readonly Row[] {
   const paired = new Set(was.values());
   const beside = { before: besides(before), after: besides(after) };
   const row = (from: SemanticNode | undefined, to: SemanticNode | undefined): Row => ({
-    heading: 'element',
+    kind: 'element',
     names: new Set([...namesOf(from), ...namesOf(to)]),
     ...(from === undefined ? {} : { before: fieldsOf(from, beside.before) }),
     ...(to === undefined ? {} : { after: fieldsOf(to, beside.after) }),
   });
   return [
     {
-      heading: 'snapshot',
+      kind: 'snapshot',
       names: new Set(),
       ...(before === undefined ? {} : { before: ownFields(before, beside.before) }),
       ...(after === undefined ? {} : { after: ownFields(after, beside.after) }),
@@ -173,18 +185,17 @@ function flattened(fields: object): Fields {
 
 function namesOf(node: SemanticNode | undefined): readonly string[] {
   if (node === undefined) return [];
-  const component = node.provenance?.owners[0]?.name;
-  return [node.path, node.tag, node.role, node.name, node.alias, node.text, component, ...Object.values(node.attributes)]
+  return [node.path, node.tag, node.role, node.name, node.alias, node.text, ...Object.values(namedComponents(node)), ...Object.values(node.attributes)]
     .filter((name): name is string => typeof name === 'string');
 }
 
 function printed(row: Row, records: RecordedSides): readonly string[] {
   const keys = [...new Set([...Object.keys(row.before ?? {}), ...Object.keys(row.after ?? {})])];
-  const element = row.heading === 'element';
+  const element = row.kind === 'element';
   const where = (side: Side): string =>
     `${side} ${records[side] === undefined ? 'not recorded' : row[side] === undefined ? 'none' : element ? String(row[side]['path']) : 'recorded'}`;
   return [
-    `${row.heading}: ${where('before')}, ${where('after')}`,
+    `${row.kind}: ${where('before')}, ${where('after')}`,
     ...keys.filter((key) => !(element && key === 'path')).map((key) => `  ${key}: ${values(row, key)}`),
   ];
 }

@@ -25,7 +25,7 @@ const button = (path: string, style: Record<string, string>): SemanticNode =>
     text: 'Pay',
     attributes: { type: 'submit' },
     style,
-    provenance: { owners: [{ name: 'PayButton', propsDigest: 'p1' }, { name: 'Checkout', propsDigest: 'c1' }] },
+    provenance: { createdBy: 'PayForm', owners: [{ name: 'PayButton', propsDigest: 'p1' }, { name: 'Checkout', propsDigest: 'c1' }] },
   });
 
 function snapshotOf(children: SemanticNode[], selector: string, at: string): SemanticSnapshot {
@@ -67,13 +67,13 @@ const AFTER = snapshotOf(
   '0/1',
 );
 
-function reportWith(images: Record<string, string> | undefined, regions: readonly unknown[] = []): RunReport {
+function reportWith(images: Record<string, string> | undefined, regions: readonly unknown[] = [], verdict = 'changed'): RunReport {
   return {
     runVersion: 1,
     at: '2026-08-06T10:00:00.000Z',
     identity: { renderer: 'playwright-chromium', engine: 'chromium@131.0.0', platform: 'darwin/arm64', deviceScaleFactor: 1, fonts: [] },
     retention: 'durable',
-    observations: [{ subject: SUBJECT, verdict: 'changed', because: 'pixels differ', regions, ...(images === undefined ? {} : { images }) }],
+    observations: [{ subject: SUBJECT, verdict, because: 'pixels differ', regions, ...(images === undefined ? {} : { images }) }],
     notObserved: [],
   } as unknown as RunReport;
 }
@@ -112,7 +112,7 @@ describe('the recorded rows of one element', () => {
     expect(rows.match(/element: /g)).toHaveLength(1);
   });
 
-  it.each(['button', 'Pay', 'submit', '0/0', '0/1'])('finds it by `%s`, as either side recorded it', async (element) => {
+  it.each(['PayForm', 'button', 'Pay', 'submit', '0/0', '0/1'])('finds it by `%s`, as either side recorded it', async (element) => {
     expect(await ask({ element })).toContain('element: before 0/0, after 0/1');
   });
 
@@ -145,15 +145,15 @@ it('refuses an empty element rather than answering that nothing matches', async 
 describe('a question that names no element', () => {
   it('counts both sides, and says how to narrow and how to read every row', async () => {
     const answer = await ask();
-    expect(answer).toContain('2 elements before, 3 elements after');
+    expect(answer).toContain('2 elements before; 3 elements after');
     expect(answer).toContain('--element');
-    expect(answer).toContain('--limit 4');
+    expect(answer).toContain('--limit 10');
     expect(answer).not.toContain('element: ');
   });
 
   it('is counted under a region list as well', async () => {
     const answer = await ask({}, reportWith(IMAGES, [{ x: 0, y: 0, width: 1, height: 1, pixels: 1, cause: true }]));
-    expect(answer).toContain('2 elements before, 3 elements after');
+    expect(answer).toContain('2 elements before; 3 elements after');
   });
 
   it('reaches every field either snapshot holds', async () => {
@@ -172,21 +172,37 @@ describe('a question that names no element', () => {
 });
 
 describe('a side whose record is missing or unreadable', () => {
-  it('is reported as not recorded, and the other side still answers', async () => {
+  const unread = (path: string): string => `not recorded: \`${path}\` is missing or holds no snapshot this version reads`;
+
+  it('is reported as not recorded with the file to look at, and the other side still answers', async () => {
     await writeFile(join(directory, IMAGES.beforeRecord), '{"snapshot":"v0:older"}');
-    expect(await ask()).toContain('before not recorded, 3 elements after');
+    expect(await ask()).toContain(`before ${unread('a.before.json')}; 3 elements after`);
     const named = await ask({ element: 'PayButton' });
-    expect(named).toContain('before not recorded');
+    expect(named).toContain('element: before not recorded, after 0/1');
     expect(named).toContain('style.padding-top: after "12px"');
   });
 
   it('is reported the same way when its file is gone', async () => {
     await rm(join(directory, IMAGES.record));
-    expect(await ask()).toContain('2 elements before, after not recorded');
+    expect(await ask()).toContain(`2 elements before; after ${unread('a.after.json')}`);
   });
 
-  it('says neither was recorded when the run kept no record', async () => {
-    expect(await ask({ element: 'PayButton' }, reportWith(undefined))).toContain('before not recorded, after not recorded');
+  it('says the run left none where the report names none', async () => {
+    expect(await ask({ element: 'PayButton' }, reportWith(undefined))).toContain(
+      'before not recorded: the report names no record; after not recorded: the report names no record',
+    );
+  });
+});
+
+describe.each(['new', 'unchanged', 'ignored'])('a subject that is `%s`', (verdict) => {
+  const report = reportWith({ record: IMAGES.record }, [], verdict);
+
+  it('says nothing of records', async () => {
+    expect(await ask({}, report)).not.toContain('RECORDED');
+  });
+
+  it('refuses an element, and says which subjects have both records', async () => {
+    await expect(ask({ element: 'button' }, report)).rejects.toThrow(`\`${SUBJECT}\` is \`${verdict}\``);
   });
 });
 

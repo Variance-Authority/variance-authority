@@ -348,21 +348,35 @@ export function rankRegions(
     .sort((a, b) => Number(b.cause) - Number(a.cause) || b.region.pixels - a.region.pixels);
 }
 
-function describe(
-  snapshot: SemanticSnapshot,
-  node: SemanticNode,
-): { component?: string; owner?: string; where?: string; source?: SourceLocation } {
+/**
+ * The components a region names an element by: the one whose JSX wrote it, and
+ * the nearest one around it where that is another.
+ *
+ * Read by whatever finds an element by the name a region printed, so the two
+ * cannot name one element differently.
+ */
+export function namedComponents(node: SemanticNode): { readonly component?: string; readonly owner?: string } {
   // `createdBy` before `owners[0]`: the component whose JSX produced this element
   // owns its appearance, while the nearest enclosing component merely contains it.
   const owner = node.provenance?.owners[0]?.name;
   const component = node.provenance?.createdBy ?? owner;
-  const where = locate(snapshot.root, node.path).where;
 
   return {
     ...(component !== undefined ? { component } : {}),
     // Only when it says something `component` does not. An `owner` that repeats
     // the author is noise in every report that prints it.
     ...(owner !== undefined && owner !== component ? { owner } : {}),
+  };
+}
+
+function describe(
+  snapshot: SemanticSnapshot,
+  node: SemanticNode,
+): { component?: string; owner?: string; where?: string; source?: SourceLocation } {
+  const where = locate(snapshot.root, node.path).where;
+
+  return {
+    ...namedComponents(node),
     ...(where !== '' ? { where } : {}),
     ...(node.provenance?.source ? { source: node.provenance.source } : {}),
   };

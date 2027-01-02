@@ -1,39 +1,71 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { packSnapshot } from '@variance-authority/observe';
 import { expect, it, onTestFinished } from 'vitest';
-import { parseArgs } from '../parse.js';
-import { ask, type AskRequest } from './ask.js';
+import '../bin.fixture.js';
+import { main } from '../bin.js';
 import { IDENTITY, snapshotFor } from './run-fixture.js';
 import type { CliRunReport } from './run-report.js';
 
-// The command reads the records a report names beside the report it read.
+// The command reads the records a report names beside the report that named them.
 
-const REPORT: CliRunReport = {
+const reportOf = (subject: string): CliRunReport => ({
   runVersion: 1,
   at: '2026-08-01T10:00:00.000Z',
   identity: IDENTITY,
   retention: 'durable',
   observations: [{
-    subject: 'clock',
+    subject,
     verdict: 'changed',
     because: 'pixels differ',
     changedPixels: 1,
     regions: [],
-    images: { beforeRecord: 'clock.before.json', record: 'clock.after.json' },
+    images: { beforeRecord: 'a.before.json', record: 'a.after.json' },
   }],
-};
+});
 
-it('prints both recorded sides of the element `--element` names', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'variance-ask-recorded-'));
-  onTestFinished(() => rm(directory, { recursive: true, force: true }));
-  for (const [side, at] of [['before', '10:00'], ['after', '10:05']] as const) {
-    await writeFile(join(directory, `clock.${side}.json`), JSON.stringify({ snapshot: packSnapshot(snapshotFor('clock', at)) }));
+/** A run in its own directory: its report, and the two records beside it. */
+async function runIn(directory: string, subject: string, before: string, after: string): Promise<string> {
+  await mkdir(directory, { recursive: true });
+  for (const [side, at] of [['before', before], ['after', after]] as const) {
+    await writeFile(join(directory, `a.${side}.json`), JSON.stringify({ snapshot: packSnapshot(snapshotFor(subject, at)) }));
   }
+  const path = join(directory, 'report.json');
+  await writeFile(path, JSON.stringify(reportOf(subject)));
+  return path;
+}
 
-  const command = parseArgs(['ask', 'describe', '--subject', 'clock', '--element', 'span', '--limit', '1']);
-  const answer = await ask({ ...(command as unknown as AskRequest), report: join(directory, 'report.json'), read: () => Promise.resolve(REPORT) });
+async function answered(configured: string, subject: string, ...reports: string[]): Promise<string> {
+  const out: string[] = [];
+  const config = join(dirname(configured), 'variance.config.json');
+  await writeFile(config, JSON.stringify({
+    project: 'recorded',
+    profile: 'chromium',
+    viewport: { width: 1280, height: 800 },
+    retention: 'ephemeral',
+    subjects: { kind: 'list', ids: ['clock', 'timer'], collector: './collector.mjs' },
+    fonts: [],
+    report: 'report.json',
+  }));
+  const code = await main(
+    ['ask', 'describe', ...reports, '--config', config, '--subject', subject, '--element', 'span', '--limit', '1'],
+    { out: (text) => out.push(text), err: (text) => out.push(text) },
+  );
+  expect(code, out.join('')).toBe(0);
+  return out.join('');
+}
 
-  expect(answer).toContain('text: before "10:00", after "10:05"');
+it('reads the records beside the report that named the subject: the configured one, one named elsewhere, or its own shard', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'variance-ask-recorded-'));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  // Every run names its files alike, so a wrong directory answers with another run's rows.
+  const configured = await runIn(join(root, 'here'), 'clock', '10:00', '10:05');
+  const elsewhere = await runIn(join(root, 'elsewhere'), 'clock', '11:00', '11:05');
+  const shard = await runIn(join(root, 'shard'), 'timer', '12:00', '12:05');
+
+  expect(await answered(configured, 'clock')).toContain('text: before "10:00", after "10:05"');
+  expect(await answered(configured, 'clock', elsewhere)).toContain('text: before "11:00", after "11:05"');
+  expect(await answered(configured, 'clock', elsewhere, shard)).toContain('text: before "11:00", after "11:05"');
+  expect(await answered(configured, 'timer', elsewhere, shard)).toContain('text: before "12:00", after "12:05"');
 });

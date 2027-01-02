@@ -89,10 +89,12 @@ export interface RecordPaths {
   readonly after?: string;
 }
 
-/** What each side of a subject recorded. A side is absent when its record is missing or holds no snapshot this build reads. */
+/** What each side of a subject recorded. A side is absent when the report names no record for it, or when it is in `unread`. */
 export interface RecordedSides {
   readonly before?: SemanticSnapshot;
   readonly after?: SemanticSnapshot;
+  /** The records the report names whose file is missing or holds no snapshot this build reads. */
+  readonly unread?: RecordPaths;
 }
 
 /** One region of a module the host cut again: where it sits, what it is called, and the line it was written on, if any. */

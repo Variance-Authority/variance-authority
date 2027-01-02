@@ -11,9 +11,11 @@ variance ask describe --subject checkout --element button     # one element, eve
 variance ask describe --subject checkout --limit 10 --offset 10   # every row, a page at a time
 ```
 
-`--element` is matched exactly against an element's nearest component, tag,
-role, accessible name, alias, text, attribute value or path, on either side. A
-whole screen can be hundreds of kilobytes, so name an element first.
+`--element` is matched exactly, on either side, against an element's component,
+tag, role, accessible name, alias, text, attribute value or path. Its component
+is the one that wrote it or the nearest one around it, so the names in the
+region list work here. A whole screen can be hundreds of kilobytes, so name an
+element first.
 
 The records are files beside the report. Accepting the change replaces the
 baseline and leaves them, so the same question gives the same rows until the
@@ -40,10 +42,13 @@ element: before 0/1, after 0/1
   they differ.
 - **`none`** means that side was recorded and has no such field, or no such
   element. **`not recorded`** means that side has no record to read, so
-  nothing is known about the element there.
+  nothing is known about the element there. The `RECORDED` line says why: the
+  report names none, or the file it names is missing or unreadable.
 - **The two paths** are positions, one per side. Elements are paired as the
   comparison pairs them, so one that gained a sibling before it is still one
   row, with a different path on each side: `element: before 0/1, after 0/2`.
+  One whose role or accessible name changed can be two rows instead, one with
+  `before none` and one with `after none`. Ask by its tag to see both.
 - **The first row, `snapshot`,** holds what belongs to the whole subject: its
   profile, environment and hashes.
 - **Order** is this run's elements in document order, then the ones only the

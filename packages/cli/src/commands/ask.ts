@@ -161,6 +161,8 @@ export interface AskRequest extends Crossing {
   readonly report: string;
   /** The report to answer from — the configured one, or the shards the operator named. */
   readonly read: () => Promise<RunReport>;
+  /** The directory of the report that named a subject, known once `read` answered; `undefined` when no report read names it. */
+  readonly reportDirOf?: (subject: string) => string | undefined;
   /** Where the share is read from when the configured report is absent. Injected so a test need not move the process. */
   readonly here?: Here;
   /** How a watcher is read. Injected so the live path is testable without a socket. */
@@ -395,7 +397,10 @@ async function finished(
   // it — `wants` is the tool's answer about its own arguments — because it is a
   // walk of the repository and most questions name no path at all.
   const tree = tool.wants?.(input) === true ? await sourceTree() : undefined;
-  const records = await recordedFor(tool, report, input, dirname(path));
+  // Shards name their files alike, so a record is read beside the report that named the subject.
+  const { subject } = input;
+  const beside = typeof subject === 'string' ? request.reportDirOf?.(subject) : undefined;
+  const records = await recordedFor(tool, report, input, beside ?? dirname(path));
   const answer = tool.run(report, input, invocationOf({
     ...(previous === undefined ? {} : { previous }),
     ...(tree === undefined ? {} : { tree }),

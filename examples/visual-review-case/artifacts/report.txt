@@ -35,6 +35,6 @@ components:
 
 images: record=images/pricing-plans.after.json beforeRecord=images/pricing-plans.before.json before=images/pricing-plans.before.webp after=images/pricing-plans.after.png diff=images/pricing-plans.diff.png change=images/pricing-plans.change.png
 
-RECORDED: 24 elements before, 26 elements after.
+RECORDED: 24 elements before; 26 elements after.
   `--element` prints both sides of one element, by component, tag, role, name, text, attribute value or path.
-  Every row: `variance ask describe --subject pricing-plans --limit 27`.
+  Every row, a page at a time: `variance ask describe --subject pricing-plans --limit 10`.

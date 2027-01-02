@@ -10,7 +10,8 @@ import type { RecordedSides, Tool } from './tool.js';
  * answers from a report asks the same tools. Only what the run left is read: a
  * baseline store is never opened, so an answer asked after an accept still
  * compares what the run compared. A file that is gone, or that keeps no
- * snapshot this build reads, leaves its side out.
+ * snapshot this build reads, is named in `unread` rather than left out as
+ * though the run had kept none.
  *
  * `undefined` where the tool reads no record, or the host knows no directory.
  */
@@ -39,5 +40,9 @@ export async function recordedFor<Subject>(
     }
   };
   const [before, after] = await Promise.all([read(asked.before), read(asked.after)]);
-  return { ...(before === undefined ? {} : { before }), ...(after === undefined ? {} : { after }) };
+  const unread = {
+    ...(asked.before !== undefined && before === undefined ? { before: asked.before } : {}),
+    ...(asked.after !== undefined && after === undefined ? { after: asked.after } : {}),
+  };
+  return { ...(before === undefined ? {} : { before }), ...(after === undefined ? {} : { after }), unread };
 }
