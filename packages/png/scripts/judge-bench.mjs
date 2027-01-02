@@ -5,7 +5,8 @@
 // The TypeScript judge is read from the commit before it was deleted, so a
 // checkout without that history cannot run this. The pairs are generated: a
 // page of text rows with a banner inserted above them and some rows recoloured,
-// which the product's own alignment then pairs. Exits 1 when an answer differs.
+// which the product's own alignment then pairs. Then many pairs of changing size
+// run in one process. Exits 1 when an answer differs or memory keeps growing.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
@@ -17,7 +18,7 @@ import * as rust from '../dist/judge.js';
 
 const LAST_TYPESCRIPT = '295e294753';
 const WIDTH = 1280;
-const HEIGHTS = [800, 8_000, 16_000, 30_000];
+const HEIGHTS = [120, 400, 800, 8_000, 16_000, 30_000];
 const ROUNDS = 9;
 const POLICIES = [DEFAULT_POLICY, STRICT_POLICY];
 
@@ -93,3 +94,24 @@ for (const height of HEIGHTS) {
     console.log(`| ${height} | ${draws} | ${was.toFixed(1)} | ${is.toFixed(1)} | ${(was / is).toFixed(1)}× | ${equal ? 'equal' : 'DIFFERENT'} |`);
   }
 }
+
+// Sizes alternate so that a judge which kept memory for each size, or each call, would show it.
+const PAIRS = 200;
+const sizes = [16_000, 400, 8_000, 800].map((height) => {
+  const before = page(height);
+  const after = edited(before);
+  return { before, after, strips: alignRows(before, after, undefined, DEFAULT_POLICY.threshold).strips };
+});
+const resident = [];
+for (let pair = 0; pair < PAIRS; pair += 1) {
+  const { before, after, strips } = sizes[pair % sizes.length];
+  rust.judgeRows(before, after, strips, POLICIES, { mask: 0, picture: { policy: 0, diffMask: false } });
+  // A turn ends, as it does between two subjects of a run, so what is unreachable can go.
+  await new Promise((done) => setImmediate(done));
+  resident.push(process.memoryUsage().rss / 2 ** 20);
+}
+// The peak of each half: one that grows with every pair is higher in the second.
+const [first, second] = [resident.slice(0, PAIRS / 2), resident.slice(PAIRS / 2)].map((half) => Math.max(...half));
+const grew = second > first * 1.1;
+if (grew) process.exitCode = 1;
+console.log(`\n${PAIRS} pairs, 400 to 16,000 px tall, in one process: peak ${first.toFixed(0)} MB in the first half, ${second.toFixed(0)} MB in the second. ${grew ? 'GROWS' : 'Bounded'}.`);
