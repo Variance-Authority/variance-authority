@@ -207,15 +207,14 @@ function movement(comparison: RasterComparison): string {
   const rows = comparison.alignment;
   if (rows === undefined) return '';
 
-  // Each strip of columns gains or loses its own rows, so a column gained the
-  // rows of its strip, not those of every strip: the most any strip moved.
+  // A column gained the rows of the runs that cross it, not those of every run:
+  // the most any column moved. That most is reached where some run starts.
   const span = (list: readonly RowSpan[]): number => {
-    const strips = new Map<number, number>();
-    for (const run of list) {
-      const key = run.columns?.from ?? -1;
-      strips.set(key, (strips.get(key) ?? 0) + run.to - run.from);
-    }
-    return Math.max(0, ...strips.values());
+    const crossing = (x: number): number =>
+      list
+        .filter(({ columns }) => columns === undefined || (columns.from <= x && x < columns.to))
+        .reduce((rows, run) => rows + run.to - run.from, 0);
+    return Math.max(0, ...list.map((run) => crossing(run.columns?.from ?? 0)));
   };
   const edits = [
     ...(rows.inserted.length === 0

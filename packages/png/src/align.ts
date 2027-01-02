@@ -14,8 +14,9 @@ import { pairedStrips } from './rows.js';
 export interface AlignedRows extends RowAlignment {
   /**
    * The pairing of each vertical strip, left to right, tiling the width. One
-   * strip across the whole width is a page whose rows moved whole, and its spans
-   * carry no `columns`; with more, each span says which strip's columns it covers.
+   * strip across the whole width is a page whose rows moved whole. With more,
+   * a span says which columns it covers, and has no `columns` where every strip
+   * has the same one: a banner across a page cut below it.
    */
   readonly strips: readonly AlignedStrip[];
 }
@@ -73,14 +74,34 @@ export function alignRows(
 
   const strips = pairedStrips(before, after, limit, policy);
   if (strips.length === 0) return undefined;
-  const spans = <Span extends RowSpan>(of: (strip: AlignedStrip) => readonly Span[]): Span[] =>
-    strips.flatMap((strip) =>
-      strips.length === 1 ? of(strip) : of(strip).map((span) => ({ ...span, columns: { from: strip.from, to: strip.to } })),
-    );
   return {
-    inserted: spans(({ inserted }) => inserted),
-    removed: spans(({ removed }) => removed),
-    shifted: spans(({ shifted }) => shifted),
+    inserted: joined(strips, ({ inserted }) => inserted, () => 0),
+    removed: joined(strips, ({ removed }) => removed, ({ at }) => at),
+    shifted: joined(strips, ({ shifted }) => shifted, ({ by }) => by),
     strips,
   };
+}
+
+/** Every strip's spans, the same span in neighbouring strips as one: `where` is what else it must share. */
+function joined<Span extends RowSpan>(
+  strips: readonly AlignedStrip[],
+  of: (strip: AlignedStrip) => readonly Span[],
+  where: (span: Span) => number,
+): Span[] {
+  const runs: { readonly span: Span; readonly from: number; to: number }[] = [];
+  for (const strip of strips) {
+    for (const span of of(strip)) {
+      const beside = runs.find(
+        (run) =>
+          run.to === strip.from &&
+          run.span.from === span.from &&
+          run.span.to === span.to &&
+          where(run.span) === where(span),
+      );
+      if (beside === undefined) runs.push({ span, from: strip.from, to: strip.to });
+      else beside.to = strip.to;
+    }
+  }
+  const width = strips.at(-1)!.to;
+  return runs.map(({ span, from, to }) => (from === 0 && to === width ? span : { ...span, columns: { from, to } }));
 }
