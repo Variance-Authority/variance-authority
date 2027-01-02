@@ -33,7 +33,7 @@ for (const subject of subjects) {
   const [before, after] = generated ? [generated, edited(generated)] : subject.map(read);
   const name = generated ? 'generated' : basename(subject[1], '.png');
   const { height } = after;
-  const aligned = alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY.threshold);
+  const aligned = alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY);
   if (aligned === undefined) throw new Error(`the ${name} pair, ${height} px, did not align, so this would time another path`);
   for (const [draws, output] of [
     ['mask', { mask: 0 }],
@@ -63,7 +63,7 @@ const PAIRS = 200;
 const sizes = [16_000, 400, 8_000, 800].map((height) => {
   const before = page(height);
   const after = edited(before);
-  return { before, after, strips: alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY.threshold).strips };
+  return { before, after, strips: alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY).strips };
 });
 const resident = [];
 for (let pair = 0; pair < PAIRS; pair += 1) {
