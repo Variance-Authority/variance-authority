@@ -95,8 +95,8 @@ installed by default.
 
 Visual regression mostly compares a component, a section or one screen. These
 are crops of real captures, cut at the same place on both sides around the first
-difference; the crops are not in this repository. Load about 4, median of 51
-(`ROUNDS=51`). odiff's server always writes its picture, so it has no count.
+difference; the crops are not in this repository. Load about 4, median of
+51. odiff's server always writes its picture, so it has no count.
 
 From two files to a count of changed pixels:
 
@@ -168,7 +168,7 @@ more: the counts under "On whole tall pages" show that.
 
 ### On whole tall pages
 
-Median of nine, load about 5.
+Median of nine, load about 5. The script took nine rounds then and takes 51 now.
 
 **iris is the fastest on every pair.** With sharp we take 1.6 to 2.7 times as
 long to a count and 6.7 to 11 times as long to a picture. With the default
