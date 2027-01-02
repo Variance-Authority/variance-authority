@@ -1,6 +1,7 @@
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { changeImages } from './change.js';
 import { decodePortable } from './format.js';
 import { imageFormat } from './header.js';
 import { diffImage, pngjsDecoder } from './compare.js';
@@ -61,5 +62,21 @@ describe('diffImage', () => {
     const blank = png(7, 5, () => [255, 255, 255, 255]);
     const diff = PNG.sync.read(await diffImage(await lossless(blank), moved));
     expect({ width: diff.width, height: diff.height }).toEqual({ width: 7, height: 5 });
+  });
+
+  it('draws only the picture it returns when the page lost rows, byte for byte the change report’s', async () => {
+    const lines = (from: number) => png(40, 48 - from, (_, y) => [(y < 10 ? y : y + from) * 5, 90, 160, 255]);
+    const [before, after] = [lines(0), lines(8)];
+    const both = changeImages(PNG.sync.read(before), PNG.sync.read(after), []);
+    expect(both.change).toBeDefined();
+
+    const write = vi.spyOn(PNG.sync, 'write');
+    try {
+      const diff = await diffImage(before, after);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(diff.equals(both.diff)).toBe(true);
+    } finally {
+      write.mockRestore();
+    }
   });
 });

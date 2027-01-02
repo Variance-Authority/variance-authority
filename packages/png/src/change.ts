@@ -416,7 +416,7 @@ function gapsFor(sheet: readonly PlannedRow[]): Gap[] {
   return out;
 }
 
-function encode(image: DecodedImage): Buffer {
+export function encode(image: DecodedImage): Buffer {
   const out = new PNG({ width: image.width, height: image.height });
   out.data.set(image.data);
   return PNG.sync.write(out);

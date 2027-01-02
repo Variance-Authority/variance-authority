@@ -9,10 +9,10 @@ import {
   type RasterComparison,
 } from '@variance-authority/raster';
 import { ALIGNMENT_LIMIT, alignRows, type AlignedRows } from './align.js';
-import { changeImages } from './change.js';
+import { encode } from './change.js';
 import { decodePortable } from './format.js';
 import { judgeImages } from './images.js';
-import type { DecodedImage } from './mask.js';
+import { differencePixels, type DecodedImage } from './mask.js';
 
 /**
  * Comparison — phase three: two images become a mask.
@@ -197,5 +197,5 @@ export async function diffImage(
   decoder: PngDecoder = pngjsDecoder,
 ): Promise<Buffer> {
   const [was, now] = await Promise.all([decoder.decode(before), decoder.decode(after)]);
-  return changeImages(was, now, [], policy).diff;
+  return encode(differencePixels(was, now, policy));
 }
