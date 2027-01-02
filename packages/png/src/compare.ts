@@ -106,7 +106,7 @@ export async function compareRasters(
     // one missing is the judge's to refuse.
     const isolateWith = options.isolateWith ?? DEFAULT_POLICY;
     const drawn = (options.policies ?? DEFAULT_POLICIES).find((policy) => policy.id === isolateWith.id) ?? isolateWith;
-    const aligned = alignRows(left, right, ALIGNMENT_LIMIT, drawn.threshold) ?? null;
+    const aligned = alignRows(left, right, ALIGNMENT_LIMIT, drawn) ?? null;
     options.keep?.({ before: left, after: right, aligned });
     return judged(left, right, options, aligned);
   });

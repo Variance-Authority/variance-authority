@@ -70,7 +70,7 @@ export function judgeImages(
   }
   // `null` is a caller that already asked and found no alignment.
   const drawn = policies[output.mask ?? output.picture?.policy ?? 0]!;
-  const alignment = given === undefined ? alignRows(before, after, ALIGNMENT_LIMIT, drawn.threshold) : (given ?? undefined);
+  const alignment = given === undefined ? alignRows(before, after, ALIGNMENT_LIMIT, drawn) : (given ?? undefined);
 
   if (alignment === undefined || unmoved(alignment, before, after)) {
     const width = Math.max(before.width, after.width);

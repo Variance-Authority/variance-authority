@@ -2,8 +2,9 @@
 //! rows, such as a sidebar, paired on its own rather than with the full width
 //! of every row.
 
-use crate::pairing::{pair, Images, Rows, Weighed, NONE};
-use crate::{color_delta, WHITE};
+use crate::pairing::{explains, pair, Images, Rows, NONE};
+use crate::{Image, WHITE};
+use alloc::borrow::Cow;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -12,7 +13,7 @@ use core::ops::Range;
 const CUTS: usize = 8;
 
 /// A quiet stretch narrower than this is a space inside a column, not one between two.
-const GUTTER: usize = 12;
+const GUTTER: usize = 8;
 
 /// Columns `from` up to `to`, and how their rows pair.
 pub struct Strip {
@@ -25,27 +26,27 @@ pub struct Strip {
 /// where the page's rows moved whole, none where nothing explains it better
 /// than comparing each row with the one at its own height. The page is cut only
 /// where that marks fewer pixels than the comparison would of the page uncut.
-pub fn align(images: &Images, before_height: usize, after_height: usize, limit: f64) -> Vec<Strip> {
+pub fn align(images: &Images, limit: f64) -> Vec<Strip> {
     let width = images.width;
-    let Weighed { rows, paired, positional } = pair(images, before_height, after_height, limit);
-    // A tie goes to whichever moved nothing.
-    let kept = paired < positional || paired == positional && rows.shifted.is_empty();
-    let uncut = if kept {
-        marked(&rows, images, usize::MAX)
-    } else {
-        marked_in_place(images, before_height, after_height)
-    };
-    let cuts = if uncut > 0 { cuts(images, before_height, after_height) } else { Vec::new() };
+    let (rows, costs) = pair(images, limit);
+    let kept = explains(images, &rows, &costs);
+    let uncut = |enough| if kept { marked(&rows, images, enough) } else { marked_in_place(images, enough) };
+    let cuts = if uncut(1) > 0 { cuts(images) } else { Vec::new() };
 
     if !cuts.is_empty() {
         let ends = cuts.iter().copied().chain([width]);
         let bounds = [0].into_iter().chain(cuts.iter().copied()).zip(ends);
-        let placed = by_position(before_height, after_height);
+        let placed = by_position(images.was.height, images.now.height);
         let whole = if kept { [&rows, &placed] } else { [&placed, &rows] };
-        let strips = paired_apart(images, before_height, after_height, limit, whole, bounds);
-        let marks = strips.iter().map(|Strip { from, to, rows }| marked(rows, &images.columns(*from..*to), uncut));
-        if strips.len() > 1 && marks.sum::<usize>() < uncut {
-            return strips;
+        // Telling anti-aliasing apart is most of a count's time. The strips are
+        // chosen without it, and the page is cut by what the comparison marks.
+        let strips = paired_apart(&Images { counts_aa: true, ..*images }, limit, whole, bounds);
+        if strips.len() > 1 {
+            let marks = strips.iter().map(|Strip { from, to, rows }| marked(rows, &images.columns(*from..*to), usize::MAX));
+            let cut = marks.sum::<usize>();
+            if uncut(cut + 1) > cut {
+                return strips;
+            }
         }
     }
     let whole = Strip { from: 0, to: width, rows };
@@ -56,10 +57,10 @@ pub fn align(images: &Images, before_height: usize, after_height: usize, limit: 
 /// of each margin. Both are columns whose colour changes less often on the way
 /// down than most do, in either image, so a header or a rule across them does
 /// not hide them. The quietest stretches are taken first.
-fn cuts(images: &Images, before_height: usize, after_height: usize) -> Vec<usize> {
+fn cuts(images: &Images) -> Vec<usize> {
     let width = images.width;
-    let mut changes = changes(width, before_height, |y| images.before(y));
-    let after = self::changes(width, after_height, |y| images.after(y));
+    let mut changes = changes(width, images.was.height, |y| images.before(y));
+    let after = self::changes(width, images.now.height, |y| images.after(y));
     for (most, count) in changes.iter_mut().zip(after) {
         *most = count.max(*most);
     }
@@ -110,8 +111,6 @@ fn changes<'a>(width: usize, height: usize, row: impl Fn(usize) -> &'a [u32]) ->
 /// two strips mark the fewest, and a strip left with no column is dropped.
 fn paired_apart(
     images: &Images,
-    before_height: usize,
-    after_height: usize,
     limit: f64,
     whole: [&Rows; 2],
     bounds: impl Iterator<Item = (usize, usize)>,
@@ -122,7 +121,7 @@ fn paired_apart(
         let (mut rows, mut cost) = (whole[0], marked(whole[0], &columns, usize::MAX));
         let own;
         if cost > 0 {
-            own = pair(&columns, before_height, after_height, limit).rows;
+            (own, _) = pair(&columns, limit);
             for other in [whole[1], &own] {
                 let under = marked(other, &columns, cost);
                 if under < cost {
@@ -176,18 +175,22 @@ fn charge(images: &Images, source: i32, y: usize, by: i32, totals: &mut [i32]) {
     if source == NONE {
         totals.iter_mut().for_each(|total| *total += by);
     } else {
-        images.each_unforgiven(source as usize, y, |x| totals[x] += by);
+        images.each_marked(source as usize, y, |x| totals[x] += by);
     }
 }
 
-/// The pixels of the after image that `rows` marks: those the policy does not
-/// forgive, and every pixel of an unpaired row. Rows it removes are left out:
+/// The pixels of the after image that `rows` marks: those the comparison
+/// does, and every pixel of an unpaired row. Rows it removes are left out:
 /// the heights are fixed, so each pairing loses as many more as it inserts.
 /// The count stops at the row that brings it to `enough`.
 fn marked(rows: &Rows, images: &Images, enough: usize) -> usize {
     let mut marks = 0;
     for (y, &source) in rows.source.iter().enumerate() {
-        marks += if source == NONE { images.width } else { images.unforgiven(source as usize, y) };
+        if source == NONE {
+            marks += images.width;
+        } else {
+            images.each_marked(source as usize, y, |_| marks += 1);
+        }
         if marks >= enough {
             break;
         }
@@ -195,26 +198,24 @@ fn marked(rows: &Rows, images: &Images, enough: usize) -> usize {
     marks
 }
 
-/// The pixels marked when nothing is paired: each row against the one at its
-/// own height, and against white where an image has none.
-fn marked_in_place(images: &Images, before_height: usize, after_height: usize) -> usize {
-    let marks = |y| {
-        if y >= before_height {
-            inked(images, images.after(y), y)
-        } else if y >= after_height {
-            inked(images, images.before(y), y)
-        } else {
-            images.unforgiven(y, y)
-        }
-    };
-    (0..before_height.max(after_height)).map(marks).sum()
+/// The pixels marked when nothing is paired: the shorter image is continued
+/// with white, as the comparison continues it, and each row is read against the
+/// one at its own height. The count stops as in [`marked`].
+fn marked_in_place(images: &Images, enough: usize) -> usize {
+    let height = images.was.height.max(images.now.height);
+    let (was, now) = (continued(images.was, height), continued(images.now, height));
+    let image = |pixels| Image { width: images.now.width, height, pixels };
+    let images = Images { was: image(&was), now: image(&now), ..*images };
+    marked(&by_position(height, height), &images, enough)
 }
 
-/// The pixels of row `y` the policy does not take for white.
-fn inked(images: &Images, row: &[u32], y: usize) -> usize {
-    let at = y * images.stride + images.from;
-    let pixels = row.iter().enumerate();
-    pixels.filter(|&(x, &pixel)| pixel != WHITE && color_delta(pixel, WHITE, (at + x) * 4) > images.forgiven).count()
+/// An image's pixels, with white rows down to `height`.
+fn continued(image: Image, height: usize) -> Cow<[u32]> {
+    let mut pixels = Cow::Borrowed(image.pixels);
+    if image.height < height {
+        pixels.to_mut().resize(height * image.width, WHITE);
+    }
+    pixels
 }
 
 /// Every row against the one at its own height, and the rows one image has past the other's foot.

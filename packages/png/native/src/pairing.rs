@@ -4,7 +4,7 @@
 use crate::edits::{edits, Edit};
 use crate::in_place::in_place;
 use crate::straddle::straddled;
-use crate::{alike, color_delta, WHITE};
+use crate::{alike, color_delta, smoothed, Image, WHITE};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -14,24 +14,24 @@ pub const NONE: i32 = -1;
 
 /// The same columns of two images, a fully transparent pixel in either one 0.
 pub struct Images<'a> {
-    pub was: &'a [u32],
-    pub now: &'a [u32],
-    /// The pixels from one row to the next: the width of the images.
-    pub stride: usize,
+    pub was: Image<'a>,
+    pub now: Image<'a>,
     /// The first column, and how many there are.
     pub from: usize,
     pub width: usize,
     /// The colour distance the policy forgives.
     pub forgiven: f64,
+    /// Whether the policy marks anti-aliased pixels.
+    pub counts_aa: bool,
 }
 
 impl<'a> Images<'a> {
     pub fn before(&self, y: usize) -> &'a [u32] {
-        &self.was[y * self.stride + self.from..][..self.width]
+        &self.was.row(y)[self.from..][..self.width]
     }
 
     pub fn after(&self, y: usize) -> &'a [u32] {
-        &self.now[y * self.stride + self.from..][..self.width]
+        &self.now.row(y)[self.from..][..self.width]
     }
 
     /// Some of its columns, read where they lie.
@@ -61,12 +61,28 @@ impl<'a> Images<'a> {
             }
             for (x, (&a, &b)) in a.iter().zip(b).enumerate() {
                 let x = block * 16 + x;
-                let at = after * self.stride + self.from + x;
+                let at = after * self.now.width + self.from + x;
                 if a != b && color_delta(a, b, at * 4) > self.forgiven {
                     found(x);
                 }
             }
         }
+    }
+
+    /// Calls `found` with the column of each pixel the comparison marks when the two rows are paired.
+    pub fn each_marked(&self, before: usize, after: usize, mut found: impl FnMut(usize)) {
+        if self.counts_aa {
+            return self.each_unforgiven(before, after, found);
+        }
+        let mut windows = None;
+        self.each_unforgiven(before, after, |x| {
+            let (own, other) = windows.get_or_insert_with(|| (self.was.around(before), self.now.around(after)));
+            let column = self.from + x;
+            let width = self.now.width;
+            if !smoothed(own, other, column, (after * width + column) * 4, width) {
+                found(x);
+            }
+        });
     }
 }
 
@@ -103,23 +119,10 @@ impl Rows {
     }
 }
 
-/// A pairing, and the pixels it and position leave differing.
-///
-/// The shortest edit counts runs, not pixels. Where a line changed in place, a
-/// row beside it that matches one at another height is a shorter edit, and
-/// pairing on it shifts everything around it. So the two are weighed.
-pub struct Weighed {
-    pub rows: Rows,
-    /// Every pixel of an unpaired row counts, white or not: a removed white row
-    /// that cost nothing would let everything between it and a white row
-    /// inserted lower down shift for free.
-    pub paired: usize,
-    /// Each row against the one at its own height, white where an image has
-    /// none. The count stops once it passes `paired`.
-    pub positional: usize,
-}
-
-pub fn pair(images: &Images, before_height: usize, after_height: usize, limit: f64) -> Weighed {
+/// The pairing, and how many pixels each after row's leaves differing: an
+/// unpaired row its width.
+pub fn pair(images: &Images, limit: f64) -> (Rows, Vec<usize>) {
+    let (before_height, after_height) = (images.was.height, images.now.height);
     let (head, tail) = shared(images, before_height, after_height);
     let (left, right, tokens) = runs(images, head..before_height - tail, head..after_height - tail);
     // A shared row is a run of its own.
@@ -136,12 +139,26 @@ pub fn pair(images: &Images, before_height: usize, after_height: usize, limit: f
 
     straddled(&mut rows, &mut costs, images, before_height);
     in_place(&mut rows, &mut costs, images, before_height);
+    (rows, costs)
+}
 
+/// Whether the pairing leaves fewer pixels differing than each row against the
+/// one at its own height, white where an image has none. A tie goes to
+/// whichever moved nothing.
+///
+/// The shortest edit counts runs, not pixels. Where a line changed in place, a
+/// row beside it that matches one at another height is a shorter edit, and
+/// pairing on it shifts everything around it. So the two are weighed.
+pub fn explains(images: &Images, rows: &Rows, costs: &[usize]) -> bool {
+    let (before_height, after_height) = (images.was.height, images.now.height);
+    // Every pixel of an unpaired row counts, white or not: a removed white row
+    // that cost nothing would let everything between it and a white row
+    // inserted lower down shift for free.
     let removed: i32 = rows.removed.iter().map(|[from, to, _]| to - from).sum();
     let paired = costs.iter().sum::<usize>() + removed as usize * images.width;
 
     let mut positional = 0;
-    for y in head..before_height.max(after_height) {
+    for y in 0..before_height.max(after_height) {
         if positional > paired {
             break;
         }
@@ -155,7 +172,7 @@ pub fn pair(images: &Images, before_height: usize, after_height: usize, limit: f
             images.cost(y, y)
         };
     }
-    Weighed { rows, paired, positional }
+    paired < positional || paired == positional && rows.shifted.is_empty()
 }
 
 /// The pixels of a row that are not white.

@@ -1,4 +1,4 @@
-import { type RowAlignment, type RowSpan } from '@variance-authority/raster';
+import { type DiffPolicy, type RowAlignment, type RowSpan } from '@variance-authority/raster';
 import type { DecodedImage } from './mask.js';
 import { pairedStrips } from './rows.js';
 
@@ -50,24 +50,28 @@ export interface PairedRows extends RowAlignment {
   readonly rewritten: readonly { readonly before: RowSpan; readonly after: RowSpan; readonly differing: number }[];
 }
 
+/** What of a policy says which pixels a pairing leaves marked. */
+export type RowPolicy = Pick<DiffPolicy, 'threshold' | 'includeAA'>;
+
 /** The rounds, in runs, one Myers search takes before the columns are split at runs each side holds once. */
 export const ALIGNMENT_LIMIT = 2000;
 
 /**
  * The pairing, or `undefined` when there is none to make: the widths differ, so
  * no row of one is a row of the other, or no pairing, whole or in strips, does
- * better than each row against the one at its own height. `threshold` is that of the policy
- * whose verdict the pairing serves: a band repainted within it stays in place.
+ * better than each row against the one at its own height. `policy` is the one
+ * whose verdict the pairing serves: a band repainted within its threshold stays
+ * in place, and the page is cut only where that leaves it fewer marked pixels.
  */
 export function alignRows(
   before: DecodedImage,
   after: DecodedImage,
   limit: number,
-  threshold: number,
+  policy: RowPolicy,
 ): AlignedRows | undefined {
   if (before.width !== after.width) return undefined;
 
-  const strips = pairedStrips(before, after, limit, threshold);
+  const strips = pairedStrips(before, after, limit, policy);
   if (strips.length === 0) return undefined;
   const spans = <Span extends RowSpan>(of: (strip: AlignedStrip) => readonly Span[]): Span[] =>
     strips.flatMap((strip) =>

@@ -5,12 +5,12 @@
  */
 
 import type { RowSpan } from '@variance-authority/raster';
-import type { AlignedStrip } from './align.js';
+import type { AlignedStrip, RowPolicy } from './align.js';
 import { heapOf, limitOf, loaded, reach } from './judge.js';
 import type { DecodedImage } from './mask.js';
 
 /** The strips two images of one width pair in, left to right; none where position explains them as well. */
-export function pairedStrips(before: DecodedImage, after: DecodedImage, limit: number, threshold: number): AlignedStrip[] {
+export function pairedStrips(before: DecodedImage, after: DecodedImage, limit: number, policy: RowPolicy): AlignedStrip[] {
   const { memory, align, __heap_base } = loaded();
   const was = wordsOf(before);
   const now = wordsOf(after);
@@ -21,7 +21,8 @@ export function pairedStrips(before: DecodedImage, after: DecodedImage, limit: n
   const words = new Uint32Array(memory.buffer);
   words.set(was, beforeAt / 4);
   words.set(now, afterAt / 4);
-  const at = align(beforeAt, before.height, afterAt, after.height, after.width, limit, limitOf(threshold), free);
+  const forgiven = limitOf(policy.threshold);
+  const at = align(beforeAt, before.height, afterAt, after.height, after.width, limit, forgiven, policy.includeAA ? 1 : 0, free);
 
   // Read anew: the pairing may have grown the memory, which detaches the view above.
   const answer = new Int32Array(memory.buffer, at);

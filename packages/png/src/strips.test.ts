@@ -92,6 +92,11 @@ describe("a column that grew on a page that also changed across its whole width"
     const below = { from: BANNER, to: after.height - GROWN };
     expect(marked(comparison.mask, { from: 0, to: SIDE_END }, below)).toBe(0);
     expect(comparison.changed.default).toBe((BANNER + GROWN) * PAGE);
+    expect(comparison.alignment?.shifted).toEqual([
+      expect.objectContaining({ from: BANNER, by: BANNER }),
+      expect.objectContaining({ from: BANNER, to: BANNER + INSERTED_AT, by: BANNER }),
+      expect.objectContaining({ from: BANNER + INSERTED_AT + GROWN, to: after.height, by: BANNER + GROWN }),
+    ]);
   });
 
   it("marks an edit inside the column that moved in full", () => {
@@ -151,6 +156,30 @@ describe("a column that grew right beside one that stayed", () => {
   });
 });
 
+describe("three columns a few pixels apart, the middle one pushed down", () => {
+  it("marks the rows the middle one gained, and nothing of the two that stayed", () => {
+    const comparison = comparePixels(packed(0), packed(20));
+
+    expect(comparison.changed.default).toBe(20 * 90);
+  });
+});
+
+/** Three full columns 90 pixels wide with 8 white pixels between, the middle one with `by` rows on top. */
+function packed(by: number): DecodedImage {
+  const [width, height] = [3 * 90 + 2 * 8, 200];
+  const data = new Uint8Array(width * height * 4).fill(255);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const column = Math.floor(x / 98);
+      if (x % 98 >= 90) continue;
+      const row = column === 1 ? y - by : y;
+      const ink = [(row * 7 + column * 90 + x) % 200, (row * 13) % 200, (row * 29) % 200];
+      data.set(row < 0 ? [250, 200, 0] : ink, (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
 describe("white rows at the foot of a page whose column moved in one part", () => {
   it("marks no more than each row against the one at its own height, where white past the shorter foot is no difference", () => {
     const before = nudged(0, 0);
@@ -162,6 +191,34 @@ describe("white rows at the foot of a page whose column moved in one part", () =
     expect(comparison.changed.default).toBeLessThanOrEqual(inPlace.changed[0]!);
   });
 });
+
+describe("a column of thin slanted strokes that moved by a row", () => {
+  it("marks no more than each row against the one at its own height, where most of what moved is anti-aliasing", () => {
+    const before = slanted(0);
+    const after = slanted(1);
+    const inPlace = judgeImages(before, after, [DEFAULT_POLICY], null, {});
+
+    const comparison = comparePixels(before, after);
+
+    expect(comparison.changed.default).toBeLessThanOrEqual(inPlace.changed[0]!);
+  });
+});
+
+/** A full sidebar, a white gap, and a column with one smooth slanted stroke, moved down by `by` rows. */
+function slanted(by: number): DecodedImage {
+  const height = 120;
+  const data = new Uint8Array(PAGE * height * 4).fill(255);
+  for (let y = 0; y < height; y += 1) {
+    const left = MAIN + 10 + (y - by) * 0.3;
+    for (let x = 0; x < PAGE; x += 1) {
+      const covered = Math.max(0, Math.min(x + 1, left + 2) - Math.max(x, left));
+      const grey = Math.round(255 * (1 - covered));
+      if (x < SIDE_END) data.set([(y * 7) % 200, (y * 13) % 200, (y * 29) % 200], (y * PAGE + x) * 4);
+      else if (y >= by) data.set([grey, grey, grey], (y * PAGE + x) * 4);
+    }
+  }
+  return { width: PAGE, height, data };
+}
 
 /** A sidebar, a white gap and a column whose rows 100 to 150 stand `by` lower, over `foot` white rows. */
 function nudged(by: number, foot: number): DecodedImage {

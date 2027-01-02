@@ -157,10 +157,7 @@ pub unsafe extern "C" fn judge(job: *const Job) {
                         if counts_aa == 0.0 {
                             let (own, other) = windows
                                 .get_or_insert_with(|| (before.around(partner), after.around(y)));
-                            if *excused.get_or_insert_with(|| {
-                                antialiased(own, x, at * 4, width, other)
-                                    || antialiased(other, x, at * 4, width, own)
-                            }) {
+                            if *excused.get_or_insert_with(|| smoothed(own, other, x, at * 4, width)) {
                                 if drawn && greyed {
                                     picture[at] = YELLOW;
                                 }
@@ -189,6 +186,12 @@ pub unsafe extern "C" fn judge(job: *const Job) {
             }
         }
     }
+}
+
+/// Whether either image's pixel at the centre row is anti-aliasing: a change no
+/// policy that leaves anti-aliased pixels out marks.
+fn smoothed(own: &Window, other: &Window, x: usize, pos: usize, width: usize) -> bool {
+    antialiased(own, x, pos, width, other) || antialiased(other, x, pos, width, own)
 }
 
 /// `pixelmatch`'s anti-aliasing detector (Vysniauskas, 2009): `own` is the
@@ -297,18 +300,19 @@ pub unsafe extern "C" fn align(
     width: usize,
     limit: f64,
     forgiven: f64,
+    counts_aa: bool,
     free: usize,
 ) -> *const i32 {
     heap::start(free);
     let images = pairing::Images {
-        was: from_raw_parts(before, before_height * width),
-        now: from_raw_parts(after, after_height * width),
-        stride: width,
+        was: Image { width, height: before_height, pixels: from_raw_parts(before, before_height * width) },
+        now: Image { width, height: after_height, pixels: from_raw_parts(after, after_height * width) },
         from: 0,
         width,
         forgiven,
+        counts_aa,
     };
-    let strips = strips::align(&images, before_height, after_height, limit);
+    let strips = strips::align(&images, limit);
     let mut out: Vec<i32> = vec![strips.len() as i32];
     for strip in &strips {
         let rows = &strip.rows;

@@ -167,6 +167,7 @@ interface Exports {
     width: number,
     limit: number,
     forgiven: number,
+    countsAa: number,
     free: number,
   ) => number;
   readonly __heap_base: WebAssembly.Global;

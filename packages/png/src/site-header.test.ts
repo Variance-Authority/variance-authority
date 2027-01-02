@@ -18,7 +18,7 @@ const after = file('after');
 
 describe("a site header repainted by one level beside a real insertion", () => {
   it("pairs the header in place and shifts only what the insertion pushed down", () => {
-    const alignment = alignRows(PNG.sync.read(before), PNG.sync.read(after), ALIGNMENT_LIMIT, DEFAULT_POLICY.threshold);
+    const alignment = alignRows(PNG.sync.read(before), PNG.sync.read(after), ALIGNMENT_LIMIT, DEFAULT_POLICY);
     expect(alignment?.shifted).toEqual([
       { from: 202, to: 214, by: 47 },
       { from: 220, to: 273, by: 53 },

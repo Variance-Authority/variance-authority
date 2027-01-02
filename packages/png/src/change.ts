@@ -83,7 +83,7 @@ export function changeImages(
    */
   aligned?: AlignedRows | null,
 ): ChangeImages {
-  const alignment = aligned === undefined ? alignRows(was, now, ALIGNMENT_LIMIT, policy.threshold) : (aligned ?? undefined);
+  const alignment = aligned === undefined ? alignRows(was, now, ALIGNMENT_LIMIT, policy) : (aligned ?? undefined);
   const difference = differencePixels(was, now, policy, { alignment: alignment ?? null });
   const diff = encode(difference);
   // The comparison's canvas is the after image's only when it used the alignment.

@@ -82,7 +82,7 @@ describe("a band repainted in place", () => {
       removed: [],
       shifted: [{ from: 17, to: 19, by: 2 }],
     });
-    const [strip] = alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY.threshold)!.strips;
+    const [strip] = alignRows(before, after, ALIGNMENT_LIMIT, DEFAULT_POLICY)!.strips;
     expect([strip!.grown, strip!.shrunk]).toEqual([[], []]);
   });
 
