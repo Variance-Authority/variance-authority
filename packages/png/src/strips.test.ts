@@ -141,10 +141,13 @@ describe("columns a banner pushed down together on a page one screen tall", () =
 });
 
 describe("a few rows of one column that moved down beside one that stayed", () => {
-  it("marks the rows that are new, and not the ones that moved", () => {
+  it("marks the rows that are new, and reports the others as moved in their column", () => {
     const comparison = comparePixels(pushed(false), pushed(true));
 
     expect(comparison.changed.default).toBe(NEW_ROWS * (PAGE - MAIN));
+    expect(comparison.alignment?.shifted).toEqual([
+      { from: 40 + NEW_ROWS, to: 55 + NEW_ROWS, by: NEW_ROWS, columns: { from: MAIN, to: PAGE } },
+    ]);
   });
 });
 
