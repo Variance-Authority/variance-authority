@@ -13,9 +13,9 @@ less, because encoding it is most of that time and did not change.
 
 ## What was measured
 
-`node packages/png/scripts/pairing-bench.mjs [<before.png>:<after.png> ...]`
-runs the last TypeScript pairing, taken from git history, beside the Rust one in
-one process. It compares the answers, then times each, with copying into the
+`packages/png/scripts/pairing-bench.mjs`, kept in git history only since the
+module stopped exporting row pairing by itself, ran the last TypeScript pairing
+beside the Rust one in one process. It compared the answers, then timed each, with copying into the
 module's memory included. Median of 21, M4 Max, Node 26.13.1, load about 11,
 milliseconds. Generated pages, 1280 wide:
 
