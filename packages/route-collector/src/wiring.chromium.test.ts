@@ -49,9 +49,13 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
  * One component with something to say in every field the two types carry: a
  * prop, a hook cell that retains a value, and a context subscription. A
  * component with none of them would pass an assertion about *presence* while the
- * band it produced was empty.
+ * band it produced was empty. The portal renders into a host that is in no
+ * document, as a closed overlay that keeps its content mounted does.
  */
 const APP = `import { createContext, useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+const closed = document.createElement('div');
 
 const Theme = createContext('dark');
 Theme.displayName = 'Theme';
@@ -68,13 +72,14 @@ export function App() {
       <Theme.Provider value="dark">
         <Badge label="ready" />
       </Theme.Provider>
+      {createPortal(<dialog className="closed">later</dialog>, closed)}
     </main>
   );
 }
 `;
 
 const INDEX_HTML =
-  '<!doctype html><html><body><div id="root"></div>' +
+  '<!doctype html><html><head><style>.closed { color: rgb(1, 2, 3) }</style></head><body><div id="root"></div>' +
   '<script type="module" src="/src/main.jsx"></script></body></html>';
 
 const PLAN: Plan = {
@@ -237,5 +242,14 @@ describe.skipIf(!BROWSER_AVAILABLE)('what a collected node carries about its com
     // Digests, never values. `ready` is a prop this page renders and nothing
     // that travels off it may be reversible into what a user was looking at.
     for (const prop of badge?.holding?.props ?? []) expect(prop.digest).toMatch(/^v1:[0-9a-f]{32}$/);
+  }, 120_000);
+
+  it('styles a portal outside the document from its rules', async () => {
+    // An engine resolves nothing for an element no document holds, and an
+    // empty answer read as a value would hide every rule that styles it.
+    const nodes = await nodesFor();
+    const closed = nodes.find((node) => node.portalled === true);
+
+    expect(closed?.style['color']).toBe('rgb(1 2 3 / 1)');
   }, 120_000);
 });

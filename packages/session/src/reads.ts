@@ -1,4 +1,5 @@
-import type { RawCapture, RawNode, SemanticSnapshot } from '@variance-authority/core/format';
+import { walkCaptured } from '@variance-authority/core/format';
+import type { RawCapture, SemanticSnapshot } from '@variance-authority/core/format';
 import type { StateKey } from './state.js';
 
 /**
@@ -35,13 +36,13 @@ export function readsOf(capture: RawCapture, snapshot: SemanticSnapshot): ReadSe
   // whose outcome is currently unaffected by a sheet is still coupled to it. Using
   // winners only would miss the case where another subject's edit flips which rule
   // wins — which is exactly the pollution worth catching.
-  walk(capture.root, (node) => {
+  walkCaptured(capture.root, (node) => {
     for (const rule of node.matchedRules) {
       note(`sheet:${rule.sheet}`, `matched \`${rule.selector}\``);
     }
   });
   for (const portal of capture.portals ?? []) {
-    walk(portal, (node) => {
+    walkCaptured(portal, (node) => {
       for (const rule of node.matchedRules) {
         note(`sheet:${rule.sheet}`, `matched \`${rule.selector}\` (portalled)`);
       }
@@ -76,7 +77,7 @@ export function readsOf(capture: RawCapture, snapshot: SemanticSnapshot): ReadSe
   // `body > *` — makes the subject's rendering depend on root state it does not
   // own. Detected from selector text because the alternative is re-matching every
   // rule against a mutated root, which costs more than the probe it feeds.
-  walk(capture.root, (node) => {
+  walkCaptured(capture.root, (node) => {
     for (const rule of node.matchedRules) {
       for (const attribute of rootAnchorsIn(rule.selector)) {
         note(attribute, `selector \`${rule.selector}\` is anchored above the subject`);
@@ -147,10 +148,4 @@ function tokensOf(node: { tokens?: Readonly<Record<string, string>>; children: r
 
   visit(node);
   return found;
-}
-
-function walk(node: RawNode, visit: (node: RawNode) => void): void {
-  visit(node);
-  for (const child of node.children) walk(child, visit);
-  for (const child of node.shadowChildren ?? []) walk(child, visit);
 }

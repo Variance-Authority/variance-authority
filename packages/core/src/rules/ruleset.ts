@@ -127,6 +127,7 @@ export const STYLE_ALLOWLIST: readonly string[] = [
  */
 const ALLOWED = new Set(STYLE_ALLOWLIST);
 
+/** Whether a property is on the style allowlist. A custom property is not; {@link admits} takes both. */
 export function isAllowedProperty(property: string): boolean {
   return ALLOWED.has(property);
 }

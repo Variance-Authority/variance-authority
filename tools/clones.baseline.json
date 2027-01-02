@@ -92,13 +92,6 @@
   },
   {
     "files": [
-      "packages/core/src/rules/normalize/alias.ts",
-      "packages/session/src/reads.ts"
-    ],
-    "count": 1
-  },
-  {
-    "files": [
       "packages/core/src/rules/normalize/cascade.ts",
       "packages/dom/src/inherit.ts"
     ],

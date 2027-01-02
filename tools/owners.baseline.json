@@ -1066,6 +1066,11 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "packages/playwright-test/src/computed-style.chromium.test.ts",
+    "count": 2
+  },
+  {
+    "idiom": "fresh-page",
     "at": "packages/playwright-test/src/device-emulation.chromium.test.ts",
     "count": 3
   },
