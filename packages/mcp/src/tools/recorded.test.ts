@@ -1,0 +1,179 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { packSnapshot } from '@variance-authority/observe';
+import { CHROMIUM_PROFILE, environmentKey, type SemanticNode, type SemanticSnapshot } from '@variance-authority/core/format';
+import type { RunReport } from '@variance-authority/report';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { recordedFor } from './recorded.js';
+import { toolByName } from '../tools.js';
+
+// What the two records of a changed screen hold, paired element by element and
+// printed as they were kept. The rows say nothing about why.
+
+const SUBJECT = 'story:checkout';
+const tool = toolByName('variance_describe')!;
+
+function node(path: string, tag: string, rest: Partial<SemanticNode> = {}): SemanticNode {
+  return { path, tag, attributes: {}, style: {}, children: [], ...rest };
+}
+
+const button = (path: string, style: Record<string, string>): SemanticNode =>
+  node(path, 'button', {
+    role: 'button',
+    name: 'Pay',
+    text: 'Pay',
+    attributes: { type: 'submit' },
+    style,
+    provenance: { owners: [{ name: 'PayButton', propsDigest: 'p1' }, { name: 'Checkout', propsDigest: 'c1' }] },
+  });
+
+function snapshotOf(children: SemanticNode[], selector: string, at: string): SemanticSnapshot {
+  return {
+    formatVersion: 1,
+    subject: { id: SUBJECT, kind: 'story' },
+    profile: CHROMIUM_PROFILE,
+    environment: environmentKey({
+      profile: 'chromium',
+      engine: 'chromium@131.0.0',
+      ruleset: 'r1',
+      allowlist: 'a1',
+      viewport: { width: 800, height: 600, deviceScaleFactor: 1, colorScheme: 'light' },
+      fonts: [],
+      conditions: {},
+      assets: {},
+    }),
+    renderHash: `render-${selector}`,
+    structureHash: 'structure',
+    styleHash: 'style',
+    root: node('0', 'main', { children }),
+    styleProvenance: [
+      { path: at, property: 'padding-top', sheet: 'pay.css', selector },
+      { path: at, property: 'background-color', sheet: 'pay.css', selector },
+      { path: '0/9', property: 'color', sheet: 'lost.css', selector: '.gone' },
+    ],
+    ignoreSites: [{ path: at, rule: 'clock' }],
+    diagnostics: [],
+  };
+}
+
+const BEFORE = snapshotOf([button('0/0', { 'padding-top': '8px', 'background-color': '#0055cc', color: '#ffffff' })], '.pay', '0/0');
+const AFTER = snapshotOf(
+  [
+    node('0/0', 'p', { text: 'New terms' }),
+    button('0/1', { 'padding-top': '12px', 'background-color': '#00aa55', color: '#ffffff' }),
+  ],
+  '.pay--wide',
+  '0/1',
+);
+
+function reportWith(images: Record<string, string> | undefined, regions: readonly unknown[] = []): RunReport {
+  return {
+    runVersion: 1,
+    at: '2026-08-06T10:00:00.000Z',
+    identity: { renderer: 'playwright-chromium', engine: 'chromium@131.0.0', platform: 'darwin/arm64', deviceScaleFactor: 1, fonts: [] },
+    retention: 'durable',
+    observations: [{ subject: SUBJECT, verdict: 'changed', because: 'pixels differ', regions, ...(images === undefined ? {} : { images }) }],
+    notObserved: [],
+  } as unknown as RunReport;
+}
+
+const IMAGES = { beforeRecord: 'a.before.json', record: 'a.after.json' };
+
+let directory = '';
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'variance-recorded-'));
+  await writeFile(join(directory, IMAGES.beforeRecord), JSON.stringify({ snapshot: packSnapshot(BEFORE) }));
+  await writeFile(join(directory, IMAGES.record), JSON.stringify({ snapshot: packSnapshot(AFTER) }));
+});
+
+afterEach(async () => {
+  await rm(directory, { recursive: true, force: true });
+});
+
+async function ask(input: Record<string, unknown> = {}, report = reportWith(IMAGES)): Promise<string> {
+  const asked = { subject: SUBJECT, ...input };
+  const records = await recordedFor(tool, report, asked, directory);
+  return tool.run(report, asked, { shell: 'variance ask', ...(records === undefined ? {} : { records }) });
+}
+
+describe('the recorded rows of one element', () => {
+  it('pairs the button over a sibling inserted before it, with both values and the rule recorded for each', async () => {
+    const rows = (await ask({ element: 'PayButton' })).split('\n\n').at(-1)!;
+    expect(rows).toContain('element: before 0/0, after 0/1');
+    expect(rows).toContain('style.padding-top: before "8px", after "12px"');
+    expect(rows).toContain('style.background-color: before "#0055cc", after "#00aa55"');
+    expect(rows).toContain(
+      'styleProvenance.padding-top: before {"sheet":"pay.css","selector":".pay"}, after {"sheet":"pay.css","selector":".pay--wide"}',
+    );
+    expect(rows).toContain('styleProvenance.background-color: before {"sheet":"pay.css","selector":".pay"}');
+    expect(rows).toContain('style.color: "#ffffff"');
+    expect(rows.match(/element: /g)).toHaveLength(1);
+  });
+
+  it.each(['button', 'Pay', 'submit', '0/0', '0/1'])('finds it by `%s`, as either side recorded it', async (element) => {
+    expect(await ask({ element })).toContain('element: before 0/0, after 0/1');
+  });
+
+  it('says so when neither side recorded such an element', async () => {
+    const answer = await ask({ element: 'Nothing' });
+    expect(answer).toContain('No recorded element matches `Nothing`');
+    expect(answer).not.toContain('element: ');
+  });
+
+  it('prints an element only one side recorded as that side’s alone', async () => {
+    const answer = await ask({ element: 'p' });
+    expect(answer).toContain('element: before none, after 0/0');
+    expect(answer).toContain('text: after "New terms"');
+  });
+});
+
+describe('a question that names no element', () => {
+  it('counts both sides, and says how to narrow and how to read every row', async () => {
+    const answer = await ask();
+    expect(answer).toContain('2 elements before, 3 elements after');
+    expect(answer).toContain('--element');
+    expect(answer).toContain('--limit 4');
+    expect(answer).not.toContain('element: ');
+  });
+
+  it('is counted under a region list as well', async () => {
+    const answer = await ask({}, reportWith(IMAGES, [{ x: 0, y: 0, width: 1, height: 1, pixels: 1, cause: true }]));
+    expect(answer).toContain('2 elements before, 3 elements after');
+  });
+
+  it('reaches every field either snapshot holds', async () => {
+    const answer = await ask({ limit: 4 });
+    expect(answer.match(/element: /g)).toHaveLength(3);
+    for (const text of ['renderHash: before "render-.pay", after "render-.pay--wide"', 'diagnostics: []', 'formatVersion: 1', 'subject.id: ', 'lost.css', 'ignoreSites: {"rule":"clock"}', 'provenance.owners: [{"name":"PayButton"']) {
+      expect(answer).toContain(text);
+    }
+  });
+
+  it('pages, and names the next page as a command', async () => {
+    const answer = await ask({ limit: 1, offset: 1 });
+    expect(answer).toContain('Rows 2–2 of 4.');
+    expect(answer).toContain('--offset 2');
+  });
+});
+
+describe('a side whose record is missing or unreadable', () => {
+  it('is reported as not recorded, and the other side still answers', async () => {
+    await writeFile(join(directory, IMAGES.beforeRecord), '{"snapshot":"v0:older"}');
+    expect(await ask()).toContain('before not recorded, 3 elements after');
+    const named = await ask({ element: 'PayButton' });
+    expect(named).toContain('before not recorded');
+    expect(named).toContain('style.padding-top: after "12px"');
+  });
+
+  it('says neither was recorded when the run kept no record', async () => {
+    expect(await ask({ element: 'PayButton' }, reportWith(undefined))).toContain('before not recorded, after not recorded');
+  });
+});
+
+it('refuses an element where the host read no records, and is unchanged when none is named', () => {
+  const report = reportWith(IMAGES);
+  expect(() => tool.run(report, { subject: SUBJECT, element: 'p' })).toThrow(/records/);
+  expect(tool.run(report, { subject: SUBJECT })).not.toContain('recorded');
+});

@@ -216,7 +216,7 @@ describe('an answer', () => {
 
   it('passes a flag through as the argument the tool declares', async () => {
     const path = join(await directory(), 'report.json');
-    const expected = toolByName('variance_describe')!.run(REPORT, { subject: 'story:toggle' });
+    const expected = toolByName('variance_describe')!.run(REPORT, { subject: 'story:toggle' }, { shell: 'variance ask', records: {} });
 
     expect(await ask(asking(path, 'describe', { subject: 'story:toggle' }))).toBe(`${expected}\n`);
   });

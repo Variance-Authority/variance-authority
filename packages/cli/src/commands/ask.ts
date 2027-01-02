@@ -12,7 +12,7 @@ import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { snapshotLine } from '@variance-authority/sense/source-index';
 import type { Taint } from '@variance-authority/sense/taint';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
-import { cutFor, verbOf, type CostsSubject, type Reviewed, type ReviewTool, type Tool, type Tree } from '@variance-authority/mcp/tools';
+import { cutFor, recordedFor, verbOf, type CostsSubject, type Reviewed, type ReviewTool, type Tool, type Tree } from '@variance-authority/mcp/tools';
 import { flagged, unasked, type Flagged } from './ask-flagged.js';
 import { intersectionInput } from './ask-intersection.js';
 import { ASKED, record, recorded } from './ask-previous.js';
@@ -100,6 +100,8 @@ export interface AskRequest extends Crossing {
   readonly file?: string;
   /** The importing file whose binding use lines to read. */
   readonly consumer?: string;
+  /** `--element <name>`: whose recorded rows `describe` prints, by component, tag, role, name, text, attribute value or path. */
+  readonly element?: string;
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints. */
   readonly area?: string;
@@ -393,9 +395,11 @@ async function finished(
   // it — `wants` is the tool's answer about its own arguments — because it is a
   // walk of the repository and most questions name no path at all.
   const tree = tool.wants?.(input) === true ? await sourceTree() : undefined;
+  const records = await recordedFor(tool, report, input, dirname(path));
   const answer = tool.run(report, input, invocationOf({
     ...(previous === undefined ? {} : { previous }),
     ...(tree === undefined ? {} : { tree }),
+    ...(records === undefined ? {} : { records }),
   }));
 
   // After the answer and only after it, which is the MCP rule verbatim: a

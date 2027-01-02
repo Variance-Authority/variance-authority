@@ -5706,6 +5706,7 @@ __metadata:
     "@variance-authority/core": "workspace:^"
     "@variance-authority/distill": "workspace:^"
     "@variance-authority/eyes": "workspace:^"
+    "@variance-authority/observe": "workspace:^"
     "@variance-authority/presentation": "workspace:^"
     "@variance-authority/report": "workspace:^"
     "@variance-authority/scenario": "workspace:^"

@@ -6,7 +6,9 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { packSnapshot } from '@variance-authority/observe';
 import { writeRunReport } from '@variance-authority/report/file';
+import { snapshotFor } from './commands/run-fixture.js';
 import { BIN, REPORT, ask, session, writeConfig, type Answer } from './serve.fixture.js';
 
 /**
@@ -55,6 +57,31 @@ describe('the server `variance serve` starts', () => {
     expect(names).toContain('docs_packages');
     expect(names).toContain('variance_costs');
     expect(names).toContain('variance_decisions');
+  });
+
+  it('prints what both sides recorded of an element, from the files beside the report', async () => {
+    const beside = await mkdtemp(join(tmpdir(), 'variance-serve-recorded-'));
+    try {
+      for (const [side, at] of [['before', '10:00'], ['after', '10:05']] as const) {
+        await writeFile(join(beside, `clock.${side}.json`), JSON.stringify({ snapshot: packSnapshot(snapshotFor('clock', at)) }));
+      }
+      await writeRunReport(join(beside, 'report.json'), {
+        ...REPORT,
+        observations: [{
+          subject: 'clock',
+          verdict: 'changed',
+          because: 'pixels differ',
+          changedPixels: 1,
+          regions: [],
+          images: { beforeRecord: 'clock.before.json', record: 'clock.after.json' },
+        }],
+      });
+      await writeConfig(beside);
+      const result = await ask<Answer>('tools/call', { name: 'variance_describe', arguments: { subject: 'clock', element: 'span' } }, beside);
+      expect(result.content[0]!.text).toContain('text: before "10:00", after "10:05"');
+    } finally {
+      await rm(beside, { recursive: true, force: true });
+    }
   });
 
   it('answers a source question from the checkout it was started in', async () => {

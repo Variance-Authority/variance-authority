@@ -356,6 +356,7 @@ variance ask                          # the questions, and what each answers
 variance ask summary
 variance ask changes --component Toggle
 variance ask describe --subject story:card
+variance ask describe --subject story:card --element button   # what the baseline and this run recorded of it: styles, the rule behind each, attributes, role, name
 variance ask search --query viewport    # the code, and the cases the last run recorded: no report and no config needed
 variance ask costs --from src           # where the suite's time goes under src, from the mainline's published times
 variance ask slowest-tests --over 3s --from src   # the cases under src that ran at least 3 s, closest to their limit first

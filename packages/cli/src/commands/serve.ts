@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import { serve as serveTools } from '@variance-authority/mcp';
 import { REPORTS } from '@variance-authority/mcp/protocol';
 import {
@@ -107,6 +108,12 @@ function over<Inner>(
     description: tool.description,
     inputSchema: tool.inputSchema,
     ...(tool.wants === undefined ? {} : { wants: tool.wants }),
+    ...(tool.records === undefined ? {} : {
+      records: (bench: Bench, input: Readonly<Record<string, unknown>>) => {
+        const inner = half(bench);
+        return inner === undefined ? undefined : tool.records!(inner, input);
+      },
+    }),
     run: (bench: Bench, input: Readonly<Record<string, unknown>>, invocation?): string => {
       const inner = half(bench);
       if (inner === undefined) throw new Error(typeof absent === 'string' ? absent : absent(bench));
@@ -115,6 +122,7 @@ function over<Inner>(
         ...(previous === undefined ? {} : { previous }),
         ...(invocation?.tree === undefined ? {} : { tree: invocation.tree }),
         ...(invocation?.root === undefined ? {} : { root: invocation.root }),
+        ...(invocation?.records === undefined ? {} : { records: invocation.records }),
         ...(invocation?.unseen === undefined ? {} : { unseen: invocation.unseen }),
         ...(invocation?.mainline === undefined ? {} : { mainline: invocation.mainline }),
       });
@@ -228,6 +236,8 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Bench) => subject.help === undefined ? undefined : generationSourceIndex(subject.help, root, index),
     root,
+    // A line's report is served without the files it names, so no record of it is read.
+    reportDirectory: () => says === undefined ? dirname(path) : undefined,
     // A source question answered from a reused generation its named files
     // changed since, asked again of one read now. A refusal answers from the
     // generation it was refused from. `--just-answer` reads only what was

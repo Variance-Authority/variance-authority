@@ -301,12 +301,14 @@ process can render it.
 
 There is no general HTML cache. A render cache is keyed by the document digest
 but stores the resulting raster, not the document. A baseline sidecar retains
-the document digest needed for settlement and attribution, not the HTML that
-produced it. The run report retains only the semantic and source projections
-needed for its sentences.
+the document digest needed for settlement and attribution, and the semantic
+snapshot packed beside it, not the HTML that produced it. A run leaves the
+records of both sides of a changed subject beside its report, and
+`variance ask describe --element <name>` prints them. The run report retains only
+the semantic and source projections needed for its sentences.
 
-A full semantic snapshot remains in process unless a capture artifact contains
-it or an explicit scenario policy admits it. The scenario archive stores
+Otherwise a full semantic snapshot remains in process unless a capture artifact
+contains it or an explicit scenario policy admits it. The scenario archive stores
 canonical semantic snapshots by content digest because several frames and
 executions can refer to the same state.
 

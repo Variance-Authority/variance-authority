@@ -64,7 +64,7 @@ async function writtenFor(
     /** The run is on a pull request that keeps what it accepted. */
     keepsAccepts?: boolean;
   } = {},
-): Promise<{ written: string[]; record: Awaited<ReturnType<typeof images>> }> {
+): Promise<{ written: string[]; bytes: Map<string, string>; record: Awaited<ReturnType<typeof images>> }> {
   const document = documentFor(SUBJECT);
   const renderer = fakeRenderer();
   const store: RasterStore = storeAnswering(
@@ -73,11 +73,13 @@ async function writtenFor(
   await store.renderCache.put(candidateFor(document, WHITE));
 
   const written: string[] = [];
+  const bytes = new Map<string, string>();
   const deps = {
     store,
     ...(options.keepsAccepts === true ? { accepted: {} } : {}),
-    writeArtifact: async (path: string): Promise<void> => {
+    writeArtifact: async (path: string, content: Buffer): Promise<void> => {
       written.push(path);
+      bytes.set(path, content.toString('utf8'));
     },
   } as unknown as RunDeps;
 
@@ -93,7 +95,7 @@ async function writtenFor(
     undefined,
     options.compared,
   );
-  return { written, record };
+  return { written, bytes, record };
 }
 
 describe('which verdicts get a pair', () => {
@@ -103,6 +105,7 @@ describe('which verdicts get a pair', () => {
     expect(written).toEqual([
       '/repo/out/images/fixture%3Aa.after.png',
       '/repo/out/images/fixture%3Aa.after.json',
+      '/repo/out/images/fixture%3Aa.before.json',
       '/repo/out/images/fixture%3Aa.before.webp',
       '/repo/out/images/fixture%3Aa.diff.png',
     ]);
@@ -114,11 +117,13 @@ describe('which verdicts get a pair', () => {
     expect(written).toEqual([
       '/repo/out/images/fixture%3Aa.after.png',
       '/repo/out/images/fixture%3Aa.after.json',
+      '/repo/out/images/fixture%3Aa.before.json',
       '/repo/out/images/fixture%3Aa.before.png',
       '/repo/out/images/fixture%3Aa.diff.png',
     ]);
     expect(record.images).toEqual({
       record: 'images/fixture%3Aa.after.json',
+      beforeRecord: 'images/fixture%3Aa.before.json',
       before: 'images/fixture%3Aa.before.png',
       after: 'images/fixture%3Aa.after.png',
       diff: 'images/fixture%3Aa.diff.png',
@@ -136,6 +141,7 @@ describe('which verdicts get a pair', () => {
     expect(written).toContain('/repo/out/images/fixture%3Aa.change.png');
     expect(record.images).toEqual({
       record: 'images/fixture%3Aa.after.json',
+      beforeRecord: 'images/fixture%3Aa.before.json',
       before: 'images/fixture%3Aa.before.png',
       after: 'images/fixture%3Aa.after.png',
       diff: 'images/fixture%3Aa.diff.png',
@@ -158,9 +164,21 @@ describe('which verdicts get a pair', () => {
   });
 
   it('keeps the baseline whole where an accept will be judged over it', async () => {
-    const { written, record } = await writtenFor('changed', { keepsAccepts: true });
-    expect(written).toContain('/repo/out/images/fixture%3Aa.before.json');
-    expect(record.images).toMatchObject({ baseline: 'images/fixture%3Aa.before.json' });
+    const { written, bytes, record } = await writtenFor('changed', { keepsAccepts: true });
+    expect(written.filter((path) => path.endsWith('.before.json'))).toHaveLength(1);
+    expect(JSON.parse(bytes.get('/repo/out/images/fixture%3Aa.before.json') ?? '{}')).toHaveProperty('bytes', BLACK);
+    expect(record.images).toMatchObject({
+      baseline: 'images/fixture%3Aa.before.json',
+      beforeRecord: 'images/fixture%3Aa.before.json',
+    });
+  });
+
+  it('leaves the before record without its image on a run that keeps no accept', async () => {
+    const { bytes, record } = await writtenFor('changed');
+    const left = JSON.parse(bytes.get('/repo/out/images/fixture%3Aa.before.json') ?? '{}') as Record<string, unknown>;
+    expect(left).toHaveProperty('documentDigest');
+    expect(left).not.toHaveProperty('bytes');
+    expect(record.images).not.toHaveProperty('baseline');
   });
 
   it('keeps no whole baseline for an ignored subject, which a pull request has nothing to accept of', async () => {

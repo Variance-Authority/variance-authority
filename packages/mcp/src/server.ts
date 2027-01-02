@@ -13,6 +13,7 @@ import {
 } from './framing.js';
 import { readEyesRecord, RecordKeepsNoEyes } from './eyes-record.js';
 import { cutFor } from './tools/cut.js';
+import { recordedFor } from './tools/recorded.js';
 import type { Served, ToolInvocation } from './tools/tool.js';
 import type { Tree } from './tools/tree.js';
 
@@ -54,6 +55,14 @@ export interface ServerOptions<Subject = RunReport, Again extends AskedAgain<Sub
    * call asked for rather than all of it. Absent for anything but a call.
    */
   readonly subject: (asked?: string, input?: Readonly<Record<string, unknown>>) => Subject | Promise<Subject>;
+
+  /**
+   * The directory of the report the subject holds, for the records it names
+   * relative to itself. Asked after {@link ServerOptions.subject}, because a
+   * host may have moved to another report in supplying it. Absent, or
+   * `undefined`, and no record is read.
+   */
+  readonly reportDirectory?: () => string | undefined;
 
   /**
    * How the subject is kept for the next request, where the default will not do.
@@ -190,6 +199,7 @@ export function serve<Subject, Again extends AskedAgain<Subject> = AskedAgain<Su
           return undefined;
         };
         const modules = await cutFor(tool, subject, askedInput(request) ?? {}, options.root).catch(refused);
+        const records = await recordedFor(tool, subject, askedInput(request) ?? {}, options.reportDirectory?.()).catch(refused);
         const mainline = await options.mainline?.(asked).catch(refused);
         const read = (): Subject => {
           if (unread !== undefined) throw unread.error;
@@ -201,6 +211,7 @@ export function serve<Subject, Again extends AskedAgain<Subject> = AskedAgain<Su
           ...(tree === undefined ? {} : { tree }),
           ...(sourceIndex === undefined ? {} : { sourceIndex }),
           ...(modules === undefined ? {} : { modules }),
+          ...(records === undefined ? {} : { records }),
           ...(options.root === undefined ? {} : { root: options.root }),
           ...(mainline === undefined ? {} : { mainline }),
           ...(unseen === undefined ? {} : { unseen }),
@@ -321,7 +332,8 @@ export async function serveReportFile(
   path: string,
   streams: ReportFileOptions = {},
 ): Promise<() => void> {
-  const [{ readRunReport }, { REPORTS }] = await Promise.all([
+  const [{ dirname }, { readRunReport }, { REPORTS }] = await Promise.all([
+    import('node:path'),
     import('@variance-authority/report/file'),
     import('./protocol.js'),
   ]);
@@ -337,6 +349,7 @@ export async function serveReportFile(
     served: REPORTS,
     ...(tree === undefined ? {} : { tree }),
     ...(streams.root === undefined ? {} : { root: streams.root }),
+    reportDirectory: () => dirname(path),
     subject: async () => {
       try {
         cached = await readRunReport(path);

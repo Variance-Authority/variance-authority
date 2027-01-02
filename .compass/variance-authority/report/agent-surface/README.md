@@ -13,7 +13,8 @@ tools that read and never act.
 
 ## Inputs and outputs
 
-In: whatever was already read — the run artifact, a live suite held in a
+In: whatever was already read — the run artifact, the records of both sides of a
+changed subject the run left beside it, a live suite held in a
 watching process, the executions an application used by hand reported to it,
 **attention** journals and **scenario** evidence from
 [`runtime`](../../runtime/README.md), presentation readings from
@@ -83,6 +84,7 @@ previous reading standing — stale rather than wrong.
   several subjects behind one connection
 - `packages/mcp/src/tools/` — one module per answer
 - `packages/mcp/src/tools/ran.ts`, `packages/mcp/src/tools/cut.ts` — what an application used by hand ran, and the cut its regions are named from
+- `packages/mcp/src/tools/recorded.ts`, `packages/mcp/src/tools/recorded-rows.ts` — reads the two records beside a report, and prints them paired by element
 - `packages/mcp/src/tools/diff.ts` — the one stateful tool, and the single prior invocation it holds
 - `packages/cli/src/commands/hook.ts` — answers an agent's host after a tool call, with the skeleton of a large file in place of its text; `packages/cli/src/commands/hook-call.ts` alone knows the host's payload, and `packages/package/src/outline.ts` reads the file
 - `packages/help/src/tools.ts`, `packages/help/src/tools/` — the questions asked of a workspace
