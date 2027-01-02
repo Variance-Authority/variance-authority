@@ -50,7 +50,9 @@
     "mark.svg"
   ],
   "scripts": {
-    "build": "tsc --build"
+    "build": "tsc --build",
+    "judge-bench": "node --no-warnings scripts/judge-bench.mjs",
+    "rivals-bench": "node --no-warnings scripts/rivals-bench.mjs"
   },
   "dependencies": {
     "@jsquash/webp": "1.5.0",
