@@ -63,6 +63,8 @@ next, so the design can be read apart from what the diff made of it:
    string packs, where a field or an input of its own would say it. How a
    storage format encodes its own columns is not a finding, and how an
    adopter spelled a path or a specifier is theirs, and reading it is not one.
+   Of each fast path, ask for its time against the plain version alone: a figure
+   for the whole change says nothing about one part of it.
    Count the callers: list every function the whole diff adds, the last fix
    included, with the number of places that call it, and name each that has one,
    for a wrapper a fix adds is in no earlier round's list. When a fix changes

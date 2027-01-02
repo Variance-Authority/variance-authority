@@ -144,6 +144,30 @@ describe('what changed in a region', () => {
     expect(regions.map((region) => regionChange(pixels!, comparison, region, [box]))).toEqual(['colour']);
   });
 
+  it('finds no edge towards a box the comparison excluded, to the right of a faint block moved by one pixel', async () => {
+    // The box covers every pixel right of the column the block moved into, so that column has no right neighbour to read.
+    const box = { x: 81, y: 0, width: 39, height: 60 };
+    const { pixels, comparison, regions } = await read(raster(120, 60, block(40, [0xf8, 0xf8, 0xf8])), raster(120, 60, block(41, [0xf8, 0xf8, 0xf8])));
+    expect(regions).toHaveLength(2);
+    expect(regions.map((region) => regionChange(pixels, comparison, region, [box]))).toEqual([undefined, undefined]);
+  });
+
+  it('reads the last rows of a region with more edges than one measurement holds', () => {
+    // Every pixel differs from both neighbours: 180,000 distances, over several measurements.
+    const size = { width: 300, height: 300 };
+    const grid = (dark: number, flatFrom = size.height) => {
+      const data = new Uint8Array(size.width * size.height * 4).fill(255);
+      for (let y = 0; y < flatFrom; y += 1) {
+        for (let x = y % 2; x < size.width; x += 2) data.fill(dark, (y * size.width + x) * 4, (y * size.width + x) * 4 + 3);
+      }
+      return { ...size, data };
+    };
+    const change = (after: ReturnType<typeof grid>) =>
+      regionChange({ before: grid(0), after, aligned: null } as ComparedPixels, size, { x: 0, y: 0, ...size }, []);
+    expect(change(grid(60))).toBe('colour');
+    expect(change(grid(0, size.height - 2))).toBe('shape');
+  });
+
   it('reads only the pixels in and just around each region', async () => {
     const { pixels, comparison, regions } = await read(raster(120, 60, block(40, [0x33, 0x33, 0x33])), raster(120, 60, block(40, [0xcc, 0x00, 0x33])));
     const [box] = regions;

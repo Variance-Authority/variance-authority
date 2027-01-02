@@ -1,0 +1,320 @@
+//! Every policy's verdict on two images, in one scan: `pixelmatch` 7's colour
+//! delta, anti-aliasing detector and drawing, in its own `f64` arithmetic so
+//! that counts and masks are equal and not close. `judge.test.ts` holds the
+//! parity, against the compiled module. Two departures are deliberate: across a
+//! seam, a before pixel's anti-aliasing is read from the rows around the one it
+//! came from, not the rows the alignment set beside it; and a faint changed
+//! pixel is drawn paler than red. `judge.ts` is the only caller: it lays out
+//! memory, so nothing here allocates.
+
+#![no_std]
+
+use core::slice::{from_raw_parts, from_raw_parts_mut};
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    core::arch::wasm32::unreachable()
+}
+
+/// What `judge.ts` writes before a call, word for word. A pointer is an offset
+/// in memory, and never 0, not even to an output nobody asked for.
+#[repr(C)]
+pub struct Job {
+    width: usize,
+    before: *const u32,
+    before_height: usize,
+    after: *const u32,
+    height: usize,
+    /// Per strip: first column, column past the last, then `height` source rows.
+    strips: *const i32,
+    strip_count: usize,
+    /// Per policy: its limit, then 1 when it counts anti-aliased pixels.
+    policies: *const f64,
+    policy_count: usize,
+    /// The limit each severity grade starts past.
+    grades: *const f64,
+    grade_count: usize,
+    /// One count per policy, zeroed by the caller.
+    changed: *mut u32,
+    /// The policy whose grades go to `mask`, or -1.
+    mask_policy: i32,
+    mask: *mut u8,
+    /// The policy `picture` is drawn for, or -1.
+    picture_policy: i32,
+    picture: *mut u32,
+    /// 1 to leave unchanged pixels transparent, 0 to draw them greyed.
+    diff_mask: u32,
+    /// Per grade: the colour `picture` draws a changed pixel of it in.
+    colours: *const u32,
+}
+
+const YELLOW: u32 = u32::from_le_bytes([255, 255, 0, 255]);
+const WHITE: u32 = u32::MAX;
+
+#[derive(Clone, Copy)]
+struct Image<'a> {
+    width: usize,
+    height: usize,
+    pixels: &'a [u32],
+}
+
+impl<'a> Image<'a> {
+    fn row(&self, y: usize) -> &'a [u32] {
+        &self.pixels[y * self.width..(y + 1) * self.width]
+    }
+
+    /// The rows two each way around `y`, `None` past the image's edge.
+    fn around(&self, y: usize) -> Window<'a> {
+        core::array::from_fn(|d| {
+            let at = (y + d).checked_sub(2)?;
+            (at < self.height).then(|| self.row(at))
+        })
+    }
+}
+
+type Window<'a> = [Option<&'a [u32]>; 5];
+
+/// # Safety
+/// `job` and every pointer in it address memory laid out as [`Job`] says, with
+/// no output overlapping an input.
+#[no_mangle]
+pub unsafe extern "C" fn judge(job: *const Job) {
+    let job = &*job;
+    let (width, height) = (job.width, job.height);
+    let before = Image {
+        width,
+        height: job.before_height,
+        pixels: from_raw_parts(job.before, width * job.before_height),
+    };
+    let after = Image {
+        width,
+        height,
+        pixels: from_raw_parts(job.after, width * height),
+    };
+    let policies = from_raw_parts(job.policies.cast::<[f64; 2]>(), job.policy_count);
+    let grades = from_raw_parts(job.grades, job.grade_count);
+    let colours = from_raw_parts(job.colours, job.grade_count);
+    let changed = from_raw_parts_mut(job.changed, job.policy_count);
+    let size = width * height;
+    let mask = from_raw_parts_mut(job.mask, if job.mask_policy < 0 { 0 } else { size });
+    let picture = from_raw_parts_mut(job.picture, if job.picture_policy < 0 { 0 } else { size });
+    let greyed = job.picture_policy >= 0 && job.diff_mask == 0;
+
+    for strip in from_raw_parts(job.strips, job.strip_count * (height + 2)).chunks_exact(height + 2)
+    {
+        let (from, to) = (strip[0] as usize, strip[1] as usize);
+        for (y, &source) in strip[2..].iter().enumerate() {
+            // A row with no partner is compared with itself and counts nothing.
+            let Ok(partner) = usize::try_from(source) else {
+                if greyed {
+                    grey(&after.row(y)[from..to], &mut picture[y * width + from..]);
+                }
+                continue;
+            };
+            let first = before.row(partner);
+            let second = after.row(y);
+            let mut windows: Option<(Window, Window)> = None;
+            let mut block = from;
+            while block < to {
+                let end = (block + 16).min(to);
+                if greyed {
+                    grey(&first[block..end], &mut picture[y * width + block..]);
+                }
+                // Most blocks are equal, and asking 16 pixels at once is one
+                // question the compiler answers with vector instructions.
+                let pairs = first[block..end].iter().zip(&second[block..end]);
+                if pairs.fold(0, |any, (a, b)| any | (a ^ b)) == 0 {
+                    block = end;
+                    continue;
+                }
+                for x in block..end {
+                    if first[x] == second[x] {
+                        continue;
+                    }
+                    let at = y * width + x;
+                    let size = color_delta(first[x], second[x], at * 4);
+                    // Anti-aliasing is a fact about the two images, asked once
+                    // and shared by every policy that forgives it.
+                    let mut excused: Option<bool> = None;
+                    for (index, &[limit, counts_aa]) in policies.iter().enumerate() {
+                        // A pixel within the limit keeps the grey drawn above.
+                        let over = size > limit;
+                        if !over {
+                            continue;
+                        }
+                        let drawn = index as i32 == job.picture_policy;
+                        if counts_aa == 0.0 {
+                            let (own, other) = windows
+                                .get_or_insert_with(|| (before.around(partner), after.around(y)));
+                            if *excused.get_or_insert_with(|| {
+                                antialiased(own, x, at * 4, width, other)
+                                    || antialiased(other, x, at * 4, width, own)
+                            }) {
+                                if drawn && greyed {
+                                    picture[at] = YELLOW;
+                                }
+                                continue;
+                            }
+                        }
+                        changed[index] += 1;
+                        let graded = index as i32 == job.mask_policy;
+                        if !graded && !drawn {
+                            continue;
+                        }
+                        let past = grades
+                            .iter()
+                            .skip(1)
+                            .take_while(|&&grade| size > grade)
+                            .count();
+                        if graded {
+                            mask[at] = 1 + past as u8;
+                        }
+                        if drawn {
+                            picture[at] = colours[past];
+                        }
+                    }
+                }
+                block = end;
+            }
+        }
+    }
+}
+
+/// `pixelmatch`'s anti-aliasing detector (Vysniauskas, 2009): `own` is the
+/// image whose pixel, at the centre row, is asked about, and `other` the other
+/// image's rows at the same places. `pos` is the pixel's byte offset on the
+/// canvas, where the checkerboard is read.
+fn antialiased(own: &Window, x1: usize, pos: usize, width: usize, other: &Window) -> bool {
+    let Some(centre) = own[2] else { return false };
+    let x0 = x1.saturating_sub(1);
+    let x2 = (x1 + 1).min(width - 1);
+    let pixel = centre[x1];
+    let mut zeroes = u32::from(x1 == x0 || x1 == x2 || own[1].is_none() || own[3].is_none());
+    let (mut min, mut max) = (0.0, 0.0);
+    let (mut darkest, mut brightest) = ((0, 0), (0, 0));
+
+    for x in x0..=x2 {
+        for y in 1..=3 {
+            let Some(row) = own[y] else { continue };
+            if x == x1 && y == 2 {
+                continue;
+            }
+            let delta = brightness_delta(pixel, row[x], pos);
+            if delta == 0.0 {
+                zeroes += 1;
+                if zeroes > 2 {
+                    return false;
+                }
+            } else if delta < min {
+                min = delta;
+                darkest = (x, y);
+            } else if delta > max {
+                max = delta;
+                brightest = (x, y);
+            }
+        }
+    }
+
+    if min == 0.0 || max == 0.0 {
+        return false;
+    }
+    let flat = |at| many_siblings(own, at, width) && many_siblings(other, at, width);
+    flat(darkest) || flat(brightest)
+}
+
+/// Three or more of a pixel's neighbours are the same colour as it.
+fn many_siblings(rows: &Window, (x1, y1): (usize, usize), width: usize) -> bool {
+    let Some(centre) = rows[y1] else { return false };
+    let x0 = x1.saturating_sub(1);
+    let x2 = (x1 + 1).min(width - 1);
+    let mut same =
+        u32::from(x1 == x0 || x1 == x2 || rows[y1 - 1].is_none() || rows[y1 + 1].is_none());
+    for x in x0..=x2 {
+        for y in y1 - 1..=y1 + 1 {
+            let Some(row) = rows[y] else { continue };
+            if x == x1 && y == y1 {
+                continue;
+            }
+            same += u32::from(centre[x1] == row[x]);
+            if same > 2 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// How far apart each pair of pixels is, for the alignment and for an edge
+/// inside one image. `positions` is each pair's byte offset on its canvas.
+///
+/// # Safety
+/// The three inputs and `out` each hold `count` elements, `out` overlapping none.
+#[no_mangle]
+pub unsafe extern "C" fn distances(
+    first: *const u32,
+    second: *const u32,
+    positions: *const u32,
+    count: usize,
+    out: *mut f64,
+) {
+    let pairs = from_raw_parts(first, count)
+        .iter()
+        .zip(from_raw_parts(second, count))
+        .zip(from_raw_parts(positions, count));
+    for (((&a, &b), &pos), out) in pairs.zip(from_raw_parts_mut(out, count)) {
+        *out = color_delta(a, b, pos as usize);
+    }
+}
+
+/// The squared YIQ distance (Kotsarenko and Ramos).
+fn color_delta(first: u32, second: u32, pos: usize) -> f64 {
+    let [r, g, b] = rgb_delta(first, second, pos);
+    let y = luminance(r, g, b);
+    let i = r * 0.59597799 - g * 0.2741761 - b * 0.32180189;
+    let q = r * 0.21147017 - g * 0.52261711 + b * 0.31114694;
+    0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q
+}
+
+fn brightness_delta(first: u32, second: u32, pos: usize) -> f64 {
+    let [r, g, b] = rgb_delta(first, second, pos);
+    luminance(r, g, b)
+}
+
+fn luminance(r: f64, g: f64, b: f64) -> f64 {
+    r * 0.29889531 + g * 0.58662247 + b * 0.11448223
+}
+
+/// One pixel's channels less another's, blended onto the checkerboard where either is translucent.
+fn rgb_delta(first: u32, second: u32, pos: usize) -> [f64; 3] {
+    let [r1, g1, b1, a1] = first.to_le_bytes().map(f64::from);
+    let [r2, g2, b2, a2] = second.to_le_bytes().map(f64::from);
+    if a1 == 255.0 && a2 == 255.0 {
+        return [r1 - r2, g1 - g2, b1 - b2];
+    }
+    let da = a1 - a2;
+    let square = |at: u32| 48.0 + 159.0 * f64::from(at % 2);
+    let [rb, gb, bb] = [
+        square(pos as u32),
+        square((pos as f64 / core::f64::consts::GOLDEN_RATIO) as u32),
+        square((pos as f64 / 2.618033988749895) as u32),
+    ];
+    [
+        (r1 * a1 - r2 * a2 - rb * da) / 255.0,
+        (g1 * a1 - g2 * a2 - gb * da) / 255.0,
+        (b1 * a1 - b2 * a2 - bb * da) / 255.0,
+    ]
+}
+
+/// The first image, dimmed to a tenth over white: `pixelmatch`'s background. A
+/// page is mostly runs of one colour, so each is dimmed once a run.
+fn grey(row: &[u32], picture: &mut [u32]) {
+    let (mut last, mut dimmed) = (0, WHITE);
+    for (&pixel, out) in row.iter().zip(picture) {
+        if pixel != last {
+            let [r, g, b, a] = pixel.to_le_bytes().map(f64::from);
+            let value = (255.0 + (luminance(r, g, b) - 255.0) * 0.1 * a / 255.0) as u8;
+            (last, dimmed) = (pixel, u32::from_le_bytes([value, value, value, 255]));
+        }
+        *out = dimmed;
+    }
+}

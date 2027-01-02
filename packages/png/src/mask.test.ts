@@ -33,6 +33,20 @@ describe('two images onto one mask', () => {
     expect([difference.width, difference.height]).toEqual([2, 2]);
   });
 
+  it.each([
+    ['none', 0],
+    ['three a pixel', 168],
+    ['a few too many', 228],
+  ])('refuses an image whose bytes are %s, whatever size the other is', (_, bytes) => {
+    const wrong = { width: 7, height: 8, data: new Uint8Array(bytes).fill(255) };
+    const message = `a 7×8 image holds ${bytes} bytes, not four a pixel`;
+
+    for (const other of [solid(7, 8, [255, 255, 255]), solid(8, 8, [255, 255, 255])]) {
+      expect(() => differencePixels(wrong, other)).toThrow(message);
+      expect(() => differencePixels(other, wrong)).toThrow(message);
+    }
+  });
+
   it('counts the pixels a policy calls different', () => {
     const difference = differencePixels(solid(2, 1, [0, 0, 0]), solid(2, 1, [255, 255, 255]));
 

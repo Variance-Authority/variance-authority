@@ -1,0 +1,5 @@
+# Pinned to a release, not `stable`: the module is committed, and CI compares its bytes.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+targets = ["wasm32-unknown-unknown"]

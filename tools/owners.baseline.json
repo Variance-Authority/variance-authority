@@ -1136,6 +1136,11 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "packages/png/src/mask.chromium.test.ts",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
     "at": "packages/presentation/src/playwright.chromium.test.ts",
     "count": 9
   },

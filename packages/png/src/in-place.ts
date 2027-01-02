@@ -1,5 +1,5 @@
 import type { PairedRows } from './align.js';
-import { colorDelta, limitOf } from './judge.js';
+import { distances, limitOf } from './judge.js';
 import { regrouped } from './straddle.js';
 
 /** The pixels of a before row and an after row that differ by more than `threshold` forgives. */
@@ -9,17 +9,23 @@ export function forgivenOf(
   width: number,
   threshold: number,
 ): (beforeRow: number, afterRow: number) => number {
-  const before = new Uint8Array(was.buffer, was.byteOffset, was.byteLength);
-  const after = new Uint8Array(now.buffer, now.byteOffset, now.byteLength);
   const limit = limitOf(threshold);
+  const first = new Uint32Array(width);
+  const second = new Uint32Array(width);
+  const positions = new Uint32Array(width);
   return (beforeRow, afterRow) => {
-    const first = before.subarray(beforeRow * width * 4, (beforeRow + 1) * width * 4);
-    const second = after.subarray(afterRow * width * 4, (afterRow + 1) * width * 4);
-    let count = 0;
+    let differing = 0;
     for (let x = 0; x < width; x += 1) {
-      if (was[beforeRow * width + x] === now[afterRow * width + x]) continue;
-      if (Math.abs(colorDelta(first, second, x * 4, (afterRow * width + x) * 4)) > limit) count += 1;
+      const from = was[beforeRow * width + x]!;
+      const to = now[afterRow * width + x]!;
+      if (from === to) continue;
+      first[differing] = from;
+      second[differing] = to;
+      positions[differing] = (afterRow * width + x) * 4;
+      differing += 1;
     }
+    let count = 0;
+    for (const distance of distances({ first, second, positions }, differing)) if (distance > limit) count += 1;
     return count;
   };
 }

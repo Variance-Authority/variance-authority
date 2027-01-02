@@ -1,7 +1,7 @@
 import { pixelBox, type RegionChange } from '@variance-authority/core/attribute';
 import type { Rect } from '@variance-authority/core/format';
 import type { ComparedPixels } from './compare.js';
-import { colorDeltaAt, limitOf } from './judge.js';
+import { distances, limitOf } from './judge.js';
 
 /*
  * Whether a changed region's drawing changed, or only its colour.
@@ -28,6 +28,9 @@ export const REGION_MARGIN = 2;
  */
 const EDGE = Math.sqrt(limitOf(0.05));
 const FLAT = EDGE / 4;
+
+/** Neighbours measured in one call, so a region as tall as the page takes no more memory for them than a small one. */
+const BATCH = 65_536;
 
 /**
  * What changed in `region`, from the pixels the comparison decoded and its row
@@ -111,22 +114,46 @@ function edges(data: Uint8Array, offsets: Int32Array, columns: number): Int8Arra
   // A word view starts only at a multiple of 4; a decoder's buffer at another offset is copied.
   const aligned = data.byteOffset % 4 === 0 ? data : new Uint8Array(data);
   const words = new Uint32Array(aligned.buffer, aligned.byteOffset, aligned.byteLength >> 2);
-  const towards = (at: number, to: number): number => {
-    if (to < 0) return -1;
-    if (words[at >> 2] === words[to >> 2]) return 0;
-    return Math.sqrt(Math.abs(colorDeltaAt(data, at, data, to, at)));
-  };
   const marks = new Int8Array(offsets.length).fill(-2);
+  // The neighbours in different colours, for the judge to measure: most of a page is flat.
+  const capacity = Math.min(offsets.length * 2, BATCH);
+  const pairs = {
+    first: new Uint32Array(capacity),
+    second: new Uint32Array(capacity),
+    positions: new Uint32Array(capacity),
+  };
+  const owners = new Uint32Array(capacity);
+  let count = 0;
+  const measure = (): void => {
+    const measured = distances(pairs, count);
+    for (let pair = 0; pair < count; pair += 1) {
+      const distance = Math.sqrt(measured[pair]!);
+      const index = owners[pair]!;
+      if (distance >= EDGE) marks[index] = 1;
+      else if (distance > FLAT && marks[index] === 0) marks[index] = -1;
+    }
+    count = 0;
+  };
+  const towards = (index: number, at: number, to: number): void => {
+    if (to < 0) return;
+    marks[index] = 0;
+    const own = words[at >> 2]!;
+    const other = words[to >> 2]!;
+    if (own === other) return;
+    pairs.first[count] = own;
+    pairs.second[count] = other;
+    pairs.positions[count] = at;
+    owners[count] = index;
+    count += 1;
+  };
   for (let index = 0; index < offsets.length; index += 1) {
     const at = offsets[index]!;
     if (at < 0) continue;
-    const right = (index + 1) % columns === 0 ? -1 : offsets[index + 1]!;
-    const below = index + columns < offsets.length ? offsets[index + columns]! : -1;
-    const value = Math.max(towards(at, right), towards(at, below));
-    if (value < 0) continue;
-    if (value <= FLAT) marks[index] = 0;
-    else if (value >= EDGE) marks[index] = 1;
-    else marks[index] = -1;
+    // Between pixels, never within one: reading a neighbour clears the pixel's mark.
+    if (count + 2 > capacity) measure();
+    if ((index + 1) % columns !== 0) towards(index, at, offsets[index + 1]!);
+    if (index + columns < offsets.length) towards(index, at, offsets[index + columns]!);
   }
+  measure();
   return marks;
 }

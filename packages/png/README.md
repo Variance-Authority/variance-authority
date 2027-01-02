@@ -30,17 +30,36 @@ Use `@variance-authority/raster` instead when a renderer already hands you
 RGBA pixels, or when you want the comparison policy and storage contracts without
 a codec.
 
+## A small part of the time, and most of the answer
+
+For a component, comparing is the quickest step of a visual test. On the 16 stories of an
+example Storybook, on an M4 Max, opening a story and waiting for it to render
+took 95 ms and a screenshot of its component 57 ms. Comparing that screenshot
+with one in another text colour took 0.7 ms. For a 1280×800 screen the
+screenshot took 20 ms and the comparison 27, still less than opening the story.
+
+It is also the step that decides what a reviewer sees. When a notice is added at
+the top of a page, a comparison by position marks almost everything under it.
+This one [pairs the rows that moved](#content-that-moved-is-aligned) first, so it
+marks the notice and whatever else really changed.
+
+That makes it a careful comparison and not the fastest one available: pairing
+rows takes time, and drawing the difference image takes more.
+
 ## Requirements
 
 Node 22 or newer. ESM only — these packages are `"type": "module"` and ship no
 CommonJS build.
 
-`pngjs` decodes PNG, `pixelmatch` compares, and `@jsquash/webp` reads WebP
-through libwebp's decoder compiled to WebAssembly. Nothing here encodes a WebP:
-an accepted baseline is encoded natively, by `keepImage` in
-`@variance-authority/png-sharp`. All three are
-ordinary dependencies, so there is nothing to choose and nothing native to
-build. The WebP decoder is a 135 KB module compiled on the first WebP a process
+`pngjs` decodes PNG, and `@jsquash/webp` reads WebP through libwebp's decoder
+compiled to WebAssembly. Both are ordinary dependencies. Pixels are compared
+by `pixelmatch`'s algorithm, written in Rust and compiled to a 7 KB WebAssembly module
+inside this package, so a browser and every platform Node runs on load the
+same bytes, and there is no addon to choose or build. A page that compares
+images under a Content Security Policy needs `'wasm-unsafe-eval'` in its
+`script-src`. Nothing here encodes a
+WebP: an accepted baseline is encoded natively, by `keepImage` in
+`@variance-authority/png-sharp`. The WebP decoder is a 135 KB module compiled on the first WebP a process
 reads, so a run that reads only PNGs never loads it. The PNG decoder accepts:
 
 - every standard PNG colour type — greyscale, truecolour and palette, each with
