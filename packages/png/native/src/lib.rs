@@ -276,9 +276,6 @@ fn color_delta(first: u32, second: u32, pos: usize) -> f64 {
 }
 
 fn brightness_delta(first: u32, second: u32, pos: usize) -> f64 {
-    if first == second {
-        return 0.0;
-    }
     let [r, g, b] = rgb_delta(first, second, pos);
     luminance(r, g, b)
 }

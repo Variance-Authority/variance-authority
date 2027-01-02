@@ -24,7 +24,6 @@ export function forgivenOf(
       positions[differing] = (afterRow * width + x) * 4;
       differing += 1;
     }
-    if (differing === 0) return 0;
     let count = 0;
     for (const distance of distances({ first, second, positions }, differing)) if (distance > limit) count += 1;
     return count;

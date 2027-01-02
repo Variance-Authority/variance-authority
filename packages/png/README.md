@@ -32,11 +32,11 @@ a codec.
 
 ## A small part of the time, and most of the answer
 
-Comparing is almost the quickest step of a visual test. On the 16 stories of an
+For a component, comparing is the quickest step of a visual test. On the 16 stories of an
 example Storybook, on an M4 Max, opening a story and waiting for it to render
 took 95 ms and a screenshot of its component 57 ms. Comparing that screenshot
 with one in another text colour took 0.7 ms. For a 1280×800 screen the
-screenshot took 20 ms and the comparison 27.
+screenshot took 20 ms and the comparison 27, still less than opening the story.
 
 It is also the step that decides what a reviewer sees. When a notice is added at
 the top of a page, a comparison by position marks almost everything under it.

@@ -57,13 +57,14 @@ next, so the design can be read apart from what the diff made of it:
    rule of their own, and you ask them too: does the new code sit in the
    container its `// compass:` header names, and does the change add a flag
    between two behaviours, an option no task asked for or an abstraction with
-   one caller. Of each fast path, ask for its time against the plain version
-   alone: a figure for the whole change says nothing about one part of it. A mark our own code writes inside a value is such a flag: ask of
+   one caller. A mark our own code writes inside a value is such a flag: ask of
    every string, number or list the diff writes whether a reader tests how it is
    spelled to choose between two behaviours, or cuts it back into the parts one
    string packs, where a field or an input of its own would say it. How a
    storage format encodes its own columns is not a finding, and how an
    adopter spelled a path or a specifier is theirs, and reading it is not one.
+   Of each fast path, ask for its time against the plain version alone: a figure
+   for the whole change says nothing about one part of it.
    Count the callers: list every function the whole diff adds, the last fix
    included, with the number of places that call it, and name each that has one,
    for a wrapper a fix adds is in no earlier round's list. When a fix changes

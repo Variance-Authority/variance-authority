@@ -3,7 +3,7 @@
 **Date:** 2027-01-02
 
 The scan that counts, grades and draws changed pixels moved from TypeScript to
-Rust, compiled to a WebAssembly module of 7,279 bytes. Counts, masks and
+Rust, compiled to a WebAssembly module of 7,268 bytes. Counts, masks and
 pictures are byte-equal on every pair below. The colour distance that row
 pairing and the shape check read comes from the same module.
 
@@ -39,7 +39,8 @@ favours the old one.
 
 On generated pages, which the same script makes when it is given no files, the
 gain is smaller: 2.2 to 2.8 times, or 1.8 to 3.2 with a picture. The task asked
-for three times there, and this misses it.
+for three times there, and this misses it. Heights are of the page before its
+edit, which adds 48 px; the script prints the height after it.
 
 | Height | Mask, before | Mask, after | With picture, before | With picture, after |
 |---|---|---|---|---|
@@ -52,7 +53,7 @@ for three times there, and this misses it.
 
 **What costs is the differing pixel.** Judging a page against itself takes at
 most 0.5 ms a megapixel on either kind. Above that, each differing pixel costs
-about 75 ns on a generated page and 40 to 60 on a real one. Between 2.7 and 2.9%
+about 75 ns on a generated page and 40 to 60 on a real one. Between 2.4 and 3.6%
 of a generated page's paired pixels differ, against 0 to 0.9% on the real pairs.
 Most of that cost is the check for anti-aliasing: under the strict policy, which
 does not make it, the differing pixels cost about a fifth as much.
@@ -65,7 +66,7 @@ Peak memory was 2398 MB over the first hundred and 2398 MB over the second.
 The scan skips 16 equal pixels at a time. Its first version found the differing
 ones with WebAssembly vector intrinsics and a second, plain loop for the end of
 a row. Nobody had timed that against plain Rust. Done now, at 1280×800, in
-milliseconds, median of 101:
+milliseconds, median of 101, by a script that is not in this repository:
 
 | Changed rows | Draws | Intrinsics | Plain loop, equal blocks skipped | Plain loop, nothing skipped |
 |---|---|---|---|---|
@@ -75,15 +76,22 @@ milliseconds, median of 101:
 | all | mask and picture | 24.2 | 25.6 | 26.1 |
 
 The compiler makes vector code of the plain check, so the intrinsics were
-removed: one path, no unchecked loads, and at most about 6% slower where
-every row changed. Skipping equal blocks stays.
+removed: one path, no unchecked loads, and at most about 6% slower at this size.
+On the tall pages above, runs before and after the removal differ by up to 10%
+with a picture. Skipping equal blocks stays.
+
+Each other shortcut was then timed the same way, against the code without it.
+Reading two opaque pixels without blending them saves about 10% of a count and
+6% of a picture on generated pages, so it stays. A return for a row with nothing
+differing, in row pairing, and one for two equal pixels, in the anti-aliasing
+check, saved nothing where they are used and are gone.
 
 ## Beside pixelmatch, odiff and iris
 
 The comparisons here were timed before the intrinsics were removed. The scan is
-at most 2.2 ms of one on the crops and 8 to 37 ms on the tall pages, and the
-plain loop is at most about 6% slower, so that moves no figure by more than
-about 2 ms.
+at most 2.2 ms of one on the crops and 8 to 37 ms on the tall pages. The plain
+loop adds well under 1 ms to a crop, and up to about 7 ms to a picture of the
+tallest page, which takes over 1,700.
 
 `packages/png/scripts/rivals-bench.mjs` runs pixelmatch 8.0.0, odiff 4.5.1 and
 iris 1.3.0 over the same files, each with its own defaults, except that odiff is
@@ -124,7 +132,8 @@ From two files to a picture on disk:
 | screen, mdn | 72.4 | 21.3 | 15.7 | 80.7 | 68.8 |
 
 **iris is the fastest at every size, and the picture is where we lose most**: 4
-to 16 times as long with sharp, and up to 19 with pngjs. Where that picture's time goes, with sharp:
+to 16 times as long with sharp, and up to 19 with pngjs. Where that picture's
+time goes, with sharp, timed by hand:
 
 | Crop | Whole | Decode | Pair rows | Judge and draw | Encode the picture | Left over |
 |---|---|---|---|---|---|---|
@@ -219,7 +228,7 @@ and ours takes 1.2 to 1.4 times less time on changed pairs.
 
 ### Where our time goes on tall pages
 
-"Encode the picture" is the difference alone, without the sheet.
+Timed by hand. "Encode the picture" is the difference alone, without the sheet.
 
 | Pair | Decode, sharp | Decode, pngjs | Pair rows | Judge | Encode the picture |
 |---|---|---|---|---|---|
@@ -244,8 +253,8 @@ are what stands between this and iris; a faster judge is not.
 - The process's peak memory was within 7% of the old version's over the ten
   pairs, apart from the first, where it was 13% higher.
 - **The colour distance is asked for in batches.** Row pairing sends a row's
-  differing pixels at once, and takes the time it did or up to 17% less over
-  twelve pairs. The shape check first sent every neighbour and took 22 to 27%
+  differing pixels at once, and takes from 17% less to 2% more time over twelve
+  pairs. The shape check first sent every neighbour and took 22 to 27%
   longer; sending only neighbours in different colours put it within 3%.
 - **Raster keeps its own colour distance**, for the severity metric. It lays a
   translucent pixel over white where the judge, as pixelmatch does, lays it over
