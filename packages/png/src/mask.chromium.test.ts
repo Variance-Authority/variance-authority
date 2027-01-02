@@ -94,5 +94,12 @@ live('the mask in a browser', () => {
     const { width, height, changed, data } = differencePixels(before, after);
     expect(changed).toBeGreaterThan(0);
     expect(drawn).toEqual({ width, height, changed, data: [...data] });
+
+    const unchanged = await page.evaluate((image) => {
+      const { mask } = window as unknown as { mask: typeof import('./mask.js') };
+      const same = () => ({ ...image, data: new Uint8Array(image.data) });
+      return mask.differencePixels(same(), same()).changed;
+    }, sent[0]!);
+    expect(unchanged).toBe(0);
   });
 });

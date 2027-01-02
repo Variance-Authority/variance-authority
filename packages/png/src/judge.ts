@@ -158,6 +158,7 @@ interface Exports {
   readonly memory: WebAssembly.Memory;
   readonly judge: (job: number) => void;
   readonly distances: (first: number, second: number, positions: number, count: number, out: number) => void;
+  readonly identical: (before: number, after: number, count: number) => number;
   readonly clear: (pixels: number, count: number) => number;
   readonly align: (
     before: number,

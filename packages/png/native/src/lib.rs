@@ -328,6 +328,15 @@ fn alike(first: &[u32], second: &[u32]) -> bool {
     first.chunks(16).zip(second.chunks(16)).all(|(a, b)| equal(a, b))
 }
 
+/// Whether two images of `count` pixels are equal, read up to the first block that differs.
+///
+/// # Safety
+/// `before` and `after` each hold `count` pixels, and nothing is writing them.
+#[no_mangle]
+pub unsafe extern "C" fn identical(before: *const u32, after: *const u32, count: usize) -> bool {
+    alike(from_raw_parts(before, count), from_raw_parts(after, count))
+}
+
 /// Writes 0 over every fully transparent pixel, and says whether one carried a colour.
 ///
 /// # Safety

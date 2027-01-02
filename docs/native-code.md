@@ -37,7 +37,7 @@ Playwright's Chromium is a few hundred megabytes, far more than all of it
 combined, and it is downloaded into Playwright's own cache rather than into
 `node_modules`.
 
-Two WebAssembly modules are used. The pixel comparison is 72 KB of Rust inside
+Two WebAssembly modules are used. The pixel comparison is 73 KB of Rust inside
 `@variance-authority/png`, the same bytes in Node and in a browser. A page that
 compares images under a Content Security Policy needs `'wasm-unsafe-eval'` in
 its `script-src`. The other is libwebp's decoder, compiled for `@jsquash/webp`,

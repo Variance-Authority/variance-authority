@@ -1,5 +1,6 @@
 /** The one canvas two images are read on, whatever the size of each. */
 
+import { heapOf, loaded, reach } from './judge.js';
 import type { DecodedImage } from './mask.js';
 
 /**
@@ -7,7 +8,15 @@ import type { DecodedImage } from './mask.js';
  * a pair and no row of it moved, so nothing past this has to read it.
  */
 export function identical(before: DecodedImage, after: DecodedImage): boolean {
-  return before.width === after.width && before.height === after.height && Buffer.compare(before.data, after.data) === 0;
+  if (before.width !== after.width || before.height !== after.height) return false;
+  const { memory, identical: same, __heap_base } = loaded();
+  const beforeAt = heapOf(__heap_base);
+  const afterAt = beforeAt + before.data.length;
+  reach(memory, afterAt + after.data.length);
+  const bytes = new Uint8Array(memory.buffer);
+  bytes.set(before.data, beforeAt);
+  bytes.set(after.data, afterAt);
+  return same(beforeAt, afterAt, before.width * before.height) !== 0;
 }
 
 /**
