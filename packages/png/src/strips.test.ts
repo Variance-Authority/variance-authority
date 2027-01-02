@@ -140,6 +140,14 @@ describe("columns a banner pushed down together on a page one screen tall", () =
   });
 });
 
+describe("a few rows of one column that moved down beside one that stayed", () => {
+  it("marks the rows that are new, and not the ones that moved", () => {
+    const comparison = comparePixels(pushed(false), pushed(true));
+
+    expect(comparison.changed.default).toBe(NEW_ROWS * (PAGE - MAIN));
+  });
+});
+
 describe("a column whose faint shading moved by a row", () => {
   it("marks nothing, where a row paired as inserted would be marked whole", () => {
     const comparison = comparePixels(shaded(0), shaded(1));
@@ -169,6 +177,22 @@ describe("three columns a few pixels apart, the middle one pushed down", () => {
     expect(comparison.changed.default).toBe(20 * 90);
   });
 });
+
+/** A sidebar, a white gap and a column; `moved` puts new rows in the column, which push the next 15 down over as many. */
+function pushed(moved: boolean): DecodedImage {
+  const height = 120;
+  const data = new Uint8Array(PAGE * height * 4).fill(255);
+  for (let y = 0; y < height; y += 1) {
+    const fresh = moved && y >= 40 && y < 40 + NEW_ROWS;
+    const below = moved && y >= 40 + NEW_ROWS && y < 55 + NEW_ROWS;
+    const row = fresh ? height + y : below ? y - NEW_ROWS : y;
+    for (let x = 0; x < PAGE; x += 1) {
+      if (x < SIDE_END) data.set([(y * 7) % 200, (y * 13) % 200, (y * 29) % 200], (y * PAGE + x) * 4);
+      else if (x >= MAIN) data.set([(row * 37) % 200, (row * 53) % 200, (row * 71) % 200], (y * PAGE + x) * 4);
+    }
+  }
+  return { width: PAGE, height, data };
+}
 
 /** Three full columns 90 pixels wide with 8 white pixels between, the middle one with `by` rows on top. */
 function packed(by: number): DecodedImage {
@@ -307,6 +331,8 @@ function screen(banner: number): DecodedImage {
 const PAGE = 240;
 const SIDE_END = 64;
 const MAIN = 96;
+/** The rows `pushed` adds to its column. */
+const NEW_ROWS = 3;
 const HEADER = 32;
 const INSERTED_AT = 100;
 const GROWN = 48;
