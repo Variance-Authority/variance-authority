@@ -1,5 +1,22 @@
 # @variance-authority/png
 
+## 0.44.0
+
+### Minor Changes
+
+- 0156854: `variance run` writes `diff.png` and `change.png` through `sharp` where `sharp` loads, and through `pngjs` where it does not. Writing the difference image of a 1280×21359 page took 805 ms with `pngjs` and takes 98 ms with `sharp`, and the file is less than half the size. The pixels are the same; the bytes of the two files are not.
+
+  A `PngDecoder` now has `encode` beside `decode`, and `diffImage` writes through the decoder you pass. `changeImages` returns a promise and takes the encoder as its last argument, `pngjs` by default.
+- d269711: The rows of two screenshots are paired in Rust, in the WebAssembly module that compares their pixels. At the size of one screen pairing took about a sixth of the time on a generated page, so counting what changed between two screens whose content moved takes about a quarter to a half less, decoding included. Which rows pair, and every count, mask and picture, are the same as before. The module is now 52 KB.
+- 0eb03d2: Pixels are compared in Rust, compiled to a WebAssembly module that Node and a browser both load. On ten pairs of full documentation pages, counting and masking changed pixels took 3.7 to 7 times less time, and drawing the difference image as well 3.5 to 4.6 times less; generated pages, where more pixels differ, gained about half that. Decoding takes what it did. Comparing was already a small part of a visual test, next to rendering the page and taking its screenshot, and it still pairs the rows that moved before it compares them, so content pushed down a page is not marked as changed. Every count, mask and picture is the same as before, and there is still no addon to install. Image data that is not four bytes a pixel is now refused with an error. A page that compares images under a Content Security Policy now needs `'wasm-unsafe-eval'` in `script-src`.
+
+### Patch Changes
+
+- 9c535f3: A page whose parts moved by different amounts, such as a sidebar that stayed beside content a banner pushed down, is compared part by part. Each part is matched to where it stood before, so the picture and the changed-pixel count show what changed and not the columns that only moved. Rows that every part gained alike, such as a banner's, are still reported as one inserted run.
+
+  A page that did not change is answered as soon as its two images are decoded, before any row is matched.
+- 71b732a: `diffImage` draws only the picture it returns. Before, when rows were removed between the two images, it also drew and encoded the change sheet and threw it away, so a Playwright screenshot that stopped for review took longer to write.
+
 ## 0.43.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

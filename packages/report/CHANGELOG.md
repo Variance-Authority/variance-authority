@@ -1,5 +1,51 @@
 # @variance-authority/report
 
+## 0.44.0
+
+### Minor Changes
+
+- 1cfb015: The pull request comment raises a changed subject as a concern, with its picture,
+  when no import path leads to it from the files changed since a ref. It reads the
+  walk `variance run --against <ref>` records, and the action has an `against`
+  input that asks for it. When the run could not walk the diff, the comment says
+  the changes were not checked, and why.
+
+  A subject whose baseline names no component is no longer reported as not
+  reached, and `variance run --since` observes it instead of skipping it.
+- 50eba87: `variance accept --all` accepts the new subjects, and refuses a run that also has
+  changed ones, with both counts. Add `--include-changed` to accept the changed and
+  ignored subjects too, which replaces their baselines. Accepting says how many
+  were new and how many replaced a baseline. The GitHub Action's tick, `accept` and
+  `commit-baselines` still accept both; update the action together with the CLI,
+  because an older action passes only `--all`.
+- 8909a1b: Accepting a picture on a pull request no longer asks you again because another pull request changed the same picture somewhere else. With baselines in the CI cache, an accept now keeps the two pictures you compared, and a later run compares with the newest baseline on `main` and passes only the difference you accepted. It asks again when `main` or your branch changed the picture in that place, or when the picture changed size. Before, the accepted picture stood in for the baseline, so a change that reached `main` after your accept could pass on your pull request unseen. A subject passed this way is reported as `ignored` with `signals.accepted`, which holds the verdict it had (`changed` or `new`), and the run names it. Accepts saved by an earlier version are not read, so tick the box again on a pull request that is open while you upgrade. `observeAgainstBaseline` takes `accepted`, which looks up what a person accepted for a subject. `signals.document` is now optional: a subject with no baseline has no earlier document to compare. `promotionOf` and `whyNotWhole` take a second argument, `'pull-request'`, which answers for an accept a pull request keeps and adds the kind `settled-by-rule`. `@variance-authority/store` no longer exports `layBaselines`.
+- 69a3dd9: `variance comment --edits-file <path>` writes a comment for each edited file that
+  `variance run --against <ref>` followed to a changed component: the picture, the
+  component, how many subjects changed, and the imports between. A file
+  with no picture gets none. It needs `--diff <path>`, the pull request's diff, for the
+  lines the comments go on. The action posts them on the pull request's diff, on at
+  most three files, and a later run edits them in place.
+
+  The action posts them by default in a job that already sets `against` and
+  `image-ref-prefix`, with `comment` on. Each comment opens a review conversation, so
+  none is added where GitHub says the base branch requires conversations to be
+  resolved before merging. `comment-on-edits: 'false'` turns them off, and `'true'`
+  posts them there too and warns about what the job lacks.
+
+  The action no longer overwrites a person's comment that quotes its hidden marker.
+
+  `@variance-authority/report` exports `reachedByEdit`, the components each
+  changed file leads to, with their chains.
+  `report.reach.directory` holds the run's directory from the top of the repository.
+
+### Patch Changes
+
+- a2208d0: `variance run`, `variance report` and `variance_summary` name the change sheet,
+  the diff and the before image under each changed subject. A new subject says
+  that it has nothing to compare against and that accepting it sets the starting point. The
+  agent skill shows the pictures before it asks for an accept.
+- a2b1f83: `variance accept --shape` and `variance ask changelog --shape` no longer tell you to accept a subject by name when the run's report already shows that `variance accept <subject>` would refuse it. They give the reason instead: the change did not reproduce when rendered by itself, its two readings disagreed, or the run kept no image or record of it. Any other subject the shape does not settle is still offered by name.
+
 ## 0.43.0
 
 ### Patch Changes

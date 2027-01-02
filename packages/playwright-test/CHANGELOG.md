@@ -1,5 +1,21 @@
 # @variance-authority/playwright-test
 
+## 0.44.0
+
+### Patch Changes
+
+- 50eba87: `variance accept --all` accepts the new subjects, and refuses a run that also has
+  changed ones, with both counts. Add `--include-changed` to accept the changed and
+  ignored subjects too, which replaces their baselines. Accepting says how many
+  were new and how many replaced a baseline. The GitHub Action's tick, `accept` and
+  `commit-baselines` still accept both; update the action together with the CLI,
+  because an older action passes only `--all`.
+- 264c64d: A page whose styles declare many custom properties is captured faster. The browser lists every custom property in scope on every element, and a capture used to carry them all, although tokens are read from the rules that matched. A capture no longer carries them, and lists the property names once instead of once per element. Snapshots do not change, so no baseline needs to be accepted again.
+
+  On the Vite guide the capture is 9 million characters instead of 29, and on Wikipedia's article on software testing 39 million instead of 93. A page without custom properties gains only the faster listing.
+- aad801c: `variance covering --file` answers a file from the mainline's record in a checkout whose own record holds part of a suite, where it refused the file as never loaded. A record now says it holds part of the suite when its first run, and every run since, left test files out and said so: a shard, a selection that skipped test files, or a file filter under Vitest. A file named to Jest, Playwright, rstest or `node:test` is not said, nor is a run of some of a runner's projects, nor any `variance run` over stories or pages. A file none of those runs loaded is asked of the mainline record this machine holds, which frames the file by its own text and says where each of its tests ran; the test files this checkout ran whole, and those it no longer has, are not named from it, and one it ran only in part still is. A record of the whole suite, or one whose runner did not say what it left out, still refuses the file. The note that opens the answer names the mainline and its commit.
+- 6cb33e5: The CI setup reference says that the example with images in git is accepted by the box too, and the Playwright README names the format the accepted image is written in.
+
 ## 0.43.0
 
 ### Patch Changes

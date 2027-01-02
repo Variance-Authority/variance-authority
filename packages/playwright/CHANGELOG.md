@@ -1,5 +1,14 @@
 # @variance-authority/playwright
 
+## 0.44.0
+
+### Patch Changes
+
+- 9860b1b: A subject drawn after one larger than the viewport gets the same picture as on a fresh page. In Chromium it could come out in another `monospace` font, and a different height, so adding or skipping a large subject turned an unrelated one red. A baseline drawn that way changes once, the next time its subject is drawn: accept it, and it stays.
+- 5fac3e3: A route rendered by Vue 3 is reviewed by component: a difference names the component that owns it and, from a development build, its `.vue` file. Teleported content is captured with the component that opened it, and a route whose `<Suspense>` is still waiting is refused, naming the component.
+
+  A framework adapter you wrote for `frameworks` changes with it: `settled` now looks once, without waiting, and returns `{ present, pending, final, refusal }`, where `refusal(waitedMs)` gives the sentence. `frameworks` does the waiting, so `SettleRequest` is gone.
+
 ## 0.43.0
 
 ### Patch Changes

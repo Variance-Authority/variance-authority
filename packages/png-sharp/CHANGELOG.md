@@ -1,5 +1,13 @@
 # @variance-authority/png-sharp
 
+## 0.44.0
+
+### Minor Changes
+
+- 0156854: `variance run` writes `diff.png` and `change.png` through `sharp` where `sharp` loads, and through `pngjs` where it does not. Writing the difference image of a 1280×21359 page took 805 ms with `pngjs` and takes 98 ms with `sharp`, and the file is less than half the size. The pixels are the same; the bytes of the two files are not.
+
+  A `PngDecoder` now has `encode` beside `decode`, and `diffImage` writes through the decoder you pass. `changeImages` returns a promise and takes the encoder as its last argument, `pngjs` by default.
+
 ## 0.43.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
