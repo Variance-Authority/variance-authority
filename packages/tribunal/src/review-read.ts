@@ -61,6 +61,8 @@ export function docket(subjects: readonly SubjectView[]): readonly Cause[] {
   let collateral = 0;
 
   for (const subject of subjects) {
+    // An accepted difference keeps its regions, and is no longer a question.
+    if (subject.verdict === 'ignored') continue;
     for (const region of subject.regions) {
       const role = regionRole(region);
       if (role === 'collateral') collateral += region.pixels;

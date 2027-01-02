@@ -6,7 +6,7 @@ import type { RasterStore } from '@variance-authority/raster';
 import { promotionOf, replacesBaseline, selectByShape, whyNotWhole } from '@variance-authority/report';
 import { OperatorError } from '../exit.js';
 import { type CliObservationRecord, type CliRunReport, readCliRunReport } from './run-report.js';
-import { comparedBaseline, type AcceptedPairs } from './carry-accepted.js';
+import { comparedBaseline, NOBODY_ASKED, type AcceptedPairs } from './carry-accepted.js';
 import { keptRaster } from '@variance-authority/store/keep';
 
 /**
@@ -137,6 +137,8 @@ export interface AcceptResult {
   readonly alreadyAccepted: number;
   /** Ignored differences `--all` left as they are, because taking one replaces a baseline. */
   readonly ignoredLeft: number;
+  /** Differences a rule absorbed, which nobody was asked about: a pull request keeps no decision on one. */
+  readonly settledByRule: number;
   /**
    * Unchanged subjects written again: under this run's identity when the one
    * that painted the baseline moved (ADR-0090), or to record the snapshot of
@@ -198,6 +200,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
   let alreadyBaseline = 0;
   let alreadyAccepted = 0;
   let ignoredLeft = 0;
+  let settledByRule = 0;
   let restamped = 0;
 
   if (!options.all && (options.shapes ?? []).length === 0 && options.subjects.length === 0) {
@@ -262,6 +265,12 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
       continue;
     }
 
+    if (options.pairs !== undefined && observation.verdict === 'ignored') {
+      if (options.all) settledByRule += 1;
+      else refused.push({ subject: observation.subject, because: NOBODY_ASKED });
+      continue;
+    }
+
     if (options.all && options.includeChanged !== true && replacesBaseline(observation)) {
       ignoredLeft += 1;
       continue;
@@ -320,6 +329,7 @@ export async function accept(options: AcceptOptions): Promise<AcceptResult> {
     alreadyBaseline,
     alreadyAccepted,
     ignoredLeft,
+    settledByRule,
     restamped,
     ...(options.history === undefined
       ? {}
@@ -441,13 +451,10 @@ export function formatAcceptance(result: AcceptResult): string {
   const replaced = result.accepted.filter(replacesBaseline).length;
   const lines = [
     `accepted ${result.accepted.length} subject(s)` +
-      (result.accepted.length > 0
-        ? ` (${result.accepted.length - replaced} new, ${replaced} changed)`
-        : '') +
-      (result.alreadyBaseline > 0
-        ? `, ${result.alreadyBaseline} already the baseline`
-        : '') +
+      (result.accepted.length > 0 ? ` (${result.accepted.length - replaced} new, ${replaced} changed)` : '') +
+      (result.alreadyBaseline > 0 ? `, ${result.alreadyBaseline} already the baseline` : '') +
       (result.alreadyAccepted > 0 ? `, ${result.alreadyAccepted} already accepted on this pull request` : '') +
+      (result.settledByRule > 0 ? `, ${result.settledByRule} settled by a rule` : '') +
       (result.restamped > 0 ? `, ${result.restamped} unchanged and re-stamped` : '') +
       (result.refused.length > 0 ? `, refused ${result.refused.length}` : ''),
     ...result.accepted.map((entry) => `  [accepted] ${entry.subject} — ${entry.from}`),

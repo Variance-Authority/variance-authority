@@ -212,7 +212,7 @@ export const NOT_WHOLE = {
  */
 export function whyNotWhole(observation: ObservationRecord): string {
   const byName = promotionOf(observation);
-  if (byName.kind === 'refused') return byName.because;
+  if (byName.kind !== 'promotable') return byName.because;
 
   return regionsCut(observation)
     ? `this shape is present, but ${NOT_WHOLE.cut} ` +

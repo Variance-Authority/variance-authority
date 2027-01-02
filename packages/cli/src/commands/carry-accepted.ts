@@ -54,6 +54,9 @@ export function acceptedPairs(config: Config, run: HostRun): AcceptedPairs | und
   };
 }
 
+/** Why a pull request keeps no decision on a difference a rule absorbed: kept, it would pass once the rule is gone. */
+export const NOBODY_ASKED = 'a rule absorbed its difference, so this pull request asks nobody about it and there is nothing to accept';
+
 /** What an accept is made over: the baseline its run compared with, as the run left it. The store can hold another by now. */
 export async function comparedBaseline(
   { verdict, images }: CliObservationRecord,

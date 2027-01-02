@@ -54,6 +54,7 @@ describe('what may become a baseline', () => {
 
     expect(promotionOf(entry)).toMatchObject({ kind: 'already-accepted', because: expect.stringContaining('already accepted') });
     expect(greenBecause(entry)).toEqual({ kind: 'accepted', was: 'changed' });
+    expect(whyNotWhole(entry)).toContain('already accepted');
   });
 
   it('asks about instability before it asks about the verdict', () => {

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { AccessibilitySnapshot, ComponentHash, Raster, RenderDocument, RenderIdentity } from '@variance-authority/core/format';
 import { fingerprintOfMask } from '@variance-authority/core/judge';
 import type { Renderer, RasterStore } from '@variance-authority/raster';
-import type { AcceptedPair } from './accepted.js';
+import { againstAccepted, type AcceptedPair } from './accepted.js';
+import type { Observation } from './observation.js';
 import { observeAgainstBaseline, observeRasters, type AgainstBaselineOptions } from './observe.js';
 
 /** The command replays every order of events; here are the answers a report words and no picture shows. */
@@ -79,8 +80,22 @@ describe('a difference a person accepted earlier', () => {
   it('is settled, and says a person settled it rather than a rule', async () => {
     const answer = await asked(pair, drawn('00'), drawn('10'));
 
-    expect(answer).toMatchObject({ verdict: 'ignored', regions: [], signals: { accepted: 'changed', document: 'changed' } });
+    expect(answer).toMatchObject({ verdict: 'ignored', signals: { accepted: 'changed', document: 'changed' } });
     expect(answer.because).toContain('accepted on this pull request');
+  });
+
+  it('keeps where it was and which components moved, for whoever reads the build', async () => {
+    const [before, after] = ['one', 'two'].map((text) => {
+      const component = { component: 'Alert', instances: 1, structure: 's', semantics: 's', text, styles: 'c' } as unknown as ComponentHash;
+      return { ...drawn(text === 'one' ? '00' : '10'), components: [component] };
+    }) as [Raster, Raster];
+    const region = { region: { x: 0, y: 0, width: 16, height: 16, pixels: 256 }, component: 'Alert', fingerprint: 'v1:aaa' };
+    const shown = { ...(await observeRasters({ id: 'story:a', kind: 'fixture' }, before, after)), regions: [region] } as unknown as Observation;
+    const answer = await againstAccepted(shown, { before, after }, { before, after });
+
+    expect(shown).toMatchObject({ verdict: 'changed', moved: [{ component: 'Alert' }], isolation: { regions: [{}] } });
+    expect(answer.verdict).toBe('ignored');
+    expect(answer).toMatchObject({ moved: shown.moved, isolation: shown.isolation, regions: [region] });
   });
 
   it('stays settled when the baseline moves in a place it does not cover', async () => {

@@ -181,12 +181,11 @@ function covers({ shown, accepted, moved }: AcceptedDifference, cell: number | u
 }
 
 function held(observation: Observation, { before, after }: ComparedNow): Observation {
-  const { isolation: _regions, moved: _moved, ...rest } = observation;
+  // What moved and where stays: an accept answers the question, not the facts.
   return {
-    ...rest,
+    ...observation,
     verdict: 'ignored',
     because: 'the difference from the baseline was accepted on this pull request',
-    regions: [],
     signals: {
       ...(before === null ? {} : { document: documentMoved(before, after) }),
       ...observation.signals,

@@ -61,6 +61,11 @@ export function needsReview(verdict: SubjectView['verdict']): boolean {
   return verdict !== 'unchanged' && verdict !== 'ignored';
 }
 
+/** The subjects whose difference a person accepted, which a count of `ignored` holds together with those a rule absorbed. */
+export function acceptedOf(subjects: readonly SubjectView[]): readonly SubjectView[] {
+  return subjects.filter((subject) => greenBecause(subject).kind === 'accepted');
+}
+
 export function Settled({
   subjects,
   ignores,
@@ -76,7 +81,7 @@ export function Settled({
   if (green.length === 0) return null;
 
   const unchanged = green.filter((subject) => subject.verdict === 'unchanged');
-  const accepted = green.filter((subject) => greenBecause(subject).kind === 'accepted');
+  const accepted = acceptedOf(green);
   const absorbed = green.length - unchanged.length - accepted.length;
 
   return (

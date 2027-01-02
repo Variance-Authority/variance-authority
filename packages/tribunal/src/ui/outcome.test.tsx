@@ -70,6 +70,8 @@ describe('a file is credited with what it caused, and never with what it was nea
           // moved it, and the whole point of the semantic tier is that this stays
           // an observation rather than becoming an attribution.
           subject({ subject: 'route/home', regions: [caused('Button')] }),
+          // Accepted already, and what caused it is still what caused it.
+          subject({ subject: 'route/cart', verdict: 'ignored', signals: { accepted: 'changed' }, regions: [caused('Button')] }),
         ],
         {
           against: 'HEAD~1',
@@ -81,13 +83,14 @@ describe('a file is credited with what it caused, and never with what it was nea
           subjects: {
             'story:button--primary': { reached: true, through: ['Button'], because: 'reached' },
             'route/home': { reached: true, through: ['Button', 'MainNav'], because: 'reached' },
+            'route/cart': { reached: true, through: ['Button'], because: 'reached' },
           },
         },
       ),
     );
 
     expect(map?.edits.map((edit) => [edit.file, edit.effect, edit.caused])).toEqual([
-      [BUTTON, 'caused', 2],
+      [BUTTON, 'caused', 3],
       [NAV, 'present', 0],
     ]);
   });

@@ -150,7 +150,7 @@ describe('accept', () => {
 
   describe('on a pull request that keeps what it accepted', () => {
     const compared = { ...CANDIDATE, documentDigest: 'sha256-compared' as typeof CANDIDATE.documentDigest };
-    const acceptOver = async (entry: Parameters<typeof observation>[0]) => {
+    const acceptOver = async (entry: Parameters<typeof observation>[0], asked: Partial<Parameters<typeof accept>[0]> = {}) => {
       const kept: unknown[] = [];
       const { store } = recordingStore();
       const result = await accept({
@@ -162,6 +162,7 @@ describe('accept', () => {
         subjects: ['fixture:a'],
         all: false,
         read: async (path) => (path === '/repo/out/images/a.before.json' ? compared : CANDIDATE),
+        ...asked,
       });
       return { kept, result };
     };
@@ -182,6 +183,16 @@ describe('accept', () => {
       expect(result.refused).toEqual([
         { subject: 'fixture:a', because: expect.stringContaining('did not keep the baseline it compared with') },
       ]);
+    });
+
+    it('keeps no decision about a difference a rule absorbed, which nobody was asked about', async () => {
+      const ruled = { verdict: 'ignored' as const, images: { after: 'images/a.after.png', baseline: 'images/a.before.json' } };
+      const ticked = await acceptOver(ruled, { subjects: [], all: true, includeChanged: true });
+      const named = await acceptOver(ruled);
+
+      expect([ticked.kept, named.kept]).toEqual([[], []]);
+      expect(formatAcceptance(ticked.result)).toBe('accepted 0 subject(s), 1 settled by a rule');
+      expect(named.result.refused).toEqual([{ subject: 'fixture:a', because: expect.stringContaining('a rule absorbed') }]);
     });
   });
 
@@ -329,6 +340,7 @@ describe('formatAcceptance', () => {
       alreadyBaseline: 7,
       alreadyAccepted: 2,
       ignoredLeft: 0,
+      settledByRule: 0,
       restamped: 0,
     });
 
