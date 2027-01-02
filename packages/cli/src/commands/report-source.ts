@@ -125,6 +125,8 @@ export interface Reading {
   /** The file read; `ask` records the subject it answered beside it. */
   readonly path: string;
   readonly says?: string;
+  /** Whether a path the report names may be opened. Absent for this checkout's own report, whose images may be kept anywhere. */
+  readonly opens?: (named: string) => boolean;
 }
 
 /**
@@ -150,7 +152,7 @@ export async function readingFor(
   const report = await readCliRunReport(source.path);
   const named = [input['subject'], ...(Array.isArray(input['subjects']) ? input['subjects'] : [])];
   const failed = await openImages(source, report, named.filter((one): one is string => typeof one === 'string'));
-  return { report, path: source.path, says: [source.says, ...failed].join('\n') };
+  return { report, path: source.path, says: [source.says, ...failed].join('\n'), opens: (named) => staysIn(source, named) };
 }
 
 /**
@@ -165,22 +167,26 @@ export async function readingFor(
  * table came from whoever could write the line.
  */
 export async function openImages(source: SharedReport, report: CliRunReport, subjects: readonly string[]): Promise<readonly string[]> {
-  const dir = dirname(source.path);
   const failed: string[] = [];
   for (const observation of report.observations) {
     if (!subjects.includes(observation.subject)) continue;
     for (const named of Object.values(observation.images ?? {})) {
       if (named === undefined) continue;
-      const target = resolve(dir, named);
+      const target = resolve(dirname(source.path), named);
       const digest = source.images[named];
       const why =
-        leaves(relative(source.entryDir, target)) ? `it names a path outside ${source.entryDir}, so it is not fetched`
+        !staysIn(source, named) ? `it names a path outside ${source.entryDir}, so it is not fetched`
         : digest === undefined ? 'it was not published with the report'
         : await fetched(source, digest, target);
       if (why !== undefined) failed.push(`image ${named}: ${why}.`);
     }
   }
   return failed;
+}
+
+/** Whether a path the kept report names lands in its entry's directory, where only what the line published is kept. */
+function staysIn(source: SharedReport, named: string): boolean {
+  return !leaves(relative(source.entryDir, resolve(dirname(source.path), named)));
 }
 
 async function fetched(source: SharedReport, digest: string, target: string): Promise<string | undefined> {

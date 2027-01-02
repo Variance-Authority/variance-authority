@@ -126,15 +126,23 @@ export async function images(
   const stored =
     key === null || !reviewed ? undefined : (await deps.store.find(key, renderer.identityFor(document)))?.raster;
 
-  // An accept on a pull request is a decision over this baseline, so the run
-  // leaves it whole: by then the store can hold another. Bytes included, since
-  // one file cannot be half of two baselines. An `ignored` subject has nothing
-  // left to accept there.
-  const keeps = deps.accepted !== undefined && observation.verdict === 'changed' && stored !== undefined;
-  if (keeps) await deps.writeArtifact(`${base}.before.json`, Buffer.from(JSON.stringify(stored), 'utf8'));
+  // Both sides' records outlive an accept, which replaces the baseline. The image
+  // is left out, being `before` already, unless a pull request's accept will
+  // decide over this baseline: by then the store can hold another, and one file
+  // cannot be half of two. An `ignored` subject has nothing left to accept.
+  const recorded = observation.verdict === 'changed' ? stored : undefined;
+  const keeps = deps.accepted !== undefined && recorded !== undefined;
+  if (recorded !== undefined) {
+    await deps.writeArtifact(
+      `${base}.before.json`,
+      Buffer.from(JSON.stringify(keeps ? recorded : { ...recorded, bytes: undefined }), 'utf8'),
+    );
+  }
+  const beforeRecord = relative(reportDir, `${base}.before.json`);
   const records = {
     record: relative(reportDir, `${base}.after.json`),
-    ...(keeps ? { baseline: relative(reportDir, `${base}.before.json`) } : {}),
+    ...(recorded === undefined ? {} : { beforeRecord }),
+    ...(keeps ? { baseline: beforeRecord } : {}),
   };
 
   // No picture, so the sidecar is the candidate. `accept` promotes it as one:

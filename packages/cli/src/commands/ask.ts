@@ -3,6 +3,7 @@ import type { RunReport } from '@variance-authority/report';
 import { VANTAGE_VARIABLE } from '@variance-authority/vantage';
 import type { VantageReading } from '@variance-authority/vantage/attach';
 import type { Unknown } from '../args.js';
+import { asOperator } from '../as-operator.js';
 import type { Crossing } from '../ask-args.js';
 import { OperatorError } from '../exit.js';
 import { argumentsOf, ignored, inputFor, invocationOf, questionFor, wordless, type Question } from './asking.js';
@@ -12,7 +13,7 @@ import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { snapshotLine } from '@variance-authority/sense/source-index';
 import type { Taint } from '@variance-authority/sense/taint';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
-import { cutFor, verbOf, type CostsSubject, type Reviewed, type ReviewTool, type Tool, type Tree } from '@variance-authority/mcp/tools';
+import { cutFor, recordedFor, verbOf, type CostsSubject, type Reviewed, type ReviewTool, type Tool, type Tree } from '@variance-authority/mcp/tools';
 import { flagged, unasked, type Flagged } from './ask-flagged.js';
 import { intersectionInput } from './ask-intersection.js';
 import { ASKED, record, recorded } from './ask-previous.js';
@@ -100,6 +101,8 @@ export interface AskRequest extends Crossing {
   readonly file?: string;
   /** The importing file whose binding use lines to read. */
   readonly consumer?: string;
+  /** `--element <name>`: whose recorded rows `describe` prints, by component, tag, role, name, text, attribute value or path. */
+  readonly element?: string;
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints. */
   readonly area?: string;
@@ -159,6 +162,8 @@ export interface AskRequest extends Crossing {
   readonly report: string;
   /** The report to answer from — the configured one, or the shards the operator named. */
   readonly read: () => Promise<RunReport>;
+  /** The directory of the report that named a subject, known once `read` answered; `undefined` when no report read names it. */
+  readonly reportDirOf?: (subject: string) => string | undefined;
   /** Where the share is read from when the configured report is absent. Injected so a test need not move the process. */
   readonly here?: Here;
   /** How a watcher is read. Injected so the live path is testable without a socket. */
@@ -385,7 +390,7 @@ async function finished(
 
   // Read first: a report fetched from the share keeps its subject beside the
   // fetched copy, never beside `config.report`, where it would outlive nothing.
-  const { report, path, says } = await (await import('./report-source.js')).readingFor(request, input);
+  const { report, path, says, opens } = await (await import('./report-source.js')).readingFor(request, input);
   const asked = join(dirname(path), ASKED);
   const previous = await recorded(asked);
   // A path is a fact about a tree, and this is the one side of the product that
@@ -393,10 +398,16 @@ async function finished(
   // it — `wants` is the tool's answer about its own arguments — because it is a
   // walk of the repository and most questions name no path at all.
   const tree = tool.wants?.(input) === true ? await sourceTree() : undefined;
-  const answer = tool.run(report, input, invocationOf({
+  // Shards name their files alike, so a record is read beside the report that named the subject.
+  const { subject } = input;
+  const beside = typeof subject === 'string' ? request.reportDirOf?.(subject) : undefined;
+  const records = await recordedFor(tool, report, input, beside ?? dirname(path), opens);
+  // A tool refuses by throwing: what was asked is at fault, so it is said without a stack.
+  const answer = asOperator(() => tool.run(report, input, invocationOf({
     ...(previous === undefined ? {} : { previous }),
     ...(tree === undefined ? {} : { tree }),
-  }));
+    ...(records === undefined ? {} : { records }),
+  })));
 
   // After the answer and only after it, which is the MCP rule verbatim: a
   // refused call must not become the thing the next diff compares against.

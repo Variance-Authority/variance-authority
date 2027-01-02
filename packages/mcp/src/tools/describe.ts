@@ -19,6 +19,7 @@ import type {
 } from '@variance-authority/report';
 import { describePresentation } from '../presentation.js';
 import { imagePaths } from './images.js';
+import { recordedRows, ROW_INPUTS } from './recorded-rows.js';
 import { subjectOf, unobserved } from './subject.js';
 import type { Tool } from './tool.js';
 
@@ -47,15 +48,27 @@ export const describe: Tool = {
     'a landmark description of where it is on the page, the source file to edit, and each ' +
     "region's shape fingerprint — which is what `variance accept --shape` and an `ignore` " +
     'rule are keyed on when a difference is not a code problem. Causes are listed before ' +
-    'collateral. A subject the run did not observe is answered with why, not refused.',
+    'collateral. `element` prints what the baseline and this run recorded of one element: computed ' +
+    'style, the rule behind each value, attributes, role, name and text. ' +
+    'A subject the run did not observe is answered with why, not refused.',
   inputSchema: {
     type: 'object',
-    properties: { subject: { type: 'string', description: 'Subject id from variance_summary.' } },
+    properties: { subject: { type: 'string', description: 'Subject id from variance_summary.' }, ...ROW_INPUTS },
     required: ['subject'],
     additionalProperties: false,
   },
 
-  run(report, input) {
+  records(report, input) {
+    const located = subjectOf(report, input);
+    if (!located.observed || located.observation.verdict !== 'changed') return undefined;
+    const { beforeRecord, record } = located.observation.images ?? {};
+    return {
+      ...(beforeRecord === undefined ? {} : { before: beforeRecord }),
+      ...(record === undefined ? {} : { after: record }),
+    };
+  },
+
+  run(report, input, invocation) {
     const located = subjectOf(report, input);
     if (!located.observed) return unobserved(located.entry);
     const { observation } = located;
@@ -156,7 +169,8 @@ export const describe: Tool = {
 
     lines.push(...movedLines(observation.moved));
 
-    if (observation.regions.length === 0) return lines.join('\n');
+    const recorded = recordedRows(describe, observation, input, invocation);
+    if (observation.regions.length === 0) return [...lines, ...recorded].join('\n');
 
     lines.push('', ...observation.regions.map(regionLine));
 
@@ -176,7 +190,7 @@ export const describe: Tool = {
       );
     }
 
-    return lines.join('\n');
+    return [...lines, ...recorded].join('\n');
   },
 };
 

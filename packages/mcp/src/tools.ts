@@ -131,6 +131,7 @@ export type { StateDifference };
 export { NO_ARGS, stringArg };
 // A host's half of a tool that names regions: the modules it asked for, cut from the checkout.
 export { cutFor } from './tools/cut.js';
+export { recordedFor } from './tools/recorded.js';
 export type { CutModule, CutModules, CutRegion } from './tools/tool.js';
 export { notObservedSentence } from './tools/subject.js';
 // A long part of an answer, capped and counted the same way in every server.
@@ -303,6 +304,14 @@ function lift<Subject>(
           cuts: (subject: ObservabilitySubject, input: Readonly<Record<string, unknown>>) => {
             const evidence = read(subject);
             return evidence === undefined ? new Map<string, readonly string[]>() : tool.cuts!(evidence, input);
+          },
+        }),
+    ...(tool.records === undefined
+      ? {}
+      : {
+          records: (subject: ObservabilitySubject, input: Readonly<Record<string, unknown>>) => {
+            const evidence = read(subject);
+            return evidence === undefined ? undefined : tool.records!(evidence, input);
           },
         }),
     run(subject, input, invocation) {

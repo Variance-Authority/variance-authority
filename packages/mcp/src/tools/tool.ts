@@ -1,3 +1,4 @@
+import type { SemanticSnapshot } from '@variance-authority/core/format';
 import type { RunReport } from '@variance-authority/report';
 import type { Tree } from './tree.js';
 import type { BlockKind } from '@variance-authority/sense/instrument';
@@ -73,6 +74,27 @@ export interface Tool<Subject = RunReport> {
    * Absent means the answer names no region.
    */
   cuts?(subject: Subject, input: Readonly<Record<string, unknown>>): ReadonlyMap<string, readonly string[]>;
+
+  /**
+   * The records of both sides this call prints from, as the report names them,
+   * for the host to read ahead of the call. A side the run kept no record of
+   * has no path. Absent, or `undefined` for a call, means the answer reads none.
+   */
+  records?(subject: Subject, input: Readonly<Record<string, unknown>>): RecordPaths | undefined;
+}
+
+/** Where a subject's two records are, relative to the report that names them. */
+export interface RecordPaths {
+  readonly before?: string;
+  readonly after?: string;
+}
+
+/** What each side of a subject recorded. A side is absent when the report names no record for it, or when it is in `unread`. */
+export interface RecordedSides {
+  readonly before?: SemanticSnapshot;
+  readonly after?: SemanticSnapshot;
+  /** The records the report names whose file is missing or holds no snapshot this build reads. */
+  readonly unread?: RecordPaths;
 }
 
 /** One region of a module the host cut again: where it sits, what it is called, and the line it was written on, if any. */
@@ -142,6 +164,12 @@ export interface ToolInvocation<Subject> {
    * its file and counted, never named from a guess.
    */
   readonly modules?: CutModules;
+  /**
+   * What the call's {@link Tool.records} hold, where the host knows the
+   * directory the report is in. Absent means the host read none, and a call
+   * that asks for a recorded element is refused.
+   */
+  readonly records?: RecordedSides;
   /**
    * Why the host could not compare this answer with what it is about, for the
    * line that dates it; `false` when something had it compared for this call.

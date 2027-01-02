@@ -107,6 +107,8 @@ export interface ParsedAsk extends Crossing {
   readonly file?: string;
   /** The importing file whose binding use lines to read. */
   readonly consumer?: string;
+  /** `--element <name>`: whose recorded rows `describe` prints, by component, tag, role, name, text, attribute value or path. */
+  readonly element?: string;
   /** `--files <path>[,...]`: the files `orient` reads the graph around, as paths from the root. */
   readonly files?: readonly string[];
   /** `--area <id>`: the page of the code map `orient` prints, as its id (`4.1`). */
@@ -203,6 +205,7 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
   const build = flags.values.get('--build');
   const file = flags.values.get('--file');
   const consumer = flags.values.get('--consumer');
+  const element = flags.values.get('--element');
   const files = (flags.values.get('--files') ?? '')
     .split(',')
     .map((value) => value.trim())
@@ -252,6 +255,7 @@ export function parseAskArgs(flags: Flags, config: string): ParsedAsk {
     ...(build !== undefined ? { build } : {}),
     ...(file !== undefined ? { file } : {}),
     ...(consumer !== undefined ? { consumer } : {}),
+    ...(element !== undefined ? { element } : {}),
     ...(files.length > 0 ? { files } : {}),
     ...(area !== undefined ? { area } : {}),
     ...(since !== undefined ? { since } : {}),
