@@ -1,4 +1,5 @@
 import { type DiffPolicy, type RowAlignment, type RowSpan } from '@variance-authority/raster';
+import { identical } from './canvas.js';
 import type { DecodedImage } from './mask.js';
 import { pairedStrips } from './rows.js';
 
@@ -71,6 +72,7 @@ export function alignRows(
   policy: RowPolicy,
 ): AlignedRows | undefined {
   if (before.width !== after.width) return undefined;
+  if (identical(before, after)) return inPlace(after);
 
   const strips = pairedStrips(before, after, limit, policy);
   if (strips.length === 0) return undefined;
@@ -80,6 +82,13 @@ export function alignRows(
     shifted: joined(strips, ({ shifted }) => shifted, ({ by }) => by),
     strips,
   };
+}
+
+/** Every row beside itself. */
+function inPlace({ width, height }: DecodedImage): AlignedRows {
+  const still = { inserted: [], removed: [], shifted: [] };
+  const source = Int32Array.from({ length: height }, (_, y) => y);
+  return { ...still, strips: [{ ...still, from: 0, to: width, source, grown: [], shrunk: [], rewritten: [] }] };
 }
 
 /** Every strip's spans, the same span in neighbouring strips as one: `where` is what else it must share. */

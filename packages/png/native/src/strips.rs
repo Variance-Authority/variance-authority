@@ -14,6 +14,13 @@ const CUTS: usize = 8;
 /// A quiet stretch narrower than this is a space inside a column, not one between two.
 const GUTTER: usize = 8;
 
+/// A page whose rows all stayed is not cut while at most one row in this many
+/// was edited: nothing moved, so there is nothing for a strip to pair better.
+/// A page that looks still with more of it edited may be a column that moved
+/// beside one that held the rows in place. On the pages measured, every share
+/// from a tenth to a quarter gave the same marks.
+const EDITED: usize = 6;
+
 /// Columns `from` up to `to`, and how their rows pair.
 pub struct Strip {
     pub from: usize,
@@ -38,7 +45,10 @@ pub fn align(images: &Images, limit: f64) -> Vec<Strip> {
     let uncut = |enough| {
         if kept { marked(&rows, images, enough) } else { marked(&by_position(height, height), &padded, enough) }
     };
-    let cuts = if uncut(1) > 0 { cuts(images) } else { Vec::new() };
+    let still = rows.inserted.is_empty() && rows.removed.is_empty() && rows.shifted.is_empty();
+    let edited = costs.iter().filter(|&&cost| cost > 0).count();
+    let handled = kept && still && edited * EDITED <= after_height;
+    let cuts = if !handled && uncut(1) > 0 { cuts(images) } else { Vec::new() };
 
     if !cuts.is_empty() {
         let ends = cuts.iter().copied().chain([width]);

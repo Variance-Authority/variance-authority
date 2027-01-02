@@ -5,7 +5,7 @@
 
 import type { DiffPolicy, RowAlignment } from '@variance-authority/raster';
 import { ALIGNMENT_LIMIT, alignRows, type AlignedRows } from './align.js';
-import { padTo } from './canvas.js';
+import { identical, padTo } from './canvas.js';
 import { judgeRows, type JudgeOutput } from './judge.js';
 import type { DecodedImage } from './mask.js';
 
@@ -44,6 +44,13 @@ export function judgeImages(
   // `null` is a caller that already asked and found no alignment.
   const drawn = policies[output.mask ?? output.picture?.policy ?? 0]!;
   const alignment = given === undefined ? alignRows(before, after, ALIGNMENT_LIMIT, drawn) : (given ?? undefined);
+
+  // A picture still draws what did not change.
+  if (alignment !== undefined && output.picture === undefined && identical(before, after)) {
+    const { width, height } = after;
+    const mask = output.mask === undefined ? {} : { mask: new Uint8Array(width * height) };
+    return { width, height, changed: policies.map(() => 0), ...mask, alignment: spans(alignment) };
+  }
 
   if (alignment === undefined || unmoved(alignment, before, after)) {
     const width = Math.max(before.width, after.width);

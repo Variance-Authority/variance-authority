@@ -3,6 +3,14 @@
 import type { DecodedImage } from './mask.js';
 
 /**
+ * One size and the same bytes, which most captures are: no policy can mark such
+ * a pair and no row of it moved, so nothing past this has to read it.
+ */
+export function identical(before: DecodedImage, after: DecodedImage): boolean {
+  return before.width === after.width && before.height === after.height && Buffer.compare(before.data, after.data) === 0;
+}
+
+/**
  * Copy `image` onto an opaque white canvas, top-left aligned.
  *
  * `pixelmatch` requires equal dimensions and Playwright's own `toHaveScreenshot`
