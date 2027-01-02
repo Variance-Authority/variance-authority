@@ -26,7 +26,7 @@ runs as it runs any other. `generate` runs `variance run` on the old revision,
 on the new one; then `variance ask describe` and `variance comment` over that
 run. It copies the run's files into [`artifacts/`](artifacts), all committed:
 [`run.json`](artifacts/run.json), the run report, and
-[`images/`](artifacts/images), the pictures and the record beside it, under the
+[`images/`](artifacts/images), the pictures and the record of each side, under the
 names `variance run` gave them.
 
 | Kept baseline | This run | Diff image |

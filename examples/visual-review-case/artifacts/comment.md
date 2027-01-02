@@ -30,6 +30,6 @@ Cause: **`PlanCard`** at `examples/visual-review-case/src/plans.js:91`
     in `main → region "Plans" → list item 2 of 3` and 1 other place
     seen in `pricing-plans`
 
-playwright-chromium (chromium@156.0.8078.4, darwin/arm64, 1x) · durable retention · 2026-12-31T02:05:17.790Z
+playwright-chromium (chromium@156.0.8078.4, darwin/arm64, 1x) · durable retention · 2027-01-02T03:11:01.511Z
 
 </details>
