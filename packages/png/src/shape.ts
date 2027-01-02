@@ -29,6 +29,9 @@ export const REGION_MARGIN = 2;
 const EDGE = Math.sqrt(limitOf(0.05));
 const FLAT = EDGE / 4;
 
+/** Neighbours measured in one call, so a region as tall as the page takes no more memory for them than a small one. */
+const BATCH = 65_536;
+
 /**
  * What changed in `region`, from the pixels the comparison decoded and its row
  * pairing, on `canvas`, the comparison's own size, or `undefined` when neither side has an edge where
@@ -113,13 +116,24 @@ function edges(data: Uint8Array, offsets: Int32Array, columns: number): Int8Arra
   const words = new Uint32Array(aligned.buffer, aligned.byteOffset, aligned.byteLength >> 2);
   const marks = new Int8Array(offsets.length).fill(-2);
   // The neighbours in different colours, for the judge to measure: most of a page is flat.
+  const capacity = Math.min(offsets.length * 2, BATCH);
   const pairs = {
-    first: new Uint32Array(offsets.length * 2),
-    second: new Uint32Array(offsets.length * 2),
-    positions: new Uint32Array(offsets.length * 2),
+    first: new Uint32Array(capacity),
+    second: new Uint32Array(capacity),
+    positions: new Uint32Array(capacity),
   };
-  const owners = new Uint32Array(offsets.length * 2);
+  const owners = new Uint32Array(capacity);
   let count = 0;
+  const measure = (): void => {
+    const measured = distances(pairs, count);
+    for (let pair = 0; pair < count; pair += 1) {
+      const distance = Math.sqrt(measured[pair]!);
+      const index = owners[pair]!;
+      if (distance >= EDGE) marks[index] = 1;
+      else if (distance > FLAT && marks[index] === 0) marks[index] = -1;
+    }
+    count = 0;
+  };
   const towards = (index: number, at: number, to: number): void => {
     if (to < 0) return;
     marks[index] = 0;
@@ -135,15 +149,11 @@ function edges(data: Uint8Array, offsets: Int32Array, columns: number): Int8Arra
   for (let index = 0; index < offsets.length; index += 1) {
     const at = offsets[index]!;
     if (at < 0) continue;
+    // Between pixels, never within one: reading a neighbour clears the pixel's mark.
+    if (count + 2 > capacity) measure();
     if ((index + 1) % columns !== 0) towards(index, at, offsets[index + 1]!);
     if (index + columns < offsets.length) towards(index, at, offsets[index + columns]!);
   }
-  const measured = distances(pairs, count);
-  for (let pair = 0; pair < count; pair += 1) {
-    const distance = Math.sqrt(measured[pair]!);
-    const index = owners[pair]!;
-    if (distance >= EDGE) marks[index] = 1;
-    else if (distance > FLAT && marks[index] === 0) marks[index] = -1;
-  }
+  measure();
   return marks;
 }
