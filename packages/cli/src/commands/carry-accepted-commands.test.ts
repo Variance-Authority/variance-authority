@@ -92,7 +92,7 @@ it('reads what an earlier job accepted, when only that and not its store is rest
 
   const covered = await again(['fixture:a']);
   expect(covered).toMatchObject({ emptyStore: false, verdicts: ['ignored'] });
-  expect(covered.printed).toContain('1 differ from the baseline as accepted on this pull request: fixture:a');
+  expect(covered.printed).toContain('1 accepted on this pull request: fixture:a');
   // The base's baselines are missing, and the accept does not hide it from the others.
   expect(await again(['fixture:a', 'fixture:b'])).toMatchObject({ emptyStore: true, verdicts: ['ignored', 'new'] });
   expect(await again([])).toMatchObject({ emptyStore: true, verdicts: [] });

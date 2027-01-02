@@ -84,7 +84,7 @@ describe('a difference nobody accepted', () => {
     expect(report.observations[0]!.verdict).toBe('changed');
     const printed = formatReport({ report, format: 'text' });
     expect(printed).toContain('asked about again because the baseline has changed since, in a place this difference covers');
-    expect(printed).toContain('1 differ from the baseline as accepted on this pull request: fixture:b\n');
+    expect(printed).toContain('1 accepted on this pull request: fixture:b\n');
   });
 
   it('is asked about when another part is drawn differently', async () => {

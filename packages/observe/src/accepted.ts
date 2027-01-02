@@ -190,7 +190,10 @@ function held(observation: Observation, { before, after }: ComparedNow): Observa
   return {
     ...observation,
     verdict: 'ignored',
-    because: 'the difference from the baseline was accepted on this pull request',
+    because:
+      observation.verdict === 'new'
+        ? 'the subject has no baseline yet, and was accepted on this pull request'
+        : 'the difference from the baseline was accepted on this pull request',
     signals: {
       ...(before === null ? {} : { document: documentMoved(before, after) }),
       ...observation.signals,

@@ -135,7 +135,7 @@ function accepted(report: RunReport): readonly string[] {
   if (names.length === 0) return [];
   const rest = names.length - ACCEPTED_NAMED;
   return [
-    `${names.length} differ from the baseline as accepted on this pull request: ` +
+    `${names.length} accepted on this pull request: ` +
       `${names.slice(0, ACCEPTED_NAMED).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`,
   ];
 }

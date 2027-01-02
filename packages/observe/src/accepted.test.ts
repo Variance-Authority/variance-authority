@@ -167,7 +167,11 @@ describe('a difference a person accepted earlier', () => {
   it('is settled for a subject that still has no baseline, and says it was new', async () => {
     const answer = await asked({ after: drawn('10') }, null, drawn('10'));
 
-    expect(answer).toMatchObject({ verdict: 'ignored', signals: { accepted: 'new' } });
+    expect(answer).toMatchObject({
+      verdict: 'ignored',
+      because: 'the subject has no baseline yet, and was accepted on this pull request',
+      signals: { accepted: 'new' },
+    });
   });
 
   it('is settled for what is read aloud, while the baseline and the drawing read as they did', async () => {

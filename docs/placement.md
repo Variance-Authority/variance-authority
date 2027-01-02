@@ -288,7 +288,7 @@ They also differ in what an accept on one pull request means to the others:
 
 | baselines live in | an accept on a pull request | another pull request changes the same picture on `main` |
 |---|---|---|
-| the CI cache | passes that difference on this pull request, and changes no baseline until the merge | you are asked again only if it changed the part you accepted, or the picture's size |
+| the CI cache | passes that difference on this pull request, and changes no baseline until the merge | you are asked again only if it changed the part you accepted, or the picture's size. Removing an ignore rule later does not ask about what it hid in a picture you accepted |
 | git | commits the baseline to the branch | git reports a conflict in the image, and you accept again |
 | a review service | changes the baseline for every pull request at once | the next run compares with whatever was approved last |
 

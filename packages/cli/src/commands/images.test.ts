@@ -163,6 +163,13 @@ describe('which verdicts get a pair', () => {
     expect(record.images).toMatchObject({ baseline: 'images/fixture%3Aa.before.json' });
   });
 
+  it('keeps no whole baseline for an ignored subject, which a pull request has nothing to accept of', async () => {
+    const { written, record } = await writtenFor('ignored', { keepsAccepts: true });
+    expect(written).toContain('/repo/out/images/fixture%3Aa.before.png');
+    expect(written).not.toContain('/repo/out/images/fixture%3Aa.before.json');
+    expect(record.images).not.toHaveProperty('baseline');
+  });
+
   it('writes only the candidate when nothing moved', async () => {
     const { record } = await writtenFor('unchanged');
     expect(record.images).toEqual({

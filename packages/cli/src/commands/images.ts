@@ -128,8 +128,9 @@ export async function images(
 
   // An accept on a pull request is a decision over this baseline, so the run
   // leaves it whole: by then the store can hold another. Bytes included, since
-  // one file cannot be half of two baselines.
-  const keeps = deps.accepted !== undefined && stored !== undefined;
+  // one file cannot be half of two baselines. An `ignored` subject has nothing
+  // left to accept there.
+  const keeps = deps.accepted !== undefined && observation.verdict === 'changed' && stored !== undefined;
   if (keeps) await deps.writeArtifact(`${base}.before.json`, Buffer.from(JSON.stringify(stored), 'utf8'));
   const records = {
     record: relative(reportDir, `${base}.after.json`),

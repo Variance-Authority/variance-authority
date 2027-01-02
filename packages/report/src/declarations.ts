@@ -390,7 +390,7 @@ export type Green =
       readonly bands: readonly string[];
     }
   | { readonly kind: 'absorbed'; readonly rules: readonly string[]; readonly pixels: number }
-  | { readonly kind: 'accepted'; readonly was: 'changed' | 'new' }
+  | { readonly kind: 'accepted' }
   | { readonly kind: 'unsaid' };
 
 /**
@@ -413,8 +413,7 @@ export function greenBecause(entry: GreenSubject): Green {
     return boxes === 0 ? { kind: 'measured' } : { kind: 'masked', boxes };
   }
 
-  const was = entry.signals?.accepted;
-  if (was !== undefined) return { kind: 'accepted', was };
+  if (entry.signals?.accepted !== undefined) return { kind: 'accepted' };
 
   if (entry.relaxed !== undefined) {
     const { rule, level, bands } = entry.relaxed;

@@ -53,7 +53,7 @@ describe('what may become a baseline', () => {
     const entry = { ...changed('story:a'), verdict: 'ignored' as const, signals: { document: 'changed' as const, accepted: 'changed' as const } };
 
     expect(promotionOf(entry)).toMatchObject({ kind: 'already-accepted', because: expect.stringContaining('already accepted') });
-    expect(greenBecause(entry)).toEqual({ kind: 'accepted', was: 'changed' });
+    expect(greenBecause(entry)).toEqual({ kind: 'accepted' });
     expect(whyNotWhole(entry)).toContain('already accepted');
   });
 
