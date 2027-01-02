@@ -214,7 +214,7 @@ function movement(comparison: RasterComparison): string {
       list
         .filter(({ columns }) => columns === undefined || (columns.from <= x && x < columns.to))
         .reduce((rows, run) => rows + run.to - run.from, 0);
-    return Math.max(0, ...list.map((run) => crossing(run.columns?.from ?? 0)));
+    return Math.max(0, ...[...new Set(list.map((run) => run.columns?.from ?? 0))].map(crossing));
   };
   const edits = [
     ...(rows.inserted.length === 0

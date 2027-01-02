@@ -89,17 +89,19 @@ function joined<Span extends RowSpan>(
   where: (span: Span) => number,
 ): Span[] {
   const runs: { readonly span: Span; readonly from: number; to: number }[] = [];
+  // The last run of each span: a strip holds a span once, so no earlier one can reach the next strip.
+  const last = new Map<string, (typeof runs)[number]>();
   for (const strip of strips) {
     for (const span of of(strip)) {
-      const beside = runs.find(
-        (run) =>
-          run.to === strip.from &&
-          run.span.from === span.from &&
-          run.span.to === span.to &&
-          where(run.span) === where(span),
-      );
-      if (beside === undefined) runs.push({ span, from: strip.from, to: strip.to });
-      else beside.to = strip.to;
+      const key = `${span.from}:${span.to}:${where(span)}`;
+      const beside = last.get(key);
+      if (beside?.to === strip.from) {
+        beside.to = strip.to;
+        continue;
+      }
+      const run = { span, from: strip.from, to: strip.to };
+      runs.push(run);
+      last.set(key, run);
     }
   }
   const width = strips.at(-1)!.to;

@@ -243,9 +243,9 @@ Each strip takes whichever leaves the fewest of its pixels differing,
 anti-aliased ones too: the whole page's rows, each row at its own height, or a
 pairing of its own. Each boundary then moves to where its two strips leave the
 fewest, counted the same way, and a strip left with no columns is dropped. The
-cut is kept only when it marks fewer pixels than the whole page does. Every
-span it reports then carries `columns`, the half-open run of columns its strip
-covers, and neighbouring strips with the same span report it once:
+cut is kept only when it marks fewer pixels than the whole page does.
+Neighbouring strips with the same span report it once, and a span that does not
+cross the whole width carries `columns`, the half-open run of columns it covers:
 
 ```js
 alignment: {
