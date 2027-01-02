@@ -58,11 +58,14 @@ describe('what a question takes', () => {
   it('is read off the tool’s schema rather than declared beside it', () => {
     expect(argumentsOf(toolByName('variance_describe')!)).toEqual([
       { flag: '--subject', property: 'subject', placeholder: '<id>', required: true, kind: 'text' },
+      { flag: '--element', property: 'element', placeholder: '<value>', required: false, kind: 'text' },
+      { flag: '--limit', property: 'limit', placeholder: '<n>', required: false, kind: 'number' },
+      { flag: '--offset', property: 'offset', placeholder: '<n>', required: false, kind: 'number' },
     ]);
   });
 
   it('marks a required argument required and an optional one optional', () => {
-    expect(takes(toolByName('variance_describe')!)).toBe('  --subject <id>');
+    expect(takes(toolByName('variance_describe')!)).toBe('  --subject <id> [--element <value>] [--limit <n>] [--offset <n>]');
     expect(takes(symbol)).toBe('  --name <name>[,...] [--package <name>] [--from <path>] [--line <file>:<line>] [--limit <n>]');
     expect(takes(vantageToolByName('variance_test_signals')!)).toBe('  --test <id>');
     expect(takes(vantageToolByName('variance_run_signals')!)).toContain('[--state <state>]');
