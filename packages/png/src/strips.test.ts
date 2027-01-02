@@ -192,6 +192,24 @@ describe("white rows at the foot of a page whose column moved in one part", () =
   });
 });
 
+describe("a page that lost its foot while one column moved up", () => {
+  it("reports the lost rows of every strip as removed, and no after pixel as changed", () => {
+    const before = shortened(0, 200);
+    const after = shortened(20, 150);
+
+    const comparison = comparePixels(before, after);
+
+    expect(comparison.dimensionsChanged).toBe(true);
+    expect(comparison.changed.default).toBe(0);
+    const removed = comparison.alignment?.removed ?? [];
+    expect(removed.map(({ from, to, columns }) => [from, to, columns!.from === 0])).toEqual([
+      [150, 200, true],
+      [20, 40, false],
+      [170, 200, false],
+    ]);
+  });
+});
+
 describe("a column of thin slanted strokes that moved by a row", () => {
   it("marks no more than each row against the one at its own height, where most of what moved is anti-aliasing", () => {
     const before = slanted(0);
@@ -232,6 +250,19 @@ function nudged(by: number, foot: number): DecodedImage {
       else if (x >= MAIN) {
         data.set(inserted ? [250, (y * 3) % 200, 0] : [(row * 17) % 200, (row * 31) % 200, (row * 11 + x) % 200], (y * PAGE + x) * 4);
       }
+    }
+  }
+  return { width: PAGE, height, data };
+}
+
+/** A full sidebar, a white gap, and a column without the `lost` rows from 20 down, seen for `height` rows. */
+function shortened(lost: number, height: number): DecodedImage {
+  const data = new Uint8Array(PAGE * height * 4).fill(255);
+  for (let y = 0; y < height; y += 1) {
+    const row = y < 20 ? y : y + lost;
+    for (let x = 0; x < PAGE; x += 1) {
+      if (x < SIDE_END) data.set([(y * 7) % 200, (y * 13) % 200, (y * 29) % 200], (y * PAGE + x) * 4);
+      else if (x >= MAIN) data.set([(row * 17) % 200, (row * 31) % 200, (row * 11 + x) % 200], (y * PAGE + x) * 4);
     }
   }
   return { width: PAGE, height, data };

@@ -239,8 +239,8 @@ Parts of a page that move by different amounts, such as a fixed sidebar beside
 content a banner pushed down, share no whole row. When the whole page under one
 pairing still has marked pixels, it is cut into at most nine strips, at the
 gutters between its columns and at its margins, each 8 pixels wide or more. Each strip
-takes whichever marks the fewest of its pixels: the whole page's rows, each row
-at its own height, or a pairing of its own. Each boundary then moves to where
+takes whichever leaves the fewest of its pixels differing, anti-aliased ones
+too: the whole page's rows, each row at its own height, or a pairing of its own. Each boundary then moves to where
 its two strips mark the fewest pixels, and a strip left with no columns is dropped.
 The cut is kept only when it marks fewer pixels than the whole page does.
 Every span it reports then carries `columns`, the half-open run of columns its

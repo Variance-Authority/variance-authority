@@ -79,7 +79,8 @@ line come from [`attribution`](../attribution/README.md).
 ## Implementation coordinates
 
 - `packages/png/src/compare.ts` — `PngDecoder`, `compareRasters`, `comparePngs`,
-  `comparePixels`, `maskOf`, `padTo`; the per-policy counts and the mask
+  `comparePixels`, `maskOf`; the per-policy counts and the mask
+- `packages/png/src/canvas.ts` — `padTo`; the one canvas two images are read on
 - `packages/png/native/src/` — one Rust module: `lib.rs` counts, grades and draws,
   and holds the colour distance; `pairing.rs`, `edits.rs`, `straddle.rs` and
   `in_place.rs` pair the rows of two images, and `strips.rs` cuts a page into the
