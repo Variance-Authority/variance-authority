@@ -74,7 +74,7 @@ export async function dispatch(
     }
 
     case 'ask': {
-      const [{ VANTAGE_VARIABLE }, { ask }, { costsSubject }, { reviewSubject }, { reportsFor }] = await Promise.all([
+      const [{ VANTAGE_VARIABLE }, { ask }, { costsSubject }, { reviewSubject }, { suiteReport }] = await Promise.all([
         import('@variance-authority/vantage'),
         import('./commands/ask.js'),
         import('./commands/ask-costs.js'),
@@ -86,12 +86,19 @@ export async function dispatch(
       // one that has not is told, by the question itself, what is missing.
       const at = parsed.at ?? process.env[VANTAGE_VARIABLE];
       const reports = parsed.reports.map((path) => resolve(path));
+      let reportDirOf: ((subject: string) => string | undefined) | undefined;
       streams.out(
         await ask({
           ...parsed,
           ...(at === undefined ? {} : { at }),
           report: config.report,
-          read: () => reportsFor(reports, config), costs: () => costsSubject(config, reports),
+          read: async () => {
+            const suite = await suiteReport(reports, config);
+            reportDirOf = suite.reportDirOf;
+            return suite.report;
+          },
+          reportDirOf: (subject) => reportDirOf?.(subject),
+          costs: () => costsSubject(config, reports),
           review: (tool, input) => reviewSubject(config, tool, input),
           warn: (line) => streams.err(`${line}\n`),
         }),

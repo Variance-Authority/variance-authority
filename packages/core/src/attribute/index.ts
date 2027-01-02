@@ -28,7 +28,7 @@ export type {
   Subtraction,
 } from './mask.js';
 
-export { attributeRegions, rankRegions } from './region.js';
+export { attributeRegions, namedComponents, rankRegions } from './region.js';
 export type { AttributedRegion, AttributionOptions, RankedRegion } from './region.js';
 
 export {

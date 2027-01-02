@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { toolByName } from '@variance-authority/mcp/tools';
+import { recordedFor, toolByName } from '@variance-authority/mcp/tools';
 import { comparePixels, decodePortable } from '@variance-authority/png';
 import { ARTIFACT_ROOT, REPOSITORY_ROOT, runVisualReviewCase } from '../scripts/run-case.mjs';
 
@@ -173,8 +173,11 @@ describe.skipIf(!BROWSER_AVAILABLE)('the visual-review example', () => {
 // Reads committed files only, so it runs with or without a browser.
 describe("the visual-review example's committed artifacts", () => {
   it('holds what `variance ask describe` answers over the committed run report', async () => {
-    const [report, text] = await Promise.all([artifact('run.json'), artifact('report.txt')]);
-    expect(toolByName('variance_describe').run(JSON.parse(report), { subject: 'pricing-plans' })).toBe(text.trimEnd());
+    const [report, text] = await Promise.all([artifact('run.json').then((json) => JSON.parse(json)), artifact('report.txt')]);
+    const describe = toolByName('variance_describe')!;
+    const input = { subject: 'pricing-plans' };
+    const records = await recordedFor(describe, report, input, ARTIFACT_ROOT);
+    expect(describe.run(report, input, { shell: 'variance ask', records: records! })).toBe(text.trimEnd());
   });
 
   it('counts the pixels the comparison counts between the committed pictures', async () => {

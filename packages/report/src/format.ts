@@ -485,6 +485,12 @@ export interface ObservationRecord {
      * Never an image; a reader painting the record must use `after`.
      */
     readonly record?: string;
+    /**
+     * The baseline's sidecar, for a `changed` subject that had one: what `record`
+     * holds, as the run that recorded the baseline left it. Never an image, and
+     * never what an accept keeps, since it may be written without its bytes.
+     */
+    readonly beforeRecord?: string;
     /** The whole baseline this run compared with, for an accept on a pull request to keep. Never an image. */
     readonly baseline?: string;
   };

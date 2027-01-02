@@ -104,7 +104,10 @@ Button
 - **`describe`, `explain-verdict`, `trace-component`, `findings` — once you know
   which subject or component matters.** Ask them one at a time. Ask
   `explain-verdict` when a subject was not compared at all: it separates `new`
-  (no baseline) from never observed.
+  (no baseline) from never observed. `describe --element <name>` prints what the
+  baseline and this run recorded of one element: its styles and the rule behind
+  each, attributes, role, name and text. How to read it is in
+  [recorded rows](recorded-rows.md).
   `findings --rule <id>` keeps one rule.
 - **`variations` — when a subject has arms**: a flag's other arm, a second
   viewport, a dark scheme, measured against its parent subject rather than a
@@ -166,7 +169,8 @@ are wherever the workflow put them:
 | `before` | `.before.webp` or `.before.png` | the baseline, in the format its store kept it: WebP once accepted, PNG if accepted before kept images became WebP |
 | `after` | `.after.png` | this run's capture, whole: what an accept promotes |
 | `diff` | `.diff.png` | the after page dimmed, the differing pixels in red |
-| `record` | `.after.json` | the capture's sidecar: document digest, component hashes, accessibility tree; never an image |
+| `record` | `.after.json` | what this run recorded: document digest, component hashes, the browser accessibility tree where a producer read one, and the snapshot of every element, packed; never an image |
+| `beforeRecord` | `.before.json` | what the baseline recorded, for a `changed` subject; a pull-request run that keeps accepts packs the baseline's image in it too |
 
 Use only the keys present on the observation. A first capture lacks
 `before` and `diff`. A zero-pixel subject can have a record alone.

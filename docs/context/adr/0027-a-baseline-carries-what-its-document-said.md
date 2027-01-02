@@ -189,8 +189,9 @@ none, as it does for component hashes.
 not in `raster`. Packing needs `node:zlib`. `raster` is portable, and tribunal's
 Worker runs without `nodejs_compat`, so neither may import it. Every producer of
 a baseline (the Playwright fixture and its promotion, the Vitest browser
-provider, the CLI's image sidecars) and the one consumer, `decide`, already
-depend on `observe`.
+provider, the CLI's image sidecars) and the first consumer, `decide`, already
+depend on `observe`. The second, `variance_describe`, prints both sides' records
+of a changed subject from the files the run left.
 
 *Why this is not the compatibility surface the Decision feared.* No store parses
 the tree, so no store refuses a sidecar over it. `unpackSnapshot` checks the

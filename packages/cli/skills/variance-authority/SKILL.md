@@ -80,7 +80,7 @@ condition holds.
 | An outcome that takes several questions | [its workflow](references/workflows.md) | |
 | What does a command read, what does its exit code mean, and where is the cache? | [what each command needs](references/commands.md) | |
 | What does the page `variance view` writes show? | [the view page](https://variance-authority.dev/docs/view) | |
-| What did the last run find, and what changed? Where are its before, after and diff pictures? What did review decide on a subject? | [ask a run](references/ask-a-run.md) | you have a description, not a subject id: [locate](references/locate.md) |
+| What did the last run find, and what changed? Where are its pictures? Which styles were recorded? What did review decide on a subject? | [ask a run](references/ask-a-run.md) | you have a description, not a subject id: [locate](references/locate.md) |
 | I changed UI code. Did the edit land, what else moved, and which declaration moved it? | [check an edit](references/check-an-edit.md) | |
 | What is a suite that has not finished doing? | [live run](references/live-run.md) | nothing arrives: [producers](references/producers.md) |
 | A reading, a field or a domain is unavailable | [producers](references/producers.md) | |

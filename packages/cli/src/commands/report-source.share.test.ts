@@ -5,12 +5,14 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { packSnapshot } from '@variance-authority/observe';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Config } from '../config.js';
 import type { Env } from '../share-lines.js';
 import { ask, type AskRequest } from './ask.js';
 import { reportsFor } from './report-read.js';
 import { sharedReport } from './report-source.js';
+import { snapshotFor } from './run-fixture.js';
 import { publishRun } from './share.js';
 
 /**
@@ -53,6 +55,25 @@ describe('a report read from a line', () => {
     const kept = await keptAt(config, repository.dir);
     expect(kept).toMatch(/\/report\/[0-9a-f]{64}\/\.variance\/report\.json$/);
     expect(await readFile(join(kept, '..', '..', 'artifacts', 'footer.png'), 'utf8')).toBe('pixels');
+  });
+
+  it('answers with the records published beside it, and opens none the report names outside its own folder', async () => {
+    const repository = await repositoryOf();
+    const config = configOf(repository, { kind: 'directory', root: join(home, 'share'), mainlines: ['main'] });
+    const ci = join(home, 'ci');
+    await mkdir(ci, { recursive: true });
+    const recordAt = (path: string, text: string) =>
+      writeFile(path, JSON.stringify({ snapshot: packSnapshot(snapshotFor('page/footer', text)) }));
+    await recordAt(join(ci, 'after.json'), 'published');
+    const local = join(home, 'local.json');
+    await recordAt(local, 'of this machine');
+    await writeFile(join(ci, 'report.json'), JSON.stringify(reportOf(repository.commit, { beforeRecord: local, record: 'after.json' })));
+    await publishRun(config, join(ci, 'report.json'), { env: PUSH, cwd: repository.dir });
+
+    const answer = await asked(config, repository.dir, LOCAL, { question: 'describe', subject: 'page/footer', element: 'span' });
+    expect(answer).toContain('"published"');
+    expect(answer).not.toContain('of this machine');
+    expect(answer).toContain(`image ${local}: it names a path outside `);
   });
 
   it('is read again from where it was kept, and the share is not asked for its bytes', async () => {

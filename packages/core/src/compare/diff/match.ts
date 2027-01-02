@@ -93,6 +93,12 @@ function contentKey(node: SemanticNode): string {
   return `${matchKey(node)}\u0000${contentSignature(node)}`;
 }
 
+/**
+ * Pairs the elements of two recorded trees, and lists those only one side has.
+ *
+ * Every answer that puts a baseline element beside a candidate one pairs them
+ * here, so an element is the same element in the comparison and in its rows.
+ */
 export function matchTrees(baseline: SemanticNode, candidate: SemanticNode): Matching {
   const pairs = new Map<SemanticNode, SemanticNode>();
   const added: SemanticNode[] = [];
