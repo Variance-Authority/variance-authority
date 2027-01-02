@@ -5,6 +5,7 @@ import {
   type Observation,
 } from '@variance-authority/observe';
 import type { BaselineKey } from '@variance-authority/raster';
+import { greenBecause } from '@variance-authority/report';
 import { DEFAULT_ALONE_LIMIT } from '../config-sections.js';
 import type { PlannedSubject } from './collector.js';
 import type { ObserveContext } from './run-context.js';
@@ -135,14 +136,21 @@ export async function alone(
     }
     clean = await observePair(fresh.before, fresh.document, observeOptions);
   } else {
-    clean = await observeAgainstBaseline(fresh.document, key, observeOptions);
+    clean = await observeAgainstBaseline(fresh.document, key, {
+      ...observeOptions,
+      ...(deps.accepted === undefined ? {} : { accepted: deps.accepted.find }),
+    });
   }
 
-  if (clean.verdict === 'unchanged') {
+  // What was accepted here is not the change under investigation: with it alone
+  // in the clean world, the rest came from a neighbour.
+  const accepted = greenBecause(clean).kind === 'accepted';
+  if (clean.verdict === 'unchanged' || accepted) {
+    const matched = accepted ? 'what this pull request accepted' : 'its baseline';
     return {
       alone: {
         reproduced: false,
-        because: 'matches its baseline when run alone; a subject that ran before it causes the change',
+        because: `matches ${matched} when run alone; a subject that ran before it causes the change`,
       },
     };
   }

@@ -8,6 +8,7 @@ import {
   configOf,
   documentFor,
   painter,
+  pngOf,
   runWith,
   storeAnswering,
   whiteBaselineOf,
@@ -26,6 +27,8 @@ import {
  * as nothing at all. These subjects would pass that check and still be wrong.
  */
 describe('a change that does not survive a clean world', () => {
+  type Paint = 'plain' | 'dark' | 'accepted';
+
   /**
    * `dark` is what a leaked stylesheet did to this subject; `plain` is the truth.
    *
@@ -34,7 +37,7 @@ describe('a change that does not survive a clean world', () => {
    * marker the digest cannot see settles against the baseline and never reaches
    * a comparison at all.
    */
-  function documentPainted(id: string, paint: 'plain' | 'dark'): RenderDocument {
+  function documentPainted(id: string, paint: Paint): RenderDocument {
     return documentFor(id, `<div data-va-path="0" data-paint="${paint}">x</div>`);
   }
 
@@ -51,7 +54,7 @@ describe('a change that does not survive a clean world', () => {
    */
   function leaking(
     ids: readonly string[],
-    options: { alone?: 'plain' | 'dark'; shared?: 'plain' | 'dark' } = {},
+    options: { alone?: Paint; shared?: Paint } = {},
   ): Collector & { aloneCalls: string[] } {
     const aloneCalls: string[] = [];
     const plan: Plan = {
@@ -91,6 +94,38 @@ describe('a change that does not survive a clean world', () => {
     expect(observation?.alone?.reproduced).toBe(false);
     expect(observation?.alone?.because).toContain('matches its baseline when run alone');
     expect(collector.aloneCalls).toEqual(['fixture:a']);
+  });
+
+  it('calls it order dependence when what is left alone is what the pull request accepted', async () => {
+    // Otherwise the leak is pinned on the component, and the next tick accepts it.
+    const subject = 'fixture:a';
+    const before = baselineOf(subject).raster;
+    const after = { ...before, bytes: pngOf(128) };
+    const white = painter();
+    const renderer = {
+      ...white,
+      render: async (document: RenderDocument) => {
+        const raster = await white.render(document);
+        return document.html.includes('data-paint="accepted"') ? { ...raster, bytes: after.bytes } : raster;
+      },
+    };
+    const judged = async (shared: Paint, alone: Paint) => {
+      const { report } = await runWith(configOf(), leaking([subject], { shared, alone }), storeAnswering(baselineOf(subject)), {
+        renderer,
+        accepted: { find: async () => ({ before, after }), keep: async () => {} },
+      });
+      return report.observations[0];
+    };
+
+    expect((await judged('accepted', 'accepted'))?.verdict).toBe('ignored');
+    const leaked = await judged('dark', 'accepted');
+    expect(leaked?.verdict).toBe('changed');
+    expect(leaked?.alone).toEqual({
+      reproduced: false,
+      because: 'matches what this pull request accepted when run alone; a subject that ran before it causes the change',
+    });
+    expect((await judged('accepted', 'dark'))?.alone).toBeUndefined();
+    expect((await judged('dark', 'dark'))?.alone?.reproduced).toBe(true);
   });
 
   it('leaves a real change standing, because it is still there alone', async () => {

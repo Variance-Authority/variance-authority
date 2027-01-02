@@ -97,9 +97,9 @@ export async function observePair(
 export interface AgainstBaselineOptions extends ObserveOptions {
   /**
    * What a person already accepted for the subject. Asked only about a difference
-   * an accept can answer. The `variance run` command supplies it; the Playwright
-   * and Vitest fixtures compare through `observeCaptureAgainstBaseline`, which
-   * takes none yet, so a difference accepted there is asked about again.
+   * an accept can answer. The `variance run` command supplies it, for both
+   * of its passes; the Playwright and Vitest fixtures supply none yet, so a
+   * difference accepted there is asked about again.
    */
   readonly accepted?: FindAccepted;
 }
