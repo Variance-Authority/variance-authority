@@ -9,7 +9,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-/// A row after row that has no partner.
+/// An after row that has no partner.
 pub const NONE: i32 = -1;
 
 /// The two images, a fully transparent pixel in either one 0.

@@ -124,7 +124,7 @@ export function wordsOf({ width, height, data }: DecodedImage): Uint32Array {
   const at = heapOf(__heap_base);
   const size = width * height;
   reach(memory, at + size * 4);
-  new Uint8Array(memory.buffer).set(data, at);
+  new Uint8Array(memory.buffer).set(data.subarray(0, size * 4), at);
   // Never written over the caller's pixels: what is cleared is the module's copy.
   const cleared = clear(at, size) !== 0;
   if (cleared || data.byteOffset % 4 !== 0) return new Uint32Array(memory.buffer, at, size).slice();
