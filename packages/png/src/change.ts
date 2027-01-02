@@ -3,8 +3,7 @@ import { DEFAULT_POLICY, type DiffPolicy, type RowSpan } from '@variance-authori
 import { ALIGNMENT_LIMIT, alignRows, type AlignedRows, type PairedRows } from './align.js';
 import { blankColumns, inked, inkOf, spacingRow, texted } from './change-ink.js';
 import { composeSheet, drawWindow, type ChangeLabels, type Gap, type Mark, type Moved } from './change-draw.js';
-import type { PngDecoder } from './compare.js';
-import { encodePortable } from './format.js';
+import { pngjsDecoder, type PngDecoder } from './compare.js';
 import { MAX_ROWS, ROUNDING_ROWS, redrawnAt, sheetRows, type PlannedRow, type Window } from './change-rows.js';
 import { differencePixels, type DecodedImage } from './mask.js';
 
@@ -84,7 +83,7 @@ export async function changeImages(
    */
   aligned?: AlignedRows | null,
   /** What writes both pictures: the decoder the caller read the pair with. */
-  encoder: Pick<PngDecoder, 'encode'> = { encode: encodePortable },
+  encoder: Pick<PngDecoder, 'encode'> = pngjsDecoder,
 ): Promise<ChangeImages> {
   const alignment = aligned === undefined ? alignRows(was, now, ALIGNMENT_LIMIT, policy.threshold) : (aligned ?? undefined);
   const difference = differencePixels(was, now, policy, { alignment: alignment ?? null });

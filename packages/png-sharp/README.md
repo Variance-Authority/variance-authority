@@ -20,9 +20,7 @@ libuv's threadpool instead, so images decoded concurrently leave the main thread
 entirely. That is the whole difference: same comparison, same verdict, less time
 in the decode.
 
-It also writes the pictures of a change, `diff.png` and `change.png`. On an
-Apple M4 Max, writing the difference image of a 1280×21359 page takes 98 ms with
-`sharp` and 801 ms with `pngjs`, and the file is less than half the size.
+It also writes the pictures of a change, `diff.png` and `change.png`.
 
 Both decoders produce byte-identical RGBA, so swapping one for the other changes
 what a run *costs* and never what it *decides*.

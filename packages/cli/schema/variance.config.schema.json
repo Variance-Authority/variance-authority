@@ -116,7 +116,7 @@
     },
     "names": { "$ref": "#/$defs/names" },
     "decoder": {
-      "description": "Which PNG decoder the raster tier uses. `auto` prefers the native one and keeps the portable one where the addon is not loadable; `pngjs` pins the portable one so a run cannot get faster or slower because a machine happened to have a binary. Both produce identical RGBA, so this is a speed setting and never a verdict setting.",
+      "description": "Which library reads the raster tier's images and writes its PNGs. `auto` prefers the native one and keeps the portable one where the addon is not loadable; `pngjs` pins the portable one so a run cannot get faster or slower because a machine happened to have a binary. Both read and write identical pixels, so this is a speed setting and never a verdict setting.",
       "default": "auto",
       "enum": ["auto", "pngjs", "sharp"]
     },

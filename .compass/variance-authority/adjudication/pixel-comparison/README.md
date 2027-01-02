@@ -14,7 +14,8 @@ what changed.
 
 ## Inputs and outputs
 
-In: two encoded images and the decoder to read them with; the comparison policies
+In: two encoded images and the decoder to read them and
+write the pictures with; the comparison policies
 to run, and which of them the mask is to be built from; the exclusion boxes a
 **place**-shaped **ignore** resolved to.
 

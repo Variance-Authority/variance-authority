@@ -155,6 +155,15 @@ describe('sharp and pngjs write the same pixels', () => {
     expect(fast.diff.equals(await sharpDecoder.encode(PNG.sync.read(fast.diff)))).toBe(true);
     expect(fast.change!.equals(await sharpDecoder.encode(PNG.sync.read(fast.change!)))).toBe(true);
   });
+
+  it('writes a picture larger than sharp accepts by default, as pngjs does', async () => {
+    // A difference is as wide as the wider page and as tall as the taller, so it
+    // can pass sharp's 268,402,689 pixels when neither page does.
+    const side = 16_384;
+    const written = await sharpDecoder.encode({ width: side, height: side, data: Buffer.alloc(side * side * 4) });
+
+    expect([written.readUInt32BE(16), written.readUInt32BE(20)]).toEqual([side, side]);
+  });
 });
 
 /** The pixels a comparison sees: a fully transparent pixel is transparent, whatever colour it hides. */

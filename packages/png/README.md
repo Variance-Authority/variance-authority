@@ -323,9 +323,8 @@ this package still requires nothing native.
 in red, pale red where a pixel is faint, short of `STRONG_GRADE` — for the person
 who does want to look. It is derived from the same bytes
 and is not the comparison result. The `decoder` you pass writes it too, and
-`changeImages` takes one as `encoder`: `sharpDecoder` writes a full page about
-8 times faster than the default, `pngjs`. The two write different bytes for the
-same pixels, so compare pixels, not files.
+`changeImages` takes one as `encoder`. `sharpDecoder` and the default, `pngjs`,
+write different bytes for the same pixels, so compare pixels, not files.
 
 `changeImages` resolves to that same diff and, beside it, `change`: the change at
 its own size, for a page too tall to read whole once it is scaled to a column.

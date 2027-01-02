@@ -4,7 +4,7 @@ import { imageFormat, refuseOversize, refuseUnkept, type DecodedImage, type PngD
 /**
  * The same comparison, its images read and its pictures written by libvips, on
  * libuv's threadpool: images decoded at once leave the main thread. Journal
- * 0016 and `scripts/bench.mjs` hold the measurements.
+ * 0016 and `scripts/bench.mjs` hold the measurements of decoding.
  *
  * A package of its own because `sharp` is a native addon, and a consumer of
  * `@variance-authority/png` must not have to install one (ADR-0013).
@@ -23,7 +23,8 @@ export const sharpDecoder: PngDecoder = {
     return { width: info.width, height: info.height, data };
   },
   async encode({ width, height, data }: DecodedImage): Promise<Buffer> {
-    return sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    // The limit guards against a hostile file; these pixels are already in memory.
+    return sharp(data, { raw: { width, height, channels: 4 }, limitInputPixels: false }).png().toBuffer();
   },
 };
 
