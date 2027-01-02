@@ -30,6 +30,22 @@ Use `@variance-authority/raster` instead when a renderer already hands you
 RGBA pixels, or when you want the comparison policy and storage contracts without
 a codec.
 
+## A small part of the time, and most of the answer
+
+Comparing is almost the quickest step of a visual test. On the 16 stories of an
+example Storybook, on an M4 Max, opening a story and waiting for it to render
+took 95 ms and a screenshot of its component 57 ms. Comparing that screenshot
+with one in another text colour took 0.7 ms. For a 1280×800 screen the
+screenshot took 20 ms and the comparison 27.
+
+It is also the step that decides what a reviewer sees. When a notice is added at
+the top of a page, a comparison by position marks almost everything under it.
+This one [pairs the rows that moved](#content-that-moved-is-aligned) first, so it
+marks the notice and whatever else really changed.
+
+That makes it a careful comparison and not the fastest one available: pairing
+rows takes time, and drawing the difference image takes more.
+
 ## Requirements
 
 Node 22 or newer. ESM only — these packages are `"type": "module"` and ship no

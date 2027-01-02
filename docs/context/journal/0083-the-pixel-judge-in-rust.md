@@ -80,9 +80,10 @@ every row changed. Skipping equal blocks stays.
 
 ## Beside pixelmatch, odiff and iris
 
-The times in this section were taken before the intrinsics were removed. At
-these sizes the scan is at most 2.2 ms of a comparison.
-
+The comparisons here were timed before the intrinsics were removed. The scan is
+at most 2.2 ms of one on the crops and 8 to 37 ms on the tall pages, and the
+plain loop is at most about 6% slower, so that moves no figure by more than
+about 2 ms.
 
 `packages/png/scripts/rivals-bench.mjs` runs pixelmatch 8.0.0, odiff 4.5.1 and
 iris 1.3.0 over the same files, each with its own defaults, except that odiff is
@@ -138,6 +139,32 @@ to 16 times as long with sharp, and up to 19 with pngjs. Where that picture's ti
   us on this page includes that sheet where one was drawn.
 - **pngjs writes slowly.** Nearly all of its encoding is choosing a filter for
   each row. sharp encodes the same section in 2 ms, in a file 31 to 45% smaller.
+
+### Beside preparing and rendering the page
+
+The 16 stories of `cases/storybook-case`, built, in Chromium at 1280×800, one
+new tab a story. Each was photographed, its text recoloured, and photographed
+again. Median of 80, load about 6, milliseconds. The script is not in this
+repository.
+
+| Step | Component, about 19,000 px | Whole screen |
+|---|---|---|
+| Open the story and wait for it to render | 95 | 95 |
+| Take one screenshot | 57 | 20 |
+| Compare, sharp | 1.4 | 13 |
+| Compare, pngjs | 0.7 | 27 |
+| — of which the pixel scan | 0.03 | 0.5 |
+| Compare and draw the picture, sharp | 1.9 | 42 |
+| Compare and draw the picture, pngjs | 1.2 | 54 |
+
+Launching the browser took 201 once. **For a component the comparison is about 1%
+of the work. For a screen it is not always the quickest step**: with pngjs, or
+with a picture, it takes longer than the screenshot. Nothing moved in these
+pairs. Where rows moved, pairing them adds to this, 12 ms on the react screen
+above.
+
+So the time to win here is small, and what the comparison calls changed matters
+more: the counts under "On whole tall pages" show that.
 
 ### On whole tall pages
 
