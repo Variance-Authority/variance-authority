@@ -1759,9 +1759,6 @@
   "packages/png/src/difference.test.ts block": [
     7
   ],
-  "packages/png/src/edit-script.ts docblock": [
-    17
-  ],
   "packages/png/src/foreign.ts docblock": [
     14
   ],

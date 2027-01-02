@@ -10,7 +10,7 @@ import { spansOf, stripped } from './strips.js';
  * changed. A row with no partner is reported, never paired with white, and
  * where the whole width leaves pixels differing, columns that moved apart (a
  * still sidebar beside a grown main column) are paired strip by strip. Past
- * `limit` the edit splits at runs each side holds once ({@link edits}).
+ * `limit` the edit splits at runs each side holds once (`edits.rs`).
  */
 export interface AlignedRows extends RowAlignment {
   /**

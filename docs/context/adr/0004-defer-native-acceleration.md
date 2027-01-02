@@ -150,6 +150,12 @@ Three properties keep the costs this ADR names from arriving with it:
   treats translucent pixels differently.
 - It holds no policy. Thresholds and grades are handed to it.
 
+**Row pairing joined it the same day.** Asked by the owner, 2027-01-02: matching
+the rows of two screenshots is written in Rust too. It is in the same module, its
+TypeScript is deleted, and [journal 0084](../journal/0084-row-pairing-in-rust.md)
+holds the time it took before and after. Which rows pair did not change. The
+module is 52 KB instead of 7.
+
 The gates stand for everything else, `core` included.
 
 ## What this forecloses

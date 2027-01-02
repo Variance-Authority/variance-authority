@@ -3,7 +3,7 @@ name = "variance-png-judge"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "The pixel judge of @variance-authority/png, compiled to one WebAssembly module"
+description = "The pixel judge and the row pairing of @variance-authority/png, compiled to one WebAssembly module"
 
 [lib]
 crate-type = ["cdylib"]

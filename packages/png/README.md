@@ -52,15 +52,16 @@ Node 22 or newer. ESM only — these packages are `"type": "module"` and ship no
 CommonJS build.
 
 `pngjs` decodes PNG, and `@jsquash/webp` reads WebP through libwebp's decoder
-compiled to WebAssembly. Both are ordinary dependencies. Pixels are compared
-by `pixelmatch`'s algorithm, written in Rust and compiled to a 7 KB WebAssembly module
-inside this package, so a browser and every platform Node runs on load the
-same bytes, and there is no addon to choose or build. A page that compares
-images under a Content Security Policy needs `'wasm-unsafe-eval'` in its
-`script-src`. Nothing here encodes a
-WebP: an accepted baseline is encoded natively, by `keepImage` in
-`@variance-authority/png-sharp`. The WebP decoder is a 135 KB module compiled on the first WebP a process
-reads, so a run that reads only PNGs never loads it. The PNG decoder accepts:
+compiled to WebAssembly. Both are ordinary dependencies. Rows are paired, and
+pixels compared by `pixelmatch`'s algorithm, in Rust, compiled to a 52 KB
+WebAssembly module inside this package, so a browser and every platform Node
+runs on load the same bytes, and there is no addon to choose or build. A page
+that compares images under a Content Security Policy needs
+`'wasm-unsafe-eval'` in its `script-src`. Nothing here encodes a WebP: an
+accepted baseline is encoded natively, by `keepImage` in
+`@variance-authority/png-sharp`. The WebP decoder is a 135 KB module compiled
+on the first WebP a process reads, so a run that reads only PNGs never loads
+it. The PNG decoder accepts:
 
 - every standard PNG colour type — greyscale, truecolour and palette, each with
   or without alpha

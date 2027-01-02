@@ -1,14 +1,24 @@
-//! Every policy's verdict on two images, in one scan: `pixelmatch` 7's colour
+//! The comparison of two images: which rows pair (`pairing.rs`), and every
+//! policy's verdict, in one scan. The verdict is `pixelmatch` 7's colour
 //! delta, anti-aliasing detector and drawing, in its own `f64` arithmetic so
 //! that counts and masks are equal and not close. `judge.test.ts` holds the
 //! parity, against the compiled module. Two departures are deliberate: across a
 //! seam, a before pixel's anti-aliasing is read from the rows around the one it
 //! came from, not the rows the alignment set beside it; and a faint changed
-//! pixel is drawn paler than red. `judge.ts` is the only caller: it lays out
-//! memory, so nothing here allocates.
+//! pixel is drawn paler than red. `judge.ts` and `rows.ts` are the callers:
+//! they lay out the images, and only the pairing allocates past them.
 
 #![no_std]
 
+extern crate alloc;
+
+mod edits;
+mod heap;
+mod in_place;
+mod pairing;
+mod straddle;
+
+use alloc::vec::Vec;
 use core::slice::{from_raw_parts, from_raw_parts_mut};
 
 #[panic_handler]
@@ -122,8 +132,7 @@ pub unsafe extern "C" fn judge(job: *const Job) {
                 }
                 // Most blocks are equal, and asking 16 pixels at once is one
                 // question the compiler answers with vector instructions.
-                let pairs = first[block..end].iter().zip(&second[block..end]);
-                if pairs.fold(0, |any, (a, b)| any | (a ^ b)) == 0 {
+                if equal(&first[block..end], &second[block..end]) {
                     block = end;
                     continue;
                 }
@@ -244,8 +253,79 @@ fn many_siblings(rows: &Window, (x1, y1): (usize, usize), width: usize) -> bool 
     false
 }
 
-/// How far apart each pair of pixels is, for the alignment and for an edge
-/// inside one image. `positions` is each pair's byte offset on its canvas.
+/// Whether a few pixels are equal, asked of all of them at once.
+fn equal(first: &[u32], second: &[u32]) -> bool {
+    let pairs = first.iter().zip(second);
+    pairs.fold(0, |any, (a, b)| any | (a ^ b)) == 0
+}
+
+/// Whether two rows are equal, read up to the first block that differs.
+fn alike(first: &[u32], second: &[u32]) -> bool {
+    first.chunks(16).zip(second.chunks(16)).all(|(a, b)| equal(a, b))
+}
+
+/// Writes 0 over every fully transparent pixel, and says whether one carried a colour.
+///
+/// # Safety
+/// `pixels` holds `count` of them, and nothing else is reading it.
+#[no_mangle]
+pub unsafe extern "C" fn clear(pixels: *mut u32, count: usize) -> bool {
+    let mut hidden = 0;
+    for pixel in from_raw_parts_mut(pixels, count) {
+        let seen = if *pixel >> 24 == 0 { 0 } else { *pixel };
+        hidden |= *pixel ^ seen;
+        *pixel = seen;
+    }
+    hidden != 0
+}
+
+/// The pairing of two columns of rows, as `rows.ts` reads it: what the pairing
+/// and what position leave differing, how many spans of each kind follow, the
+/// source of each after row, then the spans, each as [`pairing::Rows`] has it.
+///
+/// # Safety
+/// `before` and `after` hold `width` pixels a row, and nothing lies at or past
+/// `free`. The answer lies there, until the next call into the module.
+#[no_mangle]
+pub unsafe extern "C" fn pair(
+    before: *const u32,
+    before_height: usize,
+    after: *const u32,
+    after_height: usize,
+    width: usize,
+    limit: f64,
+    forgiven: f64,
+    free: usize,
+) -> *const i32 {
+    heap::start(free);
+    let images = pairing::Images {
+        was: from_raw_parts(before, before_height * width),
+        now: from_raw_parts(after, after_height * width),
+        width,
+        forgiven,
+    };
+    let pairing::Weighed { rows, redrawn, paired, positional } =
+        pairing::pair(&images, before_height, after_height, limit);
+    let mut out: Vec<i32> = Vec::new();
+    out.extend([paired as i32, positional as i32]);
+    out.extend([rows.inserted.len(), rows.removed.len(), rows.shifted.len()].map(|count| count as i32));
+    out.extend([rows.grown.len(), rows.shrunk.len(), rows.rewritten.len()].map(|count| count as i32));
+    out.extend(&rows.source);
+    out.extend(rows.inserted.iter().flatten());
+    out.extend(rows.removed.iter().flatten());
+    out.extend(rows.shifted.iter().flatten());
+    out.extend(rows.grown.iter().flatten());
+    out.extend(rows.shrunk.iter().flatten());
+    for (band, redrawn) in rows.rewritten.iter().zip(redrawn) {
+        out.extend(band);
+        out.extend(redrawn.map(|count| count as i32));
+    }
+    // Nothing is freed, so it outlives the call.
+    core::mem::ManuallyDrop::new(out).as_ptr()
+}
+
+/// How far apart each pair of pixels is, for an edge inside one image.
+/// `positions` is each pair's byte offset on its canvas.
 ///
 /// # Safety
 /// The three inputs and `out` each hold `count` elements, `out` overlapping none.

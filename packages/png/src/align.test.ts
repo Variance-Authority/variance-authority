@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { differencePixels } from "./mask.js";
 import { comparePixels } from "./compare.js";
 import { ALIGNMENT_LIMIT, alignRows } from "./align.js";
+import { wordsOf } from "./rows.js";
 
 /**
  * A full-page capture is a column of rows, and content in a document flows: a
@@ -298,6 +299,22 @@ describe("content that moved down the page", () => {
     comparePixels(before, after);
 
     expect(after.data).toEqual(kept);
+  });
+
+  it("reads the same pixels from a view at any byte offset", () => {
+    const image = column([1, 2, 3]);
+    image.data.set([7, 7, 7, 0], WIDTH * 4);
+    const buffer = new Uint8Array(image.data.length + 8);
+
+    const read = [0, 1, 4].map((offset) => {
+      const data = buffer.subarray(offset, offset + image.data.length);
+      data.set(image.data);
+      return [...wordsOf({ ...image, data })];
+    });
+
+    expect(read[0]![WIDTH]).toBe(0);
+    expect(read[1]).toEqual(read[0]);
+    expect(read[2]).toEqual(read[0]);
   });
 
   it("compares position by position when the widths differ", () => {
