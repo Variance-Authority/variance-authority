@@ -3,7 +3,6 @@
 // compass: variance-authority.reach
 
 use std::cell::LazyCell;
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use super::super::regions::Selection;
@@ -11,49 +10,38 @@ use super::{reached, Held, Walk};
 
 impl<'r> Held<'r> {
     /// Charge the files that reach each target `through` one kind of edge: `asset`, or `depends` for
-    /// `file` and what loads it. Those no row answers for are asked, in one walk, of their own
-    /// importers; a declaring one is returned where the suite declines that.
+    /// `file` and what loads it. One no row answers for is asked of its own importers, and returned
+    /// where the suite declines those.
     pub(super) fn declarers(&self, walk: &mut Walk, state: &mut Selection<'_, 'r>, file: &str, through: &str, targets: &[&str]) -> Vec<String> {
         let seed = Some(file.to_owned());
         let mut left = Vec::new();
         for &target in targets {
             let lead = if target == file { &[][..] } else { &[file][..] };
-            let (mut met, mut past, mut trails) = (HashSet::new(), Vec::new(), HashMap::new());
-            self.tree.importers_until(&[target], |kind| kind == through, |other, trail| {
+            self.tree.importers_until(target, |kind| kind == through, |other, trail| {
                 if self.tree.imported_as_asset(other) {
                     return false;
                 }
-                met.insert(other);
                 let trail = LazyCell::new(|| [lead, &trail()].concat());
                 let entry = LazyCell::new(|| reached(&trail, &seed, None, None));
-                if self.meet(walk, state, other, || Rc::clone(&entry)) || self.governs(other) {
+                if self.meet(walk, state, other, || Rc::clone(&entry)) || self.built.known_as(other).any(|name| self.unmeasured.contains(name)) {
                     return false;
                 }
-                if through == "depends" {
-                    for name in self.built.known_as(other) {
-                        walk.governing.entry(name.to_owned()).or_default().push(Rc::clone(&entry));
-                    }
+                for name in self.built.known_as(other) {
+                    walk.governing.entry(name.to_owned()).or_default().push(Rc::clone(&entry));
                 }
                 if self.declines {
                     left.push(other.to_owned());
-                } else {
-                    past.push(other);
-                    trails.insert(other, trail.clone());
+                    return false;
                 }
+                self.tree.importers_until(other, |kind| kind != "type", |next, rest| {
+                    self.meet(walk, state, next, || {
+                        let trail = [&trail[..], &rest()[1..]].concat();
+                        reached(&trail, &seed, Some(other), None)
+                    })
+                });
                 false
-            });
-            self.tree.importers_until(&past, |kind| kind != "type", |other, rest| {
-                met.contains(other) || self.meet(walk, state, other, || {
-                    let rest = rest();
-                    reached(&[&trails[rest[0]][..], &rest[1..]].concat(), &seed, Some(file), None)
-                })
             });
         }
         left
-    }
-
-    /// Whether the record holds `file` as a row without probes, which names the tests that loaded it.
-    fn governs(&self, file: &str) -> bool {
-        self.built.known_as(file).any(|name| self.unmeasured.contains(name))
     }
 }

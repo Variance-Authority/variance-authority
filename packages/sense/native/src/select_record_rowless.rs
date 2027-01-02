@@ -343,7 +343,7 @@ impl<'r> Held<'r> {
             if self.tree.imported_as_asset(file) {
                 self.declarers(&mut walk, state, file, "asset", &[file]);
             } else if !rowed.contains(file) {
-                self.tree.importers_until(&[file], |kind| kind != "type", |other, trail| {
+                self.tree.importers_until(file, |kind| kind != "type", |other, trail| {
                     self.meet(&mut walk, state, other, || reached(&trail(), &seed, Some(file), None))
                 });
             }
@@ -355,7 +355,7 @@ impl<'r> Held<'r> {
             if !self.tree.holds(file) || self.meet(&mut walk, state, file, || at(&[file])) {
                 continue;
             }
-            self.tree.importers_until(&[file], |kind| kind != "type", |other, trail| self.meet(&mut walk, state, other, || at(&trail())));
+            self.tree.importers_until(file, |kind| kind != "type", |other, trail| self.meet(&mut walk, state, other, || at(&trail())));
         }
         if walk.failed {
             return None;

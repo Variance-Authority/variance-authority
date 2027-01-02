@@ -67,9 +67,9 @@ describe('a changed file no probe can sit in, asked of the module that imports i
     });
   });
 
-  it('goes past unrecorded importers to the nearest row, once, and cuts a test that mocked one of them', () => {
+  it('goes past unrecorded importers to the nearest row, and cuts a test that mocked one of them', () => {
     // rules.css ← button.css ← between.ts ← decide.ts, which also imports
-    // button.css itself: the shorter chain is the one named.
+    // button.css itself: each chain is named.
     const chain = [
       asset('src/button.css', 'src/rules.css'),
       asset('src/between.ts', 'src/button.css'),
@@ -86,8 +86,8 @@ describe('a changed file no probe can sit in, asked of the module that imports i
       { test: 'test/beta.test.ts', via: long },
     ]);
     expect(because({ relations: [...chain, asset('src/decide.ts', 'src/button.css')] })).toEqual([
-      { test: 'test/alpha.test.ts', via: short },
-      { test: 'test/beta.test.ts', via: short },
+      { test: 'test/alpha.test.ts', via: [...long, ...short] },
+      { test: 'test/beta.test.ts', via: [...long, ...short] },
     ]);
     expect(because({ relations: chain, shadows: new Map([['test/alpha.test.ts', ['src/between.ts']]]) })).toEqual([
       { test: 'test/beta.test.ts', via: long },
@@ -128,6 +128,28 @@ describe('a changed file no probe can sit in, asked of the module that imports i
       'test/alpha.test.ts',
       'test/beta.test.ts',
     ]);
+  });
+
+  it.each([
+    // A mock replaces nothing in the process the declarer starts, so only a mock of the declarer cuts.
+    ['depends', ['src/rules.data'], ['test/alpha.test.ts', 'test/beta.test.ts']],
+    ['depends', ['src/one.js'], ['test/alpha.test.ts', 'test/beta.test.ts']],
+    ['depends', ['src/one.js', 'src/two.js'], ['test/beta.test.ts']],
+    ['asset', ['src/one.js'], ['test/alpha.test.ts', 'test/beta.test.ts']],
+    ['asset', ['src/one.js', 'src/two.js'], ['test/beta.test.ts']],
+  ] as const)('walks on from each unrecorded file with a %s edge by itself: alpha mocks %j', (kind, mocked, entered) => {
+    const relations = relationsOf({
+      relations: [
+        { from: file('src/one.js'), to: file('src/rules.data'), kind },
+        { from: file('src/two.js'), to: file('src/rules.data'), kind },
+        imports('src/decide.ts', 'src/one.js'),
+        imports('src/decide.ts', 'src/two.js'),
+        imports('test/alpha.test.ts', 'src/decide.ts'),
+      ],
+      shadows: new Map([['test/alpha.test.ts', [...mocked]]]),
+    });
+
+    expect(narrowByExecutionFromView(view(), diff('src/rules.data'), { relations }).entered).toEqual(entered);
   });
 
   it('counts a row with probes and no crossings as measured: nobody entered it', () => {

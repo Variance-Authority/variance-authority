@@ -1138,7 +1138,9 @@ below is one stage of that call.
    every runtime edge to every file that imports it at any distance, and each
    answers the same way. A file with no row selects nobody even when a test
    declares it: a declaration selects on a change to the declared file's own
-   text, and a walk selects on no such change. O(n + m) on the graph per changed
+   text, and a walk selects on no such change. The exception is a file that
+   imports a changed asset, or declares a changed file with `/// <depends>`:
+   with no row, it selects the tests that declare it too. O(n + m) on the graph per changed
    file.
 7. **Unread.** A changed path is read when *some* name the caller passes for
    it has a module row, a precondition or a node in

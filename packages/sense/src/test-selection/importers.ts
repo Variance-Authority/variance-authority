@@ -1,6 +1,6 @@
 import { append, include } from '@variance-authority/core/append';
 import {
-  EDGE_KINDS, NOTHING, RUNTIME_EDGES, WHOLE, carried, dependentsOf, idOf, nodeAt, trailOf, type NodeId, type Relations,
+  EDGE_KINDS, NOTHING, RUNTIME_EDGES, WHOLE, carried, dependentsOf, idOf, nodeAt, trailOf, type EdgeKind, type NodeId, type Relations,
 } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { declaredBehind, declaredBehindFiles } from './declared.js';
@@ -214,29 +214,21 @@ export function answerByImporters(
   };
   /**
    * Reads each file that reaches `from` `through` one kind of edge: one that declares it
-   * reads the file (`/// <depends>`), or one that imports it as an asset. Those no row holds
-   * go where any unmeasured file goes: on to their importers, in one walk, or named.
+   * reads the file (`/// <depends>`), or one that imports it as an asset. One no row holds
+   * goes where any unmeasured file goes: on to its importers, or named.
    */
-  const declarers = (from: NodeId, through: 'asset' | 'depends', seed: readonly string[], lead: readonly string[], file: string): void => {
+  const declarers = (from: NodeId, through: EdgeKind, seed: readonly string[], lead: readonly string[]): void => {
     const traversal = dependentsOf(relations, [from], { through: [through] });
-    const met = new Set<NodeId>();
-    const past = new Map<NodeId, readonly string[]>();
     for (const other of traversal.nodes) {
       // The file itself, and an asset something imports: a step to the module that carries it, walked through.
       if (other === from || importedAsAsset(relations, other)) continue;
-      met.add(other);
       const trail = [...lead, ...trailOf(traversal, other).map((step) => relations.names[step]!)];
       if (read(other, trail, seed, undefined) || answers.get(other)?.governs.length !== 0) continue;
       const name = relations.names[other]!;
-      if (through === 'depends') {
-        for (const known of knownAs(name)) append(governing, known, { reason: { kind: 'importer', trail }, seed, from: undefined });
-      }
+      for (const known of knownAs(name)) append(governing, known, { reason: { kind: 'importer', trail }, seed, from: undefined });
       if (declines) readers.add(name);
-      else past.set(other, trail);
+      else importersUntil(relations, other, walk, (next, rest) => read(next, [...trail, ...rest.slice(1).map((step) => relations.names[step]!)], seed, name));
     }
-    importersUntil(relations, [...past.keys()], walk, (next, rest) =>
-      met.has(next) || read(next, [...past.get(rest[0]!)!, ...rest.slice(1).map((step) => relations.names[step]!)], seed, file),
-    );
   };
   for (const file of changed) {
     const id = idOf(relations, 'file', file);
@@ -251,10 +243,10 @@ export function answerByImporters(
     // A module that declares it reads the file is a step to it as much as one that
     // imports it, and the one step an ignored file keeps: nothing else names it.
     // An asset's declarers, and those of every file carrying it, are the declared walk's below.
-    if (ignored || asset) declarers(id, ignored ? 'depends' : 'asset', seed, [], file);
+    if (ignored || asset) declarers(id, ignored ? 'depends' : 'asset', seed, []);
     else if (declines) unread.push(file);
     else if (!seed.some((name) => rowed.has(name))) {
-      importersUntil(relations, [id], walk, (other, trail) =>
+      importersUntil(relations, id, walk, (other, trail) =>
         read(other, trail.map((step) => relations.names[step]!), seed, file),
       );
     }
@@ -262,7 +254,7 @@ export function answerByImporters(
     // depth and whatever answered the change above: the run it names left no row.
     for (const target of behind) {
       if (target === id && ignored) continue;
-      declarers(target, 'depends', seed, target === id ? [] : [file], file);
+      declarers(target, 'depends', seed, target === id ? [] : [file]);
     }
   }
   // A file answered whole is its own first step: a test that holds it, or a row
@@ -271,7 +263,7 @@ export function answerByImporters(
   for (const file of declines ? [] : wholes) {
     const id = idOf(relations, 'file', file);
     if (id === undefined || read(id, [file], [], file, file)) continue;
-    importersUntil(relations, [id], walk, (other, trail) =>
+    importersUntil(relations, id, walk, (other, trail) =>
       read(other, trail.map((step) => relations.names[step]!), [], file, file),
     );
   }
@@ -389,7 +381,7 @@ function asked(held: GovernedTests, names: ReadonlySet<string>): GovernedTests {
 }
 
 /**
- * Breadth-first over the files that load one of `seeds`, stopping each chain at the
+ * Breadth-first over the files that load `seed`, stopping each chain at the
  * first node `answers` says the record holds.
  *
  * `dependentsOf` walks the whole closure, and past a row there is nothing to
@@ -399,14 +391,14 @@ function asked(held: GovernedTests, names: ReadonlySet<string>): GovernedTests {
  */
 function importersUntil(
   relations: Relations,
-  seeds: readonly NodeId[],
+  seed: NodeId,
   walk: { readonly mask: Uint8Array; readonly via: Int32Array },
   answers: (id: NodeId, trail: readonly NodeId[]) => boolean,
 ): void {
   const traversal = { ...walk, nodes: [] };
   const { entered } = carried(
     relations.dependents,
-    seeds.map((seed) => [seed, WHOLE] as const),
+    [[seed, WHOLE]],
     { hand: (node) => (answers(node, trailOf(traversal, node)) ? NOTHING : WHOLE) },
     { ...walk, through: RUNTIME_EDGES },
   );
