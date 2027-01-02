@@ -1124,9 +1124,10 @@ below is one stage of that call.
    that does not parse, a `load` verdict — and every file with no row that is
    not a module is looked up in the graph, which walks to the files that import
    it. A file something imports as an asset — a stylesheet, an image, a JSON
-   file, where no probe can sit — is walked along `asset` and `depends` edges
-   only, through the stylesheets that import it to the modules that import or
-   declare those. A module is walked along every runtime edge and never `type`,
+   file, where no probe can sit — is walked along `asset` and `depends` edges,
+   through the stylesheets that import it to the modules that import or declare
+   those, and past one of those modules, as from a changed module, only where
+   the record holds no row for it. A module is walked along every runtime edge and never `type`,
    and each chain stops at the first test file or module with probes; a module
    without probes measured nothing, so the chain goes on past it. Each file a
    walk stops at answers for itself: a test selects itself, a module with probes
@@ -1137,8 +1138,11 @@ below is one stage of that call.
    every runtime edge to every file that imports it at any distance, and each
    answers the same way. A file with no row selects nobody even when a test
    declares it: a declaration selects on a change to the declared file's own
-   text, and a walk selects on no such change. O(n + m) on the graph per changed
-   file.
+   text, and a walk selects on no such change. The exception is a file that
+   imports a changed asset, or declares a changed file with `/// <depends>`:
+   with no row, it selects the tests that declare it too. O(n + m) on the graph per changed
+   file, and once more for each file with no row that imports it as an asset or
+   declares it.
 7. **Unread.** A changed path is read when *some* name the caller passes for
    it has a module row, a precondition or a node in
    the graph. One file is often two names — a package's own suite loads `src`,

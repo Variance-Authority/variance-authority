@@ -36,12 +36,10 @@ describe('a changed file no probe can sit in, asked of the module that imports i
     });
   });
 
-  it('selects the tests behind the measured importer of an asset, whatever the importer beside it', () => {
-    // Two files carry `src/tokens.css`. `src/decide.ts` has a row and its
-    // tests are found; `src/legacy-widget.js` has none, and a test imports it.
-    // Each importer answers for itself: decide's row names alpha and beta, and
-    // legacy-widget names nobody, which neither removes them nor reports the
-    // stylesheet.
+  it('selects the tests behind every importer of an asset, one the record holds and one it does not', () => {
+    // Two files carry `src/tokens.css`. `src/decide.ts` has a row, which names
+    // alpha and beta. `src/legacy-widget.js` has none, so the files that import
+    // it are asked in its place, and aaa is one.
     const relations = relationsOf({
       relations: [
         imports('test/aaa.test.ts', 'src/legacy-widget.js'),
@@ -49,23 +47,51 @@ describe('a changed file no probe can sit in, asked of the module that imports i
         asset('src/decide.ts', 'src/tokens.css'),
       ],
     });
-    const measuredAlone = narrowByExecutionFromView(view(), diff('src/tokens.css'), {
-      relations: relationsOf({ relations: [asset('src/decide.ts', 'src/tokens.css')] }),
-    });
+    const decide = [{ kind: 'importer', trail: ['src/tokens.css', 'src/decide.ts'] }];
 
     expect(narrowByExecutionFromView(view(), diff('src/tokens.css'), { relations })).toEqual({
       whole: testFiles,
       incomplete: [],
-      entered: ['test/alpha.test.ts', 'test/beta.test.ts'],
+      entered: ['test/aaa.test.ts', 'test/alpha.test.ts', 'test/beta.test.ts'],
       unread: [],
       stale: [],
       readings: [{ file: 'src/tokens.css', unread: 'answered' }],
       because: [
-        { test: 'test/alpha.test.ts', via: [{ kind: 'importer', trail: ['src/tokens.css', 'src/decide.ts'] }] },
-        { test: 'test/beta.test.ts', via: [{ kind: 'importer', trail: ['src/tokens.css', 'src/decide.ts'] }] },
+        {
+          test: 'test/aaa.test.ts',
+          via: [{ kind: 'importer', trail: ['src/tokens.css', 'src/legacy-widget.js', 'test/aaa.test.ts'] }],
+        },
+        { test: 'test/alpha.test.ts', via: decide },
+        { test: 'test/beta.test.ts', via: decide },
       ],
     });
-    expect(narrowByExecutionFromView(view(), diff('src/tokens.css'), { relations })).toEqual(measuredAlone);
+  });
+
+  it('goes past unrecorded importers to the nearest row, and cuts a test that mocked one of them', () => {
+    // rules.css ← button.css ← between.ts ← decide.ts, which also imports
+    // button.css itself: each chain is named.
+    const chain = [
+      asset('src/button.css', 'src/rules.css'),
+      asset('src/between.ts', 'src/button.css'),
+      imports('src/decide.ts', 'src/between.ts'),
+      imports('test/alpha.test.ts', 'src/decide.ts'),
+    ];
+    const because = (relations: Parameters<typeof relationsOf>[0]) =>
+      narrowByExecutionFromView(view(), diff('src/rules.css'), { relations: relationsOf(relations) }).because;
+    const long = [{ kind: 'importer', trail: ['src/rules.css', 'src/button.css', 'src/between.ts', 'src/decide.ts'] }];
+    const short = [{ kind: 'importer', trail: ['src/rules.css', 'src/button.css', 'src/decide.ts'] }];
+
+    expect(because({ relations: chain })).toEqual([
+      { test: 'test/alpha.test.ts', via: long },
+      { test: 'test/beta.test.ts', via: long },
+    ]);
+    expect(because({ relations: [...chain, asset('src/decide.ts', 'src/button.css')] })).toEqual([
+      { test: 'test/alpha.test.ts', via: [...long, ...short] },
+      { test: 'test/beta.test.ts', via: [...long, ...short] },
+    ]);
+    expect(because({ relations: chain, shadows: new Map([['test/alpha.test.ts', ['src/between.ts']]]) })).toEqual([
+      { test: 'test/beta.test.ts', via: long },
+    ]);
   });
 
   it('follows a `/// <depends>` edge from an asset as far as it follows an import', () => {
@@ -102,6 +128,28 @@ describe('a changed file no probe can sit in, asked of the module that imports i
       'test/alpha.test.ts',
       'test/beta.test.ts',
     ]);
+  });
+
+  it.each([
+    // A mock replaces nothing in the process the declarer starts, so only a mock of the declarer cuts.
+    ['depends', ['src/rules.data'], ['test/alpha.test.ts', 'test/beta.test.ts']],
+    ['depends', ['src/one.js'], ['test/alpha.test.ts', 'test/beta.test.ts']],
+    ['depends', ['src/one.js', 'src/two.js'], ['test/beta.test.ts']],
+    ['asset', ['src/one.js'], ['test/alpha.test.ts', 'test/beta.test.ts']],
+    ['asset', ['src/one.js', 'src/two.js'], ['test/beta.test.ts']],
+  ] as const)('walks on from each unrecorded file with a %s edge by itself: alpha mocks %j', (kind, mocked, entered) => {
+    const relations = relationsOf({
+      relations: [
+        { from: file('src/one.js'), to: file('src/rules.data'), kind },
+        { from: file('src/two.js'), to: file('src/rules.data'), kind },
+        imports('src/decide.ts', 'src/one.js'),
+        imports('src/decide.ts', 'src/two.js'),
+        imports('test/alpha.test.ts', 'src/decide.ts'),
+      ],
+      shadows: new Map([['test/alpha.test.ts', [...mocked]]]),
+    });
+
+    expect(narrowByExecutionFromView(view(), diff('src/rules.data'), { relations }).entered).toEqual(entered);
   });
 
   it('counts a row with probes and no crossings as measured: nobody entered it', () => {
@@ -216,7 +264,10 @@ describe('a changed file no probe can sit in, asked of the module that imports i
         { file: 'src/legacy.js', sourceDigest: 'source:legacy', instrumented: false, blocks: [] },
       ],
     };
-    const relations = relationsOf({ relations: [asset('src/legacy.js', 'src/rules.css')] });
+    // That row is the record's answer, so `src/decide.ts` behind it is not asked.
+    const relations = relationsOf({
+      relations: [asset('src/legacy.js', 'src/rules.css'), imports('src/decide.ts', 'src/legacy.js')],
+    });
 
     expect(
       narrowByExecutionFromView(openTestCoverage(encodeTestCoverage(unparsed)), diff('src/rules.css'), { relations }),
@@ -323,9 +374,9 @@ describe('a changed file no probe can sit in, asked of the module that imports i
     });
   });
 
-  it('selects nobody for an asset whose only importer was never recorded', () => {
-    // `src/between.ts` imports the stylesheet and has no row, so no test the
-    // record names ran it. A fixture the tests read with `fs` looks the same
+  it('selects nobody for an asset whose every chain ends where nothing was recorded', () => {
+    // `src/between.ts` imports the stylesheet, has no row, and nothing imports
+    // it, so no test the record names ran it. A fixture the tests read with `fs` looks the same
     // from here, and a suite that reads one that way declares it as a
     // precondition; nothing did.
     const relations = relationsOf({ relations: [asset('src/between.ts', 'src/rules.css')] });

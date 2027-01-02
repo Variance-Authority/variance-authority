@@ -341,12 +341,7 @@ impl<'r> Held<'r> {
         for &file in changed.iter().filter(|_| !self.declines) {
             let seed = Some(file.to_owned());
             if self.tree.imported_as_asset(file) {
-                self.tree.importers_until(file, |kind| kind == "asset", |other, trail| {
-                    if !self.tree.imported_as_asset(other) {
-                        self.meet(&mut walk, state, other, || reached(&trail(), &seed, None, None));
-                    }
-                    false
-                });
+                self.declarers(&mut walk, state, file, "asset", &[file]);
             } else if !rowed.contains(file) {
                 self.tree.importers_until(file, |kind| kind != "type", |other, trail| {
                     self.meet(&mut walk, state, other, || reached(&trail(), &seed, Some(file), None))
@@ -372,7 +367,7 @@ impl<'r> Held<'r> {
         let targets = self.tree.declared_behind(files.clone());
         let readers: Vec<_> = files
             .filter_map(|file| targets.get(file).map(|targets| (file, targets)))
-            .flat_map(|(file, targets)| self.declarers(&mut walk, state, file, targets))
+            .flat_map(|(file, targets)| self.declarers(&mut walk, state, file, "depends", targets))
             .collect();
         if walk.failed {
             return None;

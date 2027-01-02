@@ -26,10 +26,9 @@ import type { Disowned } from './shadowed.js';
  * an import of anything that is not a module is an `asset` edge, and a module
  * is never the target of one. So a changed file is walked to its dependents
  * through `asset` edges only, which reaches the stylesheets that import it and
- * the modules that import those, and stops there by itself.
- * Each module reached answers for itself: one with a row selects every test
- * that entered it, one without selects nobody, and neither changes what the
- * chain beside it selects.
+ * the modules that import those. Each of those modules answers for itself: one
+ * with a row selects every test that entered it, and one without is walked on
+ * from as the module below is.
  *
  * A changed module with no instrumented row under any of its names — one the
  * recording did not instrument, or one new since it — is walked to its
@@ -214,18 +213,17 @@ export function answerByImporters(
     via: new Int32Array(relations.names.length).fill(-1),
   };
   /**
-   * Reads each file that reaches `from` `through` the edges given: one that declares it
-   * reads the file (`/// <depends>`), or one that imports it as an asset. A file no row
-   * holds, where nothing else answers for it (`unheld`), goes where any unmeasured file
-   * goes: on to its importers, or named.
+   * Reads each file that reaches `from` `through` one kind of edge: one that declares it
+   * reads the file (`/// <depends>`), or one that imports it as an asset. One no row holds
+   * goes where any unmeasured file goes: on to its importers, or named.
    */
-  const declarers = (from: NodeId, through: readonly EdgeKind[], seed: readonly string[], lead: readonly string[], unheld: boolean): void => {
-    const traversal = dependentsOf(relations, [from], { through });
+  const declarers = (from: NodeId, through: EdgeKind, seed: readonly string[], lead: readonly string[]): void => {
+    const traversal = dependentsOf(relations, [from], { through: [through] });
     for (const other of traversal.nodes) {
       // The file itself, and an asset something imports: a step to the module that carries it, walked through.
       if (other === from || importedAsAsset(relations, other)) continue;
       const trail = [...lead, ...trailOf(traversal, other).map((step) => relations.names[step]!)];
-      if (read(other, trail, seed, undefined) || !unheld || answers.get(other)?.governs.length !== 0) continue;
+      if (read(other, trail, seed, undefined) || answers.get(other)?.governs.length !== 0) continue;
       const name = relations.names[other]!;
       for (const known of knownAs(name)) append(governing, known, { reason: { kind: 'importer', trail }, seed, from: undefined });
       if (declines) readers.add(name);
@@ -245,7 +243,7 @@ export function answerByImporters(
     // A module that declares it reads the file is a step to it as much as one that
     // imports it, and the one step an ignored file keeps: nothing else names it.
     // An asset's declarers, and those of every file carrying it, are the declared walk's below.
-    if (ignored || asset) declarers(id, ignored ? ['depends'] : ['asset'], seed, [], ignored);
+    if (ignored || asset) declarers(id, ignored ? 'depends' : 'asset', seed, []);
     else if (declines) unread.push(file);
     else if (!seed.some((name) => rowed.has(name))) {
       importersUntil(relations, id, walk, (other, trail) =>
@@ -256,7 +254,7 @@ export function answerByImporters(
     // depth and whatever answered the change above: the run it names left no row.
     for (const target of behind) {
       if (target === id && ignored) continue;
-      declarers(target, ['depends'], seed, target === id ? [] : [file], true);
+      declarers(target, 'depends', seed, target === id ? [] : [file]);
     }
   }
   // A file answered whole is its own first step: a test that holds it, or a row
