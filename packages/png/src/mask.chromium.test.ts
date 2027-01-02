@@ -7,7 +7,9 @@ const READY = existsSync(chromium.executablePath());
 const live = READY ? describe : describe.skip;
 
 if (!READY) {
-  console.warn('\npackages/png: the mask in a browser skipped.\n  no browser — npx playwright install chromium\n');
+  console.warn(
+    '\npackages/png: the mask in a browser skipped.\n  no browser — npx playwright install chromium\n',
+  );
 }
 
 const ORIGIN = 'http://png.test';
@@ -50,6 +52,8 @@ function pair() {
 live('the mask in a browser', () => {
   let browser: Browser;
 
+  // One browser and one page for the file. They are not leased from
+  // `@variance-authority/playwright`, which depends on this package.
   beforeAll(async () => {
     browser = await chromium.launch({ headless: true });
   });

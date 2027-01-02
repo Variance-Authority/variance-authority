@@ -29,9 +29,11 @@ const [folder, ...pairs] = process.argv.slice(2);
 if (folder === undefined || pairs.length === 0) throw new Error('usage: rivals-bench.mjs <folder> <before.png>:<after.png> ...');
 
 const from = createRequire(pathToFileURL(join(resolve(folder), 'package.json')));
-const { default: pixelmatch } = await import(pathToFileURL(from.resolve('pixelmatch')).href);
-const { ODiffServer } = from('odiff-bin');
-const iris = from('@argos-ci/iris');
+const load = (name) => import(pathToFileURL(from.resolve(name)).href);
+const { default: pixelmatch } = await load('pixelmatch');
+const { ODiffServer } = (await load('odiff-bin')).default;
+const irisModule = await load('@argos-ci/iris');
+const iris = irisModule.default ?? irisModule;
 const odiff = new ODiffServer();
 const out = mkdtempSync(join(tmpdir(), 'rivals-'));
 const written = join(out, 'diff.png');
