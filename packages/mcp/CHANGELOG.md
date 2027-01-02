@@ -1,5 +1,26 @@
 # @variance-authority/mcp
 
+## 0.44.0
+
+### Minor Changes
+
+- a2208d0: `variance run`, `variance report` and `variance_summary` name the change sheet,
+  the diff and the before image under each changed subject. A new subject says
+  that it has nothing to compare against and that accepting it sets the starting point. The
+  agent skill shows the pictures before it asks for an accept.
+- 8909a1b: Accepting a picture on a pull request no longer asks you again because another pull request changed the same picture somewhere else. With baselines in the CI cache, an accept now keeps the two pictures you compared, and a later run compares with the newest baseline on `main` and passes only the difference you accepted. It asks again when `main` or your branch changed the picture in that place, or when the picture changed size. Before, the accepted picture stood in for the baseline, so a change that reached `main` after your accept could pass on your pull request unseen. A subject passed this way is reported as `ignored` with `signals.accepted`, which holds the verdict it had (`changed` or `new`), and the run names it. Accepts saved by an earlier version are not read, so tick the box again on a pull request that is open while you upgrade. `observeAgainstBaseline` takes `accepted`, which looks up what a person accepted for a subject. `signals.document` is now optional: a subject with no baseline has no earlier document to compare. `promotionOf` and `whyNotWhole` take a second argument, `'pull-request'`, which answers for an accept a pull request keeps and adds the kind `settled-by-rule`. `@variance-authority/store` no longer exports `layBaselines`.
+
+### Patch Changes
+
+- a2b1f83: `variance accept --shape` and `variance ask changelog --shape` no longer tell you to accept a subject by name when the run's report already shows that `variance accept <subject>` would refuse it. They give the reason instead: the change did not reproduce when rendered by itself, its two readings disagreed, or the run kept no image or record of it. Any other subject the shape does not settle is still offered by name.
+- 50eba87: `variance accept --all` accepts the new subjects, and refuses a run that also has
+  changed ones, with both counts. Add `--include-changed` to accept the changed and
+  ignored subjects too, which replaces their baselines. Accepting says how many
+  were new and how many replaced a baseline. The GitHub Action's tick, `accept` and
+  `commit-baselines` still accept both; update the action together with the CLI,
+  because an older action passes only `--all`.
+- b9d235f: `variance ask barrels`, and the `docs_barrels` tool, list the files that export only names they take from other files, most imported first, and under each the imports through it with the file to name instead: the first on the way that declares something, loads a module for itself or is named by its package's `sideEffects`, however many re-exports stand before it. A barrel a package entry publishes, another package imports, git marks generated or a fixture package holds is left out and counted, and a listed barrel says when its package declares an entry that leads to no source file, when its package's `sideEffects` names it, and when it loads a module for itself. `--from` asks about one barrel or one folder. The answer changes no file.
+
 ## 0.43.0
 
 ### Minor Changes

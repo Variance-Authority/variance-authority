@@ -1,5 +1,124 @@
 # @variance-authority/cli
 
+## 0.44.0
+
+### Minor Changes
+
+- 8e405a7: `signOff` in the root `variance.config.json` names the bots that may accept a change by ticking the box in the pull request's comment, such as `["acme-reviewer[bot]"]`, so an agent or a CI job can sign off with no person in between. The tick reads it from the default branch, and the accepted change carries the bot's name. Without it, no bot's tick accepts, as before. A tick workflow you copied earlier skips every bot: take `if` and `permissions` from [the page that prints it](https://variance-authority.dev/docs/placement#the-whole-job) again.
+- 1cfb015: The pull request comment raises a changed subject as a concern, with its picture,
+  when no import path leads to it from the files changed since a ref. It reads the
+  walk `variance run --against <ref>` records, and the action has an `against`
+  input that asks for it. When the run could not walk the diff, the comment says
+  the changes were not checked, and why.
+
+  A subject whose baseline names no component is no longer reported as not
+  reached, and `variance run --since` observes it instead of skipping it.
+- e7682e0: `variance comment --lost-baselines <text>` prints your text at the top of the comment, for a run that found no baselines although your repository recorded some.
+
+  The action passes it when the base branch's baselines are gone from the Actions cache. The comment then says what the failed check says, including how to record the baselines again, and it has no box: a tick there recorded images that nobody compared with anything, and the check passed. An older CLI writes the comment it wrote before.
+- 50eba87: `variance accept --all` accepts the new subjects, and refuses a run that also has
+  changed ones, with both counts. Add `--include-changed` to accept the changed and
+  ignored subjects too, which replaces their baselines. Accepting says how many
+  were new and how many replaced a baseline. The GitHub Action's tick, `accept` and
+  `commit-baselines` still accept both; update the action together with the CLI,
+  because an older action passes only `--all`.
+- 8909a1b: Accepting a picture on a pull request no longer asks you again because another pull request changed the same picture somewhere else. With baselines in the CI cache, an accept now keeps the two pictures you compared, and a later run compares with the newest baseline on `main` and passes only the difference you accepted. It asks again when `main` or your branch changed the picture in that place, or when the picture changed size. Before, the accepted picture stood in for the baseline, so a change that reached `main` after your accept could pass on your pull request unseen. A subject passed this way is reported as `ignored` with `signals.accepted`, which holds the verdict it had (`changed` or `new`), and the run names it. Accepts saved by an earlier version are not read, so tick the box again on a pull request that is open while you upgrade. `observeAgainstBaseline` takes `accepted`, which looks up what a person accepted for a subject. `signals.document` is now optional: a subject with no baseline has no earlier document to compare. `promotionOf` and `whyNotWhole` take a second argument, `'pull-request'`, which answers for an accept a pull request keeps and adds the kind `settled-by-rule`. `@variance-authority/store` no longer exports `layBaselines`.
+- f3aca59: An edit to an Angular component's template or stylesheet reaches the component and its tests. The source scan reads the strings in `templateUrl`, `styleUrl` and `styleUrls` of a class decorated with `Component` from `@angular/core` as requests from the component's own file, and one that names no file is listed under `unresolved`. `variance reach` walks from a changed file in a language it does not read when a file it does read names it, such as a template or an imported `.json`, where it left the file out and refused a diff of nothing else. A `/// <depends path=".github/check.yml" />`, whose first folder starts with a dot, is read from its own file and not as a package's name. The source index is written in a new format version, so the first `variance index` after the upgrade scans the whole checkout.
+- b9d235f: `variance ask barrels`, and the `docs_barrels` tool, list the files that export only names they take from other files, most imported first, and under each the imports through it with the file to name instead: the first on the way that declares something, loads a module for itself or is named by its package's `sideEffects`, however many re-exports stand before it. A barrel a package entry publishes, another package imports, git marks generated or a fixture package holds is left out and counted, and a listed barrel says when its package declares an entry that leads to no source file, when its package's `sideEffects` names it, and when it loads a module for itself. `--from` asks about one barrel or one folder. The answer changes no file.
+- edd9a3e: `variance ask describe --subject <id> --element <name>` prints what the baseline and the run each recorded of one element of a changed subject: computed styles, the sheet and selector behind each, the custom properties they used, attributes, role, name and text. An element is named by its component, tag, role, accessible name, text, attribute value or path, and is one row on both sides when it only changed position. `--limit` and `--offset` page through every element. A run now leaves the baseline's record beside the report, so the answer stays the same after the change is accepted. The `variance-authority` skill explains how to read the rows and what they cannot tell. A question a report's answer refuses is now said in one line, without a stack trace.
+- 92ca373: `variance coverage --deferrable-imports` lists the imports that only the top level of a file uses, the one that brings in the most code first, with the line of each use.
+- ed63390: `variance review --format markdown` says whether the change edited the code that lost cases. Functions no case runs any more, and functions fewer cases run, are named under "in code the change edited" or "in code the change did not edit". Before, code run by fewer cases was counted as changed even when the change touched only documentation. In `review.json`, in `covering --against <record> --format json` and in what `caseMotion` returns, each such region carries `edited`. It is left out, and the comment says it is not known, for a function whose only changed line also opens or closes a function nested in it, as in `xs.map((x) => {`, and for a `review.json` kept by an older version.
+
+  A list of moved functions in `covering`, `coverage` and `review` names the first four and counts the rest, where past four it gave only a count, and it names a method apart from its class.
+
+  `variance grow` marks as changed only the branches of the callback a change is in. Before, it marked those of every callback of the same name in the file. A branch outside every function is marked when the change edited the top level.
+- 69a3dd9: `variance comment --edits-file <path>` writes a comment for each edited file that
+  `variance run --against <ref>` followed to a changed component: the picture, the
+  component, how many subjects changed, and the imports between. A file
+  with no picture gets none. It needs `--diff <path>`, the pull request's diff, for the
+  lines the comments go on. The action posts them on the pull request's diff, on at
+  most three files, and a later run edits them in place.
+
+  The action posts them by default in a job that already sets `against` and
+  `image-ref-prefix`, with `comment` on. Each comment opens a review conversation, so
+  none is added where GitHub says the base branch requires conversations to be
+  resolved before merging. `comment-on-edits: 'false'` turns them off, and `'true'`
+  posts them there too and warns about what the job lacks.
+
+  The action no longer overwrites a person's comment that quotes its hidden marker.
+
+  `@variance-authority/report` exports `reachedByEdit`, the components each
+  changed file leads to, with their chains.
+  `report.reach.directory` holds the run's directory from the top of the repository.
+- 07485c4: `variance comment` shows the first three entries of its cause list without expanding anything, each with its file and one picture, and counts the rest. Named causes come first. Where the run named no cause, the line starts with `Changed:` and says which subject changed and where its largest region is. The comment showed one named cause, and the pictures of the others were inside the collapsed section. A subject is still pictured once. A cause whose first subject has no image now shows the picture of another subject it was named in, where it showed none, and a cause is no longer pictured with a subject where it is only the largest region. A label built from the page's own text, such as `a region in main`, is printed as inline code, so the page cannot add markup to the comment. Where subjects of one cause sit in different places, its label, here and in the HTML report, is now the place in a subject the cause was named in.
+- 2562109: The index reads Vue and Svelte single-file components. What a `.vue` or `.svelte` file imports in its script blocks, and what its style blocks import, is now in the graph, so `ask uses` lists the component at its own line, `reach` walks through it, and a change to a module it imports selects the tests that load it. The template is not read: a component used only in markup, without an import, is not listed.
+
+### Patch Changes
+
+- a2208d0: `variance run`, `variance report` and `variance_summary` name the change sheet,
+  the diff and the before image under each changed subject. A new subject says
+  that it has nothing to compare against and that accepting it sets the starting point. The
+  agent skill shows the pictures before it asks for an accept.
+- b3a129b: On macOS, the first `variance ask symbol`, `ask uses` or `ask search` after the
+  source index has left memory answers sooner: the system is asked for the whole
+  index at once. On Kibana, 115,177 files on Apple silicon, a cold `ask symbol`
+  went from 573 ms to 324 ms. Linux is asked the same way, and was not measured.
+  Windows is unchanged.
+- acd8ddc: `variance shards --hand <file>` makes the folder of the file. It failed with an internal error when the folder did not exist.
+- e8813ca: The skill's CI setup says what to do when a commit with accepted images has no check: GitHub holds the run for a commit pushed with `GITHUB_TOKEN`, and somebody with write access starts it with **Approve workflows to run**. It said no run was created.
+
+  It also no longer says that a run which accepts and commits baselines stays red: the action accepts before it compares, so the run is green when the accepted images render the same way again.
+- b664665: A job recorded with `variance job` now runs when a package it read is updated. The files under `node_modules` are not in git, so the record dropped them, and a change to the lockfile alone skipped a job that reads installed packages without opening the lockfile. The record now holds the nearest tracked lockfile for each install the job read, and both where two stand in one folder. It knows the lockfiles of npm, Yarn and pnpm; a Bun lockfile has to be named under `before`. Record the job again to get this.
+
+  `@variance-authority/sense/lock` exports `lockfilesNear(folder, has)`: the lockfiles of the nearest folder, from that one up, where `has` finds any.
+- 147a80a: `variance select` keeps a Rust test that takes a function sharing its name with a module, as `tiny::add(1)` or `use tiny::add`, whether the crate's root declares the function beside `pub mod add`, or re-exports it with `pub use add::add` or a `pub use` that ends in `*`. Before, a selection made from imports left the test out when the function changed, or when the file declaring or re-exporting it did. A path that only passes through a module, as `tiny::add::helper()`, is not taken for the function. The source index moves to format version 73, so the next command builds the index again.
+- 433506f: A named re-export added to a file, removed from it or pointed at another module, such as `export { Button } from './button'` or `export * as icons from './icons'`, selects the tests that read that name through the file. It used to select every test that loaded the file, which for a package index is most of the suite. When loading the module does something, declare it in the package's `sideEffects`, as for an import. `export * from` and `export {} from` still select every test that loaded the file, and so does any re-export when `variance select` reads a journey file, which goes by changed lines.
+
+  `variance reach`, `variance run` and `variance select --precision symbol` now reach every importer of a changed file that its package's `sideEffects` declares, or that starts or stops loading a declared one. They followed only the exports that moved. `variance reach` brings the source index up to the checkout before it reads it, so on a workstation it no longer needs `variance index` after each edit; in CI the index still has to be published once. With `source.relations` off, `variance run --since` reads the source index when a change adds or removes an import, to see what the import loads, and where it cannot, observes every subject that loaded the file and prints why. `seedPaths` and the taint reader refuse with an error where the native addon is unavailable, as a scan does. The line `select` and `run` print for a file names an import no file graph could follow, and a selection from a journey file says when it charges the changed lines alone.
+- ec049b9: `variance select` keeps a Rust test that names a crate only in the body of its own `macro_rules!`, or only by a path with a leading `::`, as `::tiny::add::a(1)` does. An edit to that module left the test out. A leading `::` now starts at the crate even where the file has a module of the same name. Still not read in a macro: a path built from its variables or from `$crate`, and a `use` of a list, as `use tiny::{add::a};`. The source index moves to format version 75, so the next command builds the index again.
+- 872c775: `variance ask` finds a `pub` or `pub(crate)` Rust item inside `pub mod … { }`, by its own name or by its module path, and says it is exported. `ask symbol` and `ask uses` said that no file declared it, and `ask search` left it out.
+
+  The list `ask search` headed "without being exported" now holds such an item too, and is headed "outside the file's exports".
+- e50cd0d: `variance select` keeps a Rust test that names a changed module or crate by a word of the language, as `tiny::r#gen::a(1)` does. `r#` was read as part of the name, so `mod r#gen;` found no `src/gen.rs`, and the tests that reach that file were left out. `r#gen` and `gen` are now one name in a `mod`, a `use`, an `extern crate`, a path and a macro's arguments, and `variance ask symbol`, `ask uses` and `ask search` take either spelling. A recording made by `variance cargo` names the function `r#gen` as `gen` too, the name `ask` prints, so `covering --function gen` finds it. The source index moves to format version 74, so the next command builds the index again.
+- fab729f: The HTML report says what its labels count. Each change reads `1 of 2 subjects can
+  be accepted with this change` where it read `1/2`, the three pictures in a row are
+  `before · diff · after` instead of `trio`, and `held still`, `held` and
+  `joined at one commit` are written out. A run that was not told what changed names
+  the option to pass: `variance run --against <ref>`.
+- fcc68b7: An updated source index gives the same answers about Rust as a new one when an edit adds or removes a function, a `mod` line or a `pub use` line, and when a crate gets its first root file or a new name, or a `#[path]` target in a new folder is added. Before, a test that names the function by its whole path, as `tiny::add::extra()`, and was indexed before the function existed kept its old answer: `variance select` left the test out, and `ask uses` did not list it. The files whose paths pass through the edited one are resolved again, without being parsed again, and an edit inside a function body resolves nothing else. The source index moves to format version 77, so the next command builds the index again.
+- dabefe9: The skill says where a shard that selects gets its starting order: from the plan's reading, with no index of its own.
+- a2b1f83: `variance accept --shape` and `variance ask changelog --shape` no longer tell you to accept a subject by name when the run's report already shows that `variance accept <subject>` would refuse it. They give the reason instead: the change did not reproduce when rendered by itself, its two readings disagreed, or the run kept no image or record of it. Any other subject the shape does not settle is still offered by name.
+- c1bb80b: The `variance-authority` skill tells an agent how to make CI faster: measure the wait from recent pull request runs, match each delay to its cause, then report and stop for your choice. Ask for it with [the prompt on the site](https://variance-authority.dev/docs/agent-faster-ci).
+- 527089a: With `share.sourceIndex` on, a directory or HTTP share is sent CI's source index
+  compressed: 85 MB instead of 293 MB for Kibana's 115,177 files. Each job or
+  checkout that fetches it downloads that much less. A git share is unchanged,
+  because git compresses what it stores.
+  `carriedSourceIndex` takes `'zstd'` to carry its pieces so. The first publish after
+  the upgrade sends the whole index again.
+
+  A checkout on an older release that reads the same index format cannot place a
+  compressed index, and keeps its own or reads every file until it is upgraded.
+- 375e3ce: The pull request comment no longer says that a changed region outside every component moved because of another change. It counts such regions in a line of their own.
+- 39b998a: `variance coverage` counts what a test ran over uncommitted edits, as `variance covering` already does. Before, a region that only such a run entered was counted as never run, and a suite that had run only before a commit was refused as not recorded. `variance review --coverage` counts such runs too.
+- aad801c: `variance covering --file` answers a file from the mainline's record in a checkout whose own record holds part of a suite, where it refused the file as never loaded. A record now says it holds part of the suite when its first run, and every run since, left test files out and said so: a shard, a selection that skipped test files, or a file filter under Vitest. A file named to Jest, Playwright, rstest or `node:test` is not said, nor is a run of some of a runner's projects, nor any `variance run` over stories or pages. A file none of those runs loaded is asked of the mainline record this machine holds, which frames the file by its own text and says where each of its tests ran; the test files this checkout ran whole, and those it no longer has, are not named from it, and one it ran only in part still is. A record of the whole suite, or one whose runner did not say what it left out, still refuses the file. The note that opens the answer names the mainline and its commit.
+- c863812: `variance distill` no longer says that a line uses an import when the name on it is a parameter or a local variable spelled the same.
+
+  `variance select` no longer runs a test because a parameter or a local variable is spelled like the constant that changed.
+- f7c4df4: `variance doctor` says when a suite has run only over uncommitted edits, and that
+  a run with the edits committed writes the record a selection reads. It said the
+  suite was not recorded yet.
+- a157220: When several components caused the change in one subject, the pull-request comment and the report page name each of them, with its file and line. They named only the first, and the comment counted the others as collateral. The comment shows one picture for such a subject, and lists each added or removed element once. When the run named no cause, the largest region has its picture too.
+- 0156854: `variance run` writes `diff.png` and `change.png` through `sharp` where `sharp` loads, and through `pngjs` where it does not. Writing the difference image of a 1280×21359 page took 805 ms with `pngjs` and takes 98 ms with `sharp`, and the file is less than half the size. The pixels are the same; the bytes of the two files are not.
+
+  A `PngDecoder` now has `encode` beside `decode`, and `diffImage` writes through the decoder you pass. `changeImages` returns a promise and takes the encoder as its last argument, `pngjs` by default.
+- c88ca09: The agent skills ask about a change with `--since origin/main`. With
+  `--since main`, a local `main` left behind put other people's merged files in
+  the answer as part of your change.
+- 4309eff: `variance accept --message-file` and `variance comment --body-file` make the folder of the file when it does not exist. `accept` used to save the baselines and then fail without the message.
+- d1a3f40: The `variance-authority` skill says how an agent downloads the HTML report a run
+  uploaded: `gh run download` fails on it, because it is not zipped.
+- 6cb33e5: The CI setup reference says that the example with images in git is accepted by the box too, and the Playwright README names the format the accepted image is written in.
+
 ## 0.43.0
 
 ### Minor Changes

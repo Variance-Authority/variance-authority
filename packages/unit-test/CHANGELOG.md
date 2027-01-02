@@ -1,5 +1,14 @@
 # @variance-authority/unit-test
 
+## 0.44.0
+
+### Patch Changes
+
+- a2208d0: `variance run`, `variance report` and `variance_summary` name the change sheet,
+  the diff and the before image under each changed subject. A new subject says
+  that it has nothing to compare against and that accepting it sets the starting point. The
+  agent skill shows the pictures before it asks for an accept.
+
 ## 0.43.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

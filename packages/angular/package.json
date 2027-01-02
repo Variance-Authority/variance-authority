@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/angular",
-  "version": "0.43.0",
+  "version": "0.44.0",
   "description": "Read Angular provenance from rendered DOM nodes: the components that own a node, their inputs, overlays and deferred blocks, without importing Angular.",
   "keywords": [
     "variance-authority",

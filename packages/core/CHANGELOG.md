@@ -1,5 +1,27 @@
 # @variance-authority/core
 
+## 0.44.0
+
+### Minor Changes
+
+- 7492f74: Two different hex colours no longer compare as the same in `background`, `box-shadow`, `text-shadow`, `filter` or a gradient. Their digits were read as a number, so black `#000000` and transparent `#00000000` were both recorded as `#0`, and a component captured in jsdom reported no change between them. A design token used in one of these properties is now recorded as written too. The normalization ruleset is now `r3`: a snapshot stored by an earlier version names the ruleset as a changed input the first time it is compared with a new one, and shows any colour that regained its digits as changed. jsdom 31.3.0 leaves a `box-shadow` with a literal colour out of the snapshot, so a change there is still not seen.
+- 5fac3e3: A route rendered by Vue 3 is reviewed by component: a difference names the component that owns it and, from a development build, its `.vue` file. Teleported content is captured with the component that opened it, and a route whose `<Suspense>` is still waiting is refused, naming the component.
+
+  A framework adapter you wrote for `frameworks` changes with it: `settled` now looks once, without waiting, and returns `{ present, pending, final, refusal }`, where `refusal(waitedMs)` gives the sentence. `frameworks` does the waiting, so `SettleRequest` is gone.
+- 8909a1b: Accepting a picture on a pull request no longer asks you again because another pull request changed the same picture somewhere else. With baselines in the CI cache, an accept now keeps the two pictures you compared, and a later run compares with the newest baseline on `main` and passes only the difference you accepted. It asks again when `main` or your branch changed the picture in that place, or when the picture changed size. Before, the accepted picture stood in for the baseline, so a change that reached `main` after your accept could pass on your pull request unseen. A subject passed this way is reported as `ignored` with `signals.accepted`, which holds the verdict it had (`changed` or `new`), and the run names it. Accepts saved by an earlier version are not read, so tick the box again on a pull request that is open while you upgrade. `observeAgainstBaseline` takes `accepted`, which looks up what a person accepted for a subject. `signals.document` is now optional: a subject with no baseline has no earlier document to compare. `promotionOf` and `whyNotWhole` take a second argument, `'pull-request'`, which answers for an accept a pull request keeps and adds the kind `settled-by-rule`. `@variance-authority/store` no longer exports `layBaselines`.
+- c92b56a: The route collector reads Angular 20, 21 and 22 pages: a difference names the component that wrote the changed node, the components around it and the file it is declared in, an overlay is captured with the part of the page that opened it, and a page whose `@defer` block is still loading is refused by name. A production build is captured in full with an `angular-names-absent` warning naming the setting that keeps component names. Where another framework has already mounted the page, an Angular application on it is still waited for while a script it asked for is arriving. `core/format` exports `arrivalReason()`, the sentence a wait is reported with, for a framework whose loading parts are not a `<Suspense>`.
+
+### Patch Changes
+
+- fab729f: The HTML report says what its labels count. Each change reads `1 of 2 subjects can
+  be accepted with this change` where it read `1/2`, the three pictures in a row are
+  `before · diff · after` instead of `trio`, and `held still`, `held` and
+  `joined at one commit` are written out. A run that was not told what changed names
+  the option to pass: `variance run --against <ref>`.
+- 264c64d: A page whose styles declare many custom properties is captured faster. The browser lists every custom property in scope on every element, and a capture used to carry them all, although tokens are read from the rules that matched. A capture no longer carries them, and lists the property names once instead of once per element. Snapshots do not change, so no baseline needs to be accepted again.
+
+  On the Vite guide the capture is 9 million characters instead of 29, and on Wikipedia's article on software testing 39 million instead of 93. A page without custom properties gains only the faster listing.
+
 ## 0.43.0
 
 ### Minor Changes

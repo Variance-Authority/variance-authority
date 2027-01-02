@@ -1,5 +1,11 @@
 # @variance-authority/distill
 
+## 0.44.0
+
+### Minor Changes
+
+- 5c526cc: `distillFile`, `distillScope` and `scopeRows`, and the `scope` and `file` of what `readDistillRecords` returns, take the checkout's source tree as `tree`, which `sourceTreeOf` draws from its source index, in place of the file graph as `relations`.
+
 ## 0.43.0
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

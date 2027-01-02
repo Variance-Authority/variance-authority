@@ -1,5 +1,9 @@
 # @variance-authority/reads
 
+## 0.44.0
+
+No changes in this release.
+
 ## 0.43.0
 
 No changes in this release.
