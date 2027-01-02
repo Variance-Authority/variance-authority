@@ -36,6 +36,18 @@ describe('value canonicalization', () => {
     expect(hashOf(colored('#f00'))).not.toBe(hashOf(colored('#f01')));
   });
 
+  it.each([
+    ['background', (colour: string) => colour],
+    ['box-shadow', (colour: string) => `0 1px 2px ${colour}`],
+    ['background-image', (colour: string) => `linear-gradient(${colour}, #ffffff)`],
+  ])('separates two hex colours that differ only in their zeros, in %s', (property, valueOf) => {
+    const painted = (colour: string) =>
+      hashOf(node({ rules: [{ selector: '.x', declare: { [property]: valueOf(colour) } }] }));
+    expect(painted('#000080')).not.toBe(painted('#00000080'));
+    expect(painted('#000000')).not.toBe(painted('#00000000'));
+    expect(painted('#FFF')).toBe(painted('#fff'));
+  });
+
   it('converts absolute units to px', () => {
     const sized = (value: string) =>
       node({ rules: [{ selector: '.x', declare: { 'font-size': value } }] });
@@ -270,6 +282,17 @@ describe('custom properties and token attribution', () => {
     const snapshot = normalize(themed('#0000ff'));
     expect(snapshot.root.children[0]!.tokens).toEqual({ '--color-primary': 'rgb(0 0 255 / 1)' });
     expect(snapshot.root.children[1]!.tokens).toEqual({ '--color-primary': 'rgb(0 0 255 / 1)' });
+  });
+
+  it('records a hex token with every digit it was written with', () => {
+    const { root } = normalize(
+      capture({
+        root: node({
+          rules: [{ selector: '.x', declare: { '--brand': '#0055cc', background: 'var(--brand)' } }],
+        }),
+      }),
+    );
+    expect(root.tokens).toEqual({ '--brand': '#0055cc' });
   });
 
   it('changes the hash when the token value changes', () => {
