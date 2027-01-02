@@ -21,10 +21,10 @@ pub struct Strip {
     pub rows: Rows,
 }
 
-/// The strips that mark the fewest pixels, left to right, tiling the width: one
-/// where the page's rows moved whole, none where nothing explains it better
-/// than comparing each row with the one at its own height. The page is cut only
-/// where that marks fewer pixels than the comparison would of the page uncut.
+/// The page's strips, left to right, tiling the width: one where its rows moved
+/// whole, none where nothing explains it better than comparing each row with
+/// the one at its own height. The page is cut only where that marks fewer
+/// pixels than the comparison would of the page uncut.
 pub fn align(images: &Images, limit: f64) -> Vec<Strip> {
     let width = images.width;
     let (rows, costs) = pair(images, limit);
@@ -163,8 +163,8 @@ fn paired_apart(
 }
 
 /// The column between two neighbouring strips that leaves the fewest pixels
-/// redrawn when one ends and the other starts there. On a tie one strip takes both, and
-/// failing that the boundary stays.
+/// redrawn when one ends and the other starts there. On a tie one strip takes
+/// both, and failing that the boundary stays.
 fn boundary(images: &Images, left: &Strip, right: &Strip) -> usize {
     let columns = images.columns(left.from..right.to);
     // What each column adds by going from the right strip to the left one.

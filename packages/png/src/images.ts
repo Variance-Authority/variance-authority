@@ -53,7 +53,7 @@ export function judgeImages(
   }
 
   const { width, height } = after;
-  // An inserted row is compared with itself, so it counts nothing there and is
+  // An inserted row has nothing to be compared with, so it counts in full and is
   // marked here, in full, rather than against an invented background.
   const { changed, mask, picture } = judgeRows(before, after, alignment.strips, policies, output);
   const row = width * 4;
@@ -61,8 +61,6 @@ export function judgeImages(
 
   for (const strip of alignment.strips) {
     for (const span of strip.inserted) {
-      const pixels = (span.to - span.from) * (strip.to - strip.from);
-      for (let index = 0; index < changed.length; index += 1) changed[index]! += pixels;
       for (let y = span.from; y < span.to; y += 1) {
         mask?.fill(SEVERITY_LEVELS.length, y * width + strip.from, y * width + strip.to);
         if (picture === undefined) continue;

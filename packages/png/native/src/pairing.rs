@@ -4,7 +4,7 @@
 use crate::edits::{edits, Edit};
 use crate::in_place::in_place;
 use crate::straddle::straddled;
-use crate::{alike, Image, Paired};
+use crate::{alike, Image, Paired, Verdict};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -65,8 +65,9 @@ impl<'a> Images<'a> {
     pub fn marked(&self, before: usize, after: usize) -> usize {
         let paired = self.paired(before, after);
         let mut count = 0;
-        self.each_unforgiven(before, after, |x| {
-            count += usize::from(self.counts_aa || !paired.smoothed(self.from + x));
+        paired.differing(self.from..self.from + self.width, |x, distance| {
+            let verdict = paired.verdict(x, distance, self.forgiven, self.counts_aa, &mut None);
+            count += usize::from(matches!(verdict, Verdict::Marked));
         });
         count
     }

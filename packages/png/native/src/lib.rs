@@ -122,8 +122,9 @@ pub unsafe extern "C" fn judge(job: *const Job) {
     {
         let (from, to) = (strip[0] as usize, strip[1] as usize);
         for (y, &source) in strip[2..].iter().enumerate() {
-            // A row with no partner is compared with itself and counts nothing.
+            // A row with no partner differs in every pixel, under every policy.
             let Ok(partner) = usize::try_from(source) else {
+                changed.iter_mut().for_each(|count| *count += (to - from) as u32);
                 if greyed {
                     grey(&after.row(y)[from..to], &mut picture[y * width + from..]);
                 }
@@ -139,17 +140,17 @@ pub unsafe extern "C" fn judge(job: *const Job) {
                 // and shared by every policy that forgives it.
                 let mut excused: Option<bool> = None;
                 for (index, &[limit, counts_aa]) in policies.iter().enumerate() {
-                    // A pixel within the limit keeps the grey drawn above.
-                    let over = size > limit;
-                    if !over {
-                        continue;
-                    }
                     let drawn = index as i32 == job.picture_policy;
-                    if counts_aa == 0.0 && *excused.get_or_insert_with(|| paired.smoothed(x)) {
-                        if drawn && greyed {
-                            picture[at] = YELLOW;
+                    match paired.verdict(x, size, limit, counts_aa != 0.0, &mut excused) {
+                        // It keeps the grey drawn above.
+                        Verdict::Within => continue,
+                        Verdict::Excused => {
+                            if drawn && greyed {
+                                picture[at] = YELLOW;
+                            }
+                            continue;
                         }
-                        continue;
+                        Verdict::Marked => {}
                     }
                     changed[index] += 1;
                     let graded = index as i32 == job.mask_policy;
@@ -171,6 +172,15 @@ pub unsafe extern "C" fn judge(job: *const Job) {
             });
         }
     }
+}
+
+/// What a policy says of a pixel that differs.
+enum Verdict {
+    /// By no more than it forgives.
+    Within,
+    /// By more, as anti-aliasing it leaves out.
+    Excused,
+    Marked,
 }
 
 /// A before row and the after row it is paired with.
@@ -208,8 +218,21 @@ impl<'a> Paired<'a> {
         }
     }
 
-    /// Whether either image's pixel in column `x` is anti-aliasing: a change no
-    /// policy that leaves anti-aliased pixels out marks.
+    /// The verdict of the policy forgiving `limit` on the pixel in column `x`,
+    /// `distance` apart. `excused` keeps the pixel's [`Self::smoothed`] for the next policy.
+    #[inline]
+    fn verdict(&self, x: usize, distance: f64, limit: f64, counts_aa: bool, excused: &mut Option<bool>) -> Verdict {
+        let over = distance > limit;
+        if !over {
+            Verdict::Within
+        } else if !counts_aa && *excused.get_or_insert_with(|| self.smoothed(x)) {
+            Verdict::Excused
+        } else {
+            Verdict::Marked
+        }
+    }
+
+    /// Whether either image's pixel in column `x` is anti-aliasing.
     fn smoothed(&self, x: usize) -> bool {
         let around = || (self.before.around(self.source), self.after.around(self.y));
         let (own, other) = self.windows.get_or_init(around);
@@ -329,7 +352,8 @@ pub unsafe extern "C" fn clear(pixels: *mut u32, count: usize) -> bool {
 ///
 /// # Safety
 /// `before` and `after` hold `width` pixels a row, as many rows as the taller
-/// has, the shorter ending in white ones. Nothing lies at or past `free`. The answer lies there, until the next call into the module.
+/// has, the shorter ending in white ones. Nothing lies at or past `free`. The
+/// answer lies there, until the next call into the module.
 #[no_mangle]
 pub unsafe extern "C" fn align(
     before: *const u32,

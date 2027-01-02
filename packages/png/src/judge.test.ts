@@ -35,7 +35,9 @@ describe("one scan agrees with pixelmatch", () => {
       const judged = judgeRows(before, after, whole(after, source), POLICIES, {
         mask: 0,
       });
-      expect(judged.changed).toEqual(masks.map((mask) => mask.changed));
+      // Pixelmatch is shown an unpaired row against itself; the judge counts all of it.
+      const unpaired = (source ?? []).filter((from) => from < 0).length * after.width;
+      expect(judged.changed).toEqual(masks.map((mask) => mask.changed + unpaired));
       // Pixelmatch marks a pixel; the judge grades it, so they agree where it is non-zero.
       expect(judged.mask!.map((grade) => Math.min(grade, 1))).toEqual(alphaOf(masks[0]!.data));
 
